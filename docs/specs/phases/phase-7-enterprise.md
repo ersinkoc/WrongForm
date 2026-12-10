@@ -3710,6 +3710,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Kimlik, form, yanıt, dosya, çıktı, log, yedek, tarayıcı ve entegrasyon akışları içerik ve kopya düzeyinde sınıflandırılır. Her sınıf erişim, şifreleme, bütünlük, saklama ve log kurallarına bağlanır. PostgreSQL testleri seçili yerleşik davranışları doğrular ve kapsanmayan dağıtım koşulları açık gereksinim olarak izlenir.
 - Doğrulama: 28 yerel kaynak bağlantısı, ASVS kontrol listesi ve 13 PostgreSQL testi doğrulandı. Altı ASVS maddesinde yerleşik kanıtlar ve açık kalan kapsam kaydedildi. Genel doğrulamada 3.001 test geçti.
 
+### P7-T16ct — Yeni dış onay kanıtını HTTP adresinden çıkar
+- [x] Durum
+- Bağımlılık: P7-T16af, P7-T16cs
+- Referans: §2.9, `07 §3, §4`, ADR 0778, ADR 1134 ve ADR 1188
+- Dosyalar: Dış onay e-postası, runtime, SDK, HTTP ve özel alan adı yolları, Chromium ve PostgreSQL testleri
+- Kabul kriterleri: Yeni e-posta bağlantısında kanıt tarayıcı parçasındadır. Belge isteğinde gönderilmez. Okuma, karar ve yeni bağlantı isteği sabit API yollarında Bearer başlığı kullanır. Eski bağlantı ve istemci yolları mevcut süre, tenant ve aynı kaynak kurallarıyla çalışır. Her iki veritabanı düzeninde ilk okuma kararı kaydetmez ve tekrar karar reddedilir.
+- Doğrulama: İki Chromium testi, paylaşımlı ve atanmış veritabanları dahil 10 PostgreSQL testi ve SMTP'li Docker Compose provası geçti. Paket provası tarayıcının belge isteğinde kanıtı göndermediğini ve API isteğinde yalnız Bearer başlığını kullandığını doğruladı. Genel doğrulamada 3.001 test geçti.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.

@@ -21,7 +21,7 @@ export interface RuntimeSpa {
   readonly route: HttpRoute
   readonly verificationRoute: HttpRoute
   readonly trackingRoute: HttpRoute
-  readonly actionRoute: HttpRoute
+  readonly actionRoutes: readonly HttpRoute[]
   render(request: HttpRequest, link: OpenLink, embedParent?: string): Promise<Response>
   renderResume(request: HttpRequest, respondent: PreparedRespondent): Promise<Response>
   renderResumeRecovery(request: HttpRequest): Promise<Response>
@@ -83,6 +83,16 @@ export async function loadRuntimeSpa(directory: string, plugins: Pick<PluginAsse
         'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow',
       } })
     }
+    const actionRoute: HttpRoute = {
+      path: '/a/{token}', method: 'get', operationId: 'openWorkflowAction', summary: 'Open the external approval page',
+      parameters: [{ in: 'path', name: 'token', required: true, schema: v.string() }],
+      responses: { 200: { description: 'External approval application' } },
+      async handler(event) {
+        const response = await renderStandalone(event, { en: 'Review request', tr: 'İsteği incele' })
+        response.headers.set('Referrer-Policy', 'no-referrer')
+        return response
+      },
+    }
     return {
       route: {
         path: '/_runtime/assets/{file}', method: 'get', operationId: 'getRuntimeAsset', summary: 'Get a respondent application asset',
@@ -116,16 +126,7 @@ export async function loadRuntimeSpa(directory: string, plugins: Pick<PluginAsse
           return response
         },
       },
-      actionRoute: {
-        path: '/a/{token}', method: 'get', operationId: 'openWorkflowAction', summary: 'Open the external approval page',
-        parameters: [{ in: 'path', name: 'token', required: true, schema: v.string() }],
-        responses: { 200: { description: 'External approval application' } },
-        async handler(event) {
-          const response = await renderStandalone(event, { en: 'Review request', tr: 'İsteği incele' })
-          response.headers.set('Referrer-Policy', 'no-referrer')
-          return response
-        },
-      },
+      actionRoutes: [{ ...actionRoute, path: '/a/review', parameters: [], operationId: 'openWorkflowApproval' }, actionRoute],
       render(event, { form, link }, embedParent) {
         const { locales, defaultLocale } = form.schema.settings
         const locale = selectRuntimeLocale({ locales, defaultLocale, requested: new URL(event.request.url).searchParams.get('lang'),

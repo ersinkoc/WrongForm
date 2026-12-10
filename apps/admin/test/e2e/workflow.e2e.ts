@@ -212,7 +212,7 @@ export async function exercisePurchaseWorkflow({ page, browser, origin, mailbox,
         markStep('read outside purchase email for amount ' + amount)
         const delivery = await fetch(new URL('/api/v1/message/' + encodeURIComponent(message.ID), mailbox), { signal: AbortSignal.timeout(3_000) })
         expect(delivery.status).toBe(200)
-        const link = mail.parse(await delivery.json()).Text.match(/\/a\/[A-Za-z0-9_-]{43}\.[A-Za-z0-9_-]{43}\?d=approved/u)?.[0]
+        const link = mail.parse(await delivery.json()).Text.match(/\/a\/review\?d=approved#[A-Za-z0-9_-]{43}\.[A-Za-z0-9_-]{43}/u)?.[0]
         if (!link) throw new Error('Missing action link in purchase approval email')
         markStep('wait for both purchase branches to settle for amount ' + amount)
         const run = (await responseRuns())[0]
@@ -223,12 +223,14 @@ export async function exercisePurchaseWorkflow({ page, browser, origin, mailbox,
         }
         const pendingBranches = ['st_join:waiting', 'st_outside:waiting']
         await expect.poll(awaitingOutsideDecision, timeout).toEqual(pendingBranches)
-        const actionToken = new URL(link, origin).pathname.split('/').at(-1)
-        const action = await visitor.request.get(new URL('/api/public/v1/actions/' + actionToken, origin).href)
+        const approvalUrl = new URL(link, origin)
+        const actionEndpoint = new URL('/api/public/v1/workflow-action', origin).href
+        const headers = { Authorization: 'Bearer ' + approvalUrl.hash.slice(1) }
+        const action = await visitor.request.get(actionEndpoint, { headers })
         markStep('read outside purchase action for amount ' + amount + ' (HTTP ' + action.status() + ')')
         expect(action.status()).toBe(200)
         expect(v.object({ title: v.object({ en: v.string() }) }).parse(await action.json()).title.en).toBe('Outside purchase reviewer')
-        const shell = await visitor.goto(new URL(link, origin).href)
+        const shell = await visitor.goto(approvalUrl.href)
         markStep('open outside purchase page for amount ' + amount + ' (HTTP ' + shell?.status() + ')')
         await expect(visitor.getByRole('heading', { name: 'Outside purchase reviewer', exact: true })).toBeVisible()
         markStep('verify opening the outside link left the purchase pending for amount ' + amount)
@@ -237,7 +239,7 @@ export async function exercisePurchaseWorkflow({ page, browser, origin, mailbox,
         markStep('submit the outside purchase decision for amount ' + amount)
         await visitor.getByRole('button', { name: 'Submit decision', exact: true }).click()
         await expect(visitor.getByRole('status')).toHaveText('Decision submitted.')
-        expect((await visitor.request.get(new URL('/api/public/v1/actions/' + actionToken, origin).href)).status()).toBe(404)
+        expect((await visitor.request.get(actionEndpoint, { headers })).status()).toBe(404)
       }
 
       markStep('wait for purchase workflow completion for amount ' + amount)

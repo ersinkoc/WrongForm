@@ -89,7 +89,9 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('opens a verified host 
       const locator = 'A'.repeat(43)
       const authorization = locator + '.' + 'B'.repeat(43)
       const emailTracking = locator + '.1760000000000.' + 'C'.repeat(43)
-      for (const [method, path] of [['GET', '/a/' + locator], ['GET', '/a/' + authorization],
+      for (const [method, path] of [['GET', '/a/review'], ['HEAD', '/a/review'], ['GET', '/a/' + locator], ['GET', '/a/' + authorization],
+        ['GET', '/api/public/v1/workflow-action'], ['POST', '/api/public/v1/workflow-action'],
+        ['POST', '/api/public/v1/workflow-action/refresh'],
         ['GET', '/api/public/v1/actions/' + authorization], ['POST', '/api/public/v1/actions/' + authorization],
         ['POST', '/api/public/v1/actions/' + locator + '/refresh'], ['GET', '/s/' + authorization], ['GET', '/s/' + emailTracking],
         ['GET', '/api/public/v1/tracking/' + emailTracking], ['POST', '/api/public/v1/tracking/' + locator + '/refresh']] as const) {
@@ -97,6 +99,8 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('opens a verified host 
       }
       const wrongMethod = await customDomains(new Request(custom + '/api/public/v1/actions/' + locator + '/refresh'))
       expect(wrongMethod).toMatchObject({ status: 404 })
+      expect(await customDomains(new Request(custom + '/a'))).toMatchObject({ request: { url: custom + '/f/realtime-test/a' } })
+      expect(await customDomains(new Request(custom + '/api/public/v1/workflow-action/refresh'))).toMatchObject({ status: 404 })
       const trackingRecoveryGet = await customDomains(new Request(custom + '/api/public/v1/tracking/' + locator + '/refresh'))
       expect(trackingRecoveryGet).toMatchObject({ status: 404 })
       const alias = await fetchPage(custom + '/realtime-form')

@@ -69,9 +69,10 @@ export function registerWorkflowActionDelivery({ consumers, masterKey, publicUrl
     const brand = { name, ...(branding.primary && { primary: branding.primary }) }
     const origin = await resolveInstallationPublicUrl(authority, base)
     if (transaction !== authority) await registerWorkflowActionLocation(authority, tenantId, token)
-    const actionUrl = new URL('/a/' + authorizedToken, origin).href
+    const actionUrl = new URL('/a/review', origin)
+    actionUrl.hash = authorizedToken
     const content = render({ template: 'workflow-approval', formTitle: action.formTitle, number: action.number, brand, locale,
-      decisions: [...new Set(action.decisions)], actionUrl })
+      decisions: [...new Set(action.decisions)], actionUrl: actionUrl.href })
     signal.throwIfAborted()
     await send({ transaction: authority, tenantId, signal }, { template: 'workflow-approval', locale, to: recipient, data: {}, content })
   })

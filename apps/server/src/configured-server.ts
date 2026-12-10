@@ -629,7 +629,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
         async canRunTenantScripts(request) { return await previewScripts.canRun(request) || await editScripts.canRun(request) },
       }
       const runtime = httpOptions.runtimeDirectory && await loadRuntimeSpa(httpOptions.runtimeDirectory, assets)
-      const runtimeRoutes = runtime ? [runtime.route, runtime.verificationRoute, runtime.trackingRoute, runtime.actionRoute, await loadEmbedScript()] : []
+      const runtimeRoutes = runtime ? [runtime.route, runtime.verificationRoute, runtime.trackingRoute, ...runtime.actionRoutes, await loadEmbedScript()] : []
       const smtpSetup = installationSmtp && {
         toSecret: installationSmtp.toSecret,
         provider: () => kernel.plugins.status(smtpPluginId)?.state === 'ready'

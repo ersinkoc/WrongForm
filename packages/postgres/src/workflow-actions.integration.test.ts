@@ -103,10 +103,12 @@ async function exerciseAction(pool: DatabasePool, source: DatabasePool) {
       routes: createWorkflowActionRoutes(primary, kernel, masterKey, invoke, routing),
     })
     const origin = 'https://forms.example.test'
-    const url = (token: string) => origin + '/api/public/v1/actions/' + token
-    const get = (token: string) => app.fetch(new Request(url(token)))
-    const refresh = (locator: string) => app.fetch(new Request(url(locator) + '/refresh', {
-      method: 'POST', headers: { origin, 'content-type': 'application/json' }, body: '{}',
+    const url = origin + '/api/public/v1/workflow-action'
+    const legacy = (token: string) => origin + '/api/public/v1/actions/' + token
+    const bearer = (token: string) => ({ authorization: 'Bearer ' + token })
+    const get = (token: string) => app.fetch(new Request(url, { headers: bearer(token) }))
+    const refresh = (locator: string) => app.fetch(new Request(url + '/refresh', {
+      method: 'POST', headers: { origin, 'content-type': 'application/json', ...bearer(locator) }, body: '{}',
     }))
     expect((await get(expired.token)).status).toBe(404)
     expect((await get(cancelled.token)).status).toBe(404)
@@ -123,8 +125,8 @@ async function exerciseAction(pool: DatabasePool, source: DatabasePool) {
     const emailedToken = (index: number) => {
       const message = send.mock.calls[index]?.[1]
       expect(message).toMatchObject({ to: 'external@example.test', template: 'workflow-approval', data: {} })
-      expect(message?.content?.text).toContain(origin + '/a/' + active.token + '.')
-      return message?.content?.text.match(/\/a\/([A-Za-z0-9_-]{43}\.[A-Za-z0-9_-]{43})\?/u)?.[1]
+      expect(message?.content?.text).toContain(origin + '/a/review?d=approved#' + active.token + '.')
+      return message?.content?.text.match(/\/a\/review\?d=approved#([A-Za-z0-9_-]{43}\.[A-Za-z0-9_-]{43})/u)?.[1]
         ?? expect.unreachable('Expected the emailed approval authorization')
     }
     expect(await processor.consume(consumer.id, event)).toBe('consumed')
@@ -132,6 +134,8 @@ async function exerciseAction(pool: DatabasePool, source: DatabasePool) {
     expect(send).toHaveBeenCalledTimes(1)
     const oldToken = emailedToken(0)
     expect((await get(oldToken)).status).toBe(200)
+    expect((await app.fetch(new Request(legacy(oldToken)))).status).toBe(200)
+    expect((await app.fetch(new Request(url + '?token=' + oldToken))).status).toBe(404)
     expect(await pool.query(`SELECT action_authorization_expires_at > clock_timestamp() AS "active",
         action_authorization_expires_at <= clock_timestamp() + interval '10 minutes' AS "bounded"
       FROM core.workflow_tasks WHERE tenant_id = $1 AND id = $2`, [tenantId, active.taskId]))
@@ -141,6 +145,7 @@ async function exerciseAction(pool: DatabasePool, source: DatabasePool) {
     await pool.query(`UPDATE core.workflow_tasks SET action_authorization_expires_at = clock_timestamp() - interval '1 second'
       WHERE tenant_id = $1 AND id = $2`, [tenantId, active.taskId])
     expect((await get(oldToken)).status).toBe(404)
+    expect((await app.fetch(new Request(legacy(oldToken)))).status).toBe(404)
     for (const locator of [expired.token, cancelled.token, createOpaqueToken(), active.token]) {
       const recovery = await refresh(locator)
       expect(recovery.status).toBe(204)
@@ -155,8 +160,8 @@ async function exerciseAction(pool: DatabasePool, source: DatabasePool) {
     expect(approvalToken).not.toBe(oldToken)
     expect((await get(oldToken)).status).toBe(404)
     expect(await pool.query('SELECT action_token_expires_at FROM core.workflow_tasks WHERE tenant_id = $1 AND id = $2', [tenantId, active.taskId])).toEqual(deadline)
-    const submit = (body: object, source = origin, token = approvalToken) => app.fetch(new Request(url(token), {
-      method: 'POST', headers: { origin: source, 'content-type': 'application/json' }, body: JSON.stringify(body),
+    const submit = (body: object, source = origin, token = approvalToken) => app.fetch(new Request(url, {
+      method: 'POST', headers: { origin: source, 'content-type': 'application/json', ...bearer(token) }, body: JSON.stringify(body),
     }))
     const loaded = await get(approvalToken)
     expect(loaded.status).toBe(200)

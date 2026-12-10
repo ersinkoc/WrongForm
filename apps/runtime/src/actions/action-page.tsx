@@ -37,14 +37,16 @@ export function ActionPage({ token, language, preselected }: {
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState(false)
   const saving = useRef<AbortController | null>(null)
-  const locator = /^([A-Za-z0-9_-]{43})(?:\.[A-Za-z0-9_-]{43})?$/u.exec(token)?.[1]
+  const link = /^([A-Za-z0-9_-]{43})(?:\.([A-Za-z0-9_-]{43}))?$/u.exec(token)
+  const locator = link?.[1]
+  const authorization = link?.[2] ? token : undefined
   useEffect(() => {
-    if (!token.includes('.')) {
+    if (!authorization) {
       setView({ kind: 'unavailable' })
       return () => { saving.current?.abort(); saving.current = null }
     }
     const controller = new AbortController()
-    void client.readWorkflowAction(token, controller.signal).then(data => {
+    void client.readWorkflowAction(authorization, controller.signal).then(data => {
       if (controller.signal.aborted) return
       choose(current => data.decisions.find(value => value === current || (current === undefined && value === preselected)))
       setView({ kind: 'ready', data })
@@ -52,7 +54,7 @@ export function ActionPage({ token, language, preselected }: {
       if (!controller.signal.aborted) setView({ kind: error instanceof WrongformApiError && error.status === 404 ? 'unavailable' : 'error' })
     })
     return () => { controller.abort(); saving.current?.abort(); saving.current = null }
-  }, [client, token, preselected, revision])
+  }, [client, authorization, preselected, revision])
 
   function reload() {
     setFailed(false)
@@ -80,13 +82,13 @@ export function ActionPage({ token, language, preselected }: {
   const requireComment = view.kind === 'ready' && (view.data.requireComment === 'always'
     || (view.data.requireComment === 'onReject' && decision === 'rejected'))
   async function submit(data: WorkflowActionContext) {
-    if (!decision || saving.current || (requireComment && !comment.trim())) return
+    if (!authorization || !decision || saving.current || (requireComment && !comment.trim())) return
     const controller = new AbortController()
     saving.current = controller
     setBusy(true)
     setFailed(false)
     try {
-      await client.submitWorkflowAction(token, { decision, csrf: data.csrf, ...(comment.trim() && { comment: comment.trim() }) }, controller.signal)
+      await client.submitWorkflowAction(authorization, { decision, csrf: data.csrf, ...(comment.trim() && { comment: comment.trim() }) }, controller.signal)
       if (!controller.signal.aborted) setView({ kind: 'saved' })
     } catch (error) {
       if (!controller.signal.aborted) {

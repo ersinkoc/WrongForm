@@ -314,17 +314,17 @@ export function createRespondentClient(options: Pick<WrongformClientOptions, 'fe
   const session = (id: string) => `${collection}/${encodeURIComponent(id)}`
   const bearer = (token: string) => ({ headers: { Authorization: 'Bearer ' + token } })
   const receiptDocumentPath = (id: string, submissionId: string) => `${session(id)}/receipts/${encodeURIComponent(submissionId)}/document`
-  const action = (token: string) => `/api/public/v1/actions/${encodeURIComponent(token)}`
+  const action = '/api/public/v1/workflow-action'
   const editing = (token: string) => `/api/public/v1/edit/${encodeURIComponent(token)}`
   return {
     readWorkflowAction(token: string, signal?: AbortSignal): Promise<WorkflowActionContext> {
-      return json(send(action(token), 'GET', undefined, signal), workflowActionContextSchema)
+      return json(send(action, 'GET', undefined, signal, bearer(token)), workflowActionContextSchema)
     },
     async submitWorkflowAction(token: string, input: WorkflowActionInput, signal?: AbortSignal): Promise<void> {
-      await send(action(token), 'POST', input, signal)
+      await send(action, 'POST', input, signal, bearer(token))
     },
     async refreshWorkflowAction(locator: string, signal?: AbortSignal): Promise<void> {
-      await send(action(locator) + '/refresh', 'POST', {}, signal)
+      await send(action + '/refresh', 'POST', {}, signal, bearer(locator))
     },
     tracking(token: string, signal?: AbortSignal): Promise<WorkflowTrackingResponse> {
       return json(send(`/api/public/v1/tracking/${encodeURIComponent(token)}`, 'GET', undefined, signal), workflowTrackingResponseSchema)

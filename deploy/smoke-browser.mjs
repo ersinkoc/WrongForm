@@ -650,13 +650,19 @@ try {
           { signal: AbortSignal.timeout(3_000) })).json()
         expect(Text).not.toContain('Reviewed note')
         expect(Text).not.toContain('Fixture response')
-        approvalPath = Text.match(/\/a\/[A-Za-z0-9_-]{43}\.[A-Za-z0-9_-]{43}\?d=approved/u)?.[0]
+        approvalPath = Text.match(/\/a\/review\?d=approved#[A-Za-z0-9_-]{43}\.[A-Za-z0-9_-]{43}/u)?.[0]
         return typeof approvalPath === 'string'
       }, { timeout: 20_000 }).toBe(true)
       step = 'approve as an outside visitor using the mailed link'
       const visitor = await browser.newPage({ locale: 'en-US' })
       try {
-        await visitor.goto(new URL(approvalPath, origin).href)
+        const approvalUrl = new URL(approvalPath, origin)
+        const read = visitor.waitForRequest(request => new URL(request.url()).pathname === '/api/public/v1/workflow-action')
+        const opened = await visitor.goto(approvalUrl.href)
+        expect(opened?.url()).toBe(new URL('/a/review?d=approved', origin).href)
+        const request = await read
+        expect(request.url()).toBe(new URL('/api/public/v1/workflow-action', origin).href)
+        expect((await request.allHeaders()).authorization === 'Bearer ' + approvalUrl.hash.slice(1)).toBe(true)
         await expect(visitor.getByRole('heading', { name: 'Review expense', exact: true })).toBeVisible()
         await expect(visitor.getByRole('region', { name: 'Response summary', exact: true }).getByText('Fixture response', { exact: true })).toBeVisible()
         await expect(visitor.getByRole('combobox', { name: 'Decision', exact: true })).toHaveText('Approve')

@@ -627,7 +627,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each(['ordinary', 'encr
             const approval = mail.mock.calls[1]?.[1]
             expect(approval).toMatchObject({ to: external, data: {} })
             expect(approval?.content?.text).not.toContain('Corrected')
-            const action = approval?.content?.text.match(/\/a\/([A-Za-z0-9_-]{43}\.[A-Za-z0-9_-]{43})\?d=approved/u)?.[1] ?? expect.unreachable('Expected an approval link')
+            const action = approval?.content?.text.match(/\/a\/review\?d=approved#([A-Za-z0-9_-]{43}\.[A-Za-z0-9_-]{43})/u)?.[1] ?? expect.unreachable('Expected an approval link')
             const endpoint = 'https://forms.example.test/api/public/v1/actions/' + action
             const overview = await app.fetch(new Request(endpoint))
             expect(overview.status).toBe(200)

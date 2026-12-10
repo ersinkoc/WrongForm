@@ -21,14 +21,14 @@ if (root) {
   if (nonce) setStyleNonce(nonce)
   const location = new URL(window.location.href)
   const verifyCode = readVerificationCode(location.pathname)
-  const actionToken = /^\/a\/([^/]+)\/?$/u.exec(location.pathname)?.[1]
+  const actionToken = location.pathname === '/a/review' ? location.hash.slice(1) : /^\/a\/([^/]+)\/?$/u.exec(location.pathname)?.[1]
   const trackingToken = /^\/s\/([^/]+)\/?$/u.exec(location.pathname)?.[1]
   const editToken = readResponseEditToken(location.pathname)
   const correctionAccess = document.querySelector<HTMLMetaElement>('meta[name="wrongform-correction-access"]')?.content
   const resumeToken = readResumeToken(location.pathname)
   const content = verifyCode ? <Suspense fallback={null}><VerificationPage code={verifyCode}
     language={document.documentElement.lang === 'tr' ? 'tr' : 'en'} /></Suspense>
-    : actionToken ? <Suspense fallback={null}><ActionPage token={actionToken} preselected={location.searchParams.get('d')}
+    : actionToken !== undefined ? <Suspense fallback={null}><ActionPage token={actionToken} preselected={location.searchParams.get('d')}
       language={document.documentElement.lang === 'tr' ? 'tr' : 'en'} /></Suspense>
     : trackingToken ? <Suspense fallback={null}><TrackingPage token={trackingToken}
       language={document.documentElement.lang === 'tr' ? 'tr' : 'en'} /></Suspense>
@@ -36,6 +36,6 @@ if (root) {
     : editToken ? <ResponseEditShell token={editToken} started={beginResponseEdit(editToken)} />
     : resumeToken ? <ResumeForm token={resumeToken} /> :
     <Suspense fallback={<OpeningForm />}><SessionShell started={beginForm(location)} /></Suspense>
-  if (!verifyCode && !trackingToken && !actionToken) observeEmbeddedDocument()
+  if (!verifyCode && !trackingToken && actionToken === undefined) observeEmbeddedDocument()
   createRoot(root).render(<StrictMode>{content}</StrictMode>)
 }

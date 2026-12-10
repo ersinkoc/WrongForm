@@ -9,7 +9,8 @@ test('opening a preselected email approval never submits and a required comment 
   const proof = 'B'.repeat(43)
   const posts = vi.fn()
   vi.stubGlobal('fetch', vi.fn<typeof globalThis.fetch>(async (url, init) => {
-    expect(url).toBe('/api/public/v1/actions/' + token)
+    expect(url).toBe('/api/public/v1/workflow-action')
+    expect(new Headers(init?.headers).get('authorization')).toBe('Bearer ' + token)
     expect(init?.credentials).toBe('omit')
     if (init?.method !== 'POST') return Response.json({
       title: { tr: 'Talebi incele' }, formTitle: 'Satın alma', number: 12, csrf: proof, requireComment: 'onReject',
@@ -39,7 +40,8 @@ test('opening a preselected email approval never submits and a required comment 
 test('a legacy approval offers explicit recovery without loading the response summary', async () => {
   const locator = 'A'.repeat(43)
   const fetch = vi.fn<typeof globalThis.fetch>(async (url, init) => {
-    expect(url).toBe('/api/public/v1/actions/' + locator + '/refresh')
+    expect(url).toBe('/api/public/v1/workflow-action/refresh')
+    expect(new Headers(init?.headers).get('authorization')).toBe('Bearer ' + locator)
     expect(init?.method).toBe('POST')
     expect(init?.credentials).toBe('omit')
     expect(init?.body).toBe('{}')
