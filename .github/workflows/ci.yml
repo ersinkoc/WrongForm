@@ -445,7 +445,7 @@ jobs:
         include:
           - runner: macos-26
             architecture: arm64
-          - runner: macos-15-intel
+          - runner: macos-26-intel
             architecture: x64
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -462,7 +462,11 @@ jobs:
       - name: Install local test services on Intel
         if: matrix.architecture == 'x64'
         run: bash tooling/browser-tests/install-native-safari-intel.sh
-      - run: sudo /usr/bin/safaridriver --enable
+      - name: Record and enable the bundled Safari driver
+        run: |
+          sw_vers -productVersion
+          /usr/bin/safaridriver --version
+          sudo /usr/bin/safaridriver --enable
       - name: Build the installation
         run: pnpm exec turbo run build --filter=@wrongform/deployment --filter=@wrongform/admin --filter=@wrongform/runtime --filter=@wrongform/sdk
       - name: Verify the native Safari journey
@@ -556,6 +560,8 @@ jobs:
           path: ${{ runner.temp }}/native-safari
       - name: Require consecutive native Safari major versions
         run: |
+          reports=("$RUNNER_TEMP"/native-safari/wrongform-native-safari-{arm64,x64}/wrongform-native-safari.json)
+          jq -r '"\(.architecture) Safari \(.version) (macOS \(.platformVersion))"' "${reports[@]}"
           jq -se '
             map(.version | split(".")[0] | tonumber) | sort | length == 2 and .[1] == (.[0] + 1)
-          ' "$RUNNER_TEMP"/native-safari/wrongform-native-safari-{arm64,x64}/wrongform-native-safari.json
+          ' "${reports[@]}"

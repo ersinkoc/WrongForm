@@ -4560,10 +4560,11 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 
 - [x] Durum
 - Bağımlılık: P7-T16gj
-- Referans: `00 §6`, ADR 1282, ADR 1289
+- Referans: `00 §6`, ADR 1282, ADR 1289 ve ADR 1302
 - Dosyalar: `.github/workflows/ci.yml`, `tooling/browser-tests/install-native-safari-intel.sh`, `apps/admin/test/e2e/company-native-safari.e2e.ts`
 - Kabul kriterleri: macOS Intel koşucusu SHA-256 doğrulanmış PostgreSQL 19, Caddy ve Mailpit paketlerini kullanır. Aynı SafariDriver akışı bir kalıcı yanıtı doğrular. iOS Safari 16+ için bağımsız kanıt gerekir.
 - GitHub kanıtı: Safari 26.6, macOS 15.7.9 ve x64 üzerinde kuruluş girişi, yeniden yükleme sonrası düzenleyici kaydı, e-posta doğrulaması ve PDF yüklemesi geçti. Sürükle-bırak alanından gönderilen PDF'li formun bir kalıcı yanıtı PostgreSQL’de doğrulandı. [Koşu](https://github.com/ersinkoc/WrongForm/actions/runs/48605898491/job/149364615474) · [Rapor](https://github.com/ersinkoc/WrongForm/actions/runs/48605898491/artifacts/16434660544)
+- Koşucu güncellemesi: macOS 15 Intel imajı Safari 27.2 verdiğinde ardışık sürüm kontrolü durdu. Masaüstü koşusu için GitHub'ın Safari 26.6 listelediği `macos-26-intel` seçilir. Sürüm denetimi gerçek tarayıcı raporlarını ve koşucu mimarilerini günlüğe yazar. [ADR 1302](../../adr/1302-use-the-intel-safari-26-image.md)
 
 ### P7-T16gq — Safari 16'da imza ve çizim tarama beklemesini sürdür
 
