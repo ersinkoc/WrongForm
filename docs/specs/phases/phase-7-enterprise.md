@@ -3888,6 +3888,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Yanıt düzenleme, düzeltme, toplu işlemler, özel PDF, doğrulama, workflow ve denetim okumaları gerçek HTTP testlerine bağlanır. Üretme izni iptal edildiğinde toplu PDF durumunu okuma, yeni bağlantı alma ve mevcut bağlantıyla indirme aynı oturum için 403 döndürür. Ortak ve atanmış veritabanı sonuçları ayrı kaydedilir.
 - Doğrulama: İki seçili PostgreSQL test parçasında 52 test ve genel doğrulamada 3.009 test geçti. Önceki geçerli sonuçlarla birleştirilen 127 senaryo, paketli OpenAPI'deki 434 işlemin 377'sine eşleşti. 57 işlem boş kanıt listesiyle raporlandı.
 
+### P7-T16dp — Katılımcı belgelerinin ve uyumluluk uçlarının yetki kanıtını kaydet
+- [x] Durum
+- Bağımlılık: P7-T16do
+- Referans: §2.9, `07 §4.5, §4.6, §4.9`, ADR 1209
+- Dosyalar: Yetki kanıtı eşlemeleri, rapor testi ve PostgreSQL katılımcı, onay ve düzeltme entegrasyon testleri
+- Kabul kriterleri: Onay ve durum belgeleri tarayıcıya kimlik bilgisi yazmadan önbelleksiz döner. Bağlantısız taslak yolu 404 döndürür ve eski taslak bağlantısı yayım kapsamını korur. Eski onay ve düzeltme API yollarında aynı tek kullanımlık doğrulama kuralları geçerlidir. Gözlenen HTTP yöntemleri paketli OpenAPI ile eşleştirilir.
+- Doğrulama: İki seçili test parçasında Chromium dahil 12 entegrasyon testi ve genel doğrulamada 3.009 test geçti. Önceki geçerli sonuçlarla birleştirilen 132 senaryo, paketli OpenAPI'deki 434 işlemin 402'sine eşleşti. 32 işlem boş kanıt listesiyle raporlandı.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.

@@ -110,6 +110,9 @@ async function exerciseAction(pool: DatabasePool, source: DatabasePool) {
     const refresh = (locator: string) => app.fetch(new Request(url + '/refresh', {
       method: 'POST', headers: { origin, 'content-type': 'application/json', ...bearer(locator) }, body: '{}',
     }))
+    const refreshLegacy = (locator: string) => app.fetch(new Request(legacy(locator) + '/refresh', {
+      method: 'POST', headers: { origin, 'content-type': 'application/json' }, body: '{}',
+    }))
     expect((await get(expired.token)).status).toBe(404)
     expect((await get(cancelled.token)).status).toBe(404)
     expect((await get(createOpaqueToken())).status).toBe(404)
@@ -147,7 +150,7 @@ async function exerciseAction(pool: DatabasePool, source: DatabasePool) {
     expect((await get(oldToken)).status).toBe(404)
     expect((await app.fetch(new Request(legacy(oldToken)))).status).toBe(404)
     for (const locator of [expired.token, cancelled.token, createOpaqueToken(), active.token]) {
-      const recovery = await refresh(locator)
+      const recovery = await (assigned ? refresh : refreshLegacy)(locator)
       expect(recovery.status).toBe(204)
       expect(await recovery.text()).toBe('')
     }
@@ -162,6 +165,9 @@ async function exerciseAction(pool: DatabasePool, source: DatabasePool) {
     expect(await pool.query('SELECT action_token_expires_at FROM core.workflow_tasks WHERE tenant_id = $1 AND id = $2', [tenantId, active.taskId])).toEqual(deadline)
     const submit = (body: object, source = origin, token = approvalToken) => app.fetch(new Request(url, {
       method: 'POST', headers: { origin: source, 'content-type': 'application/json', ...bearer(token) }, body: JSON.stringify(body),
+    }))
+    const submitLegacy = (body: object) => app.fetch(new Request(legacy(approvalToken), {
+      method: 'POST', headers: { origin, 'content-type': 'application/json' }, body: JSON.stringify(body),
     }))
     const loaded = await get(approvalToken)
     expect(loaded.status).toBe(200)
@@ -182,6 +188,7 @@ async function exerciseAction(pool: DatabasePool, source: DatabasePool) {
     expect((await submit({ ...link, decision: 'approved' }, origin, active.token)).status).toBe(404)
     expect((await submit({ ...link, decision: 'approved' }, 'https://outside.example.test')).status).toBe(403)
     expect((await submit({ csrf: createOpaqueToken(), decision: 'approved' })).status).toBe(403)
+    expect((await submitLegacy({ csrf: createOpaqueToken(), decision: 'approved' })).status).toBe(403)
     expect((await submit({ ...link, decision: 'rejected' })).status).toBe(422)
     if (assigned) {
       const route = createHash('sha256').update('wrongform.workflow.action-route.v1:' + active.token).digest('hex')
@@ -192,7 +199,8 @@ async function exerciseAction(pool: DatabasePool, source: DatabasePool) {
       expect((await submit({ ...link, decision: 'approved' })).status).toBe(404)
       await source.query('UPDATE core.workspaces SET archived_at = NULL WHERE tenant_id = $1 AND id = $2', [tenantId, workspace])
     }
-    const writes = await Promise.all([submit({ ...link, decision: 'approved' }), submit({ ...link, decision: 'approved' })])
+    const decide = assigned ? submit : submitLegacy
+    const writes = await Promise.all([decide({ ...link, decision: 'approved' }), decide({ ...link, decision: 'approved' })])
     expect(writes.map(result => result.status).sort()).toEqual([204, 404])
     expect(invoke).toHaveBeenCalledOnce()
     expect((await get(approvalToken)).status).toBe(404)

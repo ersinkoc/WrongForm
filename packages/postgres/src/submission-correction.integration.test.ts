@@ -177,8 +177,11 @@ async function exerciseCorrection(pool: DatabasePool, source: DatabasePool, prot
     const request = (value: string, operation: string) => app.fetch(new Request(bearerEdit + '/' + operation, {
       method: 'POST', headers: { 'content-type': 'application/json', ...bearer(value) }, body: '{}',
     }))
+    const legacy = (value: string, operation: string) => app.fetch(new Request(publicEdit + value + '/' + operation, {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}',
+    }))
     const authorize = async (emailProof: string) => {
-      const opened = await request(emailProof, 'authorize')
+      const opened = await legacy(emailProof, 'authorize')
       expect(opened.status).toBe(200)
       return v.object({ editToken: v.string() }).parse(await opened.json()).editToken
     }
@@ -194,7 +197,8 @@ async function exerciseCorrection(pool: DatabasePool, source: DatabasePool, prot
     await pool.query(`UPDATE core.submission_correction_requests SET authorization_expires_at = clock_timestamp() - interval '1 second'
       WHERE tenant_id = $1 AND id = $2`, [tenantId, receipt.id])
     expect((await request(initialProof, 'authorize')).status).toBe(401)
-    expect((await request(locatorToken, 'refresh')).status).toBe(204)
+    const refreshed = assigned ? await legacy(locatorToken, 'refresh') : await request(locatorToken, 'refresh')
+    expect(refreshed.status).toBe(204)
     const freshProof = await delivered(receipt.id)
     expect(freshProof).not.toBe(initialProof)
     const exchanges = await Promise.all([request(freshProof, 'authorize'), request(freshProof, 'authorize')])

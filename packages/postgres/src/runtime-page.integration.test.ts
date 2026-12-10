@@ -196,7 +196,8 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each(['single', 'wizard
       const app = createHttpApp({
         version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
         security: { requests: kernel.requests }, rateLimiter: createRateLimiter(database, { secret: Buffer.alloc(32, 128) }),
-        routes: [shared.route, assets.route, runtime.route, ...createRuntimeLinkRoutes({ database, requests: kernel.requests, runtime }),
+        routes: [shared.route, assets.route, runtime.route, ...runtime.actionRoutes, ...runtime.trackingRoutes,
+          ...createRuntimeLinkRoutes({ database, requests: kernel.requests, runtime }),
           ...createFileAccessRoutes({ database, kernel, storage, masterKey, publicUrl: 'http://127.0.0.1' }),
           createRespondentMediaRoute({ database, kernel, storage, masterKey, publicUrl: 'http://127.0.0.1' }),
           ...createRuntimeResumeRoutes({ database, requests: kernel.requests, runtime }), createRespondentStartRoute({ database, kernel }),
@@ -251,6 +252,12 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each(['single', 'wizard
         const iconResponse = await page.request.get(origin + icon)
         expect(iconResponse.status()).toBe(200)
         expect(iconResponse.headers()['content-type']).toBe('image/png')
+        const importMap = await page.locator('script[type="importmap"]').textContent() ?? '{}'
+        const { imports } = v.object({ imports: v.record(v.string()) }).parse(JSON.parse(importMap))
+        for (const prefix of ['/_modules/', '/_plugins/']) {
+          const asset = Object.values(imports).find(path => path.startsWith(prefix)) ?? expect.unreachable('Missing ' + prefix + ' asset')
+          expect((await page.request.get(origin + asset)).status()).toBe(200)
+        }
         await browserExpect(page.getByRole('heading', { name: 'Realtime form' })).toBeVisible()
         await browserExpect(page.locator('html')).toHaveAttribute('data-wf-theme', 'system')
         expect(await page.locator('body').evaluate(node => node.ownerDocument.defaultView?.getComputedStyle(node).backgroundColor))
@@ -533,6 +540,22 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each(['single', 'wizard
         expect(await sessions()).toEqual(expect.arrayContaining([{ form_version_id: older }, { form_version_id: newer }]))
         expect(attempts).toEqual([{ version: older, cookie: undefined }, { version: older, cookie: undefined }, { version: newer, cookie: undefined }])
         if (mode === 'wizard') {
+          const sample = createOpaqueToken()
+          for (const [path, title] of [
+            ['/a/review', 'Review request'], ['/a/' + sample, 'Review request'],
+            ['/s/status', 'Track response'], ['/s/' + sample, 'Track response'],
+          ] as const) {
+            const shell = await page.request.get(origin + path)
+            expect(shell.status()).toBe(200)
+            expect(shell.headers()['cache-control']).toBe('no-store')
+            expect(shell.headers()['referrer-policy']).toBe('no-referrer')
+            const body = await shell.text()
+            expect(body).toContain(title)
+            expect(body).not.toContain(sample)
+          }
+          const missingResume = await page.request.get(origin + '/r')
+          expect(missingResume.status()).toBe(404)
+          expect(missingResume.headers()['referrer-policy']).toBe('no-referrer')
           const api = origin + '/api/public/v1/sessions'
           const emailedResume = emailed ?? expect.unreachable('Expected an emailed resume address')
           expect(emailedResume.pathname).toBe('/r/review')
@@ -542,7 +565,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each(['single', 'wizard
           expect(head.status()).toBe(200)
           expect(head.headers()['referrer-policy']).toBe('no-referrer')
           expect(head.headers()['content-security-policy']).not.toContain("'wasm-unsafe-eval'")
-          const legacyResume = await page.request.head(origin + '/r/' + proof)
+          const legacyResume = await page.request.get(origin + '/r/' + proof)
           expect(legacyResume.status()).toBe(200)
           expect(legacyResume.headers()['content-security-policy']).toContain("'wasm-unsafe-eval'")
           const resumed = await browser.newPage({ locale: 'tr-TR', viewport: { width: 390, height: 844 } })
