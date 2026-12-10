@@ -40,16 +40,20 @@ async function publicSteps(tx: SqlExecutor, tenantId: string, submissionId: stri
 }
 
 export function createWorkflowTrackingRoute(database: Pick<DatabasePools, 'withPlatform' | 'withTenant'>, masterKey: Uint8Array,
-  content?: Pick<TenantContentReader, 'read'>): HttpRoute {
+  content?: Pick<TenantContentReader, 'read'>, transport: 'path' | 'header' = 'path'): HttpRoute {
   const authorization = createTrackingAuthorization(masterKey)
+  const legacy = transport === 'path'
   return {
-    path: '/api/public/v1/tracking/{token}', method: 'get', operationId: 'readWorkflowTracking', summary: 'Read the public response receipt status',
-    parameters: [{ in: 'path', name: 'token', required: true, schema: v.string() }],
+    path: legacy ? '/api/public/v1/tracking/{token}' : '/api/public/v1/response-status',
+    method: 'get', operationId: legacy ? 'readWorkflowTracking' : 'readResponseStatus',
+    summary: legacy ? 'Read the public response receipt status' : 'Read the public response status with a Bearer credential',
+    parameters: legacy ? [{ in: 'path', name: 'token', required: true, schema: v.string() }] : [],
     rateLimit: ({ clientIp }) => ({ namespace: 'workflow-tracking-ip', subject: clientIp ?? 'unavailable', limit: 90, windowMs: 60_000 }),
     responses: { 200: { description: 'Public response status', schema: workflowTrackingResponseSchema },
       404: { description: 'Unknown tracking link' }, 503: { description: 'The assigned organization database is unavailable' } },
-    async handler({ params, customDomain }) {
-      const access = authorization.read(params.token, new Date())
+    async handler({ params, request, customDomain }) {
+      const credential = legacy ? params.token : /^Bearer ([^\s,]+)$/iu.exec(request.headers.get('authorization') ?? '')?.[1]
+      const access = authorization.read(credential, new Date())
       if (!access) throw notFound()
       const digest = digestOpaqueToken(access.locator)
       const tenantId = await database.withPlatform('tenancy', tx =>

@@ -71,23 +71,28 @@ interface TrackingRecoveryKeys {
   readonly contactKeys?: Pick<ContactKeys, 'forVersion'>
 }
 
-export function createWorkflowTrackingRecoveryRoute({ database, kernel, masterKey, contactKeys, content }: TrackingRecoveryKeys & {
+export function createWorkflowTrackingRecoveryRoute({ database, kernel, masterKey, contactKeys, content, transport = 'path' }: TrackingRecoveryKeys & {
   readonly database: Pick<DatabasePools, 'withPlatform'>
   readonly kernel: Pick<WrongformKernel, 'events' | 'requests'>
   readonly content?: Pick<TenantContentRouter, 'write'>
+  readonly transport?: 'path' | 'header'
 }) {
   const resolve = createVerifiedResponseRecipient(masterKey, contactKeys)
   const outbox = kernel.events.outbox
   if (!outbox) throw new WfError('event.outbox_unavailable', 'Tracking recovery requires a transactional outbox')
   const windowMs = 3_600_000
+  const legacy = transport === 'path'
   return jsonBodyRoute({
-    path: '/api/public/v1/tracking/{token}/refresh', method: 'post', operationId: 'refreshWorkflowTracking',
-    summary: 'Request another email tracking link',
-    parameters: [{ in: 'path', name: 'token', required: true, schema: v.string() }], body: v.strictObject({}), maxBodyBytes: 512,
+    path: legacy ? '/api/public/v1/tracking/{token}/refresh' : '/api/public/v1/response-status/refresh',
+    method: 'post', operationId: legacy ? 'refreshWorkflowTracking' : 'refreshResponseStatus',
+    summary: legacy ? 'Request another email tracking link' : 'Request another email tracking link using its locator as a Bearer credential',
+    parameters: legacy ? [{ in: 'path', name: 'token', required: true, schema: v.string() }] : [],
+    body: v.strictObject({}), maxBodyBytes: 512,
     rateLimit: ({ clientIp }) => ({ namespace: 'tracking-recovery-ip', subject: clientIp ?? 'unavailable', limit: 30, windowMs }),
     responses: { 204: { description: 'Recovery request accepted' }, 429: { description: 'Too many recovery requests' } },
-  }, async ({ params, customDomain, consumeRateLimit, requestId }) => {
-    const locator = opaqueTokenSchema.safeParse(params.token).data
+  }, async ({ params, request, customDomain, consumeRateLimit, requestId }) => {
+    const credential = legacy ? params.token : /^Bearer ([^\s,]+)$/iu.exec(request.headers.get('authorization') ?? '')?.[1]
+    const locator = opaqueTokenSchema.safeParse(credential).data
     if (locator) {
       const digest = digestOpaqueToken(locator)
       const tenantId = await database.withPlatform('tenancy', sql =>
@@ -139,7 +144,7 @@ export function registerWorkflowTrackingRecovery({ consumers, masterKey, contact
     const origin = await resolveInstallationPublicUrl(authority, base)
     const { locale, formTitle, number } = response
     const content = render({ template: 'workflow-tracking', formTitle, number, locale, brand,
-      trackingUrl: new URL('/s/' + authorization.email(locator, new Date()), origin).href })
+      trackingUrl: new URL('/s/status#' + authorization.email(locator, new Date()), origin).href })
     signal.throwIfAborted()
     await send({ transaction: authority, tenantId, signal }, { template: 'workflow-tracking', locale, to: recipient, data: {}, content })
   })

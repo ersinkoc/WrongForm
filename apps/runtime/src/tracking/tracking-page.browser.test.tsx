@@ -43,7 +43,11 @@ test('an expired tracking link requests a replacement only after an explicit cli
     await recovery.click()
     await expect.element(page.getByRole('status')).toHaveTextContent(
       'If tracking is still available, a new link will be sent to the verified email address.')
-    expect(fetch).toHaveBeenNthCalledWith(2, '/api/public/v1/tracking/' + locator + '/refresh',
+    expect(fetch).toHaveBeenNthCalledWith(1, '/api/public/v1/response-status',
+      expect.objectContaining({ method: 'GET', credentials: 'omit' }))
+    expect(new Headers(fetch.mock.calls[0]?.[1]?.headers).get('authorization')).toBe('Bearer ' + token)
+    expect(fetch).toHaveBeenNthCalledWith(2, '/api/public/v1/response-status/refresh',
       expect.objectContaining({ method: 'POST', credentials: 'omit', body: '{}' }))
+    expect(new Headers(fetch.mock.calls[1]?.[1]?.headers).get('authorization')).toBe('Bearer ' + locator)
   } finally { root.unmount(); host.remove(); vi.unstubAllGlobals() }
 })

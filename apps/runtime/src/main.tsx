@@ -22,7 +22,7 @@ if (root) {
   const location = new URL(window.location.href)
   const verifyCode = readVerificationCode(location.pathname)
   const actionToken = location.pathname === '/a/review' ? location.hash.slice(1) : /^\/a\/([^/]+)\/?$/u.exec(location.pathname)?.[1]
-  const trackingToken = /^\/s\/([^/]+)\/?$/u.exec(location.pathname)?.[1]
+  const trackingToken = location.pathname === '/s/status' ? location.hash.slice(1) : /^\/s\/([^/]+)\/?$/u.exec(location.pathname)?.[1]
   const editToken = readResponseEditToken(location.pathname)
   const correctionAccess = document.querySelector<HTMLMetaElement>('meta[name="wrongform-correction-access"]')?.content
   const resumeToken = readResumeToken(location.pathname)
@@ -30,12 +30,12 @@ if (root) {
     language={document.documentElement.lang === 'tr' ? 'tr' : 'en'} /></Suspense>
     : actionToken !== undefined ? <Suspense fallback={null}><ActionPage token={actionToken} preselected={location.searchParams.get('d')}
       language={document.documentElement.lang === 'tr' ? 'tr' : 'en'} /></Suspense>
-    : trackingToken ? <Suspense fallback={null}><TrackingPage token={trackingToken}
+    : trackingToken !== undefined ? <Suspense fallback={null}><TrackingPage token={trackingToken}
       language={document.documentElement.lang === 'tr' ? 'tr' : 'en'} /></Suspense>
     : editToken && correctionAccess ? <ResponseCorrectionAccess token={editToken} mode={correctionAccess} />
     : editToken ? <ResponseEditShell token={editToken} started={beginResponseEdit(editToken)} />
     : resumeToken ? <ResumeForm token={resumeToken} /> :
     <Suspense fallback={<OpeningForm />}><SessionShell started={beginForm(location)} /></Suspense>
-  if (!verifyCode && !trackingToken && actionToken === undefined) observeEmbeddedDocument()
+  if (!verifyCode && trackingToken === undefined && actionToken === undefined) observeEmbeddedDocument()
   createRoot(root).render(<StrictMode>{content}</StrictMode>)
 }

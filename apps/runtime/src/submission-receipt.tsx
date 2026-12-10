@@ -51,7 +51,7 @@ export function SubmissionReceipt({ receipt, session, t }: {
       <p className="m-0 text-sm font-medium tabular-nums text-(--wf-color-muted)">{t('submit.number', { number: receipt.number })}</p>
       {confirmation.kind === 'redirect' && <a className={receiptLink} href={confirmation.url}>{t('wizard.next')}</a>}
       {confirmation.kind === 'message' && receipt.trackingToken && <a className={receiptLink}
-        href={'/s/' + encodeURIComponent(receipt.trackingToken)} rel="noreferrer">{t('submit.track')}</a>}
+        href={'/s/status#' + encodeURIComponent(receipt.trackingToken)} rel="noreferrer">{t('submit.track')}</a>}
       {editUrl && <a className={receiptLink} href={editUrl} rel="noreferrer">{t('edit.title')}</a>}
       {receiptPdf ? <ReceiptPdf key={`${session.id}:${receipt.submissionId}`} submissionId={receipt.submissionId} session={session} t={t} />
         : pdfUrl && <a className={receiptLink} href={pdfUrl}>{t('submit.pdf')}</a>}

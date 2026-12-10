@@ -94,6 +94,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('opens a verified host 
         ['POST', '/api/public/v1/workflow-action/refresh'],
         ['GET', '/api/public/v1/actions/' + authorization], ['POST', '/api/public/v1/actions/' + authorization],
         ['POST', '/api/public/v1/actions/' + locator + '/refresh'], ['GET', '/s/' + authorization], ['GET', '/s/' + emailTracking],
+        ['GET', '/s/status'], ['HEAD', '/s/status'], ['GET', '/api/public/v1/response-status'], ['POST', '/api/public/v1/response-status/refresh'],
         ['GET', '/api/public/v1/tracking/' + emailTracking], ['POST', '/api/public/v1/tracking/' + locator + '/refresh']] as const) {
         expect(await customDomains(new Request(custom + path, { method }))).toMatchObject({ customDomain: { tenantId, origin: custom } })
       }
@@ -103,6 +104,8 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('opens a verified host 
       expect(await customDomains(new Request(custom + '/api/public/v1/workflow-action/refresh'))).toMatchObject({ status: 404 })
       const trackingRecoveryGet = await customDomains(new Request(custom + '/api/public/v1/tracking/' + locator + '/refresh'))
       expect(trackingRecoveryGet).toMatchObject({ status: 404 })
+      expect(await customDomains(new Request(custom + '/api/public/v1/response-status/refresh'))).toMatchObject({ status: 404 })
+      expect(await customDomains(new Request(custom + '/s'))).toMatchObject({ request: { url: custom + '/f/realtime-test/s' } })
       const alias = await fetchPage(custom + '/realtime-form')
       expect(alias.status).toBe(200)
       expect(await alias.text()).toContain('name="wrongform-public-path" content="/f/realtime-test/realtime-form"')

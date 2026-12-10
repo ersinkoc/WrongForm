@@ -29,6 +29,10 @@ export function TrackingPage({ token, language }: { readonly token: string; read
 
   useEffect(() => () => { recovering.current?.abort(); recovering.current = null }, [token])
   useEffect(() => {
+    if (!token) {
+      setResult({ kind: 'missing' })
+      return
+    }
     const controller = new AbortController()
     void createRespondentClient().tracking(token, controller.signal).then(data => {
       if (!controller.signal.aborted) setResult({ kind: 'ready', data })

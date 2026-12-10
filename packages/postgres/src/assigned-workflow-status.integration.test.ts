@@ -72,7 +72,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('sends an assigned stat
         const message = send.mock.calls[0]?.[1]
         expect(message).toMatchObject({ to: address, template: 'workflow-respondent-status', data: {} })
         expect(message?.content?.html).toContain('Canonical brand')
-        expect(message?.content?.text).toContain('https://forms.example.test/s/' + token)
+        expect(message?.content?.text).toContain('https://forms.example.test/s/status#' + token)
         const route = createHash('sha256').update('wrongform.response.tracking-route.v1:' + token).digest('hex')
         expect(await source.query('SELECT route_digest FROM core.response_tracking_locations WHERE tenant_id = $1', [tenantId])).toEqual([{ route_digest: route }])
         expect(await target.query('SELECT route_digest FROM core.response_tracking_locations WHERE tenant_id = $1', [tenantId])).toEqual([])
@@ -82,17 +82,18 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('sends an assigned stat
         }
         const app = createHttpApp({ version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
           security: { requests: kernel.requests }, rateLimiter: createRateLimiter(primary, { secret: masterKey }),
-          routes: [createWorkflowTrackingRoute(primary, masterKey, content),
-            createWorkflowTrackingRecoveryRoute({ database: primary, kernel, masterKey, contactKeys, content })] })
-        const api = 'https://forms.example.test/api/public/v1/tracking/'
-        const proof = message?.content?.text.match(/\/s\/([A-Za-z0-9_-]{43}\.[0-9]{1,15}\.[A-Za-z0-9_-]{43})/u)?.[1]
+          routes: [createWorkflowTrackingRoute(primary, masterKey, content, 'header'),
+            createWorkflowTrackingRecoveryRoute({ database: primary, kernel, masterKey, contactKeys, content, transport: 'header' })] })
+        const api = 'https://forms.example.test/api/public/v1/response-status'
+        const bearer = (value: string) => ({ Authorization: 'Bearer ' + value })
+        const proof = message?.content?.text.match(/\/s\/status#([A-Za-z0-9_-]{43}\.[0-9]{1,15}\.[A-Za-z0-9_-]{43})/u)?.[1]
           ?? expect.unreachable('Expected the email tracking proof')
-        expect((await app.fetch(new Request(api + token))).status).toBe(404)
-        const loaded = await app.fetch(new Request(api + proof))
+        expect((await app.fetch(new Request(api, { headers: bearer(token) }))).status).toBe(404)
+        const loaded = await app.fetch(new Request(api, { headers: bearer(proof) }))
         expect(loaded.status).toBe(200)
         expect(await loaded.json()).toMatchObject({ number: 1 })
-        const refresh = () => app.fetch(new Request(api + token + '/refresh', {
-          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}',
+        const refresh = () => app.fetch(new Request(api + '/refresh', {
+          method: 'POST', headers: { 'Content-Type': 'application/json', ...bearer(token) }, body: '{}',
         }))
         await source.query('UPDATE core.workspaces SET archived_at = now() WHERE tenant_id = $1 AND id = $2', [tenantId, workspace])
         expect((await refresh()).status).toBe(204)

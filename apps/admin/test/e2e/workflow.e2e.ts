@@ -168,7 +168,9 @@ export async function exercisePurchaseWorkflow({ page, browser, origin, mailbox,
       const runStates = async () => (await responseRuns()).map(run => run.status)
       const memberTasks = async () => tasks.parse(await (await get('/api/v1/tasks?mine=true&submissionId=' + submissionId)).json()).items
       const trackingInfo = async () => {
-        const response = await visitor.request.get(new URL('/api/public/v1/tracking/' + trackingToken, origin).href)
+        const response = await visitor.request.get(new URL('/api/public/v1/response-status', origin).href, {
+          headers: { Authorization: 'Bearer ' + trackingToken },
+        })
         expect(response.status()).toBe(200)
         return tracking.parse(await response.json())
       }
@@ -272,7 +274,7 @@ export async function exercisePurchaseWorkflow({ page, browser, origin, mailbox,
         expect((await pdf.body()).subarray(0, 5).toString()).toBe('%PDF-')
       }
       expect(await deliveries()).toHaveLength(received.size)
-      await visitor.goto(new URL('/s/' + trackingToken, origin).href)
+      await visitor.goto(new URL('/s/status#' + trackingToken, origin).href)
       await expect(visitor.getByText('Closed', { exact: true })).toBeVisible()
     }
   } finally { await visitor.close() }

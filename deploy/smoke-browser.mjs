@@ -341,14 +341,18 @@ try {
     step = 'load the public tracking application'
     const tracking = await browser.newPage({ locale: 'en-US' })
     tracking.setDefaultTimeout(15_000)
-    const trackingShell = await tracking.goto(new URL('/s/' + receipt.trackingToken, origin).href)
+    const trackingApi = new URL('/api/public/v1/response-status', origin).href
+    const statusRequest = tracking.waitForRequest(request => request.url() === trackingApi)
+    const trackingShell = await tracking.goto(new URL('/s/status#' + receipt.trackingToken, origin).href)
     step = 'read the public tracking application heading after HTTP ' + trackingShell?.status()
     expect(trackingShell?.status()).toBe(200)
+    expect(trackingShell?.url()).toBe(new URL('/s/status', origin).href)
+    expect((await (await statusRequest).allHeaders()).authorization === 'Bearer ' + receipt.trackingToken).toBe(true)
     await tracking.getByRole('heading', { name: 'Track response', exact: true }).waitFor()
     step = 'read the initial status from the tracking page'
     await tracking.getByText('New', { exact: true }).waitFor()
     step = 'verify the public tracking metadata fields'
-    const statusDocument = await tracking.request.get(new URL('/api/public/v1/tracking/' + receipt.trackingToken, origin).href)
+    const statusDocument = await tracking.request.get(trackingApi, { headers: { Authorization: 'Bearer ' + receipt.trackingToken } })
     expect(statusDocument.headers()['cache-control']).toBe('no-store')
     expect(Object.keys(await statusDocument.json()).sort()).toEqual(['number', 'status', 'submittedAt'])
 

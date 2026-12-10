@@ -658,7 +658,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each(['ordinary', 'encr
               expect(statusMail).toHaveBeenCalledTimes(1)
               const message = statusMail.mock.calls[0]?.[1]
               expect(message).toMatchObject({ to: address, template: 'workflow-respondent-status', data: {} })
-              expect(message?.content?.text).toContain('https://forms.example.test/s/' + trackingToken + '.')
+              expect(message?.content?.text).toContain('https://forms.example.test/s/status#' + trackingToken + '.')
               expect(message?.content?.text).not.toContain('Corrected')
             }, { timeout: 12_000, interval: 50 })
             expect(await (await track()).json()).toMatchObject({ status: { en: 'Closed' } })

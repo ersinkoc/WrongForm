@@ -3718,6 +3718,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Yeni e-posta bağlantısında kanıt tarayıcı parçasındadır. Belge isteğinde gönderilmez. Okuma, karar ve yeni bağlantı isteği sabit API yollarında Bearer başlığı kullanır. Eski bağlantı ve istemci yolları mevcut süre, tenant ve aynı kaynak kurallarıyla çalışır. Her iki veritabanı düzeninde ilk okuma kararı kaydetmez ve tekrar karar reddedilir.
 - Doğrulama: İki Chromium testi, paylaşımlı ve atanmış veritabanları dahil 10 PostgreSQL testi ve SMTP'li Docker Compose provası geçti. Paket provası tarayıcının belge isteğinde kanıtı göndermediğini ve API isteğinde yalnız Bearer başlığını kullandığını doğruladı. Genel doğrulamada 3.001 test geçti.
 
+### P7-T16cu — Yeni takip kanıtını HTTP adresinden çıkar
+- [x] Durum
+- Bağımlılık: P7-T16ah, P7-T16ct
+- Referans: §2.9, `07 §3, §4`, ADR 1136 ve ADR 1189
+- Dosyalar: Tarayıcı makbuzu, takip ve kurtarma sayfası, e-posta işçileri, SDK, HTTP ve özel alan adı yolları
+- Kabul kriterleri: Yeni makbuz ve e-posta bağlantıları yetkiyi tarayıcı parçasında taşır. İlk belge isteği kanıtı içermez. Durum ve açık yenileme istekleri sabit API yollarında Bearer başlığı kullanır. Eski bağlantılar mevcut süre ve kapsamla çalışır. İki veri yerleşiminde özgün doğrulanmış alıcı ve özel alan adı kuralları korunur.
+- Doğrulama: Dört Chromium testi ve paylaşımlı, atanmış ve özel alan adı senaryolarını kapsayan 26 PostgreSQL testi geçti. Genel doğrulamada 3.001 test geçti.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.

@@ -20,7 +20,7 @@ type OpenLink = Extract<AccessLinkResolution, { kind: 'open' }>
 export interface RuntimeSpa {
   readonly route: HttpRoute
   readonly verificationRoute: HttpRoute
-  readonly trackingRoute: HttpRoute
+  readonly trackingRoutes: readonly HttpRoute[]
   readonly actionRoutes: readonly HttpRoute[]
   render(request: HttpRequest, link: OpenLink, embedParent?: string): Promise<Response>
   renderResume(request: HttpRequest, respondent: PreparedRespondent): Promise<Response>
@@ -83,6 +83,16 @@ export async function loadRuntimeSpa(directory: string, plugins: Pick<PluginAsse
         'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow',
       } })
     }
+    const trackingRoute: HttpRoute = {
+      path: '/s/{token}', method: 'get', operationId: 'openWorkflowTracking', summary: 'Open the response tracking page',
+      parameters: [{ in: 'path', name: 'token', required: true, schema: v.string() }],
+      responses: { 200: { description: 'Response tracking application' } },
+      async handler(event) {
+        const response = await renderStandalone(event, { en: 'Track response', tr: 'Yanıtı takip et' })
+        response.headers.set('Referrer-Policy', 'no-referrer')
+        return response
+      },
+    }
     const actionRoute: HttpRoute = {
       path: '/a/{token}', method: 'get', operationId: 'openWorkflowAction', summary: 'Open the external approval page',
       parameters: [{ in: 'path', name: 'token', required: true, schema: v.string() }],
@@ -116,16 +126,7 @@ export async function loadRuntimeSpa(directory: string, plugins: Pick<PluginAsse
           return renderStandalone(event, { en: 'Document verification', tr: 'Belge doğrulama' })
         },
       },
-      trackingRoute: {
-        path: '/s/{token}', method: 'get', operationId: 'openWorkflowTracking', summary: 'Open the response tracking page',
-        parameters: [{ in: 'path', name: 'token', required: true, schema: v.string() }],
-        responses: { 200: { description: 'Response tracking application' } },
-        async handler(event) {
-          const response = await renderStandalone(event, { en: 'Track response', tr: 'Yanıtı takip et' })
-          response.headers.set('Referrer-Policy', 'no-referrer')
-          return response
-        },
-      },
+      trackingRoutes: [{ ...trackingRoute, path: '/s/status', parameters: [], operationId: 'openResponseStatus' }, trackingRoute],
       actionRoutes: [{ ...actionRoute, path: '/a/review', parameters: [], operationId: 'openWorkflowApproval' }, actionRoute],
       render(event, { form, link }, embedParent) {
         const { locales, defaultLocale } = form.schema.settings

@@ -139,6 +139,8 @@ async function fixture(pool: Parameters<typeof seedRealtimeForm>[0], count: numb
         documentsAvailable: printReceipt || mailReceipt,
         guard: input => input.honeypotEnabled && input.honeypotValue ? 'reject' : 'allow', rejectedSpam, protection }),
       createWorkflowTrackingRoute(database, masterKey),
+      createWorkflowTrackingRoute(database, masterKey, undefined, 'header'),
+      createWorkflowTrackingRecoveryRoute({ database, kernel, masterKey, transport: 'header' }),
       createWorkflowTrackingRecoveryRoute({ database, kernel, masterKey }), createRespondentDraftRoute({ database, requests: kernel.requests }),
       ...(tenantValidator !== undefined ? createRespondentEditRoutes(database, activeKernel, undefined, undefined, protection) : []),
       ...(receiptStorage ? createRespondentReceiptDocumentRoutes({ database, requests: kernel.requests, masterKey, publicUrl: publicUrl.href, storage: receiptStorage }) : [])],
@@ -712,22 +714,26 @@ runInPostgres('sends a private receipt PDF once after rendering and sends a plai
       expect(message).toMatchObject({ to: mailbox, template: 'form-receipt',
         attachments: [{ pdf: { filename: expect.stringMatching(/\.pdf$/u) } }] })
       expect(Buffer.from(message?.attachments?.[0]?.pdf?.bytes ?? []).toString()).toContain('Private respondent fixture')
-      const emailTrackingToken = message?.content?.text.match(/\/s\/([A-Za-z0-9_-]{43}\.[0-9]{1,15}\.[A-Za-z0-9_-]{43})/u)?.[1]
+      const emailTrackingToken = message?.content?.text.match(/\/s\/status#([A-Za-z0-9_-]{43}\.[0-9]{1,15}\.[A-Za-z0-9_-]{43})/u)?.[1]
         ?? expect.unreachable('Expected an expiring tracking proof in the receipt email')
       const locator = accepted.trackingToken.slice(0, 43)
       expect(emailTrackingToken.startsWith(locator + '.')).toBe(true)
       expect(emailTrackingToken).not.toBe(accepted.trackingToken)
-      const trackingStatus = async (value: string) => (await app.fetch(new Request(new URL('/api/public/v1/tracking/' + value, publicUrl)))).status
+      const statusUrl = new URL('/api/public/v1/response-status', publicUrl)
+      const bearer = (value: string) => ({ Authorization: 'Bearer ' + value })
+      const trackingStatus = async (value: string) => (await app.fetch(new Request(statusUrl, { headers: bearer(value) }))).status
       expect(await trackingStatus(accepted.trackingToken)).toBe(200)
       expect(await trackingStatus(emailTrackingToken)).toBe(200)
+      expect((await app.fetch(new Request(new URL('/api/public/v1/tracking/' + emailTrackingToken, publicUrl)))).status).toBe(200)
+      expect((await app.fetch(new Request(new URL('?token=' + emailTrackingToken, statusUrl)))).status).toBe(404)
       expect(await trackingStatus(locator)).toBe(404)
       const expired = createTrackingAuthorization(masterKey).email(locator, new Date(Date.now() - 11 * 60_000))
       expect(await trackingStatus(expired)).toBe(404)
       const renewal = vi.fn<Parameters<typeof registerWorkflowTrackingRecovery>[0]['send']>().mockResolvedValue(undefined)
       const recoveryConsumer = registerWorkflowTrackingRecovery({ consumers, masterKey, send: renewal,
         publicUrl: publicUrl.href, render: await createFormEmailRenderer() })
-      const refresh = (token: string) => app.fetch(new Request(new URL('/api/public/v1/tracking/' + token + '/refresh', publicUrl), {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}',
+      const refresh = (token: string) => app.fetch(new Request(new URL('/api/public/v1/response-status/refresh', publicUrl), {
+        method: 'POST', headers: { 'Content-Type': 'application/json', ...bearer(token) }, body: '{}',
       }))
       expect(await pool.query("SELECT id FROM core.outbox WHERE tenant_id = $1 AND type = 'core.workflow.tracking_email_requested'", [tenantId])).toEqual([])
       expect((await refresh(expired)).status).toBe(204)
@@ -739,10 +745,10 @@ runInPostgres('sends a private receipt PDF once after rendering and sends a plai
       expect(recoveryMessage).toMatchObject({ to: mailbox, template: 'workflow-tracking', data: {} })
       expect(recoveryMessage?.attachments).toBeUndefined()
       expect(recoveryMessage?.content?.text).not.toContain('Private email receipt')
-      const fresh = recoveryMessage?.content?.text.match(/\/s\/([A-Za-z0-9_-]{43}\.[0-9]{1,15}\.[A-Za-z0-9_-]{43})/u)?.[1]
+      const fresh = recoveryMessage?.content?.text.match(/\/s\/status#([A-Za-z0-9_-]{43}\.[0-9]{1,15}\.[A-Za-z0-9_-]{43})/u)?.[1]
         ?? expect.unreachable('Expected the renewed email proof')
       expect(await trackingStatus(fresh)).toBe(200)
-      const trackingUrl = new URL('/s/' + emailTrackingToken, publicUrl).href
+      const trackingUrl = new URL('/s/status#' + emailTrackingToken, publicUrl).href
       expect(message?.content?.html.replaceAll('&#x2F;', '/')).toContain(`href="${trackingUrl}"`)
       expect(message?.content?.text).toContain(trackingUrl)
       expect(message?.data).toEqual({})

@@ -78,7 +78,7 @@ export function registerWorkflowRespondentStatus({ consumers, masterKey, publicU
     const origin = await resolveInstallationPublicUrl(authority, base)
     if (transaction !== authority) await registerTrackingLocation(authority, tenantId, token)
     const content = render({ template: 'workflow-respondent-status', formTitle, number, locale, brand,
-      trackingUrl: new URL('/s/' + trackingAuthorization.email(token, new Date()), origin).href })
+      trackingUrl: new URL('/s/status#' + trackingAuthorization.email(token, new Date()), origin).href })
     signal.throwIfAborted()
     await send({ transaction: authority, tenantId, signal }, { template: 'workflow-respondent-status', locale, to: recipient, data: {}, content })
   })

@@ -84,7 +84,7 @@ export function registerSubmissionReceiptDelivery({ consumers, send, render, sto
     const token = trackingTokenFor(tenantId, sessionId, submissionId)
     if (digestOpaqueToken(token) !== digest) return
     const origin = await resolveInstallationPublicUrl(authority, trackingOrigin)
-    return new URL('/s/' + trackingAuthorization.email(token, new Date()), origin).href
+    return new URL('/s/status#' + trackingAuthorization.email(token, new Date()), origin).href
   }
 
   async function deliver(origin: Origin, input: unknown, delivery: Delivery, documentId?: string) {
