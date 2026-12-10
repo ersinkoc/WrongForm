@@ -85,7 +85,7 @@ export async function fillContact(page: NativePage, form: URL, mailpit: URL, per
   await page.click(button, 'İleri')
 }
 
-export async function fillAddressAndSubmit(page: NativePage, pdfPath: string) {
+export async function fillAddressAndSubmit(page: NativePage, pdfPath: string, droppedPdf?: Uint8Array) {
   await page.fill(control, 'Örnek Mahalle', 'Mahalle veya köy')
   await page.fill(control, street, 'Cadde, sokak ve bina no')
   await page.fill('input[role="combobox"]', 'Ankara', 'İl')
@@ -135,7 +135,17 @@ export async function fillAddressAndSubmit(page: NativePage, pdfPath: string) {
       }, { capture: true, once: true })
     }
   `, [fileInput])
-  await page.upload(fileInput, pdfPath)
+  if (droppedPdf) {
+    await page.script(`
+      const dropZone = document.querySelector(arguments[0]).closest('[data-file-drop]')
+      const bytes = Uint8Array.from(atob(arguments[1]), character => character.charCodeAt(0))
+      const transfer = new DataTransfer()
+      transfer.items.add(new File([bytes], 'ornek-cv.pdf', { type: 'application/pdf' }))
+      dropZone.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: transfer }))
+    `, [fileInput, Buffer.from(droppedPdf).toString('base64')])
+  } else {
+    await page.upload(fileInput, pdfPath)
+  }
   try {
     await page.element(text, 'ornek-cv.pdf')
   } catch (error) {

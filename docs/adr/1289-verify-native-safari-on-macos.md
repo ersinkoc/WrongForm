@@ -4,7 +4,9 @@ Status: Accepted
 
 ## Context
 
-The Linux WebKit run does not exercise Apple Safari. GitHub lists different installed Safari major versions for its macOS 26 ARM64 and Intel runner images.
+The Linux WebKit run does not exercise Apple Safari. GitHub lists Safari 27 on its macOS 26 ARM64 image and Safari 26 on its macOS 15 Intel image.
+
+On the macOS 26 Intel runner, SafariDriver timed out before it could create an empty browser session. GitHub documents a working SafariDriver session on the macOS 15 Intel image in its [runner comparison](https://github.com/actions/runner-images/issues/15262).
 
 ## Decision
 
@@ -16,7 +18,8 @@ Poll each local service until it reports readiness. The proxy may return a 502 w
 
 Select the prefilled editor label before sending replacement keystrokes, then verify the exact label in the saved draft. In one Safari run the clear command left the controlled field label intact and the next keystrokes appended to it.
 
-Give the generated PDF fixture the file read bits required by SafariDriver. Fixture credentials and TLS material retain their private file modes.
+Put the generated PDF on a canonical system temporary path in its own searchable directory, with the read bits required by SafariDriver. Check a standalone file input first. If it reports `NotReadableError`, supply the same fixture bytes through the application's drop zone and record that input method in the report. A failure from the application attachment control still fails the test. Fixture credentials and TLS material retain their private file modes.
+The portable Linux preflight checks the standalone file input and then exercises the drop-zone path.
 When the attachment does not appear, record file selection events, whether the generated PDF bytes can be read, and upload method, byte length, status and error code from the disposable fixture.
 Check the recipient displayed by the verification dialog and confirm that the code input appears before polling Mailpit. A failed transition records the dialog error and verification request status.
 Allow up to one minute to start the browser session. Report the failed WebDriver command and retain the journey error if session cleanup also fails.

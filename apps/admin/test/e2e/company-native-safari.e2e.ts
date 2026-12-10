@@ -45,6 +45,36 @@ async function authenticatedClient(page: NativePage) {
   return { client: createWrongformClient(options), request: createWrongformRequest(options) }
 }
 
+async function checkStandaloneFile(page: NativePage, path: string, size: number) {
+  const selector = 'input[data-native-file-check]'
+  await page.script(`
+    const input = document.createElement('input')
+    input.type = 'file'
+    input.hidden = true
+    input.setAttribute('data-native-file-check', '')
+    input.addEventListener('change', async () => {
+      try {
+        const bytes = await input.files[0].arrayBuffer()
+        input.setAttribute('data-native-file-check', String(bytes.byteLength))
+      } catch (error) {
+        input.setAttribute('data-native-file-check', error.name)
+      }
+    }, { once: true })
+    document.body.append(input)
+  `)
+  try {
+    await page.upload(selector, path)
+    let result: unknown
+    await expect.poll(async () => {
+      result = await page.script('return document.querySelector(arguments[0]).getAttribute("data-native-file-check")', [selector])
+      return result
+    }, { timeout: 8_000, message: 'The browser must finish reading a standalone file selection' }).not.toBe('')
+    if (result === 'NotReadableError') return false
+    expect(result).toBe(String(size))
+    return true
+  } finally { await page.script('document.querySelector(arguments[0])?.remove()', [selector]) }
+}
+
 async function verify(run: WithBrowser, browser: 'safari' | 'firefox', reportPath: string) {
   const tenant = 'wrongform-demo'
   const company = await run(async (page, version) => {
@@ -60,12 +90,16 @@ async function verify(run: WithBrowser, browser: 'safari' | 'firefox', reportPat
       { headers: { 'Idempotency-Key': randomUUID() } })
     return { client, form, version }
   })
-  const directory = await mkdtemp(join(tmpdir(), 'wrongform-native-safari-'))
+  const directory = await mkdtemp(join(browser === 'safari' ? '/private/tmp' : tmpdir(), 'wrongform-native-safari-'))
   try {
     const pdfPath = join(directory, 'ornek-cv.pdf')
-    await writeFile(pdfPath, testPdf())
-    if (browser === 'safari') await chmod(pdfPath, 0o644)
-    await run(async (page, version) => {
+    const pdf = testPdf()
+    await writeFile(pdfPath, pdf)
+    if (browser === 'safari') {
+      await chmod(directory, 0o711)
+      await chmod(pdfPath, 0o644)
+    }
+    const attachmentSelection = await run(async (page, version) => {
       expect(version).toBe(company.version)
       const url = new URL(`/f/${tenant}/${company.form.slug}?lang=tr`, origin)
       await fillContact(page, url, mailpit, applicant(), true)
@@ -73,7 +107,10 @@ async function verify(run: WithBrowser, browser: 'safari' | 'firefox', reportPat
       await page.fill(control, 'Örnek Şirket', 'Şirket')
       await page.fill(control, 'Tasarımcı', 'Pozisyon')
       await page.click(button, 'İleri')
-      await fillAddressAndSubmit(page, pdfPath)
+      const canRead = await checkStandaloneFile(page, pdfPath, pdf.byteLength)
+      const useNativePicker = browser === 'safari' && canRead
+      await fillAddressAndSubmit(page, pdfPath, useNativePicker ? undefined : pdf)
+      return useNativePicker ? 'native-file-input' : 'browser-drop'
     })
     const { items } = await company.client.submissions(company.form.id)
     expect(items).toHaveLength(1)
@@ -83,7 +120,7 @@ async function verify(run: WithBrowser, browser: 'safari' | 'firefox', reportPat
       : release()
     await writeFile(reportPath, JSON.stringify({
       browser, version: company.version, platform: process.platform, platformVersion,
-      architecture: process.arch, publishedResponses: items.length,
+      architecture: process.arch, attachmentSelection, publishedResponses: items.length,
     }, null, 2) + '\n')
   } finally { await rm(directory, { recursive: true, force: true }) }
 }
