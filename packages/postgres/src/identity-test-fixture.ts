@@ -65,8 +65,8 @@ const approvals = {
 export async function verifyKeycloakSessionReauthentication(page: Page, origin: string, method: 'oidc' | 'saml') {
   const credentials = async () => {
     const cookies = await page.context().cookies(origin)
-    const token = cookies.find(cookie => cookie.name === 'wf_session')?.value ?? expect.unreachable('Expected session cookie')
-    const csrf = cookies.find(cookie => cookie.name === 'wf_csrf')?.value ?? expect.unreachable('Expected CSRF cookie')
+    const token = cookies.find(cookie => cookie.name === '__Host-wf_session')?.value ?? expect.unreachable('Expected session cookie')
+    const csrf = cookies.find(cookie => cookie.name === '__Host-wf_csrf')?.value ?? expect.unreachable('Expected CSRF cookie')
     return { token, csrf }
   }
   const initial = await credentials()
@@ -144,10 +144,10 @@ export async function installAuthPlugins(directory: string, plugins: readonly In
 }
 
 export function readIdentityCookies(response: Response) {
-  const cookies = response.headers.getSetCookie().filter(cookie => cookie.startsWith('wf_session=') || cookie.startsWith('wf_csrf='))
+  const cookies = response.headers.getSetCookie().filter(cookie => cookie.startsWith('__Host-wf_session=') || cookie.startsWith('__Host-wf_csrf='))
   expect(cookies).toHaveLength(2)
-  expect(cookies[0]).toMatch(/^wf_session=[A-Za-z0-9_-]+; Path=\/; Secure; HttpOnly; SameSite=Lax$/)
-  expect(cookies[1]).toMatch(/^wf_csrf=[A-Za-z0-9_-]+; Path=\/; Secure; SameSite=Lax$/)
+  expect(cookies[0]).toMatch(/^__Host-wf_session=[A-Za-z0-9_-]+; Path=\/; Secure; HttpOnly; SameSite=Lax$/)
+  expect(cookies[1]).toMatch(/^__Host-wf_csrf=[A-Za-z0-9_-]+; Path=\/; Secure; SameSite=Lax$/)
   const values = cookies.map(cookie => cookie.split(';', 1)[0])
-  return { cookie: values.join('; '), csrf: values[1]?.slice('wf_csrf='.length) ?? '' }
+  return { cookie: values.join('; '), csrf: values[1]?.slice('__Host-wf_csrf='.length) ?? '' }
 }

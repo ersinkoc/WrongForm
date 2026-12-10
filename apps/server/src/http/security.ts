@@ -27,11 +27,30 @@ export interface HttpSecurityOptions {
 
 const safeMethods = new Set(['GET', 'HEAD', 'OPTIONS'])
 
-export function readUniqueCookie(request: Request, name: string): string | undefined {
+export const sessionCookieNames = {
+  host: { session: '__Host-wf_session', csrf: '__Host-wf_csrf' },
+  legacy: { session: 'wf_session', csrf: 'wf_csrf' },
+}
+
+function uniqueCookie(cookies: readonly string[], name: string): string | undefined {
   const prefix = `${name}=`
-  const values = request.headers.get('cookie')?.split(';').map(value => value.trim())
-    .filter(value => value.startsWith(prefix)) ?? []
+  const values = cookies.filter(value => value.startsWith(prefix))
   return values.length === 1 ? values[0]?.slice(prefix.length) : undefined
+}
+
+function requestCookies(request: Request): readonly string[] {
+  return request.headers.get('cookie')?.split(';').map(value => value.trim()) ?? []
+}
+
+export function readUniqueCookie(request: Request, name: string): string | undefined {
+  return uniqueCookie(requestCookies(request), name)
+}
+
+export function readSessionCredentials(request: Request) {
+  const cookies = requestCookies(request)
+  const names = cookies.some(value => value.startsWith(sessionCookieNames.host.session + '='))
+    ? sessionCookieNames.host : sessionCookieNames.legacy
+  return { token: uniqueCookie(cookies, names.session), csrfToken: uniqueCookie(cookies, names.csrf) }
 }
 
 export function checkSessionCsrf(request: Request, identity: HttpIdentity): void {
@@ -42,7 +61,7 @@ export function checkSessionCsrf(request: Request, identity: HttpIdentity): void
     const value = Buffer.from(token)
     return value.byteLength === expected.byteLength && timingSafeEqual(value, expected)
   }
-  if (!matches(readUniqueCookie(request, 'wf_csrf')) || !matches(request.headers.get('x-wf-csrf'))) {
+  if (!matches(readSessionCredentials(request).csrfToken) || !matches(request.headers.get('x-wf-csrf'))) {
     throw new WfError('auth.csrf_invalid', 'The CSRF token is missing or invalid')
   }
 }

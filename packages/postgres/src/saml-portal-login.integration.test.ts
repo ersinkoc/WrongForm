@@ -142,7 +142,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('confirms an opted-in S
       })
       expect(denied.status()).toBe(303)
       expect(denied.headers().location).toContain('samlError=1')
-      expect(denied.headers()['set-cookie']).not.toContain('wf_session=')
+      expect(denied.headers()['set-cookie']).not.toContain('__Host-wf_session=')
       expect((await other.request.get(origin + '/api/v1/me')).status()).toBe(401)
 
     } finally { await browser.close(); await server.stop() }

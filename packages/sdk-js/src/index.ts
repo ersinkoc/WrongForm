@@ -212,8 +212,11 @@ interface GrantInput { readonly principalType: 'user' | 'role'; readonly princip
 interface ApiKeyInput { readonly name: string; readonly scopes: readonly string[]; readonly expiresAt?: string }
 
 export function csrfFromCookie(cookies: string): string | undefined {
-  const values = cookies.split(';').map(cookie => cookie.trim()).filter(cookie => cookie.startsWith('wf_csrf='))
-  const value = values[0]?.slice('wf_csrf='.length)
+  const entries = cookies.split(';').map(cookie => cookie.trim())
+  const prefixed = '__Host-wf_csrf='
+  const name = entries.some(cookie => cookie.startsWith(prefixed)) ? prefixed : 'wf_csrf='
+  const values = entries.filter(cookie => cookie.startsWith(name))
+  const value = values[0]?.slice(name.length)
   return values.length === 1 && value && /^[A-Za-z0-9_-]{43}$/u.test(value) ? value : undefined
 }
 

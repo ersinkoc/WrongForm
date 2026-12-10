@@ -4,7 +4,7 @@ import type { IdentitySessions, SqlExecutor, WrongformKernel } from '@wrongform/
 import { roleIdSchema } from '../../api/schemas/tenant-roles.js'
 import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
 import type { HttpRoute } from '../../http/route.js'
-import { readUniqueCookie } from '../../http/security.js'
+import { readSessionCredentials } from '../../http/security.js'
 import { page, pagination, paging } from '../tenancy/pagination.js'
 import { checkRevision, etagHeader, ifMatch, recordTag } from '../tenancy/record-revision.js'
 import { tenantManagement } from '../tenancy/tenant-management.js'
@@ -77,7 +77,7 @@ export function createTenantMfaSettingsRoutes({ kernel, sessions, publicUrl, pla
     path, method: 'put', operationId: 'changeTenantMfaPolicy', summary: 'Update organization verification policy',
     authentication: 'required', parameters: [ifMatch], body: tenantMfaConfiguration, maxBodyBytes: 16_384, responses: { 200: response },
   }, async ({ request, clientIp }, { requirement, methods }) => {
-    const token = readUniqueCookie(request, 'wf_session')
+    const { token } = readSessionCredentials(request)
     const session = token && await sessions.verify(token)
     if (!session || session.mfaPending) throw new WfError('auth.unauthenticated', 'Authentication is required')
     return mutate(async (tx, { tenantId, actor }) => {

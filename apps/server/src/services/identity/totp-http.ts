@@ -3,8 +3,8 @@ import { WfError } from '@wrongform/kernel'
 import type { IdentitySessions, RateLimitRule, WrongformKernel } from '@wrongform/kernel'
 import { jsonBodyRoute } from '../../http/json.js'
 import type { HttpRequest, HttpRoute } from '../../http/route.js'
-import { readUniqueCookie } from '../../http/security.js'
-import { clearedSession, sessionCookies, sessionProof } from './session-http.js'
+import { readSessionCredentials } from '../../http/security.js'
+import { clearedSession, issuedSessionCookies, sessionProof } from './session-http.js'
 
 const windowMs = 15 * 60_000
 const code = v.string().regex(/^\d{6}$/u)
@@ -27,7 +27,7 @@ export function createTotpStatusRoute(kernel: TotpHost, sessions: Pick<IdentityS
     parameters: [{ in: 'query', name: 'includeRemoval', required: false, schema: v.literal('1') }],
     responses: { 200: { description: 'Current TOTP status', schema: statusSchema } },
     async handler({ request }) {
-      const token = readUniqueCookie(request, 'wf_session')
+      const { token } = readSessionCredentials(request)
       const status = token ? await sessions.totpStatus(token) : null
       if (!status) throw new WfError('auth.unauthenticated', 'Authentication is required')
       const provider = activeTotpProvider(kernel)
@@ -49,9 +49,9 @@ async function limitedProof(event: HttpRequest) {
   return proof
 }
 
-function rotatedSession(credentials: Parameters<typeof sessionCookies>[0], payload: unknown) {
+function rotatedSession(credentials: Parameters<typeof issuedSessionCookies>[0], payload: unknown) {
   const headers = new Headers({ 'Cache-Control': 'no-store' })
-  for (const cookie of sessionCookies(credentials)) headers.append('Set-Cookie', cookie)
+  for (const cookie of issuedSessionCookies(credentials)) headers.append('Set-Cookie', cookie)
   return Response.json(payload, { headers })
 }
 

@@ -23,9 +23,10 @@ function verificationCode(secret, counter) {
 
 async function readSignInCookies(context) {
   const cookies = await context.cookies(origin)
-  const session = cookies.find(cookie => cookie.name === 'wf_session')
-  const csrf = cookies.find(cookie => cookie.name === 'wf_csrf')
+  const session = cookies.find(cookie => cookie.name === '__Host-wf_session')
+  const csrf = cookies.find(cookie => cookie.name === '__Host-wf_csrf')
   if (!session?.value || !csrf?.value) throw new Error('Missing sign-in cookies')
+  expect(cookies.some(cookie => cookie.name === 'wf_session' || cookie.name === 'wf_csrf')).toBe(false)
   for (const cookie of [session, csrf]) {
     const { domain, path, secure, sameSite, httpOnly } = cookie
     expect({ domain, path, secure, sameSite, httpOnly }).toEqual({
@@ -204,7 +205,7 @@ try {
     step = 'change the local password from account security'
     const previous = password
     const next = 'WrongForm browser packaging replacement fixture password'
-    const session = (await page.context().cookies(origin)).find(cookie => cookie.name === 'wf_session')?.value
+    const session = (await page.context().cookies(origin)).find(cookie => cookie.name === '__Host-wf_session')?.value
     await page.getByRole('button', { name: 'Change password', exact: true }).click()
     const dialog = page.getByRole('dialog', { name: 'Change password', exact: true })
     await dialog.getByLabel(/^Current password\b/u).fill(previous)
@@ -213,7 +214,7 @@ try {
     await dialog.getByRole('button', { name: 'Save password', exact: true }).click()
     await expect(page.getByText('Password updated.', { exact: true })).toBeVisible()
     expect(session).toBeTruthy()
-    expect((await page.context().cookies(origin)).find(cookie => cookie.name === 'wf_session')?.value).toBe(session)
+    expect((await page.context().cookies(origin)).find(cookie => cookie.name === '__Host-wf_session')?.value).toBe(session)
     const anonymous = await browser.newContext()
     try {
       const login = new URL('/api/v1/auth/login', origin).href
@@ -226,7 +227,7 @@ try {
   await expect(page).toHaveTitle('Platform tenants | WrongForm')
   if (!saved) {
     step = 'prepare the organization fixture'
-    const csrf = (await page.context().cookies(origin)).find(cookie => cookie.name === 'wf_csrf')?.value
+    const csrf = (await page.context().cookies(origin)).find(cookie => cookie.name === '__Host-wf_csrf')?.value
     if (!csrf) throw new Error('Missing workflow fixture authorization')
     async function post(path, data, headers = {}) {
       const result = await page.request.post(new URL(path, origin).href, { data, headers: { 'X-WF-CSRF': csrf, ...headers } })
@@ -888,7 +889,7 @@ try {
   }
   if (mode === '--browser-passkey' && saved) {
     step = 'reject registration from another origin'
-    const csrf = (await page.context().cookies(origin)).find(cookie => cookie.name === 'wf_csrf')?.value
+    const csrf = (await page.context().cookies(origin)).find(cookie => cookie.name === '__Host-wf_csrf')?.value
     const denied = await page.request.post(new URL('/api/v1/me/passkeys/options', origin).href,
       { headers: { Origin: 'https://other.example.test', 'X-WF-CSRF': csrf } })
     expect(denied.status()).toBe(403)
@@ -970,7 +971,7 @@ try {
     const secondFactor = await page.request.get(new URL('/api/v1/auth/mfa/passkey?' + new URLSearchParams({ challengeId }), origin).href)
     expect(await secondFactor.json()).toEqual({ available: true })
     step = 'verify the second factor and rotate the password session'
-    const pendingCookie = (await page.context().cookies(origin)).find(cookie => cookie.name === 'wf_session')?.value
+    const pendingCookie = (await page.context().cookies(origin)).find(cookie => cookie.name === '__Host-wf_session')?.value
     const verification = page.waitForResponse(response => response.request().method() === 'POST' &&
       new URL(response.url()).pathname === '/api/v1/auth/mfa/passkey')
     await page.getByRole('button', { name: 'Verify with a passkey' }).click()
@@ -978,7 +979,7 @@ try {
     step = `verify that the second factor response succeeded (received ${verified.status()})`
     expect(verified.status()).toBe(200)
     await expect(page.getByRole('heading', { name: 'Platform tenants', exact: true })).toBeVisible()
-    const verifiedCookie = (await page.context().cookies(origin)).find(cookie => cookie.name === 'wf_session')?.value
+    const verifiedCookie = (await page.context().cookies(origin)).find(cookie => cookie.name === '__Host-wf_session')?.value
     expect(verifiedCookie).toBeTruthy()
     expect(verifiedCookie).not.toBe(pendingCookie)
 
@@ -1062,7 +1063,7 @@ try {
     const sibling = await context.newPage()
     await sibling.goto(new URL(editorPath, origin).href)
     await expect(sibling.getByRole('main', { name: 'Form editor', exact: true })).toBeVisible()
-    const session = (await page.context().cookies(origin)).find(cookie => cookie.name === 'wf_session')
+    const session = (await page.context().cookies(origin)).find(cookie => cookie.name === '__Host-wf_session')
     if (!session) throw new Error('Missing administrator session')
     step = 'confirm sign-out in the first editor tab'
     await page.bringToFront()

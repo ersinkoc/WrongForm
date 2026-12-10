@@ -2,7 +2,7 @@ import { accountPasswordStatusSchema, changePasswordSchema, digestOpaqueToken, W
 import type { IdentitySessions } from '@wrongform/kernel'
 import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
 import type { HttpRoute } from '../../http/route.js'
-import { readUniqueCookie } from '../../http/security.js'
+import { readSessionCredentials } from '../../http/security.js'
 import { sessionProof } from './session-http.js'
 
 const path = '/api/v1/me/password'
@@ -15,7 +15,7 @@ export function createAccountPasswordRoutes(sessions: Pick<IdentitySessions, 'pa
     method: 'get', path, operationId: 'getAccountPassword', summary: 'Read availability and minimum length for changing the account password',
     responses: { 200: { description: 'Account password status', schema: accountPasswordStatusSchema } },
     async handler({ request }) {
-      const token = readUniqueCookie(request, 'wf_session')
+      const { token } = readSessionCredentials(request)
       const status = token && await sessions.passwordStatus(token)
       if (!status) throw new WfError('auth.unauthenticated', 'Authentication is required')
       return jsonResponse({ ...status, available: status.available && providerAvailable() }, 200, noStore)

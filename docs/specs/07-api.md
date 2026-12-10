@@ -4,7 +4,7 @@
 
 | Önek | Kim | Kimlik |
 | --- | --- | --- |
-| `/api/v1` | Tenant yöneticileri, entegratörler | Oturum cookie'si (`wf_session`, HttpOnly, SameSite=Lax) veya `Authorization: Bearer wf_live_...` API anahtarı |
+| `/api/v1` | Tenant yöneticileri, entegratörler | Oturum cookie'si (`__Host-wf_session`, HttpOnly, SameSite=Lax) veya `Authorization: Bearer wf_live_...` API anahtarı |
 | `/api/public/v1` | Formu dolduranlar | Respondent oturum token'ı (`X-WF-Session` header'ı) |
 | `/api/platform/v1` | Platform admin | Oturum + `is_platform_admin` + MFA |
 | `/api/v1/plugins/<pluginId>/...` | Eklenti route'ları | Route tanımındaki `auth` |
@@ -32,8 +32,8 @@ Sabit biçimli özel görsel, PDF ve DOCX yüklemelerinde `X-WF-Filename` uzant�
 - Node HTTP dinleyicisi TRACE metoduna boş ve önbelleksiz `501` döndürür. Bkz. [ADR 1120](../adr/1120-reject-http-trace.md).
 - Hata formatı: RFC 9457 (`02-conventions.md §4`).
 - Eşleşen işlemin `403` yanıtı operasyon günlüğünde uyarı, HTTP hata sınırında `5xx` yanıtına dönüşen istisna hata olarak kaydedilir. Kayıt sunucunun ürettiği istek kimliğini, varsa sabit işlem kimliğini ve HTTP durumunu taşır. İstek içeriği ve istisna ayrıntıları kayda girmez. Bkz. [ADR 1143](../adr/1143-correlate-http-security-failures.md).
-- Oturum cookie'siyle yapılan değişiklik istekleri, oturuma bağlanmış `wf_csrf` cookie'si ve aynı değerli `X-WF-CSRF` başlığını taşır. Eksik veya uyuşmayan token `403 auth.csrf_invalid` döner.
-- `wf_session` ve `wf_csrf` cookie'leri `Secure`, `SameSite=Lax` ve `Path=/` taşır. `wf_session` ayrıca `HttpOnly` kullanır. Sunucu kayan hareketsizlik süresini Postgres'te tutar ve ilk oturum açılışından itibaren 168 saatlik bir üst sınır uygular. İkinci faktör doğrulaması üst sınırı yeniden başlatmaz. Aynı adlı birden fazla oturum cookie'si kimlik doğrulamaz. Bkz. [ADR 1128](../adr/1128-cap-management-session-lifetime.md).
+- Oturum cookie'siyle yapılan değişiklik istekleri, oturuma bağlanmış `__Host-wf_csrf` cookie'si ve aynı değerli `X-WF-CSRF` başlığını taşır. Eksik veya uyuşmayan token `403 auth.csrf_invalid` döner. Geçişte eski `wf_session` yalnız ön ekli oturum cookie'si yoksa okunur ve değişiklikler için yalnız eski `wf_csrf` ile eşleştirilir.
+- `__Host-wf_session` ve `__Host-wf_csrf` cookie'leri `Secure`, `SameSite=Lax` ve `Path=/` taşır. İkisi de host kapsamındadır. Oturum cookie'si ayrıca `HttpOnly` kullanır. Yeni cookie verildiğinde eski çift, çıkışta her iki çift sonlandırılır. Sunucu kayan hareketsizlik süresini Postgres'te tutar ve ilk oturum açılışından itibaren 168 saatlik bir üst sınır uygular. İkinci faktör doğrulaması üst sınırı yeniden başlatmaz. Aynı adlı birden fazla oturum cookie'si kimlik doğrulamaz. Bkz. [ADR 1128](../adr/1128-cap-management-session-lifetime.md) ve [ADR 1177](../adr/1177-prefix-management-session-cookies.md).
 - Sayfalama: cursor tabanlı. `?limit=50&cursor=<opaque>`; yanıt `{ items: [...], nextCursor: string | null }`. `limit` en fazla 200.
 - Filtreleme: `?filter=<url-encoded JSON>` sadece submissions (`phase-3 §2.7`) ve audit (§4.2) uçlarında.
 - Idempotency: `POST` uçları `Idempotency-Key` header'ını kabul eder; 24 saat boyunca aynı anahtar aynı yanıtı döner.

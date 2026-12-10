@@ -3,10 +3,10 @@ import { createPasskeyChallenges, listPasskeyAuthenticatorIds, passkeyAuthentica
 import type { DatabasePools, IdentitySessions, WrongformKernel } from '@wrongform/kernel'
 import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
 import type { HttpRequest, HttpRoute } from '../../http/route.js'
-import { readUniqueCookie } from '../../http/security.js'
+import { readSessionCredentials } from '../../http/security.js'
 import { activePasskeyProvider, installationPasskeyScope } from './passkey-http.js'
 import { passkeyAssertionProof, verifyPasskeyAssertion } from './passkey-login.js'
-import { sessionCookies, sessionProof } from './session-http.js'
+import { issuedSessionCookies, sessionProof } from './session-http.js'
 
 const challengeIdSchema = v.string().regex(/^ses_[0-9A-HJKMNP-TV-Z]{26}$/u)
 const verified = v.strictObject({ mfaRequired: v.literal(false) })
@@ -51,7 +51,7 @@ export function createPasskeyMfaRoutes({ database, kernel, sessions, publicUrl, 
     responses: { 200: { description: 'Availability for the pending session', schema: passkeyMfaAvailabilitySchema } },
     async handler({ request, customDomain }) {
       const challengeId = challengeIdSchema.parse(new URL(request.url).searchParams.get('challengeId'))
-      const session = await checkSession(readUniqueCookie(request, 'wf_session'), challengeId)
+      const session = await checkSession(readSessionCredentials(request).token, challengeId)
       if (!session || !allowed(session) || !validOrigin || customDomain || !activePasskeyProvider(kernel)) {
         return jsonResponse({ available: false }, 200, noStore)
       }
@@ -83,7 +83,7 @@ export function createPasskeyMfaRoutes({ database, kernel, sessions, publicUrl, 
       return { verified: true, value: await sessions.completePasskeyMfa(tx, proof, userId, scope.sessionId) }
     })
     const headers = new Headers(noStore)
-    for (const cookie of sessionCookies(credentials)) headers.append('Set-Cookie', cookie)
+    for (const cookie of issuedSessionCookies(credentials)) headers.append('Set-Cookie', cookie)
     return Response.json({ mfaRequired: false }, { headers })
   })]
 }

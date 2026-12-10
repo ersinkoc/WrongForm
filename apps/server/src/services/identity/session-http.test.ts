@@ -2,7 +2,7 @@ import { RequestContextStore } from '@wrongform/kernel'
 import type { AdminSession, PermissionSet } from '@wrongform/kernel'
 import { expect, test, vi } from 'vitest'
 import { createHttpApp } from '../../http/app.js'
-import { createSessionAuthenticator, sessionCookies } from './session-http.js'
+import { createSessionAuthenticator, issuedSessionCookies, sessionCookies } from './session-http.js'
 
 const authenticated: AdminSession = {
   id: 'ses_fixture', userId: 'usr_fixture', locale: 'tr', tenantId: 'tnt_fixture',
@@ -46,11 +46,25 @@ test('uses hashed-store verification and tenant permissions before granting HTTP
   expect((await invoke(cookie)).status).toBe(401)
   verify.mockResolvedValueOnce({ ...authenticated, tenantId: null })
   expect(await (await invoke(cookie)).json()).toMatchObject({ tenantId: null, edit: false })
+  const prefixed = '__Host-wf_session=credential; __Host-wf_csrf=bound-csrf'
+  expect((await invoke(prefixed + '; ' + cookie)).status).toBe(200)
+  expect((await invoke('__Host-wf_session=credential; ' + cookie)).status).toBe(403)
+  expect((await invoke(prefixed + '; __Host-wf_csrf=bound-csrf; ' + cookie)).status).toBe(403)
+  expect((await invoke(prefixed + '; __Host-wf_session=credential; ' + cookie)).status).toBe(401)
+  expect((await invoke('__Host-wf_session=; ' + cookie)).status).toBe(401)
+  verify.mockResolvedValueOnce(null)
+  expect((await invoke(prefixed + '; ' + cookie)).status).toBe(401)
 })
 
 test('sets secure, host-only cookies and exposes only the CSRF cookie to client scripts', () => {
-  expect(sessionCookies({ token: 'credential', csrfToken: 'bound-csrf' })).toEqual([
-    'wf_session=credential; Path=/; Secure; HttpOnly; SameSite=Lax',
-    'wf_csrf=bound-csrf; Path=/; Secure; SameSite=Lax',
+  const credentials = { token: 'credential', csrfToken: 'bound-csrf' }
+  const pair = sessionCookies(credentials)
+  expect(pair).toEqual([
+    '__Host-wf_session=credential; Path=/; Secure; HttpOnly; SameSite=Lax',
+    '__Host-wf_csrf=bound-csrf; Path=/; Secure; SameSite=Lax',
+  ])
+  expect(issuedSessionCookies(credentials)).toEqual([
+    ...pair, 'wf_session=; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0',
+    'wf_csrf=; Path=/; Secure; SameSite=Lax; Max-Age=0',
   ])
 })

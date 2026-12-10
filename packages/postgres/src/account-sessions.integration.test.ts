@@ -140,7 +140,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('manages only active se
     await pool.query('ALTER TABLE core.audit_log DROP CONSTRAINT fixture_account_revocation')
     const closed = await revokeAll(general)
     expect(closed.status).toBe(204)
-    expect(closed.headers.getSetCookie()).toHaveLength(2)
+    expect(closed.headers.getSetCookie()).toHaveLength(4)
     expect(closed.headers.getSetCookie().every(cookie => cookie.includes('Max-Age=0'))).toBe(true)
     for (const expired of [general, primary, secondary]) expect(await sessions.verify(expired.token)).toBeNull()
     expect(await sessions.verify(other.token)).not.toBeNull()

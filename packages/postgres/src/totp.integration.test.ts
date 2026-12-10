@@ -89,7 +89,7 @@ test.runIf(databaseTests)('enrolls the installed provider and verifies codes onl
         expect((await status(first.auth)).status).toBe(401)
         expect((await post('/api/v1/me/totp', undefined, first.auth)).status).toBe(401)
         expect((await post(setupPath, undefined, first.auth, '')).status).toBe(403)
-        const wrongCsrf = { cookie: first.auth.cookie.split(';', 1)[0] + `; wf_csrf=${other.auth.csrf}`, csrf: other.auth.csrf }
+        const wrongCsrf = { cookie: first.auth.cookie.split(';', 1)[0] + `; __Host-wf_csrf=${other.auth.csrf}`, csrf: other.auth.csrf }
         expect((await post(setupPath, undefined, wrongCsrf)).status).toBe(403)
         const previous = await post(setupPath, undefined, other.auth)
         expect(previous.status).toBe(200)

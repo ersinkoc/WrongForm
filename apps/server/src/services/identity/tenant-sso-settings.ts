@@ -3,7 +3,7 @@ import { isFederatedLogin, readTenantSecurityPolicy, WfError, writeTenantSsoRequ
 import type { IdentitySessions, SqlExecutor, WrongformKernel } from '@wrongform/kernel'
 import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
 import type { HttpRoute } from '../../http/route.js'
-import { readUniqueCookie } from '../../http/security.js'
+import { readSessionCredentials } from '../../http/security.js'
 import { checkRevision, etagHeader, ifMatch, recordTag } from '../tenancy/record-revision.js'
 import { tenantManagement } from '../tenancy/tenant-management.js'
 import { ownsVerifiedEmailDomain } from './federated-account.js'
@@ -60,7 +60,7 @@ export function createTenantSsoSettingsRoutes({ kernel, sessions, publicUrl, pla
     path, method: 'put', operationId: 'updateTenantSsoPolicy', summary: 'Update organization SSO requirement',
     authentication: 'required', parameters: [ifMatch], body: input, maxBodyBytes: 512, responses: { 200: response },
   }, async ({ request, clientIp }, { required }) => {
-    const token = readUniqueCookie(request, 'wf_session')
+    const { token } = readSessionCredentials(request)
     const session = token && await sessions.verify(token)
     if (!session || session.mfaPending) throw new WfError('auth.unauthenticated', 'Authentication is required')
     const email = required && !isFederatedLogin(session.primaryMethod) ? (await sessions.profile(session.userId))?.user.email : undefined

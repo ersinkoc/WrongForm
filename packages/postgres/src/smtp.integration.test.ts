@@ -182,7 +182,7 @@ dbTest.each(['deployment', 'setup'] as const)('delivers SMTP and configured phon
             await page.getByRole('button', { name: 'Sign in', exact: true }).click()
             await browserExpect(page.getByRole('heading', { name: 'Overview' })).toBeVisible()
             expect(await (await page.request.get(base + '/api/v1/me')).json()).toMatchObject({ memberships: [{ tenantId, tenantSlug: slug }] })
-            const { value: csrf } = (await page.context().cookies()).find(cookie => cookie.name === 'wf_csrf') ?? expect.unreachable('Missing CSRF cookie')
+            const { value: csrf } = (await page.context().cookies()).find(cookie => cookie.name === '__Host-wf_csrf') ?? expect.unreachable('Missing CSRF cookie')
             await verifyTenantSettings(page.request, base, csrf, smtpSettings.url)
             const options = v.object({ items: v.array(identifier) }).parse(await (await page.request.get(base + '/api/v1/forms/workspace-options')).json())
             const workspace = options.items[0] ?? expect.unreachable('Missing tenant workspace')

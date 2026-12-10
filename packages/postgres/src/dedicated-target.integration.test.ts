@@ -572,7 +572,7 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
       headers: { Accept: 'text/html' },
     }))
     const changeTitle = (path: string, title: string, etag: string, session = cookie, server = app) => {
-      const csrf = session.split('; ').find(value => value.startsWith('wf_csrf='))?.slice('wf_csrf='.length) ?? expect.unreachable('Expected the CSRF cookie')
+      const csrf = session.split('; ').find(value => value.startsWith('__Host-wf_csrf='))?.slice('__Host-wf_csrf='.length) ?? expect.unreachable('Expected the CSRF cookie')
       return server.fetch(new Request('https://wrongform.example.test' + path, {
         method: 'PATCH', headers: { cookie: session, 'x-wf-csrf': csrf, 'If-Match': etag, 'Content-Type': 'application/json' },
         body: JSON.stringify({ title }),
@@ -598,7 +598,7 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
     await target.query("UPDATE core.tenants SET status = 'active' WHERE id = $1", [tenant])
     expect(await (await get(path)).json()).toMatchObject({ title: 'Routing fixture dedicated' })
     const chatPath = path + '/ai/chat'
-    const chatCsrf = cookie.split('; ').find(value => value.startsWith('wf_csrf='))?.slice('wf_csrf='.length) ?? expect.unreachable('Expected the CSRF cookie')
+    const chatCsrf = cookie.split('; ').find(value => value.startsWith('__Host-wf_csrf='))?.slice('__Host-wf_csrf='.length) ?? expect.unreachable('Expected the CSRF cookie')
     const createConversation = () => app.fetch(new Request('https://wrongform.example.test' + chatPath + '/threads', {
       method: 'POST', headers: { cookie, 'X-WF-CSRF': chatCsrf },
     }))
@@ -648,7 +648,7 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
     const viewPath = path + '/views'
     const viewResponse = v.object({ id: v.string(), name: v.string(), revision: v.number() })
     const views = v.object({ items: v.array(viewResponse) })
-    const csrf = cookie.split('; ').find(value => value.startsWith('wf_csrf='))?.slice('wf_csrf='.length) ?? expect.unreachable('Expected the CSRF cookie')
+    const csrf = cookie.split('; ').find(value => value.startsWith('__Host-wf_csrf='))?.slice('__Host-wf_csrf='.length) ?? expect.unreachable('Expected the CSRF cookie')
     const changeView = (path: string, method: 'POST' | 'PATCH' | 'DELETE', headers: Record<string, string>, body?: object) => app.fetch(
       new Request('https://wrongform.example.test' + path, { method, headers: { cookie, 'X-WF-CSRF': csrf, ...headers,
         ...(body && { 'Content-Type': 'application/json' }) }, ...(body && { body: JSON.stringify(body) }) }),
@@ -1049,7 +1049,7 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
     expect(catalogue).toMatchObject({ validators: expect.arrayContaining([expect.objectContaining({ id: 'tenant/eligibility', source: 'tenant' })]),
       blocks: expect.arrayContaining([expect.objectContaining({ id: copiedBlock, source: 'tenant', version: 2 })]) })
     expect(JSON.stringify(catalogue)).not.toContain(newerSource)
-    const builderCsrf = cookie.split('; ').find(value => value.startsWith('wf_csrf='))?.slice('wf_csrf='.length) ?? expect.unreachable('Expected the CSRF cookie')
+    const builderCsrf = cookie.split('; ').find(value => value.startsWith('__Host-wf_csrf='))?.slice('__Host-wf_csrf='.length) ?? expect.unreachable('Expected the CSRF cookie')
     const formDiscussion = builderForm + '/comments'
     expect(await (await get(formDiscussion + '/counts')).json()).toEqual({ total: 0, nodes: {} })
     const commentRequest = (path: string, method: string, body: object, key?: string) =>
@@ -1181,7 +1181,7 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
     expect(await managedContext.json()).toMatchObject({ form: { versionId: submissionVersion }, usesTenantScripts: true,
       values: { request: 'Allowed edited synthetic response' } })
     const beforeEdit = managedContext.headers.get('etag') ?? expect.unreachable('Expected the response revision')
-    const responseCsrf = cookie.split('; ').find(value => value.startsWith('wf_csrf='))?.slice('wf_csrf='.length) ?? expect.unreachable('Expected the CSRF cookie')
+    const responseCsrf = cookie.split('; ').find(value => value.startsWith('__Host-wf_csrf='))?.slice('__Host-wf_csrf='.length) ?? expect.unreachable('Expected the CSRF cookie')
     const patchResponse = (body: object, etag = beforeEdit) => app.fetch(new Request(fileOrigin + detailPath, {
       method: 'PATCH', headers: { cookie, 'x-wf-csrf': responseCsrf, 'If-Match': etag, 'Content-Type': 'application/json' }, body: JSON.stringify(body),
     }))
@@ -1350,7 +1350,7 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
       VALUES ($2,$1,$3,'task_assigned',$4,$5::jsonb)`, [tenant, sourceNotice, actor, sourceNoticeEvent, { ...targetNotice, formId: form }])
     const noticeList = () => get(notificationPath)
     const markNotice = (id: string, session = cookie) => {
-      const csrf = session.split('; ').find(value => value.startsWith('wf_csrf='))?.slice('wf_csrf='.length) ?? expect.unreachable('Expected the CSRF cookie')
+      const csrf = session.split('; ').find(value => value.startsWith('__Host-wf_csrf='))?.slice('__Host-wf_csrf='.length) ?? expect.unreachable('Expected the CSRF cookie')
       return app.fetch(new Request('https://wrongform.example.test' + notificationPath + '/' + id, {
         method: 'PATCH', headers: { cookie: session, 'x-wf-csrf': csrf, 'Content-Type': 'application/json' },
         body: JSON.stringify({ read: true }),
@@ -1379,7 +1379,7 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
     const notePath = detailPath + '/notes'
     const noteText = 'Coordinate the assigned response.'
     const addNote = (key: string, mentionUserIds: string[], session = cookie) => {
-      const csrf = session.split('; ').find(part => part.startsWith('wf_csrf='))?.slice('wf_csrf='.length) ?? expect.unreachable('Expected the CSRF cookie')
+      const csrf = session.split('; ').find(part => part.startsWith('__Host-wf_csrf='))?.slice('__Host-wf_csrf='.length) ?? expect.unreachable('Expected the CSRF cookie')
       return app.fetch(new Request(fileOrigin + notePath, { method: 'POST', headers: {
         cookie: session, 'x-wf-csrf': csrf, 'Idempotency-Key': key, 'Content-Type': 'application/json',
       }, body: JSON.stringify({ text: noteText, mentionUserIds }) }))
@@ -1497,7 +1497,7 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
     const singleDecision = await addDecision()
     const batchDecision = await addDecision()
     const submitDecision = (path: string, payload: object, tag?: string, session = cookie) => {
-      const csrf = session.split('; ').find(part => part.startsWith('wf_csrf='))?.slice('wf_csrf='.length) ?? expect.unreachable('Expected the CSRF cookie')
+      const csrf = session.split('; ').find(part => part.startsWith('__Host-wf_csrf='))?.slice('__Host-wf_csrf='.length) ?? expect.unreachable('Expected the CSRF cookie')
       return app.fetch(new Request(fileOrigin + path, { method: 'POST', headers: { cookie: session, 'x-wf-csrf': csrf,
         'Content-Type': 'application/json', ...(tag && { 'If-Match': tag }) }, body: JSON.stringify(payload) }))
     }
@@ -1575,7 +1575,7 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
       await source.query('UPDATE core.workspaces SET archived_at = NULL WHERE tenant_id = $1 AND id = $2', [tenant, workspace])
     }
     const transfer = (userId: string, session = cookie) => {
-      const csrf = session.split('; ').find(part => part.startsWith('wf_csrf='))?.slice('wf_csrf='.length) ?? expect.unreachable('Expected the CSRF cookie')
+      const csrf = session.split('; ').find(part => part.startsWith('__Host-wf_csrf='))?.slice('__Host-wf_csrf='.length) ?? expect.unreachable('Expected the CSRF cookie')
       return app.fetch(new Request(fileOrigin + delegationPath + '/reassign', { method: 'POST', headers: { cookie: session,
         'x-wf-csrf': csrf, 'Content-Type': 'application/json' }, body: JSON.stringify({ userId }) }))
     }
@@ -2390,7 +2390,7 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
     expect(await (await get('/api/v1/forms/' + sharedForm, sharedCookie)).json()).toMatchObject({ title: 'Routing fixture shared' })
     expect(await (await get('/api/v1/forms/' + sharedForm + '/draft', sharedCookie)).json()).toMatchObject({ rev: 0 })
     const createEditorForm = (url: string, title: string, key: string, from?: object, server = app) => {
-      const csrf = cookie.split('; ').find(value => value.startsWith('wf_csrf='))?.slice('wf_csrf='.length) ?? expect.unreachable('Expected the CSRF cookie')
+      const csrf = cookie.split('; ').find(value => value.startsWith('__Host-wf_csrf='))?.slice('__Host-wf_csrf='.length) ?? expect.unreachable('Expected the CSRF cookie')
       return server.fetch(new Request('https://wrongform.example.test' + url, {
         method: 'POST', headers: { cookie, 'x-wf-csrf': csrf, 'Idempotency-Key': key, 'Content-Type': 'application/json' },
         body: JSON.stringify({ title, workspaceId: workspace, ...(from && { from }) }),
@@ -2447,7 +2447,7 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
     expect(await (await get(path + '/versions/' + firstVersion + '/diff/' + secondVersion)).json())
       .toMatchObject({ before: 1, after: 2, changes: { settings: [['print', 'showQr']] } })
     const editDraft = (suffix: '/ops' | '/restore', body: object, key: string, session = cookie, server = app) => {
-      const csrf = session.split('; ').find(value => value.startsWith('wf_csrf='))?.slice('wf_csrf='.length) ?? expect.unreachable('Expected the CSRF cookie')
+      const csrf = session.split('; ').find(value => value.startsWith('__Host-wf_csrf='))?.slice('__Host-wf_csrf='.length) ?? expect.unreachable('Expected the CSRF cookie')
       return server.fetch(new Request('https://wrongform.example.test' + path + suffix, {
         method: 'POST', headers: { cookie: session, 'x-wf-csrf': csrf, 'Idempotency-Key': key, 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
@@ -2489,7 +2489,7 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
     const publishPath = `/f/${String(organization?.slug)}/target-only-publication`
     expect((await visit(publishPath)).status).toBe(410)
     const publishDraftRequest = () => {
-      const csrf = cookie.split('; ').find(value => value.startsWith('wf_csrf='))?.slice('wf_csrf='.length) ?? expect.unreachable('Expected the CSRF cookie')
+      const csrf = cookie.split('; ').find(value => value.startsWith('__Host-wf_csrf='))?.slice('__Host-wf_csrf='.length) ?? expect.unreachable('Expected the CSRF cookie')
       return app.fetch(new Request('https://wrongform.example.test/api/v1/forms/' + formToPublish + '/publish', {
         method: 'POST', headers: { cookie, 'x-wf-csrf': csrf, 'Idempotency-Key': 'dedicated-editor-publication', 'Content-Type': 'application/json' },
         body: JSON.stringify({ expectedDraftRev: 0 }),
@@ -2597,7 +2597,7 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
 
     const editorMediaPath = '/api/v1/forms/' + formToPublish + '/media'
     const editorPng = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAMAAAACCAIAAAASFvFNAAAAFUlEQVR4nGOUDJrMwMDAwMDAxAADABGeAQJHeJcBAAAAAElFTkSuQmCC', 'base64')
-    const mediaCsrf = cookie.split('; ').find(value => value.startsWith('wf_csrf='))?.slice('wf_csrf='.length) ?? expect.unreachable('Expected the CSRF cookie')
+    const mediaCsrf = cookie.split('; ').find(value => value.startsWith('__Host-wf_csrf='))?.slice('__Host-wf_csrf='.length) ?? expect.unreachable('Expected the CSRF cookie')
     const uploadEditorMedia = () => app.fetch(new Request(fileOrigin + editorMediaPath, { method: 'POST',
       headers: { cookie, 'x-wf-csrf': mediaCsrf, 'Content-Type': 'image/png', 'X-WF-Filename': 'editor-fixture.png', 'Idempotency-Key': 'assigned-editor-media' },
       body: new Uint8Array(editorPng),
@@ -2640,7 +2640,7 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
       .toEqual([{ type: 'file.accepted' }, { type: 'file.uploaded' }])
 
     const managedLinks = '/api/v1/forms/' + formToPublish + '/links'
-    const linkCsrf = cookie.split('; ').find(value => value.startsWith('wf_csrf='))?.slice('wf_csrf='.length) ?? expect.unreachable('Expected the CSRF cookie')
+    const linkCsrf = cookie.split('; ').find(value => value.startsWith('__Host-wf_csrf='))?.slice('__Host-wf_csrf='.length) ?? expect.unreachable('Expected the CSRF cookie')
     const changeLink = (path: string, method: 'POST' | 'PATCH' | 'DELETE', body?: object, headers?: Readonly<Record<string, string>>) =>
       app.fetch(new Request(fileOrigin + path, { method, headers: { cookie, 'x-wf-csrf': linkCsrf, 'Content-Type': 'application/json', ...headers },
         ...(body && { body: JSON.stringify(body) }) }))
@@ -2691,7 +2691,7 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
 
     const workflowForm = '/api/v1/forms/' + formToPublish
     const workflowCollection = workflowForm + '/workflows'
-    const workflowCsrf = cookie.split('; ').find(value => value.startsWith('wf_csrf='))?.slice('wf_csrf='.length) ?? expect.unreachable('Expected the CSRF cookie')
+    const workflowCsrf = cookie.split('; ').find(value => value.startsWith('__Host-wf_csrf='))?.slice('__Host-wf_csrf='.length) ?? expect.unreachable('Expected the CSRF cookie')
     const workflowWrite = (path: string, method: 'PUT' | 'POST', payload: object, headers: Readonly<Record<string, string>> = {}) =>
       app.fetch(new Request(fileOrigin + path, { method, headers: { cookie, 'x-wf-csrf': workflowCsrf, 'Content-Type': 'application/json', ...headers },
         body: JSON.stringify(payload) }))

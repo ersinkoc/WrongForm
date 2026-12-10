@@ -3,7 +3,7 @@ import type { IdentitySessions, PermissionSet } from '@wrongform/kernel'
 import { accountSessionsPage, meSchema, switchTenantSchema } from '../../api/schemas/identity.js'
 import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
 import type { HttpRoute } from '../../http/route.js'
-import { readUniqueCookie } from '../../http/security.js'
+import { readSessionCredentials } from '../../http/security.js'
 import { page, pagination, paging } from '../tenancy/pagination.js'
 import { clearedSession, sessionProof } from './session-http.js'
 import type { SessionAuthenticatorOptions } from './session-http.js'
@@ -24,7 +24,7 @@ export function createSessionManagementRoutes({ sessions, resolvePermissions, te
     method: 'get', path: '/api/v1/me', operationId: 'getCurrentUser', summary: 'Get the current account and tenant permissions',
     responses: { 200: { description: 'Current account', schema: meSchema } },
     async handler({ request }) {
-      const token = readUniqueCookie(request, 'wf_session')
+      const { token } = readSessionCredentials(request)
       const session = token ? await sessions.verify(token) : null
       if (!session || session.mfaPending) throw new WfError('auth.unauthenticated', 'Authentication is required')
       const profile = await sessions.profile(session.userId)
@@ -55,7 +55,7 @@ export function createSessionManagementRoutes({ sessions, resolvePermissions, te
     method: 'get', path: '/api/v1/me/sessions', operationId: 'listAccountSessions', summary: 'List active sessions for the current account',
     parameters: paging, responses: { 200: { description: 'Active account session page', schema: accountSessionsPage } },
     async handler({ request }) {
-      const token = readUniqueCookie(request, 'wf_session')
+      const { token } = readSessionCredentials(request)
       if (!token) throw new WfError('auth.unauthenticated', 'Authentication is required')
       const options = pagination(request, 'account-sessions', accountSessionId)
       const rows = await sessions.listOwnSessions(token, options)

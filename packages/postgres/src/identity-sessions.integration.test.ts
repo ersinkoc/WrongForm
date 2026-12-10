@@ -270,8 +270,11 @@ test.runIf(databaseTests)('manages account visibility, tenant selection and logo
       version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
       routes: createSessionManagementRoutes({ sessions, resolvePermissions }),
     })
-    function request(path: string, session = issued, { tenantId, csrf = session.csrfToken }: { tenantId?: string; csrf?: string } = {}) {
-      const headers = new Headers({ cookie: sessionCookies(session).map(cookie => cookie.split(';', 1)[0]).join('; '), 'x-wf-csrf': csrf })
+    function request(path: string, session = issued, { tenantId, csrf = session.csrfToken, legacy = false }:
+      { tenantId?: string; csrf?: string; legacy?: boolean } = {}) {
+      const cookie = legacy ? `wf_session=${session.token}; wf_csrf=${session.csrfToken}`
+        : sessionCookies(session).map(value => value.split(';', 1)[0]).join('; ')
+      const headers = new Headers({ cookie, 'x-wf-csrf': csrf })
       if (tenantId !== undefined) headers.set('Content-Type', 'application/json')
       return app.fetch(new Request(`https://wrongform.test/api/v1/${path}`, {
         method: path === 'me' ? 'GET' : 'POST', headers,
@@ -301,7 +304,7 @@ test.runIf(databaseTests)('manages account visibility, tenant selection and logo
       expect(denied.status).toBe(403)
       expect(await denied.json()).toMatchObject({ code: 'auth.forbidden' })
     }
-    expect((await request('session/switch-tenant', issued, { tenantId: first.id })).status).toBe(204)
+    expect((await request('session/switch-tenant', issued, { tenantId: first.id, legacy: true })).status).toBe(204)
     expect(await (await request('me')).json()).toMatchObject({
       activeTenantId: first.id, permissions: { tenant: ['forms:edit', 'forms:read'], workspaces: { [workspaceId]: ['forms:read'] } },
     })
@@ -335,6 +338,8 @@ test.runIf(databaseTests)('manages account visibility, tenant selection and logo
     const logout = await request('auth/logout')
     expect(logout.status).toBe(204)
     expect(logout.headers.getSetCookie()).toEqual([
+      '__Host-wf_session=; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0',
+      '__Host-wf_csrf=; Path=/; Secure; SameSite=Lax; Max-Age=0',
       'wf_session=; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0', 'wf_csrf=; Path=/; Secure; SameSite=Lax; Max-Age=0',
     ])
     expect((await request('me')).status).toBe(401)

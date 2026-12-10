@@ -2,7 +2,7 @@ import { v } from '@oxog/vld'
 import { WfError } from '@wrongform/kernel'
 import type { IdentitySessions, IssuedAdminSession, PermissionSet } from '@wrongform/kernel'
 import type { HttpRequest } from '../../http/route.js'
-import { readUniqueCookie } from '../../http/security.js'
+import { readSessionCredentials, sessionCookieNames } from '../../http/security.js'
 import type { HttpIdentity } from '../../http/security.js'
 import type { TenantSessionPolicy } from './tenant-sso-policy.js'
 
@@ -14,7 +14,7 @@ export interface SessionAuthenticatorOptions {
 
 export function createSessionAuthenticator({ sessions, resolvePermissions, tenantSso }: SessionAuthenticatorOptions) {
   return async ({ request }: Pick<HttpRequest, 'request'>): Promise<HttpIdentity | null> => {
-    const token = readUniqueCookie(request, 'wf_session')
+    const { token } = readSessionCredentials(request)
     if (!token) return null
     const session = await sessions.verify(token)
     if (!session || session.mfaPending) return null
@@ -28,7 +28,7 @@ export function createSessionAuthenticator({ sessions, resolvePermissions, tenan
 
 export function createPlatformAuthenticator({ sessions }: Pick<SessionAuthenticatorOptions, 'sessions'>) {
   return async ({ request }: HttpRequest): Promise<Extract<HttpIdentity, { kind: 'session' }> | null> => {
-    const token = readUniqueCookie(request, 'wf_session')
+    const { token } = readSessionCredentials(request)
     const session = token ? await sessions.verify(token) : null
     if (!session) return null
     if (!session.isPlatformAdmin || session.mfaPending || session.mfaVerifiedAt === null) {
@@ -41,11 +41,25 @@ export function createPlatformAuthenticator({ sessions }: Pick<SessionAuthentica
   }
 }
 
-export function sessionCookies({ token, csrfToken }: Pick<IssuedAdminSession, 'token' | 'csrfToken'>): readonly [string, string] {
+type SessionCredentials = Pick<IssuedAdminSession, 'token' | 'csrfToken'>
+
+function serializeSessionCookies({ token, csrfToken }: SessionCredentials, names: typeof sessionCookieNames.host): readonly [string, string] {
   return [
-    `wf_session=${encodeURIComponent(token)}; Path=/; Secure; HttpOnly; SameSite=Lax`,
-    `wf_csrf=${encodeURIComponent(csrfToken)}; Path=/; Secure; SameSite=Lax`,
+    `${names.session}=${encodeURIComponent(token)}; Path=/; Secure; HttpOnly; SameSite=Lax`,
+    `${names.csrf}=${encodeURIComponent(csrfToken)}; Path=/; Secure; SameSite=Lax`,
   ]
+}
+
+export function sessionCookies(credentials: SessionCredentials): readonly [string, string] {
+  return serializeSessionCookies(credentials, sessionCookieNames.host)
+}
+
+function expiredCookies(names: typeof sessionCookieNames.host): readonly string[] {
+  return serializeSessionCookies({ token: '', csrfToken: '' }, names).map(cookie => `${cookie}; Max-Age=0`)
+}
+
+export function issuedSessionCookies(credentials: SessionCredentials): readonly string[] {
+  return [...sessionCookies(credentials), ...expiredCookies(sessionCookieNames.legacy)]
 }
 
 export const primarySignInResult = v.union([
@@ -55,20 +69,21 @@ export const primarySignInResult = v.union([
 
 export function primarySignInResponse(session: IssuedAdminSession): Response {
   const headers = new Headers({ 'Cache-Control': 'no-store' })
-  for (const cookie of sessionCookies(session)) headers.append('Set-Cookie', cookie)
+  for (const cookie of issuedSessionCookies(session)) headers.append('Set-Cookie', cookie)
   return Response.json(session.mfaPending ? { mfaRequired: true, challengeId: session.id } : { mfaRequired: false }, { headers })
 }
 
 export function clearedSession() {
   const headers = new Headers({ 'Cache-Control': 'no-store' })
-  for (const cookie of sessionCookies({ token: '', csrfToken: '' })) headers.append('Set-Cookie', `${cookie}; Max-Age=0`)
+  for (const names of Object.values(sessionCookieNames)) {
+    for (const cookie of expiredCookies(names)) headers.append('Set-Cookie', cookie)
+  }
   return new Response(null, { status: 204, headers })
 }
 
 export function sessionProof(request: Request): Pick<IssuedAdminSession, 'token' | 'csrfToken'> {
-  const token = readUniqueCookie(request, 'wf_session')
+  const { token, csrfToken } = readSessionCredentials(request)
   if (!token) throw new WfError('auth.unauthenticated', 'Authentication is required')
-  const csrfToken = readUniqueCookie(request, 'wf_csrf')
   if (!csrfToken || csrfToken !== request.headers.get('x-wf-csrf')) {
     throw new WfError('auth.csrf_invalid', 'The CSRF token is missing or invalid')
   }

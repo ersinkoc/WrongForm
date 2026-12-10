@@ -5,7 +5,7 @@ import { createPasskeyChallenges, isFederatedLogin, listPasskeyAuthenticatorIds,
 import type { DatabasePools, IdentitySessions, WrongformKernel } from '@wrongform/kernel'
 import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
 import type { HttpRequest, HttpRoute } from '../../http/route.js'
-import { readUniqueCookie } from '../../http/security.js'
+import { readSessionCredentials } from '../../http/security.js'
 import { sessionProof } from './session-http.js'
 
 const noStore = { 'Cache-Control': 'no-store' }
@@ -68,7 +68,7 @@ export function createPasskeyManagementRoutes({ database, kernel, sessions, publ
     method: 'get', path: '/api/v1/me/passkeys', operationId: 'listPasskeys', summary: 'List the current account’s passkeys',
     responses: { 200: { description: 'Passkey availability and owned keys', schema: passkeyListSchema } },
     async handler({ request, customDomain }) {
-      const { userId } = await requireAccount(readUniqueCookie(request, 'wf_session'))
+      const { userId } = await requireAccount(readSessionCredentials(request).token)
       if (!validOrigin || customDomain) return jsonResponse({ origin: null, keys: [] }, 200, noStore)
       const keys = await database.withPlatform('identity', tx => listPasskeyCredentials(tx, { userId, rpId }))
       return jsonResponse({ origin: activePasskeyProvider(kernel) ? origin : null, keys: keys.map(serializeKey) }, 200, noStore)

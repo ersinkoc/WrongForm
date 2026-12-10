@@ -160,6 +160,9 @@ test('only reads a unique CSRF cookie and sends the current value on each write'
   expect(csrfFromCookie(`theme=light; wf_csrf=${first}`)).toBe(first)
   expect(csrfFromCookie(`wf_csrf=${first}; wf_csrf=${second}`)).toBeUndefined()
   expect(csrfFromCookie('wf_csrf=%20')).toBeUndefined()
+  expect(csrfFromCookie(`wf_csrf=${first}; __Host-wf_csrf=${second}`)).toBe(second)
+  expect(csrfFromCookie(`wf_csrf=${first}; __Host-wf_csrf=${second}; __Host-wf_csrf=${second}`)).toBeUndefined()
+  expect(csrfFromCookie(`wf_csrf=${first}; __Host-wf_csrf=`)).toBeUndefined()
   let current = first
   const fetch = vi.fn<typeof globalThis.fetch>(async () => new Response(null, { status: 204 }))
   const client = createWrongformClient({ fetch, csrfToken: () => current })

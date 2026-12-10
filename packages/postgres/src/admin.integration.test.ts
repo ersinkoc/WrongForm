@@ -44,7 +44,7 @@ async function selectOrganization(page: Page, name: string) {
 }
 
 async function patch(page: Page, path: string, data: object, etag: string) {
-  const csrf = (await page.context().cookies()).find(cookie => cookie.name === 'wf_csrf')?.value ?? expect.unreachable('Missing browser CSRF cookie')
+  const csrf = (await page.context().cookies()).find(cookie => cookie.name === '__Host-wf_csrf')?.value ?? expect.unreachable('Missing browser CSRF cookie')
   return page.request.patch(new URL(path, page.url()).href, { data, headers: { 'If-Match': etag, 'X-WF-CSRF': csrf } })
 }
 
@@ -552,7 +552,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('uses the compiled admi
           const renewed = await renewedResponse
           expect(renewed.status()).toBe(201)
           const retryKey = renewed.request().headers()['idempotency-key'] ?? expect.unreachable('Missing resend retry key')
-          const csrf = (await operator.context().cookies()).find(cookie => cookie.name === 'wf_csrf')?.value ?? expect.unreachable('Missing browser CSRF cookie')
+          const csrf = (await operator.context().cookies()).find(cookie => cookie.name === '__Host-wf_csrf')?.value ?? expect.unreachable('Missing browser CSRF cookie')
           const replay = await operator.request.post(base + ownerInvitation, { headers: { 'X-WF-CSRF': csrf, 'Idempotency-Key': retryKey } })
           expect(replay.status()).toBe(201)
           auditProbe.recordNoChange('post', replay)
@@ -622,7 +622,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('uses the compiled admi
           const pricePath = base + '/api/platform/v1/ai/pricing'
           const currentPrice = await operator.request.get(pricePath)
           expect(currentPrice.status()).toBe(200)
-          const priceCsrf = (await operator.context().cookies()).find(cookie => cookie.name === 'wf_csrf')?.value
+          const priceCsrf = (await operator.context().cookies()).find(cookie => cookie.name === '__Host-wf_csrf')?.value
           const concurrent = await operator.request.patch(pricePath, {
             headers: { 'If-Match': currentPrice.headers().etag ?? '', 'X-WF-CSRF': priceCsrf ?? '' },
             data: { provider: 'ai-openai/chat', model, inputMicrosPerMillion: '3000000', outputMicrosPerMillion: '12000000' },

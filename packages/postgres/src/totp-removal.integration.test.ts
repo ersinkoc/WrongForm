@@ -102,7 +102,8 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('removes optional TOTP 
           const page = await browser.newPage({ locale: 'en-US' })
           await page.context().addCookies(optional.auth.cookie.split('; ').map(cookie => {
             const [name = '', value = ''] = cookie.split('=', 2)
-            return { name, value, url: origin, secure: true, httpOnly: name === 'wf_session', sameSite: 'Lax' as const }
+            return { name, value, domain: new URL(origin).hostname, path: '/', secure: true,
+              httpOnly: name === '__Host-wf_session', sameSite: 'Lax' as const }
           }))
           await page.goto(origin + securityPage)
           await page.getByRole('textbox', { name: 'Verification code' }).fill(optional.fresh())
@@ -111,11 +112,14 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('removes optional TOTP 
           const removed = await reply
           expect(removed.status()).toBe(204)
           expect((await removed.headersArray()).filter(header => header.name.toLowerCase() === 'set-cookie').map(header => header.value)).toEqual([
+            '__Host-wf_session=; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0',
+            '__Host-wf_csrf=; Path=/; Secure; SameSite=Lax; Max-Age=0',
             'wf_session=; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0',
             'wf_csrf=; Path=/; Secure; SameSite=Lax; Max-Age=0',
           ])
           await browserExpect(page).toHaveURL(/\/admin\/login(?:\?|$)/u)
-          expect((await page.context().cookies()).filter(cookie => cookie.name.startsWith('wf_'))).toEqual([])
+          const managementNames = new Set(['wf_session', 'wf_csrf', '__Host-wf_session', '__Host-wf_csrf'])
+          expect((await page.context().cookies()).filter(cookie => managementNames.has(cookie.name))).toEqual([])
         } finally { await browser.close() }
 
         expect(await factor(member)).toEqual([])
