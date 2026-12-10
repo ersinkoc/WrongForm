@@ -112,12 +112,14 @@ try {
       if (!message) return false
       const { Text, HTML } = await (await fetch(new URL('/api/v1/message/' + encodeURIComponent(message.ID), mailbox),
         { signal: AbortSignal.timeout(3_000) })).json()
-      link = Text.split(/\r?\n/u).find(line => line.startsWith(saved.publicUrl + '/api/v1/auth/magic-link/'))
+      link = Text.split(/\r?\n/u).find(line => line.startsWith(saved.publicUrl + '/api/v1/auth/magic-link/review#'))
       return Boolean(link && HTML.includes(`href="${link}"`))
     }, { timeout: 15_000 }).toBe(true)
     step = 'confirm the administrator sign-in link'
     // Docker may assign a different host port after a restart.
-    await page.goto(new URL(new URL(link).pathname, origin).href)
+    const delivered = new URL(link)
+    const review = await page.goto(new URL(delivered.pathname + delivered.hash, origin).href)
+    expect(new URL(review.url()).pathname).toBe('/api/v1/auth/magic-link/review')
     await page.getByRole('button', { name: 'Sign in', exact: true }).click()
   } else {
     step = 'sign in with the administrator password'

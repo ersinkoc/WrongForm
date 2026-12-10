@@ -651,6 +651,8 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
       const authenticateTenant = createTenantAuthenticator({ database, sessions, resolvePermissions, tenantSso })
       const trackingRecovery = { database, kernel, masterKey, contactKeys: responseKeys,
         ...(options.tenantContent && { content: options.tenantContent }) }
+      const fallbackPublicUrl = new URL(config.publicUrl)
+      const resolveInstallationOrigin = () => database.withPlatform('identity', tx => resolveInstallationPublicUrl(tx, fallbackPublicUrl))
       const app = createHttpApp({
         version: kernelVersion, readiness: readiness(database, kernel, config, kernel.migrations), rateLimiter, adminSpa, pluginRoutes: kernel,
         failureLogger: hookLogger,
@@ -713,7 +715,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
           ...createPasskeyLoginRoutes({ database, kernel, sessions, publicUrl: config.publicUrl }),
           ...createPasskeyMfaRoutes({ database, kernel, sessions, publicUrl: config.publicUrl, mfaRequiredForPlatformAdmins }),
           createAuthProvidersRoute(kernel, () => hookLogger.warn({}, 'Sign-in email availability check failed'), config.publicUrl),
-          ...createMagicLinkRoutes(kernel, platformNotificationsAvailable),
+          ...createMagicLinkRoutes(kernel, platformNotificationsAvailable, resolveInstallationOrigin),
           ...createSessionManagementRoutes({ sessions, resolvePermissions, tenantNetwork, tenantSso }),
           ...createAccountPasswordRoutes(sessions, () => activePasswordProvider(kernel) !== null),
           ...createTenantMemberSessionRoutes({ database, kernel }), ...createPlatformTenancyRoutes({
@@ -783,10 +785,9 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
           ...createFormPublicationRoutes(kernel, responseRetentionMaxDays, options.tenantContent), ...createBlockRoutes(kernel, options.tenantContent), ...createTemplateRoutes(kernel, options.tenantContent)],
       })
       const authenticate = createSessionAuthenticator({ sessions, resolvePermissions, tenantSso })
-      const fallbackPublicUrl = new URL(config.publicUrl)
       const dedicatedDrafts = options.realtime?.dedicatedDrafts
       const realtime = options.realtime && createDraftGateway({
-        resolveOrigin: () => database.withPlatform('identity', tx => resolveInstallationPublicUrl(tx, fallbackPublicUrl)),
+        resolveOrigin: resolveInstallationOrigin,
         requests: kernel.requests, drafts: createDraftService(kernel, options.tenantContent),
         requireOriginHostname: config.domainTls !== undefined, trustedProxies, enforceTenantNetwork: tenantNetwork.enforce,
         latestSubmissionNumber: createResponseNoticeReader(kernel, options.tenantContent),

@@ -104,6 +104,8 @@ Yönetim sayfaları ve aynı URL içindeki kimlik adımları geçerli görünüm
 
 Yönetim giriş yöntemleri, ikinci faktör kapsamı, süreli deneme bütçeleri ve hesap kurtarma yolları [kimlik doğrulama kılavuzunda](../security/authentication.md) birlikte tanımlanır.
 
+HTTPS ters vekilden gelen e-posta onayı, kurulumda kayıtlı origin'i yalnız istek aynı host ve portu taşıyorsa kabul eder. İletilen origin başlıkları doğrulamaya katılmaz. Bkz. [ADR 1193](../adr/1193-send-magic-link-proof-outside-addresses.md).
+
 Yönetim dağıtımı açıkken kurulum adresinin `GET /` yolu herkese açık ana sayfadır. HTML yalnız genel modülleri yükler ve oturumla değişmez. Kuruluş ve kurulum yönetimi bağlantıları mevcut giriş adımlarına yönlenir. Bkz. [ADR 0605](../adr/0605-installation-home.md).
 
 | Metot ve yol | İzin | Açıklama |
@@ -115,8 +117,11 @@ Yönetim dağıtımı açıkken kurulum adresinin `GET /` yolu herkese açık an
 | `POST /api/v1/auth/mfa/totp/setup` | şifreyle açılmış oturum + CSRF | `{ secret, uri, expiresAt }` |
 | `POST /api/v1/auth/mfa/totp/confirm` | kurulumu başlatan oturum + CSRF | `{ code }` → `{ recoveryCodes }` ve yenilenen oturum |
 | `POST /api/v1/auth/magic-link` | — | `{ email, destination?: "organization" \| "platform" }` → e-posta teslimi hazırsa hesap durumundan bağımsız 202, teslim kullanılamıyorsa 503 |
-| `GET /api/v1/auth/magic-link/:token` | — | Tarayıcı giriş onay formu |
-| `POST /api/v1/auth/magic-link/:token` | form kanıtı + cookie | Tek kullanımlık doğrulama, oturum ve 303 yönlendirmesi |
+| `GET /api/v1/auth/magic-link/review#token` | — | Yeni e-posta bağlantısının tarayıcı onayı. İlk belge isteği token taşımaz. |
+| `POST /api/v1/auth/magic-link/prepare` | aynı kökenli form gövdesinde `token` | `{ proof }` ve token özetine bağlı tarayıcı cookie'si. Hesap sorgulamaz veya oturum açmaz. |
+| `POST /api/v1/auth/magic-link/confirm` | aynı kökenli gövdede `token`, `proof` ve onay cookie'si | Tek kullanımlık doğrulama, oturum ve 303 yönlendirmesi |
+| `GET /api/v1/auth/magic-link/:token` | — | Önceden gönderilen bağlantının tarayıcı onayı |
+| `POST /api/v1/auth/magic-link/:token` | form kanıtı + cookie | Önceki bağlantının tek kullanımlık doğrulaması ve 303 yönlendirmesi |
 | `POST /api/v1/auth/logout` | oturum + CSRF | Oturumu iptal eder, oturum ve CSRF cookie'lerinin geçerli ve önceki adlarını sonlandırır, 204 döner |
 | `GET /api/v1/auth/providers` | — | Hazır birincil yöntemler (`?tenant=slug`). Geçiş anahtarı açıksa `passkeyOrigin` döner. |
 | `POST /api/v1/auth/passkey/options`, `POST /api/v1/auth/passkey` | kanonik WebAuthn origin'i | Keşfedilebilir anahtar seçenekleri ve giriş |

@@ -18,7 +18,9 @@ The operator can require a second factor for platform administrators through `se
 
 The setup key authorizes initial operator provisioning. The operator chooses the first password. Invitation acceptance activates the intended membership and takes the recipient back to normal sign-in. API keys and SCIM credentials authenticate scoped API calls. Public form session tokens authorize the associated respondent session. These credentials have their own issuance, scope and expiration rules. [Installation setup](../operations/self-hosting.md) · [Invitation activation](../adr/1135-invitation-activation-is-separate-from-sign-in.md) · [API scopes](../specs/07-api.md)
 
-Email confirmation uses a host-prefixed cookie. OIDC and SAML use short-lived, secure-prefixed cookies limited to the exact provider callback or portal confirmation path. Replace the API replicas together when upgrading from a version that only reads the previous cookie names. A sign-in already in progress can complete within its original expiry window. [Federated cookie migration](../adr/1180-secure-federated-proof-cookie-names.md)
+Email confirmation uses a host-prefixed cookie bound to the digest of the proof. New links keep the proof in the browser fragment and submit it in same-origin request bodies. The delivered link still requires explicit confirmation. [Email confirmation transport](../adr/1193-send-magic-link-proof-outside-addresses.md)
+
+OIDC and SAML use short-lived, secure-prefixed cookies limited to the exact provider callback or portal confirmation path. Replace the API replicas together when upgrading from a version that only reads the previous cookie names. A sign-in already in progress can complete within its original expiry window. [Federated cookie migration](../adr/1180-secure-federated-proof-cookie-names.md)
 
 ## Attempt limits
 

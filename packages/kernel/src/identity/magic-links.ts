@@ -36,7 +36,7 @@ export function createIdentityMagicLinks(db: Pick<DatabasePools, 'withPlatform'>
         if (!row) return null
         const { email, locale } = delivery.parse(row)
         const origin = await resolveInstallationPublicUrl(sql, base)
-        return { recipient: email, locale, url: new URL(`/api/v1/auth/magic-link/${token}`, origin).href }
+        return { recipient: email, locale, url: new URL(`/api/v1/auth/magic-link/review#${token}`, origin).href }
       })
     },
     redeem(token, origin) { return sessions.redeemMagicLink(token, origin) },

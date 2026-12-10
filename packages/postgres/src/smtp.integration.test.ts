@@ -179,7 +179,7 @@ dbTest.each(['deployment', 'setup'] as const)('delivers SMTP and configured phon
             await browserExpect(page.getByLabel('Password')).toHaveCount(0)
             await page.getByLabel('Email address').fill(owner)
             await page.getByRole('button', { name: 'Send link' }).click()
-            await page.goto(await deliveredLink(owner, 'Your WrongForm sign-in link', '/api/v1/auth/magic-link/'))
+            await page.goto(await deliveredLink(owner, 'Your WrongForm sign-in link', '/api/v1/auth/magic-link/review#'))
             await page.getByRole('button', { name: 'Sign in', exact: true }).click()
             await browserExpect(page.getByRole('heading', { name: 'Overview' })).toBeVisible()
             expect(await (await page.request.get(base + '/api/v1/me')).json()).toMatchObject({ memberships: [{ tenantId, tenantSlug: slug }] })

@@ -20,9 +20,10 @@ test.each([[undefined, false], ['platform', true]] as const)('issues an origin-b
   expect(link).toMatchObject({ recipient: 'owner@example.test', locale: 'tr' })
   const url = new URL(link?.url ?? expect.unreachable('Expected a login URL'))
   expect(url.origin).toBe('https://wrongform.test')
-  expect(url.pathname).toMatch(/^\/api\/v1\/auth\/magic-link\/[A-Za-z0-9_-]{43}$/u)
+  expect(url.pathname).toBe('/api/v1/auth/magic-link/review')
   expect(url.search).toBe('')
-  const token = url.pathname.split('/').at(-1) ?? ''
+  expect(url.hash).toMatch(/^#[A-Za-z0-9_-]{43}$/u)
+  const token = url.hash.slice(1)
   expect(Buffer.from(token, 'base64url')).toHaveLength(32)
   expect(query.mock.calls[0]?.[1]).toEqual(['owner@example.test', createHash('sha256').update(token).digest('hex'), platformDestination])
   expect(query.mock.calls[0]?.[0]).toContain("interval '10 minutes'")

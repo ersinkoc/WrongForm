@@ -3750,6 +3750,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Yeni e-postada kanıt tarayıcı parçasındadır. Önizleme harcama yapmaz. Açık onay aynı kökenli gövdeyle özgün yayını açar ve kanıtı bir kez takas eder. Süresi biten kanıt kayıtlı alıcıya yenilemeye izin verir. Eski bağlantılar, özgün dil ve WebAssembly sınırı korunur.
 - Doğrulama: Dört odaklı PostgreSQL ve Chromium testi, iki SMTP kurulumu ve ayrı veritabanı provası geçti. Paketlenmiş Docker Compose akışında gerçek e-posta bağlantısından taslağa dönülerek paylaşımlı ve atanmış yerleşimlerde başvurular tamamlandı. Genel doğrulamada 3.002 test geçti.
 
+### P7-T16cy — Yönetim e-postası giriş kanıtını HTTP adresinden çıkar
+- [x] Durum
+- Bağımlılık: P7-T16cp, P7-T16cx
+- Referans: §2.1, §2.9, `07 §4.1`, ADR 0084 ve ADR 1193
+- Dosyalar: Yönetim e-posta teslimi ve onay sayfası, PostgreSQL, Chromium ve paketli SMTP testleri
+- Kabul kriterleri: Yeni bağlantı kanıtı tarayıcı parçasındadır. Hazırlama ve onay istekleri sabit adreslerde aynı kökenli gövdeler kullanır. Önizleme oturum açmaz. Onay cookie'si özgün kanıta bağlıdır. Tek kullanımlılık, süre, yönetim hedefi, MFA, denetim ve eski bağlantılar korunur.
+- Doğrulama: Dört çekirdek ve üç PostgreSQL testi, yönetim tarayıcı provası ve SMTP'li Docker Compose provası geçti. Chromium, Firefox ve WebKit HTTPS ters vekilinde kimlik sağlayıcısına yalnız açık onaydan sonra ulaştı. Genel doğrulamada 3.002 test geçti.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.
