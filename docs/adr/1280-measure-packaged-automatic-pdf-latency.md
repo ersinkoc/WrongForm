@@ -13,3 +13,5 @@ Geçici Compose kurulumu, gerçek uygulama ve renderer imajlarıyla sentetik bir
 ## Sonuçlar
 
 Ölçüme sıralama, işçi, Chromium, saklama ve indirme süresi dahildir. Ölçüm kanıtı kullanılan imajlarla birlikte incelenir.
+
+Geçici renderer anahtarı yalnız operatörün girebildiği test dizininde oluşturulur. Compose bu dosyayı uygulama ve renderer'a salt okunur sır olarak bağlar. Bağlanan dosya farklı kullanıcı kimlikleriyle çalışan süreçler tarafından okunabilir.

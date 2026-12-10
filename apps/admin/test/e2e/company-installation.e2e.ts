@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process'
 import { randomBytes, randomUUID } from 'node:crypto'
-import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -131,6 +131,9 @@ export async function withCompanyInstallation<Result>(run: (fixture: {
     if (rendererImage) {
       const token = join(directory, 'renderer-token')
       writeFileSync(token, randomBytes(32).toString('base64url'), { mode: 0o600 })
+      // The private parent directory protects the host file. Compose mounts the
+      // file read-only for service users whose UID can differ from the runner.
+      chmodSync(token, 0o444)
       Object.assign(environment, { WRONGFORM_RENDERER_IMAGE: rendererImage, WRONGFORM_RENDERER_TOKEN_PATH: token })
     }
     execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1',
