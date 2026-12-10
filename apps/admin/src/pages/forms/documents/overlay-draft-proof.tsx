@@ -54,8 +54,8 @@ function OverlayProofDialog({ formId, draft, locale, copy, definition }: {
   const canReadDocuments = useWorkspacePermission('documents:read', draft.workspaceId)
   const scenarios = useMemo(() => {
     if (!tenantId || !userId) return []
-    try { return previewScenarios(window.localStorage, previewScenarioScope(tenantId, userId, formId)) } catch { return [] }
-  }, [formId, tenantId, userId])
+    try { return previewScenarios(window.localStorage, previewScenarioScope(tenantId, userId, formId), draft.schema) } catch { return [] }
+  }, [draft.schema, formId, tenantId, userId])
   const scenario = scenarios.find(entry => 'scenario:' + entry.name === sample)
   const values = response ? { submissionId: response.id } : scenario ? { sampleValues: scenario.values } : {}
   return <Dialog.Content portalContainer={document.body} aria-describedby={undefined}

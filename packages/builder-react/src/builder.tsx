@@ -797,7 +797,7 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
             }}
               triggerProps={{ 'aria-label': t('builder.previewLanguage'), className: 'max-w-full' }}
               options={languages.map(language => ({ value: language, label: languageName(language) }))} />}
-            {scenarioScope && engine && <PreviewScenarios scope={scenarioScope} t={t} values={() => engine.getState().values} load={restartPreview} />}
+            {scenarioScope && engine && <PreviewScenarios scope={scenarioScope} schema={schema} t={t} values={() => engine.getState().values} load={restartPreview} />}
             {engine && schema.pages.some(item => item.children.length > 0) && <PreviewVisibility schema={schema} engine={engine}
               registry={fieldRegistry} selected={selected?.id} t={t} />}
             <Button variant="ghost" onClick={() => restartPreview()}>{t('builder.resetPreview')}</Button>

@@ -138,9 +138,9 @@ function Designer({ formId, data, copy, locale, scope }: {
   const form = { title: data.title, schema: data.draft.schema, locale }
   const { locales, defaultLocale } = form.schema.settings
   const [language, setLanguage] = useState(locales.includes(locale) ? locale : defaultLocale)
-  const [scenarios] = useState<readonly PreviewScenario[]>(() => {
-    try { return previewScenarios(window.localStorage, scope) } catch { return [] }
-  })
+  const scenarios = useMemo<readonly PreviewScenario[]>(() => {
+    try { return previewScenarios(window.localStorage, scope, data.draft.schema) } catch { return [] }
+  }, [scope, data.draft.schema])
   const [sample, setSample] = useState('defaults')
   const [response, setResponse] = useState<PreviewResponse>()
   const canReadResponses = useWorkspacePermission('submissions:read', data.workspaceId)

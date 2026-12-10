@@ -3654,6 +3654,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Üç federasyon kanıtı `__Secure-` adıyla ve kendi geri çağrı yoluyla verilir. Geçerli eski kanıt tamamlanabilir. Tercih edilen ad mevcutsa eksik veya tekrarlı değer eski ada dönmez. Sonuçta önceki ve yeni kanıt cookie'leri aynı yolda sonlandırılır.
 - Doğrulama: 13 odaklı HTTP ve cookie testi, üç PostgreSQL giriş testi, iki gerçek Keycloak tarayıcı provası ve genel doğrulamada 2.993 test geçti.
 
+### P7-T16cm — Önizleme senaryolarındaki değerleri sınırla
+- [x] Durum
+- Bağımlılık: P7-T16b, P7-T16ch
+- Referans: §2.9, P2-T12c, ADR 0239 ve ADR 1181
+- Dosyalar: Senaryo saklama, editör ve PDF önizleme tüketicileri, yerelleştirme ve tarayıcı testleri
+- Kabul kriterleri: Hassas, hesaplanan ve dosya referansı taşıyan değerler yeni kayda yazılmaz. Eski kayıttan yalnız güncel şemanın izin verdiği alanlar yüklenir. İç içe tekrarların güvenli alanları ve sıra bilgisi korunur. Var olan kayıt yükleme sırasında yeniden yazılmaz.
+- Doğrulama: Beş odaklı Node ve Chromium testi, PostgreSQL kullanan iki üretim ve Vite editör senaryosu ve genel doğrulamada 2.995 test geçti.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.

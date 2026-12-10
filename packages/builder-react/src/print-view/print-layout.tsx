@@ -2,7 +2,7 @@ import { previewScenarios } from '@wrongform/builder-core'
 import type { FormPath, FormSchema, NodeId, Op, PreviewScenario } from '@wrongform/builder-core'
 import type { FormViewProps } from '@wrongform/renderer'
 import { Button, Field, Input, Select, Switch, Textarea } from '@wrongform/ui'
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { languageName } from '../language-name.js'
 import { printPaperStyle, RasterPrintPreview } from './raster-preview.js'
 import type { DraftPrintConnection } from './raster-preview.js'
@@ -46,10 +46,11 @@ export function PrintLayout({ title, schema, interfaceLocale, canEdit, save, pre
   const [pickedLanguage, setLanguage] = useState(settings.defaultLocale)
   const [marginText, setMarginText] = useState<Partial<Record<Margin, string | undefined>>>({})
   const [bandText, setBandText] = useState<Partial<Record<Band, string | undefined>>>({})
-  const [scenarios] = useState<readonly PreviewScenario[]>(() => {
-    if (!preview?.scenarioScope) return []
-    try { return previewScenarios(window.localStorage, preview.scenarioScope) } catch { return [] }
-  })
+  const scenarioScope = preview?.scenarioScope
+  const scenarios = useMemo<readonly PreviewScenario[]>(() => {
+    if (!scenarioScope) return []
+    try { return previewScenarios(window.localStorage, scenarioScope, schema) } catch { return [] }
+  }, [scenarioScope, schema])
   const [scenarioName, setScenario] = useState('')
   const scenario = scenarios.find(value => 'scenario:' + value.name === scenarioName)
   const editing = Object.values(marginText).some(value => value !== undefined) || Object.values(bandText).some(value => value !== undefined)

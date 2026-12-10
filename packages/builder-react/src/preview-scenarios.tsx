@@ -1,11 +1,12 @@
-import { previewScenarios, savePreviewScenario } from '@wrongform/builder-core'
-import type { PreviewScenario } from '@wrongform/builder-core'
+import { previewScenarios, previewScenarioValues, savePreviewScenario } from '@wrongform/builder-core'
+import type { FormSchema, PreviewScenario } from '@wrongform/builder-core'
 import type { FormViewProps } from '@wrongform/renderer'
 import { Button, Dialog, Field, Input, LayersIcon } from '@wrongform/ui'
 import { useCallback, useEffect, useState } from 'react'
 
-export function PreviewScenarios({ scope, values, load, t }: {
+export function PreviewScenarios({ scope, schema, values, load, t }: {
   readonly scope: string
+  readonly schema: FormSchema
   readonly values: () => unknown
   readonly load: (values: PreviewScenario['values']) => void
   readonly t: FormViewProps['t']
@@ -16,11 +17,11 @@ export function PreviewScenarios({ scope, values, load, t }: {
   const [feedback, setFeedback] = useState<'saved' | 'duplicate' | 'invalid' | 'storage'>()
 
   const refresh = useCallback(() => {
-    try { setEntries(previewScenarios(window.localStorage, scope)) } catch {
+    try { setEntries(previewScenarios(window.localStorage, scope, schema)) } catch {
       setEntries([])
       setFeedback('storage')
     }
-  }, [scope])
+  }, [scope, schema])
 
   useEffect(() => {
     if (!open) return
@@ -33,7 +34,7 @@ export function PreviewScenarios({ scope, values, load, t }: {
 
   function save() {
     try {
-      const result = savePreviewScenario(window.localStorage, scope, name, values())
+      const result = savePreviewScenario(window.localStorage, scope, schema, name, values())
       setFeedback(result)
       if (result === 'saved') {
         setName('')
@@ -58,7 +59,7 @@ export function PreviewScenarios({ scope, values, load, t }: {
         {entries.map(entry => <li key={entry.name} className="flex min-w-0 flex-wrap items-center justify-between gap-2 p-2.5">
           <span className="min-w-0 font-medium [overflow-wrap:anywhere]">{entry.name}</span>
           <Button variant="ghost" aria-label={t('builder.loadScenarioNamed', { name: entry.name })} onClick={() => {
-            load(entry.values)
+            load(previewScenarioValues(schema, entry.values))
             setOpen(false)
           }}>{t('builder.loadScenario')}</Button>
         </li>)}

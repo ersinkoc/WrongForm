@@ -1536,6 +1536,7 @@ Düzenleme yetkisi olan kullanıcı doldurma ayarlarında otomatik kayıt, e-pos
 - Referans: §2.9, `04 §6`, ADR 0239
 - Dosyalar: builder-core senaryo şeması, builder-react önizleme senaryo dialogu, renderer tasarım motoruna başlangıç cevapları, admin kullanıcı kapsamı ve çevirileri, Chromium senaryosu
 - İş: Test değerlerini tarayıcıya adla kaydet. Formun seçili dilindeki yeni denemeye yükle.
+- Güncel şema, kayıt ve yükleme sırasında hassas işaretli alanları, hesaplanan cevapları, dosya referanslarını ve artık şemada bulunmayan anahtarları senaryo dışında bırakır. Bu kural baskı ve PDF tasarımında da geçerlidir. Bkz. [ADR 1181](../../adr/1181-minimize-preview-scenario-values.md).
 - Kabul kriterleri: Yeniden yüklemeden sonra birden çok senaryo yüklenebilir. Sıfırlama cevapları temizler. Bozuk kayıt, başka form ve aynı tarayıcıdaki başka kullanıcı kayıtları listelenmez. Tarayıcı işlemleri taslak revizyonunu değiştirmez.
 - Doğrulama: `pnpm verify --maxWorkers=2` ile 1.577 test ve 76 gerçek PostgreSQL testi geçti. Üretim ve Vite Chromium koşuları iki senaryoyu kaydetme, aynı adın reddi, yeniden yükleme, klavye odağı, akışa yükleme, sıfırlama ve 390 piksel dialog genişliğini sınadı. Birim testi bozuk kayıt ve kuruluş, kullanıcı, form sınırlarını doğruladı. Yerel denetim `@oxog/strkit@1.1.1` ve `@oxog/codeshine@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
 

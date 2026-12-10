@@ -1924,7 +1924,7 @@
   "builder.explainUnnamed": "Untitled field",
   "builder.explainRow": "{label} · Row {row}",
   "builder.previewScenarios": "Test data",
-  "builder.previewScenariosDescription": "Save these answers in this browser to use in another test.",
+  "builder.previewScenariosDescription": "Save sample answers in this browser. Sensitive fields, calculated answers and attachments are left out.",
   "builder.emptyScenarios": "No saved scenarios",
   "builder.previewScenarioName": "Scenario name",
   "builder.saveScenario": "Save current answers",

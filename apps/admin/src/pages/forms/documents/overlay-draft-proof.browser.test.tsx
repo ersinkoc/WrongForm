@@ -23,7 +23,11 @@ const schema: FormSchema = {
     saveAndResume: { enabled: false, emailLink: false, ttlDays: 30 }, limits: { onePer: 'none' },
     antiAbuse: { pow: 'off', honeypot: true, minFillSeconds: 0 }, statuses: [], analytics: { enabled: false },
   },
-  pages: [{ id: 'pg_01M96AJ50E0RPA5YPNEPKYMAKG', children: [] }], nodes: {}, variables: [], plugins: {},
+  pages: [{ id: 'pg_01M96AJ50E0RPA5YPNEPKYMAKG', children: ['nd_topic', 'nd_private'] }],
+  nodes: {
+    nd_topic: { id: 'nd_topic', kind: 'field', key: 'topic', type: 'core-fields/text', typeVersion: 1, props: {}, layout: { span: 12 } },
+    nd_private: { id: 'nd_private', kind: 'field', key: 'private_note', type: 'core-fields/text', typeVersion: 1, props: {}, layout: { span: 12 }, sensitive: true },
+  }, variables: [], plugins: {},
   print: { paper: 'A4', orientation: 'portrait', marginsMm: { top: 15, right: 15, bottom: 15, left: 15 }, showEmpty: false, showQr: false },
   submit: { confirmation: { kind: 'message', title: { en: 'Thank you' }, body: { en: '' }, showPdfDownload: false, showEditLink: false } },
 }
@@ -33,7 +37,8 @@ test('renders unsaved overlay pages for the current form draft and scoped exampl
   const scope = previewScenarioScope('tenant', 'editor', formId)
   const other = previewScenarioScope('tenant', 'someone-else', formId)
   const name = 'Team request demo'
-  localStorage.setItem(scope + encodeURIComponent(name), JSON.stringify({ name, values: { topic: 'Example' } }))
+  const original = JSON.stringify({ name, values: { topic: 'Example', private_note: 'Private fixture', removed_key: 'Removed' } })
+  localStorage.setItem(scope + encodeURIComponent(name), original)
   localStorage.setItem(other + encodeURIComponent('Private example'), JSON.stringify({ name: 'Private example', values: { topic: 'Hidden' } }))
   const host = document.createElement('main')
   document.body.append(host)
@@ -69,6 +74,7 @@ test('renders unsaved overlay pages for the current form draft and scoped exampl
       { rev: 9, layout: 'overlay', locale: 'en', definition },
       { rev: 9, layout: 'overlay', locale: 'en', definition, sampleValues: { topic: 'Example' } },
     ])
+    expect(localStorage.getItem(scope + encodeURIComponent(name))).toBe(original)
     await dialog.getByRole('button', { name: 'Close', exact: true }).click()
     await expect.element(trigger).toHaveFocus()
     stale = true
