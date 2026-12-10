@@ -156,8 +156,7 @@ function Admin() {
   const profile = session.kind === 'ready' ? session.value : null
   const refreshSession = useEffectEvent(retry)
   useEffect(() => {
-    const root = document.getElementById('root')
-    if (root && profile) return watchAdminSession(root, profile, client.profile, () => refreshSession())
+    if (profile) return watchAdminSession(document.body, profile, client.profile, () => refreshSession())
   }, [client, profile])
   const accountLocale = profile?.user.locale
   useEffect(() => {

@@ -1,4 +1,4 @@
-import type { AccountProfile } from '@wrongform/sdk'
+import type { AccountProfile, WrongformClient } from '@wrongform/sdk'
 import { WrongformApiError } from '@wrongform/sdk'
 import { expect, test, vi } from 'vitest'
 import { fetchAdmin, watchAdminSession } from './admin-session.js'
@@ -8,23 +8,26 @@ const profile: AccountProfile = {
   activeTenantId: null, memberships: [], permissions: { tenant: [], workspaces: {} },
 }
 
-test('hides a cached document until its management session is verified', async () => {
-  const host = document.createElement('main')
+test('hides a cached document and its portalled dialog until the management session is verified', async () => {
+  const dialog = document.createElement('div')
+  dialog.textContent = 'Account details'
+  document.body.append(dialog)
   let resolveProbe!: (value: AccountProfile) => void
   const probe = new Promise<AccountProfile>(resolve => { resolveProbe = resolve })
   const verify = vi.fn(() => probe)
   const refresh = vi.fn()
-  const close = watchAdminSession(host, profile, verify, refresh)
+  const close = watchAdminSession(document.body, profile, verify, refresh)
   try {
+    expect(dialog.getClientRects().length).toBeGreaterThan(0)
     window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }))
-    expect(host.hidden).toBe(true)
+    expect(dialog.getClientRects()).toHaveLength(0)
     window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }))
-    expect(host.hidden).toBe(true)
+    expect(dialog.getClientRects()).toHaveLength(0)
     resolveProbe(profile)
-    await expect.poll(() => host.hidden).toBe(false)
+    await expect.poll(() => dialog.getClientRects().length).toBeGreaterThan(0)
     expect(verify).toHaveBeenCalledOnce()
     expect(refresh).not.toHaveBeenCalled()
-  } finally { close() }
+  } finally { close(); dialog.remove() }
 })
 
 test.each([
@@ -82,4 +85,28 @@ test('sends a same-origin notification only after confirmed session termination'
     await fetchAdmin('/api/v1/me/totp', { method: 'DELETE' })
     expect(messages.mock.calls).toEqual([['ended'], ['ended'], ['ended']])
   } finally { vi.unstubAllGlobals() }
+})
+
+test('conceals the previous management view on confirmed logout while a profile check is pending', async () => {
+  const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible')
+  const host = document.createElement('main')
+  let resolveProbe!: (value: AccountProfile) => void
+  const pending = new Promise<AccountProfile>(resolve => { resolveProbe = resolve })
+  const verify = vi.fn<WrongformClient['profile']>(() => pending)
+  const refresh = vi.fn(() => { expect(host.hidden).toBe(true) })
+  const close = watchAdminSession(host, profile, verify, refresh)
+  const fetch = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(null, { status: 204 }))
+  try {
+    document.dispatchEvent(new Event('visibilitychange'))
+    expect(verify).toHaveBeenCalledOnce()
+
+    await fetchAdmin('/api/v1/auth/logout', { method: 'POST' })
+    await expect.poll(() => refresh.mock.calls.length).toBe(1)
+    expect(verify.mock.calls[0]?.[0]?.aborted).toBe(true)
+    expect(verify).toHaveBeenCalledOnce()
+
+    resolveProbe(profile)
+    await pending
+    expect(host.hidden).toBe(true)
+  } finally { close(); fetch.mockRestore(); visibility.mockRestore(); resolveProbe(profile) }
 })

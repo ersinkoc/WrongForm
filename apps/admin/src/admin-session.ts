@@ -22,7 +22,7 @@ export const fetchAdmin: typeof fetch = async (input, init) => {
   return response
 }
 
-export function watchAdminSession(root: HTMLElement, profile: AccountProfile, readProfile: WrongformClient['profile'], refresh: () => void) {
+export function watchAdminSession(documentBody: HTMLElement, profile: AccountProfile, readProfile: WrongformClient['profile'], refresh: () => void) {
   const channel = sessionChannel()
   const csrf = csrfFromCookie(document.cookie)
   let probe: AbortController | undefined
@@ -36,9 +36,10 @@ export function watchAdminSession(root: HTMLElement, profile: AccountProfile, re
   }
 
   function refreshDocument() {
+    if (refreshing) return
     refreshing = true
     cancelProbe()
-    root.hidden = true
+    documentBody.hidden = true
     awaitingRestore = true
     refresh()
   }
@@ -60,7 +61,7 @@ export function watchAdminSession(root: HTMLElement, profile: AccountProfile, re
         refreshDocument()
       } else if (awaitingRestore) {
         awaitingRestore = false
-        root.hidden = false
+        documentBody.hidden = false
       }
     }, error => {
       if (probe === current && (awaitingRestore || (error instanceof WrongformApiError && error.status === 401))) refreshDocument()
@@ -74,7 +75,7 @@ export function watchAdminSession(root: HTMLElement, profile: AccountProfile, re
     if (!event.persisted) return
     cancelProbe()
     awaitingRestore = true
-    root.hidden = true
+    documentBody.hidden = true
   }
 
   function show(event: PageTransitionEvent) {
@@ -85,7 +86,7 @@ export function watchAdminSession(root: HTMLElement, profile: AccountProfile, re
     if (document.visibilityState === 'visible') check()
   }
 
-  channel?.addEventListener('message', event => { if (event.data === ended) check() })
+  channel?.addEventListener('message', event => { if (event.data === ended) refreshDocument() })
   document.addEventListener('visibilitychange', visible)
   window.addEventListener('pagehide', hide)
   window.addEventListener('pageshow', show)
@@ -95,6 +96,6 @@ export function watchAdminSession(root: HTMLElement, profile: AccountProfile, re
     document.removeEventListener('visibilitychange', visible)
     window.removeEventListener('pagehide', hide)
     window.removeEventListener('pageshow', show)
-    if (awaitingRestore) root.hidden = false
+    if (awaitingRestore) documentBody.hidden = false
   }
 }

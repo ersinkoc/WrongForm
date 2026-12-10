@@ -3670,6 +3670,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: API ve kimlik doğrulamalı yanıtlar, özel dosyalar, cookie yanıtları, HEAD ve hatalar korunan kapsamda `no-store` taşır. Handler daha gevşek önbellek başlığı verirse bağdaştırıcı kapatır. Dosya aralığı ve ETag ile statik dosya yeniden doğrulaması çalışır.
 - Doğrulama: 31 odaklı HTTP testi, 23 PostgreSQL testi, iki paketli veritabanı düzeni ve genel doğrulamada 2.996 test geçti.
 
+### P7-T16co — Onaylanan çıkıştan sonra açık yönetim içeriğini gizle
+- [x] Durum
+- Bağımlılık: P7-T16bh
+- Referans: §2.9, `07 §4.1`, ADR 1155 ve ADR 1183
+- Dosyalar: Yönetim oturum izleyicisi, uygulama girişi, Chromium testleri ve ASVS kanıtı
+- Kabul kriterleri: Başarılı çıkış bildirimi devam eden profil sorgusunu iptal eder ve eski yönetim içeriğini hemen gizler. Profil sorgusu tamamlanamasa da açık diyaloglar görünmez. Geçmişten geri yüklenen belgede de açık diyaloglar doğrulamayı bekler. Başarısız çıkış isteğinin mevcut hata davranışı korunur.
+- Doğrulama: Chromium provası bekleyen profil isteğinin iptalini, geç gelen profil sonucunun yok sayılmasını ve geçmişten dönen açık diyaloğun doğrulama öncesi gizli kalmasını kapsadı. Genel doğrulamada 2.997 test geçti.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.
