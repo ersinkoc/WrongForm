@@ -10,6 +10,8 @@ JSON API responses use a JSON media type and `nosniff`. HTML documents use a non
 
 The HTTP adapter sets `no-store` on APIs, private file routes, authenticated handlers and cookie-setting responses. It removes alternate cache directives on protected responses. Public assets keep their own cache and ETag policy. [Cache policy](../adr/1182-own-api-response-cache-policy.md) · [Packaged response tests](../../apps/admin/test/e2e/http-policy.e2e.ts)
 
+The administration and respondent static loaders serve only the listed script, stylesheet, WebAssembly, image and font formats. Both HTTP routes return 404 for source maps, TypeScript, diagnostics and logs present in the browser build directory. Operators serving browser files outside the packaged server need to enforce the same file policy. [Static file policy](../adr/1186-limit-packaged-browser-static-file-types.md) · [HTTP regression](../../apps/server/src/http/admin-spa.test.ts)
+
 ## Public form embeds
 
 The loader binds messages to the current iframe window and the configured form origin. It parses strict resize, page, close and submission messages before applying their effects. Rebuilding the embed removes the previous frame’s listener. The sender targets the validated parent origin. The loader inserts its labels and titles as text. [Embed design](../adr/0407-public-form-embed.md) · [Browser message tests](../../packages/embed/src/browser.browser.test.ts) · [Runtime sender](../../apps/runtime/src/embed-events.ts)

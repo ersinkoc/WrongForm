@@ -82,6 +82,8 @@ Gömme bileşeni yalnız etkin iframe ve yapılandırılmış form origin'i ile 
 
 `/admin` aynı origin'deki `/admin/` yoluna 308 ile yönlendirir. `/admin/` ve `/admin/index.html` yönetim SPA'sını açar. `Accept: text/html` taşıyan uzantısız derin bağlantılar aynı shell'i alır. `/admin/assets/` altındaki istekler statik dosya ister. Bilinmeyen dosya 404 döner. HTML yanıtı önbelleğe alınmaz ve import map'i yalnız doğrulanmış yönetim oturumunun etkin tenant'ından `builder` girişleriyle genişler. Düzenleyici belgesi aynı kuralla `runtime` girişlerini de alır.
 
+Yönetim ve `/_runtime/assets/` statik dosya kataloğu JavaScript, CSS, WebAssembly, görsel ve yazı tipi uzantılarını açık bir listeyle kabul eder. Kaynak haritaları, TypeScript kaynakları, tanılama JSON'u ve metin logları derleme dizininde bulunsa bile 404 döner. HTML belgeleri ayrı belge yollarından sunulur. Bkz. [ADR 1186](../adr/1186-limit-packaged-browser-static-file-types.md).
+
 Düzenleyicide tasarım ve deneme önizlemesi aynı belge içinde çalışır. Tasarım kaydı taslak op uçlarını kullanır. Önizleme değerleri tarayıcı belleğinde tutulur. Dar ekrandaki palet ve alan ayarları erişilebilir dialog olarak açılır. Ekran ölçüsü değiştiğinde ilk eylem media query bildirimini beklemeden geçerli genişliği kullanır. Bkz. [ADR 0315](../adr/0315-editor-live-viewport.md). Bkz. [ADR 0161](../adr/0161-designed-form-workspace.md).
 
 Form detayında Paylaş, bağlantı yönetme izniyle açılan bir dialog'dur. Başarılı yayından sonra editördeki Paylaş eylemi aynı paneli açar. Public adres kopyalanabilir ve yerel QR kodu gösterilebilir. Tokenlı adres yalnız oluşturma sonucu açıkken gösterilir. Bkz. [ADR 0305](../adr/0305-form-share-panel.md).

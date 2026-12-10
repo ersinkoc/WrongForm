@@ -3693,6 +3693,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Dosyalar: Kimlik kurtarma hizmeti, yönetim giriş ve kurtarma ekranları, PostgreSQL ve Chromium testleri
 - Kabul kriterleri: Etkin yerel hesap önceden kayıtlı geçiş anahtarı veya hazır e-posta yöntemiyle kurtarmaya başlayabilir. Mevcut MFA şartları uygulanır. Kanıt amaca ve tarayıcıya bağlı, kısa ömürlü ve tek kullanımlıktır. Parola, denetim kaydı ve oturum iptalleri atomiktir. Normal giriş, kuruluş politikası ve hesap durumunun gizliliği korunur.
 
+### P7-T16cr — Tarayıcı paketinde sunulan dosya türlerini sınırla
+- [x] Durum
+- Bağımlılık: P7-T16bk, P7-T16cn
+- Referans: §2.9, `07 §3`, ADR 0335, ADR 1158 ve ADR 1186
+- Dosyalar: Ortak yönetim ve doldurma statik dosya yükleyicisi, HTTP testi ve tarayıcı yanıtları kılavuzu
+- Kabul kriterleri: Yönetim ve katılımcı paketleri izinli dosyaları doğru içerik türüyle sunar. Derleme dizinine kopyalanan kaynak kodu, kaynak haritası, tanılama ve log dosyaları GET ve HEAD isteklerinde 404 döner. HTML belge yolları ve statik önbellek başlıkları çalışır.
+- Doğrulama: 10 odaklı HTTP testi ve iki veritabanı düzeninde paketli tarayıcı provası geçti. Üretim imajındaki iki tarayıcı paketinde kaynak haritası veya kaynak haritası bildirimi bulunmadı. Genel doğrulamanın ikinci koşusunda 3.001 test geçti.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.

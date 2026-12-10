@@ -1,8 +1,14 @@
 import { createHash } from 'node:crypto'
 import { readFile, readdir } from 'node:fs/promises'
-import { join } from 'node:path'
+import { extname, join } from 'node:path'
 import { brotliCompressSync, constants, gzipSync } from 'node:zlib'
 import { getMimeType } from 'hono/utils/mime'
+
+const browserAssetExtensions = new Set([
+  '.js', '.mjs', '.css', '.wasm',
+  '.avif', '.gif', '.ico', '.jpeg', '.jpg', '.png', '.svg', '.webp',
+  '.otf', '.ttf', '.woff', '.woff2',
+])
 
 type Coding = 'br' | 'gzip' | 'identity'
 interface Representation {
@@ -37,9 +43,9 @@ export async function readStaticFiles(directory: string, files: Map<string, Stat
       await readStaticFiles(fullPath, files, relativePath + '/')
       continue
     }
-    if (!entry.isFile() || /\.map$/i.test(entry.name)) continue
+    if (!entry.isFile() || !browserAssetExtensions.has(extname(entry.name).toLowerCase())) continue
     const type = getMimeType(entry.name)
-    if (!type || type.startsWith('text/html') || type.startsWith('application/xhtml+xml')) continue
+    if (!type) continue
     files.set(relativePath, prepareStaticFile(await readFile(fullPath), type))
   }
 }

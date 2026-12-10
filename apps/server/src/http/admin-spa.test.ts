@@ -14,6 +14,7 @@ import { loadAdminSpa } from './admin-spa.js'
 import { createHttpApp } from './app.js'
 import { loadBrowserAssets } from './browser-assets.js'
 import { createPluginAssets } from './plugin-assets.js'
+import { loadRuntimeSpa } from './runtime-spa.js'
 import type { HttpSecurityOptions } from './security.js'
 
 const origin = 'http://wrongform.test'
@@ -47,6 +48,42 @@ function fixtureKernel() {
     async stop() {},
   }
 }
+
+test('only serves browser asset formats from the admin and respondent distributions', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'wrongform-browser-file-types-'))
+  const allowed = [
+    ['main.js', 'text/javascript'],
+    ['site.CSS', 'text/css'],
+    ['module.wasm', 'application/wasm'],
+    ['logo.png', 'image/png'],
+    ['face.woff2', 'font/woff2'],
+  ] as const
+  const ignored = ['main.js.map', 'source.ts', 'debug.json', 'trace.txt', 'private.html']
+  try {
+    const assets = join(directory, 'assets')
+    await mkdir(assets)
+    await writeFile(join(directory, 'index.html'), marker)
+    await Promise.all([...allowed.map(([file]) => file), ...ignored].map(file =>
+      writeFile(join(assets, file), 'synthetic browser fixture')))
+    const plugins = createPluginAssets({ kernel: fixtureKernel() })
+    const [adminSpa, runtimeSpa] = await Promise.all([loadAdminSpa(directory, plugins), loadRuntimeSpa(directory, plugins)])
+    const app = createHttpApp({ version: '1.0.0', readiness, adminSpa, routes: [runtimeSpa.route] })
+    for (const prefix of ['/admin/assets/', '/_runtime/assets/']) {
+      for (const [file, type] of allowed) {
+        const response = await app.fetch(new Request(origin + prefix + file))
+        expect(response.status, prefix + file).toBe(200)
+        expect(response.headers.get('content-type'), prefix + file).toContain(type)
+        expect(await response.text()).toBe('synthetic browser fixture')
+      }
+      for (const file of ignored) {
+        for (const method of ['GET', 'HEAD']) {
+          const response = await app.fetch(new Request(origin + prefix + file, { method, headers: { Accept: 'text/html' } }))
+          expect(response.status, method + ' ' + prefix + file).toBe(404)
+        }
+      }
+    }
+  } finally { await rm(directory, { recursive: true, force: true }) }
+})
 
 const authenticate: NonNullable<HttpSecurityOptions['authenticate']> = ({ request }) => {
   if (request.headers.get('authorization') === 'Bearer verified') {
