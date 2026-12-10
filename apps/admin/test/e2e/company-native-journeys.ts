@@ -79,7 +79,7 @@ export async function fillContact(page: NativePage, form: URL, mailpit: URL, per
   `), { timeout: 20_000, message: 'Verification did not reach the email code step' }).toMatchObject({ sent: true })
   const code = (await receiveMessage(mailpit, person.email, 'Form doğrulama kodunuz')).match(/\b[0-9]{6}\b/u)?.[0]
   if (!code) throw new Error('The verification message contained no six-digit code')
-  await page.fill('[role="dialog"] input', code, 'Doğrulama kodu')
+  await page.fillDigits('[role="dialog"] input', code, 'Doğrulama kodu')
   await page.click('[role="dialog"] button', 'Kodu doğrula')
   await page.element(text, 'E-posta doğrulandı')
   await page.click(button, 'İleri')
@@ -92,7 +92,7 @@ export async function fillAddressAndSubmit(page: NativePage, pdfPath: string, dr
   await page.click('[role="option"]', 'Ankara')
   await page.fill('input[role="combobox"]', 'Çankaya', 'İlçe')
   await page.click('[role="option"]', 'Çankaya')
-  await page.fill(control, '06550', 'Posta kodu')
+  await page.fillDigits(control, '06550', 'Posta kodu')
   const fileInput = 'input[type="file"]'
   await page.script(`
     const input = document.querySelector(arguments[0])
