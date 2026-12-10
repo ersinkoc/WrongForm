@@ -64,7 +64,7 @@ jobs:
 
   postgres:
     name: ${{ matrix.name }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.shard && 'ubuntu-24.04' || 'ubuntu-latest' }}
     timeout-minutes: 15
     strategy:
       fail-fast: false
@@ -86,12 +86,14 @@ jobs:
       - name: Install PDF worker fonts and inspection tools
         if: matrix.shard
         run: |
+          ubuntu_sources=/etc/apt/sources.list.d/ubuntu.sources
+          test -s "$ubuntu_sources"
           apt_options=(
-            -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources
+            -o "Dir::Etc::sourcelist=$ubuntu_sources"
             -o Dir::Etc::sourceparts=-
             -o Acquire::Retries=3
           )
-          sudo apt-get "${apt_options[@]}" update
+          sudo apt-get "${apt_options[@]}" -o APT::Update::Error-Mode=any update
           sudo apt-get "${apt_options[@]}" install -y --no-install-recommends fonts-noto-core fonts-noto-mono poppler-utils
       - if: matrix.shard
         env:

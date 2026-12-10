@@ -3606,6 +3606,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Yönetim giriş yöntemleri, deneme sınırları ve kurtarma kapsamı belgelenir. Deneme penceresi bitince etkin hesap tekrar giriş yapabilir. Parola istekleri ipucu ve güvenlik sorusu alanlarını reddeder. Açık kurtarma ve ikinci faktör ölçütleri ayrı kaydedilir.
 - Doğrulama: On dosyada 18 odaklı test geçti. Beş ASVS ölçütüne kanıt eklendi, dört açık ölçüt tanımlandı ve iki ölçüt için uygulanabilirlik kararı kaydedildi. Genel doğrulamanın kapsam koşusunda 2.984 test geçti.
 
+### P7-T16cg — PostgreSQL CI çalıştırıcısında PDF paket kaynağını sabitle
+- [x] Durum
+- Bağımlılık: P7-T16bz
+- Referans: `02 §9`, ADR 1172 ve ADR 1176
+- Dosyalar: CI entegrasyon matrisi ve test konvansiyonları
+- Kabul kriterleri: PostgreSQL parçaları imzalı Ubuntu arşivinden Noto ve Poppler kurar. Kaynak yoksa veya yenilenemezse test adımı anlaşılır biçimde durur. Editör parçaları mevcut çalıştırıcıda sürer.
+- Doğrulama: `actionlint` geçti. Ubuntu 24.04 konteynerinde kaynak yenilendi, üç paket kuruldu ve `pdfsig` bulundu. GitHub koşusu dağıtılan çalıştırıcı için izlenir.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.
