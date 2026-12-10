@@ -4234,6 +4234,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Aynı kısa ada sahip iki kuruluşun form bağlantıları kendi yayınlarını açar. Her oturum kendi dilini, taslağını, özel seçeneklerini, uzak alan doğrulamasını ve gönderimini kullanır. Yönetim oturumu, aynı kuruluştaki başka katılımcı ve diğer kuruluşun katılımcısı bu oturumun işlemlerini yapamaz. Gönderim yalnız ilgili kuruluşun yanıtını oluşturur ve ilgili taslağı kaldırır.
 - Doğrulama: 29 PostgreSQL testi, yedi kanıt raporu testi ve ASVS kontrolü geçti. Sekiz paketlenmiş katılımcı işlemi matrise bağlandı. Genel doğrulamada 3.017 test geçti.
 
+### P7-T16fg — Katılımcı yüklemelerini ve imzalı indirmeleri doğrula
+- [x] Durum
+- Bağımlılık: P7-T16ff
+- Referans: §2.9, `07 §4.5`, ADR 0340, ADR 0344, ADR 0348, ADR 1225 ve ADR 1253
+- Dosyalar: PostgreSQL özel yükleme bütünleşme testi, işlem kanıtı eşlemesi ve ASVS listesi
+- Kabul kriterleri: Yükleme protokolü keşfi anonim çalışır ve kaydın üstverisini vermez. İki kuruluşun katılımcıları yalnız kendi yüklemelerini oluşturur, sürdürür, sorgular veya iptal eder. Yönetim oturumu, aynı kuruluştaki başka katılımcı ve diğer kuruluşun katılımcısı ek bağlantısını alamaz veya eki kaldıramaz. İmza yalnız ilgili dosyada GET ve HEAD ile çalışır. Kaldırılan ek önceki imzayla da açılamaz ve diğer kuruluşun eki etkilenmez.
+- Doğrulama: 17 PostgreSQL testi, yedi kanıt raporu testi ve ASVS kontrolü geçti. İsteğe bağlı 1 GiB aktarım testi bu koşuda çalıştırılmadı. 10 paketlenmiş dosya işlemi matrise bağlandı. Genel doğrulamada 3.017 test geçti.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.

@@ -656,6 +656,116 @@ test.runIf(databaseEnabled)('releases a restored draft attachment by file ID wit
     expect(await storage.driver.head(key)).toEqual({ size: 4 })
   }))
 
+test.runIf(databaseEnabled)('isolates respondent uploads and signed attachments across two organizations', { timeout: 20_000 }, () =>
+  withUploadFixture(false, async ({ app, pool, database, tenantId, formId, token, sessionId, otherToken, cookie }) => {
+    const foreignId = newId('tnt')
+    const foreignWorkspace = newId('ws')
+    const foreignForm = newId('frm')
+    const versionId = newId('fv')
+    await pool.query(`INSERT INTO core.tenants (id,slug,name,plan_id,status)
+      SELECT $2,'foreign-upload','Foreign upload',plan_id,'active' FROM core.tenants WHERE id = $1`, [tenantId, foreignId])
+    await pool.query("INSERT INTO core.workspaces (id,tenant_id,name) VALUES ($1,$2,'Foreign workspace')", [foreignWorkspace, foreignId])
+    await pool.query(`INSERT INTO core.forms (id,tenant_id,workspace_id,slug,title,status,draft_schema,created_by)
+      SELECT $3,$4,$5,'intake','Foreign intake','published',draft_schema,created_by FROM core.forms WHERE tenant_id = $1 AND id = $2`,
+    [tenantId, formId, foreignForm, foreignId, foreignWorkspace])
+    await pool.query(`INSERT INTO core.form_versions (id,tenant_id,form_id,version,schema,schema_hash,plugin_lock,draft_rev,published_by)
+      SELECT $3,$4,$5,1,schema,schema_hash,plugin_lock,0,published_by FROM core.form_versions WHERE tenant_id = $1 AND form_id = $2`,
+    [tenantId, formId, versionId, foreignId, foreignForm])
+    await pool.query('UPDATE core.forms SET current_version_id = $3 WHERE tenant_id = $1 AND id = $2', [foreignId, foreignForm, versionId])
+    const link = await identifyAccessLink(database, { tenantSlug: 'foreign-upload', slug: 'intake' }) ?? expect.unreachable('Expected the foreign fixture link')
+    const foreign = await startRespondentSession({ database, location: link, expectedVersionId: versionId, now: new Date(),
+      requestedLocale: null, acceptLanguage: null })
+    if (foreign.kind !== 'started') expect.unreachable('Expected the foreign session')
+
+    type Transfer = { path: string; method: string; token?: string; headers?: Record<string, string>; body?: string }
+    const transfer = ({ path, method, token, headers, body }: Transfer) => app.fetch(new Request(origin + path, {
+      method, headers: { 'Tus-Resumable': '1.0.0', ...(token && { Authorization: 'Bearer ' + token }), ...headers },
+      ...(body !== undefined && { body }),
+    }))
+    const attachment = (respondent: string, fileId: string) => `/api/public/v1/sessions/${respondent}/attachments/${fileId}`
+    const chunk = { 'Content-Type': 'application/offset+octet-stream', 'Content-Length': '3', 'Upload-Offset': '2' }
+    const metadata = { 'Upload-Length': '5', 'Upload-Metadata': uploadMetadata('attachment', 'notes.txt', 'text/plain') }
+    const uploadHeaders = { ...metadata, 'Content-Type': chunk['Content-Type'], 'Content-Length': '2' }
+    async function begin(bearer: string, body: string) {
+      const response = await transfer({ path: collection, method: 'POST', token: bearer, headers: uploadHeaders, body: body.slice(0, 2) })
+      expect(response.status).toBe(201)
+      expect(response.headers.get('Upload-Offset')).toBe('2')
+      return response.headers.get('Location') ?? expect.unreachable('Expected an upload location')
+    }
+    const scopes = [
+      { tenantId, token, sessionId, body: 'North' },
+      { tenantId: foreignId, token: foreign.token, sessionId: foreign.session.id, body: 'South' },
+    ] as const
+    const uploads = await Promise.all(scopes.map(async scope => ({ ...scope, path: await begin(scope.token, scope.body) })))
+
+    for (const path of [collection, ...uploads.map(upload => upload.path)]) {
+      const options = await transfer({ path, method: 'OPTIONS' })
+      expect(options.status).toBe(204)
+      expect(options.headers.get('Tus-Version')).toBe('1.0.0')
+      expect(options.headers.has('Upload-Offset')).toBe(false)
+      expect(options.headers.has('Upload-Length')).toBe(false)
+    }
+    expect((await transfer({ path: collection, method: 'POST', headers: { ...metadata, Cookie: cookie } })).status).toBe(401)
+    const completed = []
+    for (const upload of uploads) {
+      const foreignUpload = uploads.find(other => other.tenantId !== upload.tenantId) ?? expect.unreachable('Expected the other upload')
+      for (const method of ['HEAD', 'PATCH', 'DELETE']) {
+        const request = { path: upload.path, method, ...(method === 'PATCH' && { headers: chunk, body: upload.body.slice(2) }) }
+        expect((await transfer(request)).status).toBe(401)
+        for (const unrelatedProof of [otherToken, foreignUpload.token]) {
+          expect((await transfer({ ...request, token: unrelatedProof })).status).toBe(404)
+        }
+      }
+      const offset = await transfer({ path: upload.path, method: 'HEAD', token: upload.token })
+      expect(offset.status).toBe(200)
+      expect(offset.headers.get('Upload-Offset')).toBe('2')
+      const wrote = await transfer({ path: upload.path, method: 'PATCH', token: upload.token, headers: chunk, body: upload.body.slice(2) })
+      expect(wrote.status).toBe(204)
+      expect(wrote.headers.get('Upload-Offset')).toBe('5')
+      const fileId = wrote.headers.get('X-WF-File-Id') ?? expect.unreachable('Expected the completed file identifier')
+      const filePath = attachment(upload.sessionId, fileId)
+      const ownerProof = { Authorization: 'Bearer ' + upload.token }
+      const grant = await app.fetch(new Request(origin + filePath + '/url', { headers: ownerProof }))
+      expect(grant.status).toBe(200)
+      const { url } = linkResponse.parse(await grant.json())
+      expect(new URL(url).pathname).toBe('/files/' + fileId)
+      const bare = new URL(url)
+      bare.search = ''
+      for (const method of ['GET', 'HEAD']) expect((await app.fetch(new Request(bare, { method }))).status).toBe(404)
+      const head = await app.fetch(new Request(url, { method: 'HEAD' }))
+      expect(head.status).toBe(200)
+      expect(head.headers.get('Content-Length')).toBe('5')
+      expect(await head.text()).toBe('')
+      const file = await app.fetch(new Request(url))
+      expect(file.status).toBe(200)
+      expect(file.headers.get('Cache-Control')).toBe('private, no-store')
+      expect(await file.text()).toBe(upload.body)
+      completed.push({ ...upload, fileId, filePath, url, ownerProof })
+    }
+    for (const current of completed) {
+      const other = completed.find(file => file.tenantId !== current.tenantId) ?? expect.unreachable('Expected the other file')
+      for (const [method, suffix] of [['GET', '/url'], ['DELETE', '']] as const) {
+        for (const headers of [{ Cookie: cookie }, { Authorization: 'Bearer ' + otherToken }, other.ownerProof]) {
+          expect((await app.fetch(new Request(origin + current.filePath + suffix, { method, headers }))).status).toBe(401)
+        }
+        expect((await app.fetch(new Request(origin + attachment(other.sessionId, current.fileId) + suffix, {
+          method, headers: other.ownerProof,
+        }))).status).toBe(404)
+      }
+      const unrelatedGrant = new URL(current.url)
+      unrelatedGrant.pathname = new URL(other.url).pathname
+      for (const method of ['GET', 'HEAD']) expect((await app.fetch(new Request(unrelatedGrant, { method }))).status).toBe(404)
+      const canceled = await begin(current.token, current.body)
+      expect((await transfer({ path: canceled, method: 'DELETE', token: current.token })).status).toBe(204)
+      expect((await transfer({ path: canceled, method: 'HEAD', token: current.token })).status).toBe(410)
+    }
+    for (const current of completed) {
+      expect(await (await app.fetch(new Request(current.url))).text()).toBe(current.body)
+      expect((await app.fetch(new Request(origin + current.filePath, { method: 'DELETE', headers: current.ownerProof }))).status).toBe(204)
+      for (const method of ['GET', 'HEAD']) expect((await app.fetch(new Request(current.url, { method }))).status).toBe(404)
+    }
+  }))
+
 test.runIf(databaseEnabled)('keeps the previous signature until a valid same-field replacement finishes', { timeout: 20_000 }, () =>
   withUploadFixture(false, async ({ app, pool, storage, tenantId, token, otherToken }) => {
     const capture = (name: string, bytes = png, replace?: string) => app.fetch(createRequest(token, 'sign', name, 'image/png', bytes, replace))

@@ -622,6 +622,15 @@ export const authorizationCases = [
       'updateSubmissionMetadata'],
   },
   {
+    id: 'respondent-file-authority-matrix-contract',
+    file: 'packages/postgres/src/respondent-upload-completion.integration.test.ts',
+    title: 'isolates respondent uploads and signed attachments across two organizations',
+    scenario: 'Two organizations exercise public upload discovery, session-owned transfer and attachment operations, file-specific signed downloads and revocation when an attachment is removed.',
+    operations: ['describeRespondentUploads', 'describeRespondentUpload', 'createRespondentUpload', 'readRespondentUploadOffset',
+      'appendRespondentUpload', 'terminateRespondentUpload', 'getRespondentAttachmentLink', 'removeRespondentAttachment',
+      'downloadPrivateFile', 'headPrivateFile'],
+  },
+  {
     id: 'respondent-upload-contract',
     file: 'packages/postgres/src/respondent-upload-http.integration.test.ts',
     title: 'acknowledges resumable private bytes once and scopes records, quotas and cancellation to their session',
