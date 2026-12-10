@@ -4535,12 +4535,12 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 
 ### P7-T16go — macOS koşucusunda yerel Safari ile ürün akışını doğrula
 
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T16gj
 - Referans: `00 §6`, ADR 1282, ADR 1289
 - Dosyalar: `.github/workflows/ci.yml`, `tooling/browser-tests/run-native-safari.sh`, `tooling/wrongform-cli/test/native-browser-installation.ts`, `apps/admin/test/e2e/{company-native-safari.e2e,company-native-journeys,native-webdriver}.ts`
 - Kabul kriterleri: macOS ARM64 koşucusundaki SafariDriver gerçek kuruluş girişini ve kayıttan sonra tekrar açılan düzenleyici alanını doğrular. Yayımlanmış Türkçe form e-posta doğrulaması ve PDF yüklemesiyle tamamlanır, yanıt PostgreSQL’de okunur. Rapor gerçek Safari ve macOS sürümünü, koşucu mimarisini ve dosya seçme yöntemini kaydeder. CI, ARM64 ve Intel raporlarında ardışık iki Safari ana sürümünü arar.
-- Yerel kanıt: Linux ön kontrolü aynı üretim derlemesini ayrı PostgreSQL 19, HTTPS ve Mailpit ile çalıştırdı. Firefox 162.0 üzerinde gerçek giriş, düzenleyici kaydı ve Türkçe formun bir kalıcı yanıtı doğrulandı. Yerel Safari sonucu için macOS koşusu bekleniyor.
+- GitHub kanıtı: Safari 27.2, macOS 26.7.2 ve ARM64 üzerinde kuruluş girişi, kaydedilen düzenleyici etiketi, e-posta doğrulaması, PDF yüklemesi, açık rıza ve PostgreSQL’de bir kalıcı yanıt doğrulandı. PDF, formun sürükle-bırak alanından yüklendi. Intel raporuyla Safari 26 ve 27 ana sürümleri doğrulandı. [Koşu](https://github.com/ersinkoc/WrongForm/actions/runs/48605898491/job/149364615676) · [Rapor](https://github.com/ersinkoc/WrongForm/actions/runs/48605898491/artifacts/16433672314)
 
 ### P7-T16gp — Önceki yerel Safari sürümünü Intel koşucusunda doğrula
 
@@ -4549,7 +4549,7 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Referans: `00 §6`, ADR 1282, ADR 1289
 - Dosyalar: `.github/workflows/ci.yml`, `tooling/browser-tests/install-native-safari-intel.sh`, `apps/admin/test/e2e/company-native-safari.e2e.ts`
 - Kabul kriterleri: macOS Intel koşucusu SHA-256 doğrulanmış PostgreSQL 19, Caddy ve Mailpit paketlerini kullanır. Aynı SafariDriver akışı bir kalıcı yanıtı doğrular. iOS Safari 16+ için bağımsız kanıt gerekir.
-- GitHub kanıtı: Safari 26.6, macOS 15.7.9 ve x64 üzerinde kuruluş girişi, yeniden yükleme sonrası düzenleyici kaydı, e-posta doğrulaması ve PDF yüklemesi geçti. Sürükle-bırak alanından gönderilen PDF'li formun bir kalıcı yanıtı PostgreSQL’de doğrulandı. [Koşu](https://github.com/ersinkoc/WrongForm/actions/runs/48603443891/job/149355742995) · [Rapor](https://github.com/ersinkoc/WrongForm/actions/runs/48603443891/artifacts/16432983139)
+- GitHub kanıtı: Safari 26.6, macOS 15.7.9 ve x64 üzerinde kuruluş girişi, yeniden yükleme sonrası düzenleyici kaydı, e-posta doğrulaması ve PDF yüklemesi geçti. Sürükle-bırak alanından gönderilen PDF'li formun bir kalıcı yanıtı PostgreSQL’de doğrulandı. [Koşu](https://github.com/ersinkoc/WrongForm/actions/runs/48605898491/job/149364615474) · [Rapor](https://github.com/ersinkoc/WrongForm/actions/runs/48605898491/artifacts/16434660544)
 
 ### P7-T16gq — Safari 16'da imza ve çizim tarama beklemesini sürdür
 
@@ -4559,6 +4559,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Dosyalar: `apps/runtime/src/respondent-uploads{.ts,.test.ts}`
 - Kabul kriterleri: `AbortSignal.any()` bulunmadığında bekleyen tarama aynı yetkili kaynaktan okunur. Kullanıcı iptali ve 45 saniyelik süre dolumu ağ isteğini durdurur. Temiz tarama dosya referansını verir.
 - Doğrulama: Eski kod, birleşik sinyal API'si devre dışı bırakıldığında tarama beklemesinde hata verdi. Düzeltmeden sonra sekiz yükleme testi ve genel doğrulamada 3.026 test geçti. Gerçek iOS Safari koşusu ayrıca izlenir.
+
+### P7-T16gr — iOS Safari 16.0 katılımcı akışını doğrula
+
+- [ ] Durum
+- Bağımlılık: P7-T16gj, P7-T16gq
+- Referans: `00 §6`, ADR 1282, ADR 1291
+- Dosyalar: `.github/workflows/native-ios-safari.yml`, `tooling/browser-tests/run-native-ios-safari.sh`, `apps/admin/test/e2e/{company-native-safari.e2e,native-webdriver}.ts`
+- Kabul kriterleri: SafariDriver iPhone simülatöründeki gerçek iOS 16.0 Safari oturumuna bağlanır. Yayımlanmış form mobil genişlikte taşmadan görünür. E-posta doğrulaması, PDF yüklemesi, açık rıza ve gönderimden sonra bir kalıcı yanıt doğrulanır.
 
 ## 4. Çıkış kapısı
 

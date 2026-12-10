@@ -9,7 +9,10 @@ const envelope = v.object({ value: v.unknown() })
 const driverError = v.object({ message: v.string() })
 const sessionInfo = v.object({
   sessionId: v.string(),
-  capabilities: v.object({ browserVersion: v.string(), browserName: v.string(), webSocketUrl: v.string().optional() }),
+  capabilities: v.object({
+    browserVersion: v.string(), browserName: v.string(),
+    platformName: v.string().optional(), webSocketUrl: v.string().optional(),
+  }),
 })
 const contexts = v.object({ contexts: v.array(v.object({ context: v.string() })) })
 const bidiResponse = v.object({ id: v.number(), type: v.string(), result: v.unknown(), message: v.string().optional() })
@@ -90,10 +93,15 @@ export async function withFirefox<T>(origin: string, binary: string, size: { wid
   })
 }
 
-export async function withSafari<T>(origin: string, work: (page: NativePage, version: string) => Promise<T>) {
-  return withSession(origin, { browserName: 'safari', acceptInsecureCerts: true }, (page, capabilities) => {
+export async function withSafari<T>(origin: string, work: (page: NativePage, version: string) => Promise<T>, deviceId?: string) {
+  const simulator = deviceId ? {
+    platformName: 'iOS', 'safari:useSimulator': true, 'safari:deviceUDID': deviceId,
+    'safari:platformVersion': '16.0',
+  } : {}
+  return withSession(origin, { browserName: 'safari', acceptInsecureCerts: true, ...simulator }, (page, capabilities) => {
     if (capabilities.browserName.toLowerCase() !== 'safari') throw new Error('Expected native Safari')
-    process.stdout.write(`Opened native Safari ${capabilities.browserVersion}.\n`)
+    if (deviceId && capabilities.platformName?.toLowerCase() !== 'ios') throw new Error('Expected an iOS Safari session')
+    process.stdout.write(`Opened native Safari ${capabilities.browserVersion} on ${capabilities.platformName ?? 'macOS'}.\n`)
     return work(page, capabilities.browserVersion)
   })
 }

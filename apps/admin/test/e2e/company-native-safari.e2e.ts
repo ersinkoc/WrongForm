@@ -17,6 +17,7 @@ type WithBrowser = <T>(work: (page: NativePage, version: string) => Promise<T>) 
 
 const fixtureSchema = v.object({ tenantId: v.string(), sampleFormId: v.string(), email: v.string(), password: v.string() })
 const cookie = v.object({ value: v.string() })
+const mobileScreen = v.object({ userAgent: v.string(), width: v.number(), documentWidth: v.number() })
 const [report, fixturePath, deploymentUrl, mailpitUrl, driverUrl] = process.argv.slice(2)
 if (!report || !fixturePath || !deploymentUrl || !mailpitUrl || !driverUrl) {
   throw new Error('Provide paths for the report and fixture, plus deployment, Mailpit and SafariDriver URLs.')
@@ -75,7 +76,7 @@ async function checkStandaloneFile(page: NativePage, path: string, size: number)
   } finally { await page.script('document.querySelector(arguments[0])?.remove()', [selector]) }
 }
 
-async function verify(run: WithBrowser, browser: 'safari' | 'firefox', reportPath: string) {
+async function verify(run: WithBrowser, browser: 'safari' | 'firefox', reportPath: string, runOnIPhone?: WithBrowser) {
   const tenant = 'wrongform-demo'
   const company = await run(async (page, version) => {
     await checkEditor({
@@ -99,28 +100,44 @@ async function verify(run: WithBrowser, browser: 'safari' | 'firefox', reportPat
       await chmod(directory, 0o711)
       await chmod(pdfPath, 0o644)
     }
-    const attachmentSelection = await run(async (page, version) => {
-      expect(version).toBe(company.version)
+    const journey = await (runOnIPhone ?? run)(async (page, version) => {
+      if (!runOnIPhone) expect(version).toBe(company.version)
       const url = new URL(`/f/${tenant}/${company.form.slug}?lang=tr`, origin)
       await fillContact(page, url, mailpit, applicant(), true)
       await page.element('h1,h2,h3', 'İş deneyimi')
+      let ios: { platformVersion: string; viewportWidth: number } | undefined
+      if (runOnIPhone) {
+        const screen = mobileScreen.parse(await page.script(`
+          return {
+            userAgent: navigator.userAgent, width: window.innerWidth, documentWidth: document.documentElement.scrollWidth
+          }
+        `))
+        const iosVersion = /iPhone OS (16_0(?:_\d+)?)\b/u.exec(screen.userAgent)?.[1]?.replaceAll('_', '.')
+        if (!iosVersion) throw new Error('Expected the iOS 16.0 iPhone Safari user agent')
+        expect(screen.width).toBeGreaterThanOrEqual(320)
+        expect(screen.width).toBeLessThanOrEqual(430)
+        expect(screen.documentWidth).toBeLessThanOrEqual(screen.width)
+        ios = { platformVersion: iosVersion, viewportWidth: screen.width }
+      }
       await page.fill(control, 'Örnek Şirket', 'Şirket')
       await page.fill(control, 'Tasarımcı', 'Pozisyon')
       await page.click(button, 'İleri')
-      const canRead = await checkStandaloneFile(page, pdfPath, pdf.byteLength)
+      const canRead = !runOnIPhone && await checkStandaloneFile(page, pdfPath, pdf.byteLength)
       const useNativePicker = browser === 'safari' && canRead
       await fillAddressAndSubmit(page, pdfPath, useNativePicker ? undefined : pdf)
-      return useNativePicker ? 'native-file-input' : 'browser-drop'
+      return { version, ios, attachmentSelection: useNativePicker ? 'native-file-input' : 'browser-drop' }
     })
     const { items } = await company.client.submissions(company.form.id)
     expect(items).toHaveLength(1)
     expect(items[0]?.id).toMatch(/^sub_/u)
-    const platformVersion = process.platform === 'darwin'
+    const hostVersion = process.platform === 'darwin'
       ? execFileSync('sw_vers', ['-productVersion'], { encoding: 'utf8' }).trim()
       : release()
     await writeFile(reportPath, JSON.stringify({
-      browser, version: company.version, platform: process.platform, platformVersion,
-      architecture: process.arch, attachmentSelection, publishedResponses: items.length,
+      browser, version: journey.version, platform: journey.ios ? 'ios' : process.platform,
+      platformVersion: journey.ios?.platformVersion ?? hostVersion,
+      ...(journey.ios && { viewportWidth: journey.ios.viewportWidth }),
+      architecture: process.arch, attachmentSelection: journey.attachmentSelection, publishedResponses: items.length,
     }, null, 2) + '\n')
   } finally { await rm(directory, { recursive: true, force: true }) }
 }
@@ -131,5 +148,7 @@ if (firefox && geckodriver) {
   await withNativeDriver(geckodriver, endpoint =>
     verify(work => withFirefox(endpoint, firefox, { width: 1440, height: 900 }, work), 'firefox', report))
 } else {
-  await verify(work => withSafari(driver.origin, work), 'safari', report)
+  const deviceId = process.env.WRONGFORM_NATIVE_IOS_DEVICE
+  await verify(work => withSafari(driver.origin, work), 'safari', report,
+    deviceId ? work => withSafari(driver.origin, work, deviceId) : undefined)
 }
