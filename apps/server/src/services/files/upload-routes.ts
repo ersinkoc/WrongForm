@@ -129,6 +129,7 @@ export function createRespondentUploadRoutes({ database, requests, storage, comp
       responses: {
         201: { description: 'Private upload location and acknowledged offset', headers: { ...transferHeaders, Location: v.string() } },
         400: { description: 'Malformed tus metadata or headers' }, 401: { description: 'Invalid form session' },
+        402: { description: 'Organization storage limit reached' },
         404: { description: 'The capture being replaced is outside this field' },
         413: { description: 'The file exceeds field or session limits' }, 415: { description: 'Invalid chunk content type' },
         422: { description: 'The published field does not accept this upload' }, ...versionFailure,
@@ -139,7 +140,7 @@ export function createRespondentUploadRoutes({ database, requests, storage, comp
         const now = new Date()
         const result = await withLocatedRespondentSession(database, proof, now, async (tx, respondent, _linkAtLimit, authority) => {
           const routed = routedProtection(proof.tenantId, tx, authority)
-          const reserved = await reserveUpload(tx, respondent, storage.name, input, now, routed?.requireKey)
+          const reserved = await reserveUpload(tx, authority, respondent, storage.name, input, now, routed?.requireKey)
           const record = await appendUpload(tx, respondent, storage, reserved, 0, bytes)
           return finalize ? finalize(tx, respondent, storage, record, routed) : { record }
         }, sessionOptions)

@@ -34,7 +34,8 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('backfills and maintain
       await add(pool, 'rejected', 50)
       await add(pool, 'deleted', 15)
       await add(pool, 'clean', 70, other)
-      expect((await runCoreMigrations(pool)).applied).toEqual([migration])
+      await copyFile(new URL(migration, installed), join(baseline, migration))
+      expect((await runCoreMigrations(pool, baseline)).applied).toEqual([migration])
 
       const database = identityDatabase(pool)
       const read = (scope = tenant) => database.withTenant(scope, tx => tx.query('SELECT tenant_id, retained_bytes::text AS bytes FROM core.file_storage_usage'))

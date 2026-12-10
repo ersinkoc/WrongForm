@@ -3583,10 +3583,12 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Doğrulama: Altı dosyada 27 test, PostgreSQL 19 ayrı hedef taşıma provası ve migration denetimi geçti. Hedef toplamı farklı olduğunda taşıma reddedildi. Genel doğrulamanın kapsam koşusunda 2.983 test geçti.
 
 ### P7-T16ceb — Yüklemelerde kapasiteyi ayır
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T16cea
 - Referans: §2.7, `03 §6`, `07 §4.5` ve ADR 1175
+- Dosyalar: Katılımcı yüklemeleri, yönetim dosya yüklemeleri, kuruluş kota okuması, aktarım dizini ve PostgreSQL testleri
 - Kabul kriterleri: Gelen dosya ve etkin aktarım rezervasyonu içeriğin atanmış veritabanında aynı bütçeyi kullanır. Aktarımın tamamlanması rezervasyonu dosya boyutuna dönüştürür. Süresi biten aktarımlar veri temizliği beklemeden kapasiteden düşer.
+- Doğrulama: On iki dosyada 38 odaklı test ve ayrı PostgreSQL 19 hedef provası geçti. Ayrı hedefte taşınmış aktif rezervasyon ve yönetim yüklemesi aynı sınıra dahil edildi. Genel doğrulamanın kapsam koşusunda 2.983 test geçti.
 
 ### P7-T16cec — Üretilen dosyaları denetle ve kullanımı göster
 - [ ] Durum

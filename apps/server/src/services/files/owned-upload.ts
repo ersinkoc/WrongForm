@@ -1,9 +1,11 @@
 import { newId, WfError } from '@wrongform/kernel'
-import type { EventOrigin, OutboxTransaction, WrongformKernel } from '@wrongform/kernel'
+import type { EventOrigin, OutboxTransaction, SqlExecutor, WrongformKernel } from '@wrongform/kernel'
+import { requireStorageCapacity } from '../tenancy/tenant-usage.js'
 import { storeCanonicalFile } from './canonical-file.js'
 import type { UploadStorage } from './upload-records.js'
 
-export async function storeOwnedUpload(tx: OutboxTransaction, scope: EventOrigin & { readonly tenantId: string; readonly enabledPlugins?: ReadonlySet<string> },
+export async function storeOwnedUpload(tx: OutboxTransaction, authority: SqlExecutor,
+  scope: EventOrigin & { readonly tenantId: string; readonly enabledPlugins?: ReadonlySet<string> },
   kernel: Pick<WrongformKernel, 'hooks'>, storage: UploadStorage, owner: { readonly type: 'form_media' | 'theme' | 'template' | 'ai'; readonly id: string },
   input: { readonly name: string; readonly mime: string; readonly size: number; stream(): ReadableStream<Uint8Array> },
   scanFiles: boolean, rejectionMessage: string,
@@ -16,6 +18,7 @@ export async function storeOwnedUpload(tx: OutboxTransaction, scope: EventOrigin
     file: { id: fileId, name, mime, size }, owner, sniffedMime: mime,
   }, scope, scope.enabledPlugins)
   if (review.action === 'reject') throw new WfError('validation.upload_rejected', rejectionMessage)
+  await requireStorageCapacity(tx, authority, tenantId, size)
   const scan = scanFiles && review.action !== 'quarantine' ? { state: 'pending' } : null
   const status = review.action === 'quarantine' || scan ? 'quarantined' : 'clean'
   const month = now.toISOString().slice(0, 7).replace('-', '/')

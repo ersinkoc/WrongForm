@@ -125,6 +125,54 @@ async function withUploadFixture(reviewImages: boolean, use: (fixture: UploadFix
 }
 
 const databaseEnabled = process.env.WRONGFORM_DATABASE_TESTS === '1'
+test.runIf(databaseEnabled)('shares storage capacity across separate respondents and management uploads', { timeout: 20_000 }, () =>
+  withUploadFixture(false, async ({ app, pool, tenantId, token, otherToken, cookie, csrfToken, formId }) => {
+    const setLimit = (limit: number) => pool.query(`UPDATE core.plans p SET limits = p.limits || jsonb_build_object('storageBytes', $2::int)
+      FROM core.tenants t WHERE t.plan_id = p.id AND t.id = $1`, [tenantId, limit])
+    const reserve = (sessionToken: string) => app.fetch(new Request(origin + collection, { method: 'POST', headers: {
+      Authorization: 'Bearer ' + sessionToken, 'Tus-Resumable': '1.0.0', 'Upload-Length': String(png.length),
+      'Upload-Metadata': uploadMetadata('photo', 'ready.png', 'image/png'),
+    } }))
+    const uploadMedia = (key: string) => app.fetch(new Request(`${origin}/api/v1/forms/${formId}/media`, { method: 'POST', headers: {
+      Cookie: cookie, 'X-WF-CSRF': csrfToken, 'Content-Type': 'image/png', 'Content-Length': String(original.length),
+      'X-WF-Filename': 'fixture.png', 'Idempotency-Key': key,
+    }, body: new Uint8Array(original) }))
+    const location = (response: Response) => response.headers.get('Location') ?? expect.unreachable('Expected an upload location')
+    const usage = () => pool.query('SELECT retained_bytes::int AS bytes FROM core.file_storage_usage WHERE tenant_id = $1', [tenantId])
+
+    await setLimit(png.length)
+    const [first, second] = await Promise.all([reserve(token), reserve(otherToken)])
+    expect([first.status, second.status].sort()).toEqual([201, 402])
+    const selected = first.ok ? first : second
+    expect(await (first.ok ? second : first).json()).toMatchObject({ code: 'quota.storage' })
+    const blockedMedia = await uploadMedia('editor-upload')
+    expect(blockedMedia.status).toBe(402)
+    expect(await blockedMedia.json()).toMatchObject({ code: 'quota.storage' })
+    expect(await usage()).toEqual([])
+
+    await setLimit(1)
+    const completed = await app.fetch(new Request(origin + location(selected), { method: 'PATCH', headers: {
+      Authorization: 'Bearer ' + (first.ok ? token : otherToken), 'Tus-Resumable': '1.0.0',
+      'Content-Length': String(png.length), 'Content-Type': 'application/offset+octet-stream', 'Upload-Offset': '0',
+    }, body: new Uint8Array(png) }))
+    expect(completed.status).toBe(204)
+    expect(await usage()).toEqual([{ bytes: original.length }])
+
+    await setLimit(original.length + png.length)
+    const abandoned = await reserve(first.ok ? otherToken : token)
+    expect(abandoned.status).toBe(201)
+    expect((await uploadMedia('editor-upload')).status).toBe(402)
+    const abandonedId = location(abandoned).split('/').at(-1) ?? expect.unreachable('Expected an upload identifier')
+    await pool.query('UPDATE core.uploads SET expires_at = statement_timestamp() WHERE tenant_id = $1 AND id = $2', [tenantId, abandonedId])
+    await setLimit(original.length * 2)
+    const uploaded = await uploadMedia('editor-upload')
+    expect(uploaded.status).toBe(201)
+    expect(await (await uploadMedia('editor-upload')).json()).toEqual(await uploaded.json())
+    expect((await uploadMedia('another-editor-upload')).status).toBe(402)
+    expect(await usage()).toEqual([{ bytes: original.length * 2 }])
+    expect(await pool.query('SELECT id FROM core.uploads WHERE tenant_id = $1 AND id = $2', [tenantId, abandonedId])).toEqual([{ id: abandonedId }])
+  }))
+
 test.runIf(databaseEnabled)('pins the sanitized private bytes and outbox to the terminal upload state', { timeout: 20_000 }, () =>
   withUploadFixture(true, async ({ app, pool, storage, tenantId, token }) => {
     const clean = await app.fetch(createRequest(token, 'photo', 'ready.png', 'image/png', png))

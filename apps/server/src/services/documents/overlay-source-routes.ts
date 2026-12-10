@@ -62,7 +62,7 @@ export function createPdfOverlaySourceRoutes({ kernel, storage, scanFiles, conte
       { in: 'header', name: 'X-WF-Filename', required: true, schema: v.string().max(3_060) }],
     rateLimit: (_request, { tenantId, actor }) => tenantId && actor
       ? { namespace: 'pdf-source-upload', subject: tenantId + ':' + actor.id, limit: 30, windowMs: 300_000 } : null,
-    responses: { 201: { description: 'Private PDF source', schema: documentPdfSourceSchema } },
+    responses: { 201: { description: 'Private PDF source', schema: documentPdfSourceSchema }, 402: { description: 'Organization storage limit reached' } },
     async handler({ request, params }) {
       const formId = formIdSchema.parse(params.id)
       const input = await readPdfSourceUpload(request)
@@ -75,7 +75,7 @@ export function createPdfOverlaySourceRoutes({ kernel, storage, scanFiles, conte
           request.headers.get('idempotency-key'), [formId, input.name, input.requestHash], documentPdfSourceSchema, async () => {
             await inspectPdfSource(provider, input.bytes, [], request.signal)
             const enabledPlugins = await kernel.enabledTenantPlugins(tenantId, authority)
-            const saved = await storeOwnedUpload(tx, { ...scope, enabledPlugins }, kernel, storage,
+            const saved = await storeOwnedUpload(tx, authority, { ...scope, enabledPlugins }, kernel, storage,
               { type: 'template', id: formId }, input, scanFiles, 'The PDF could not be accepted')
             return documentPdfSourceSchema.parse({ ...saved.file, status: saved.status })
           })

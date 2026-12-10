@@ -10,7 +10,7 @@ Organization plans define `storageBytes`. File producers have per-operation boun
 
 Maintain a derived total of original bytes for clean and quarantined files in the active content database. Preserve existing file retention. Empty totals have no row. Backfill existing files and update totals in the same transaction as changes to file size or status. Offline copying rebuilds the total from the inserted file rows and verifies it against the source.
 
-Unexpired unfinished uploads reserve their declared length separately. Enforce the primary plan's limit against retained bytes and active reservations before accepting new allocations. Finalizing an upload converts its reservation to the canonical size. A missing or null limit is unlimited. At capacity, reject new allocations with `quota.storage`. Replays keep their existing results. Report retained usage and active reservations separately so the organization can understand available capacity.
+Unexpired unfinished uploads reserve their declared length separately. Serialize allocations and upload completion per organization in the active content database. Enforce the primary plan's limit against retained bytes and active reservations before accepting new allocations. Finalizing an unexpired upload converts its reservation to the canonical size, including after a plan reduction. A missing or null limit is unlimited. At capacity, reject new allocations with `quota.storage`. Replays keep their existing results. Report retained usage and active reservations separately so the organization can understand available capacity.
 
 ## Consequences
 

@@ -1,5 +1,6 @@
 import { WfError, type SqlExecutor, type WrongformKernel } from '@wrongform/kernel'
 import type { StoredRespondent } from '../respondent/session-access.js'
+import { lockStorageCapacity } from '../tenancy/tenant-usage.js'
 import { storeCanonicalFile } from './canonical-file.js'
 import { stripImageMetadata } from './exif-strip.js'
 import type { ProtectedFileContent } from './protected-file-content.js'
@@ -57,6 +58,10 @@ export function createUploadFinalizer(kernel: Pick<WrongformKernel, 'events' | '
     if (record.offset !== record.length || record.status !== 'uploading') return { record }
     if (record.adapter !== storage.name) throw new WfError('plugin.unavailable', 'The upload storage is unavailable')
     const tenantId = respondent.link.tenantId
+    await lockStorageCapacity(tx, tenantId)
+    // Admission may reuse an expired reservation, so check again while holding the capacity lock.
+    const [reservation] = await tx.query('SELECT $1::timestamptz > statement_timestamp() AS active', [record.expiresAt])
+    if (reservation?.active !== true) throw new WfError('upload.expired', 'The upload is no longer available')
     const ownerId = respondent.session.id
     const ownerType = 'respondent_session'
     const actor = { kind: 'respondent', id: ownerId } as const
@@ -75,6 +80,7 @@ export function createUploadFinalizer(kernel: Pick<WrongformKernel, 'events' | '
       checkUploadType(policy.accept, record.name, mime)
       const sanitized = await stripImageMetadata(source, mime)
       const size = sanitized?.size ?? source.size
+      if (size > record.length) throw new WfError('db.invalid_upload_size', 'The processed file exceeds its reservation')
       const review = await kernel.requests.run(context, () => kernel.hooks.run('file.beforeAccept', {
         file: { id: record.fileId, name: record.name, mime, size }, owner: { type: ownerType, id: ownerId }, sniffedMime: mime,
       }, { tenantId, requestId: context.requestId }))

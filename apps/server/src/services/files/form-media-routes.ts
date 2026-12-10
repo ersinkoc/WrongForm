@@ -49,7 +49,8 @@ export function createFormMediaRoutes({ kernel, storage, masterKey, publicUrl, s
     },
   }, {
     path, method: 'post', operationId: 'uploadFormMedia', summary: 'Upload an image to the form workspace', authentication: 'required',
-    parameters: [formParameter, ...imageUploadParameters, idempotencyKey], responses: { 201: { description: 'Image uploaded', schema: uploadedMedia } },
+    parameters: [formParameter, ...imageUploadParameters, idempotencyKey],
+    responses: { 201: { description: 'Image uploaded', schema: uploadedMedia }, 402: { description: 'Organization storage limit reached' } },
     async handler({ request, params }) {
       const formId = formIdSchema.parse(params.id)
       const input = await readImageUpload(request)
@@ -57,7 +58,7 @@ export function createFormMediaRoutes({ kernel, storage, masterKey, publicUrl, s
         const { workspaceId } = await loadForm(tx, scope, formId, 'forms:edit', true, authority)
         return replayCreation(tx, { tenantId: scope.tenantId, actorId: scope.actor.id, operation: 'form.media.upload' },
           request.headers.get('idempotency-key'), [formId, workspaceId, input.name, input.mime, input.requestHash], uploadedMedia,
-          () => storeImageUpload(tx, scope, kernel, storage, { type: 'form_media', id: workspaceId }, input, scanFiles))
+          () => storeImageUpload(tx, authority, scope, kernel, storage, { type: 'form_media', id: workspaceId }, input, scanFiles))
       })
       return jsonResponse(result, 201, privateFileHeaders)
     },

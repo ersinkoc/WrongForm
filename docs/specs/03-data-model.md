@@ -574,6 +574,8 @@ core.webhook_delivery_attempts (
 
 `core.file_storage_usage` etkin içerik veritabanındaki temiz ve karantinadaki dosyaların özgün boyut toplamını saklar. `0193_file_storage_usage.sql` mevcut satırlardan başlangıç toplamını hesaplar. Dosya ekleme, boyut veya durum değişikliği ve kaldırma aynı işlemde toplamı günceller. Sıfır toplamın satırı olmaz. Çevrimdışı taşıma toplamı dosyalardan yeniden oluşturur ve kaynakla doğrular. Bkz. [ADR 1175](../adr/1175-limit-organization-storage.md).
 
+`0194_upload_tenant_expiry_index.sql`, `core.uploads` üzerinde kuruluş ve süre dizini ekler. Kota denetiminde yalnız süresi dolmamış ve dosyası `uploading` durumunda olan aktarımın bildirilen `length` değeri ayrılmış kapasite sayılır. Kota ayırma ve tamamlanma etkin içerik veritabanında aynı kuruluş kilidini kullanır.
+
 Dijitalleştirme kaynağında `core.files.owner_type = 'ai'` ve `owner_id` kaynak çalışma alanının kimliğidir. Dosya özel depoda tutulur. İş kapsamı her okumada kuruluş, çalışma alanı ve etkin izinlerle doğrulanır. Bkz. [ADR 0642](../adr/0642-private-digitize-pdf-source.md).
 
 Dosya ve yükleme tabloları tenant RLS ile korunur. Yükleme sahipliği tek bir oturum veya yönetim kullanıcısıyla başlar. İlk oturum ve depolama anahtarı dosyanın değişmez kapsamını taşır. Bkz. [ADR 0331](../adr/0331-private-upload-records.md).

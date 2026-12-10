@@ -1187,6 +1187,7 @@
   "error.workspaceCycle": "Move the workspace to a parent outside its own branch.",
   "error.memberQuota": "The organization has reached its member limit.",
   "error.formQuota": "Your organization has reached its form limit. Free up a slot or ask your administrator to change the plan.",
+  "error.storageQuota": "Your organization does not have enough storage for this file. Ask your administrator about available storage.",
   "plugins.details": "Details",
   "plugins.requirements": "Dependencies",
   "plugins.preference": "Enable in this organization",

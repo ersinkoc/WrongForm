@@ -2,6 +2,7 @@ import { v } from '@oxog/vld'
 import { newId, WfError, type SqlExecutor, type StorageDriver } from '@wrongform/kernel'
 import { publishedFieldAtPath } from '../respondent/published-contributions.js'
 import type { StoredRespondent } from '../respondent/session-access.js'
+import { requireStorageCapacity } from '../tenancy/tenant-usage.js'
 import { maxUploadSize, TusProtocolError, uploadFieldPathSchema, type parseTusCreation } from './tus-protocol.js'
 
 type Creation = Omit<ReturnType<typeof parseTusCreation>, 'contentLength'>
@@ -97,7 +98,7 @@ export async function readUploadRecord(tx: SqlExecutor, respondent: StoredRespon
   return constraints(uploadRecordSchema.parse(record), now)
 }
 
-export async function reserveUpload(tx: SqlExecutor, respondent: StoredRespondent, adapter: string, input: Creation, now: Date,
+export async function reserveUpload(tx: SqlExecutor, authority: SqlExecutor, respondent: StoredRespondent, adapter: string, input: Creation, now: Date,
   requireProtection?: () => Promise<void>): Promise<UploadRecord> {
   const policy = uploadPolicy(respondent, input.path)
   if (input.length > policy.maxSizeMb * 1024 ** 2) return tooLarge()
@@ -126,6 +127,7 @@ export async function reserveUpload(tx: SqlExecutor, respondent: StoredResponden
       AND f.status IN ('uploading','quarantined','clean') AND (f.status <> 'uploading' OR u.expires_at > $3)
   `, [tenantId, owner, now, path, replaced])
   if (decimal.parse(reserved?.bytes) + input.length > maxUploadSize || decimal.parse(reserved?.files) >= policy.maxFiles) return tooLarge()
+  await requireStorageCapacity(tx, authority, tenantId, input.length)
   const id = newId('upl')
   const fileId = newId('fil')
   const month = now.toISOString().slice(0, 7).replace('-', '/')

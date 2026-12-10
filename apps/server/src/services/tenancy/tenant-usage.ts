@@ -10,6 +10,8 @@ const memberQuotaRow = v.strictObject({
 type MemberSeats = 'active' | 'reserved'
 const acceptedCountSchema = v.number().int().positive().max(Number.MAX_SAFE_INTEGER)
 const formCountSchema = v.number().int().min(0).max(Number.MAX_SAFE_INTEGER)
+const storageBytes = v.string().regex(/^\d+$/u).transform(value => BigInt(value))
+const storageUsageRow = v.strictObject({ retained: storageBytes, reserved: storageBytes })
 
 export async function readMemberQuota(sql: SqlExecutor, tenantId: string, seats: MemberSeats, excluding?: string) {
   const [row] = await sql.query(`
@@ -48,6 +50,28 @@ export async function reserveFormCapacity(sql: SqlExecutor, authority: SqlExecut
   await sql.query("SELECT pg_advisory_xact_lock(hashtextextended('wrongform:form-capacity:' || $1::text, 0))", [tenantId])
   const { forms } = await readPlanLimits(authority, tenantId)
   return forms === null || (await readFormUsage(sql, tenantId)) < forms
+}
+
+export async function lockStorageCapacity(sql: SqlExecutor, tenantId: string) {
+  await sql.query("SELECT pg_advisory_xact_lock(hashtextextended('wrongform:storage-capacity:' || $1::text, 0))", [tenantId])
+}
+
+export async function readStorageUsage(sql: SqlExecutor, tenantId: string) {
+  const [row] = await sql.query(`
+    SELECT COALESCE((SELECT retained_bytes FROM core.file_storage_usage WHERE tenant_id = $1), 0)::text AS retained,
+      (SELECT COALESCE(sum(u.length), 0)::text FROM core.uploads u
+       JOIN core.files f ON f.tenant_id = u.tenant_id AND f.id = u.file_id
+       WHERE u.tenant_id = $1 AND u.expires_at > statement_timestamp() AND f.status = 'uploading') AS reserved
+  `, [tenantId])
+  return storageUsageRow.parse(row)
+}
+
+export async function requireStorageCapacity(sql: SqlExecutor, authority: SqlExecutor, tenantId: string, size: number) {
+  await lockStorageCapacity(sql, tenantId)
+  const { storageBytes: limit } = await readPlanLimits(authority, tenantId)
+  if (limit === null) return
+  const { retained, reserved } = await readStorageUsage(sql, tenantId)
+  if (retained + reserved + BigInt(size) > BigInt(limit)) throw new WfError('quota.storage', 'The organization has reached its storage limit')
 }
 
 export async function readMonthlySubmissionUsage(sql: SqlExecutor, tenantId: string, now: Date) {

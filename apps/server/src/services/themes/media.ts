@@ -56,7 +56,7 @@ export function createThemeMediaRoutes({ kernel, storage, masterKey, publicUrl, 
   }, {
     path, method: 'post', operationId: 'uploadThemeMedia', summary: 'Upload a private image to a theme',
     authentication: 'required', parameters: [themeParameter, ...imageUploadParameters, idempotencyKey],
-    responses: { 201: { description: 'Image uploaded', schema: uploadedMedia } },
+    responses: { 201: { description: 'Image uploaded', schema: uploadedMedia }, 402: { description: 'Organization storage limit reached' } },
     async handler({ request, params }) {
       const id = themeIdSchema.parse(params.id)
       const input = await readImageUpload(request)
@@ -67,7 +67,7 @@ export function createThemeMediaRoutes({ kernel, storage, masterKey, publicUrl, 
           request.headers.get('idempotency-key'), [id, input.name, input.mime, input.requestHash], uploadedMedia,
           async () => {
             const enabledPlugins = await kernel.enabledTenantPlugins(tenantId, authority)
-            return storeImageUpload(tx, { ...scope, enabledPlugins }, kernel, storage, { type: 'theme', id }, input, scanFiles)
+            return storeImageUpload(tx, authority, { ...scope, enabledPlugins }, kernel, storage, { type: 'theme', id }, input, scanFiles)
           })
       })
       return jsonResponse(result, 201, privateFileHeaders)

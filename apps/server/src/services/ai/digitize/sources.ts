@@ -76,7 +76,7 @@ function documentRoutes({ kernel, storage, scanFiles, content }: SourceOptions, 
       { in: 'header', name: 'X-WF-Filename', required: true, schema: v.string().max(3_060) }],
     rateLimit: (_request, { tenantId, actor }) => tenantId && actor
       ? { namespace: 'pdf-source-upload', subject: tenantId + ':' + actor.id, limit: 30, windowMs: 300_000 } : null,
-    responses: { 201: { description: 'Private digitization source', schema } },
+    responses: { 201: { description: 'Private digitization source', schema }, 402: { description: 'Organization storage limit reached' } },
     async handler({ request, params }) {
       const workspaceId = workspaceIdSchema.parse(params.id)
       await readScope((tx, scope, authority) => requireDigitizeWorkspace(tx, scope, workspaceId, authority))
@@ -86,7 +86,7 @@ function documentRoutes({ kernel, storage, scanFiles, content }: SourceOptions, 
         return replayCreation(tx, { tenantId: scope.tenantId, actorId: scope.actor.id, operation: pdf ? 'ai.digitize.source' : 'ai.digitize.docx' },
           request.headers.get('idempotency-key'), [workspaceId, input.name, input.requestHash],
           schema, async () => {
-            const saved = await storeOwnedUpload(tx, scope, kernel, storage, { type: 'ai', id: workspaceId }, input,
+            const saved = await storeOwnedUpload(tx, authority, scope, kernel, storage, { type: 'ai', id: workspaceId }, input,
               scanFiles, `The digitization ${format} could not be accepted`)
             return schema.parse({ ...saved.file, status: saved.status })
           })

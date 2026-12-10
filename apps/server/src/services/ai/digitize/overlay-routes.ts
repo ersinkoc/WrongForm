@@ -65,7 +65,7 @@ export function createDigitizedOverlayRoutes({ kernel, storage, scanFiles, conte
     rateLimit: (_event, { tenantId, actor }) => tenantId && actor
       ? { namespace: 'pdf-source-upload', subject: tenantId + ':' + actor.id, limit: 30, windowMs: 300_000 } : null,
     body: v.strictObject({ rev: v.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER) }), maxBodyBytes: 512,
-    responses: { 200: { description: 'Private source and suggested positions', schema: digitizedOverlayDraft } },
+    responses: { 200: { description: 'Private source and suggested positions', schema: digitizedOverlayDraft }, 402: { description: 'Organization storage limit reached' } },
   }, async ({ request, params }, { rev }) => {
     const formId = formIdSchema.parse(params.id)
     const result = await writeScope(async (tx, scope, authority) => {
@@ -100,7 +100,7 @@ export function createDigitizedOverlayRoutes({ kernel, storage, scanFiles, conte
         return { source: { fileId, name, mime, size, status }, placements, skipped }
       }
       const { name, mime, size } = originalSource
-      const { file, status } = await storeOwnedUpload(tx, scope, kernel, storage, { type: 'template', id: formId }, {
+      const { file, status } = await storeOwnedUpload(tx, authority, scope, kernel, storage, { type: 'template', id: formId }, {
         name, mime, size, stream: () => new ReadableStream<Uint8Array>({ start(controller) { controller.enqueue(bytes); controller.close() } }),
       }, scanFiles, 'The PDF could not be accepted', async file => {
         await tx.query(`

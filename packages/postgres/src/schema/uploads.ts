@@ -94,6 +94,7 @@ export const uploads = core.table('uploads', {
     foreignColumns: [files.tenantId, files.id, files.respondentSessionId] }),
   index('uploads_owner_session_idx').on(table.tenantId, table.ownerSessionId),
   index('uploads_expiry_idx').on(table.expiresAt, table.tenantId, table.id),
+  index('uploads_tenant_expiry_idx').on(table.tenantId, table.expiresAt),
   index('uploads_pending_stage_cleanup_idx').on(table.id).where(sql`${table.stagedDeletedAt} IS NULL AND ${table.offsetBytes} = ${table.length}`),
   tenantPolicy(table.tenantId),
 ]).enableRLS()

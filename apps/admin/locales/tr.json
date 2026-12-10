@@ -1187,6 +1187,7 @@
   "error.workspaceCycle": "Çalışma alanını kendi dalı dışındaki bir üst alana taşıyın.",
   "error.memberQuota": "Kuruluş üye sınırına ulaştı.",
   "error.formQuota": "Kuruluşunuz form sınırına ulaştı. Yer açabilir veya yöneticinizden planı değiştirmesini isteyebilirsiniz.",
+  "error.storageQuota": "Kuruluşunuzda bu dosya için yeterli depolama alanı yok. Kullanılabilir alanı yöneticinize danışabilirsiniz.",
   "plugins.details": "Ayrıntılar",
   "plugins.requirements": "Bağımlılıklar",
   "plugins.preference": "Bu kuruluşta etkinleştir",

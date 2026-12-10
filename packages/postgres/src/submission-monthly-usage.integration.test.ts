@@ -37,7 +37,8 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('backfills and atomical
       }
       const earlierResponse = await insert(pool, 1, thisMonth)
       await insert(pool, 2, justBefore(thisMonth))
-      const { applied } = await runCoreMigrations(pool)
+      await copyFile(new URL(migration, installed), join(baseline, migration))
+      const { applied } = await runCoreMigrations(pool, baseline)
       expect(applied).toEqual([migration])
 
       const database = identityDatabase(pool)

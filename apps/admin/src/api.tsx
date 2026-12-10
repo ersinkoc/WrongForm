@@ -140,6 +140,7 @@ function errorKey(error: unknown): Message {
     case 'quota.custom_domains': return 'domains.planLimit'
     case 'quota.members': return 'error.memberQuota'
     case 'quota.forms': return 'error.formQuota'
+    case 'quota.storage': return 'error.storageQuota'
     case 'validation.failed': return 'error.invalidForm'
     default: return 'error.generic'
   }

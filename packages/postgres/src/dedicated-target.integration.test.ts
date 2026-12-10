@@ -2265,6 +2265,27 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
     const reserve = (fieldKey: string) => app.fetch(new Request(fileOrigin + '/api/public/v1/uploads', { method: 'POST',
       headers: { ...uploadHeaders, 'Upload-Length': String(uploadBytes.length), 'Upload-Metadata': metadata(fieldKey) },
     }))
+    const retainedBytes = async (database: DatabasePool) => {
+      const [row] = await database.query('SELECT retained_bytes::float8 AS bytes FROM core.file_storage_usage WHERE tenant_id = $1', [tenant])
+      return v.number().parse(row?.bytes ?? 0)
+    }
+    const activeReservations = async () => {
+      const [row] = await target.query(`SELECT COALESCE(sum(u.length), 0)::float8 AS bytes FROM core.uploads u
+        JOIN core.files f ON f.tenant_id = u.tenant_id AND f.id = u.file_id
+        WHERE u.tenant_id = $1 AND u.expires_at > statement_timestamp() AND f.status = 'uploading'`, [tenant])
+      return v.number().parse(row?.bytes)
+    }
+    const setStorageLimit = (limit: number) => source.query(`UPDATE core.plans SET limits = limits || jsonb_build_object('storageBytes', $2::bigint)
+      WHERE id = $1`, [beforeUsage.planId, limit])
+    const targetBytes = await retainedBytes(target)
+    const primaryBytes = await retainedBytes(source)
+    const reservedBytes = await activeReservations()
+    const uploadLimit = targetBytes + reservedBytes + uploadBytes.length
+    await setStorageLimit(uploadLimit - 1)
+    const deniedReservation = await reserve('attachment')
+    expect(deniedReservation.status).toBe(402)
+    expect(await deniedReservation.json()).toMatchObject({ code: 'quota.storage' })
+    await setStorageLimit(uploadLimit)
     const reservedUpload = await reserve('attachment')
     expect(reservedUpload.status).toBe(201)
     const uploadPath = new URL(reservedUpload.headers.get('Location') ?? expect.unreachable('Expected the upload location'), fileOrigin)
@@ -2282,6 +2303,13 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
     expect((await head()).headers.get('Upload-Offset')).toBe('7')
     const lastChunk = await append(7, uploadBytes.slice(7))
     expect({ status: lastChunk.status, fileStatus: lastChunk.headers.get('X-WF-File-Status') }).toEqual({ status: 204, fileStatus: 'clean' })
+    expect(await retainedBytes(target)).toBe(targetBytes + uploadBytes.length)
+    expect(await retainedBytes(source)).toBe(primaryBytes)
+    expect(await activeReservations()).toBe(reservedBytes)
+    const deniedAfterCompletion = await reserve('attachment')
+    expect(deniedAfterCompletion.status).toBe(402)
+    expect(await deniedAfterCompletion.json()).toMatchObject({ code: 'quota.storage' })
+    await restorePlan()
     const fileId = lastChunk.headers.get('X-WF-File-Id') ?? expect.unreachable('Expected the completed file id')
     const uploadId = uploadPath.pathname.split('/').at(-1) ?? expect.unreachable('Expected the upload id')
     expect(await source.query('SELECT id FROM core.uploads WHERE tenant_id = $1 AND id = $2', [tenant, uploadId])).toEqual([])
@@ -2574,6 +2602,13 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
       headers: { cookie, 'x-wf-csrf': mediaCsrf, 'Content-Type': 'image/png', 'X-WF-Filename': 'editor-fixture.png', 'Idempotency-Key': 'assigned-editor-media' },
       body: new Uint8Array(editorPng),
     }))
+    const retainedAfterMedia = (await retainedBytes(target)) + editorPng.length
+    const mediaLimit = retainedAfterMedia + await activeReservations()
+    await setStorageLimit(mediaLimit - 1)
+    const deniedEditorUpload = await uploadEditorMedia()
+    expect(deniedEditorUpload.status).toBe(402)
+    expect(await deniedEditorUpload.json()).toMatchObject({ code: 'quota.storage' })
+    await setStorageLimit(mediaLimit)
     const editorUpload = await uploadEditorMedia()
     expect(editorUpload.status).toBe(201)
     const uploadedEditorMedia = v.object({ status: v.literal('clean'), file: v.object({ fileId: v.string(), name: v.string(), mime: v.string(), size: v.number() }) })
@@ -2581,6 +2616,9 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
     const editorFile = uploadedEditorMedia.file
     expect(editorFile).toMatchObject({ name: 'editor-fixture.png', mime: 'image/png', size: editorPng.length })
     expect(await (await uploadEditorMedia()).json()).toEqual(uploadedEditorMedia)
+    expect(await retainedBytes(target)).toBe(retainedAfterMedia)
+    expect(await retainedBytes(source)).toBe(primaryBytes)
+    await restorePlan()
     expect(await (await get(editorMediaPath)).json()).toMatchObject({ items: expect.arrayContaining([editorFile]) })
     const editorPreviewPath = editorMediaPath + '/' + editorFile.fileId + '/url'
     const editorPreview = await get(editorPreviewPath)

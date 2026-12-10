@@ -259,6 +259,7 @@ const coreFiles = [
   '0191_federated_session_reauthentication.sql',
   '0192_monthly_submission_usage.sql',
   '0193_file_storage_usage.sql',
+  '0194_upload_tenant_expiry_index.sql',
 ]
 
 test('uses the installed core baseline and records exact file checksums', async () => {

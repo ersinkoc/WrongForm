@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { v } from '@oxog/vld'
 import { privateImageMaxBytes } from '@wrongform/builder-core/query'
 import { fileRefSchema, WfError } from '@wrongform/kernel'
-import type { OutboxTransaction, WrongformKernel } from '@wrongform/kernel'
+import type { OutboxTransaction, SqlExecutor, WrongformKernel } from '@wrongform/kernel'
 import type { HttpParameter } from '../../http/route.js'
 import { storeOwnedUpload } from './owned-upload.js'
 import { stripImageMetadata } from './exif-strip.js'
@@ -57,8 +57,8 @@ export async function readImageUpload(request: Request) {
   }
 }
 
-export async function storeImageUpload(tx: OutboxTransaction, scope: Parameters<typeof storeOwnedUpload>[1],
+export async function storeImageUpload(tx: OutboxTransaction, authority: SqlExecutor, scope: Parameters<typeof storeOwnedUpload>[2],
   kernel: Pick<WrongformKernel, 'hooks'>, storage: UploadStorage, owner: { readonly type: 'form_media' | 'theme'; readonly id: string },
   input: Awaited<ReturnType<typeof readImageUpload>>, scanFiles: boolean) {
-  return uploadedMedia.parse(await storeOwnedUpload(tx, scope, kernel, storage, owner, input, scanFiles, 'The image could not be accepted'))
+  return uploadedMedia.parse(await storeOwnedUpload(tx, authority, scope, kernel, storage, owner, input, scanFiles, 'The image could not be accepted'))
 }

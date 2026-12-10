@@ -67,7 +67,7 @@ export function createDigitizeImageRoutes({ kernel, storage, scanFiles, content 
     authentication: 'required', parameters: [workspaceParameter, idempotencyKey, ...imageUploadParameters],
     rateLimit: (_request, { tenantId, actor }) => tenantId && actor
       ? { namespace: 'pdf-source-upload', subject: tenantId + ':' + actor.id, limit: 30, windowMs: 300_000 } : null,
-    responses: { 201: { description: 'Private digitization image', schema: digitizeImageSource } },
+    responses: { 201: { description: 'Private digitization image', schema: digitizeImageSource }, 402: { description: 'Organization storage limit reached' } },
     async handler({ request, params }) {
       const workspaceId = workspaceIdSchema.parse(params.id)
       await readScope((tx, scope, authority) => requireDigitizeWorkspace(tx, scope, workspaceId, authority))
@@ -77,7 +77,7 @@ export function createDigitizeImageRoutes({ kernel, storage, scanFiles, content 
         return replayCreation(tx, { tenantId: scope.tenantId, actorId: scope.actor.id, operation: 'ai.digitize.image' },
           request.headers.get('idempotency-key'), [workspaceId, input.name, input.requestHash],
           digitizeImageSource, async () => {
-            const saved = await storeOwnedUpload(tx, scope, kernel, storage, { type: 'ai', id: workspaceId }, input,
+            const saved = await storeOwnedUpload(tx, authority, scope, kernel, storage, { type: 'ai', id: workspaceId }, input,
               scanFiles, 'The digitization image could not be accepted')
             return digitizeImageSource.parse({ ...saved.file, status: saved.status })
           })
