@@ -1,0 +1,187 @@
+import { createHash } from 'node:crypto'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { v } from '@oxog/vld'
+import { createIdentitySessions, createRateLimiter, createWrongformKernel, emptySchema, newId, runCoreMigrations, systemRolePermissions } from '@wrongform/kernel'
+import {
+  createDocumentReadRoutes, createDocumentRenderRoutes, createDocumentTemplateRoutes, createHttpApp, createLocalStorage,
+  createPublishedTemplatePreviewRoute, createSessionAuthenticator, sessionCookies,
+} from '@wrongform/server'
+import { expect, test } from 'vitest'
+import { identityDatabase } from './identity-test-fixture.js'
+import { withTestDatabase } from './test-database.js'
+
+const publicUrl = 'https://wrongform.test'
+const roles = ['owner', 'admin', 'editor', 'reviewer', 'viewer'] as const
+const templates = '/document-templates'
+const identity = v.object({ id: v.string() })
+const page = v.object({ items: v.array(identity) })
+const pdf = Uint8Array.from(Buffer.from('%PDF-1.7\nSynthetic fixture\n%%EOF\n'))
+const png = Uint8Array.from(Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAMAAAACCAIAAAASFvFNAAAAFUlEQVR4nGOUDJrMwMDAwMDAxAADABGeAQJHeJcBAAAAAElFTkSuQmCC', 'base64'))
+const sha256 = createHash('sha256').update(pdf).digest('hex')
+
+function revision(response: Response) {
+  return { 'If-Match': response.headers.get('etag') ?? expect.unreachable('Expected the current revision') }
+}
+
+test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('separates PDF template editing from authorized document generation for every default role', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'wrongform-document-roles-'))
+  try {
+    await withTestDatabase(async ({ pool }) => {
+      await runCoreMigrations(pool)
+      const database = identityDatabase(pool)
+      const masterKey = Buffer.alloc(32, 184)
+      const kernel = await createWrongformKernel({ directory, database, plugins: [], hookLogger: { warn() {}, error() {} } })
+      try {
+        const { resolvePermissions } = kernel.authorization ?? expect.unreachable('Expected PostgreSQL authorization')
+        const sessions = createIdentitySessions(database, { masterKey })
+        const storage = { name: 'local', driver: createLocalStorage(directory) }
+        await pool.query(`INSERT INTO core.plugin_installations (plugin_id,version,trust,manifest,status,candidate_digest)
+          VALUES ('pdf-chromium','0.1.0','core','{}','installed','fixture-renderer'), ('pdf-designer','0.1.0','core','{}','installed','fixture-layout')`)
+        kernel.registries.pdfRenderers.registerForReload('pdf-chromium', { name: 'chromium', configSchema: v.strictObject({}),
+          render: async () => pdf, rasterize: async () => [{ page: 1, widthPt: 595, heightPt: 842, png }] })
+        kernel.registries.pdfLayouts.registerForReload('pdf-designer', { name: 'designed', definitionSchema: v.strictObject({ text: v.string() }),
+          plan: () => ({ publishedFileIds: [], tenantLogo: false, verification: false }),
+          render: () => ({ html: '<p>Fixture</p>', paper: 'A4', orientation: 'portrait',
+            marginsMm: { top: 10, bottom: 10, left: 10, right: 10 }, assets: {} }) })
+        const active = { ...kernel, isCurrentPlugin: (id: string, candidate: string | null) =>
+          (id === 'pdf-chromium' && candidate === 'fixture-renderer') || (id === 'pdf-designer' && candidate === 'fixture-layout') }
+        const app = createHttpApp({
+          version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
+          security: { requests: kernel.requests, authenticate: createSessionAuthenticator({ sessions, resolvePermissions }) },
+          rateLimiter: createRateLimiter(database, { secret: masterKey }),
+          routes: [
+            ...createDocumentTemplateRoutes(active), createPublishedTemplatePreviewRoute(active, storage),
+            ...createDocumentRenderRoutes({ kernel: active, storageAvailable: true }),
+            ...createDocumentReadRoutes({ kernel: active, storage, masterKey, publicUrl }),
+          ],
+        })
+        await pool.query("INSERT INTO core.plans (id,name,limits) VALUES ('document-fixture','Document fixture','{}')")
+
+        async function signIn(userId: string, tenantId: string) {
+          const session = await sessions.issue(userId, { mfaSatisfied: false })
+          await sessions.switchTenant(session, tenantId)
+          const cookie = sessionCookies(session).map(value => value.split(';', 1)[0]).join('; ')
+          return async (path: string, status: number, method = 'GET', body?: object, headers?: Record<string, string>) => {
+            const response = await app.fetch(new Request(publicUrl + '/api/v1' + path, { method,
+              headers: { cookie, 'X-WF-CSRF': session.csrfToken, ...(body && { 'Content-Type': 'application/json' }), ...headers },
+              ...(body && { body: JSON.stringify(body) }),
+            }))
+            expect(response.status, method + ' ' + path).toBe(status)
+            return response
+          }
+        }
+
+        async function seedOrganization(slug: string, verifyCode: string) {
+          const tenantId = newId('tnt')
+          await pool.query("INSERT INTO core.tenants (id,slug,name,plan_id,status) VALUES ($1,$2,$2,'document-fixture','active')", [tenantId, slug])
+          await pool.query("INSERT INTO core.tenant_plugins (tenant_id,plugin_id,enabled) VALUES ($1,'pdf-chromium',true),($1,'pdf-designer',true)",
+            [tenantId])
+          const users = []
+          for (const key of roles) {
+            const id = newId('usr')
+            const roleId = newId('rol')
+            await pool.query('INSERT INTO core.users (id,name,email) VALUES ($1,$2,$3)', [id, key, `${key}@${slug}.example.test`])
+            await pool.query('INSERT INTO core.roles (id,tenant_id,key,name,permissions,is_system) VALUES ($1,$2,$3,$3,$4,true)',
+              [roleId, tenantId, key, systemRolePermissions[key]])
+            await pool.query("INSERT INTO core.memberships (id,tenant_id,user_id,role_id,status) VALUES ($1,$2,$3,$4,'active')",
+              [newId('mem'), tenantId, id, roleId])
+            users.push({ key, request: await signIn(id, tenantId), id })
+          }
+          const owner = users.find(user => user.key === 'owner') ?? expect.unreachable('Expected the owner')
+          const workspaceId = newId('ws')
+          const formId = newId('frm')
+          const versionId = newId('fv')
+          const submissionId = newId('sub')
+          const schema = emptySchema('en')
+          await pool.query("INSERT INTO core.workspaces (id,tenant_id,name) VALUES ($1,$2,'Documents')", [workspaceId, tenantId])
+          await pool.query(`INSERT INTO core.forms (id,tenant_id,workspace_id,title,slug,status,draft_schema,created_by)
+            VALUES ($1,$2,$3,'Fixture form','documents','draft',$4::jsonb,$5)`, [formId, tenantId, workspaceId, schema, owner.id])
+          await pool.query(`INSERT INTO core.form_versions (id,tenant_id,form_id,version,schema,schema_hash,plugin_lock,draft_rev,published_by)
+            VALUES ($1,$2,$3,1,$4::jsonb,'current','{}',0,$5)`, [versionId, tenantId, formId, schema, owner.id])
+          await pool.query("UPDATE core.forms SET current_version_id = $3, status = 'published' WHERE tenant_id = $1 AND id = $2",
+            [tenantId, formId, versionId])
+          await pool.query(`INSERT INTO core.submissions (id,tenant_id,form_id,form_version_id,number,"values",meta)
+            VALUES ($1,$2,$3,$4,1,'{}','{}')`, [submissionId, tenantId, formId, versionId])
+          const draft = { name: slug + ' layout', formId, definition: { text: slug } }
+          const template = await owner.request(templates, 201, 'POST', draft)
+          const { id: templateId } = identity.parse(await template.json())
+          const fileId = newId('fil')
+          const documentId = newId('doc')
+          const storageKey = `t/${tenantId}/2026/01/${fileId}`
+          await storage.driver.put(storageKey, new Response(pdf).body ?? expect.unreachable(), { size: pdf.length, mime: 'application/pdf' })
+          await pool.query(`INSERT INTO core.files (id,tenant_id,adapter,storage_key,name,mime,size,sha256,status,owner_type,owner_id)
+            VALUES ($1,$2,'local',$3,'response.pdf','application/pdf',$4,$5,'clean','document',$6)`,
+          [fileId, tenantId, storageKey, pdf.length, sha256, documentId])
+          await pool.query(`INSERT INTO core.documents (id,tenant_id,submission_id,template_id,template_version,file_id,sha256,verify_code)
+            VALUES ($1,$2,$3,$4,1,$5,$6,$7)`, [documentId, tenantId, submissionId, templateId, fileId, sha256, verifyCode])
+          const documents = '/submissions/' + submissionId + '/documents'
+          const job = identity.parse(await (await owner.request(documents, 202, 'POST', { templateId })).json())
+          return { users, owner, draft, templateId, tag: revision(template), submissionId, document: '/documents/' + documentId,
+            documents, job: '/document-jobs/' + job.id }
+        }
+
+        const north = await seedOrganization('north-documents', '1ABCDEFGHJ')
+        const south = await seedOrganization('south-documents', '2ABCDEFGHJ')
+        for (const [current, other] of [[north, south], [south, north]] as const) {
+          const currentTemplate = templates + '/' + current.templateId
+          const otherTemplate = templates + '/' + other.templateId
+          const preview = { sampleValues: {} }
+          for (const { key, request } of current.users) {
+            const revokes = key === 'owner' || key === 'admin'
+            const designs = revokes || key === 'editor'
+            const generates = revokes || key === 'reviewer'
+            const list = await request(templates, designs ? 200 : 403)
+            await request(currentTemplate, designs ? 200 : 403)
+            await request(otherTemplate, 404)
+            await request(otherTemplate + '/preview', 404, 'POST', preview)
+            await request(other.documents, 404, 'POST', { templateId: other.templateId })
+            await request(other.document + '/regenerate', 404, 'POST', {})
+            await request(other.document + '/preview', 404)
+            await request(other.document + '/revoke', 404, 'POST', { reason: 'duplicate' })
+            await request(other.job, 404)
+            const design = await request(templates, designs ? 201 : 403, 'POST', { ...current.draft, name: key + ' layout' })
+            const sample = await request(currentTemplate + '/preview', designs ? 200 : 403, 'POST', preview)
+            const response = await request(currentTemplate + '/preview', revokes ? 200 : 403, 'POST', { submissionId: current.submissionId })
+            if (revokes) expect(new Uint8Array(await response.arrayBuffer())).toEqual(pdf)
+            if (designs) {
+              expect(page.parse(await list.json()).items.map(item => item.id)).toContain(current.templateId)
+              expect(new Uint8Array(await sample.arrayBuffer())).toEqual(pdf)
+              const path = templates + '/' + identity.parse(await design.json()).id
+              const updated = await request(path, 200, 'PATCH', { name: 'Updated layout', definition: { text: 'Version 2' } }, revision(design))
+              expect(await updated.json()).toMatchObject({ version: 2, definition: { text: 'Version 2' } })
+              const archived = await request(path, 204, 'DELETE', undefined, revision(updated))
+              const restored = await request(path + '/restore', 200, 'POST', undefined, revision(archived))
+              expect(await restored.json()).toMatchObject({ version: 2, name: 'Updated layout' })
+            } else {
+              await request(currentTemplate, 403, 'PATCH', { name: 'Denied layout', definition: current.draft.definition }, current.tag)
+              await request(currentTemplate, 403, 'DELETE', undefined, current.tag)
+              await request(currentTemplate + '/restore', 403, 'POST', undefined, current.tag)
+            }
+            const storedPreview = await request(current.document + '/preview', generates ? 200 : 403)
+            const queued = await request(current.documents, generates ? 202 : 403, 'POST', { templateId: current.templateId })
+            const regenerated = await request(current.document + '/regenerate', generates ? 202 : 403, 'POST', {})
+            await request(current.job, key === 'owner' ? 200 : 404)
+            if (generates) {
+              expect(await storedPreview.json()).toMatchObject({ pages: [{ page: 1, png: Buffer.from(png).toString('base64') }] })
+              for (const result of [queued, regenerated]) {
+                const { id } = identity.parse(await result.json())
+                const job = '/document-jobs/' + id
+                expect(await (await request(job, 200)).json()).toEqual({ id, status: 'queued' })
+                if (key !== 'owner') await current.owner.request(job, 404)
+              }
+            }
+            if (!revokes) await request(current.document + '/revoke', 403, 'POST', { reason: 'duplicate' })
+          }
+          for (const user of current.users.filter(user => user.key === 'owner' || user.key === 'admin')) {
+            expect(await (await user.request(current.document + '/revoke', 200, 'POST', { reason: 'duplicate' })).json())
+              .toMatchObject({ revokedAt: expect.any(String) })
+            await user.request(current.document + '/preview', 404)
+          }
+        }
+      } finally { await kernel.stop() }
+    })
+  } finally { await rm(directory, { recursive: true, force: true }) }
+}, 35_000)

@@ -73,6 +73,15 @@ export const authorizationCases = [
     operations: ['listTenantRoles', 'createTenantRole', 'getTenantRole', 'updateTenantRole', 'archiveTenantRole'],
   },
   {
+    id: 'default-role-document-contract',
+    file: 'packages/postgres/src/document-permissions.integration.test.ts',
+    title: 'separates PDF template editing from authorized document generation for every default role',
+    scenario: 'Two organizations and all default roles check PDF template versions, sample and response previews, owned render jobs and revocation.',
+    operations: ['listDocumentTemplates', 'getDocumentTemplate', 'createDocumentTemplate', 'publishDocumentTemplateVersion',
+      'archiveDocumentTemplate', 'restoreDocumentTemplate', 'renderDocumentTemplatePreview',
+      'generateSubmissionDocument', 'regenerateSubmissionDocument', 'getDocumentRenderJob', 'previewStoredDocument', 'revokeDocument'],
+  },
+  {
     id: 'default-role-workflow-execution-contract',
     file: 'packages/postgres/src/workflow-permissions.integration.test.ts',
     title: 'separates workflow management from assigned task decisions for each default role',
