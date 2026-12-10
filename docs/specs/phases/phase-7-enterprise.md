@@ -4448,6 +4448,15 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Üretim uygulaması ve PDF renderer arşivi, özeti ve imza paketi doğrulamadan sonra birlikte hedefe taşınır. Mevcut hedef korunur. Eşleşmeyen anahtar yayımlanabilir paket bırakmaz. Dağıtım dizini yalnız üç beklenen dosyayı içerir.
 - Doğrulama: Cosign 3.1.6 üretim imajlarını paketledi ve doğruladı. Yanlış anahtar, var olan hedef ve dört arşiv doğrulama hatası reddedildi. Genel doğrulamada 3.025 test geçti.
 
+### P7-T16gf — Paketli kuruluş girişinden form editörüne ulaş
+
+- [x] Durum
+- Bağımlılık: P7-T16ge
+- Referans: §2.1, §2.9, Faz 2 düzenleyici, ADR 1181 ve ADR 1278
+- Dosyalar: `apps/admin/test/e2e/company-{installation,delivery}.e2e.ts`
+- Kabul kriterleri: Standart üye Chromium'da parolası ve kuruluş onayıyla iki veritabanı düzenine de girer. Profil seçili kuruluşu gösterir. Form listesi iframe kullanmaz ve düzenleyici yayımlanan eklentilerle açılır.
+- Doğrulama: Paketlenmiş Chromium ve Docker Compose provası paylaşılan ve atanmış veritabanlarında geçti. İki düzende de iki yanıt, webhook teslimi, e-posta makbuzu ve XLSX çıktısı doğrulandı. Genel doğrulamada 3.025 test geçti.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.

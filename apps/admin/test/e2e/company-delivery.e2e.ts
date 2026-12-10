@@ -145,15 +145,30 @@ async function confirmWorkbook(fixture: Installation, formId: string, { desktop,
 }
 
 async function confirmEditor(fixture: Installation) {
+  const credentials = fixture.editorSignIn
+  if (!credentials) throw new Error('Expected organization editor credentials')
   const browser = await chromium.launch()
   try {
     const context = await browser.newContext({ locale: 'en-US' })
-    await context.addCookies(fixture.browserCookies)
     const page = await context.newPage()
     page.setDefaultTimeout(20_000)
-    await page.goto(new URL('/admin/forms', fixture.origin).href)
+    const login = new URL('/admin/login', fixture.origin)
+    login.search = new URLSearchParams({ tenant: fixture.tenant, returnTo: '/admin/forms' }).toString()
+    await page.goto(login.href)
+    await page.getByRole('textbox', { name: 'Email address', exact: true }).fill(credentials.email)
+    await page.getByLabel(/^Password\b/u).fill(credentials.password)
+    const signedIn = page.waitForResponse(response => {
+      const url = new URL(response.url())
+      return url.origin === login.origin && url.pathname === '/api/v1/auth/login' && response.request().method() === 'POST'
+    })
+    await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+    expect((await signedIn).status()).toBe(200)
+    await page.getByRole('button', { name: 'Open this organization', exact: true }).click()
     await expect(page.getByRole('heading', { name: 'Forms', exact: true })).toBeVisible()
     await expect(page.locator('iframe')).toHaveCount(0)
+    const profile = await context.request.get(new URL('/api/v1/me', fixture.origin).href)
+    expect(profile.status()).toBe(200)
+    expect(await profile.json()).toMatchObject({ activeTenantId: fixture.tenantId })
     await page.goto(new URL('/admin/forms/' + fixture.sampleFormId, fixture.origin).href)
     await page.getByRole('link', { name: 'Open editor', exact: true }).click()
     await expect(page.getByRole('tab', { name: 'Design', exact: true })).toBeVisible()

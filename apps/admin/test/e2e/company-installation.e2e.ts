@@ -23,6 +23,17 @@ const ownerEmail = 'company-application-owner@example.test'
 const seedSchema = v.object({ tenantId: v.string(), sampleFormId: v.string() })
 const credentialSchema = v.object({ token: v.string(), csrfToken: v.string() })
 
+const editorIdentityScript = `
+import { readFileSync, realpathSync } from 'node:fs'
+import { pathToFileURL } from 'node:url'
+const cli = pathToFileURL(realpathSync('/opt/wrongform/node_modules/@wrongform/cli/dist/cli.js'))
+const { hashPassword, newId } = await import(new URL('../../kernel/dist/index.js', cli))
+const hash = await hashPassword(readFileSync(0, 'utf8'))
+process.stdout.write(JSON.stringify({
+  userId: newId('usr'), sharedMembership: newId('mem'), assignedMembership: newId('mem'), hash,
+}))
+`
+
 const sessionScript = `
 import { readFile, realpath } from 'node:fs/promises'
 import { pathToFileURL } from 'node:url'
@@ -75,6 +86,8 @@ export async function withCompanyInstallation<Result>(run: (fixture: {
   readonly mailpit: URL
   readonly webhookUrl: string
   readonly tenant: string
+  readonly tenantId: string
+  readonly editorSignIn?: { readonly email: string; readonly password: string }
   readonly sampleFormId: string
   readonly workspaceId: string
   readonly placement: 'shared' | 'assigned'
@@ -131,6 +144,7 @@ export async function withCompanyInstallation<Result>(run: (fixture: {
       'exec', '-T', 'postgres', 'psql', '-XqAt', '-v', 'ON_ERROR_STOP=1', '-U', 'wrongform', '-d', database,
       ...args.flatMap(argument => ['-v', argument]),
     ], sql).trim()
+    const editorSignIn = bothPlacements ? { email: 'company-form-editor@example.test', password: randomUUID() } : undefined
 
     async function fixture(organization: string, tenant: string, placement: 'shared' | 'assigned', seedForm?: string) {
       const { token, csrfToken } = issueSession(organization)
@@ -148,7 +162,8 @@ export async function withCompanyInstallation<Result>(run: (fixture: {
         : (await client.formWorkspaceOptions()).items[0]?.id
       if (!workspaceId) throw new Error('The organization has no fixture workspace')
       const sampleFormId = seedForm ?? (await client.createBlankForm({ title: 'Prepared assigned fixture', workspaceId }, randomUUID())).id
-      return { origin, mailpit, webhookUrl: receiverOrigin + '/events', tenant, workspaceId, sampleFormId, browserCookies, placement,
+      return { origin, mailpit, webhookUrl: receiverOrigin + '/events', tenant, tenantId: organization,
+        ...(editorSignIn && { editorSignIn }), workspaceId, sampleFormId, browserCookies, placement,
         client, request: createWrongformRequest(clientOptions), webhookLog: () => compose(['logs', '--no-color', '--no-log-prefix', 'receiver']),
         verifyStoredResponses(formId: string, ids: readonly string[]) {
           if (!bothPlacements) return
@@ -161,7 +176,7 @@ export async function withCompanyInstallation<Result>(run: (fixture: {
       }
     }
 
-    if (!bothPlacements) return await run(await fixture(tenantId, 'wrongform-demo', 'shared', sampleFormId))
+    if (!editorSignIn) return await run(await fixture(tenantId, 'wrongform-demo', 'shared', sampleFormId))
 
     const general = issueSession()
     const create = await fetch(new URL('/api/platform/v1/tenants', origin), {
@@ -171,6 +186,19 @@ export async function withCompanyInstallation<Result>(run: (fixture: {
     })
     if (!create.ok) throw new Error('Could not provision the assigned fixture organization: ' + create.status)
     const { id: assignedId } = v.object({ id: v.string() }).parse(await create.json())
+    const editor = v.object({
+      userId: v.string(), sharedMembership: v.string(), assignedMembership: v.string(), hash: v.string(),
+    }).parse(JSON.parse(compose(['exec', '-T', 'app', 'node', '--input-type=module', '-e', editorIdentityScript], editorSignIn.password)))
+    psql(primaryDatabase, `
+      BEGIN;
+      INSERT INTO core.users (id, email, name, password_hash) VALUES (:'user', :'email', 'Company form editor', :'hash');
+      INSERT INTO core.memberships (id, tenant_id, user_id, role_id, status)
+      SELECT CASE WHEN tenant_id = :'shared' THEN :'shared_membership' ELSE :'assigned_membership' END,
+        tenant_id, :'user', id, 'active'
+      FROM core.roles WHERE tenant_id IN (:'shared', :'assigned') AND key = 'editor' AND is_system;
+      COMMIT;
+    `, ['user=' + editor.userId, 'email=' + editorSignIn.email, 'hash=' + editor.hash, 'shared=' + tenantId, 'assigned=' + assignedId,
+      'shared_membership=' + editor.sharedMembership, 'assigned_membership=' + editor.assignedMembership])
     const staged = await fixture(assignedId, assignedSlug, 'assigned')
     compose(['stop', 'app'])
     psql(primaryDatabase, 'CREATE DATABASE wrongform_assigned;\n')
