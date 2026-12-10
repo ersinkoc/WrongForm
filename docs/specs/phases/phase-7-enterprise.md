@@ -138,7 +138,8 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Otomatik güvenlik paketi (`P7-T16`): OWASP ZAP baseline taraması (CI), **yetki matrisi fuzz'ı** (iki tenant, her rol, OpenAPI'deki her uç; başka tenant'ın id'leriyle istekler → hepsi 403/404), RLS testi, oturum sabitleme, CSRF, IDOR, dosya erişimi, SSRF senaryoları.
 - Paketlenen OpenAPI'deki her işlem en az bir başarılı yetki senaryosuna bağlı olmalıdır. CI, eksik işlemleri içeren raporu yükler ve zorunlu kontrolü başarısız sayar. Rol ve tenant matrisinin çıkış ölçütü ayrıca uygulanır. Bkz. [ADR 1225](../../adr/1225-require-packaged-operation-authorization-evidence.md).
 - CI, raporu yükledikten sonra ortak oturum, platform ve SCIM dizin işlemlerini ilgili yetki matrisine göre ayrıca denetler. Bir işlemin matrisi eksikse yöntem, yol ve işlem kimliğiyle birlikte kontrol başarısız olur. Bkz. [ADR 1251](../../adr/1251-enforce-packaged-authorization-matrices.md).
-- CI, katılımcı API'si, imzalı dosya yolları ve herkese açık belge doğrulama sayfası için de ilgili kapsam matrisini ister. Forma bağlı anonim işlem kanıtı isteği, iki kuruluşlu testi tamamlanana kadar mevcut tek işlem denetimini kullanır. Bkz. [ADR 1264](../../adr/1264-enforce-public-capability-evidence.md).
+- CI, forma bağlı anonim işlem kanıtı dahil katılımcı API'si, imzalı dosyalar ve herkese açık belge doğrulama sayfası için kendi kapsam matrisini ister. [ADR 1264](../../adr/1264-enforce-public-capability-evidence.md) · [ADR 1265](../../adr/1265-verify-form-proof-organization-scope.md)
+- CI parola, e-posta bağlantısı ve geçiş anahtarı giriş işlemleriyle hesap ve kuruluş seçimi için ilgili iki hesaplı kanıtı ister. [ADR 1266](../../adr/1266-enforce-local-sign-in-evidence.md)
 - SBOM (CycloneDX, dev aracı), bağımlılık denetimi, imaj imzalama (cosign), sürüm notlarında güvenlik bölümü. Uygulama SBOM çıktısı sabit pnpm sürümüyle üretim kilit grafiğinden çıkarılır. Bkz. [ADR 1105](../../adr/1105-build-a-runtime-dependency-sbom-in-ci.md).
 - Üretim bağımlılığı bildirimleri kod değişikliklerinde ve varsayılan dalda günlük takvimle denetlenir. Bakım politikası her önem düzeyi için inceleme ve düzeltme sürelerini belirler. Bkz. [ADR 1149](../../adr/1149-track-production-advisory-remediation.md).
 - OWASP ASVS L2 kontrol listesi `docs/security/asvs.md` olarak tutulur. Uygulanabilirlik kararları gerekçe ve yerel kanıt bağlantısıyla kaydedilir. Paketlenen protokol veya roller değiştiğinde karar yeniden incelenir. Bkz. [ADR 1171](../../adr/1171-record-asvs-applicability.md).
@@ -4330,6 +4331,22 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Dosyalar: Ana CI, yetki raporu ve birim testleri
 - Kabul kriterleri: Paketli katılımcı API işlemi, imzalı dosya işlemi ve belge doğrulama sayfası kendi kapsam matrisini gerektirir. Başka işleme ait matris ve genel senaryo tek başına yeterli değildir. Anonim işlem kanıtı isteği genel işlem kanıtı kontrolüne tabidir. Çıkış kapısının diğer ölçütleri geçerlidir.
 - Doğrulama: Sekiz kanıt raporu testi ve actionlint geçti. Paketlenmiş 441 işleme genel kanıt ve 375 işleme zorunlu matris bulundu. Genel doğrulamada 3.018 test geçti.
+
+### P7-T16fs — Form giriş kanıtının kuruluş kapsamını doğrula
+- [x] Durum
+- Bağımlılık: P7-T16fr
+- Referans: §2.9, `07 §4.5`, ADR 1225, ADR 1264 ve ADR 1265
+- Dosyalar: PostgreSQL form kanıtı testi, yetki raporu ve birim testleri
+- Kabul kriterleri: Aynı form kısa adına sahip iki kuruluş, kendi doğrulanmış alan adında kendi yayınına kanıt alır. Yalın form bağlantıları diğer kuruluşta reddedilir. Bearer form bağlantısı yalnız kurulum adresinde kullanılır. Yanlış kuruluşta denenmiş kanıt tüketilmez. Her doğru kanıt yalnız kendisine bağlı yayında bir oturum oluşturur. Kanıt ucu CI matris kontrolüne dahildir.
+- Doğrulama: İki kuruluşlu PostgreSQL senaryosu ve Chromium prova akışı geçti. Forma bağlı kanıt ucu zorunlu matrise alındı.
+
+### P7-T16ft — Yerel giriş yetki matrislerini CI'da zorunlu kıl
+- [x] Durum
+- Bağımlılık: P7-T16fn, P7-T16fo, P7-T16fq, P7-T16fr
+- Referans: §2.1, §2.9, ADR 1225 ve ADR 1266
+- Dosyalar: Ana CI, yetki raporu ve birim testleri
+- Kabul kriterleri: Paketlenen parola, e-posta bağlantısı ve geçiş anahtarı işlemleri, anahtar listesi, hesap profili ve kuruluş seçimi kendi iki hesaplı kanıtını gerektirir. Başka işleme ait matris ve genel senaryo tek başına yeterli değildir.
+- Doğrulama: 11 PostgreSQL ve Chromium testi, dokuz kanıt raporu testi, ASVS ve actionlint geçti. Paketlenmiş 441 işleme genel kanıt ve 394 işleme zorunlu matris bulundu. Genel doğrulamada 3.019 test geçti.
 
 ## 4. Çıkış kapısı
 

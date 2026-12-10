@@ -7,7 +7,7 @@ import { v } from '@oxog/vld'
 import { chromium, expect as browserExpect } from '@playwright/test'
 import { createRateLimiter, createWrongformKernel, digestOpaqueToken, emptySchema, newId, runCoreMigrations } from '@wrongform/kernel'
 import type { DatabasePools, FormProofChallenge, FormProofFactory, WrongformKernel } from '@wrongform/kernel'
-import { createHttpApp, createPluginAssets, createRespondentProofRoute, createRespondentStartRoute,
+import { createCustomDomainRouter, createHttpApp, createPluginAssets, createRespondentProofRoute, createRespondentStartRoute,
   createRuntimeLinkRoutes, loadBrowserAssets, loadRuntimeSpa, startServer } from '@wrongform/server'
 import { expect, test } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
@@ -27,7 +27,7 @@ function solve(challenge: FormProofChallenge) {
   throw new Error('No matching nonce in the fixture')
 }
 
-test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('opens one form session with a solved proof and rejects replay and other publication scopes', async () => {
+test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('opens scoped form sessions and keeps entry proofs separate across organization domains', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'wrongform-form-proof-'))
   try { await withTestDatabase(async ({ pool }) => {
     await runCoreMigrations(pool)
@@ -48,7 +48,8 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('opens one form session
       const factory = kernel.services.use('antiabuse.proof') as FormProofFactory
       const proof = factory(key)
       const app = createHttpApp({ version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
-        security: { requests: kernel.requests }, rateLimiter: createRateLimiter(database, { secret: key }),
+        security: { requests: kernel.requests, customDomains: createCustomDomainRouter(database, new URL(origin)) },
+        rateLimiter: createRateLimiter(database, { secret: key }),
         routes: [createRespondentProofRoute({ database, requests: kernel.requests, proof }), createRespondentStartRoute({ database, kernel, proof })],
       })
       const base = emptySchema('en')
@@ -92,6 +93,59 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('opens one form session
       await setVersion(off)
       expect((await challenge(off)).status).toBe(404)
       expect((await start(locator)).status).toBe(201)
+      await setVersion(second)
+      const otherTenant = newId('tnt')
+      const otherWorkspace = newId('ws')
+      const otherForm = newId('frm')
+      const otherVersion = newId('fv')
+      const otherToken = Buffer.alloc(32, 32).toString('base64url')
+      await pool.query("INSERT INTO core.tenants (id,slug,name,plan_id,status) VALUES ($1,'other','Other','realtime-test','active')", [otherTenant])
+      await pool.query("INSERT INTO core.workspaces (id,tenant_id,name) VALUES ($1,$2,'Other')", [otherWorkspace, otherTenant])
+      await pool.query(`INSERT INTO core.forms (id,tenant_id,workspace_id,slug,title,status,draft_schema,created_by,current_version_id)
+        VALUES ($1,$2,$3,'realtime-form','Other form','published',$4,'fixture',$5)`,
+      [otherForm, otherTenant, otherWorkspace, protectedSchema, otherVersion])
+      await pool.query(`INSERT INTO core.form_versions (id,tenant_id,form_id,version,schema,schema_hash,plugin_lock,draft_rev,published_by)
+        VALUES ($1,$2,$3,1,$4,'other','{}',0,'fixture')`, [otherVersion, otherTenant, otherForm, protectedSchema])
+      await pool.query(`INSERT INTO core.access_links (id,tenant_id,form_id,kind,token_hash,max_submissions,created_by)
+        VALUES ($1,$2,$3,'single_use',$4,1,'fixture')`, [newId('lnk'), otherTenant, otherForm, digestOpaqueToken(otherToken)])
+      for (const [id, hostname] of [[tenantId, 'first.example.test'], [otherTenant, 'other.example.test']] as const) {
+        await pool.query(`INSERT INTO core.tenant_domains (id,tenant_id,hostname,verification_token_hash,verified_at)
+          VALUES ($1,$2,$3,$4,now())`, [newId('dom'), id, hostname, '0'.repeat(64)])
+      }
+      const firstDomain = 'https://first.example.test'
+      const otherDomain = 'https://other.example.test'
+      const proofPath = '/api/public/v1/pow/challenge'
+      const publicPath = proofPath + '?' + new URLSearchParams(locator)
+      const otherPublicPath = proofPath + '?' + new URLSearchParams({ ...locator, tenantSlug: 'other' })
+      const otherHeaders = { Authorization: 'Bearer ' + otherToken, 'X-WF-Form-Version': otherVersion }
+      expect((await request(otherDomain + publicPath)).status).toBe(404)
+      expect((await request(firstDomain + otherPublicPath)).status).toBe(404)
+      expect((await request(otherDomain + otherPublicPath, { headers: { 'X-WF-Form-Version': otherVersion } })).status).toBe(200)
+      expect((await request(otherDomain + proofPath, { headers: otherHeaders })).status).toBe(404)
+      const localProof = await request(firstDomain + publicPath, { headers: { 'X-WF-Form-Version': second } })
+      const otherProof = await request(origin + proofPath, { headers: otherHeaders })
+      expect(localProof.status).toBe(200)
+      expect(otherProof.status).toBe(200)
+      const firstSolution = solve(challengeSchema.parse(await localProof.json()))
+      const otherSolution = solve(challengeSchema.parse(await otherProof.json()))
+      const beginAt = (host: string, link: typeof locator | { token: string }, pow: ReturnType<typeof solve>) =>
+        request(host + '/api/public/v1/sessions', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ link, pow }),
+        })
+      for (const [host, link, solution] of [[firstDomain, locator, otherSolution], [origin, { token: otherToken }, firstSolution]] as const) {
+        expect(await (await beginAt(host, link, solution)).json()).toMatchObject({ status: 422, code: 'validation.pow_invalid' })
+      }
+      expect(await pool.query('SELECT form_version_id FROM core.respondent_sessions WHERE tenant_id = $1', [otherTenant])).toEqual([])
+      const beginFirst = () => beginAt(firstDomain, locator, firstSolution)
+      const beginOther = () => beginAt(origin, { token: otherToken }, otherSolution)
+      expect((await beginFirst()).status).toBe(201)
+      expect((await beginOther()).status).toBe(201)
+      expect((await beginFirst()).status).toBe(422)
+      expect((await beginOther()).status).toBe(422)
+      expect(await pool.query('SELECT form_version_id FROM core.respondent_sessions WHERE tenant_id = $1 AND form_version_id = $2',
+        [tenantId, second])).toEqual([{ form_version_id: second }])
+      expect(await pool.query('SELECT form_version_id FROM core.respondent_sessions WHERE tenant_id = $1',
+        [otherTenant])).toEqual([{ form_version_id: otherVersion }])
       await checkBrowserProof({ database, kernel, proof, key, enable: () => setVersion(first), disable: () => setVersion(off) })
     } finally { await kernel.stop() }
   }) } finally { await rm(directory, { recursive: true, force: true }) }

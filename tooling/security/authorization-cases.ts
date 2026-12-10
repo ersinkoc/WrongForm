@@ -555,10 +555,10 @@ export const authorizationCases = [
     operations: ['readRespondentSession', 'setRespondentLocale'],
   },
   {
-    id: 'respondent-proof-contract',
+    id: 'respondent-proof-authority-matrix-contract',
     file: 'packages/postgres/src/respondent-proof.integration.test.ts',
-    title: 'opens one form session with a solved proof and rejects replay and other publication scopes',
-    scenario: 'Publication-scoped session challenge and single-use proof.',
+    title: 'opens scoped form sessions and keeps entry proofs separate across organization domains',
+    scenario: 'Organization domains, publication scope, distinct public and bearer links, and single-use session proof.',
     operations: ['getRespondentProofChallenge', 'startRespondentSession'],
   },
   {
@@ -1295,7 +1295,7 @@ export const authorizationCases = [
     title: 'keeps browser passkeys and pending second factors scoped to their accounts',
     scenario: 'Separate virtual authenticators, primary passkeys followed by MFA, and account and session-bound secondary WebAuthn choices.',
     operations: ['beginPasskeyRegistration', 'registerPasskey', 'beginPasskeySignIn', 'loginWithPasskey',
-      'getPasskeyMfaAvailability', 'beginPasskeyMfa', 'verifyPasskeyMfa'],
+      'getPasskeyMfaAvailability', 'beginPasskeyMfa', 'verifyPasskeyMfa', 'listPasskeys'],
   },
   {
     id: 'keycloak-saml-session-contract',

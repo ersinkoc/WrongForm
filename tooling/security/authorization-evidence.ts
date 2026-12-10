@@ -98,6 +98,7 @@ export function requireOperationEvidence(input: unknown): void {
 const directoryPath = '/api/v1/plugins/auth-scim/v2'
 const publicCapabilityCases = new Set([
   'respondent-session-authority-matrix-contract',
+  'respondent-proof-authority-matrix-contract',
   'respondent-contact-recovery-matrix-contract',
   'respondent-file-authority-matrix-contract',
   'response-correction-authority-matrix-contract',
@@ -105,10 +106,22 @@ const publicCapabilityCases = new Set([
   'workflow-response-status-authority-matrix-contract',
   'respondent-artifact-authority-matrix-contract',
 ])
+const localSignInPaths = new Set([
+  '/api/v1/auth/providers', '/api/v1/auth/login', '/api/v1/auth/magic-link',
+  '/api/v1/auth/passkey', '/api/v1/auth/passkey/options',
+  '/api/v1/auth/mfa/passkey', '/api/v1/auth/mfa/passkey/options',
+  '/api/v1/me', '/api/v1/me/passkeys', '/api/v1/me/passkeys/options', '/api/v1/session/switch-tenant',
+])
+const localSignInCases = new Set([
+  'local-organization-sign-in-authority-matrix-contract',
+  'browser-passkey-authority-matrix-contract',
+  'email-sign-in-authority-matrix-contract',
+])
 const authorizationMatrices = {
   organization: { label: 'default organization roles', matches: (id: string) => id.startsWith('default-role-') },
   platform: { label: 'platform authority', matches: (id: string) => id === 'platform-authority-matrix-contract' },
   directory: { label: 'SCIM directory', matches: (id: string) => id === 'scim-directory-authority-matrix-contract' },
+  localSignIn: { label: 'local sign-in scope', matches: (id: string) => localSignInCases.has(id) },
   publicCapability: { label: 'public capability scope', matches: (id: string) => publicCapabilityCases.has(id) },
 }
 
@@ -116,7 +129,8 @@ function applicableMatrix({ path, authentication }: v.infer<typeof matrixOperati
   if (path === directoryPath || path.startsWith(directoryPath + '/')) return authorizationMatrices.directory
   if (authentication === 'required') return authorizationMatrices.organization
   if (authentication === 'platform') return authorizationMatrices.platform
-  if ((path.startsWith('/api/public/v1/') && path !== '/api/public/v1/pow/challenge') ||
+  if (localSignInPaths.has(path) || path.startsWith('/api/v1/auth/magic-link/')) return authorizationMatrices.localSignIn
+  if (path.startsWith('/api/public/v1/') ||
     path.startsWith('/files/') || path === '/v/{verifyCode}') return authorizationMatrices.publicCapability
 }
 

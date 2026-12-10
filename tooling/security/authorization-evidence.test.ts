@@ -233,23 +233,47 @@ test('requires scoped evidence for respondent APIs, signed files and document ve
     { method: 'get', path: '/v/{verifyCode}', operationId: 'openDocumentVerification', authentication: 'none',
       evidence: ['respondent-artifact-authority-matrix-contract'] },
     { method: 'get', path: '/api/public/v1/pow/challenge', operationId: 'getRespondentProofChallenge', authentication: 'none',
-      evidence: ['respondent-proof-contract'] },
+      evidence: ['respondent-proof-authority-matrix-contract'] },
   ] as const
-  expect(requireAuthorizationMatrixEvidence({ operations })).toBe(3)
+  expect(requireAuthorizationMatrixEvidence({ operations })).toBe(4)
   const [session, file, verification, proof] = operations
   const genericEvidence = [
     { ...session, evidence: ['respondent-bootstrap-contract'] },
     { ...file, evidence: ['respondent-session-authority-matrix-contract'] },
     { ...verification, evidence: ['document-access-shared-contract'] },
-    proof,
+    { ...proof, evidence: ['respondent-session-authority-matrix-contract'] },
   ]
   expect(() => requireAuthorizationMatrixEvidence({ operations: genericEvidence })).toThrow([
     'Packaged operations without a passing authorization matrix',
     'GET /api/public/v1/sessions/{id} (readRespondentSession): public capability scope',
     'HEAD /files/{fileId} (headPrivateFile): public capability scope',
     'GET /v/{verifyCode} (openDocumentVerification): public capability scope',
+    'GET /api/public/v1/pow/challenge (getRespondentProofChallenge): public capability scope',
   ].join('\n'))
   expect(() => requireOperationEvidence({ operations: [{ ...proof, evidence: [] }] })).toThrow('getRespondentProofChallenge')
+})
+
+test('requires a matching two-account matrix for local sign-in operations', () => {
+  const operations = [
+    { method: 'post', path: '/api/v1/auth/login', operationId: 'loginWithPassword', authentication: 'none',
+      evidence: ['local-organization-sign-in-authority-matrix-contract'] },
+    { method: 'post', path: '/api/v1/auth/mfa/passkey', operationId: 'verifyPasskeyMfa', authentication: 'none',
+      evidence: ['browser-passkey-authority-matrix-contract'] },
+    { method: 'post', path: '/api/v1/auth/magic-link/{token}', operationId: 'redeemMagicLink', authentication: 'none',
+      evidence: ['email-sign-in-authority-matrix-contract'] },
+  ] as const
+  expect(requireAuthorizationMatrixEvidence({ operations })).toBe(3)
+  const [password, passkey, email] = operations
+  expect(() => requireAuthorizationMatrixEvidence({ operations: [
+    { ...password, evidence: ['password-sign-in-contract'] },
+    { ...passkey, evidence: ['packaged-passkey-contract'] },
+    { ...email, evidence: ['browser-passkey-authority-matrix-contract'] },
+  ] })).toThrow([
+    'Packaged operations without a passing authorization matrix',
+    'POST /api/v1/auth/login (loginWithPassword): local sign-in scope',
+    'POST /api/v1/auth/mfa/passkey (verifyPasskeyMfa): local sign-in scope',
+    'POST /api/v1/auth/magic-link/{token} (redeemMagicLink): local sign-in scope',
+  ].join('\n'))
 })
 
 test('requires a passing result from the designated specialized test source', () => {
