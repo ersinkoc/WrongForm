@@ -199,13 +199,36 @@
   background-size: auto, 1.3rem 1.3rem;
 }
 .canvasTop, .previewTools {
+  max-inline-size: 59rem;
+  margin: 0 auto .85rem;
+}
+.canvasTop {
+  display: grid;
+  min-inline-size: 0;
+  gap: .55rem;
+}
+.canvasActions {
+  display: flex;
+  min-inline-size: 0;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .4rem;
+  padding: .35rem;
+  border: 1px solid var(--editor-line);
+  border-radius: .85rem;
+  background: color-mix(in srgb, var(--wf-color-surface) 94%, transparent);
+}
+.canvasActions > button {
+  min-block-size: 2rem;
+  padding-inline: .62rem;
+  font-size: .82rem;
+}
+.previewTools {
   display: flex;
   justify-content: space-between;
   align-items: start;
   flex-wrap: wrap;
   gap: .6rem;
-  max-inline-size: 59rem;
-  margin: 0 auto .85rem;
 }
 .canvas :global([data-node-id]) { scroll-margin-block: calc(var(--editor-toolbar-height) + 1rem) 1rem; }
 .pages, .deviceChoices { display: flex; min-inline-size: 0; align-items: center; flex-wrap: wrap; gap: .33rem; }
@@ -327,8 +350,6 @@
 @keyframes editor-in { from { opacity: .8; translate: 0 3px; } to { opacity: 1; translate: 0 0; } }
 @media (max-width: 62rem) {
   .workspace, .workspace[data-readonly] { grid-template-columns: minmax(0, 1fr); }
-  .canvasTop { justify-content: flex-start; align-items: center; }
-  .canvasTop .pages { flex: 1 1 11rem; }
   .drawer {
     inset: auto 0 0;
     transform: none;
@@ -343,6 +364,9 @@
   .toolbar[data-ai-chat] { grid-template-columns: minmax(0, 1fr) auto; }
   .toolbar[data-ai-chat] .toolbarActions { grid-column: 2; grid-row: 1; }
   .toolbar[data-ai-chat] .modeTabs { grid-column: 1 / -1; justify-self: start; }
+}
+@media (min-width: 62.01rem) and (max-width: 95rem) {
+  .toolbar[data-ai-chat] { row-gap: .55rem; }
 }
 @media (max-width: 62rem) {
   .toolbar[data-ai-chat] .modeTabs { justify-self: stretch; }
@@ -359,7 +383,6 @@
   .history { padding-inline-start: 0; border: 0; }
   .history button { padding: .15rem; min-inline-size: 1.9rem; }
   .paper { min-block-size: 13rem; }
-  .canvasTop .pages { flex-basis: 100%; }
   .blank { min-block-size: 9rem; }
 }
 @media (max-width: 32rem) {

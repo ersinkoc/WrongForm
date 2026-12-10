@@ -164,6 +164,7 @@ interface BuilderStore {
 
 ### 2.6 Builder arayüzü
 
+- Tuvalde sayfa şeridi ve form araçları ayrı gruplardır. Form araçları dar genişlikte birlikte sarılır. Üst çubuk, AI eylemleri açıkken form başlığının görünürlüğünü korur. Bkz. [ADR 1284](../../adr/1284-group-form-editor-tools.md).
 - Oturumu açık kullanıcının giriş bağlantısından dönüşü sunucudan güncel belgeyi ve tenant çalışma zamanı modüllerini yükler. Düzenleyici paketi veya eklenti modülleri yüklenemezse görünür bir kurtarma ekranı sunulur. Kullanıcı aynı formu güncel sayfayla yeniden açabilir veya ayrıntılara dönebilir. Bkz. [ADR 0279](../../adr/0279-editor-load-recovery.md). Üretim editörü, başlangıç belgesindeki form ve tenant kimlikleri eşleştiğinde hazır eklenti haritasını kullanır. Diğer açılışlarda çalışma zamanı haritasını kanonik form adresinden yükler. Bkz. [ADR 0298](../../adr/0298-editor-inline-runtime-map.md). Üretimde eklenti adresi içeriğinin SHA-256 özetini içerir. Bkz. [ADR 0322](../../adr/0322-browser-plugin-content-address.md). Hata ekranı paket, eklenti, form bilgisi, taslak ve gösterim sorunlarına uygun açıklama verir. Bkz. [ADR 0283](../../adr/0283-editor-canonical-document.md).
 - Oturum ve düzenleyici erişimi doğrulandıktan sonra düzenleyici kodu ve taslak yüklenirken aynı duyarlı açılış görünümü gösterilir. Durum metni Türkçe ve İngilizce duyurulur. Form ayrıntıları bağlantısı çalışır. Yer tutucular ekran okuyuculardan gizlenir. Bkz. [ADR 0685](../../adr/0685-editor-loading-view.md).
 - Tasarım tuvalindeki alan kartlarının sağ üst köşesindeki seçim ve taşıma düğmeleri için yalnız etiket satırında yer ayrılır. Alanın denetimi ve açıklaması kart genişliğini kullanır. Bkz. [ADR 0686](../../adr/0686-design-field-card-width.md).
@@ -1198,6 +1199,14 @@ Düzenleme yetkisi olan kullanıcı doldurma ayarlarında otomatik kayıt, e-pos
 - Dosyalar: builder üst çubuk stilleri ve Chromium geometrisi
 - Kabul kriterleri: 1.440 ve 1.120 pikselde form adı görünür, sekmeler doğal genişliğinde kalır ve kayıt durumu sekmelerle örtüşmez. 390 pikselde form adı ile yayın düğmesi görünür ve sekmeler tek satırda kalır.
 - Doğrulama: Üretim ve Vite Chromium senaryoları geçti. 1.440 piksel Türkçe ekran görüntüsünde örnek form başlığı tam göründü. Temiz Docker kurulumunda tarayıcıdan giriş ve yeniden başlatma geçti. `pnpm verify --maxWorkers=2` ile 2.483 genel test ve altı süre testi geçti.
+
+### P2-T08az2 — Tuvalin sayfa şeridini ve eylemlerini grupla
+- [x] Durum
+- Bağımlılık: P2-T08ad, P2-T08az1
+- Referans: §2.6, ADR 0693 ve ADR 1284
+- Dosyalar: `packages/builder-react/src/builder.tsx`, `packages/builder-react/src/builder.module.css`, `packages/postgres/src/builder-editor.integration.test.ts`
+- Kabul kriterleri: Sayfa şeridi form araçlarının üzerinde ayrı gruptur. 1.440, 1.120 ve 390 pikselde araçlar taşmaz. Form adı ve görünüm sekmeleri ADR 0693 yerleşimini korur.
+- Doğrulama: Dört PostgreSQL destekli üretim ve Vite senaryosu geçti. Türkçe önizlemede üç genişlikte yatay taşma ve axe ihlali gözlenmedi. Genel doğrulamada 3.025 test geçti.
 
 ### P2-T08ba — Dar ekrana geçişte ilk alan seçimi
 - [x] Durum

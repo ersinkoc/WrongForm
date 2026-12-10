@@ -1295,6 +1295,16 @@ async function checkAiToolbarLayout(page: Page) {
   const tabs = page.getByRole('tablist', { name: 'Editor views', exact: true })
   const saved = page.getByText('Draft saved', { exact: true })
   const title = page.getByRole('heading', { name: 'Realtime form', exact: true })
+  const canvas = page.getByRole('region', { name: 'Form canvas', exact: true })
+  const pages = canvas.getByRole('navigation', { name: 'Form pages', exact: true })
+  const actions = canvas.getByRole('group', { name: 'Editor tools', exact: true })
+  async function checkCanvasTools() {
+    const [pageRow, toolRow] = await Promise.all([pages.boundingBox(), actions.boundingBox()])
+    if (!pageRow || !toolRow) throw new Error('Expected separate page navigation and form tools')
+    expect(toolRow.y).toBeGreaterThanOrEqual(pageRow.y + pageRow.height)
+    expect(await actions.evaluate(element => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1)
+    await browserExpect(actions.getByRole('button', { name: 'Check form', exact: true })).toBeVisible()
+  }
   for (const width of [1440, 1120]) {
     await page.setViewportSize({ width, height: 900 })
     const [views, status] = await Promise.all([tabs.boundingBox(), saved.boundingBox()])
@@ -1302,9 +1312,11 @@ async function checkAiToolbarLayout(page: Page) {
     expect(await title.evaluate(element => element.scrollWidth - element.clientWidth), `form title at ${width}px`).toBeLessThanOrEqual(1)
     expect(views.y).toBeGreaterThanOrEqual(status.y + status.height)
     expect(views.width).toBeLessThan(width / 2)
+    await checkCanvasTools()
   }
   await page.setViewportSize({ width: 390, height: 900 })
   await browserExpect(title).toBeVisible()
+  await checkCanvasTools()
   const rows = await tabs.getByRole('tab').evaluateAll(elements => elements.map(element => Math.round(element.getBoundingClientRect().top)))
   expect(new Set(rows).size).toBe(1)
   const [status, publish] = await Promise.all([saved.boundingBox(), page.getByRole('button', { name: 'Publish', exact: true }).boundingBox()])

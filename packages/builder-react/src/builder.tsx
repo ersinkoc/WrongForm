@@ -691,42 +691,44 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
                     }} />}
                   <IconButton label={t('builder.addPage')} onClick={addPage}><AddIcon width={17} height={17} /></IconButton>
                 </>} />
-                {compact && <Button variant="secondary" onClick={() => showDrawer('palette')}>
-                  <LayersIcon width={17} height={17} />{t('builder.tools')}
-                </Button>}
-                {compact && edit && selected && <IconButton label={t('builder.inspector')} variant="secondary" onClick={() => showDrawer('inspector')}>
-                  <FileIcon width={17} height={17} />
-                </IconButton>}
-                {groupEnabled && <Button variant="secondary" onClick={groupSelection} aria-keyshortcuts="Control+G Meta+G">
-                  <LayersIcon width={17} height={17} />{t('builder.groupFields')}
-                </Button>}
-                {edit && page && blockLibrary && <BlockLibrary connection={blockLibrary} selectionCount={selection.length}
-                  pack={packSelection} canInsert={canInsertBlock} insert={insertBlock} onSaved={() => bumpBlockEpoch(value => value + 1)} locale={locale} t={t} />}
-                {edit && <FormSettings schema={schema} latestSchema={() => store.getSnapshot().schema} label={label}
-                  checkPrintLabel={checkPrintLabel} save={save} t={t} locale={locale}
-                  {...(loadNotificationDirectory && { loadDirectory: loadNotificationDirectory })}
-                  {...(requestAiTranslations && { responseAnalysisRegistry: engineRegistry, ai: {
-                    schema, fields, revision: snapshot.rev, blocked: draftBlocked, request: requestAiTranslations, submit: submitAiReview,
-                    ...(aiSettingsHref && { settingsHref: aiSettingsHref }),
-                  } })}
-                  scope={page && { page, position: schema.pages.indexOf(page) + 1, nodes: pageNodes, fields, checkProperty: checkPropertyTranslation }} />}
-                <Button ref={commentButton} variant="secondary" aria-label={t('builder.comments')}
-                  aria-description={comments.counts.total ? t('builder.commentOpenCount', { count: comments.counts.total }) : undefined}
-                  onClick={() => commentAt(selected ? { nodeId: selected.id } : pageId ? { pageId } : null)}>
-                  <CommentIcon width={17} height={17} />{t('builder.comments')}
-                  {comments.counts.total > 0 && <span className="font-mono text-xs" aria-hidden="true">
-                    {comments.counts.total}
-                  </span>}
-                </Button>
-                {(loadSuggestions || (edit && requestAiFormReview)) && <Suggestions schema={schema} fields={fields} locate={locate} focusField={focusField}
-                  choosePage={choosePage} label={label} locale={locale} t={t}
-                  {...(loadSuggestions && { load: loadSuggestions })}
-                  {...(edit && requestAiFormReview && { ai: {
-                    revision: snapshot.rev, blocked: draftBlocked, request: requestAiFormReview, submit: submitAiReview,
-                    ...(aiSettingsHref && { settingsHref: aiSettingsHref }),
-                  } })} />}
-                <DraftCheck check={transport.checkDraft} rev={snapshot.rev} pending={pending.length > 0}
-                  nodes={schema.nodes} label={label} locate={locate} focusField={focusField} t={t} />
+                <div className={styles.canvasActions} role="group" aria-label={t('builder.tools')}>
+                  {compact && <Button variant="secondary" onClick={() => showDrawer('palette')}>
+                    <LayersIcon width={17} height={17} />{t('builder.tools')}
+                  </Button>}
+                  {compact && edit && selected && <IconButton label={t('builder.inspector')} variant="secondary" onClick={() => showDrawer('inspector')}>
+                    <FileIcon width={17} height={17} />
+                  </IconButton>}
+                  {groupEnabled && <Button variant="secondary" onClick={groupSelection} aria-keyshortcuts="Control+G Meta+G">
+                    <LayersIcon width={17} height={17} />{t('builder.groupFields')}
+                  </Button>}
+                  {edit && page && blockLibrary && <BlockLibrary connection={blockLibrary} selectionCount={selection.length}
+                    pack={packSelection} canInsert={canInsertBlock} insert={insertBlock} onSaved={() => bumpBlockEpoch(value => value + 1)} locale={locale} t={t} />}
+                  {edit && <FormSettings schema={schema} latestSchema={() => store.getSnapshot().schema} label={label}
+                    checkPrintLabel={checkPrintLabel} save={save} t={t} locale={locale}
+                    {...(loadNotificationDirectory && { loadDirectory: loadNotificationDirectory })}
+                    {...(requestAiTranslations && { responseAnalysisRegistry: engineRegistry, ai: {
+                      schema, fields, revision: snapshot.rev, blocked: draftBlocked, request: requestAiTranslations, submit: submitAiReview,
+                      ...(aiSettingsHref && { settingsHref: aiSettingsHref }),
+                    } })}
+                    scope={page && { page, position: schema.pages.indexOf(page) + 1, nodes: pageNodes, fields, checkProperty: checkPropertyTranslation }} />}
+                  <Button ref={commentButton} variant="secondary" aria-label={t('builder.comments')}
+                    aria-description={comments.counts.total ? t('builder.commentOpenCount', { count: comments.counts.total }) : undefined}
+                    onClick={() => commentAt(selected ? { nodeId: selected.id } : pageId ? { pageId } : null)}>
+                    <CommentIcon width={17} height={17} />{t('builder.comments')}
+                    {comments.counts.total > 0 && <span className="font-mono text-xs" aria-hidden="true">
+                      {comments.counts.total}
+                    </span>}
+                  </Button>
+                  {(loadSuggestions || (edit && requestAiFormReview)) && <Suggestions schema={schema} fields={fields} locate={locate} focusField={focusField}
+                    choosePage={choosePage} label={label} locale={locale} t={t}
+                    {...(loadSuggestions && { load: loadSuggestions })}
+                    {...(edit && requestAiFormReview && { ai: {
+                      revision: snapshot.rev, blocked: draftBlocked, request: requestAiFormReview, submit: submitAiReview,
+                      ...(aiSettingsHref && { settingsHref: aiSettingsHref }),
+                    } })} />}
+                  <DraftCheck check={transport.checkDraft} rev={snapshot.rev} pending={pending.length > 0}
+                    nodes={schema.nodes} label={label} locate={locate} focusField={focusField} t={t} />
+                </div>
               </div>
               {insertedBlock && <div className="mx-3 mb-2 flex min-w-0 items-start justify-between gap-2 rounded-lg border border-(--wf-color-border) bg-(--wf-color-surface) px-3 py-2 sm:mx-5">
                 <div role="status" className="grid min-w-0 gap-1 text-sm [overflow-wrap:anywhere]">
