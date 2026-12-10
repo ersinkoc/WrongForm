@@ -1021,4 +1021,12 @@ export const authorizationCases = [
     scenario: 'Scope and revision of a response hidden from the inbox.',
     operations: ['hideSubmission'],
   },
+  {
+    id: 'packaged-passkey-contract',
+    file: 'deploy/smoke-browser.mjs',
+    title: 'Passkey registration, primary sign-in, second factor, replay and revocation smoke passed.',
+    scenario: 'Packaged WebAuthn registration, discoverable sign-in, session-bound second factor, replay rejection and device revocation.',
+    operations: ['beginPasskeyRegistration', 'registerPasskey', 'beginPasskeySignIn', 'loginWithPasskey',
+      'getPasskeyMfaAvailability', 'beginPasskeyMfa', 'verifyPasskeyMfa'],
+  },
 ] as const

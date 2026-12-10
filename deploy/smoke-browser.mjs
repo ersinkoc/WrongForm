@@ -901,6 +901,8 @@ try {
   }
   if (mode === '--browser-passkey' && saved) {
     step = 'reject registration from another origin'
+    const postResponse = path => page.waitForResponse(response => response.request().method() === 'POST' &&
+      new URL(response.url()).pathname === path)
     const csrf = (await page.context().cookies(origin)).find(cookie => cookie.name === '__Host-wf_csrf')?.value
     const denied = await page.request.post(new URL('/api/v1/me/passkeys/options', origin).href,
       { headers: { Origin: 'https://other.example.test', 'X-WF-CSRF': csrf } })
@@ -928,7 +930,11 @@ try {
     for (const [label, transport] of [['Work laptop', 'internal'], ['Backup key', 'usb']]) {
       const authenticatorId = await addDevice(transport)
       await page.getByRole('textbox', { name: 'Passkey name' }).fill(label)
+      const options = postResponse('/api/v1/me/passkeys/options')
+      const registration = postResponse('/api/v1/me/passkeys')
       await page.getByRole('button', { name: 'Add passkey' }).click()
+      expect((await options).status()).toBe(200)
+      expect((await registration).status()).toBe(201)
       await expect(page.getByText(label, { exact: true })).toBeVisible()
       const { credentials } = await cdp.send('WebAuthn.getCredentials', { authenticatorId })
       expect(credentials).toHaveLength(1)
@@ -955,17 +961,21 @@ try {
     step = 'sign in with a discoverable passkey and enforce existing MFA'
     const signInPage = new URL(platformPath, origin).href
     await signOutAndOpen(signInPage)
-    const signedRequest = page.waitForRequest(request => request.method() === 'POST' && new URL(request.url()).pathname === '/api/v1/auth/passkey')
+    const signInOptions = postResponse('/api/v1/auth/passkey/options')
+    const signIn = postResponse('/api/v1/auth/passkey')
     await page.getByRole('button', { name: 'Sign in with a passkey' }).click()
-    const signed = await signedRequest
+    expect((await signInOptions).status()).toBe(200)
+    const signed = await signIn
+    expect(signed.status()).toBe(200)
     await expect(page.getByRole('heading', { name: 'Verify your identity' })).toBeVisible()
     const primaryChallenge = new URL(page.url()).searchParams.get('challengeId')
     const passkeyAgain = await page.request.get(new URL('/api/v1/auth/mfa/passkey?' + new URLSearchParams({ challengeId: primaryChallenge }), origin).href)
+    expect(passkeyAgain.status()).toBe(200)
     expect(await passkeyAgain.json()).toEqual({ available: false })
     const anonymousUntilMfa = await page.request.get(new URL('/api/v1/me', origin).href)
     expect(anonymousUntilMfa.status()).toBe(401)
     const repeated = await page.request.post(new URL('/api/v1/auth/passkey', origin).href,
-      { headers: { Origin: origin }, data: signed.postDataJSON() })
+      { headers: { Origin: origin }, data: signed.request().postDataJSON() })
     expect(repeated.status()).toBe(401)
     if (!saved.recoveryCode) throw new Error('Missing fixture recovery code')
     await page.getByLabel('Verification code').fill(saved.recoveryCode)
@@ -981,12 +991,14 @@ try {
     step = 'read passkey MFA availability for the password session'
     const challengeId = new URL(page.url()).searchParams.get('challengeId')
     const secondFactor = await page.request.get(new URL('/api/v1/auth/mfa/passkey?' + new URLSearchParams({ challengeId }), origin).href)
+    expect(secondFactor.status()).toBe(200)
     expect(await secondFactor.json()).toEqual({ available: true })
     step = 'verify the second factor and rotate the password session'
     const pendingCookie = (await page.context().cookies(origin)).find(cookie => cookie.name === '__Host-wf_session')?.value
-    const verification = page.waitForResponse(response => response.request().method() === 'POST' &&
-      new URL(response.url()).pathname === '/api/v1/auth/mfa/passkey')
+    const mfaOptions = postResponse('/api/v1/auth/mfa/passkey/options')
+    const verification = postResponse('/api/v1/auth/mfa/passkey')
     await page.getByRole('button', { name: 'Verify with a passkey' }).click()
+    expect((await mfaOptions).status()).toBe(200)
     const verified = await verification
     step = `verify that the second factor response succeeded (received ${verified.status()})`
     expect(verified.status()).toBe(200)
@@ -1064,6 +1076,9 @@ try {
     expect((await rejectedSignIn).status()).toBe(401)
     expect((await page.request.get(new URL('/api/v1/me', origin).href)).status()).toBe(401)
     await cdp.detach()
+    if (process.env.WRONGFORM_PASSKEY_REPORT) {
+      writeFileSync(process.env.WRONGFORM_PASSKEY_REPORT, JSON.stringify(['packaged-passkey-contract']) + '\n')
+    }
     process.stdout.write('Passkey registration, primary sign-in, second factor, replay and revocation smoke passed.\n')
   }
   if (mailbox && !saved) {

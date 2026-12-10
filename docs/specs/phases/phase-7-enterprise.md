@@ -3904,6 +3904,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Platform, kuruluş AI, yanıt bildirimi ve gelen kutusu işlemleri gerçek HTTP testlerine bağlanır. Zamanlanmış çıktıyı sahibi okuyup günceller. Aynı yetkilere sahip başka üye 404 alır, eski ETag ile güncelleme 409 döner. Workflow listesi yalnız erişilebilen yanıta ait işleri döndürür. Eski durum yenileme yolu yalnız geçerli kayda bildirim oluşturur.
 - Doğrulama: İki seçili test parçasında 27 test ve genel doğrulamada 3.009 test geçti. Önceki geçerli sonuçlarla birleştirilen 140 senaryo, paketli OpenAPI'deki 434 işlemin 421'ine eşleşti. 13 işlem boş kanıt listesiyle raporlandı.
 
+### P7-T16dr — Paketli geçiş anahtarı testinin yetki kanıtını yayımla
+- [x] Durum
+- Bağımlılık: P7-T16dq
+- Referans: §2.9, `07 §4.1`, ADR 1211
+- Dosyalar: Dağıtım tarayıcı testi, CI, yetki kanıtı eşlemeleri ve kılavuz
+- Kabul kriterleri: Chromium paketli uygulamada geçiş anahtarı kaydı, birincil giriş ve parola oturumunun ikinci faktörünü tamamlar. İstek yolları ve HTTP başarı kodları açıkça denetlenir. Tekrar ve iptal senaryoları geçer. CI yalnız başarılı senaryonun kimliğini işlem raporuna ekler.
+- Doğrulama: Yeni Compose imajı Chromium ile kayıt, keşfedilebilir giriş, ikinci faktör, tekrar, cihaz iptali ve oturum iptali senaryolarını geçti. Önceki geçerli PostgreSQL sonuçlarıyla birleştirilen 141 senaryo, paketli OpenAPI'deki 434 işlemin 428'ine eşleşti. Actionlint ve genel doğrulamada 3.009 test geçti.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.

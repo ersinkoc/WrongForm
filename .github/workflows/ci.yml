@@ -214,6 +214,15 @@ jobs:
           path: ${{ runner.temp }}/wrongform-zap/wrongform-zap.json
           if-no-files-found: error
       - run: deploy/smoke.sh --browser-smtp
+      - name: Verify packaged WebAuthn in Chromium
+        env:
+          WRONGFORM_PASSKEY_REPORT: ${{ runner.temp }}/wrongform-authorization-passkey.json
+        run: deploy/smoke.sh --browser-passkey
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: wrongform-authorization-input-passkey
+          path: ${{ runner.temp }}/wrongform-authorization-passkey.json
+          if-no-files-found: error
       - run: deploy/caddy/smoke-hsts.sh
       - run: deploy/caddy/smoke-hsts.sh --upstream-tls
       - run: pnpm exec turbo run build --filter=@wrongform/sdk
@@ -306,7 +315,7 @@ jobs:
           input="$RUNNER_TEMP/wrongform-authorization-input"
           node tooling/security/authorization-evidence.ts report "$input/wrongform-openapi.json" \
             "$RUNNER_TEMP/wrongform-authorization-evidence.json" "$input/wrongform-authorization-shard-1.json" \
-            "$input/wrongform-authorization-shard-2.json" >> "$GITHUB_STEP_SUMMARY"
+            "$input/wrongform-authorization-shard-2.json" "$input/wrongform-authorization-passkey.json" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: wrongform-authorization-evidence

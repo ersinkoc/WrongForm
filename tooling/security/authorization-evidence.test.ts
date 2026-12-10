@@ -59,6 +59,8 @@ test('joins both shards and shows operations without recorded evidence', () => {
     .toEqual(['respondent-runtime-documents-contract'])
   expect(report.operations.find(entry => entry.operationId === 'updateExportSchedule')?.evidence)
     .toEqual(['form-export-schedule-assigned-contract'])
+  expect(report.operations.find(entry => entry.operationId === 'verifyPasskeyMfa')?.evidence)
+    .toEqual(['packaged-passkey-contract'])
   expect(report.operations.find(entry => entry.operationId === 'unmappedOperation')?.evidence).toEqual([])
   expect(report.cases).toEqual(authorizationCases)
 })

@@ -1,6 +1,6 @@
 # Operation-level authorization evidence
 
-The CI workflow publishes `wrongform-authorization-evidence` from the default Docker Compose OpenAPI document and the PostgreSQL checks that passed in the same run. Each row gives the operation ID, method, path, shared authentication gate and links to named test cases by identifier. The case entries contain the repository-relative test file, title and tested scenario. [Decision record](../adr/1202-publish-operation-authorization-evidence.md)
+The CI workflow publishes `wrongform-authorization-evidence` from the default Docker Compose OpenAPI document, PostgreSQL checks, and packaged Chromium WebAuthn checks that passed in the same run. Each row gives the operation ID, method, path, shared authentication gate and links to named test cases by identifier. The case entries contain the repository-relative test file, title and tested scenario. [Decision record](../adr/1202-publish-operation-authorization-evidence.md) · [Packaged passkey evidence](../adr/1211-publish-packaged-passkey-authorization-evidence.md)
 
 An empty evidence list marks an operation without a mapped passing test. A nonempty list records the specific scenario described by its cases. Use the independent Phase 7 exit criteria when reviewing the coverage required for a release. [Phase 7 exit criteria](../specs/phases/phase-7-enterprise.md#4-çıkış-kapısı)
 
