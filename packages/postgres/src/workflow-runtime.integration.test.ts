@@ -593,7 +593,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each(['ordinary', 'encr
             }, { timeout: 15_000, interval: 50 })
             const message = mail.mock.calls[0]?.[1]
             expect(message).toMatchObject({ to: address, data: {} })
-            const token = message?.content?.text.match(/\/e\/([A-Za-z0-9_-]{43}\.[A-Za-z0-9_-]{43})/u)?.[1] ?? expect.unreachable('Expected the private correction link')
+            const token = message?.content?.text.match(/\/e\/review#([A-Za-z0-9_-]{43}\.[A-Za-z0-9_-]{43})/u)?.[1] ?? expect.unreachable('Expected the private correction link')
             const browserTracking = createTrackingAuthorization(masterKey).receipt(trackingToken)
             const track = () => app.fetch(new Request('https://forms.example.test/api/public/v1/tracking/' + browserTracking))
             const progress = await track()

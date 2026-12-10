@@ -167,13 +167,15 @@ async function exerciseCorrection(pool: DatabasePool, source: DatabasePool, prot
       const message = sendCorrection.mock.calls.at(-1)?.[1]
       expect(message).toMatchObject({ to: 'verified@example.test', data: {}, template: 'form-correction' })
       expect(message?.content?.text).not.toContain(input.note)
-      expect(message?.content?.text).toContain('https://forms.example.test/e/' + proof(correctionId) + '.')
-      return message?.content?.text.match(/\/e\/([A-Za-z0-9_-]{43}\.[A-Za-z0-9_-]{43})/u)?.[1]
+      expect(message?.content?.text).toContain('https://forms.example.test/e/review#' + proof(correctionId) + '.')
+      return message?.content?.text.match(/\/e\/review#([A-Za-z0-9_-]{43}\.[A-Za-z0-9_-]{43})/u)?.[1]
         ?? expect.unreachable('Expected an emailed authorization proof')
     }
     const publicEdit = 'https://forms.example.test/api/public/v1/edit/'
-    const request = (value: string, operation: string) => app.fetch(new Request(publicEdit + value + '/' + operation, {
-      method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}',
+    const bearerEdit = 'https://forms.example.test/api/public/v1/response-edit'
+    const bearer = (value: string) => ({ Authorization: 'Bearer ' + value })
+    const request = (value: string, operation: string) => app.fetch(new Request(bearerEdit + '/' + operation, {
+      method: 'POST', headers: { 'content-type': 'application/json', ...bearer(value) }, body: '{}',
     }))
     const authorize = async (emailProof: string) => {
       const opened = await request(emailProof, 'authorize')
@@ -199,14 +201,14 @@ async function exerciseCorrection(pool: DatabasePool, source: DatabasePool, prot
     expect(exchanges.map(response => response.status).sort()).toEqual([200, 401])
     const authorization = exchanges.find(response => response.ok) ?? expect.unreachable('Expected an authorized editor')
     const { editToken: token } = v.object({ editToken: v.string() }).parse(await authorization.json())
-    const opened = await app.fetch(new Request(publicEdit + token))
+    const opened = await app.fetch(new Request(bearerEdit, { headers: bearer(token) }))
     expect(opened.status).toBe(200)
     expect(opened.headers.get('etag')).toBe(tag)
     const view = v.object({ expiresAt: v.string() }).parse(await opened.clone().json())
     expect(Date.parse(view.expiresAt)).toBeLessThan(Date.parse(receipt.expiresAt))
     expect(await opened.json()).toMatchObject({ form: { versionId: original }, correction: { note: input.note, fieldKeys: ['original'] } })
-    const sendEdit = (values: object, url = '', method = 'PUT') => app.fetch(new Request(publicEdit + token + url, {
-      method, headers: { 'content-type': 'application/json', 'if-match': tag }, body: JSON.stringify(values),
+    const sendEdit = (values: object, url = '', method = 'PUT') => app.fetch(new Request(bearerEdit + url, {
+      method, headers: { 'content-type': 'application/json', 'if-match': tag, ...bearer(token) }, body: JSON.stringify(values),
     }))
     const outside = await sendEdit({ values: { outside: 'Overwrite this' } })
     expect(outside.status).toBe(422)

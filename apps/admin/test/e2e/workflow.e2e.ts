@@ -77,12 +77,10 @@ export async function exercisePurchaseWorkflow({ page, browser, origin, mailbox,
   const inserted = await write('post', formPath + '/ops', { baseRev: formRecord.draftRev, tx: {
     txId: 'purchase-input', source: 'user', ops: [
       insertField('purchase-amount', 'nd_01ARZ3NDEKTSV4RRFFQ69G5FAZ', 'amount', 'Amount', 'number', 0),
-      ...(withDocuments ? [
-        insertField('purchase-email', 'nd_01ARZ3NDEKTSV4RRFFQ69G5FB0', 'contact_email', 'Email', 'email', 1),
-        insertField('purchase-reference', 'nd_01ARZ3NDEKTSV4RRFFQ69G5FB1', 'purchase_ref', 'Purchase reference', 'text', 2),
-        { opId: 'purchase-verify', op: { kind: 'form.set', path: ['settings', 'verification'],
-          value: { email: { nodeKey: 'contact_email', requiredBeforeSubmit: true } } } },
-      ] : []),
+      insertField('purchase-email', 'nd_01ARZ3NDEKTSV4RRFFQ69G5FB0', 'contact_email', 'Email', 'email', 1),
+      insertField('purchase-reference', 'nd_01ARZ3NDEKTSV4RRFFQ69G5FB1', 'purchase_ref', 'Purchase reference', 'text', 2),
+      { opId: 'purchase-verify', op: { kind: 'form.set', path: ['settings', 'verification'],
+        value: { email: { nodeKey: 'contact_email', requiredBeforeSubmit: withDocuments } } } },
     ],
   } })
   markStep('publish the purchase request form')
@@ -94,7 +92,6 @@ export async function exercisePurchaseWorkflow({ page, browser, origin, mailbox,
   const approval = { mode: 'any', requireComment: 'never', allowDelegate: false }
   const branches = ['st_manager', 'st_outside']
   const afterApproval = withDocuments ? 'st_document' : 'st_close'
-  const correctionSteps = withDocuments ? [{ on: 'changes_requested', to: 'st_correction' }] : []
   const businessSla = { dueIn: 'PT8H', onTimeout: 'none', businessHours: { timezone: 'UTC', days: [1, 2, 3, 4, 5], from: '09:00', to: '17:00' } }
   const rejected = { on: '*', to: '$end', endOutcome: 'rejected' }
   const step = (stepId: string, type: string, title: string, config: Record<string, unknown>, transitions: object[]) =>
@@ -102,7 +99,7 @@ export async function exercisePurchaseWorkflow({ page, browser, origin, mailbox,
   markStep('save the purchase workflow')
   const updated = await write('put', workflow, { name, draft: {
     version: 1, start: 'st_amount', trigger: { kind: 'submission.created' }, settings: {
-      allowCancel: true, tracking: { enabled: true, showSteps: withDocuments ? 'all' : 'none' },
+      allowCancel: true, tracking: { enabled: true, showSteps: 'all' },
     }, steps: {
       st_amount: step('st_amount', 'condition', 'Check the amount', {}, [
         { on: 'true', when: 'amount > 10000', to: 'st_parallel' }, { on: 'false', to: 'st_single' },
@@ -110,7 +107,7 @@ export async function exercisePurchaseWorkflow({ page, browser, origin, mailbox,
       st_parallel: step('st_parallel', 'parallel', 'Review in parallel', { branches }, []),
       st_manager: step('st_manager', 'approval', 'Department manager', { ...approval, ...(withDocuments && { sla: businessSla }), assignees: [
         { kind: 'dataset', datasetKey: 'purchase_departments', keyExpr: '"finance"', column: 'manager' },
-      ] }, [{ on: 'approved', to: 'st_join' }, ...correctionSteps, rejected]),
+      ] }, [{ on: 'approved', to: 'st_join' }, { on: 'changes_requested', to: 'st_correction' }, rejected]),
       st_outside: step('st_outside', 'approval', 'Outside purchase reviewer', { ...approval, assignees: [
         { kind: 'email', email: recipient },
       ] }, [{ on: 'approved', to: 'st_join' }, rejected]),
@@ -118,9 +115,9 @@ export async function exercisePurchaseWorkflow({ page, browser, origin, mailbox,
       st_single: step('st_single', 'approval', 'Standard purchase review', { ...approval, assignees: [
         { kind: 'user', userId },
       ] }, [{ on: 'approved', to: afterApproval }, rejected]),
+      st_correction: { ...step('st_correction', 'review', 'Correct purchase reference', { message: { en: reviewNote }, keys: ['purchase_ref'] },
+        [{ on: 'resubmitted', to: 'st_manager' }]), public: true },
       ...(withDocuments && {
-        st_correction: { ...step('st_correction', 'review', 'Correct purchase reference', { message: { en: reviewNote }, keys: ['purchase_ref'] },
-          [{ on: 'resubmitted', to: 'st_manager' }]), public: true },
         st_document: step('st_document', 'generate-document', 'Archive the approved purchase', { attachToSubmission: true }, [
           { on: 'done', to: 'st_close' }, { on: 'failed', to: '$end', endOutcome: 'rejected' },
         ]),
@@ -144,6 +141,8 @@ export async function exercisePurchaseWorkflow({ page, browser, origin, mailbox,
     for (const amount of [10000, 10001, 50, 18000, 9999, 30000, 5000, 13000, 9990, 12000]) {
       markStep('submit the purchase request for amount ' + amount)
       const high = amount > 10000
+      const requestCorrection = high && (withDocuments || amount === 10001)
+      const verifyEmail = withDocuments || requestCorrection
       const { url } = v.object({ url: v.string() }).parse(await (await write('post', formPath + '/links', { kind: 'single_use' })).json())
       const token = new URL(url).pathname.split('/').at(-1)
       const session = await write('post', '/api/public/v1/sessions', { link: { token } })
@@ -151,7 +150,7 @@ export async function exercisePurchaseWorkflow({ page, browser, origin, mailbox,
       const sessionPath = '/api/public/v1/sessions/' + bootstrap.session.id
       const authorization = { Authorization: 'Bearer ' + sessionToken }
       const email = 'purchase-respondent-' + amount + '@example.test'
-      if (withDocuments) {
+      if (verifyEmail) {
         markStep('verify the purchase respondent email for amount ' + amount)
         await write('post', sessionPath + '/verify/email/start', { value: email }, authorization)
         const verification = await receiveMessage(new URL(mailbox), email, 'Your form verification code')
@@ -160,7 +159,7 @@ export async function exercisePurchaseWorkflow({ page, browser, origin, mailbox,
         await write('post', sessionPath + '/verify/email/check', { code }, authorization)
       }
       const receipt = await write('post', sessionPath + '/submit', {
-        values: { amount, ...(withDocuments && { contact_email: email, purchase_ref: 'Pending reference' }) }, visitedPages: [firstPage], clientDurationMs: 2000,
+        values: { amount, ...(verifyEmail && { contact_email: email, purchase_ref: 'Pending reference' }) }, visitedPages: [firstPage], clientDurationMs: 2000,
       }, { ...authorization, 'Idempotency-Key': 'purchase-smoke-' + amount })
       const { submissionId, trackingToken } = v.object({ submissionId: v.string(), trackingToken: v.string() }).parse(await receipt.json())
       const responsePath = '/api/v1/submissions/' + submissionId
@@ -179,18 +178,19 @@ export async function exercisePurchaseWorkflow({ page, browser, origin, mailbox,
       await expect.poll(async () => (await memberTasks()).map(task => task.title.en), timeout).toEqual([title])
       expect((await trackingInfo()).status.en).toBe('New')
       let task = (await memberTasks())[0]
-      if (high && withDocuments && task) {
+      if (requestCorrection && task) {
         markStep('request a purchase correction for amount ' + amount)
         const originalTask = task.id
         await write('post', '/api/v1/tasks/' + originalTask + '/complete', { decision: 'changes_requested', comment: reviewNote })
         const correction = await receiveMessage(new URL(mailbox), email, requestTitle + ' · Changes requested')
-        const link = correction.match(/\/e\/[A-Za-z0-9_-]{43}/u)?.[0]
+        const link = correction.match(/\/e\/review#[A-Za-z0-9_-]{43}\.[A-Za-z0-9_-]{43}/u)?.[0]
         if (!link) throw new Error('Missing purchase correction link')
         expect((await trackingInfo()).correctionPending).toBe(true)
         await visitor.goto(new URL('/s/' + trackingToken, origin).href)
         await expect(visitor.getByRole('region', { name: 'Changes requested', exact: true })).toBeVisible()
         markStep('resubmit the corrected purchase request for amount ' + amount)
         await visitor.goto(new URL(link, origin).href)
+        await visitor.getByRole('button', { name: 'Open editor', exact: true }).click()
         await expect(visitor.getByText(reviewNote, { exact: true })).toBeVisible()
         const reference = visitor.getByRole('textbox', { name: 'Purchase reference', exact: true })
         await reference.fill('Purchase ' + amount)

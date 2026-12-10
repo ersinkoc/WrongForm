@@ -30,6 +30,10 @@ export function createCustomDomainRouter(database: Pick<DatabasePools, 'withPlat
     const customDomain = { tenantId: record.tenantId, origin: new URL('https://' + url.host).origin }
     const edit = /^\/api\/public\/v1\/edit\/[A-Za-z0-9_-]{43}(\/(?:options|remote-validate))?$/u.exec(pathname)
     const editMethod = edit && (edit[1] ? request.method === 'POST' : readOnly || request.method === 'PUT')
+    const responseEdit = pathname === '/api/public/v1/response-edit'
+      ? readOnly || request.method === 'PUT'
+      : request.method === 'POST' && /^\/api\/public\/v1\/response-edit\/(?:authorize|refresh|options|remote-validate)$/u.test(pathname)
+    const correctionPage = (readOnly && pathname === '/e/review') || (request.method === 'POST' && pathname === '/e/editor')
     const tracking = readOnly && (pathname === '/s/status' || pathname === '/api/public/v1/response-status' ||
       /^\/(?:s|api\/public\/v1\/tracking)\/[A-Za-z0-9_-]{43}(?:\.(?:[1-9][0-9]{0,14}\.)?[A-Za-z0-9_-]{43})?$/u.test(pathname))
     const trackingRecovery = request.method === 'POST' && (pathname === '/api/public/v1/response-status/refresh' ||
@@ -40,7 +44,7 @@ export function createCustomDomainRouter(database: Pick<DatabasePools, 'withPlat
       /^\/api\/public\/v1\/actions\/[A-Za-z0-9_-]{43}\/refresh$/u.test(pathname))
     const actionPage = readOnly && (pathname === '/a/review' || /^\/a\/[A-Za-z0-9_-]{43}(?:\.[A-Za-z0-9_-]{43})?$/u.test(pathname))
     if (action || actionRecovery || actionPage ||
-        tracking || trackingRecovery || editMethod || (readOnly && /^\/e\/[A-Za-z0-9_-]{43}$/u.test(pathname))) {
+        tracking || trackingRecovery || editMethod || responseEdit || correctionPage || (readOnly && /^\/e\/[A-Za-z0-9_-]{43}$/u.test(pathname))) {
       return { request, customDomain }
     }
     if (pathname === '/api/public/v1/sessions' || pathname === '/api/public/v1/pow/challenge' ||

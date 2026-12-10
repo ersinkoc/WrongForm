@@ -60,7 +60,8 @@ Sabit biçimli özel görsel, PDF ve DOCX yüklemelerinde `X-WF-Filename` uzant�
 | `https://<custom-domain>/:formSlug` | Custom domain üzerinden public form | 3 |
 | `/l/:token` | Token'lı link (tek kullanımlık, kişiye özel, süreli) | 3 |
 | `/r/:resumeToken` | Devam bağlantısını onayla ve kaldığın yerden devam et | 3 |
-| `/e/:editToken` | Gönderim sonrası süreli düzenleme. Bu tenant’a ait doğrulanmış alan adında da açılır. | 3 |
+| `/e/:editToken` | Gönderim sonrası süreli düzenleme ve eski düzeltme bağlantıları. | 3 |
+| `/e/review#authorization` | E-posta düzeltme sayfası. Açık onaydan sonra aynı kökenli `POST /e/editor` düzenleyiciyi açar. | 3 |
 | `/s/status#trackingToken` | Dolduran için durum takip sayfası. Eski `/s/:trackingToken` bağlantıları desteklenir. | 6 |
 | `/a/review?d=:decision#authorization` | E-postadan onay/red sayfası (GET onay ekranı gösterir, işlem POST ile). Eski `/a/:actionToken` bağlantıları desteklenir. | 6 |
 | `/v/:verifyCode` | Belge doğrulama sayfası | 4 |
@@ -593,12 +594,12 @@ Karşılaştırma yanıtı `{ before, after, changes: { nodes, pages, settings }
 | `GET /api/public/v1/sessions/:id/media/:fileId/url` | session | Oturumun sabitlenmiş yayın sürümüne bağlı temiz görselin önizleme adresi |
 | `DELETE /api/public/v1/sessions/:id/attachments/:fileId` | session | Taslağın tamamlanmış ekini çıkarır (204). Bkz. [ADR 0344](../adr/0344-remove-respondent-attachments.md). |
 | `POST /api/public/v1/sessions/:id/submit` | session | `{ values, visitedPages, honeypot?, clientDurationMs }` → `{ submissionId, number, confirmation, editToken?, pdfUrl? }` (200) |
-| `GET /api/public/v1/edit/:editToken` | düzenleme kanıtı | Özgün yayında düzenleme bağlamı, son kullanma tarihi ve `ETag` |
-| `POST /api/public/v1/edit/:editToken/authorize` | kısa e-posta kanıtı | `{ editToken }` (200) |
-| `POST /api/public/v1/edit/:editToken/refresh` | düzeltme tanıtıcısı | özgün doğrulanmış alıcıya yenileme isteği (204) |
-| `PUT /api/public/v1/edit/:editToken` | token ve `If-Match` | `{ values }` → `{ updatedAt }` ve güncel `ETag` |
-| `POST /api/public/v1/edit/:editToken/options` | token ve `If-Match` | `{ path, q, values }` → özgün yayındaki dinamik alan seçenekleri |
-| `POST /api/public/v1/edit/:editToken/remote-validate` | token ve `If-Match` | `{ path, validatorId, values }` → özgün yayındaki etkin uzak kuralın sonucu |
+| `GET /api/public/v1/response-edit` | düzenleme kanıtı | Özgün yayında düzenleme bağlamı, son kullanma tarihi ve `ETag` |
+| `POST /api/public/v1/response-edit/authorize` | kısa e-posta kanıtı | `{ editToken }` (200) |
+| `POST /api/public/v1/response-edit/refresh` | düzeltme tanıtıcısı | özgün doğrulanmış alıcıya yenileme isteği (204) |
+| `PUT /api/public/v1/response-edit` | token ve `If-Match` | `{ values }` → `{ updatedAt }` ve güncel `ETag` |
+| `POST /api/public/v1/response-edit/options` | token ve `If-Match` | `{ path, q, values }` → özgün yayındaki dinamik alan seçenekleri |
+| `POST /api/public/v1/response-edit/remote-validate` | token ve `If-Match` | `{ path, validatorId, values }` → özgün yayındaki etkin uzak kuralın sonucu |
 | `GET /api/public/v1/pow/challenge` | `?tenantSlug&slug` veya link bearer kanıtı | Koruması etkin güncel yayın için `{ challenge, difficulty, expiresAt, sig }`. Oturum başlangıcı `pow` içinde aynı alanları ve `nonce` değerini alır. Geçersiz veya kullanılmış kanıt `422` döner. |
 
 Gönderim onayı kökten başlayan yolu kurulum adresinde çözer. Mutlak adreste kurulum origin'i, isteğin doğrulanmış kuruluş origin'i veya kurulumun `security.confirmationRedirectOrigins` listesinde yer alan tam HTTPS origin kabul edilir. Geçersiz hedef yayımlanmış varsayılan metne döner. Varsayılan da yönlendirmeyse yerleşik yerelleştirilmiş metin kullanılır. Saklanmış yönlendirme makbuz tekrarında güncel kuralla denetlenir. İzni kaldırılmış hedef, aynı yanıt kimliği ve sıra numarasıyla yerleşik metne döner. Bkz. [ADR 1178](../adr/1178-allowlist-public-confirmation-redirects.md).
@@ -610,6 +611,8 @@ Katılımcı ekleri ve yönetimden eklenen form, tema, PDF ve sayısallaştırma
 Üretilen PDF, belge paketi, yanıt dışa aktarımı ve kişisel veri paketi aynı kotayı kullanır. Kapasite yetersizse iş başarısız olur ve yeni dosya indirmeye açılmaz. Yanıt dışa aktarımında hata kodu `quota.storage` olarak kaydedilir. Daha önce hazır olan çıktılar aynı bağlantılarla erişilebilir. Bkz. [ADR 1175](../adr/1175-limit-organization-storage.md).
 
 Katılımcı oturumunun JSON kaydında sabit doğrulayıcılar `registry.tenantValidatorScripts` alanında, katılımcı düzenleme bağlamında ise `tenantValidatorScripts` alanında bulunur. Bu kaynaklar yalnız ilgili oturumun veya düzenleme bağlantısının özgün yayımından alınır. Kaynak ilk HTML içinde bulunmaz. Belge, özgün yayımda en az bir geçerli betik bulunduğunda QuickJS için WebAssembly izni alır. Bkz. [ADR 0909](../adr/0909-published-script-runtime-csp.md) ve [ADR 0930](../adr/0930-published-tenant-validator-lock.md).
+
+Yeni düzenleme istemcisi `/api/public/v1/response-edit` ailesine `Authorization: Bearer` başlığında gerekli kanıtı gönderir. Eski `/api/public/v1/edit/:editToken` ailesi mevcut yetki koşullarıyla çalışır. `POST /e/editor` aynı kökenden form gövdesinde geçerli düzenleyici kanıtı alır, yayının belgesini açar ve yanıtı kaydetmez. Belge özgün yayın betik içeriyorsa mevcut WebAssembly iznini alır. [ADR 1190](../adr/1190-send-response-correction-proofs-outside-addresses.md).
 
 Düzenleme bağlamı yayına sabit uzak doğrulayıcı kimliklerini `remoteValidators` alanında taşır. Sunucu alan yolunu, kilitleri, güncel değerleri ve yayın ifadelerini kullanarak doğrulayıcının girdisini hesaplar. Düzenleme ucu özgün katılımcı oturumunun kanıtını istemez. Geçersiz düzenleme kanıtı `401`, eski revizyon `409`, etkin olmayan veya eşleşmeyen kural `404` döndürür.
 
@@ -779,7 +782,7 @@ Kuruluş panelindeki `/admin/settings/privacy` sayfası kuruluş kapsamındaki `
 
 Betikli yanıt için `/admin/forms/:formId/submissions/:id/edit` özel yönetim belgesidir. Kuruluş oturumu, yanıtın çalışma alanında `submissions:read` ve `submissions:edit` ister. Korunan yanıt için `submissions:read_sensitive` da gerektirir. İlk HTML kaynak veya yanıt değeri taşımaz. `GET /api/v1/forms/:formId/submissions/:id/edit-functions?version=:versionId`, aynı kökenli yetkili kullanıcı isteğinde `{ versionId, scripts }` döndürür ve sonucu önbelleğe aldırmaz. Yanıtın sürüm kimliği değişmişse 409 döner. `scripts` yalnız ilgili yayının `script_lock` içindeki fonksiyon sürümlerini içerir. Bkz. [ADR 0914](../adr/0914-organization-script-editor-preview-policy.md). `edit-context?scriptStatus=1` yalnız betikli özgün yayınlar için `usesTenantScripts: true` taşır. Yönetim arayüzü bu işaretle özel belgeye geçiş sunar. Yetkili `edit-functions` ve `draft/preview-functions` yanıtları, alan doğrulayıcısı kullanıldığında `validatorScripts` alanını ekler. Taslak yalnız kayıtlı revizyonda kullanılan etkin doğrulayıcıyı, yanıt düzenleyicisi özgün yayımın kilitli sürümünü alır.
 
-Düzeltme isteği, yanıtın gönderim sırasında doğrulanan e-postasıyla sınırlıdır. E-postadaki tanıtıcı ve tek kullanımlık kanıt noktayla ayrılır. Onay kanıtı düzenleme yetkisine çevirir. İkisi için de üst sınır on dakikadır. Salt tanıtıcı, eski e-posta URL’si dahil, özgün doğrulanmış alıcıya yeniden gönderim ister. [ADR 1134](../adr/1134-scope-emailed-task-authorization.md). Not 1–2.000 karakterdir. Alan listesi 1–200 farklı yayımlanmış düzenlenebilir üst düzey anahtar ya da tüm alanları ifade eden `null` değerini alır. Teslim kuyruklanır. Adres ve düzenleme kanıtı yanıtta bulunmaz. Aynı anahtar ve gövde tek istek oluşturur. Geçerli alıcı yoksa `409 conflict.correction_recipient` döner.
+Düzeltme isteği, yanıtın gönderim sırasında doğrulanan e-postasıyla sınırlıdır. E-postadaki tanıtıcı ve tek kullanımlık kanıt noktayla ayrılır ve `/e/review` adresinin tarayıcı parçasında taşınır. Açık onay kanıtı düzenleme yetkisine çevirir. İkisi için de üst sınır on dakikadır. Salt tanıtıcı, eski e-posta URL’si dahil, özgün doğrulanmış alıcıya yeniden gönderim ister. [ADR 1134](../adr/1134-scope-emailed-task-authorization.md). Not 1–2.000 karakterdir. Alan listesi 1–200 farklı yayımlanmış düzenlenebilir üst düzey anahtar ya da tüm alanları ifade eden `null` değerini alır. Teslim kuyruklanır. Adres ve düzenleme kanıtı yanıtta bulunmaz. Aynı anahtar ve gövde tek istek oluşturur. Geçerli alıcı yoksa `409 conflict.correction_recipient` döner.
 
 Atanmış yanıtta yönetim ve akış düzeltme isteğini yanıtın hedefinde kaydeder. Tüketici aynı hedeften geçerli isteği ve özgün alıcıyı seçer. Çalışma alanı, alıcı anahtarı ve posta ayarı birincilden çözülür. Bkz. [ADR 1084](../adr/1084-deliver-assigned-response-corrections.md).
 

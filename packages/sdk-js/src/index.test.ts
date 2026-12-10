@@ -627,7 +627,7 @@ test('submits edited values and metadata with the original response revision', a
   expect(new Headers(options?.headers).get('if-match')).toBe(etag)
 })
 
-test('uses the public editing link without cookies and saves against the returned revision', async () => {
+test('sends response edit proof in a header and saves against the returned revision', async () => {
   const etag = '"' + 'a'.repeat(64) + '"'
   const next = '"' + 'b'.repeat(64) + '"'
   const updatedAt = '2026-03-16T12:15:00Z'
@@ -645,8 +645,13 @@ test('uses the public editing link without cookies and saves against the returne
   const original = await client.readEdit(token)
   expect(original).toMatchObject({ etag, value: context })
   await expect(client.saveEdit(token, { answer: 'After' }, original.etag)).resolves.toEqual({ etag: next, value: { updatedAt } })
-  expect(fetch.mock.calls.map(([url, init]) => [url, init?.method, init?.credentials, new Headers(init?.headers).get('if-match')]))
-    .toEqual([['/api/public/v1/edit/sample%2Blink', 'GET', 'omit', null], ['/api/public/v1/edit/sample%2Blink', 'PUT', 'omit', etag]])
+  expect(fetch.mock.calls.map(([url, init]) => {
+    const headers = new Headers(init?.headers)
+    return [url, init?.method, init?.credentials, headers.get('authorization'), headers.get('if-match')]
+  })).toEqual([
+    ['/api/public/v1/response-edit', 'GET', 'omit', 'Bearer ' + token, null],
+    ['/api/public/v1/response-edit', 'PUT', 'omit', 'Bearer ' + token, etag],
+  ])
   expect(fetch.mock.calls[1]?.[1]?.body).toBe(JSON.stringify({ values: { answer: 'After' } }))
 })
 

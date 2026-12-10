@@ -45,22 +45,30 @@ const cardClass = 'grid min-w-0 gap-4 rounded-2xl border border-(--wf-color-bord
 
 export function ResponseCorrectionAccess({ token, mode }: { readonly token: string; readonly mode: string }) {
   const [state, setState] = useState<'pending' | 'sent' | 'failed'>()
-  const [recover, setRecover] = useState(mode !== 'authorize')
+  const [recover, setRecover] = useState(mode !== 'authorize' || !token.includes('.'))
+  const navigation = useRef<HTMLFormElement>(null)
+  const locator = readResponseEditToken('/e/' + token)?.split('.', 1)[0]
   const tr = document.documentElement.lang === 'tr'
   const title = tr ? 'Yanıtınızı düzeltin' : 'Correct your response'
   const action = recover ? (tr ? 'Yeni bağlantı gönder' : 'Send new link') : (tr ? 'Düzenleyiciyi aç' : 'Open editor')
-  const detail = recover
+  const detail = !locator
+    ? (tr ? 'Bu düzeltme bağlantısı kullanılamıyor.' : 'This correction link is unavailable.')
+    : recover
     ? (tr ? 'Daha önce doğrulanan adrese yeni bir bağlantı isteyin.' : 'Request a new link at the address already verified for this response.')
     : (tr ? 'Düzeltme isteğini açmak için devam edin.' : 'Continue to open the correction request.')
   async function submit() {
+    if (!locator) return
     setState('pending')
     try {
       if (!recover) {
         const editor = await client.authorizeCorrection(token)
-        window.location.replace('/e/' + encodeURIComponent(editor))
+        const form = navigation.current
+        const proof = form?.elements.namedItem('proof')
+        if (!form || !(proof instanceof HTMLInputElement)) throw new Error('Editor navigation is unavailable')
+        proof.value = editor
+        form.submit()
         return
       }
-      const locator = token.split('.', 1)[0] ?? token
       await client.refreshCorrection(locator)
       setState('sent')
     } catch (error) {
@@ -72,8 +80,9 @@ export function ResponseCorrectionAccess({ token, mode }: { readonly token: stri
     <h1 className="m-0 text-2xl font-semibold">{title}</h1>
     <p className="m-0 text-(--wf-color-muted)">{detail}</p>
     {state === 'sent' ? <p role="status">{tr ? 'İstek açıksa yeni bağlantı için e-postanızı kontrol edin.' : 'If the request is still open, check your email for a new link.'}</p>
-      : <Button className="justify-self-start" disabled={state === 'pending'} onClick={() => { void submit() }}>{action}</Button>}
+      : locator && <Button className="justify-self-start" disabled={state === 'pending'} onClick={() => { void submit() }}>{action}</Button>}
     {state === 'failed' && <p role="alert">{tr ? 'İstek tamamlanamadı.' : 'The request could not be completed.'}</p>}
+    <form ref={navigation} method="post" action="/e/editor" hidden><input type="hidden" name="proof" /></form>
   </section></main>
 }
 

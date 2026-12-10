@@ -101,7 +101,7 @@ export function registerSubmissionCorrectionDelivery({ consumers, masterKey, sen
       }
     }
     if (transaction !== authority) await registerEditLocation(authority, tenantId, token)
-    const editUrl = new URL('/e/' + emailToken, origin).href
+    const editUrl = new URL('/e/review#' + emailToken, origin).href
     const content = render({ template: 'form-correction', formTitle, locale, number, brand, editUrl })
     signal.throwIfAborted()
     await send({ transaction: authority, tenantId, signal }, { template: 'form-correction', locale, to: recipient, data: {}, content })

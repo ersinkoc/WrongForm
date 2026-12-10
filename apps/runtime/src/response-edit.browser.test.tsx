@@ -195,10 +195,10 @@ test('shows the request note, locks other answers and keeps skipped steps out of
 test('offers recovery after an expired email proof and requests it with the locator alone', async () => {
   const locator = 'a'.repeat(42) + 'A'
   const token = locator + '.' + 'b'.repeat(42) + 'A'
-  const attempted: string[] = []
-  vi.stubGlobal('fetch', vi.fn<typeof globalThis.fetch>(async url => {
+  const attempted: unknown[] = []
+  vi.stubGlobal('fetch', vi.fn<typeof globalThis.fetch>(async (url, init) => {
     const path = new URL(String(url), window.location.origin).pathname
-    attempted.push(path)
+    attempted.push([path, new Headers(init?.headers).get('authorization')])
     if (path.endsWith('/authorize')) return Response.json({ code: 'auth.unauthenticated' }, { status: 401 })
     return new Response(null, { status: 204 })
   }))
@@ -212,7 +212,10 @@ test('offers recovery after an expired email proof and requests it with the loca
     await page.getByRole('button', { name: 'Open editor' }).click()
     await page.getByRole('button', { name: 'Send new link' }).click()
     await expect.element(page.getByRole('status')).toHaveTextContent('If the request is still open, check your email for a new link.')
-    expect(attempted).toEqual(['/api/public/v1/edit/' + token + '/authorize', '/api/public/v1/edit/' + locator + '/refresh'])
+    expect(attempted).toEqual([
+      ['/api/public/v1/response-edit/authorize', 'Bearer ' + token],
+      ['/api/public/v1/response-edit/refresh', 'Bearer ' + locator],
+    ])
   } finally { root.unmount(); host.remove(); vi.unstubAllGlobals() }
 })
 
@@ -222,5 +225,6 @@ test('accepts the replacement editor credential from the email exchange', async 
   const editToken = locator + '.' + 'c'.repeat(42) + 'A'
   const fetcher = vi.fn<typeof globalThis.fetch>(async () => Response.json({ editToken }))
   await expect(createRespondentClient({ fetch: fetcher }).authorizeCorrection(proof)).resolves.toBe(editToken)
-  expect(fetcher.mock.calls[0]?.[0]).toBe('/api/public/v1/edit/' + proof + '/authorize')
+  expect(fetcher.mock.calls[0]?.[0]).toBe('/api/public/v1/response-edit/authorize')
+  expect(new Headers(fetcher.mock.calls[0]?.[1]?.headers).get('authorization')).toBe('Bearer ' + proof)
 })

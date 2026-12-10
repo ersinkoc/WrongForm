@@ -95,6 +95,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('opens a verified host 
         ['GET', '/api/public/v1/actions/' + authorization], ['POST', '/api/public/v1/actions/' + authorization],
         ['POST', '/api/public/v1/actions/' + locator + '/refresh'], ['GET', '/s/' + authorization], ['GET', '/s/' + emailTracking],
         ['GET', '/s/status'], ['HEAD', '/s/status'], ['GET', '/api/public/v1/response-status'], ['POST', '/api/public/v1/response-status/refresh'],
+        ['GET', '/e/review'], ['POST', '/e/editor'], ['GET', '/api/public/v1/response-edit'], ['PUT', '/api/public/v1/response-edit'],
         ['GET', '/api/public/v1/tracking/' + emailTracking], ['POST', '/api/public/v1/tracking/' + locator + '/refresh']] as const) {
         expect(await customDomains(new Request(custom + path, { method }))).toMatchObject({ customDomain: { tenantId, origin: custom } })
       }

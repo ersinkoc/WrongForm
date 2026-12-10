@@ -23,7 +23,9 @@ if (root) {
   const verifyCode = readVerificationCode(location.pathname)
   const actionToken = location.pathname === '/a/review' ? location.hash.slice(1) : /^\/a\/([^/]+)\/?$/u.exec(location.pathname)?.[1]
   const trackingToken = location.pathname === '/s/status' ? location.hash.slice(1) : /^\/s\/([^/]+)\/?$/u.exec(location.pathname)?.[1]
-  const editToken = readResponseEditToken(location.pathname)
+  const editorProof = document.querySelector<HTMLMetaElement>('meta[name="wrongform-editor-proof"]')
+  const editToken = editorProof?.content ?? (location.pathname === '/e/review' ? location.hash.slice(1) : readResponseEditToken(location.pathname))
+  editorProof?.remove()
   const correctionAccess = document.querySelector<HTMLMetaElement>('meta[name="wrongform-correction-access"]')?.content
   const resumeToken = readResumeToken(location.pathname)
   const content = verifyCode ? <Suspense fallback={null}><VerificationPage code={verifyCode}
@@ -32,7 +34,7 @@ if (root) {
       language={document.documentElement.lang === 'tr' ? 'tr' : 'en'} /></Suspense>
     : trackingToken !== undefined ? <Suspense fallback={null}><TrackingPage token={trackingToken}
       language={document.documentElement.lang === 'tr' ? 'tr' : 'en'} /></Suspense>
-    : editToken && correctionAccess ? <ResponseCorrectionAccess token={editToken} mode={correctionAccess} />
+    : editToken !== undefined && correctionAccess ? <ResponseCorrectionAccess token={editToken} mode={correctionAccess} />
     : editToken ? <ResponseEditShell token={editToken} started={beginResponseEdit(editToken)} />
     : resumeToken ? <ResumeForm token={resumeToken} /> :
     <Suspense fallback={<OpeningForm />}><SessionShell started={beginForm(location)} /></Suspense>

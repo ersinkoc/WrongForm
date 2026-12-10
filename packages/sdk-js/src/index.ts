@@ -312,10 +312,10 @@ export function createRespondentClient(options: Pick<WrongformClientOptions, 'fe
   const send = createWrongformRequest(options)
   const collection = '/api/public/v1/sessions'
   const session = (id: string) => `${collection}/${encodeURIComponent(id)}`
-  const bearer = (token: string) => ({ headers: { Authorization: 'Bearer ' + token } })
+  const bearer = (token: string, headers?: Record<string, string>) => ({ headers: { ...headers, Authorization: 'Bearer ' + token } })
   const receiptDocumentPath = (id: string, submissionId: string) => `${session(id)}/receipts/${encodeURIComponent(submissionId)}/document`
   const action = '/api/public/v1/workflow-action'
-  const editing = (token: string) => `/api/public/v1/edit/${encodeURIComponent(token)}`
+  const editing = '/api/public/v1/response-edit'
   return {
     readWorkflowAction(token: string, signal?: AbortSignal): Promise<WorkflowActionContext> {
       return json(send(action, 'GET', undefined, signal, bearer(token)), workflowActionContextSchema)
@@ -333,33 +333,33 @@ export function createRespondentClient(options: Pick<WrongformClientOptions, 'fe
       await send('/api/public/v1/response-status/refresh', 'POST', {}, signal, bearer(locator))
     },
     async authorizeCorrection(token: string, signal?: AbortSignal): Promise<string> {
-      const result = await send('/api/public/v1/edit/' + encodeURIComponent(token) + '/authorize', 'POST', {}, signal)
+      const result = await send(editing + '/authorize', 'POST', {}, signal, bearer(token))
       return v.strictObject({ editToken: v.string().regex(/^[A-Za-z0-9_-]{43}\.[A-Za-z0-9_-]{43}$/u) }).parse(await result.json()).editToken
     },
     async refreshCorrection(locator: string, signal?: AbortSignal): Promise<void> {
-      await send('/api/public/v1/edit/' + encodeURIComponent(locator) + '/refresh', 'POST', {}, signal)
+      await send(editing + '/refresh', 'POST', {}, signal, bearer(locator))
     },
     async readEdit(token: string, signal?: AbortSignal): Promise<Revision<RespondentEditContext>> {
       const { respondentEditContextSchema } = await import('@wrongform/schema/inbox')
-      return revision(send(editing(token), 'GET', undefined, signal), respondentEditContextSchema)
+      return revision(send(editing, 'GET', undefined, signal, bearer(token)), respondentEditContextSchema)
     },
     editOptions(token: string, input: {
       readonly path: readonly (string | number)[]
       readonly q: string
       readonly values: Readonly<Record<string, unknown>>
     }, etag: string, signal?: AbortSignal) {
-      return json(send(editing(token) + '/options', 'POST', input, signal, { headers: { 'If-Match': etag } }), respondentOptions)
+      return json(send(editing + '/options', 'POST', input, signal, bearer(token, { 'If-Match': etag })), respondentOptions)
     },
     validateEditField(token: string, input: {
       readonly path: readonly (string | number)[]
       readonly validatorId: string
       readonly values: Readonly<Record<string, unknown>>
     }, etag: string, signal?: AbortSignal) {
-      return json(send(editing(token) + '/remote-validate', 'POST', input, signal, { headers: { 'If-Match': etag } }), completedRespondentValidation)
+      return json(send(editing + '/remote-validate', 'POST', input, signal, bearer(token, { 'If-Match': etag })), completedRespondentValidation)
     },
     async saveEdit(token: string, values: Readonly<Record<string, unknown>>, etag: string, signal?: AbortSignal) {
       const { respondentEditSavedSchema } = await import('@wrongform/schema/inbox')
-      return revision(send(editing(token), 'PUT', { values }, signal, { headers: { 'If-Match': etag } }), respondentEditSavedSchema)
+      return revision(send(editing, 'PUT', { values }, signal, bearer(token, { 'If-Match': etag })), respondentEditSavedSchema)
     },
     async proofChallenge(link: RespondentLocator, formVersion?: string, signal?: AbortSignal) {
       const headers = { ...(formVersion && { 'X-WF-Form-Version': formVersion }),

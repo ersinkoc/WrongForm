@@ -615,13 +615,37 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each(['single', 'wizard
             [correctionId, tenantId, editId, digestOpaqueToken(correctionToken), correctionNonce, digestOpaqueToken(authorization)])
             await editor.goto(origin + '/e/' + correctionToken)
             await browserExpect(editor.getByRole('button', { name: 'Yeni bağlantı gönder' })).toBeVisible()
-            await editor.goto(origin + '/e/' + authorization)
+            const review = await editor.goto(origin + '/e/review#' + authorization)
+            expect(review?.url()).toBe(origin + '/e/review')
+            expect(review?.headers()['content-security-policy']).not.toContain("'wasm-unsafe-eval'")
+            const editorDocument = editor.waitForResponse(response => response.url() === origin + '/e/editor')
             await editor.getByRole('button', { name: 'Düzenleyiciyi aç' }).click()
+            const openedEditor = await editorDocument
+            expect(openedEditor.status()).toBe(200)
+            expect(openedEditor.headers()['content-security-policy']).toContain("'wasm-unsafe-eval'")
+            expect(openedEditor.headers()['cache-control']).toBe('no-store')
+            expect(openedEditor.request().method()).toBe('POST')
+            const forged = await editor.request.post(origin + '/e/editor', {
+              headers: { Origin: 'https://other.example.test', 'Content-Type': 'application/x-www-form-urlencoded' },
+              data: openedEditor.request().postData() ?? '',
+            })
+            expect(forged.status()).toBe(404)
+            expect(forged.headers()['content-security-policy']).not.toContain("'wasm-unsafe-eval'")
+            const opaque = await editor.request.post(origin + '/e/editor', {
+              headers: { Origin: 'null', 'Sec-Fetch-Site': 'cross-site', 'Content-Type': 'application/x-www-form-urlencoded' },
+              data: openedEditor.request().postData() ?? '',
+            })
+            expect(opaque.status()).toBe(404)
             await browserExpect(editor.getByText('Teslimat notunu güncelleyin.', { exact: true })).toBeVisible()
             await browserExpect(editor.getByRole('textbox', { name: 'Request' })).not.toBeEditable()
             await browserExpect(editor.getByRole('textbox', { name: 'Skipped answer' })).toHaveCount(0)
             await field.fill('Corrected instructions')
+            const correctionSave = editor.waitForRequest(request => request.method() === 'PUT')
             await editor.getByRole('button', { name: 'Değişiklikleri kaydet' }).click()
+            const savedRequest = await correctionSave
+            expect(savedRequest.url()).toBe(origin + '/api/public/v1/response-edit')
+            const editorProof = new URLSearchParams(openedEditor.request().postData() ?? '').get('proof')
+            expect((await savedRequest.allHeaders()).authorization === 'Bearer ' + editorProof).toBe(true)
             await browserExpect(editor.getByRole('heading', { name: 'Düzeltme kaydedildi.' })).toBeVisible()
             const [completed] = await pool.query(`SELECT completed_at FROM core.submission_correction_requests WHERE tenant_id = $1 AND id = $2`,
             [tenantId, correctionId])

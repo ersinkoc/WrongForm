@@ -3726,6 +3726,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Yeni makbuz ve e-posta bağlantıları yetkiyi tarayıcı parçasında taşır. İlk belge isteği kanıtı içermez. Durum ve açık yenileme istekleri sabit API yollarında Bearer başlığı kullanır. Eski bağlantılar mevcut süre ve kapsamla çalışır. İki veri yerleşiminde özgün doğrulanmış alıcı ve özel alan adı kuralları korunur.
 - Doğrulama: Dört Chromium testi ve paylaşımlı, atanmış ve özel alan adı senaryolarını kapsayan 26 PostgreSQL testi geçti. Genel doğrulamada 3.001 test geçti.
 
+### P7-T16cv — Düzeltme ve düzenleyici kanıtlarını HTTP adresinden çıkar
+- [x] Durum
+- Bağımlılık: P7-T16ae, P7-T16cu
+- Referans: §2.9, `07 §3, §4.5`, ADR 0827, ADR 1134 ve ADR 1190
+- Dosyalar: Düzeltme e-postası, runtime, SDK, katılımcı düzenleme uçları, özel alan adı yolları
+- Kabul kriterleri: Yeni e-posta bağlantısında kanıt tarayıcı parçasındadır ve açık kullanıcı işlemiyle HTTP başlığında takas edilir. Düzenleyici aynı kökenli POST ile açılır, kaydetme ve katkı çağrıları sabit uçlarda başlık kullanır. Yayının eklentileri, WebAssembly sınırı, alan kapsamı ve ETag korunur. Eski bağlantı ve istemci uçları ile doğrulanmış alıcıya yenileme çalışır.
+- Doğrulama: Beş odaklı Chromium testi, dokuz PostgreSQL testi ve standart SMTP'li Docker Compose düzeltme provası geçti. Betikli yayın provası, yetkili belge isteğinde WebAssembly iznini ve farklı kökenli isteğin reddedilmesini doğruladı. Genel doğrulamada 3.001 test geçti.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.
