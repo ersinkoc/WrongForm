@@ -179,6 +179,13 @@ export const authorizationCases = [
       'listScimRoleOptions', 'readScimRoleMapping', 'updateScimRoleMapping'],
   },
   {
+    id: 'default-role-ai-settings-totp-contract',
+    file: 'packages/postgres/src/ai-settings-permissions.integration.test.ts',
+    title: 'separates organization AI administration from personal TOTP setup for every default role',
+    scenario: 'Two organizations and all default roles check AI settings, connection and usage, and session-bound personal TOTP enrollment.',
+    operations: ['getAiSettings', 'updateAiSettings', 'testAiConnection', 'getAiUsage', 'getAiUsageReport', 'startOwnTotpEnrollment'],
+  },
+  {
     id: 'default-role-tenant-configuration-contract',
     file: 'packages/postgres/src/tenant-configuration-permissions.integration.test.ts',
     title: 'separates script and key ownership from SMTP administration for every default role',

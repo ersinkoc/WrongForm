@@ -4169,6 +4169,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Sahip, yönetici ve inceleyen normal yanıtın özgün yayınını, alan seçeneklerini ve sabit fonksiyonlarını açar ve doğrulanmış alıcıdan düzeltme ister. Taslak fonksiyonları yalnız sahip, yönetici ve düzenleyiciye açıktır. Beş rol erişilebilir normal eki indirebilir. Hassas eki yalnız sahip ve yönetici görebilir. Başka kuruluşun bağlamı, fonksiyonları ve eki reddedilir.
 - Doğrulama: Altı PostgreSQL testi, beş kanıt raporu testi ve ASVS kontrolü geçti. Paketlenmiş 441 işlemin 269'u iki kuruluşta beş varsayılan rolle sınandı. Genel doğrulamada 3.015 test geçti.
 
+### P7-T16ey — Varsayılan rollerle AI ayarlarını ve kişisel TOTP kaydını doğrula
+- [x] Durum
+- Bağımlılık: P7-T16ev
+- Referans: §2.9, `07 §4.1 ve §4.8`, ADR 1225 ve ADR 1245
+- Dosyalar: PostgreSQL kuruluş AI izin testi, işlem kanıtı eşlemesi ve ASVS listesi
+- Kabul kriterleri: Yalnız sahip AI yapılandırmasını günceller ve kayıtlı sağlayıcı bağlantısını sınar. Sahip ve yönetici kuruluşun modelini, aylık kullanımını ve raporunu okur. Başka kuruluşun revizyonu ve erişim başlığı seçili kuruluşun kapsamını değiştiremez. Beş varsayılan rol kendi yönetim oturumunda TOTP kaydı başlatabilir. Kurulum kanıtı doğru oturuma bağlıdır.
+- Doğrulama: Altı PostgreSQL testi, beş kanıt raporu testi ve ASVS kontrolü geçti. Paketlenmiş 441 işlemin 275'i iki kuruluşta beş varsayılan rolle sınandı. Genel doğrulamada 3.015 test geçti.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.
