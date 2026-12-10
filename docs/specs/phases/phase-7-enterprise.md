@@ -4065,6 +4065,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Form editörü ve tema ayarları temiz görseli tek yetkili istekte alır. Akış çalışma alanı ve tema kapsamını, güncel izni, özel yanıt başlıklarını ve bayt aralığını uygular. Önceki istemci ve sunucu sürümleri imzalı bağlantı sözleşmesiyle çalışır.
 - Doğrulama: Üç PostgreSQL, 43 SDK ve beş rapor testi geçti. Chromium tema ayarlarında üç test geçti. OpenAPI ve ASVS kontrolleri ile genel doğrulamada 3.015 test geçti.
 
+### P7-T16el — Varsayılan rollerle form işbirliği izinlerini doğrula
+- [x] Durum
+- Bağımlılık: P7-T16dy, P7-T16ek
+- Referans: §2.9, `07 §4.4 ve §4.5`, ADR 0255, ADR 0304, ADR 0307, ADR 0350 ve ADR 1232
+- Dosyalar: PostgreSQL form işbirliği izin testi, işlem kanıtı eşlemesi ve ASVS listesi
+- Kabul kriterleri: Her iki kuruluşta sahip, yönetici ve düzenleyici form bağlantılarını yönetir, yorum yazar ve görsel yükler. Beş rol kendi kuruluşundaki form yorumlarını, yorum sayılarını ve temiz çalışma alanı görsellerini okur. Başka kuruluşun formu ve başka forma ait yorum ve bağlantı kimlikleri reddedilir. Görsel çalışma alanına, bağlantı listesi formuna bağlıdır ve listede ilk oluşturma sırasında verilen gizli adres yer almaz.
+- Doğrulama: Dört PostgreSQL dosyası ve kanıt raporu toplam 11 testte geçti. Paketlenmiş 441 işlemin 156'sı iki kuruluşta beş varsayılan rolle sınandı. Genel doğrulamada 3.015 test geçti.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.

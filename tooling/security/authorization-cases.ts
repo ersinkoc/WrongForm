@@ -73,6 +73,14 @@ export const authorizationCases = [
     operations: ['listTenantRoles', 'createTenantRole', 'getTenantRole', 'updateTenantRole', 'archiveTenantRole'],
   },
   {
+    id: 'default-role-form-collaboration-contract',
+    file: 'packages/postgres/src/form-collaboration-permissions.integration.test.ts',
+    title: 'enforces access link, comment and image permissions for each default form role',
+    scenario: 'Two organizations and all default roles check access link lifecycle, comment threads and current workspace image access.',
+    operations: ['listFormAccessLinks', 'createFormAccessLink', 'createBulkFormAccessLinks', 'updateFormAccessLink', 'revokeFormAccessLink',
+      'listFormComments', 'countFormComments', 'createFormComment', 'updateFormComment', 'listFormMedia', 'uploadFormMedia', 'getFormMediaLink'],
+  },
+  {
     id: 'default-role-form-resource-contract',
     file: 'packages/postgres/src/form-resource-permissions.integration.test.ts',
     title: 'enforces dataset, theme and form styling permissions for every default role in both organizations',
