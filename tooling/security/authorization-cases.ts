@@ -444,6 +444,15 @@ export const authorizationCases = [
       'confirmSamlPortalSignIn', 'getCurrentUser'],
   },
   {
+    id: 'scim-directory-authority-matrix-contract',
+    file: 'packages/postgres/src/scim-permissions.integration.test.ts',
+    title: 'separates SCIM directory credentials from organization roles and foreign records',
+    scenario: 'Two directory credentials enforce separate user and group boundaries. Anonymous callers and five management roles in either organization cannot use any of the directory operations.',
+    operations: ['readScimServiceProviderConfig', 'readScimResourceTypes', 'readScimResourceTypesItem', 'readScimSchemas',
+      'readScimSchemasItem', 'listScimUser', 'detailScimUser', 'createScimUser', 'replaceScimUser', 'patchScimUser', 'closeScimUser',
+      'listScimGroup', 'detailScimGroup', 'createScimGroup', 'replaceScimGroup', 'patchScimGroup', 'closeScimGroup'],
+  },
+  {
     id: 'scim-directory-contract',
     file: 'packages/postgres/src/scim-discovery.integration.test.ts',
     title: 'provisions users and groups through the directory token and applies managed roles and workspace grants',

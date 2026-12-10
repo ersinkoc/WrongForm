@@ -4209,6 +4209,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: İki kuruluşun beş varsayılan rolü kendi profilini, parolasını, oturumlarını ve geçiş anahtarlarını yönetir. Diğer kuruluş seçilemez. Diğer hesapların oturum ve anahtarları okunamaz veya kapatılamaz. Her rol yerel doğrulayıcı kurup durumunu okur ve geçerli kanıtla kaldırabilir. Çıkış, toplu oturum kapatma ve doğrulayıcı kaldırma yalnız ilgili hesabı etkiler.
 - Doğrulama: Yedi PostgreSQL testi, beş kanıt raporu testi ve ASVS kontrolü geçti. 14 kişisel hesap işlemi matrise bağlandı. Genel doğrulamada 3.015 test geçti.
 
+### P7-T16fd — SCIM dizin yetkisini iki kuruluşta doğrula
+- [x] Durum
+- Bağımlılık: P7-T16fc
+- Referans: §2.1, §2.9, `07 §4.1 ve §4.2`, ADR 0858, ADR 0868, ADR 0872, ADR 1225 ve ADR 1250
+- Dosyalar: PostgreSQL SCIM dizin izin testi, işlem kanıtı eşlemesi ve ASVS listesi
+- Kabul kriterleri: 17 SCIM işlemi anonim istekleri ve iki kuruluşun beş varsayılan rolüne ait yönetim oturumlarını reddeder. Her dizin anahtarı keşfi açar ve yalnız kendi kuruluşunun kullanıcı ve gruplarını yönetir. Diğer kuruluşun kaydı değişmez. Doğrulanmamış etki alanı ve başka kuruluşun üyeliği eklenemez. İptal edilen anahtar erişimini kaybederken diğer anahtar çalışır.
+- Doğrulama: On PostgreSQL testi, beş kanıt raporu testi ve ASVS kontrolü geçti. Paketlenmiş 17 SCIM dizin işleminin tamamı matrise bağlandı. Genel doğrulamada 3.015 test geçti.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.
