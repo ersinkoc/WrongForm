@@ -3864,6 +3864,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Yayımlanmış bağlantılar, katılımcı oturumları, taslaklar, doğrulama, seçenekler, özel dosyalar ve gönderim makbuzları gerçek HTTP senaryolarıyla eşleşir. Kimliksiz yükleme OPTIONS isteği yalnız protokol yeteneklerini döndürür ve yükleme durumunu açıklamaz. İki test parçasından doğrulanmış kanıtlar paketli OpenAPI ile birleştirilir.
 - Doğrulama: İki PostgreSQL parçasında 110 test ve genel doğrulamada 3.009 test geçti. 67 senaryo, paketli OpenAPI'deki 434 işlemin 232'sine eşleşti. 202 işlem boş kanıt listesiyle raporlandı. Yükleme OPTIONS isteği 204 ve protokol yetenekleri döndürdü. Başka katılımcının HEAD isteği 404 aldı.
 
+### P7-T16dm — Form hazırlama ve yönetim işlemlerinin yetki kanıtını kaydet
+- [x] Durum
+- Bağımlılık: P7-T16dl
+- Referans: §2.9, `07 §4.4, §4.6`, ADR 1206
+- Dosyalar: Yetki kanıtı eşlemeleri, rapor testi ve PostgreSQL taslak geçmişi ile kayıtlı görünüm testleri
+- Kabul kriterleri: Taslak, yayın, sürüm geçmişi, yorum, blok, kayıtlı görünüm, AI ve belge işlemleri gerçek HTTP senaryolarıyla eşleşir. Yetkisiz çalışma alanının taslak işlem geçmişi 403 döndürür. Kişisel görünümü sahibi okuyabilir ve başka üyeye 404 döner. Ortak görünüm iki üyeye açıktır. Atanmış ve ortak belge depolarının testleri ayrı kaydedilir.
+- Doğrulama: İki seçili PostgreSQL test parçasında 25 test ve genel doğrulamada 3.009 test geçti. Bu koşunun sonuçları önceki koşudaki diğer geçerli senaryolarla birleştirildi. 87 senaryo, paketli OpenAPI'deki 434 işlemin 288'ine eşleşti. 146 işlem boş kanıt listesiyle raporlandı.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.

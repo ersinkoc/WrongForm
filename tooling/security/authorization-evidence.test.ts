@@ -30,6 +30,8 @@ test('records only the exact passing file and title from the shard', () => {
 })
 
 test('joins both shards and shows operations without recorded evidence', () => {
+  const caseLocations = authorizationCases.map(({ file, title }) => JSON.stringify([file, title]))
+  expect(new Set(caseLocations).size).toBe(authorizationCases.length)
   const report = buildAuthorizationEvidence(spec([...mapped, 'unmappedOperation']), [ids.slice(0, 1), ids.slice(1)])
   expect(report.summary).toEqual({ operations: mapped.length + 1, withEvidence: mapped.length, withoutEvidence: 1 })
   expect(report.operations.find(entry => entry.operationId === 'getForm')).toMatchObject({
@@ -43,6 +45,10 @@ test('joins both shards and shows operations without recorded evidence', () => {
     .toEqual(['respondent-upload-contract'])
   expect(report.operations.find(entry => entry.operationId === 'downloadRespondentReceiptDocument')?.evidence)
     .toEqual(['respondent-receipt-document-contract', 'respondent-receipt-assigned-contract'])
+  expect(report.operations.find(entry => entry.operationId === 'getSavedView')?.evidence)
+    .toEqual(['form-saved-view-contract'])
+  expect(report.operations.find(entry => entry.operationId === 'previewPdfOverlayPage')?.evidence)
+    .toEqual(['pdf-overlay-authoring-shared-contract', 'pdf-overlay-authoring-assigned-contract'])
   expect(report.operations.find(entry => entry.operationId === 'unmappedOperation')?.evidence).toEqual([])
   expect(report.cases).toEqual(authorizationCases)
 })

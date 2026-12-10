@@ -92,6 +92,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('serializes draft revis
     try {
       expect(await read(await request('/draft'))).toEqual({ schema: initial, rev: 0 })
       expect((await request('/draft', { formId: hiddenForm })).status).toBe(403)
+      expect((await request('/ops?sinceRev=0', { formId: hiddenForm })).status).toBe(403)
       expect((await request('/ops', { formId: hiddenForm, body: { baseRev: 0, tx: { txId: 'denied', source: 'user', ops: [flag('denied')] } } })).status).toBe(403)
       expect((await request('/ops', { body: { baseRev: 0, tx: { txId: 'system', source: 'system', ops: [flag('system')] } } })).status).toBe(422)
       expect((await submit(0, 'same-operation-twice', [flag('duplicate'), flag('duplicate')])).status).toBe(422)

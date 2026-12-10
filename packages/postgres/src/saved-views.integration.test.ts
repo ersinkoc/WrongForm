@@ -66,6 +66,11 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('keeps saved views priv
       expect(replay.status).toBe(201)
       const personal = viewRecord.parse(await created.json())
       expect(viewRecord.parse(await replay.json())).toEqual(personal)
+      const personalPath = '/views/' + personal.id
+      const ownView = await request(personalPath)
+      expect(ownView.status).toBe(200)
+      expect(viewRecord.parse(await ownView.json())).toEqual(personal)
+      expect((await request(personalPath, 'GET', undefined, undefined, other)).status).toBe(404)
       const etag = created.headers.get('etag') ?? expect.unreachable('Missing view revision')
       expect((await request('/views', 'POST', sharedInput)).status).toBe(403)
       expect((await request('/views/' + personal.id, 'PATCH', { name: 'Other name' }, { 'if-match': etag }, other)).status).toBe(404)
@@ -81,6 +86,10 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('keeps saved views priv
       const shared = await request('/views', 'POST', sharedInput)
       expect(shared.status).toBe(201)
       const published = viewRecord.parse(await shared.json())
+      const sharedPath = '/views/' + published.id
+      const sharedView = await request(sharedPath, 'GET', undefined, undefined, other)
+      expect(sharedView.status).toBe(200)
+      expect(viewRecord.parse(await sharedView.json())).toEqual(published)
       expect(collection.parse(await (await request('/views', 'GET', undefined, undefined, other)).json()).items).toEqual([published])
       const otherUpdate = await request('/views/' + published.id, 'PATCH', { name: 'Unpermitted' }, { 'if-match': shared.headers.get('etag') ?? '' }, other)
       expect(otherUpdate.status).toBe(403)
@@ -95,8 +104,6 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('keeps saved views priv
       const override = JSON.stringify({ field: 'status', op: 'eq', value: 'closed' })
       const revised = await request('/submissions?' + new URLSearchParams({ view: published.id, filter: override }), 'GET', undefined, undefined, other)
       expect(submissions.parse(await revised.json()).items).toEqual([{ number: 2 }])
-      const personalPath = '/views/' + personal.id
-      const sharedPath = '/views/' + published.id
       const latestPersonal = { 'if-match': updated.headers.get('etag') ?? '' }
       const latestShared = { 'if-match': revisedView.headers.get('etag') ?? '' }
       expect((await request(personalPath, 'DELETE', undefined, latestPersonal, other)).status).toBe(404)
