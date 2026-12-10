@@ -616,8 +616,8 @@ Sayaçlar aynı milisaniyede kabul edilen istekleri aynı satırda birleştirir.
 - Bağımlılık: P1-T11a
 - Referans: `06 §2, §7`, `03 §4`, `02 §8`
 - Dosyalar: `packages/kernel/src/plugins/{config,loader,context,host}.ts`, `packages/kernel/src/index.ts`, `packages/plugin-sdk/src/config.ts`
-- İş: Kurulum girdisini ve etkin tenant ayarlarını eklentinin vld şemasıyla doğrula. `ctx.config.platform/forTenant` ve tenant yazımı ekle. Okuma önbelleğini geçersiz kıl.
-- Kabul kriterleri: Varsayılanlar uygulanır. Geçersiz config kaydedilemez. Geçerli yazım yerel önbelleğin eski girdisini geçersiz kılar. Plugin başka tenant'ın config'ini okuyamaz.
+- İş: Kurulum girdisini ve etkin tenant ayarlarını eklentinin vld şemasıyla doğrula. `ctx.config.platform/forTenant` ve tenant yazımı ekle. Tenant ayarını her erişimde PostgreSQL'den oku.
+- Kabul kriterleri: Varsayılanlar uygulanır. Geçersiz config kaydedilemez. Başarılı yazımdan sonra başlayan okuma diğer kopyalarda da yeni ayarı görür. Plugin başka tenant'ın config'ini okuyamaz. Bkz. [ADR 1273](../../adr/1273-read-tenant-plugin-settings-from-postgres.md).
 
 ### P1-T11 — Kernel: eklenti KV
 - [x] Durum

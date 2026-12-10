@@ -1,5 +1,5 @@
 import { v } from '@oxog/vld'
-import { afterEach, expect, test, vi } from 'vitest'
+import { expect, test, vi } from 'vitest'
 import { RequestContextStore } from '../context/request-context.js'
 import type { RequestContext } from '../context/request-context.js'
 import type { DatabasePools, SqlExecutor } from '../db/pools.js'
@@ -43,10 +43,8 @@ function fixture() {
     tenantId, requestId: 'req_fixture', now: new Date(), actor: { kind: 'system' }, locale: 'en',
     permissions: { tenant: new Set(), workspaces: new Map() },
   }
-  return { configurations, requests, request, query }
+  return { configurations, requests, request, query, db }
 }
-
-afterEach(() => { vi.useRealTimers() })
 
 test('validates platform and tenant configuration with separate views, inherited fields and defaults', async () => {
   const { configurations, query } = fixture()
@@ -56,10 +54,11 @@ test('validates platform and tenant configuration with separate views, inherited
   const first = await configurations.forTenant(owner, tenantId) as { options: { retries: number } }
   first.options.retries = 5
   expect(await configurations.forTenant(owner, tenantId)).toMatchObject({ options: { retries: 2 } })
-  expect(query).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('WHERE tenant_id = $1 AND plugin_id = $2'), [tenantId, owner])
+  expect(query).toHaveBeenCalledTimes(3)
+  expect(query).toHaveBeenLastCalledWith(expect.stringContaining('WHERE tenant_id = $1 AND plugin_id = $2'), [tenantId, owner])
   await expect(configurations.putTenant(owner, tenantId, { timeout: -3 })).rejects.toThrow(invalid)
   await expect(configurations.putTenant(owner, tenantId, { timeout: new Date() })).rejects.toThrow(invalid)
-  expect(query).toHaveBeenCalledOnce()
+  expect(query).toHaveBeenCalledTimes(3)
   await configurations.putTenant(owner, tenantId, { timeout: 17 })
   expect(query.mock.lastCall?.[1]).toEqual([tenantId, owner, { timeout: 17 }])
   expect(await configurations.forTenant(owner, tenantId)).toMatchObject({ timeout: 17, mode: 'strict' })
@@ -67,21 +66,21 @@ test('validates platform and tenant configuration with separate views, inherited
   expect(() => configurations.platform(owner)).toThrow(expect.objectContaining({ code: 'plugin.permission_denied' }))
 })
 
-test('does not repopulate cache from a pre-commit read and expires values after 30 seconds', async () => {
-  vi.useFakeTimers()
-  const { configurations, query } = fixture()
-  configurations.register(manifest('tenant'), schema)
-  let respond: (rows: Awaited<ReturnType<SqlExecutor['query']>>) => void = () => {}
-  query.mockImplementationOnce(() => new Promise(resolve => { respond = resolve }))
+test('reads committed settings without using an earlier snapshot', async () => {
+  const { configurations, query, db } = fixture()
+  const installed = manifest('tenant')
+  const writer = new PluginConfigurations({}, db)
+  configurations.register(installed, schema)
+  writer.register(installed, schema)
+  let resolveSnapshot: (rows: Awaited<ReturnType<SqlExecutor['query']>>) => void = () => {}
+  query.mockImplementationOnce(() => new Promise(resolve => { resolveSnapshot = resolve }))
   const earlier = configurations.forTenant(owner, tenantId)
-  await configurations.putTenant(owner, tenantId, { timeout: 16 })
-  expect(await configurations.forTenant(owner, tenantId)).toMatchObject({ timeout: 16, mode: 'safe' })
-  respond([{ config: { timeout: 45 } }])
+  await writer.putTenant(owner, tenantId, { timeout: 16 })
+  const latest = configurations.forTenant(owner, tenantId)
+  resolveSnapshot([{ config: { timeout: 45 } }])
+  await expect(latest).resolves.toMatchObject({ timeout: 16, mode: 'safe' })
   await expect(earlier).resolves.toMatchObject({ timeout: 45 })
   expect(await configurations.forTenant(owner, tenantId)).toMatchObject({ timeout: 16 })
-  query.mockResolvedValueOnce([{ config: { timeout: 60 } }])
-  vi.advanceTimersByTime(30_001)
-  expect(await configurations.forTenant(owner, tenantId)).toMatchObject({ timeout: 60 })
 })
 
 test('requires a scoped runtime schema and locks the SDK facade to the active tenant and plugin lifetime', async () => {

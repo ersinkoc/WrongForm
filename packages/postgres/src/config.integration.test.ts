@@ -25,17 +25,25 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('enforces tenant config
       close: () => pool.close(),
     }
     const configurations = new PluginConfigurations({ [owner]: { label: 'base' } }, database)
-    configurations.register(parsePluginManifest({
+    const workerConfigurations = new PluginConfigurations({ [owner]: { label: 'base' } }, database)
+    const manifest = parsePluginManifest({
       id: owner, version: '1.0.0', engine: '*', trust: 'platform', author: 'WrongForm', license: 'MIT',
       displayName: { en: owner }, description: { en: 'Fixture' }, entries: {}, integrity: {},
       configScope: 'both', config: { type: 'object' },
-    }), v.strictObject({ label: v.string(), timeout: v.number().positive().default(15) }))
+    })
+    const schema = v.strictObject({ label: v.string(), timeout: v.number().positive().default(15) })
+    configurations.register(manifest, schema)
+    workerConfigurations.register(manifest, schema)
     expect(await configurations.forTenant(owner, first)).toEqual({ label: 'base', timeout: 15 })
+    expect(await workerConfigurations.forTenant(owner, first)).toEqual({ label: 'base', timeout: 15 })
+    expect(await workerConfigurations.forTenant(owner, second)).toEqual({ label: 'base', timeout: 15 })
     await configurations.putTenant(owner, first, { timeout: 21 })
     await configurations.putTenant(owner, second, { label: 'second' })
     await expect(configurations.putTenant(owner, first, { timeout: -1 })).rejects.toMatchObject({ code: 'validation.plugin_config' })
     expect(await configurations.forTenant(owner, first)).toEqual({ label: 'base', timeout: 21 })
     expect(await configurations.forTenant(owner, second)).toEqual({ label: 'second', timeout: 15 })
+    expect(await workerConfigurations.forTenant(owner, first)).toEqual({ label: 'base', timeout: 21 })
+    expect(await workerConfigurations.forTenant(owner, second)).toEqual({ label: 'second', timeout: 15 })
     expect(await pool.query('SELECT tenant_id, enabled, config FROM core.tenant_plugins WHERE plugin_id = $1', [owner]))
       .toEqual(expect.arrayContaining([
         { tenant_id: first, enabled: true, config: { timeout: 21 } },

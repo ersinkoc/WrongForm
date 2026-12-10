@@ -495,7 +495,7 @@ Cephe (facade) arayüzleri ilgili fazın tasarım bölümünde tanımlanır. Tü
 
 `secrets.get`, onaylanmış `secrets` izniyle eklentinin manifestinde tanımlı sırları okur. Platform sırrı her zaman eklentinin platform kaydından okunur ve `tenantId` almaz. Tenant sırrı etkin tenant kapsamını kullanır. İsteğe bağlı `tenantId` bu kapsamla eşleşir. Tanımlı fakat henüz yazılmamış sır `null` döner.
 
-`config.platform()` kuruluma verilen eklenti konfigürasyonunu okur. `config.forTenant(tenantId)` etkin tenant kapsamını gerektirir. `both` kapsamındaki tenant değerleri platform girdisinin üst düzey alanlarını ezer. Her iki görünüm vld ile doğrulanır ve varsayılan değerleri alır. Tenant yazımı doğrulamadan sonra ham JSON girdisini saklar. Okuma önbelleği süreç başına en fazla 30 saniye yaşar ve yerel yazımdan sonra geçersiz kılınır.
+`config.platform()` kuruluma verilen eklenti konfigürasyonunu okur. `config.forTenant(tenantId)` etkin tenant kapsamını gerektirir ve her çağrıda PostgreSQL'deki geçerli ayarı okur. `both` kapsamındaki tenant değerleri platform girdisinin üst düzey alanlarını ezer. Her iki görünüm vld ile doğrulanır ve varsayılan değerleri alır. Tenant yazımı doğrulamadan sonra ham JSON girdisini saklar. Bkz. [ADR 1273](../adr/1273-read-tenant-plugin-settings-from-postgres.md).
 
 Tenant etkinliği, saklanan tercihin yanı sıra hazır bir platform kurulumu ve aynı tenant'ta etkin bağımlılık zinciri gerektirir. Sunucu kayıtları, hook, HTTP, istemci paketleri, event ve iş yürütmesi bu etkinliği kullanır. Platform güncellemesi sırasında etkisiz kalan bir tercih korunur. Yönetim olayları ayar ve sır değerlerini taşımaz.
 

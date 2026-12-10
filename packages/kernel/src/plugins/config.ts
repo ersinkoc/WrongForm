@@ -1,4 +1,3 @@
-import { createCache } from '@oxog/cachekeeper'
 import { v } from '@oxog/vld'
 import type { EventData } from '@wrongform/plugin-sdk'
 import type { DatabasePools } from '../db/pools.js'
@@ -60,8 +59,6 @@ function validate(schema: PluginConfigSchema, input: ConfigInput): unknown {
 
 export class PluginConfigurations {
   readonly #registered = new Map<string, RegisteredConfiguration>()
-  readonly #cache = createCache<{ value: unknown }>({ strategy: 'lru', maxSize: 2048, ttl: 30_000, checkInterval: 0 })
-  readonly #pending = new Map<string, Promise<unknown>>()
   readonly #storage: PluginConfigurationStorage | undefined
 
   constructor(
@@ -79,7 +76,6 @@ export class PluginConfigurations {
     }
     const platformInput = scope === 'tenant' || !Object.hasOwn(this.platformInputs, id) ? {} : readInput(this.platformInputs[id])
     const platformValue = scope === 'tenant' ? undefined : validate(schema, platformInput)
-    this.unregisterPlugin(id)
     this.#registered.set(id, { schema, scope, platformInput, platformValue })
   }
 
@@ -93,23 +89,8 @@ export class PluginConfigurations {
 
   async forTenant(pluginId: string, tenantId: string): Promise<unknown> {
     const definition = this.#tenantDefinition(pluginId)
-    const key = `${pluginId}:${tenantId}`
-    const cached = this.#cache.get(key)
-    if (cached !== undefined) return structuredClone(cached.value)
-    const pending = this.#pending.get(key)
-    if (pending) return structuredClone(await pending)
-
-    const read = this.#tenantStorage().read(pluginId, tenantId).then(input => {
-      const value = this.#validateTenant(definition, readInput(input))
-      if (this.#pending.get(key) === read) this.#cache.set(key, { value }, { tags: [pluginId] })
-      return value
-    })
-    this.#pending.set(key, read)
-    try {
-      return structuredClone(await read)
-    } finally {
-      if (this.#pending.get(key) === read) this.#pending.delete(key)
-    }
+    const input = readInput(await this.#tenantStorage().read(pluginId, tenantId))
+    return structuredClone(this.#validateTenant(definition, input))
   }
 
   validateTenantInput(pluginId: string, input: unknown): ConfigInput {
@@ -121,19 +102,16 @@ export class PluginConfigurations {
   async putTenant(pluginId: string, tenantId: string, input: unknown): Promise<void> {
     const raw = this.validateTenantInput(pluginId, input)
     await this.#tenantStorage().write(pluginId, tenantId, raw)
-    this.invalidateTenant(pluginId, tenantId)
   }
 
-  invalidateTenant(pluginId: string, tenantId: string): void {
-    const key = `${pluginId}:${tenantId}`
-    this.#pending.delete(key)
-    this.#cache.delete(key)
+  /** @deprecated Tenant reads always fetch the current settings. */
+  invalidateTenant(pluginId: string, tenantId: string): void
+  invalidateTenant(): void {
+    // Kept for callers built against the earlier kernel API.
   }
 
   unregisterPlugin(pluginId: string): void {
     this.#registered.delete(pluginId)
-    this.#cache.invalidateByTag(pluginId)
-    for (const key of this.#pending.keys()) if (key.startsWith(`${pluginId}:`)) this.#pending.delete(key)
   }
 
   #validateTenant(definition: RegisteredConfiguration, input: ConfigInput): unknown {

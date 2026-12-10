@@ -4403,6 +4403,15 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Aynı doğrulayıcı ve parametreler bir deneme içinde bir kez çalışır. Yeni deneme aynı girdi için güncel sonucu alır. Reddedilen kayıtlı yanıt düzenlemesi sağlayıcı karar değiştirince aynı veriyle kaydedilebilir. Geçerli makbuz tekrarı korunur.
 - Doğrulama: Dört dosyada 24 odaklı test, ASVS katalog denetimi ve genel doğrulamada 3.022 test geçti. 100 alanlı gönderimin yerel P95 kabul süresi 12 örnekte 95,06 ms oldu.
 
+### P7-T16ga — Eklenti ayarını PostgreSQL'den güncel oku
+
+- [x] Durum
+- Bağımlılık: P7-T16fz
+- Referans: §2.9, Faz 1 P1-T11b, `06 §7`, ADR 0041 ve ADR 1273
+- Dosyalar: `packages/kernel/src/plugins/config{,.test}.ts`, `packages/postgres/src/config.integration.test.ts`, `apps/server/src/services/plugins/tenant-plugins.ts`, `docs/security/asvs.md`
+- Kabul kriterleri: Bir kopyanın güncellediği kuruluş ayarını ikinci kopyanın sonraki okuması görür. Eski bir okuma sonraki sonucu değiştirmez. Ayarlar kuruluşlar arasında karışmaz, şema ve varsayılanlar uygulanır.
+- Doğrulama: Dört PostgreSQL dosyası ve çekirdek dosyasında dokuz odaklı test, ASVS katalog denetimi ve genel doğrulamada 3.022 test geçti.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.

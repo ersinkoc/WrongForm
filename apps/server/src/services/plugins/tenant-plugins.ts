@@ -115,7 +115,7 @@ export function createTenantPluginRoutes(kernel: PluginKernel): readonly HttpRou
       const configChanged = difference?.changed === true
       const enabled = patch.enabled ?? current.configuredEnabled
       const stateChanged = enabled !== current.configuredEnabled
-      if (!stateChanged && !configChanged) return { ...revision, changedTenant: null }
+      if (!stateChanged && !configChanged) return revision
 
       await tx.query(`
         INSERT INTO core.tenant_plugins AS choice (tenant_id, plugin_id, enabled, config)
@@ -127,9 +127,8 @@ export function createTenantPluginRoutes(kernel: PluginKernel): readonly HttpRou
       const subject = { type: 'plugin', id }
       if (stateChanged) await tx.emit(enabled ? 'plugin.enabled' : 'plugin.disabled', data, { subject })
       if (configChanged) await tx.emit('plugin.config_updated', data, { subject })
-      return { ...pluginRevision(tenantId, await loadPlugin(tx, tenantId, id)), changedTenant: configChanged ? tenantId : null }
+      return pluginRevision(tenantId, await loadPlugin(tx, tenantId, id))
     })
-    if (result.changedTenant) configurations.invalidateTenant(id, result.changedTenant)
     return jsonResponse(result.body, 200, { ...noStore, ETag: result.etag })
   }), jsonBodyRoute({
     path: `${path}/{id}/secrets/{name}`, method: 'put', operationId: 'putTenantPluginSecret', summary: 'Store a declared tenant plugin secret',
