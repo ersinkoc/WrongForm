@@ -4499,12 +4499,12 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 
 ### P7-T16gk — Paketlenmiş yönetim ve katılımcı erişilebilirliğini doğrula
 
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T16gf, P1-T22i, P2-T08ad
 - Referans: `00 §6`, ADR 1282 ve ADR 1283
 - Dosyalar: `apps/admin/test/e2e/{company-editor,packaged-accessibility}.e2e.ts`, `apps/admin/package.json`, `pnpm-lock.yaml`, `.github/workflows/ci.yml`
 - Kabul kriterleri: HTTPS üzerindeki altı ürün durumunda 1.440 ve 390 pikselde axe ihlali yoktur. Katılımcı doğrulama diyaloğu klavyeyle açılır ve Escape ile kapanınca odak açıcıya döner. Sonuç GitHub CI raporuna kaydedilir.
-- Yerel kanıt: Altı durum, iki genişlik ve iki veritabanı düzeniyle 24 Chromium kontrolü ihlalsiz geçti. 390 pikselde Tab ve Shift+Tab ileri ve geri dolaşırken odak e-posta diyaloğunda kaldı, Escape açıcıya döndürdü.
+- Doğrulama: Yerel ve [GitHub CI raporunda](https://github.com/ersinkoc/WrongForm/actions/runs/48571166323/artifacts/16417299291) altı durum, iki genişlik ve iki veritabanı düzeniyle 24 Chromium kontrolü ihlalsiz geçti. GitHub koşusunda Chromium 159.0.8154.6 ve axe 4.14.1 kullanıldı. 390 pikselde Tab ve Shift+Tab diyaloğun içinde dolaştı ve Escape iki veritabanı düzeninde de odağı açıcıya döndürdü.
 
 ## 4. Çıkış kapısı
 
