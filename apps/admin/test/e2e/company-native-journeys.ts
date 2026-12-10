@@ -96,11 +96,42 @@ export async function fillAddressAndSubmit(page: NativePage, pdfPath: string) {
   const fileInput = 'input[type="file"]'
   await page.script(`
     const input = document.querySelector(arguments[0])
+    const request = window.fetch.bind(window)
+    const requests = []
+    window.fetch = async (resource, options) => {
+      const url = new URL(resource instanceof Request ? resource.url : String(resource), location.href)
+      if (url.origin !== location.origin || !url.pathname.startsWith('/api/public/v1/uploads')) {
+        return request(resource, options)
+      }
+      const observed = { method: options?.method, bytes: options?.body instanceof Blob ? options.body.size : undefined }
+      requests.push(observed)
+      try {
+        const response = await request(resource, options)
+        observed.status = response.status
+        if (!response.ok) {
+          const error = await response.clone().json().catch(() => undefined)
+          observed.code = error?.code
+        }
+        return response
+      } catch (error) {
+        observed.networkError = error.name
+        throw error
+      } finally {
+        input.setAttribute('data-native-requests', JSON.stringify(requests.slice(-10)))
+      }
+    }
     for (const event of ['input', 'change']) {
       input.addEventListener(event, () => {
-        input.setAttribute('data-native-' + event, JSON.stringify([...input.files].map(file => ({
+        const files = [...input.files]
+        input.setAttribute('data-native-' + event, JSON.stringify(files.map(file => ({
           type: file.type, size: file.size
         }))))
+        if (event === 'change') {
+          void Promise.all(files.map(file => file.arrayBuffer().then(
+            bytes => ({ bytes: bytes.byteLength }),
+            error => ({ error: error.name })
+          ))).then(reads => input.setAttribute('data-native-reads', JSON.stringify(reads)))
+        }
       }, { capture: true, once: true })
     }
   `, [fileInput])
@@ -117,9 +148,8 @@ export async function fillAddressAndSubmit(page: NativePage, pdfPath: string) {
         selected: input?.files.length,
         alert: group?.querySelector('[role="alert"]')?.textContent,
         busy: group?.getAttribute('aria-busy'),
-        requests: performance.getEntriesByType('resource').map(entry => ({
-          path: new URL(entry.name).pathname, status: entry.responseStatus
-        })).filter(entry => entry.path.includes('/uploads')).slice(-10)
+        reads: input?.getAttribute('data-native-reads'),
+        requests: input?.getAttribute('data-native-requests')
       }
     `, [fileInput])
     throw new Error('The PDF was not shown as attached. ' + JSON.stringify(evidence), { cause: error })
