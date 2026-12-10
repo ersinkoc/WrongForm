@@ -4113,6 +4113,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Beş varsayılan rol kayıtlı form taslağını önizler ve kullanılabilir şablonları listeler. Özel PDF kaynakları, yerleşim şablonları, öğe kataloğu ve çalışma kopyası önizlemesi sahip, yönetici ve düzenleyiciye açıktır. Diğer kuruluşun formu ve aynı kuruluşun başka formuna ait PDF kaynağı görülmez.
 - Doğrulama: Üç PostgreSQL testi, beş kanıt raporu testi ve ASVS kontrolü geçti. Paketlenmiş 441 işlemin 207'si iki kuruluşta beş varsayılan rolle sınandı. Genel doğrulamada 3.015 test geçti.
 
+### P7-T16er — Varsayılan rollerle dijitalleştirme izinlerini doğrula
+- [x] Durum
+- Bağımlılık: P7-T16eq
+- Referans: §2.9, `07 §4.7 ve §4.8`, ADR 0642, ADR 0643, ADR 0648 ve ADR 1238
+- Dosyalar: PostgreSQL dijitalleştirme izin testi, işlem kanıtı eşlemesi ve ASVS listesi
+- Kabul kriterleri: Sahip, yönetici ve düzenleyici kendi çalışma alanında PDF, görüntü ve DOCX yükler ve durumunu görür. Yalnız işi başlatan yetkili kimlik durumu, ilerleme akışını ve formun yerleşim kaynağını açar. İnceleyen ve izleyen kaynak yükleyemez veya iş başlatamaz. Başka kuruluşun çalışma alanı, işi ve formu erişilemez. İzin iptali işin sahibi için de uygulanır.
+- Doğrulama: Yedi PostgreSQL testi, beş kanıt raporu testi ve ASVS kontrolü geçti. Paketlenmiş 441 işlemin 218'i iki kuruluşta beş varsayılan rolle sınandı. Genel doğrulamada 3.015 test geçti.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.

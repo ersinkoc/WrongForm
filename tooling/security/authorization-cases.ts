@@ -73,6 +73,15 @@ export const authorizationCases = [
     operations: ['listTenantRoles', 'createTenantRole', 'getTenantRole', 'updateTenantRole', 'archiveTenantRole'],
   },
   {
+    id: 'default-role-digitization-contract',
+    file: 'packages/postgres/src/digitize-permissions.integration.test.ts',
+    title: 'separates workspace digitization from requester-owned jobs and overlays for each default role',
+    scenario: 'Two organizations and all default roles check three private source types and the requester and permissions behind digitization status, progress and PDF overlays.',
+    operations: ['uploadDigitizePdfSource', 'getDigitizePdfSource', 'uploadDigitizeImageSource', 'getDigitizeImageSource',
+      'uploadDigitizeDocxSource', 'getDigitizeDocxSource', 'startDigitizeJob', 'getDigitizeJob', 'streamDigitizeJob',
+      'digitizedOverlayAvailability', 'prepareDigitizedOverlay'],
+  },
+  {
     id: 'default-role-output-contract',
     file: 'packages/postgres/src/output-permissions.integration.test.ts',
     title: 'keeps PDF batches and CSV exports private to each authorized requester across default roles',
