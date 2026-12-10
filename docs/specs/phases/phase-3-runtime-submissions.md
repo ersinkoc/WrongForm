@@ -1111,7 +1111,7 @@ interface ThemeTokens {
 - [x] Durum
 - Bağımlılık: P3-T07b2a
 - Referans: `05 §10`, ADR 0328, ADR 0329, ADR 0363
-- Kabul kriterleri: Seçenek kaynakları ve uzak kurallar mevcut yürütücüleri paylaşır. Zaman ve çağrı bütçesi korunur. Yalnız sunucu doğrulaması aynı oturumda 10 dakika tekrar kullanılabilir.
+- Kabul kriterleri: Seçenek kaynakları ve uzak kurallar mevcut yürütücüleri paylaşır. Zaman ve çağrı bütçesi korunur. Aynı uzak sonuç yalnız tek sunucu doğrulama denemesi içinde tekrar kullanılabilir. Bkz. [ADR 1272](../../adr/1272-scope-remote-validation-results-to-submission-attempt.md).
 
 ### P3-T07b3 — Gönderim doğrulama sınırı ve anti-abuse
 - [x] Durum

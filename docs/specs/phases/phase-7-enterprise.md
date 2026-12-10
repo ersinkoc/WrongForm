@@ -4394,6 +4394,15 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Paylaşılan ve atanmış veritabanlarında art arda iki yetkili istek özel PDF'i yeniden okur ve iki raster üretir. Yanıtlar önbelleğe alınmaz. Geçerli izni kaldırılan istekte kaynak okunmaz ve raster üretilmez. Kaynak boyutu ve özet denetimleri uygulanır.
 - Doğrulama: Üç PostgreSQL testi, üç Chromium yerleşim testi, ASVS katalog denetimi ve genel doğrulamada 3.022 test geçti.
 
+### P7-T16fz — Uzak doğrulama sonucunu tek gönderim denemesiyle sınırla
+
+- [x] Durum
+- Bağımlılık: P7-T16fy
+- Referans: §2.9, Faz 3 P3-T07b2b, `05 §10`, `07 §4.5`, ADR 0363 ve ADR 1272
+- Dosyalar: `apps/server/src/services/submissions/submission-contributions{,.test}.ts`, `packages/postgres/src/submission-edit.integration.test.ts`, `docs/security/asvs.md`
+- Kabul kriterleri: Aynı doğrulayıcı ve parametreler bir deneme içinde bir kez çalışır. Yeni deneme aynı girdi için güncel sonucu alır. Reddedilen kayıtlı yanıt düzenlemesi sağlayıcı karar değiştirince aynı veriyle kaydedilebilir. Geçerli makbuz tekrarı korunur.
+- Doğrulama: Dört dosyada 24 odaklı test, ASVS katalog denetimi ve genel doğrulamada 3.022 test geçti. 100 alanlı gönderimin yerel P95 kabul süresi 12 örnekte 95,06 ms oldu.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.

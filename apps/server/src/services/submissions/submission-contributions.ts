@@ -1,4 +1,3 @@
-import { createCache } from '@oxog/cachekeeper'
 import type { ValuePath } from '@wrongform/engine'
 import type { SubmissionFormEngine } from '@wrongform/engine/submission'
 import { WfError } from '@wrongform/kernel'
@@ -13,7 +12,7 @@ import type { StoredRespondent } from '../respondent/session-access.js'
 
 type ScopedRespondent = {
   readonly link: Pick<StoredRespondent['link'], 'tenantId'>
-  readonly form: Pick<StoredRespondent['form'], 'versionId' | 'pluginLock'>
+  readonly form: Pick<StoredRespondent['form'], 'pluginLock'>
   readonly session: Pick<StoredRespondent['session'], 'id' | 'locale'>
 }
 type ContributionTarget = Pick<SubmissionFormEngine, 'setOptions' | 'setRemote'>
@@ -31,9 +30,6 @@ function invalidParams(kind: 'source' | 'remote', path: ValuePath): never {
 
 export function createSubmissionContributionResolver({ registries, requests }: Pick<WrongformKernel, 'registries' | 'requests'>,
   database?: Pick<DatabasePools, 'withTenant'>) {
-  const validated = createCache<Awaited<ReturnType<typeof executeRemoteValidator>>>({
-    strategy: 'lru', maxSize: 256, ttl: 600_000, checkInterval: 0,
-  })
   return async (engine: ContributionEngine, { link, form, session }: ScopedRespondent, enabled: ReadonlySet<string>, parent: AbortSignal,
     datasetRevisions: readonly DatasetRevision[] = [], actorOverride?: Actor): Promise<RestoreSubmissionContributions> => {
     const { tenantId } = link
@@ -41,6 +37,7 @@ export function createSubmissionContributionResolver({ registries, requests }: P
     const context = { tenantId, locale }
     const actor = actorOverride ?? { kind: 'respondent', id } as const
     const signal = AbortSignal.any([parent, AbortSignal.timeout(contributionDeadlineMs)])
+    const validated = new Map<string, Awaited<ReturnType<typeof executeRemoteValidator>>>()
     const applied: RestoreSubmissionContributions[] = []
     function apply(result: RestoreSubmissionContributions) {
       result(engine)
@@ -81,8 +78,7 @@ export function createSubmissionContributionResolver({ registries, requests }: P
           if (!validator || !enabled.has(validator.pluginId) || !Object.hasOwn(form.pluginLock, validator.pluginId)) return unavailableContribution()
           const params = validator.paramsSchema.safeParse(request.params)
           if (!params.success) return invalidParams('remote', path)
-          const key = canonicalJsonHash({ tenantId, locale, sessionId: id, versionId: form.versionId, validatorId,
-            pluginVersion: form.pluginLock[validator.pluginId], params: request.params })
+          const key = canonicalJsonHash([validatorId, request.params])
           let result = validated.get(key)
           if (!result) {
             result = await executeRemoteValidator(validator, params.data, context, signal)

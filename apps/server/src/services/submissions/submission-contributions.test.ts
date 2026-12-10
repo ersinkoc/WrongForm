@@ -22,7 +22,7 @@ function fixture() {
   const resolve = createSubmissionContributionResolver({ registries, requests })
   const scope = {
     link: { tenantId: 'tnt_fixture' },
-    form: { versionId: 'fv_fixture', pluginLock: { [pluginId]: '1.0.0' } },
+    form: { pluginLock: { [pluginId]: '1.0.0' } },
     session: { id: 'rs_fixture', locale: 'en' },
   }
   const withRequest = <Result>(callback: () => Result) => requests.run({
@@ -65,32 +65,28 @@ test('uses pinned providers with server-derived options and validation parameter
     { status: 'done', valid: true, data: { jurisdiction: 'TR' } }, check.request)
 })
 
-test('reuses completed verification for ten minutes only in the same submission scope', async () => {
-  vi.useFakeTimers({ toFake: ['Date'] })
-  try {
-    const { resolve, scope, run, withRequest } = fixture()
-    const signal = new AbortController().signal
-    const send = (target = scope, region = 'TR') => withRequest(() => resolve(engine(validation(region)), target, enabled, signal))
-    const started = Date.now()
-    await send()
-    await send()
-    expect(run).toHaveBeenCalledTimes(1)
-    await send({ ...scope, link: { tenantId: 'tnt_other' } })
-    await send({ ...scope, session: { ...scope.session, id: 'rs_other' } })
-    await send({ ...scope, session: { ...scope.session, locale: 'tr' } })
-    await send({ ...scope, form: { ...scope.form, versionId: 'fv_other' } })
-    await send(scope, 'GB')
-    expect(run).toHaveBeenCalledTimes(6)
-    vi.setSystemTime(started + 599_999)
-    await send()
-    expect(run).toHaveBeenCalledTimes(6)
-    vi.setSystemTime(started + 600_001)
-    await send()
-    expect(run).toHaveBeenCalledTimes(7)
-  } finally { vi.useRealTimers() }
+test('reuses a provider result only within one validation and receipt calculation', async () => {
+  const { resolve, scope, run, withRequest } = fixture()
+  const signal = new AbortController().signal
+  const check = validation()
+  const first = engine(check, { ...check, request: { ...check.request, path: ['address', 1, 'city'] } })
+  const receipt = engine()
+  const restore = await withRequest(() => resolve(first, scope, enabled, signal))
+  restore(receipt)
+  expect(run).toHaveBeenCalledOnce()
+  expect(first.setRemote).toHaveBeenCalledTimes(2)
+  expect(receipt.setRemote.mock.calls).toEqual(first.setRemote.mock.calls)
+
+  const next = engine(check)
+  const changed = { valid: false, data: { jurisdiction: 'unavailable' } }
+  run.mockResolvedValueOnce(changed)
+  await withRequest(() => resolve(next, scope, enabled, signal))
+  expect(run).toHaveBeenCalledTimes(2)
+  expect(next.setRemote).toHaveBeenCalledExactlyOnceWith(validatorId, check.request.path,
+    { status: 'done', ...changed }, check.request)
 })
 
-test('stops unavailable, invalid or excessive work and never caches aborted calls', async () => {
+test('stops unavailable, invalid, aborted or excessive work', async () => {
   const { resolve, scope, fetch, run, withRequest } = fixture()
   const signal = new AbortController().signal
   await expect(withRequest(() => resolve(engine(validation()), scope, new Set(), signal)))

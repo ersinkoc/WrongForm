@@ -64,13 +64,14 @@ runInPostgres('revalidates edited values against their original publication and 
       const checked: { candidate: string; actor: unknown }[] = []
       let probeForWriteLock = true
       let revokeSensitivePermissionDuringValidation = false
+      let candidateEligible = false
       const validator = {
         name: 'eligible', paramsSchema, timeoutMs: 1000, cacheTtlSeconds: 0,
         async run({ candidate }: v.infer<typeof paramsSchema>) {
           checked.push({ candidate, actor: kernel.requests.require().actor })
           if (probeForWriteLock) await pool.query('SELECT id FROM core.submissions WHERE id = $1 FOR UPDATE NOWAIT', [id])
           if (revokeSensitivePermissionDuringValidation) await changeSensitivePermission(false)
-          return { valid: candidate !== 'Declined' }
+          return { valid: candidate !== 'Declined' || candidateEligible }
         },
       }
       kernel.registries.remoteValidators.registerForReload(plugin, validator)
@@ -189,11 +190,13 @@ runInPostgres('revalidates edited values against their original publication and 
       }))
       expect((await save({ values: { original: null } })).status).toBe(422)
       expect((await save({ values: { original: 'Before' }, tags: ['unallowed metadata'] })).status).toBe(422)
-      expect((await save({ values: { original: 'Declined' } })).status).toBe(422)
+      const declined = { values: { original: 'Declined', locked: 'Replace lock', secret: 'private respondent' } }
+      expect((await save(declined)).status).toBe(422)
       expect(checked).toEqual([{ candidate: 'Declined', actor: originalActor }, { candidate: 'Declined', actor: originalActor }])
       // A competing save may hold the row lock while the second save validates.
       probeForWriteLock = false
-      const submitted = await Promise.all(['One', 'Two'].map(original => save({ values: { original, locked: 'Replace lock', secret: 'private respondent' } })))
+      candidateEligible = true
+      const submitted = await Promise.all([save(declined), save({ values: { ...declined.values, original: 'Two' } })])
       probeForWriteLock = true
       expect(submitted.map(item => item.status).sort()).toEqual([200, 409])
       expect(await (await read()).json()).toMatchObject({ values: { locked: 'Original lock', secret: 'private respondent' }, status: 'in_review' })
