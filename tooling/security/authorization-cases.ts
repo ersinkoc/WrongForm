@@ -407,12 +407,12 @@ export const authorizationCases = [
     operations: ['getAuthProviders', 'loginWithPassword', 'getCurrentUser', 'switchSessionTenant', 'listForms'],
   },
   {
-    id: 'email-sign-in-contract',
+    id: 'email-sign-in-authority-matrix-contract',
     file: 'packages/postgres/src/magic-login.integration.test.ts',
-    title: 'queues requests, confirms browser sign-in and consumes each digest atomically',
-    scenario: 'Browser-bound and single-use email confirmation, with current and legacy transport.',
+    title: 'confirms independent email sign-ins and scopes the resulting organizations and sessions',
+    scenario: 'Separate browser sign-ins, organization membership scope, single-use confirmation, and retained platform MFA.',
     operations: ['requestMagicLink', 'reviewMagicLink', 'prepareMagicLinkConfirmation', 'confirmMagicLink',
-      'showMagicLinkConfirmation', 'redeemMagicLink'],
+      'showMagicLinkConfirmation', 'redeemMagicLink', 'getCurrentUser', 'switchSessionTenant'],
   },
   {
     id: 'totp-enrollment-contract',

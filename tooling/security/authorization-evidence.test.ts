@@ -1,7 +1,7 @@
 import { resolve } from 'node:path'
 import { expect, test } from 'vitest'
 import { authorizationCases } from './authorization-cases.js'
-import { buildAuthorizationEvidence, collectAuthorizationCases, requireOperationEvidence, requireRoleMatrixEvidence } from './authorization-evidence.js'
+import { buildAuthorizationEvidence, collectAuthorizationCases, requireOperationEvidence, requireAuthorizationMatrixEvidence } from './authorization-evidence.js'
 
 const root = resolve('fixture-workspace')
 const ids = authorizationCases.map(testCase => testCase.id)
@@ -205,10 +205,10 @@ const matrixOperations = [
 ] as const
 
 test('requires the applicable packaged matrix and leaves generic evidence to the operation check', () => {
-  expect(requireRoleMatrixEvidence({ operations: matrixOperations })).toBe(3)
+  expect(requireAuthorizationMatrixEvidence({ operations: matrixOperations })).toBe(3)
   const operations = matrixOperations.map(entry => ({ ...entry, evidence: entry.evidence.slice(-1) }))
   expect(() => requireOperationEvidence({ operations })).not.toThrow()
-  expect(() => requireRoleMatrixEvidence({ operations })).toThrow([
+  expect(() => requireAuthorizationMatrixEvidence({ operations })).toThrow([
     'Packaged operations without a passing authorization matrix',
     'GET /api/v1/forms/{id} (getForm): default organization roles',
     'GET /api/platform/v1/plans (listPlatformPlans): platform authority',
@@ -219,9 +219,37 @@ test('requires the applicable packaged matrix and leaves generic evidence to the
 test('rejects unknown case references and matrices for another operation', () => {
   const [detail] = matrixOperations
   for (const id of ['default-role-unknown', 'default-role-submission-ai-contract']) {
-    expect(() => requireRoleMatrixEvidence({ operations: [{ ...detail, evidence: [id] }] })).toThrow('default organization roles')
+    expect(() => requireAuthorizationMatrixEvidence({ operations: [{ ...detail, evidence: [id] }] })).toThrow('default organization roles')
   }
-  expect(() => requireRoleMatrixEvidence({ operations: [{ ...detail, authentication: undefined }] })).toThrow()
+  expect(() => requireAuthorizationMatrixEvidence({ operations: [{ ...detail, authentication: undefined }] })).toThrow()
+})
+
+test('requires scoped evidence for respondent APIs, signed files and document verification', () => {
+  const operations = [
+    { method: 'get', path: '/api/public/v1/sessions/{id}', operationId: 'readRespondentSession', authentication: 'none',
+      evidence: ['respondent-session-authority-matrix-contract'] },
+    { method: 'head', path: '/files/{fileId}', operationId: 'headPrivateFile', authentication: 'none',
+      evidence: ['respondent-artifact-authority-matrix-contract'] },
+    { method: 'get', path: '/v/{verifyCode}', operationId: 'openDocumentVerification', authentication: 'none',
+      evidence: ['respondent-artifact-authority-matrix-contract'] },
+    { method: 'get', path: '/api/public/v1/pow/challenge', operationId: 'getRespondentProofChallenge', authentication: 'none',
+      evidence: ['respondent-proof-contract'] },
+  ] as const
+  expect(requireAuthorizationMatrixEvidence({ operations })).toBe(3)
+  const [session, file, verification, proof] = operations
+  const genericEvidence = [
+    { ...session, evidence: ['respondent-bootstrap-contract'] },
+    { ...file, evidence: ['respondent-session-authority-matrix-contract'] },
+    { ...verification, evidence: ['document-access-shared-contract'] },
+    proof,
+  ]
+  expect(() => requireAuthorizationMatrixEvidence({ operations: genericEvidence })).toThrow([
+    'Packaged operations without a passing authorization matrix',
+    'GET /api/public/v1/sessions/{id} (readRespondentSession): public capability scope',
+    'HEAD /files/{fileId} (headPrivateFile): public capability scope',
+    'GET /v/{verifyCode} (openDocumentVerification): public capability scope',
+  ].join('\n'))
+  expect(() => requireOperationEvidence({ operations: [{ ...proof, evidence: [] }] })).toThrow('getRespondentProofChallenge')
 })
 
 test('requires a passing result from the designated specialized test source', () => {

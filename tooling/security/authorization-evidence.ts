@@ -96,19 +96,31 @@ export function requireOperationEvidence(input: unknown): void {
 }
 
 const directoryPath = '/api/v1/plugins/auth-scim/v2'
-const roleMatrices = {
+const publicCapabilityCases = new Set([
+  'respondent-session-authority-matrix-contract',
+  'respondent-contact-recovery-matrix-contract',
+  'respondent-file-authority-matrix-contract',
+  'response-correction-authority-matrix-contract',
+  'workflow-external-action-authority-matrix-contract',
+  'workflow-response-status-authority-matrix-contract',
+  'respondent-artifact-authority-matrix-contract',
+])
+const authorizationMatrices = {
   organization: { label: 'default organization roles', matches: (id: string) => id.startsWith('default-role-') },
   platform: { label: 'platform authority', matches: (id: string) => id === 'platform-authority-matrix-contract' },
   directory: { label: 'SCIM directory', matches: (id: string) => id === 'scim-directory-authority-matrix-contract' },
+  publicCapability: { label: 'public capability scope', matches: (id: string) => publicCapabilityCases.has(id) },
 }
 
 function applicableMatrix({ path, authentication }: v.infer<typeof matrixOperation>) {
-  if (path === directoryPath || path.startsWith(directoryPath + '/')) return roleMatrices.directory
-  if (authentication === 'required') return roleMatrices.organization
-  if (authentication === 'platform') return roleMatrices.platform
+  if (path === directoryPath || path.startsWith(directoryPath + '/')) return authorizationMatrices.directory
+  if (authentication === 'required') return authorizationMatrices.organization
+  if (authentication === 'platform') return authorizationMatrices.platform
+  if ((path.startsWith('/api/public/v1/') && path !== '/api/public/v1/pow/challenge') ||
+    path.startsWith('/files/') || path === '/v/{verifyCode}') return authorizationMatrices.publicCapability
 }
 
-export function requireRoleMatrixEvidence(input: unknown): number {
+export function requireAuthorizationMatrixEvidence(input: unknown): number {
   const { operations } = matrixReport.parse(input)
   const missing: string[] = []
   let applicable = 0
@@ -137,8 +149,8 @@ if (import.meta.main) {
   } else if (mode === 'check' && input && !output) {
     requireOperationEvidence(await readJson(input))
   } else if (mode === 'check-matrices' && input && !output) {
-    const count = requireRoleMatrixEvidence(await readJson(input))
-    process.stdout.write(`Role matrix evidence verified for ${count} packaged operations.\n`)
+    const count = requireAuthorizationMatrixEvidence(await readJson(input))
+    process.stdout.write(`Authorization matrix evidence verified for ${count} packaged operations.\n`)
   } else {
     throw new Error('Usage: authorization-evidence.ts collect TEST_REPORT RESULTS [postgres|dedicated|keycloak] | report OPENAPI REPORT RESULTS... | check REPORT | check-matrices REPORT')
   }

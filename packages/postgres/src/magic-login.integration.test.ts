@@ -3,8 +3,9 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { chromium } from '@playwright/test'
+import type { Page } from '@playwright/test'
 import { createIdentityMagicLinks, createIdentitySessions, createRateLimiter, createWrongformKernel, newId, runCoreMigrations } from '@wrongform/kernel'
-import { createHttpApp, createMagicLinkRoutes, createSessionAuthenticator, startServer } from '@wrongform/server'
+import { createHttpApp, createMagicLinkRoutes, createSessionAuthenticator, createSessionManagementRoutes, startServer } from '@wrongform/server'
 import { expect, test, vi } from 'vitest'
 import { identityDatabase, installAuthPlugins, magicInstallation, readIdentityCookies } from './identity-test-fixture.js'
 import { PostgresJobQueue } from './pg-boss.js'
@@ -20,7 +21,7 @@ function prepareConfirmation(nonce: string | undefined, cookies: readonly string
   return { cookie, body: new URLSearchParams({ proof: nonce }) }
 }
 
-test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('queues requests, confirms browser sign-in and consumes each digest atomically', async () => {
+test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('confirms independent email sign-ins and scopes the resulting organizations and sessions', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'wrongform-magic-login-'))
   try {
     await installAuthPlugins(directory, [magicInstallation])
@@ -28,13 +29,27 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('queues requests, confi
       await runCoreMigrations(pool)
       const regular = newId('usr')
       const admin = newId('usr')
+      const other = newId('usr')
+      const ownTenant = newId('tnt')
+      const otherTenant = newId('tnt')
+      const otherEmail = 'other@example.test'
       await pool.query(`
         INSERT INTO core.users (id, email, name, locale, status, is_platform_admin) VALUES
           ($1, 'Person@EXAMPLE.test', 'Person', 'tr', 'active', false),
           ($2, 'admin@example.test', 'Admin', 'en', 'active', true),
-          ($3, 'disabled@example.test', 'Disabled', 'en', 'disabled', false)
-      `, [regular, admin, newId('usr')])
-      const db = identityDatabase(pool)
+          ($3, 'disabled@example.test', 'Disabled', 'en', 'disabled', false),
+          ($4, $5, 'Other person', 'en', 'active', false)
+      `, [regular, admin, newId('usr'), other, otherEmail])
+      await pool.query("INSERT INTO core.plans (id,name,limits) VALUES ('email-login','Email login','{}')")
+      for (const [userId, tenantId, slug] of [[regular, ownTenant, 'north'], [other, otherTenant, 'south']] as const) {
+        const roleId = newId('rol')
+        await pool.query("INSERT INTO core.tenants (id,slug,name,plan_id,status) VALUES ($1,$2,$2,'email-login','active')", [tenantId, slug])
+        await pool.query("INSERT INTO core.roles (id,tenant_id,key,name,permissions) VALUES ($1,$2,'reader','Reader',ARRAY['forms:read'])",
+          [roleId, tenantId])
+        await pool.query("INSERT INTO core.memberships (id,tenant_id,user_id,role_id,status) VALUES ($1,$2,$3,$4,'active')",
+          [newId('mem'), tenantId, userId, roleId])
+      }
+      const db = identityDatabase(pool, ['tenancy'])
       const queue = new PostgresJobQueue(url, () => {})
       await queue.start()
       const sessions = createIdentitySessions(db, { masterKey })
@@ -59,11 +74,13 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('queues requests, confi
         })
         await kernel.jobs.startWorker(() => {})
         let installationOrigin = new URL(publicUrl)
+        const { resolvePermissions } = kernel.authorization ?? expect.unreachable('Expected the organization permission resolver')
         const app = createHttpApp({
           version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
           rateLimiter: createRateLimiter(db, { secret: masterKey }),
           security: { requests: kernel.requests, authenticate: createSessionAuthenticator({ sessions, async resolvePermissions() { return null } }) },
-          routes: [...createMagicLinkRoutes(kernel, undefined, async () => installationOrigin), {
+          routes: [...createMagicLinkRoutes(kernel, undefined, async () => installationOrigin),
+            ...createSessionManagementRoutes({ sessions, resolvePermissions }), {
             method: 'get', path: '/admin/', operationId: 'checkMagicSession', summary: 'Management session fixture', authentication: 'required',
             responses: { 200: { description: 'Accepted' } }, handler: () => Response.json({ actor: kernel.requests.require().actor }),
           }],
@@ -88,14 +105,18 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('queues requests, confi
           expect(invalidDestination.status).toBe(422)
           for (const email of [' Person@Example.test ', 'missing@example.test', 'disabled@example.test']) await requestLink(email)
           await requestLink('admin@example.test', 'platform')
+          await requestLink(otherEmail)
           await vi.waitFor(async () => {
             expect(await pool.query(`SELECT name, count(*)::int AS count FROM pgboss.job
               WHERE name IN ('auth-magic-link.send', 'auth-magic-link.send-platform') AND state = 'completed' GROUP BY name ORDER BY name`))
-              .toEqual([{ name: 'auth-magic-link.send', count: 3 }, { name: 'auth-magic-link.send-platform', count: 1 }])
+              .toEqual([{ name: 'auth-magic-link.send', count: 4 }, { name: 'auth-magic-link.send-platform', count: 1 }])
           }, { timeout: 12_000, interval: 100 })
-          expect(sent.map(delivery => delivery.to).sort()).toEqual(['Person@EXAMPLE.test', 'admin@example.test'].sort())
+          expect(sent.map(delivery => delivery.to).sort()).toEqual(['Person@EXAMPLE.test', 'admin@example.test', otherEmail].sort())
           const memberLink = sent.find(delivery => delivery.to.startsWith('Person'))?.link ?? expect.unreachable('Expected a member link')
           const adminLink = sent.find(delivery => delivery.to.startsWith('admin'))?.link ?? expect.unreachable('Expected an admin link')
+          const otherLink = sent.find(delivery => delivery.to === otherEmail)?.link ?? expect.unreachable('Expected the other member link')
+          const legacyToken = otherLink.hash.slice(1)
+          const legacyPath = requestPath + '/' + legacyToken
           const token = memberLink.hash.slice(1)
           const adminToken = adminLink.hash.slice(1)
           const hash = createHash('sha256').update(token).digest('hex')
@@ -133,9 +154,36 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('queues requests, confi
             .toEqual([{ consumed_at: null }])
           expect(await pool.query('SELECT count(*)::int AS count FROM core.sessions WHERE user_id = $1', [regular])).toEqual([{ count: 0 }])
 
+          async function selectOrganization(page: Page, userId: string, tenantId: string, foreign: string) {
+            const profile = () => page.request.get(origin + '/api/v1/me')
+            const account = await profile()
+            expect(account.status()).toBe(200)
+            expect(await account.json()).toMatchObject({ user: { id: userId }, activeTenantId: null, memberships: [{ tenantId }] })
+            const csrf = (await page.context().cookies(origin)).find(cookie => cookie.name === '__Host-wf_csrf')?.value
+              ?? expect.unreachable('Expected a browser session request proof')
+            const switchTo = (target: string) => page.request.post(origin + '/api/v1/session/switch-tenant', {
+              headers: { Origin: origin, 'X-WF-CSRF': csrf }, data: { tenantId: target },
+            })
+            expect((await switchTo(foreign)).status()).toBe(403)
+            expect((await switchTo(tenantId)).status()).toBe(204)
+            expect(await (await profile()).json()).toMatchObject({ user: { id: userId }, activeTenantId: tenantId, memberships: [{ tenantId }] })
+          }
+          const legacyPreview = await fetch(origin + legacyPath)
+          expect(legacyPreview.status).toBe(200)
+          const legacyProof = /name="proof" value="([A-Za-z0-9+/=]+)"/u.exec(await legacyPreview.text())?.[1]
+          const legacyConfirmation = prepareConfirmation(legacyProof, legacyPreview.headers.getSetCookie())
+          expect((await confirm(legacyToken, memberConfirmation, true)).status).toBe(403)
+          expect((await confirm(token, legacyConfirmation)).status).toBe(403)
+          expect(await pool.query('SELECT count(*)::int AS count FROM core.sessions WHERE user_id = ANY($1::text[])', [[regular, other]]))
+            .toEqual([{ count: 0 }])
+
           const browser = await chromium.launch()
           try {
             const page = await browser.newPage({ locale: 'tr-TR' })
+            const second = await browser.newPage({ locale: 'en-US' })
+            const legacy = await second.goto(origin + legacyPath)
+            expect(legacy?.status()).toBe(200)
+            expect((await second.request.get(origin + '/api/v1/me')).status()).toBe(401)
             const preparation = page.waitForResponse(response => response.url() === origin + requestPath + '/prepare')
             const review = await page.goto(origin + memberLink.pathname + memberLink.hash)
             expect(review?.url()).toBe(origin + memberLink.pathname)
@@ -150,6 +198,16 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('queues requests, confi
             expect(new URLSearchParams(confirmation.request().postData() ?? '').get('token')).toBe(token)
             await page.waitForURL(origin + '/admin/')
             expect(await page.locator('body').innerText()).toContain(regular)
+            await selectOrganization(page, regular, ownTenant, otherTenant)
+            expect((await second.request.get(origin + '/api/v1/me')).status()).toBe(401)
+            const legacyRedeemed = second.waitForResponse(item => item.url() === origin + legacyPath && item.request().method() === 'POST')
+            await second.getByRole('button', { name: 'Sign in', exact: true }).click()
+            expect((await legacyRedeemed).status()).toBe(303)
+            await second.waitForURL(origin + '/admin/')
+            await selectOrganization(second, other, otherTenant, ownTenant)
+            expect(await (await page.request.get(origin + '/api/v1/me')).json()).toMatchObject({
+              user: { id: regular }, activeTenantId: ownTenant,
+            })
           } finally { await browser.close() }
 
           function confirm(credential: string, confirmation: ReturnType<typeof prepareConfirmation>, legacy = false, source = origin) {
@@ -175,7 +233,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('queues requests, confi
           expect(await pool.query('SELECT count(*)::int AS count FROM core.sessions WHERE user_id = $1', [admin])).toEqual([{ count: 1 }])
 
           await requestLink('person@example.test')
-          await vi.waitFor(() => expect(sent).toHaveLength(3), { timeout: 6_000, interval: 100 })
+          await vi.waitFor(() => expect(sent).toHaveLength(4), { timeout: 6_000, interval: 100 })
           const unusedLink = sent.find(delivery => delivery.to.startsWith('Person') && delivery.link !== memberLink)?.link
             ?? expect.unreachable('Expected another member link')
           const unusedToken = unusedLink.hash.slice(1)
@@ -198,13 +256,18 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('queues requests, confi
           expect(await pool.query('SELECT consumed_at FROM core.magic_login_tokens WHERE token_hash = $1', [unusedHash]))
             .toEqual([{ consumed_at: null }])
           const audit = await pool.query('SELECT seq::int, actor, action, data FROM core.audit_log ORDER BY seq')
-          expect(audit.map(record => record.seq)).toEqual([1, 2, 3, 4, 5, 6])
+          expect(audit.map(record => record.seq)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9])
           expect(audit.filter(record => record.action === 'auth.login.accepted')).toMatchObject([
             { actor: { type: 'user', id: regular }, data: { method: 'magic-link', mfaPending: false } },
+            { actor: { type: 'user', id: other }, data: { method: 'magic-link', mfaPending: false } },
             { actor: { type: 'user', id: admin }, data: { method: 'magic-link', mfaPending: true } },
           ])
+          expect(audit.filter(record => record.action === 'auth.session.tenant_selected')).toMatchObject([
+            { actor: { type: 'user', id: regular }, data: { tenantId: ownTenant } },
+            { actor: { type: 'user', id: other }, data: { tenantId: otherTenant } },
+          ])
           expect(audit.filter(record => record.action === 'auth.login.failed')).toEqual(
-            [2, 4, 5, 6].map(seq => ({ seq, actor: { type: 'system', id: null }, action: 'auth.login.failed', data: { method: 'magic-link' } })),
+            [5, 7, 8, 9].map(seq => ({ seq, actor: { type: 'system', id: null }, action: 'auth.login.failed', data: { method: 'magic-link' } })),
           )
           expect(JSON.stringify(audit)).not.toContain(token)
           expect(JSON.stringify(audit)).not.toContain(hash)
