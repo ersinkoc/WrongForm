@@ -9,6 +9,7 @@ const memberQuotaRow = v.strictObject({
 })
 type MemberSeats = 'active' | 'reserved'
 const acceptedCountSchema = v.number().int().positive().max(Number.MAX_SAFE_INTEGER)
+const formCountSchema = v.number().int().min(0).max(Number.MAX_SAFE_INTEGER)
 
 export async function readMemberQuota(sql: SqlExecutor, tenantId: string, seats: MemberSeats, excluding?: string) {
   const [row] = await sql.query(`
@@ -30,6 +31,25 @@ export async function requireMemberCapacity(sql: SqlExecutor, tenantId: string, 
   }
 }
 
+async function readPlanLimits(authority: SqlExecutor, tenantId: string) {
+  const [plan] = await authority.query(`
+    SELECT p.limits FROM core.tenants t JOIN core.plans p ON p.id = t.plan_id WHERE t.id = $1
+  `, [tenantId])
+  if (!plan) throw new WfError('tenant.not_found', 'The organization was not found')
+  return storedLimits.parse(plan.limits)
+}
+
+export async function readFormUsage(sql: SqlExecutor, tenantId: string) {
+  const [row] = await sql.query('SELECT count(*)::float8 AS count FROM core.forms WHERE tenant_id = $1 AND deleted_at IS NULL', [tenantId])
+  return formCountSchema.parse(row?.count)
+}
+
+export async function reserveFormCapacity(sql: SqlExecutor, authority: SqlExecutor, tenantId: string) {
+  await sql.query("SELECT pg_advisory_xact_lock(hashtextextended('wrongform:form-capacity:' || $1::text, 0))", [tenantId])
+  const { forms } = await readPlanLimits(authority, tenantId)
+  return forms === null || (await readFormUsage(sql, tenantId)) < forms
+}
+
 export async function readMonthlySubmissionUsage(sql: SqlExecutor, tenantId: string, now: Date) {
   const [row] = await sql.query(`
     SELECT accepted_count::float8 AS count FROM core.submission_monthly_usage
@@ -39,11 +59,7 @@ export async function readMonthlySubmissionUsage(sql: SqlExecutor, tenantId: str
 }
 
 export async function enforceMonthlySubmissionLimit(sql: SqlExecutor, authority: SqlExecutor, tenantId: string, now: Date) {
-  const [plan] = await authority.query(`
-    SELECT p.limits FROM core.tenants t JOIN core.plans p ON p.id = t.plan_id WHERE t.id = $1
-  `, [tenantId])
-  if (!plan) throw new WfError('tenant.not_found', 'The organization was not found')
-  const { submissionsPerMonth } = storedLimits.parse(plan.limits)
+  const { submissionsPerMonth } = await readPlanLimits(authority, tenantId)
   if (submissionsPerMonth === null) return
 
   // The submission insert holds the monthly counter's write lock until commit.

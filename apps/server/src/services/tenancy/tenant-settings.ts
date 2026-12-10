@@ -7,7 +7,7 @@ import { noStore, tenantColumns, tenantRow } from './platform-records.js'
 import { checkRevision, etagHeader, ifMatch, revisionColumn, versioned } from './record-revision.js'
 import { tenantManagement } from './tenant-management.js'
 import type { TenantManagementKernel } from './tenant-management.js'
-import { readMemberQuota, readMonthlySubmissionUsage } from './tenant-usage.js'
+import { readFormUsage, readMemberQuota, readMonthlySubmissionUsage } from './tenant-usage.js'
 
 const path = '/api/v1/tenant'
 const tenantSettingsRow = tenantRow.extend({ settings: v.record(v.unknown()) })
@@ -73,9 +73,10 @@ export function createTenantSettingsRoutes({ kernel, content }: {
     async handler() {
       const usage = await readUsage(async (tx, { tenantId, now }, _allowed, authority) => {
         const { planId, limits, used } = await readMemberQuota(authority, tenantId, 'reserved')
+        const forms = await readFormUsage(tx, tenantId)
         const submissionsPerMonth = await readMonthlySubmissionUsage(tx, tenantId, now) ?? 0
         return { planId, limits, usage: {
-          forms: null, members: Number(used), submissionsPerMonth, storageBytes: null, aiTokensPerMonth: null, customDomains: null,
+          forms, members: Number(used), submissionsPerMonth, storageBytes: null, aiTokensPerMonth: null, customDomains: null,
         } }
       })
       return jsonResponse(tenantUsageSchema.parse(usage), 200, noStore)

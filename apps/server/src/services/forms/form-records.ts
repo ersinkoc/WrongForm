@@ -6,6 +6,7 @@ import type { FormSchema } from '@wrongform/builder-core'
 import type { createFormSchema, updateFormSchema } from '../../api/schemas/forms.js'
 import { formMetadataSchema } from '../../api/schemas/forms.js'
 import { recordTag } from '../tenancy/record-revision.js'
+import { reserveFormCapacity } from '../tenancy/tenant-usage.js'
 import { loadTemplate } from '../templates/template-records.js'
 import { requireFormPermission, requireFormWorkspace } from './form-access.js'
 import type { FormScope } from './form-access.js'
@@ -58,10 +59,11 @@ async function initialSchema(tx: SqlExecutor, scope: FormScope, source: InitialF
 
 export async function insertForm(tx: SqlExecutor, scope: FormScope, input: Pick<FormCreation, 'title' | 'workspaceId'>, source: InitialFormSource, authority = tx) {
   const draft = await initialSchema(tx, scope, source, authority)
-  return insertNamedDraft(tx, scope, input, draft)
+  return insertNamedDraft(tx, scope, input, draft, authority)
 }
 
-export async function insertNamedDraft(tx: SqlExecutor, scope: FormScope, input: Pick<FormCreation, 'title' | 'workspaceId'>, draft: FormSchema) {
+export async function insertNamedDraft(tx: SqlExecutor, scope: FormScope, input: Pick<FormCreation, 'title' | 'workspaceId'>, draft: FormSchema, authority: SqlExecutor) {
+  if (!await reserveFormCapacity(tx, authority, scope.tenantId)) throw new WfError('quota.forms', 'The organization has reached its form limit')
   const id = newId('frm')
   const initialSlug = slugify(input.title, { strict: true, locale: draft.settings.defaultLocale }).slice(0, 80).replace(/-$/u, '') || 'form'
   const suffix = id.slice(4).toLowerCase()

@@ -221,10 +221,18 @@ async function exerciseDigitization(source: DatabasePool, pool: DatabasePool, ur
     const create = { title: 'Prepared contact form', workspaceId, jobId: id }
     await expect(client.createFormFromDigitize({ ...create, workspaceId: foreignWorkspace }, 'wrong-workspace'))
       .rejects.toMatchObject({ status: 404 })
+    const formLimit = (limit: number | null) => source.query(`UPDATE core.plans p SET limits = p.limits || jsonb_build_object('forms', $2::int)
+      FROM core.tenants t WHERE t.plan_id = p.id AND t.id = $1`, [tenantId, limit])
+    await formLimit(1)
+    await expect(client.createFormFromDigitize(create, 'apply-first')).rejects.toMatchObject({ status: 402, code: 'quota.forms' })
+    expect(await pool.query('SELECT applied_form_id FROM core.ai_digitize_jobs WHERE tenant_id = $1 AND id = $2', [tenantId, id]))
+      .toEqual([{ applied_form_id: null }])
+    await formLimit(2)
     const [created, repeated] = await Promise.all([
       client.createFormFromDigitize(create, 'apply-first'), client.createFormFromDigitize(create, 'apply-concurrent'),
     ])
     expect(created.id).toBe(repeated.id)
+    await formLimit(null)
     expect(await pool.query('SELECT applied_form_id FROM core.ai_digitize_jobs WHERE tenant_id = $1 AND id = $2', [tenantId, id]))
       .toEqual([{ applied_form_id: created.id }])
     expect(await pool.query("SELECT source, kind FROM core.form_ops WHERE tenant_id = $1 AND form_id = $2", [tenantId, created.id]))

@@ -3560,6 +3560,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Birincildeki plan sınırı etkin veritabanındaki sayaçla uygulanır; paylaşılan ve atanmış hedeflerden aynı kullanım döner. Aşıma 402 döner ve başarılı makbuz tekrarlanabilir.
 - Doğrulama: Paylaşılan PostgreSQL'de 17 test, atanmış PostgreSQL'de uçtan uca prova ve kuruluş ayarlarında iki Chromium testi geçti. Genel doğrulamanın kapsam koşusunda 2.983 test geçti. 100 alanlı gönderimin yerel P95 süresi 88,24 ms olarak ölçüldü.
 
+### P7-T16cd — Kuruluşun form kotasını uygula
+- [x] Durum
+- Bağımlılık: P7-T16cc
+- Referans: §2.7 ve §2.9, `03 §2`, `07 §4.2 ve §4.4`, ADR 1174
+- Dosyalar: Form oluşturma, örnek kurulum, kuruluş kullanım API'si ve yönetim ekranları, PostgreSQL ve Chromium testleri
+- Kabul kriterleri: Oluşturma ve kopyalama aynı kuruluş kotasını paylaşır. Başarılı istek tekrarlanabilir. Silme yer açar. Plan birincilden ve sayı etkin içerik veritabanından okunur. Kuruluş ayarları kullanımı ve limiti gösterir.
+- Doğrulama: Dört dosyada beş PostgreSQL testi, ayrı PostgreSQL 19 hedef provası ve kuruluş ayarlarında iki Chromium testi geçti. Genel doğrulamanın kapsam koşusunda 2.983 test geçti.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.

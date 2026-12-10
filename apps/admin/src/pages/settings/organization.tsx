@@ -61,6 +61,8 @@ export default function Organization() {
   const [current, { usage, limits }] = data.value
   const record = saved ?? current
   const tenant = record.value
+  const formCount = usage.forms
+  const formLimit = limits.forms
   const responseCount = usage.submissionsPerMonth
   const responseLimit = limits.submissionsPerMonth
   return <>
@@ -69,6 +71,12 @@ export default function Organization() {
       <Card><dl><dt>{t('tenant.plan')}</dt><dd>{tenant.planId}</dd></dl></Card>
       <Card><dl><dt>{t('tenant.members')}</dt><dd>{formatNumber(usage.members)}</dd></dl></Card>
       <Card><dl><dt>{t('tenant.limit')}</dt><dd>{limits.members === null ? t('app.unlimited') : formatNumber(limits.members)}</dd></dl></Card>
+      {typeof formCount === 'number' && formLimit !== undefined && <Card><dl>
+        <dt>{t('tenant.formsInUse')}</dt>
+        <dd>{formLimit === null
+          ? t('tenant.formsUnlimited', { used: formatNumber(formCount) })
+          : t('tenant.formsOfLimit', { used: formatNumber(formCount), limit: formatNumber(formLimit) })}</dd>
+      </dl></Card>}
       {typeof responseCount === 'number' && responseLimit !== undefined && <Card><dl>
         <dt>{t('tenant.monthlyResponses')}</dt>
         <dd>{responseLimit === null

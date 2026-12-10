@@ -139,6 +139,7 @@ function errorKey(error: unknown): Message {
     case 'conflict.domain_archived': return 'domains.alreadyArchived'
     case 'quota.custom_domains': return 'domains.planLimit'
     case 'quota.members': return 'error.memberQuota'
+    case 'quota.forms': return 'error.formQuota'
     case 'validation.failed': return 'error.invalidForm'
     default: return 'error.generic'
   }

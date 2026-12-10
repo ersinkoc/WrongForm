@@ -1,5 +1,5 @@
 import { createIdentitySessions, createWrongformKernel, newId, runCoreMigrations } from '@wrongform/kernel'
-import { createFormRoutes, createHttpApp, createSessionAuthenticator, createTemplateRoutes, createTenantWorkspaceRoutes, seedSystemTemplates, sessionCookies, startServer } from '@wrongform/server'
+import { createFormRoutes, createHttpApp, createSessionAuthenticator, createTemplateRoutes, createTenantSettingsRoutes, createTenantWorkspaceRoutes, seedSystemTemplates, sessionCookies, startServer } from '@wrongform/server'
 import { expect, test } from 'vitest'
 import { identityDatabase } from './identity-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
@@ -43,7 +43,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('manages forms through 
     await pool.query(`INSERT INTO core.users (id, name, email, locale)
       VALUES ($1, 'Owner', 'owner@example.test', 'tr'), ($2, 'Editor', 'editor@example.test', 'en')`, [owner, editor])
     await pool.query(`INSERT INTO core.roles (id, tenant_id, key, name, permissions) VALUES
-      ($1, $3, 'owner', 'Owner', ARRAY['forms:read','forms:create','forms:edit','forms:delete','workspaces:manage']),
+      ($1, $3, 'owner', 'Owner', ARRAY['tenant:read','forms:read','forms:create','forms:edit','forms:delete','workspaces:manage']),
       ($2, $3, 'editor', 'Editor', ARRAY[]::text[])`, [ownerRole, editorRole, tenant])
     await pool.query(`INSERT INTO core.memberships (id, tenant_id, user_id, role_id, status)
       VALUES ($1, $3, $4, $6, 'active'), ($2, $3, $5, $7, 'active')`, [newId('mem'), newId('mem'), tenant, owner, editor, ownerRole, editorRole])
@@ -65,7 +65,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('manages forms through 
     const app = createHttpApp({
       version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
       security: { requests: kernel.requests, authenticate: createSessionAuthenticator({ sessions, resolvePermissions }) },
-      routes: [...createFormRoutes(kernel), ...createTemplateRoutes(kernel), ...createTenantWorkspaceRoutes({ kernel })],
+      routes: [...createFormRoutes(kernel), ...createTemplateRoutes(kernel), ...createTenantSettingsRoutes({ kernel }), ...createTenantWorkspaceRoutes({ kernel })],
     })
     const server = await startServer({ mode: 'api', http: { app, hostname: '127.0.0.1', port: 0 }, kernel, async closeInfrastructure() {} })
     const endpoint = `http://127.0.0.1:${server.address?.port ?? expect.unreachable('Missing listener')}/api/v1/forms`
@@ -210,6 +210,30 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('manages forms through 
       expect((await request(path)).status).toBe(404)
       expect(await pool.query('SELECT status, deleted_at FROM core.forms WHERE tenant_id = $1 AND id = $2', [tenant, first.id]))
         .toEqual([{ status: 'archived', deleted_at: expect.any(Date) }])
+
+      const readUsage = () => request('/api/v1/tenant/usage').then(response => response.json())
+      const setFormLimit = (limit: number) => pool.query("UPDATE core.plans SET limits = jsonb_build_object('forms', $1::int) WHERE id = 'starter'", [limit])
+      const createAtLimit = () => request('', { method: 'POST', body: { title: 'Last new form', workspaceId: hidden }, key: 'quota-create' })
+      const copyAtLimit = () => request(`/${imported.id}/duplicate`, { method: 'POST', session: editorSession, body: { ...copyInput, title: 'Last duplicate' }, key: 'quota-copy' })
+      expect(await readUsage()).toMatchObject({ usage: { forms: 7 }, limits: { forms: null } })
+      await setFormLimit(0)
+      const denied = await createAtLimit()
+      expect(denied.status).toBe(402)
+      expect(await denied.json()).toMatchObject({ code: 'quota.forms' })
+      expect((await duplicate()).id).toBe(copy.id)
+      await setFormLimit(8)
+      const [createdAtLimit, copiedAtLimit] = await Promise.all([createAtLimit(), copyAtLimit()])
+      expect([createdAtLimit.status, copiedAtLimit.status].sort()).toEqual([201, 402])
+      expect(await readUsage()).toMatchObject({ usage: { forms: 8 }, limits: { forms: 8 } })
+      const succeeded = createdAtLimit.ok ? createAtLimit : copyAtLimit
+      const rejected = createdAtLimit.ok ? copyAtLimit : createAtLimit
+      const last = await readForm(createdAtLimit.ok ? createdAtLimit : copiedAtLimit)
+      expect((await readForm(await succeeded())).id).toBe(last.id)
+      expect((await rejected()).status).toBe(402)
+      expect((await request('/' + last.id, { method: 'DELETE', etag: last.etag })).status).toBe(204)
+      expect(await readUsage()).toMatchObject({ usage: { forms: 7 } })
+      expect((await rejected()).status).toBe(201)
+      expect(await readUsage()).toMatchObject({ usage: { forms: 8 } })
       await pool.query("UPDATE core.workspace_grants SET revoked_at = statement_timestamp() WHERE tenant_id = $1 AND id = 'editor-scope'", [tenant])
       expect((await request('/workspace-options', { session: editorSession })).status).toBe(403)
       expect((await request('/readable-workspaces', { session: editorSession })).status).toBe(403)

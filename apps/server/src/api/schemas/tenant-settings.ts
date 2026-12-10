@@ -29,5 +29,5 @@ export const storedTenantSettings = v.object({
 const usageCount = v.number().int().min(0).max(Number.MAX_SAFE_INTEGER)
 export const tenantUsageSchema = v.strictObject({
   planId: planIdSchema, limits: planLimitsSchema,
-  usage: planLimitsSchema.extend({ members: usageCount, submissionsPerMonth: usageCount }),
+  usage: planLimitsSchema.extend({ forms: usageCount, members: usageCount, submissionsPerMonth: usageCount }),
 })

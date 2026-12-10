@@ -885,12 +885,16 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
     expect(await target.query('SELECT session_id FROM core.respondent_drafts WHERE tenant_id = $1 AND session_id = $2', [tenant, submitSession]))
       .toEqual([{ session_id: submitSession }])
     const usagePath = '/api/v1/tenant/usage'
-    const organizationUsage = v.object({ planId: v.string(), usage: v.object({ submissionsPerMonth: v.number() }) })
+    const organizationUsage = v.object({ planId: v.string(), usage: v.object({ forms: v.number(), submissionsPerMonth: v.number() }) })
     const beforeUsage = organizationUsage.parse(await (await get(usagePath)).json())
     const usageQuery = "SELECT accepted_count::int AS count FROM core.submission_monthly_usage WHERE tenant_id = $1 AND period = to_char(statement_timestamp() AT TIME ZONE 'UTC', 'YYYY-MM')"
     const sourceUsage = await source.query(usageQuery, [tenant])
     const [previousPlan] = await source.query('SELECT limits::text AS limits FROM core.plans WHERE id = $1', [beforeUsage.planId])
     const previousLimits = v.string().parse(previousPlan?.limits)
+    const restorePlan = async () => {
+      expect(await source.query('UPDATE core.plans SET limits = $2::text::jsonb WHERE id = $1 RETURNING limits::text AS limits',
+        [beforeUsage.planId, previousLimits])).toEqual([{ limits: previousLimits }])
+    }
     const limit = beforeUsage.usage.submissionsPerMonth + 1
     await source.query("UPDATE core.plans SET limits = limits || jsonb_build_object('submissionsPerMonth', $2::bigint) WHERE id = $1", [beforeUsage.planId, limit])
     const posted = await submit()
@@ -903,7 +907,7 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
     expect(await (await get(usagePath)).json()).toMatchObject({ usage: { submissionsPerMonth: limit }, limits: { submissionsPerMonth: limit } })
     expect(await target.query(usageQuery, [tenant])).toEqual([{ count: limit }])
     expect(await source.query(usageQuery, [tenant])).toEqual(sourceUsage)
-    await source.query('UPDATE core.plans SET limits = $2::jsonb WHERE id = $1', [beforeUsage.planId, previousLimits])
+    await restorePlan()
     expect(receipt.trackingToken).toMatch(/^[A-Za-z0-9_-]{43}\.[A-Za-z0-9_-]{43}$/u)
     const trackingPath = '/api/public/v1/tracking/' + receipt.trackingToken
     expect((await get(trackingPath)).status).toBe(200)
@@ -2367,7 +2371,7 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
     const createOnTarget = () => createEditorForm('/api/v1/forms', 'Dedicated blank form', 'dedicated-create-blank')
     const blanks = await Promise.all([createOnTarget(), createOnTarget()])
     const blankRecords: unknown[] = await Promise.all(blanks.map(result => result.json()))
-    expect(blanks.map(result => result.status)).toEqual([201, 201])
+    expect(blanks.map(result => result.status), JSON.stringify(blankRecords)).toEqual([201, 201])
     expect(blankRecords[0]).toEqual(blankRecords[1])
     const blankRecord = v.object({ id: v.string() }).parse(blankRecords[0])
     const newDraftPath = (id: string) => '/api/v1/forms/' + id + '/draft'
@@ -2518,6 +2522,12 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
     const emptyWorkspace = await get('/api/v1/forms?workspaceId=' + canonicalLeaf)
     expect(emptyWorkspace.status).toBe(200)
     expect(await emptyWorkspace.json()).toEqual({ items: [], nextCursor: null })
+    const liveForms = 'SELECT count(*)::int AS count FROM core.forms WHERE tenant_id = $1 AND deleted_at IS NULL'
+    const primaryForms = await source.query(liveForms, [tenant])
+    const beforeForms = organizationUsage.parse(await (await get(usagePath)).json()).usage.forms
+    expect(await target.query(liveForms, [tenant])).toEqual([{ count: beforeForms }])
+    const formLimit = beforeForms + 2
+    await source.query("UPDATE core.plans SET limits = limits || jsonb_build_object('forms', $2::bigint) WHERE id = $1", [beforeUsage.planId, formLimit])
     const createInWorkspace = (workspaceId: string) => workspaceRequest('/api/v1/forms', 'POST',
       { title: 'Workspace placement fixture', workspaceId }, { 'Idempotency-Key': 'assigned-workspace-form' })
     const leafForm = await createInWorkspace(canonicalLeaf)
@@ -2531,6 +2541,13 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
       { title: 'Workspace placement copy', workspaceId: canonicalDestination })
     expect(copiedForm.status).toBe(201)
     const copiedFormId = readWorkspaceId.parse(await copiedForm.json()).id
+    const rejectedCopy = await workspaceRequest('/api/v1/forms/' + leafFormId + '/duplicate', 'POST',
+      { title: 'Workspace over capacity', workspaceId: canonicalDestination })
+    expect(rejectedCopy.status).toBe(402)
+    expect(await rejectedCopy.json()).toMatchObject({ code: 'quota.forms' })
+    expect(await (await get(usagePath)).json()).toMatchObject({ usage: { forms: formLimit }, limits: { forms: formLimit } })
+    expect(await source.query(liveForms, [tenant])).toEqual(primaryForms)
+    await restorePlan()
     const archiveWorkspace = async (id: string) => {
       const detail = workspaceSettings + '/' + id
       return workspaceRequest(detail, 'DELETE', undefined, { 'If-Match': revision(await get(detail)) })

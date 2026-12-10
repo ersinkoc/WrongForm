@@ -105,10 +105,10 @@ export const recoverySchema = v.object({ recoveryCodes: strings })
 export const tenantSchema = v.object({ id: v.string(), slug: v.string(), name: v.string(), planId: v.string(),
   settings: v.object({ pdfa: v.boolean().exactOptional(), locale: v.string(), timezone: v.string(), branding: v.object({ primary: v.string().nullable(), primaryContrast: v.string().nullable() }) }),
 })
-const monthlyResponses = v.number().int().min(0).max(Number.MAX_SAFE_INTEGER).nullable().exactOptional()
+const optionalUsageCount = v.number().int().min(0).max(Number.MAX_SAFE_INTEGER).nullable().exactOptional()
 export const usageSchema = v.object({
-  usage: v.object({ members: v.number(), submissionsPerMonth: monthlyResponses }),
-  limits: v.object({ members: v.number().nullable(), submissionsPerMonth: monthlyResponses }),
+  usage: v.object({ forms: optionalUsageCount, members: v.number(), submissionsPerMonth: optionalUsageCount }),
+  limits: v.object({ forms: optionalUsageCount, members: v.number().nullable(), submissionsPerMonth: optionalUsageCount }),
 })
 const oidcMappingRule = v.strictObject({ equals: v.string(), roleKey: v.string(),
   workspaceGrants: v.array(v.strictObject({ workspaceId: v.string(), permissions: strings })).exactOptional(),

@@ -2,6 +2,7 @@ import type { FormSchema, Node } from '@wrongform/builder-core'
 import { emptySchema, newId, satisfiesVersionRange, tenantIdSchema } from '@wrongform/kernel'
 import type { EventOrigin, Outbox, SqlExecutor } from '@wrongform/kernel'
 import { insertFormDraft } from '../forms/form-records.js'
+import { reserveFormCapacity } from './tenant-usage.js'
 
 type Field = Extract<Node, { kind: 'field' }>
 
@@ -51,7 +52,7 @@ export async function seedDemoForm(sql: SqlExecutor, outbox: Pick<Outbox, 'bind'
   if (!tenantIdSchema.safeParse(tenantId).success) return
   const [available] = await sql.query(`
     SELECT w.id, i.version FROM core.workspaces w
-    JOIN core.tenants t ON t.id = w.tenant_id AND t.status = 'active'
+    JOIN core.tenants t ON t.id = w.tenant_id AND t.status = 'active' AND t.db_target = 'shared'
     JOIN core.tenant_plugins p ON p.tenant_id = w.tenant_id AND p.plugin_id = 'core-fields' AND p.enabled
     JOIN core.plugin_installations i ON i.plugin_id = p.plugin_id AND i.status = 'installed'
       AND i.trust = 'core' AND i.package_name = '@wrongform/plugin-core-fields'
@@ -65,6 +66,7 @@ export async function seedDemoForm(sql: SqlExecutor, outbox: Pick<Outbox, 'bind'
   const id = tenantId.replace(/^tnt_/u, 'frm_')
   const [existing] = await sql.query('SELECT deleted_at FROM core.forms WHERE tenant_id = $1 AND id = $2', [tenantId, id])
   if (existing) return existing.deleted_at === null ? id : undefined
+  if (!await reserveFormCapacity(sql, sql, tenantId)) return
   const form = await insertFormDraft(sql, {
     id, tenantId, workspaceId: available.id, slug: 'demo-ekip-talebi', title: 'Örnek ekip talebi', draft: demoDraft(), createdBy: owner,
   })

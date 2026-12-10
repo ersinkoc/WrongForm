@@ -105,7 +105,7 @@ export function createFormRoutes(kernel: FormKernel, router?: Pick<TenantContent
   }, jsonBodyRoute({
     path: collectionPath, method: 'post', operationId: 'createForm', summary: 'Create a form and its initial draft',
     authentication: 'required', parameters: [idempotencyKey], body: createFormSchema, maxBodyBytes: 1_048_576,
-    responses: { 201: { description: 'Form created', schema: formMetadataSchema, headers: etagHeader } },
+    responses: { 201: { description: 'Form created', schema: formMetadataSchema, headers: etagHeader }, 402: { description: 'Organization form limit reached' } },
   }, async ({ request }, input) => {
     const form = await write(async (tx, scope, authority) => {
       await prepareFormWorkspace(tx, authority, scope, 'forms:create', input.workspaceId)
@@ -127,7 +127,7 @@ export function createFormRoutes(kernel: FormKernel, router?: Pick<TenantContent
             if (!proposal) throw new WfError('ai.not_found', 'The digitization proposal was not found')
             const { base, transaction } = proposal
             const schema = createAiGenerationDraft(base.locale, base.mode, base.pageId)
-            const form = await insertNamedDraft(tx, scope, input, schema)
+            const form = await insertNamedDraft(tx, scope, input, schema, authority)
             await initializeAiDraft(kernel, tx, scope, form.id, { schema, rev: 0, workspaceId: form.workspaceId, title: form.title }, transaction, authority)
             if ('digitizeJobId' in from) await linkDigitizedForm(tx, scope, { id: from.digitizeJobId, formId: form.id })
             created = await loadForm(tx, scope, form.id, 'forms:create')
@@ -140,7 +140,7 @@ export function createFormRoutes(kernel: FormKernel, router?: Pick<TenantContent
   }), jsonBodyRoute({
     path: `${formPath}/duplicate`, method: 'post', operationId: 'duplicateForm', summary: 'Copy an existing draft into a new form',
     authentication: 'required', parameters: [formId, idempotencyKey], body: duplicateFormSchema, maxBodyBytes: 4_096,
-    responses: { 201: { description: 'Form copied', schema: formMetadataSchema, headers: etagHeader } },
+    responses: { 201: { description: 'Form copied', schema: formMetadataSchema, headers: etagHeader }, 402: { description: 'Organization form limit reached' } },
   }, async ({ request, params }, input) => {
     const id = formIdSchema.parse(params.id)
     const form = await write(async (tx, scope, authority) => {
@@ -149,7 +149,7 @@ export function createFormRoutes(kernel: FormKernel, router?: Pick<TenantContent
       if (tx !== authority) await requireFormWorkspace(authority, scope, 'forms:read', workspaceId)
       return replayCreation(tx, { tenantId: scope.tenantId, actorId: scope.actor.id, operation: 'form.duplicate' },
         request.headers.get('idempotency-key'), [id, input.title, input.workspaceId], formMetadataSchema, async () => {
-          const created = await insertNamedDraft(tx, scope, input, schema)
+          const created = await insertNamedDraft(tx, scope, input, schema, authority)
           await tx.emit('form.created', { title: created.title, workspaceId: created.workspaceId }, { subject: { type: 'form', id: created.id } })
           return created
         })

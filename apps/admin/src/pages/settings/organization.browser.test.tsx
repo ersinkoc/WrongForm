@@ -25,7 +25,7 @@ test('shows the automatic PDF default and saves the organization preference with
     const path = new URL(String(input), location.origin).pathname
     if (path.endsWith('/oidc-provider-options')) return Response.json({ publicOrigin: 'https://forms.example.test', roles: [] })
     if (path.endsWith('/oidc-providers')) return Response.json({ items: [], nextCursor: null })
-    if (path.endsWith('/usage')) return Response.json({ usage: { members: 1, submissionsPerMonth: 23 }, limits: { members: 10, submissionsPerMonth: 60 } })
+    if (path.endsWith('/usage')) return Response.json({ usage: { forms: 5, members: 1, submissionsPerMonth: 23 }, limits: { forms: 8, members: 10, submissionsPerMonth: 60 } })
     if (init?.method === 'GET') return Response.json(tenant, { headers: { ETag: '"initial"' } })
     expect(init?.method).toBe('PATCH')
     expect(new Headers(init?.headers).get('if-match')).toBe('"initial"')
@@ -37,6 +37,8 @@ test('shows the automatic PDF default and saves the organization preference with
     flushSync(() => root.render(<I18nProvider i18n={createAdminI18n('en')}><TenantScope profile={profile}>
       <Organization />
     </TenantScope></I18nProvider>))
+    await expect.element(page.getByText('Forms in use', { exact: true })).toBeVisible()
+    await expect.element(page.getByText('5 of 8', { exact: true })).toBeVisible()
     await expect.element(page.getByText('Responses this month', { exact: true })).toBeVisible()
     await expect.element(page.getByText('23 of 60', { exact: false })).toBeVisible()
     const setting = page.getByRole('switch', { name: 'Archive automatic PDFs' })
