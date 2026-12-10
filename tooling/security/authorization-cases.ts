@@ -73,6 +73,15 @@ export const authorizationCases = [
     operations: ['listTenantRoles', 'createTenantRole', 'getTenantRole', 'updateTenantRole', 'archiveTenantRole'],
   },
   {
+    id: 'default-role-form-resource-contract',
+    file: 'packages/postgres/src/form-resource-permissions.integration.test.ts',
+    title: 'enforces dataset, theme and form styling permissions for every default role in both organizations',
+    scenario: 'Two organizations and all default roles check typed datasets, theme administration, private media grants and form theme selection.',
+    operations: ['listDatasets', 'createDataset', 'getDataset', 'updateDataset', 'archiveDataset', 'listDatasetRows', 'importDatasetRows',
+      'listThemes', 'createTheme', 'getTheme', 'updateTheme', 'archiveTheme', 'validateThemeCss',
+      'listThemeMedia', 'uploadThemeMedia', 'getThemeMediaLink', 'listFormThemeOptions', 'updateForm'],
+  },
+  {
     id: 'dataset-management-contract',
     file: 'packages/postgres/src/dataset-settings.integration.test.ts',
     title: 'manages typed dataset records with revisions and tenant-owned keys',

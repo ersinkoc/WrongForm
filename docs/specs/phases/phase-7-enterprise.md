@@ -4025,6 +4025,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: İlk prova uygulamayı derler ve ilk tarayıcı girişini ölçer. Sonraki SMTP ve WebAuthn provaları aynı imajı yeniden derlemeden ayrı kurulumlarda eşzamanlı çalışır. İki günlük ayrı gösterilir, herhangi bir hata dağıtım işini başarısız sayar. WebAuthn kanıtı yayımlanır.
 - Doğrulama: İki gerçek tarayıcı provası ayrı kurulumlarda aynı imajla yerelde 4 dakika 21 saniyede tamamlandı. WebAuthn kanıtı, iki hata yönü, actionlint ve genel doğrulamada 3.013 test geçti.
 
+### P7-T16eg — Varsayılan rollerle form kaynaklarının izinlerini doğrula
+- [x] Durum
+- Bağımlılık: P7-T16dy, P7-T16ea
+- Referans: §2.9, `07 §4.4, §4.5, §4.6 ve §6`, ADR 1021, ADR 1072 ve ADR 1227
+- Dosyalar: PostgreSQL form kaynak izin testi, işlem kanıtı eşlemesi ve ASVS listesi
+- Kabul kriterleri: Sahip, yönetici ve düzenleyici veri kümesini yönetir. Yalnız sahip ve yönetici tema, CSS ve özel tema görsellerini yönetir. Formu düzenleyebilen roller kendi kuruluşunun temasını seçer. Başka kuruluşun tema ve veri kümesi kayıtları, yükleme hedefleri, medya bağlantıları ve tema seçimleri reddedilir. Arşivden geri açılan veri kümesinin satırları korunur.
+- Doğrulama: PostgreSQL senaryosu 18 işlemi doğruladı. Beş rapor testi ve ASVS kontrolü geçti. Paketlenmiş OpenAPI raporundaki 441 işlemin 100'ü iki kuruluşta beş varsayılan rolle sınandı. Genel doğrulamada 3.013 test geçti.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.
