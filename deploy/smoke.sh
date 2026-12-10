@@ -5,9 +5,21 @@ directory=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 project="wrongform-smoke-$(date +%s)-$$"
 export WRONGFORM_PORT=0 WRONGFORM_MAILPIT_PORT=0
 mode=${1:-}
+usage() {
+  printf 'Usage: %s [--browser|--browser-smtp|--browser-smtp-pdf|--browser-passkey|--security-baseline] [--reuse-image]\n' "$0" >&2
+  exit 2
+}
+[ "$#" -le 2 ] || usage
 case "$mode" in
   ''|--browser|--browser-smtp|--browser-smtp-pdf|--browser-passkey|--security-baseline) ;;
-  *) printf 'Usage: %s [--browser|--browser-smtp|--browser-smtp-pdf|--browser-passkey|--security-baseline]\n' "$0" >&2; exit 2 ;;
+  *) usage ;;
+esac
+case "${2:-}" in
+  '') build=--build ;;
+  --reuse-image)
+    docker image inspect "${WRONGFORM_IMAGE:?Set WRONGFORM_IMAGE to an existing application image}" >/dev/null
+    build=--no-build ;;
+  *) usage ;;
 esac
 state=$(mktemp -d)
 scanner=
@@ -62,7 +74,7 @@ if [ "$mode" = --security-baseline ]; then
 fi
 
 started=$(date +%s)
-compose up -d --build --wait --wait-timeout 90
+compose up -d "$build" --wait --wait-timeout 90
 app="http://$(compose port app 3000)"
 if [ "$mode" = "--browser-passkey" ]; then app="$WRONGFORM_PUBLIC_URL"; fi
 mail="http://$(compose port mailpit 8025)"

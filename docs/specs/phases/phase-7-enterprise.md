@@ -4017,6 +4017,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Paketlenen bir işlem başarılı senaryoya bağlı değilse zorunlu CI kontrolü başarısız olur. İşlem kimliği, yöntem ve yol hata çıktısında görünür. İnceleme için JSON raporu doğrulamadan önce yüklenir. Tam kapsanan belge geçer.
 - Doğrulama: Paketlenen 441 işlemin raporu geçti. Kanıtsız örnek işlem eklenen rapor yöntem, yol ve kimlikle reddedildi. Beş rapor testi, actionlint ve genel doğrulamada 3.013 test geçti.
 
+### P7-T16ef — Paketli SMTP ve WebAuthn provalarını eşzamanlı çalıştır
+- [x] Durum
+- Bağımlılık: P7-T16df, P7-T16ee
+- Referans: §2.9, P7-T14, ADR 1226
+- Dosyalar: Docker Compose prova komutu ve CI dağıtım işi
+- Kabul kriterleri: İlk prova uygulamayı derler ve ilk tarayıcı girişini ölçer. Sonraki SMTP ve WebAuthn provaları aynı imajı yeniden derlemeden ayrı kurulumlarda eşzamanlı çalışır. İki günlük ayrı gösterilir, herhangi bir hata dağıtım işini başarısız sayar. WebAuthn kanıtı yayımlanır.
+- Doğrulama: İki gerçek tarayıcı provası ayrı kurulumlarda aynı imajla yerelde 4 dakika 21 saniyede tamamlandı. WebAuthn kanıtı, iki hata yönü, actionlint ve genel doğrulamada 3.013 test geçti.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.

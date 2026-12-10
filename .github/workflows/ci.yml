@@ -213,11 +213,26 @@ jobs:
           name: wrongform-zap-passive
           path: ${{ runner.temp }}/wrongform-zap/wrongform-zap.json
           if-no-files-found: error
-      - run: deploy/smoke.sh --browser-smtp
-      - name: Verify packaged WebAuthn in Chromium
+      - name: Verify packaged SMTP and WebAuthn in Chromium
+        shell: bash
         env:
           WRONGFORM_PASSKEY_REPORT: ${{ runner.temp }}/wrongform-authorization-passkey.json
-        run: deploy/smoke.sh --browser-passkey
+        run: |
+          smoke_logs=$(mktemp -d "$RUNNER_TEMP/wrongform-browser.XXXXXX")
+          trap 'rm -rf -- "$smoke_logs"' EXIT
+          deploy/smoke.sh --browser-smtp --reuse-image >"$smoke_logs/smtp.log" 2>&1 &
+          smtp_pid=$!
+          deploy/smoke.sh --browser-passkey --reuse-image >"$smoke_logs/passkey.log" 2>&1 &
+          passkey_pid=$!
+          failed=0
+          if ! wait "$smtp_pid"; then failed=1; fi
+          if ! wait "$passkey_pid"; then failed=1; fi
+          printf '::group::SMTP browser smoke\n'
+          cat "$smoke_logs/smtp.log"
+          printf '::endgroup::\n::group::WebAuthn browser smoke\n'
+          cat "$smoke_logs/passkey.log"
+          printf '::endgroup::\n'
+          exit "$failed"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: wrongform-authorization-input-passkey
