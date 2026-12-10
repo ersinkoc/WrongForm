@@ -4515,6 +4515,15 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Kararlı Chrome ana sürümü ve bir önceki ana sürüm HTTPS üzerinden kuruluş girişi, eklenti alanı ekleme, taslağı yeniden açma ve Türkçe form gönderimini iki veritabanı düzeninde tamamlar. GitHub CI raporu sürümleri ve sekiz kalıcı yanıtı doğrular.
 - Yerel kanıt: Üretim imajında Chrome for Testing 160.0.8195.19 ve 159.0.8154.59 ile dört eşleşme geçti. Her eşleşmede masaüstü ve 390 piksel form yanıtı PostgreSQL’de doğrulandı. GitHub raporu bekleniyor.
 
+### P7-T16gm — Paketlenmiş akışları iki Edge ana sürümünde doğrula
+
+- [ ] Durum
+- Bağımlılık: P7-T16gj
+- Referans: `00 §6`, ADR 1282, ADR 1286
+- Dosyalar: `tooling/browser-tests/install-edge-pair.sh`, `apps/admin/test/e2e/company-browser-matrix.e2e.ts`, `.github/workflows/ci.yml`
+- Kabul kriterleri: Resmî Linux Edge paketlerinin boyutu ve SHA-256 özeti katalogla eşleşir. Son iki kararlı ana sürüm HTTPS üzerinden kuruluş girişi, eklenti alanı ekleme, taslağı yeniden açma ve Türkçe form gönderimini iki veritabanı düzeninde tamamlar. GitHub CI raporu sürümleri ve sekiz kalıcı yanıtı doğrular.
+- Yerel kanıt: Paket boyutu ve SHA-256 kontrollerinden geçen Edge 158.0.4370.61 ve 157.0.4341.60 ile dört eşleşme tamamlandı. Her eşleşmede masaüstü ve 390 piksel form yanıtı PostgreSQL’de doğrulandı. GitHub raporu bekleniyor.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.

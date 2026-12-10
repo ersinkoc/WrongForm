@@ -15,16 +15,25 @@ function launchChromeFromPair(channel: 'chrome-current' | 'chrome-previous') {
   return chromium.launch({ executablePath: join(directory, channel, 'chrome-linux64', 'chrome') })
 }
 
+function launchEdgeFromPair(channel: 'edge-current' | 'edge-previous') {
+  const directory = process.env.WRONGFORM_EDGE_PAIR_DIR
+  if (!directory) throw new Error('Provide WRONGFORM_EDGE_PAIR_DIR for the Edge pair.')
+  return chromium.launch({ executablePath: join(directory, channel, 'opt', 'microsoft', 'msedge', 'msedge') })
+}
+
 const browsers = {
   chromium: () => chromium.launch(),
   chrome: () => chromium.launch({ channel: 'chrome' }),
   'chrome-current': () => launchChromeFromPair('chrome-current'),
   'chrome-previous': () => launchChromeFromPair('chrome-previous'),
   msedge: () => chromium.launch({ channel: 'msedge' }),
+  'edge-current': () => launchEdgeFromPair('edge-current'),
+  'edge-previous': () => launchEdgeFromPair('edge-previous'),
   firefox: () => firefox.launch(),
   webkit: () => webkit.launch(),
 }
-const browserName = v.enum(['chromium', 'chrome', 'chrome-current', 'chrome-previous', 'msedge', 'firefox', 'webkit'])
+const browserName = v.enum(['chromium', 'chrome', 'chrome-current', 'chrome-previous',
+  'msedge', 'edge-current', 'edge-previous', 'firefox', 'webkit'])
 const [report, ...requestedBrowsers] = process.argv.slice(2)
 const image = process.env.WRONGFORM_IMAGE
 if (!report || !image || !requestedBrowsers.length) throw new Error('Provide a report path, browser names and a local WRONGFORM_IMAGE.')
@@ -73,12 +82,14 @@ await withCompanyInstallation(async fixture => {
       await writeReport()
     } finally { await browser.close() }
   }
-  if (selected.includes('chrome-current') && selected.includes('chrome-previous')) {
-    const milestone = (name: string) => Number(results.find(result => result.placement === placement && result.browser === name)
-      ?.version.split('.')[0])
-    const previous = milestone('chrome-previous')
-    expect(previous).toBeGreaterThan(0)
-    expect(milestone('chrome-current')).toBe(previous + 1)
+  const milestone = (name: string) => Number(results.find(result => result.placement === placement && result.browser === name)
+    ?.version.split('.')[0])
+  for (const [currentName, previousName] of [['chrome-current', 'chrome-previous'], ['edge-current', 'edge-previous']] as const) {
+    if (selected.includes(currentName) && selected.includes(previousName)) {
+      const previous = milestone(previousName)
+      expect(previous).toBeGreaterThan(0)
+      expect(milestone(currentName)).toBe(previous + 1)
+    }
   }
 }, { bothPlacements: true, https: true })
 
