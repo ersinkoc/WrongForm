@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
 import { v } from '@oxog/vld'
 import { chromium, expect, firefox, webkit } from '@playwright/test'
 import { withCompanyEditor } from './company-editor.e2e.ts'
@@ -8,14 +9,22 @@ import { fillCompanyApplication } from './company-form.e2e.ts'
 import { companyApplication, companyApplicationTitle } from './company-form.fixture.ts'
 import { withCompanyInstallation } from './company-installation.e2e.ts'
 
+function launchChromeFromPair(channel: 'chrome-current' | 'chrome-previous') {
+  const directory = process.env.WRONGFORM_CHROME_PAIR_DIR
+  if (!directory) throw new Error('Provide WRONGFORM_CHROME_PAIR_DIR for the Chrome pair.')
+  return chromium.launch({ executablePath: join(directory, channel, 'chrome-linux64', 'chrome') })
+}
+
 const browsers = {
   chromium: () => chromium.launch(),
   chrome: () => chromium.launch({ channel: 'chrome' }),
+  'chrome-current': () => launchChromeFromPair('chrome-current'),
+  'chrome-previous': () => launchChromeFromPair('chrome-previous'),
   msedge: () => chromium.launch({ channel: 'msedge' }),
   firefox: () => firefox.launch(),
   webkit: () => webkit.launch(),
 }
-const browserName = v.enum(['chromium', 'chrome', 'msedge', 'firefox', 'webkit'])
+const browserName = v.enum(['chromium', 'chrome', 'chrome-current', 'chrome-previous', 'msedge', 'firefox', 'webkit'])
 const [report, ...requestedBrowsers] = process.argv.slice(2)
 const image = process.env.WRONGFORM_IMAGE
 if (!report || !image || !requestedBrowsers.length) throw new Error('Provide a report path, browser names and a local WRONGFORM_IMAGE.')
@@ -63,6 +72,13 @@ await withCompanyInstallation(async fixture => {
       results.push({ browser: name, version: browser.version(), placement, publishedResponses: ids.length })
       await writeReport()
     } finally { await browser.close() }
+  }
+  if (selected.includes('chrome-current') && selected.includes('chrome-previous')) {
+    const milestone = (name: string) => Number(results.find(result => result.placement === placement && result.browser === name)
+      ?.version.split('.')[0])
+    const previous = milestone('chrome-previous')
+    expect(previous).toBeGreaterThan(0)
+    expect(milestone('chrome-current')).toBe(previous + 1)
   }
 }, { bothPlacements: true, https: true })
 

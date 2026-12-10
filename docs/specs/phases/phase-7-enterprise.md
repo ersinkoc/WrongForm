@@ -4506,6 +4506,15 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: HTTPS üzerindeki altı ürün durumunda 1.440 ve 390 pikselde axe ihlali yoktur. Katılımcı doğrulama diyaloğu klavyeyle açılır ve Escape ile kapanınca odak açıcıya döner. Sonuç GitHub CI raporuna kaydedilir.
 - Doğrulama: Yerel ve [GitHub CI raporunda](https://github.com/ersinkoc/WrongForm/actions/runs/48571166323/artifacts/16417299291) altı durum, iki genişlik ve iki veritabanı düzeniyle 24 Chromium kontrolü ihlalsiz geçti. GitHub koşusunda Chromium 159.0.8154.6 ve axe 4.14.1 kullanıldı. 390 pikselde Tab ve Shift+Tab diyaloğun içinde dolaştı ve Escape iki veritabanı düzeninde de odağı açıcıya döndürdü.
 
+### P7-T16gl — Paketlenmiş akışları iki Chrome ana sürümünde doğrula
+
+- [ ] Durum
+- Bağımlılık: P7-T16gj
+- Referans: `00 §6`, ADR 1282, ADR 1285
+- Dosyalar: `tooling/browser-tests/install-chrome-pair.sh`, `apps/admin/test/e2e/company-browser-matrix.e2e.ts`, `.github/workflows/ci.yml`
+- Kabul kriterleri: Kararlı Chrome ana sürümü ve bir önceki ana sürüm HTTPS üzerinden kuruluş girişi, eklenti alanı ekleme, taslağı yeniden açma ve Türkçe form gönderimini iki veritabanı düzeninde tamamlar. GitHub CI raporu sürümleri ve sekiz kalıcı yanıtı doğrular.
+- Yerel kanıt: Üretim imajında Chrome for Testing 160.0.8195.19 ve 159.0.8154.59 ile dört eşleşme geçti. Her eşleşmede masaüstü ve 390 piksel form yanıtı PostgreSQL’de doğrulandı. GitHub raporu bekleniyor.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.
