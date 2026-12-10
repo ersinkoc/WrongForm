@@ -186,6 +186,14 @@ export const authorizationCases = [
     operations: ['getAiSettings', 'updateAiSettings', 'testAiConnection', 'getAiUsage', 'getAiUsageReport', 'startOwnTotpEnrollment'],
   },
   {
+    id: 'default-role-builder-ai-contract',
+    file: 'packages/postgres/src/builder-ai-permissions.integration.test.ts',
+    title: 'verifies builder AI proposals and private conversations for every default role',
+    scenario: 'Two organizations and all default roles check unapplied AI form and PDF proposals and per-member builder chat history.',
+    operations: ['generateAiForm', 'proposeAiFormEdit', 'proposeAiFieldRule', 'reviewAiForm', 'proposeFormTranslations',
+      'proposeFormPdfTemplate', 'getBuilderAiChat', 'listBuilderAiThreads', 'startBuilderAiThread', 'chatAboutAiForm'],
+  },
+  {
     id: 'default-role-tenant-configuration-contract',
     file: 'packages/postgres/src/tenant-configuration-permissions.integration.test.ts',
     title: 'separates script and key ownership from SMTP administration for every default role',
