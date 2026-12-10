@@ -4467,6 +4467,15 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Ayrı bir Kind namespace'inde iki farklı paketlenmiş imaj arasında yükseltme yapılır. Kubernetes Service, önceki podlar kapanana kadar hazırlık ve giriş belgesi isteklerine hatasız yanıt verir. İki API ve bir worker adayı hazırdır. JSON raporunda imaj kimlikleri ve sayaçlar saklanır.
 - Doğrulama: Kind'da iki paketlenmiş geliştirme imajı arasında yükseltmede her uç 175 isteğe hatasız yanıt verdi. İki API ve bir worker aynı aday imaj kimliğiyle hazırdı. Geçici namespace kaldırıldı ve aynı imajı iki kez seçen prova reddedildi. Genel doğrulamada 3.025 test geçti.
 
+### P7-T16gh — Paketlenmiş otomatik PDF üretim süresini ölç
+
+- [ ] Durum
+- Bağımlılık: P7-T16gg, P4-T02i
+- Referans: `00 §6`, Faz 4 §2.2 ve §2.8, ADR 0477 ve ADR 1280
+- Dosyalar: `apps/admin/test/e2e/{company-installation,automatic-pdf-latency}.e2e.ts`, `.github/workflows/ci.yml`, `docs/operations/self-hosting.md`
+- Kabul kriterleri: Gerçek bir katılımcı yanıtından çalışan uygulama ve sıcak Chromium renderer 20 ölçülen özel PDF üretir. Her dosya beş A4 sayfasıdır. En yakın sıra P95 değeri 3.000 ms altındadır. GitHub CI raporu saklar.
+- Yerel doğrulama: İki üretim imajı provasında 20 ölçümün P95 değeri sırasıyla 1.975,42 ms ve 1.960,45 ms oldu. Tüm çıktıların beş A4 sayfası içerdiği doğrulandı. Renderer seçeneği kapalıyken şirket provası iki yanıt, webhook, makbuz ve XLSX çıktısıyla geçti. Genel doğrulamanın iki işçili tekrarında 3.025 test geçti.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.

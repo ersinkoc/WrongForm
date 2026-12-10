@@ -104,6 +104,14 @@ Run `deploy/smoke-renderer-tls.sh` with `WRONGFORM_IMAGE` and `WRONGFORM_RENDERE
 
 For a separate renderer, supply `WRONGFORM_PDF_RENDERER_ORIGIN` and `WRONGFORM_PDF_RENDERER_TOKEN_FILE`. Existing organizations can enable the Chromium PDF plugin from their plugin settings.
 
+To measure five-page A4 PDF production, build the SDK with `pnpm exec turbo run build --filter=@wrongform/sdk`, set `WRONGFORM_IMAGE` and `WRONGFORM_RENDERER_IMAGE` to built production images, and run:
+
+```sh
+node apps/admin/test/e2e/automatic-pdf-latency.e2e.ts automatic-pdf-latency.json
+```
+
+The disposable Compose installation warms Chromium once, then measures 20 document requests through the final private download. Every file must contain five A4 pages and the P95 must stay below 3,000 ms. CI publishes the raw samples and image IDs as the `wrongform-automatic-pdf-latency` artifact. The fixture accepts the same local `WRONGFORM_RENDERER_SMOKE_SECCOMP_PROFILE` setting as the TLS rehearsal.
+
 ## AI providers
 
 For a local Ollama installation, start Ollama with `OLLAMA_NO_CLOUD=1` and set `WRONGFORM_OLLAMA_CLOUD_DISABLED=true`. Configure `WRONGFORM_OLLAMA_ORIGIN` and `WRONGFORM_OLLAMA_ADDRESS`. Use loopback when both processes share the same network namespace, or a private HTTPS endpoint with a certificate for that origin. Enable Ollama in the organization and select the model in AI settings. For response data, configure masking or blocking for sensitive fields in the organization's AI privacy settings. [AI provider and privacy settings](../../docs/specs/phases/phase-5-ai.md)

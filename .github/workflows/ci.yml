@@ -268,6 +268,29 @@ jobs:
           chmod u+x "$cosign_dir/cosign"
           docker build --target production --tag wrongform-renderer:ci-distribution --file deploy/renderer.Dockerfile .
           PATH="$cosign_dir:$PATH" deploy/smoke-signed-images.sh "$WRONGFORM_IMAGE" wrongform-renderer:ci-distribution
+      - name: Measure packaged automatic PDF completion
+        id: pdf-latency
+        timeout-minutes: 4
+        env:
+          WRONGFORM_RENDERER_IMAGE: wrongform-renderer:ci-distribution
+        run: |
+          # ADR 0476 permits this profile for the disposable Chromium renderer only.
+          profile_dir=$(mktemp -d "$RUNNER_TEMP/renderer-seccomp.XXXXXX")
+          curl --fail --silent --show-error --location --retry 2 --proto '=https' --proto-redir '=https' \
+            --output "$profile_dir/default.json" \
+            https://raw.githubusercontent.com/moby/moby/docker-v29.10.0/vendor/github.com/moby/profiles/seccomp/default.json
+          printf '6416b47770785a41ac59073cdc77d9fe98517df2799dc83ef207e622de3053f6  %s\n' "$profile_dir/default.json" |
+            sha256sum --strict --check -
+          jq '.syscalls += [{names:["clone","setns","unshare","chroot"], action:"SCMP_ACT_ALLOW"}]' \
+            "$profile_dir/default.json" > "$profile_dir/renderer.json"
+          WRONGFORM_RENDERER_SMOKE_SECCOMP_PROFILE="$profile_dir/renderer.json" \
+            node apps/admin/test/e2e/automatic-pdf-latency.e2e.ts "$RUNNER_TEMP/wrongform-automatic-pdf-latency.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ always() && steps.pdf-latency.outcome != 'skipped' }}
+        with:
+          name: wrongform-automatic-pdf-latency
+          path: ${{ runner.temp }}/wrongform-automatic-pdf-latency.json
+          if-no-files-found: warn
 
   dedicated-database:
     name: Dedicated tenant database

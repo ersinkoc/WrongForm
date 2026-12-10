@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process'
-import { randomUUID } from 'node:crypto'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { randomBytes, randomUUID } from 'node:crypto'
+import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -10,6 +10,7 @@ import { createWrongformClient, createWrongformRequest } from '@wrongform/sdk'
 import type { WrongformClientOptions } from '@wrongform/sdk'
 
 const dockerSpec = fileURLToPath(new URL('../../../../deploy/docker-compose.yml', import.meta.url))
+const rendererSpec = fileURLToPath(new URL('../../../../deploy/docker-compose.pdf.yml', import.meta.url))
 const receiverScript = fileURLToPath(new URL('./company-webhook-receiver.mjs', import.meta.url))
 const receiverName = 'company-webhook.internal'
 const receiverOrigin = 'https://' + receiverName + ':9443'
@@ -96,7 +97,8 @@ export async function withCompanyInstallation<Result>(run: (fixture: {
   readonly request: ReturnType<typeof createWrongformRequest>
   readonly browserCookies: readonly { readonly name: string; readonly value: string; readonly url: string }[]
   readonly webhookLog: () => string
-}) => Promise<Result>, { bothPlacements = false } = {}) {
+  readonly inspectPdf: (pdf: Buffer) => string
+}) => Promise<Result>, { bothPlacements = false, rendererImage }: { bothPlacements?: boolean; rendererImage?: string } = {}) {
   const port = await freePort()
   const origin = new URL(`http://127.0.0.1:${port}`)
   const directory = mkdtempSync(join(tmpdir(), 'wrongform-company-e2e-'))
@@ -109,20 +111,28 @@ export async function withCompanyInstallation<Result>(run: (fixture: {
     WRONGFORM_IMAGE: image, WRONGFORM_PORT: String(port), WRONGFORM_PUBLIC_URL: origin.origin, WRONGFORM_MAILPIT_PORT: '0',
     WRONGFORM_SMTP_URL: 'smtp://mailpit:1025', WRONGFORM_SMTP_FROM: 'company-application@example.test', WRONGFORM_STORAGE_DEFAULT: 'local',
   })
-  const compose = (args: string[], input?: string) => execFileSync('docker',
-    ['compose', '-p', project, '-f', dockerSpec, '-f', overlay, '--profile', 'mail', ...args],
+  const rendererArgs = rendererImage ? ['-f', rendererSpec, '--profile', 'pdf'] : []
+  const compose = (args: string[], input?: string | Buffer) => execFileSync('docker',
+    ['compose', '-p', project, '-f', dockerSpec, ...rendererArgs, '-f', overlay, '--profile', 'mail', ...args],
     { input, encoding: 'utf8', env: environment, stdio: ['pipe', 'pipe', 'inherit'] })
   const cert = join(directory, 'cert.pem')
   const key = join(directory, 'key.pem')
-  writeFileSync(overlay, JSON.stringify({
-    services: {
-      app: { environment: { NODE_EXTRA_CA_CERTS: '/company-e2e-cert.pem' }, volumes: [`${cert}:/company-e2e-cert.pem:ro`] },
-      receiver: { image: 'node:26.13.1-bookworm-slim', command: ['node', '/receiver/index.mjs'],
-        volumes: [`${cert}:/receiver/cert.pem:ro`, `${key}:/receiver/key.pem:ro`, `${receiverScript}:/receiver/index.mjs:ro`],
-        networks: { default: { aliases: [receiverName] } } },
-    },
-  }))
   try {
+    const profile = rendererImage && process.env.WRONGFORM_RENDERER_SMOKE_SECCOMP_PROFILE
+    writeFileSync(overlay, JSON.stringify({
+      services: {
+        app: { environment: { NODE_EXTRA_CA_CERTS: '/company-e2e-cert.pem' }, volumes: [`${cert}:/company-e2e-cert.pem:ro`] },
+        receiver: { image: 'node:26.13.1-bookworm-slim', command: ['node', '/receiver/index.mjs'],
+          volumes: [`${cert}:/receiver/cert.pem:ro`, `${key}:/receiver/key.pem:ro`, `${receiverScript}:/receiver/index.mjs:ro`],
+          networks: { default: { aliases: [receiverName] } } },
+        ...(profile && { renderer: { security_opt: ['seccomp=' + realpathSync(profile)] } }),
+      },
+    }))
+    if (rendererImage) {
+      const token = join(directory, 'renderer-token')
+      writeFileSync(token, randomBytes(32).toString('base64url'), { mode: 0o600 })
+      Object.assign(environment, { WRONGFORM_RENDERER_IMAGE: rendererImage, WRONGFORM_RENDERER_TOKEN_PATH: token })
+    }
     execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1',
       '-subj', '/CN=' + receiverName, '-addext', 'subjectAltName=DNS:' + receiverName,
       '-keyout', key, '-out', cert], { stdio: 'ignore' })
@@ -132,7 +142,12 @@ export async function withCompanyInstallation<Result>(run: (fixture: {
       { encoding: 'utf8' }).trim()
     if (!ip) throw new Error('The local webhook receiver has no address')
     environment.WRONGFORM_SECURITY_WEBHOOK_PRIVATE_TARGETS = JSON.stringify([{ origin: receiverOrigin, ips: [ip] }])
-    compose(['up', '-d', ...(process.env.WRONGFORM_IMAGE ? ['--no-build'] : ['--build']), '--wait', '--wait-timeout', '90'])
+    try {
+      compose(['up', '-d', ...(process.env.WRONGFORM_IMAGE ? ['--no-build'] : ['--build']), '--wait', '--wait-timeout', '90'])
+    } catch (error) {
+      if (rendererImage) process.stderr.write(compose(['logs', '--no-color', 'renderer']))
+      throw error
+    }
     const mailpit = new URL('http://' + compose(['port', 'mailpit', '8025']).trim())
     const userId = compose(['exec', '-T', 'app', 'wrongform', 'create-platform-admin', '--database-url-file', databaseFile,
       '--email', ownerEmail, '--name', 'Company application fixture'], randomUUID() + '\n').trim()
@@ -165,6 +180,7 @@ export async function withCompanyInstallation<Result>(run: (fixture: {
       return { origin, mailpit, webhookUrl: receiverOrigin + '/events', tenant, tenantId: organization,
         ...(editorSignIn && { editorSignIn }), workspaceId, sampleFormId, browserCookies, placement,
         client, request: createWrongformRequest(clientOptions), webhookLog: () => compose(['logs', '--no-color', '--no-log-prefix', 'receiver']),
+        inspectPdf: (pdf: Buffer) => compose(['exec', '-T', 'renderer', 'pdfinfo', '-f', '1', '-l', '5', '-'], pdf),
         verifyStoredResponses(formId: string, ids: readonly string[]) {
           if (!bothPlacements) return
           const count = (database: string) => Number(psql(database, `SELECT count(*) FROM core.submissions
