@@ -8,7 +8,7 @@ Gerçek iOS 16.0 Safari oturumu yayımlanmış formun ilk alanını bulamadı. S
 
 ## Karar
 
-Katılımcı uygulamasını iOS 16.0 hedefiyle derle. Yerel import map desteği bulunmadığında, sürümü sabitlenmiş MIT lisanslı `es-module-shims` paketinin JS/CSP dağıtımını kurulumun kendi adresinden yükle. Tarayıcı desteği olan belge yerel modül yolunu kullanır. Eklenti seçimi kilitli yayın sürümüne göre yapılmaya devam eder.
+Yerel import map desteği bulunmadığında, sürümü sabitlenmiş MIT lisanslı `es-module-shims` paketinin JS/CSP dağıtımını kurulumun kendi adresinden yükle. Tarayıcı desteği olan belge yerel modül yolunu kullanır. Eklenti seçimi kilitli yayın sürümüne göre yapılmaya devam eder. Üretim derleme hedefi ADR 1298'de tanımlanır.
 
 Uyumluluk yolu belgenin mevcut CSP nonce'unu ve aynı kökeni kullanır. Uygulama parçalarının SHA-256 değerleri doğrulanmış ortak modüller ve eklenti değerleriyle birlikte yükleyiciye verilir. Yükleyici tanımlanmamış bütünlüğü reddeder.
 

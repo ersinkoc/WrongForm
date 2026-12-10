@@ -57,7 +57,7 @@ const result = await build({
   logLevel: 'error',
   build: {
     write: false,
-    target: 'es2023',
+    target: ['es2023', 'ios16.0'],
     license: { fileName: 'licenses.md' },
     lib: {
       entry: Object.fromEntries([...entries.keys()].map(name => [name, `${entryPrefix}${name}`])),

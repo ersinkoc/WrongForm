@@ -4582,10 +4582,19 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 ### P7-T16gra — iOS 16.0 katılımcı modüllerini yükle
 
 - [?] Durum
-- Bağımlılık: P7-T16gj
+- Bağımlılık: P7-T16grb
 - Referans: `00 §6`, Faz 3 §2.3, ADR 0335, ADR 1297
 - Dosyalar: `apps/runtime`, `apps/server/src/http/runtime-spa*`, katılımcı dağıtım ve tarayıcı testleri
 - Kabul kriterleri: Yerel import map bulunmadığında aynı kökenli uyumluluk yolu doğrulanmış uygulama ve eklenti kodunu yükler. Mevcut CSP ile değiştirilmiş veya bütünlüğü tanımlanmamış modüller çalışmaz. Yerel modül yolu, kilitli yayın sürümü, tek React örneği ve katılımcı performans bütçesi doğrulanır.
+
+### P7-T16grb — Katılımcı ve ortak tarayıcı derleme hedefini sabitle
+
+- [x] Durum
+- Bağımlılık: P7-T16gj
+- Referans: `00 §6`, Faz 3 §2.3, ADR 0071, ADR 1298
+- Dosyalar: `apps/runtime/vite.config.ts`, `tooling/browser-assets/src/cli.ts`
+- Kabul kriterleri: İki üretim derlemesi iOS 16.0 JavaScript hedefini kapsar. Doğrulanmış ortak modüller tek React örneğiyle açılır. Katılımcı uygulaması 120.000 bayt gzip ve mobil LCP sınırlarını karşılar.
+- Doğrulama: Her iki üretim derlemesi ve ortak React modüllerinin tarayıcı testi geçti. Katılımcı JavaScript'i gzip ile 108.137 bayt. Üç mobil Lighthouse gezinmesinde ortanca LCP 754,3 ms.
 
 ### P7-T16gs — Paket provasında yeniden başlatma durumunu doğrula
 
