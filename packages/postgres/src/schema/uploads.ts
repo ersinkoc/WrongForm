@@ -6,6 +6,14 @@ import { fileKeyReferences } from './encryption.js'
 import { tenants, workspaces } from './identity.js'
 import { respondentSessions } from './respondent.js'
 
+export const fileStorageUsage = core.table('file_storage_usage', {
+  tenantId: text('tenant_id').primaryKey(),
+  retainedBytes: bigint('retained_bytes', { mode: 'bigint' }).notNull(),
+}, table => [
+  check('file_storage_usage_retained_bytes_check', sql`${table.retainedBytes} > 0`),
+  tenantPolicy(table.tenantId),
+]).enableRLS()
+
 export const files = core.table('files', {
   id: text('id').primaryKey(),
   tenantId: text('tenant_id').notNull().references(() => tenants.id),

@@ -3378,6 +3378,13 @@ test.runIf(process.env.WRONGFORM_DEDICATED_DATABASE_TEST === '1')('checks the co
       const fileTables = { file_key_references: 2, files: 11, uploads: 1, form_version_media: 1 }
       expect(JSON.parse(files.stdout)).toEqual({ tenantId: winner, reference: 'tenant-a', tables: fileTables })
       expect(await dedicatedInstaller.query('SELECT tenant_id FROM core.encryption_keys')).toEqual([])
+      const retainedStorage = 'SELECT tenant_id, retained_bytes::text FROM core.file_storage_usage'
+      const sourceStorage = await installer.query(retainedStorage + ' WHERE tenant_id = $1', [winner])
+      expect(sourceStorage).toEqual([{ tenant_id: winner, retained_bytes: expect.stringMatching(/^[1-9]\d*$/u) }])
+      expect(await dedicatedInstaller.query(retainedStorage)).toEqual(sourceStorage)
+      await dedicatedInstaller.query('UPDATE core.file_storage_usage SET retained_bytes = retained_bytes + 1 WHERE tenant_id = $1', [winner])
+      expect((await copyFiles()).stderr).toContain('db.tenant_move_target_data_conflict')
+      await dedicatedInstaller.query('UPDATE core.file_storage_usage SET retained_bytes = retained_bytes - 1 WHERE tenant_id = $1', [winner])
 
       const bogusFile = newId('fil')
       await expect(identityDatabase(dedicatedInstaller).withTenant(winner, async tx => {
@@ -3399,6 +3406,7 @@ test.runIf(process.env.WRONGFORM_DEDICATED_DATABASE_TEST === '1')('checks the co
       expect(await dedicatedInstaller.query('SELECT id FROM core.uploads WHERE tenant_id = $1', [winner])).toEqual([])
       await dedicatedInstaller.query('DELETE FROM core.form_version_media WHERE tenant_id = $1 AND file_id = $2', [winner, protectedFile])
       expect((await copyFiles()).stdout).toBe(files.stdout)
+      expect(await dedicatedInstaller.query(retainedStorage)).toEqual(sourceStorage)
       for (const table of Object.keys(fileTables)) {
         const sql = `SELECT row::text FROM core.${table} AS row WHERE tenant_id = $1 ORDER BY 1`
         expect(await dedicatedInstaller.query(sql, [winner])).toEqual(await installer.query(sql, [winner]))

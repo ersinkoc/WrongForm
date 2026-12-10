@@ -481,6 +481,10 @@ core.files (
   FOREIGN KEY (tenant_id, media_workspace_id) REFERENCES core.workspaces (tenant_id, id),
   FOREIGN KEY (tenant_id, content_key_version) REFERENCES core.file_key_references (tenant_id, version)
 )
+core.file_storage_usage (
+  tenant_id text PK,
+  retained_bytes bigint NOT NULL CHECK (retained_bytes > 0)
+)
 core.form_version_media (
   tenant_id text NOT NULL, form_id text NOT NULL, version_id text NOT NULL, file_id text NOT NULL,
   PRIMARY KEY (tenant_id, form_id, version_id, file_id),
@@ -567,6 +571,8 @@ core.webhook_delivery_attempts (
   FOREIGN KEY (tenant_id, delivery_id) REFERENCES core.webhook_deliveries (tenant_id, id)
 )
 ```
+
+`core.file_storage_usage` etkin içerik veritabanındaki temiz ve karantinadaki dosyaların özgün boyut toplamını saklar. `0193_file_storage_usage.sql` mevcut satırlardan başlangıç toplamını hesaplar. Dosya ekleme, boyut veya durum değişikliği ve kaldırma aynı işlemde toplamı günceller. Sıfır toplamın satırı olmaz. Çevrimdışı taşıma toplamı dosyalardan yeniden oluşturur ve kaynakla doğrular. Bkz. [ADR 1175](../adr/1175-limit-organization-storage.md).
 
 Dijitalleştirme kaynağında `core.files.owner_type = 'ai'` ve `owner_id` kaynak çalışma alanının kimliğidir. Dosya özel depoda tutulur. İş kapsamı her okumada kuruluş, çalışma alanı ve etkin izinlerle doğrulanır. Bkz. [ADR 0642](../adr/0642-private-digitize-pdf-source.md).
 

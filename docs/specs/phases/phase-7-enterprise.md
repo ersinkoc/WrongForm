@@ -3568,6 +3568,32 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Oluşturma ve kopyalama aynı kuruluş kotasını paylaşır. Başarılı istek tekrarlanabilir. Silme yer açar. Plan birincilden ve sayı etkin içerik veritabanından okunur. Kuruluş ayarları kullanımı ve limiti gösterir.
 - Doğrulama: Dört dosyada beş PostgreSQL testi, ayrı PostgreSQL 19 hedef provası ve kuruluş ayarlarında iki Chromium testi geçti. Genel doğrulamanın kapsam koşusunda 2.983 test geçti.
 
+### P7-T16ce — Kuruluşun dosya depolama kotasını uygula
+- [ ] Durum
+- Bağımlılık: P7-T16cea, P7-T16ceb, P7-T16cec
+- Referans: §2.7 ve §2.9, `03 §6`, `07 §4.2 ve §4.5`, ADR 1175
+- Kabul kriterleri: Yüklemeler ve üretilen dosyalar aynı kuruluş bütçesini kullanır. Eşzamanlı işlemler sınırı aşmaz. Kuruluş ayarları saklanan ve ayrılan kullanım miktarını gösterir.
+
+### P7-T16cea — Saklanan dosya baytlarını say
+- [x] Durum
+- Bağımlılık: P7-T16cd, P7-T13j
+- Referans: §2.7, `03 §6`, ADR 0342 ve ADR 1175
+- Dosyalar: Çekirdek migration, Drizzle şeması, dosya taşıma ve PostgreSQL testleri
+- Kabul kriterleri: Mevcut temiz ve karantinadaki dosyalar sayılır. Boyut ve durum değişiklikleri aynı işlemde sayaca yansır. Silme, geri alma ve eşzamanlı yazımlar doğru sonucu verir. Çevrimdışı kopya ve tekrarı kaynakla eşleşir.
+- Doğrulama: Altı dosyada 27 test, PostgreSQL 19 ayrı hedef taşıma provası ve migration denetimi geçti. Hedef toplamı farklı olduğunda taşıma reddedildi. Genel doğrulamanın kapsam koşusunda 2.983 test geçti.
+
+### P7-T16ceb — Yüklemelerde kapasiteyi ayır
+- [ ] Durum
+- Bağımlılık: P7-T16cea
+- Referans: §2.7, `03 §6`, `07 §4.5` ve ADR 1175
+- Kabul kriterleri: Gelen dosya ve etkin aktarım rezervasyonu içeriğin atanmış veritabanında aynı bütçeyi kullanır. Aktarımın tamamlanması rezervasyonu dosya boyutuna dönüştürür. Süresi biten aktarımlar veri temizliği beklemeden kapasiteden düşer.
+
+### P7-T16cec — Üretilen dosyaları denetle ve kullanımı göster
+- [ ] Durum
+- Bağımlılık: P7-T16ceb
+- Referans: §2.7, `07 §4.2`, ADR 1175
+- Kabul kriterleri: PDF ve dışa aktarma işleri yeni özel dosyaları aynı kota altında saklar. Kuruluş API'si ve yönetim ekranı sınırı, saklanan dosya baytlarını ve etkin rezervasyonları gösterir.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.

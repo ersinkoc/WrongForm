@@ -5,7 +5,11 @@ import { copyFileState } from './tenant-move-files.js'
 test('copies file key references and metadata without reading wrapped keys', async () => {
   const tenant = 'tnt_00000000000000000000000000'
   const layout = [{ name: 'id', type: 'text', generated: '', identity: '' }]
-  const source = vi.fn<SqlExecutor['query']>().mockImplementation(async sql => sql.includes('pg_attribute') ? layout : [])
+  const source = vi.fn<SqlExecutor['query']>().mockImplementation(async sql => {
+    if (sql.includes('pg_attribute')) return layout
+    if (sql.includes('core.file_storage_usage')) return [{ bytes: '0' }]
+    return []
+  })
   const target = vi.fn<SqlExecutor['query']>().mockImplementation(async sql => {
     if (sql.includes('pg_attribute')) return layout
     if (sql.includes('AS matches')) return [{ matches: true }]
@@ -28,4 +32,5 @@ test('copies file key references and metadata without reading wrapped keys', asy
     'LOCK TABLE core.uploads IN SHARE ROW EXCLUSIVE MODE',
     'LOCK TABLE core.form_version_media IN SHARE ROW EXCLUSIVE MODE',
   ])
+  expect(target.mock.calls.find(([sql]) => sql.includes('core.file_storage_usage'))?.[1]).toEqual([tenant, '0'])
 })

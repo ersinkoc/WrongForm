@@ -258,6 +258,7 @@ const coreFiles = [
   '0190_revoke_disabled_account_sessions.sql',
   '0191_federated_session_reauthentication.sql',
   '0192_monthly_submission_usage.sql',
+  '0193_file_storage_usage.sql',
 ]
 
 test('uses the installed core baseline and records exact file checksums', async () => {
