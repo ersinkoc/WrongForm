@@ -28,9 +28,17 @@ jobs:
       - name: Install the iOS 16.0 Simulator runtime
         run: bash tooling/browser-tests/run-native-ios-safari.sh --install-runtime
       - name: Verify the native iPhone Safari journey
+        id: iphone-journey
+        shell: bash
         run: |
           report="$RUNNER_TEMP/wrongform-native-ios-safari.json"
-          bash tooling/browser-tests/run-native-ios-safari.sh "$report"
+          output="$RUNNER_TEMP/wrongform-native-ios-safari.log"
+          if ! bash tooling/browser-tests/run-native-ios-safari.sh "$report" 2>&1 | tee "$output"; then
+            if grep -Fq 'Error: WebDriver POST /session failed:' "$output" && ! grep -Fq 'Opened native Safari ' "$output"; then
+              echo 'session-failed=true' >> "$GITHUB_OUTPUT"
+            fi
+            exit 1
+          fi
           jq -e '
             .browser == "safari" and .platform == "ios" and (.platformVersion | test("^16\\.0(\\.[0-9]+)?$")) and
             .viewportWidth >= 320 and .viewportWidth <= 430 and .attachmentSelection == "browser-drop" and .publishedResponses == 1
@@ -40,3 +48,11 @@ jobs:
           name: wrongform-native-ios-safari
           path: ${{ runner.temp }}/wrongform-native-ios-safari.json
           if-no-files-found: error
+      - name: Preserve SafariDriver session diagnostics
+        if: ${{ failure() && steps.iphone-journey.outputs.session-failed == 'true' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: wrongform-ios-safaridriver-diagnostics
+          path: ~/Library/Logs/com.apple.WebDriver/
+          if-no-files-found: warn
+          retention-days: 7

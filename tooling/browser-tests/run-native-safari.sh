@@ -96,7 +96,9 @@ wait_ready "$mail_url/readyz"
 node tooling/wrongform-cli/test/native-browser-installation.ts seed "$work" "$database_file" "$origin"
 
 if [[ -z ${WRONGFORM_NATIVE_PROOF_FIREFOX:-} ]]; then
-  /usr/bin/safaridriver --port "$driver_port" >"$work/safari.log" 2>&1 &
+  safari_args=(--port "$driver_port")
+  if [[ -n ${WRONGFORM_NATIVE_IOS_DEVICE:-} ]]; then safari_args+=(--diagnose); fi
+  /usr/bin/safaridriver "${safari_args[@]}" >"$work/safari.log" 2>&1 &
   children+=("$!")
   wait_ready "$driver_url/status"
 fi
