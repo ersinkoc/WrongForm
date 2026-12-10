@@ -82,7 +82,8 @@ async function verify(run: WithBrowser, browser: 'safari' | 'firefox', reportPat
       ? execFileSync('sw_vers', ['-productVersion'], { encoding: 'utf8' }).trim()
       : release()
     await writeFile(reportPath, JSON.stringify({
-      browser, version: company.version, platform: process.platform, platformVersion, publishedResponses: items.length,
+      browser, version: company.version, platform: process.platform, platformVersion,
+      architecture: process.arch, publishedResponses: items.length,
     }, null, 2) + '\n')
   } finally { await rm(directory, { recursive: true, force: true }) }
 }

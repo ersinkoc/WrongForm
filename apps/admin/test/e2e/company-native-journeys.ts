@@ -40,7 +40,7 @@ export async function checkEditor(fixture: EditorFixture, page: NativePage, labe
   await page.click('[role="tab"]', 'Fields')
   await page.click(button, 'Add Short text')
   await expect.poll(async () => Object.keys(await draftNodes()).length, { timeout: 12_000 }).toBe(initial.length + 1)
-  await page.fill(control, label, 'Field label')
+  await page.replaceText(control, label, 'Field label')
   await page.click(button, 'Apply changes')
   await expect.poll(async () => Object.entries(await draftNodes()).filter(([id]) => !initial.includes(id))
     .flatMap(([, node]) => Object.values(node.label ?? {})), { timeout: 12_000 }).toContain(label)

@@ -436,31 +436,47 @@ jobs:
           if-no-files-found: error
 
   native-safari:
-    name: Native Safari
-    runs-on: macos-26
+    name: Native Safari (${{ matrix.architecture }})
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-26
+            architecture: arm64
+          - runner: macos-26-intel
+            architecture: x64
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup-workspace
-      - name: Prepare local test services and SafariDriver
+      - name: Install local test services on ARM64
+        if: matrix.architecture == 'arm64'
         env:
           HOMEBREW_NO_AUTO_UPDATE: '1'
         run: |
           brew install postgresql@19 caddy mailpit
           printf '%s/bin\n' "$(brew --prefix postgresql@19)" >> "$GITHUB_PATH"
-          sudo /usr/bin/safaridriver --enable
+      - name: Install local test services on Intel
+        if: matrix.architecture == 'x64'
+        run: bash tooling/browser-tests/install-native-safari-intel.sh
+      - run: sudo /usr/bin/safaridriver --enable
       - name: Build the installation
         run: pnpm exec turbo run build --filter=@wrongform/deployment --filter=@wrongform/admin --filter=@wrongform/runtime --filter=@wrongform/sdk
       - name: Verify the native Safari journey
+        env:
+          EXPECTED_ARCHITECTURE: ${{ matrix.architecture }}
         run: |
           report="$RUNNER_TEMP/wrongform-native-safari.json"
           bash tooling/browser-tests/run-native-safari.sh "$report"
-          jq -e '.browser == "safari" and .platform == "darwin" and .publishedResponses == 1' "$report"
+          jq -e --arg arch "$EXPECTED_ARCHITECTURE" '
+            .browser == "safari" and .platform == "darwin" and .architecture == $arch and .publishedResponses == 1
+          ' "$report"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: wrongform-native-safari
+          name: wrongform-native-safari-${{ matrix.architecture }}
           path: ${{ runner.temp }}/wrongform-native-safari.json
           if-no-files-found: error
 
@@ -534,3 +550,12 @@ jobs:
           test "$NATIVE_SAFARI_RESULT" = success
           printf 'Authorization evidence %s\n' "$AUTHORIZATION_EVIDENCE_RESULT"
           test "$AUTHORIZATION_EVIDENCE_RESULT" = success
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: wrongform-native-safari-*
+          path: ${{ runner.temp }}/native-safari
+      - name: Require consecutive native Safari major versions
+        run: |
+          jq -se '
+            map(.version | split(".")[0] | tonumber) | sort | length == 2 and .[1] == (.[0] + 1)
+          ' "$RUNNER_TEMP"/native-safari/wrongform-native-safari-{arm64,x64}/wrongform-native-safari.json

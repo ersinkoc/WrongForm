@@ -4539,8 +4539,16 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Bağımlılık: P7-T16gj
 - Referans: `00 §6`, ADR 1282, ADR 1289
 - Dosyalar: `.github/workflows/ci.yml`, `tooling/browser-tests/run-native-safari.sh`, `tooling/wrongform-cli/test/native-browser-installation.ts`, `apps/admin/test/e2e/{company-native-safari.e2e,company-native-journeys,native-webdriver}.ts`
-- Kabul kriterleri: macOS koşucusundaki SafariDriver gerçek kuruluş girişini ve kayıttan sonra tekrar açılan düzenleyici alanını doğrular. Yayımlanmış Türkçe form e-posta doğrulaması ve PDF yüklemesiyle tamamlanır, yanıt PostgreSQL’de okunur. Rapor gerçek Safari ve macOS sürümünü kaydeder. Önceki Safari sürümü ve iOS Safari 16+ için bağımsız kanıt gerekir.
+- Kabul kriterleri: macOS ARM64 koşucusundaki SafariDriver gerçek kuruluş girişini ve kayıttan sonra tekrar açılan düzenleyici alanını doğrular. Yayımlanmış Türkçe form e-posta doğrulaması ve PDF yüklemesiyle tamamlanır, yanıt PostgreSQL’de okunur. Rapor gerçek Safari ve macOS sürümünü ve makine mimarisini kaydeder.
 - Yerel kanıt: Linux ön kontrolü aynı üretim derlemesini ayrı PostgreSQL 19, HTTPS ve Mailpit ile çalıştırdı. Firefox 162.0 üzerinde gerçek giriş, düzenleyici kaydı ve Türkçe formun bir kalıcı yanıtı doğrulandı. Yerel Safari sonucu için macOS koşusu bekleniyor.
+
+### P7-T16gp — Önceki yerel Safari sürümünü Intel koşucusunda doğrula
+
+- [ ] Durum
+- Bağımlılık: P7-T16gj
+- Referans: `00 §6`, ADR 1282, ADR 1289
+- Dosyalar: `.github/workflows/ci.yml`, `tooling/browser-tests/install-native-safari-intel.sh`, `apps/admin/test/e2e/company-native-safari.e2e.ts`
+- Kabul kriterleri: macOS Intel koşucusu SHA-256 doğrulanmış PostgreSQL 19, Caddy ve Mailpit paketlerini kullanır. Aynı SafariDriver akışı bir kalıcı yanıtı doğrular. CI, ARM64 ve Intel raporlarında ardışık iki Safari ana sürümünü arar. iOS Safari 16+ için bağımsız kanıt gerekir.
 
 ## 4. Çıkış kapısı
 
