@@ -4081,6 +4081,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Beş varsayılan rol kendi görünümünü yönetir, uygular ve paylaşılan görünümleri okur. Sahip, yönetici ve inceleyen paylaşılan görünümü yönetir, atanabilir üyeleri listeler. Sahip ve yönetici yalnız kendi dışa aktarma programını yönetir ve iki yanıt iznine de sahip alıcı seçer. Başka kullanıcının kişisel görünümü ve programı ile kuruluş dışındaki kayıtlar reddedilir.
 - Doğrulama: Dört PostgreSQL testi, beş kanıt raporu testi ve ASVS kontrolü geçti. Paketlenmiş 441 işlemin 167'si iki kuruluşta beş varsayılan rolle sınandı. Genel doğrulamada 3.015 test geçti.
 
+### P7-T16en — Varsayılan rollerle iş akışı yürütme ve görev izinlerini doğrula
+- [x] Durum
+- Bağımlılık: P7-T16dz, P7-T16em
+- Referans: §2.9, `07 §4.9`, ADR 0760, ADR 0763, ADR 0776 ve ADR 1234
+- Dosyalar: PostgreSQL iş akışı izin testi, işlem kanıtı eşlemesi ve ASVS listesi
+- Kabul kriterleri: Her iki kuruluşta sahip, yönetici ve düzenleyici iş akışını başlatır, zaman çizelgesini okur, yeniden dener ve iptal eder. Beş varsayılan rol yalnız kendisine atanmış ve okuyabildiği yanıtın görevine karar verir. Kuruluş dışındaki çalıştırma ve görevler reddedilir. Yetkili görev devri alıcıyı doğrular. Toplu onayda kapsam dışı görev varsa kararlar kaydedilmez.
+- Doğrulama: Üç PostgreSQL iş akışı testi, beş kanıt raporu testi ve ASVS kontrolü geçti. Paketlenmiş 441 işlemin 177'si iki kuruluşta beş varsayılan rolle sınandı. Genel doğrulamada 3.015 test geçti.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.

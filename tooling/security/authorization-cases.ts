@@ -73,6 +73,14 @@ export const authorizationCases = [
     operations: ['listTenantRoles', 'createTenantRole', 'getTenantRole', 'updateTenantRole', 'archiveTenantRole'],
   },
   {
+    id: 'default-role-workflow-execution-contract',
+    file: 'packages/postgres/src/workflow-permissions.integration.test.ts',
+    title: 'separates workflow management from assigned task decisions for each default role',
+    scenario: 'Two organizations and all default roles check run controls, task reassignment, individual decisions and atomic batch approval.',
+    operations: ['listResponseWorkflows', 'startResponseWorkflow', 'getWorkflowRunTimeline', 'retryWorkflowStep', 'cancelWorkflowRun',
+      'listMyWorkflowTasks', 'findWorkflowTaskAssignees', 'reassignWorkflowTask', 'completeWorkflowTask', 'approveWorkflowTasks'],
+  },
+  {
     id: 'default-role-inbox-contract',
     file: 'packages/postgres/src/inbox-permissions.integration.test.ts',
     title: 'enforces inbox view, assignee and export schedule access for each default role',
