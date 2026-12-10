@@ -3,12 +3,12 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { v } from '@oxog/vld'
-import { can, createIdentitySessions, createRateLimiter, createWrongformKernel, emptySchema, newId, ResponseKeyRing, runCoreMigrations,
+import { appendAudit, can, createIdentitySessions, createRateLimiter, createWrongformKernel, emptySchema, newId, ResponseKeyRing, runCoreMigrations, SecretKeyRing,
   systemRolePermissions, TenantResponseKeyStore } from '@wrongform/kernel'
-import { createDocumentReadRoutes, createDraftRoutes, createFormCommentRoutes, createFormLinkRoutes, createFormPublicationRoutes, createFormRoutes,
+import { createAuditRoute, createAuditVerificationRoute, createDocumentReadRoutes, createDraftRoutes, createFormCommentRoutes, createFormLinkRoutes, createFormPublicationRoutes, createFormRoutes,
   createHttpApp, createLocalStorage, createProtectedResponseValues, createResponseExportRoutes, createSessionAuthenticator,
   createSessionManagementRoutes, createSubmissionDetailRoute, createSubmissionListRoute, createSubmissionMetadataRoute,
-  createSubmissionNoteRoute, createTenantMemberRoutes, createTenantRoleRoutes, createTenantSettingsRoutes, createTenantWorkspaceRoutes,
+  createSubmissionNoteRoute, createTenantApiKeyRoutes, createTenantAuthenticator, createTenantMemberRoutes, createTenantRoleRoutes, createTenantSettingsRoutes, createTenantWorkspaceRoutes,
   sessionCookies } from '@wrongform/server'
 import { expect, test } from 'vitest'
 import { identityDatabase } from './identity-test-fixture.js'
@@ -212,6 +212,8 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('enforces management an
       }
       await pool.query(`INSERT INTO core.workspace_grants (id, tenant_id, workspace_id, principal_type, principal_id, permissions)
         VALUES ($1,$2,$3,'user',$4,ARRAY['forms:read'])`, [grantId, tenantId, workspaceId, viewer])
+      await appendAudit(pool, { tenantId, actor: { type: 'system', id: null }, subject: { type: 'workspace', id: workspaceId },
+        action: 'workspace.updated', data: {} })
       return { tenantId, workspaceId, grantId, formId, versionId, submissionId, documentId, storageKey, pdf, values, exportIds }
     }
     const north = await seedOrganization('north-contract')
@@ -230,7 +232,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('enforces management an
       }
       const app = createHttpApp({
         version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
-        security: { requests: kernel.requests, authenticate: createSessionAuthenticator({ sessions, resolvePermissions: authz.resolvePermissions }) },
+        security: { requests: kernel.requests, authenticate: createTenantAuthenticator({ database, sessions, resolvePermissions: authz.resolvePermissions }) },
         rateLimiter: createRateLimiter(database, { secret: masterKey }),
         routes: [...createFormRoutes(kernel), ...createTenantSettingsRoutes({ kernel }),
           ...createSessionManagementRoutes({ sessions, resolvePermissions: authz.resolvePermissions }),
@@ -238,6 +240,8 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('enforces management an
           ...createFormCommentRoutes(kernel), ...createFormLinkRoutes(kernel, publicUrl),
           ...createTenantMemberRoutes({ kernel }), ...createTenantRoleRoutes({ kernel }),
           ...createTenantWorkspaceRoutes({ kernel }),
+          ...createTenantApiKeyRoutes({ kernel, secretKeys: new SecretKeyRing(1, [{ version: 1, key: masterKey }]) }),
+          createAuditRoute(kernel), createAuditVerificationRoute(kernel),
           createSubmissionListRoute(kernel), createSubmissionDetailRoute(kernel, protection),
           createSubmissionMetadataRoute(kernel), createSubmissionNoteRoute(kernel),
           ...createResponseExportRoutes({ kernel, storage: undefined, masterKey, publicUrl }),
@@ -256,6 +260,9 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('enforces management an
       const ownerRequests = new Map<string, Awaited<ReturnType<typeof openSession>>>()
       const viewerRequests = new Map<string, Awaited<ReturnType<typeof openSession>>>()
       const downloadPaths = new Map<string, string>()
+      const readKey = v.object({ key: v.object({ id: v.string() }), token: v.string() })
+      const keys = new Map<string, v.infer<typeof readKey>>()
+      const keyInput = { name: 'Form reader', scopes: ['forms:read'] }
       for (const organization of [north, south]) {
         const request = await openSession(owner, organization.tenantId)
         const grant = await request(`/documents/${organization.documentId}/url`)
@@ -264,6 +271,9 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('enforces management an
         expect(url).toMatch(/^\/api\/v1\/documents\//u)
         ownerRequests.set(organization.tenantId, request)
         downloadPaths.set(organization.tenantId, url.slice('/api/v1'.length))
+        const issued = await request('/api-keys', 'POST', keyInput)
+        expect(issued.status).toBe(201)
+        keys.set(organization.tenantId, readKey.parse(await issued.json()))
       }
       for (const account of accounts) {
         for (const [current, other] of [[north, south], [south, north]] as const) {
@@ -284,6 +294,41 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('enforces management an
 
           const form = '/forms/' + current.formId
           const foreignForm = '/forms/' + other.formId
+          const ownKey = keys.get(current.tenantId) ?? expect.unreachable()
+          const foreignKey = keys.get(other.tenantId) ?? expect.unreachable()
+          const auditQuery = (workspaceId: string) => '/audit?' + new URLSearchParams({
+            filter: JSON.stringify({ action: 'workspace.updated', subject: { type: 'workspace', id: workspaceId } }),
+          })
+          const listed = await request('/api-keys')
+          expect(listed.status, account.key).toBe(account.manage)
+          if (account.manage === 200) {
+            const body = await listed.text()
+            expect(body.includes(ownKey.token)).toBe(false)
+            expect(JSON.parse(body)).toMatchObject({ items: expect.arrayContaining([
+              expect.objectContaining({ id: ownKey.key.id, scopes: ['forms:read'] }),
+            ]) })
+            expect(body).not.toContain(foreignKey.key.id)
+          } else await listed.body?.cancel()
+          const newKey = await request('/api-keys', 'POST', { ...keyInput, name: account.key + ' reader' })
+          expect(newKey.status, account.key).toBe(account.manage === 200 ? 201 : 403)
+          if (account.manage === 200) {
+            const { key } = readKey.parse(await newKey.json())
+            expect((await request('/api-keys/' + key.id, 'DELETE')).status).toBe(204)
+          } else await newKey.body?.cancel()
+          const foreignRevoke = await request('/api-keys/' + foreignKey.key.id, 'DELETE')
+          expect(foreignRevoke.status, account.key).toBe(account.manage === 200 ? 404 : 403)
+          await foreignRevoke.body?.cancel()
+          for (const [path, body] of [
+            [auditQuery(current.workspaceId), { items: [{ subject: { id: current.workspaceId } }] }],
+            [auditQuery(other.workspaceId), { items: [] }],
+            ['/audit/verify', { firstBrokenSeq: null }],
+          ] as const) {
+            const response = await request(path)
+            expect(response.status, account.key + ' ' + path).toBe(account.manage)
+            if (account.manage === 200) expect(await response.json()).toMatchObject(body)
+            else await response.body?.cancel()
+          }
+
           const workspace = '/workspaces/' + current.workspaceId
           const foreignWorkspace = '/workspaces/' + other.workspaceId
           const grant = workspace + '/grants/' + current.grantId
@@ -438,6 +483,18 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('enforces management an
 
       const request = ownerRequests.get(north.tenantId) ?? expect.unreachable()
       const otherTab = ownerRequests.get(south.tenantId) ?? expect.unreachable()
+      for (const [current, other, ownerRequest] of [[north, south, request], [south, north, otherTab]] as const) {
+        const key = keys.get(current.tenantId) ?? expect.unreachable()
+        const bearer = (path: string) => app.fetch(new Request(publicUrl + '/api/v1' + path, { headers: { authorization: 'Bearer ' + key.token } }))
+        const ownForm = await bearer('/forms/' + current.formId)
+        expect(ownForm.status).toBe(200)
+        expect(await ownForm.json()).toMatchObject({ id: current.formId })
+        expect((await bearer('/forms/' + other.formId)).status).toBe(404)
+        expect((await bearer('/api-keys')).status).toBe(403)
+        expect((await bearer('/audit')).status).toBe(403)
+        expect((await ownerRequest('/api-keys/' + key.key.id, 'DELETE')).status).toBe(204)
+        expect((await bearer('/forms/' + current.formId)).status).toBe(401)
+      }
       const settings = await request('/tenant')
       expect(settings.status).toBe(200)
       expect(await settings.json()).toMatchObject({ id: north.tenantId, name: 'north-contract' })

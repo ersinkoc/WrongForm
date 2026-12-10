@@ -3952,6 +3952,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Yalnız sahip ve yönetici çalışma alanı ve grant kayıtlarını okur. Etkin kuruluşun dışındaki kayıtlar açılmaz. Sahip grant’i güncel ETag ile değiştirir. Görüntüleyici aynı oturumda ilgili formu düzenleyebilir, grant’i yönetemez ve diğer kuruluşta düzenleme izni kazanmaz. Grant iptal edildiğinde düzenleme reddedilir.
 - Doğrulama: İki kuruluşta 506 sabit HTTP isteği doğrulandı. İki PostgreSQL testi, dört rapor testi, ASVS liste denetimi ve genel doğrulamada 3.010 test geçti.
 
+### P7-T16dx — Varsayılan rollerle API anahtarı ve denetim erişimini doğrula
+- [x] Durum
+- Bağımlılık: P7-T16dw
+- Referans: §2.9, `07 §4.2 ve §6`, ADR 1217
+- Dosyalar: PostgreSQL varsayılan rol testi, işlem kanıtı eşlemesi ve ASVS listesi
+- Kabul kriterleri: Yalnız sahip ve yönetici anahtar oluşturur, listeler ve denetim zincirini okur. Liste anahtar sırrını göstermez. Oluşturulan anahtar yalnız kendi kuruluşunda yetki verilmiş formu okuyabilir. Başka kuruluşun anahtarı iptal edilemez. İptal edilen anahtar erişimini kaybeder.
+- Doğrulama: İki kuruluşta 584 sabit HTTP isteği doğrulandı. İki PostgreSQL testi, dört rapor testi, ASVS liste denetimi ve genel doğrulamada 3.010 test geçti.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.
