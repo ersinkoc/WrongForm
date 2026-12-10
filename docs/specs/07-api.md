@@ -307,6 +307,8 @@ Etkin MFA politikası, tüm üyeler veya güncel sabit rol anahtarı listesinde 
 
 OIDC ve SAML girişleri başlangıçta tek faktör olarak değerlendirilir. Sağlayıcının beyan ettiği doğrulama yöntemi, gücü veya zamanı yerel MFA kanıtı sağlamaz. Kuruluş gerektiğinde yerel yöntemi ister. Bkz. [ADR 0821](../adr/0821-tenant-bound-oidc-sessions.md) ve [ADR 0843](../adr/0843-tenant-bound-saml-sessions.md).
 
+OIDC dönüşü, SAML ACS ve onaylanmış SAML portal girişi kayıtlı TOTP faktörü olan hesabı yerel MFA adımına yönlendirir. Bekleyen oturum profil ve korumalı yönetim uçlarına erişemez. Kuruluşun izin verdiği TOTP doğrulaması oturum cookie'lerini yeniler ve ilk kuruluş kapsamını korur. Bkz. [ADR 1270](../adr/1270-verify-federated-mfa-with-keycloak.md).
+
 Yönetim arayüzündeki Betikler sayfası tür ve adla taslak oluşturur, JavaScript kaynağını Codeshine ile vurgular ve geçmiş sürümleri salt okunur gösterir. Dolaylı eşzamanlılık hatasından sonra yönetici sunucudaki son sürümü yükleyip kendi metnini düzenlemeye devam edebilir. Bkz. [ADR 0893](../adr/0893-tenant-script-editor.md).
 
 `POST /api/v1/tenant/scripts/preview` seçili kuruluşta `tenant:manage` yetkili kullanıcı oturumu ister. Gövde `{ source, inputJson, locale }` taşır. Kaynak 32 KiB, JSON girdisi 64 KiB ile sınırlıdır. Yanıt `{ ok: true, outputJson }` veya `{ ok: false, code }` biçimindedir. Girdi, kaynak ve çıktı denetim ya da depolamaya yazılmaz. Yönetici dakikada 10, kuruluş dakikada toplam 30 deneme çalıştırabilir. Bkz. [ADR 0894](../adr/0894-tenant-script-test-input.md).

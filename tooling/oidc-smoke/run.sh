@@ -30,6 +30,6 @@ if ! curl --silent --fail --retry 90 --retry-all-errors --retry-max-time 110 --r
   docker logs --tail 40 "$container" >&2
   exit 1
 fi
-pnpm exec turbo run build --filter=@wrongform/server --filter="@wrongform/plugin-auth-$protocol" --concurrency=2
+pnpm exec turbo run build --filter=@wrongform/server --filter="@wrongform/plugin-auth-$protocol" --filter=@wrongform/plugin-auth-totp --concurrency=2
 WRONGFORM_DATABASE_TESTS=1 WRONGFORM_KEYCLOAK_TESTS=1 NODE_EXTRA_CA_CERTS="$fixture/localhost.crt" \
   pnpm exec vitest run --project node "packages/postgres/src/$protocol-keycloak.integration.test.ts" "$@"

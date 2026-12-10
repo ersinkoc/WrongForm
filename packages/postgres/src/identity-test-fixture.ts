@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
 import { v } from '@oxog/vld'
-import type { DatabasePool, DatabasePools, PlatformOperation } from '@wrongform/kernel'
+import type { DatabasePool, DatabasePools, IssuedAdminSession, PlatformOperation } from '@wrongform/kernel'
 import type { BrowserContext, Page } from '@playwright/test'
 import { expect } from 'vitest'
 
@@ -63,14 +63,52 @@ const approvals = {
   'auth-password': ['identity:passwords'], 'auth-passkey': ['identity:passkeys'], 'auth-totp': ['identity:totp'], 'auth-magic-link': ['identity:magic-links', 'jobs', 'notify:send'],
 } as const
 
-export async function verifyKeycloakSessionReauthentication(page: Page, origin: string, method: 'oidc' | 'saml') {
-  const credentials = async () => {
-    const cookies = await page.context().cookies(origin)
-    const token = cookies.find(cookie => cookie.name === '__Host-wf_session')?.value ?? expect.unreachable('Expected session cookie')
-    const csrf = cookies.find(cookie => cookie.name === '__Host-wf_csrf')?.value ?? expect.unreachable('Expected CSRF cookie')
-    return { token, csrf }
+async function browserSessionCredentials(page: Page, origin: string) {
+  const cookies = await page.context().cookies(origin)
+  const token = cookies.find(cookie => cookie.name === '__Host-wf_session')?.value ?? expect.unreachable('Expected session cookie')
+  const csrf = cookies.find(cookie => cookie.name === '__Host-wf_csrf')?.value ?? expect.unreachable('Expected CSRF cookie')
+  return { token, csrf }
+}
+
+export async function enrollLocalTestTotp(origin: string, session: IssuedAdminSession, counter: number) {
+  const headers = {
+    Origin: origin, 'X-WF-CSRF': session.csrfToken, 'Content-Type': 'application/json',
+    Cookie: `__Host-wf_session=${session.token}; __Host-wf_csrf=${session.csrfToken}`,
   }
-  const initial = await credentials()
+  const setup = await fetch(origin + '/api/v1/me/totp', { method: 'POST', headers })
+  expect(setup.status).toBe(200)
+  const { secret } = v.object({ secret: v.string() }).parse(await setup.json())
+  const confirmed = await fetch(origin + '/api/v1/auth/mfa/totp/confirm', {
+    method: 'POST', headers, body: JSON.stringify({ code: authenticatorCode(secret, counter) }),
+  })
+  expect(confirmed.status).toBe(200)
+  return secret
+}
+
+export async function verifyKeycloakSessionTotp(page: Page, origin: string, tenantSlug: string, code: string) {
+  await page.waitForURL(url => url.origin === origin && url.pathname === '/admin/login' && url.searchParams.has('challengeId'))
+  const url = new URL(page.url())
+  expect(url.searchParams.get('tenant')).toBe(tenantSlug)
+  const challengeId = v.string().parse(url.searchParams.get('challengeId'))
+  const pending = await browserSessionCredentials(page, origin)
+  for (const path of ['/api/v1/me', '/api/v1/me/sessions', '/admin/forms']) {
+    expect((await page.request.get(origin + path)).status(), path).toBe(401)
+  }
+  const verified = await page.request.post(origin + '/api/v1/auth/mfa/verify', {
+    headers: { Origin: origin, 'X-WF-CSRF': pending.csrf }, data: { challengeId, method: 'totp', response: code },
+  })
+  expect(verified.status()).toBe(200)
+  expect(await verified.json()).toEqual({ mfaRequired: false })
+  const renewed = await browserSessionCredentials(page, origin)
+  expect(renewed.token === pending.token).toBe(false)
+  expect(renewed.csrf === pending.csrf).toBe(false)
+  const management = await page.request.get(origin + '/admin/forms')
+  expect(management.status()).toBe(200)
+  return v.object({ tenantId: v.string() }).parse(await management.json()).tenantId
+}
+
+export async function verifyKeycloakSessionReauthentication(page: Page, origin: string, method: 'oidc' | 'saml') {
+  const initial = await browserSessionCredentials(page, origin)
   const headers = { Origin: origin, 'X-WF-CSRF': initial.csrf }
   const collection = origin + '/api/v1/me/sessions'
   const currentSession = async () => {
@@ -105,7 +143,7 @@ export async function verifyKeycloakSessionReauthentication(page: Page, origin: 
   await page.waitForURL(url => url.pathname === '/admin/account/security', { timeout: 8_000 })
   expect(new URL(page.url()).search).toBe('')
   expect(await currentSession()).toBe(id)
-  const renewed = await credentials()
+  const renewed = await browserSessionCredentials(page, origin)
   expect(renewed.token === initial.token).toBe(false)
   expect(renewed.csrf === initial.csrf).toBe(false)
   const closed = await page.request.delete(collection, { headers: { Origin: origin, 'X-WF-CSRF': renewed.csrf } })

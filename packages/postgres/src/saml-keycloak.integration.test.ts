@@ -3,11 +3,14 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { v } from '@oxog/vld'
 import { chromium, expect as browserExpect } from '@playwright/test'
-import { createIdentitySessions, defaultTenantSecurityPolicy, createRateLimiter, createWrongformKernel, newId, runCoreMigrations, SecretKeyRing } from '@wrongform/kernel'
-import { createHttpApp, createTenantNetworkPolicy, createSamlLoginRoutes, createSessionAuthenticator, createSessionManagementRoutes, createTenantSessionPolicy, startServer } from '@wrongform/server'
+import { createIdentitySessions, createIdentityTotp, createRateLimiter, createWrongformKernel, defaultTenantSecurityPolicy,
+  newId, runCoreMigrations, SecretKeyRing } from '@wrongform/kernel'
+import { createHttpApp, createSamlLoginRoutes, createSessionAuthenticator, createSessionManagementRoutes, createTenantNetworkPolicy,
+  createTenantSessionPolicy, createTotpRoutes, startServer } from '@wrongform/server'
 import { expect, test } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
-import { installAuthPlugins, samlInstallation, verifyKeycloakSessionReauthentication } from './identity-test-fixture.js'
+import { authenticatorCode, enrollLocalTestTotp, installAuthPlugins, samlInstallation, testAuthenticatorClock,
+  totpInstallation, verifyKeycloakSessionReauthentication, verifyKeycloakSessionTotp } from './identity-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
 
 const publicUrl = 'http://localhost:7480'
@@ -65,20 +68,24 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1' && process.env.WRONGFORM
       await configureServiceProvider(`urn:wrongform:saml:${secondaryTenant}:${secondaryProvider}`, secondaryCallback)
       const directory = await mkdtemp(join(tmpdir(), 'wf-keycloak-saml-'))
       try {
-        await installAuthPlugins(directory, [samlInstallation])
-        const kernel = await createWrongformKernel({ directory, database, plugins: [samlInstallation],
-          corePackages: new Map([[samlInstallation.id, samlInstallation.package]]), hookLogger: { warn() {}, error() {} } })
+        const plugins = [samlInstallation, totpInstallation]
+        await installAuthPlugins(directory, plugins)
+        const secretKeys = new SecretKeyRing(1, [{ version: 1, key: masterKey }])
+        const clock = testAuthenticatorClock(database)
+        const kernel = await createWrongformKernel({ directory, database, plugins,
+          totp: createIdentityTotp(clock.database, { masterKey, secretKeys }),
+          corePackages: new Map(plugins.map(plugin => [plugin.id, plugin.package])), hookLogger: { warn() {}, error() {} } })
         const sessions = createIdentitySessions(database, { masterKey })
         const tenantNetwork = createTenantNetworkPolicy(database, 12)
         const tenantSso = createTenantSessionPolicy(database)
-        const secretKeys = new SecretKeyRing(1, [{ version: 1, key: masterKey }])
         const { resolvePermissions } = kernel.authorization ?? expect.unreachable('Expected tenant authorization')
         const app = createHttpApp({
           version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
           rateLimiter: createRateLimiter(database, { secret: masterKey }),
-          security: { requests: kernel.requests, publicUrl, authenticate: createSessionAuthenticator({ sessions, resolvePermissions }) },
+          security: { requests: kernel.requests, publicUrl, authenticate: createSessionAuthenticator({ sessions, resolvePermissions, tenantSso }) },
           routes: [
-            ...createSamlLoginRoutes({ publicUrl, database, kernel, sessions, tenantNetwork, tenantSso, secretKeys }), ...createSessionManagementRoutes({ sessions, resolvePermissions }), {
+            ...createSamlLoginRoutes({ publicUrl, database, kernel, sessions, tenantNetwork, tenantSso, secretKeys }),
+            ...createSessionManagementRoutes({ sessions, resolvePermissions, tenantSso }), ...createTotpRoutes(kernel), {
               method: 'get', path: '/admin/forms', operationId: 'samlManagementFixture', summary: 'Check the management session', authentication: 'required',
               responses: { 200: { description: 'Accepted' } }, handler: () => Response.json({ tenantId: kernel.requests.require().tenantId }),
             },
@@ -175,7 +182,8 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1' && process.env.WRONGFORM
               expect((await approval).status()).toBe(303)
               const me = await page.request.get(publicUrl + '/api/v1/me')
               expect(me.status()).toBe(200)
-              expect(await me.json()).toMatchObject({ activeTenantId: tenantId, memberships: [{ tenantId, roleId }] })
+              const profile: unknown = await me.json()
+              expect(profile).toMatchObject({ activeTenantId: tenantId, memberships: [{ tenantId, roleId }] })
               const otherContext = await browser.newContext({ ignoreHTTPSErrors: true })
               try {
                 const other = await otherContext.newPage()
@@ -212,6 +220,40 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1' && process.env.WRONGFORM
                 expect(await (await page.request.get(publicUrl + '/api/v1/me')).json()).toMatchObject({ activeTenantId: tenantId })
               } finally { await otherContext.close() }
 
+              const { user } = v.object({ user: v.object({ id: v.string() }) }).parse(profile)
+              const local = await sessions.issue(user.id, { method: 'password', mfaSatisfied: false })
+              const secret = await enrollLocalTestTotp(publicUrl, local, clock.counter())
+              await pool.query('UPDATE core.tenants SET security_policy = $2::jsonb WHERE id = $1', [tenantId, {
+                ...defaultTenantSecurityPolicy(12), ipAllowlist: ['127.0.0.1/32'], mfa: 'required', allowedMfaMethods: ['totp'],
+              }])
+              for (const portal of [false, true]) {
+                const pendingContext = await browser.newContext({ ignoreHTTPSErrors: true })
+                try {
+                  const pending = await pendingContext.newPage()
+                  if (portal) await pending.goto(issuer + '/protocol/saml/clients/' + portalName)
+                  else {
+                    const started = await pending.request.post(publicUrl + route + '/start', {
+                      headers: { Origin: publicUrl }, data: { tenant: 'realtime-test', returnTo: '/admin/forms' },
+                    })
+                    expect(started.status()).toBe(200)
+                    await pending.goto(authorization.parse(await started.json()).authorizationUrl)
+                  }
+                  await pending.locator('#username').fill('oidc-fixture')
+                  await pending.locator('#password').fill('synthetic-keycloak-fixture-password')
+                  await pending.locator('#kc-login').click()
+                  if (portal) {
+                    await pending.waitForURL(publicUrl + portalPath + '/confirm')
+                    expect((await pending.request.get(publicUrl + '/api/v1/me')).status()).toBe(401)
+                    await pending.getByRole('button', { name: 'Sign in' }).click()
+                  }
+                  clock.advanceStep()
+                  const active = await verifyKeycloakSessionTotp(pending, publicUrl, 'realtime-test', authenticatorCode(secret, clock.counter()))
+                  expect(active).toBe(tenantId)
+                  const profile = await pending.request.get(publicUrl + '/api/v1/me')
+                  expect(profile.status()).toBe(200)
+                  expect(await profile.json()).toMatchObject({ activeTenantId: tenantId, memberships: [{ tenantId, roleId }] })
+                } finally { await pendingContext.close() }
+              }
             } finally { await portalContext.close() }
           } finally { await browser.close() }
           const identity = await pool.query("SELECT data, subject FROM core.auth_identities WHERE provider = 'saml'")

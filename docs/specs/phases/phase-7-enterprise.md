@@ -4376,6 +4376,15 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Aynı form kısa adı iki doğrulanmış alanda kendi yayımlanmış sürümünü açar. Başka kuruluşun adresi reddedilir. Her paketlenmiş işlemde doğru kurulum, tarayıcı veya mevcut yetki kategorisinin kanıtı zorunludur.
 - Doğrulama: 16 PostgreSQL ve tarayıcı testi, 12 kanıt raporu testi ve ASVS kontrolü geçti. Paketlenmiş 441 işlemin tamamı ilgili matris kontrolünü geçti. Genel doğrulamada 3.022 test geçti.
 
+### P7-T16fx — Federasyon sonrası yerel MFA'yı gerçek Keycloak ile doğrula
+
+- [x] Durum
+- Bağımlılık: P7-T16fw
+- Referans: §2.1, §2.9, `07 §4.1 ve §4.2`, ADR 1270 ve ASVS 6.3.4
+- Dosyalar: `packages/postgres/src/{identity-test-fixture,oidc-keycloak.integration.test,saml-keycloak.integration.test}.ts`, `tooling/oidc-smoke/run.sh`, `tooling/security/authorization-cases.ts`, `package.json`, `.github/workflows/ci.yml`, `docs/security/asvs.md`
+- Kabul kriterleri: Gerçek OIDC, SAML ACS ve SAML portal girişi, kayıtlı faktörle yerel MFA adımına yönlendirir. Profil ve yönetim belgesi doğrulama öncesi 401 alır. Yerel TOTP oturum cookie'lerini yeniler ve yalnız giriş yapılan kuruluşu açar. Her iki protokol CI'da çalışır.
+- Doğrulama: İki gerçek Keycloak Chromium testi, üç yerel giriş testi, 12 kanıt raporu testi ve ASVS katalog denetimi geçti. 441 paketlenmiş işlemin matris kanıtı doğrulandı. Genel doğrulamada 3.022 test geçti.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.
