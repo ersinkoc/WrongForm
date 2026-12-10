@@ -3614,6 +3614,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: PostgreSQL parçaları imzalı Ubuntu arşivinden Noto ve Poppler kurar. Kaynak yoksa veya yenilenemezse test adımı anlaşılır biçimde durur. Editör parçaları mevcut çalıştırıcıda sürer.
 - Doğrulama: `actionlint` geçti. Ubuntu 24.04 konteynerinde kaynak yenilendi, üç paket kuruldu ve `pdfsig` bulundu. GitHub koşusu dağıtılan çalıştırıcı için izlenir.
 
+### P7-T16ch — Tarayıcı yanıtı ve gömme sınırlarını doğrula
+- [x] Durum
+- Bağımlılık: P7-T16b, P7-T16by
+- Referans: §2.9, `07 §2–3`, ADR 0348, ADR 0407 ve ADR 1159
+- Dosyalar: Gömme bileşeni ve gönderim makbuzu Chromium testleri, tarayıcı yanıtları kılavuzu ve ASVS kanıtı
+- Kabul kriterleri: Yalnız güncel iframe'den gelen, izinli origin ve geçerli gövdeye sahip mesaj uygulanır. Bileşen etiketi ve yayımlanmış onay mesajı düz metin olarak gösterilir. Dosya, API ve tarayıcı dağıtım sınırları ile açık ölçütler belgelenir.
+- Chromium'da üç hedefli test, HTTP ve PostgreSQL paketinde 33 hedefli test ve genel doğrulamada 2.985 test geçti.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.

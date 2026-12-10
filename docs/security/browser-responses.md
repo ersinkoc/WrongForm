@@ -1,0 +1,21 @@
+# Browser response boundaries
+
+## Origin and rendering
+
+The installation hosts the admin application and can host public forms. A verified custom hostname can serve published forms for one organization. Management routes on that hostname redirect to the installation. Full separation between the management and respondent applications depends on the deployed hostnames. [Custom hostname routing](../adr/0410-domain-runtime-routing.md)
+
+The browser clients use same-origin API requests. The shared response policy removes CORS permission headers from built-in and plugin responses. Management writes with cookies also require the session-bound CSRF token. A public form can be embedded through its published `frame-ancestors` policy. [Browser API contract](../specs/07-api.md) · [CORS response policy](../adr/1159-own-browser-cors-policy.md)
+
+JSON API responses use a JSON media type and `nosniff`. HTML documents use a nonce-based Content Security Policy. The application serves private files with a sandbox policy and refuses framing. Files outside the allowed preview types use attachment disposition. General uploads with an unrecognized format are served as opaque downloads. An operator-provided storage driver that returns its own signed browser URLs is responsible for equivalent response controls. [HTTP policy tests](../../apps/server/src/http/security.test.ts) · [File response implementation](../../apps/server/src/services/files/private-file-response.ts) · [File upload policy](file-uploads.md)
+
+## Public form embeds
+
+The loader binds messages to the current iframe window and the configured form origin. It parses strict resize, page, close and submission messages before applying their effects. Rebuilding the embed removes the previous frame’s listener. The sender targets the validated parent origin. The loader inserts its labels and titles as text. [Embed design](../adr/0407-public-form-embed.md) · [Browser message tests](../../packages/embed/src/browser.browser.test.ts) · [Runtime sender](../../apps/runtime/src/embed-events.ts)
+
+The public receipt renders the published message title and body as text. [Receipt browser test](../../apps/runtime/src/submission-receipt.browser.test.tsx)
+
+## Deployment and release evidence
+
+Production clients use secure WebSockets when the installation page is served over HTTPS. The bundled HTTPS deployment terminates TLS at the proxy. The development loopback endpoint supports plain WebSockets. Production deployments with a configurable proxy need their own HTTPS and WebSocket verification. [Realtime transport](../../packages/builder-core/src/client/transport-ws.ts) · [Caddy configuration](../../deploy/caddy/Caddyfile)
+
+The shipped management session and CSRF cookies use secure, host-scoped attributes on HTTPS. Their legacy names remain an open prefix requirement. A shared-host installation also remains open for application hostname isolation. Form confirmation can navigate to an HTTP or HTTPS destination chosen in the published form. An installation-wide redirect destination allowlist remains open. [Management session contract](../specs/07-api.md) · [Form confirmation resolver](../../apps/server/src/services/submissions/submission-confirmation.ts) · [Release evidence](asvs.md#known-open-requirements)

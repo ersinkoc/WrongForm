@@ -73,6 +73,8 @@ Doğrulanmış özel hostname, bağlı tenant'ın `/<form-slug>` ve `/f/<tenant-
 
 Genel formun gömülü görünümü `/f/:tenantSlug/:formSlug?wf-embed=1&wf-parent=<encoded-origin>` adresinden açılır. Yalnız açık ve yayımlanmış form, yayımlanan sürümün izin verdiği kaynak için gömülü belge döndürür. Belge [CSP frame-ancestors](https://www.w3.org/TR/CSP3/#directive-frame-ancestors) başlığı ile tarayıcıda çerçeve atalarına izin verir. Bkz. [ADR 0407](../adr/0407-public-form-embed.md).
 
+Gömme bileşeni yalnız etkin iframe ve yapılandırılmış form origin'i ile eşleşen, tanımlı gövde şemasına uyan mesajı işler. Belge ve özel dosya sunumunun tarayıcı sınırları [tarayıcı yanıtları kılavuzunda](../security/browser-responses.md) kayıtlıdır.
+
 `/_plugins` yalnız doğrulanmış `runtime.js`, `builder.js` ve `print.js` paket dosyalarına GET ve HEAD ile hizmet verir. Bilinmeyen kimlik, sürüm, giriş veya özet 404 döner. Import map ve doldurma bootstrap'ı `v` sorgusunda doğrulanan SHA-256 özetini taşır. Üretimde özetli adres değişmez, eski özetsiz adres yeniden doğrulanır. Geliştirme yanıtları önbelleğe alınmaz. Tenant'a özel giriş seçimi belge oluşturulurken yapılır. Bkz. [ADR 0322](../adr/0322-browser-plugin-content-address.md).
 
 `/_modules` GET ve HEAD için açılışta doğrulanan ortak JavaScript dosyalarını sunar. Manifest özeti veya dosya bilinmiyorsa 404 döner. Statik JavaScript ve CSS, tarayıcının kabul ettiği Brotli, gzip veya kimlik temsiliyle döner. `Vary: Accept-Encoding` ve temsil ETag'i uygulanır. Bkz. [ADR 0335](../adr/0335-runtime-asset-delivery.md).

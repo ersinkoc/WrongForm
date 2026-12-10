@@ -49,15 +49,20 @@ test('loads the ready receipt with the current session and downloads it on click
   } finally { root.unmount(); host.remove(); action.mockRestore(); vi.unstubAllGlobals() }
 })
 
-test('keeps the confirmation visible when there is no receipt document job', async () => {
+test('renders confirmation text when there is no receipt document job', async () => {
+  const title = 'Thank you <em>this month</em>'
+  const body = 'Received <strong>as text</strong>.'
+  const message = { ...receipt, confirmation: { ...receipt.confirmation, title, body } }
   const host = document.createElement('main')
   document.body.append(host)
   const root = createRoot(host)
   const fetch = vi.fn<typeof globalThis.fetch>()
   vi.stubGlobal('fetch', fetch)
   try {
-    flushSync(() => root.render(<SubmissionReceipt receipt={receipt} session={session} t={t} />))
-    await expect.element(page.getByRole('heading', { name: 'Thank you' })).toBeVisible()
+    flushSync(() => root.render(<SubmissionReceipt receipt={message} session={session} t={t} />))
+    await expect.element(page.getByRole('heading', { name: title, exact: true })).toBeVisible()
+    await expect.element(page.getByText(body, { exact: true })).toBeVisible()
+    expect(host.querySelector('section strong, section em')).toBeNull()
     expect(page.getByRole('button', { name: 'Download PDF', exact: true }).elements()).toHaveLength(0)
     expect(fetch).not.toHaveBeenCalled()
   } finally { root.unmount(); host.remove(); vi.unstubAllGlobals() }
