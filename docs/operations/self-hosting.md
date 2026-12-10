@@ -174,16 +174,11 @@ pnpm sbom:runtime --out wrongform-runtime.cdx.json
 
 ## Sign image archives for offline deployment
 
-On the build host, use Docker and Cosign 3.1.6 to package the application and PDF renderer images you intend to deploy. Set `WRONGFORM_IMAGE` and `WRONGFORM_RENDERER_IMAGE` to their local image tags. Generate a signing key once in a protected directory and keep it on the signing host. [Cosign self-managed keys](https://docs.sigstore.dev/cosign/key_management/signing_with_self-managed_keys/)
+On the build host, use Docker and Cosign 3.1.6 to package the application and PDF renderer images you intend to deploy. Set `WRONGFORM_IMAGE` and `WRONGFORM_RENDERER_IMAGE` to their local image tags. Generate a signing key once in a protected directory and keep the private key on the signing host. Choose a new output directory under an existing parent directory. [Cosign self-managed keys](https://docs.sigstore.dev/cosign/key_management/signing_with_self-managed_keys/) · [Archive packaging](../adr/1277-publish-verified-offline-image-bundles-atomically.md)
 
 ```sh
-umask 077
-cosign generate-key-pair
-cosign signing-config create --out offline-signing.json
-docker image save -o wrongform-images.tar "${WRONGFORM_IMAGE:?}" "${WRONGFORM_RENDERER_IMAGE:?}"
-sha256sum wrongform-images.tar > wrongform-images.sha256
-cosign sign-blob --key cosign.key --signing-config offline-signing.json \
-  --bundle wrongform-images.sigstore.json wrongform-images.sha256
+deploy/sign-images.sh /path/to/private/cosign.key /path/to/trusted/cosign.pub /path/to/archives \
+  "${WRONGFORM_IMAGE:?}" "${WRONGFORM_RENDERER_IMAGE:?}"
 ```
 
 On the destination host, obtain the trusted public key through an authenticated channel. Place the archive, digest file and signature bundle in a directory you control. The verifier computes the digest from the archive you plan to load and checks that exact manifest line with the trusted key. [Cosign verification guide](https://docs.sigstore.dev/cosign/verifying/verify/) · [Archive verification](../adr/1276-bind-offline-image-signatures-to-the-archive.md)
@@ -193,7 +188,7 @@ deploy/verify-signed-images.sh /path/to/trusted/cosign.pub /path/to/archives &&
 docker image load -i /path/to/archives/wrongform-images.tar
 ```
 
-The required Docker Compose CI job runs this verifier with freshly packaged application and PDF renderer images and a temporary signing key. It checks that a changed archive, a changed digest, a signed digest for another filename or an unrelated bundle fails verification. [Deployment workflow](../../.github/workflows/ci.yml)
+The required Docker Compose CI job runs both commands with freshly packaged images and a temporary signing key. It checks that packaging preserves an existing destination and rejects mismatched keys. Verification rejects a changed archive, a changed digest, a signed digest for another filename or an unrelated bundle. [Deployment workflow](../../.github/workflows/ci.yml)
 
 ## Maintenance and data placement
 

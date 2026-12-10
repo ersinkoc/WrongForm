@@ -4439,6 +4439,15 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Yükleme öncesi doğrulama `wrongform-images.tar` için hesaplanan tek SHA-256 satırının imzalı satırla birebir eşleşmesini ister. Geçerli arşiv doğrulanır. Değişen arşiv, değişen özet, başka dosyaya ait imzalı özet ve başka bir özetin imza paketi reddedilir.
 - Doğrulama: Cosign 3.1.6 üretim uygulaması ve PDF renderer arşivini doğruladı. Dört olumsuz senaryo reddedildi. Genel doğrulamanın tekrarında 3.025 test geçti.
 
+### P7-T16ge — Doğrulanmış çevrimdışı imaj paketini bütün olarak oluştur
+
+- [x] Durum
+- Bağımlılık: P7-T16gd
+- Referans: §2.8, §2.9, ADR 1112, ADR 1276 ve ADR 1277
+- Dosyalar: `deploy/{sign-images,smoke-signed-images}.sh`, `docs/operations/self-hosting.md`
+- Kabul kriterleri: Üretim uygulaması ve PDF renderer arşivi, özeti ve imza paketi doğrulamadan sonra birlikte hedefe taşınır. Mevcut hedef korunur. Eşleşmeyen anahtar yayımlanabilir paket bırakmaz. Dağıtım dizini yalnız üç beklenen dosyayı içerir.
+- Doğrulama: Cosign 3.1.6 üretim imajlarını paketledi ve doğruladı. Yanlış anahtar, var olan hedef ve dört arşiv doğrulama hatası reddedildi. Genel doğrulamada 3.025 test geçti.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.

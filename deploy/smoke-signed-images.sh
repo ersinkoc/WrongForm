@@ -7,6 +7,8 @@ if [ "$#" -ne 2 ] || [ "$1" = "$2" ]; then
 fi
 
 directory=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
+app_image=$1
+renderer_image=$2
 for image do
   docker run --rm --init --network none -i --entrypoint node "$image" --input-type=module < "$directory/check-runtime-package.mjs"
 done
@@ -19,11 +21,26 @@ umask 077
 COSIGN_PASSWORD=$(openssl rand -base64 32)
 export COSIGN_PASSWORD
 cosign generate-key-pair
+"$directory/sign-images.sh" cosign.key cosign.pub archive "$app_image" "$renderer_image"
+if "$directory/sign-images.sh" cosign.key cosign.pub archive "$app_image" "$renderer_image" > existing-archive.log 2>&1; then
+  printf '%s\n' 'Signing accepted an existing destination.' >&2
+  exit 1
+fi
+grep -q '^Output already exists:' existing-archive.log
+test "$(LC_ALL=C ls -A archive)" = "$(printf '%s\n' wrongform-images.sha256 wrongform-images.sigstore.json wrongform-images.tar)"
+
+cosign generate-key-pair --output-key-prefix unrelated-key
+if "$directory/sign-images.sh" cosign.key unrelated-key.pub rejected "$app_image" "$renderer_image" > wrong-key.log 2>&1; then
+  printf '%s\n' 'Signing accepted the wrong trusted public key.' >&2
+  exit 1
+fi
+test ! -e rejected
+if find . -maxdepth 1 -type d -name '.wrongform-images.*' | grep -q .; then
+  printf '%s\n' 'Signing left a staging directory.' >&2
+  exit 1
+fi
+
 cosign signing-config create --out offline-signing.json
-docker image save -o wrongform-images.tar -- "$1" "$2"
-sha256sum wrongform-images.tar > wrongform-images.sha256
-cosign sign-blob --key cosign.key --signing-config offline-signing.json \
-  --bundle wrongform-images.sigstore.json wrongform-images.sha256
 
 mkdir unrelated
 (
@@ -47,11 +64,12 @@ require_rejection() {
   fi
 }
 
-verify_archive .
+verify_archive archive
 require_rejection unrelated unrelated-filename
 
+cd archive
 cp wrongform-images.sigstore.json original.sigstore.json
-cp unrelated/wrongform-images.sigstore.json wrongform-images.sigstore.json
+cp ../unrelated/wrongform-images.sigstore.json wrongform-images.sigstore.json
 require_rejection . unrelated-bundle
 mv original.sigstore.json wrongform-images.sigstore.json
 
