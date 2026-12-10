@@ -4412,6 +4412,15 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Bir kopyanın güncellediği kuruluş ayarını ikinci kopyanın sonraki okuması görür. Eski bir okuma sonraki sonucu değiştirmez. Ayarlar kuruluşlar arasında karışmaz, şema ve varsayılanlar uygulanır.
 - Doğrulama: Dört PostgreSQL dosyası ve çekirdek dosyasında dokuz odaklı test, ASVS katalog denetimi ve genel doğrulamada 3.022 test geçti.
 
+### P7-T16gb — Korunan yanıtlarda vekil önbellek yönergelerini kaldır
+
+- [x] Durum
+- Bağımlılık: P7-T16ga
+- Referans: §2.9, `07 §2`, ADR 1182 ve ADR 1274
+- Dosyalar: `apps/server/src/http/{security,security.test,plugin-routes.test}.ts`, `deploy/caddy/smoke-hsts.sh`, `docs/security/{asvs,browser-responses}.md`
+- Kabul kriterleri: Arkadaki handler hedefli bir önbellek başlığı döndürse bile korunan yanıtta `no-store` geçerlidir. Özel 206 yanıtının aralık ve ETag bilgileri korunur. Genel statik GET ve 304 yanıtları kendi başlıklarını korur. Caddy HTTPS provası korunan yanıtlardaki başlıkları denetler.
+- Doğrulama: 13 HTTP testi, varsayılan ve upstream TLS Caddy provaları, ASVS katalog denetimi ve genel doğrulamada 3.022 test geçti.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.

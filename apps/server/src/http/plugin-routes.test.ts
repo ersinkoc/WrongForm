@@ -23,7 +23,8 @@ async function fixture() {
       const http = ctx.http ?? expect.unreachable('Expected an HTTP registrar')
       http.route('GET', '/greet/{name}', (_, { params, tenantId }) => Response.json({ name: params.name, tenantId }), { auth: 'public' })
       http.route('GET', '/greet/today', () => Response.json({ revision }, {
-        headers: { 'Cache-Control': 'public, max-age=3600', 'CDN-Cache-Control': 'public, max-age=3600' },
+        headers: { 'Cache-Control': 'public, max-age=3600', 'CDN-Cache-Control': 'public, max-age=3600',
+          'Cloudflare-CDN-Cache-Control': 'public, max-age=3600', 'X-Accel-Expires': '3600' },
       }), { auth: 'public' })
       http.route('HEAD', '/greet/today', () => new Response(null, { headers: { 'X-Fixture': 'head' } }), { auth: 'public' })
       http.route('OPTIONS', '/', () => new Response(null, { status: 204 }), { auth: 'public' })
@@ -65,6 +66,8 @@ test('matches plugin-local routes with literal precedence and performs HEAD sema
     expect(today.status).toBe(200)
     expect(today.headers.get('cache-control')).toBe('no-store')
     expect(today.headers.has('cdn-cache-control')).toBe(false)
+    expect(today.headers.has('cloudflare-cdn-cache-control')).toBe(false)
+    expect(today.headers.has('x-accel-expires')).toBe(false)
     expect(await today.json()).toEqual({ revision: 1 })
     const head = await request('/greet/today', { method: 'HEAD' })
     expect(head.headers.get('x-fixture')).toBe('head')

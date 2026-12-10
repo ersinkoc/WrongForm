@@ -81,6 +81,11 @@ check_https() {
     printf 'Unexpected HSTS for %s: %s\n' "$1" "$actual" >&2
     exit 1
   fi
+  test "$(read_header cache-control)" = 'no-store'
+  if grep -Eiq '^(([[:alnum:]-]+-)?cdn-cache-control|surrogate-control|x-accel-expires|expires):' "$state/headers"; then
+    printf 'Unexpected intermediary cache directive for %s\n' "$1" >&2
+    exit 1
+  fi
 }
 
 check_https /readyz 200 'max-age=31536000'

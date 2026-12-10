@@ -107,13 +107,17 @@ export function createResponsePolicy(publicUrl: string | undefined) {
     ].join('; '))
     if (hsts) headers.set('Strict-Transport-Security', 'max-age=31536000')
     else headers.delete('Strict-Transport-Security')
-    if (html || rateLimit || noStore || headers.has('Set-Cookie')) {
-      const keepPrivate = !html && !rateLimit && headers.get('Cache-Control')?.split(',')
-        .some(directive => directive.trim().toLowerCase() === 'private')
+    const cacheDirectives = headers.get('Cache-Control')?.split(',').map(directive => directive.trim().toLowerCase())
+    if (html || rateLimit || noStore || headers.has('Set-Cookie') || cacheDirectives?.includes('no-store')) {
+      const keepPrivate = !html && !rateLimit && cacheDirectives?.includes('private')
       headers.set('Cache-Control', keepPrivate ? 'private, no-store' : 'no-store')
       headers.delete('CDN-Cache-Control')
       headers.delete('Surrogate-Control')
+      headers.delete('X-Accel-Expires')
       headers.delete('Expires')
+      for (const name of [...headers.keys()]) {
+        if (name.endsWith('-cdn-cache-control')) headers.delete(name)
+      }
     }
     if (rateLimit) {
       const reset = String(Math.ceil(rateLimit.resetAfterMs / 1000))
