@@ -853,6 +853,7 @@
   "auth.showPasswordAction": "Show",
   "auth.hidePasswordAction": "Hide",
   "auth.useLink": "Sign in with an email link",
+  "auth.emailLinkUnavailable": "Email sign-in is unavailable on this installation.",
   "auth.requestLink": "Request a sign-in link",
   "auth.platformEmailSignIn": "Platform administration by email",
   "auth.sendLink": "Send link",

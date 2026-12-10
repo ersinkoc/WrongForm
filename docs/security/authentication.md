@@ -4,6 +4,8 @@
 
 Use the installation sign-in address for personal and platform accounts. Organization sign-in links identify the organization and show its enabled work-account providers. Provider availability comes from the running installation and the selected organization. [Identity API](../specs/07-api.md#41-oturum-ve-kimlik-faz-1-faz-7)
 
+If a saved sign-in URL requests email sign-in and the installation no longer offers it, the page explains why and shows its available sign-in options. This message depends on installation configuration. [Sign-in availability](../adr/1184-explain-unavailable-email-sign-in.md)
+
 | Method | Primary proof and scope | Additional checks |
 | --- | --- | --- |
 | Local password | The ready password provider verifies the password for the normalized email address. | Platform and organization MFA rules apply. Selecting an organization also applies its sign-in policy. |

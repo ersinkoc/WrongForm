@@ -3678,6 +3678,21 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Başarılı çıkış bildirimi devam eden profil sorgusunu iptal eder ve eski yönetim içeriğini hemen gizler. Profil sorgusu tamamlanamasa da açık diyaloglar görünmez. Geçmişten geri yüklenen belgede de açık diyaloglar doğrulamayı bekler. Başarısız çıkış isteğinin mevcut hata davranışı korunur.
 - Doğrulama: Chromium provası bekleyen profil isteğinin iptalini, geç gelen profil sonucunun yok sayılmasını ve geçmişten dönen açık diyaloğun doğrulama öncesi gizli kalmasını kapsadı. Genel doğrulamada 2.997 test geçti.
 
+### P7-T16cp — Kullanılamayan e-posta girişini açıkla
+- [x] Durum
+- Bağımlılık: P7-T16cf
+- Referans: §2.1, `07 §4.1`, ADR 0125 ve ADR 1184
+- Dosyalar: Yönetim giriş ekranı, Türkçe ve İngilizce metin, Chromium testleri
+- Kabul kriterleri: E-posta girişini seçen bir URL'de, başarılı keşif yöntemi listelemiyorsa açıklama ve diğer giriş seçenekleri görünür. Keşif hatası aynı açıklamayı göstermez. Parola ve e-posta arasındaki geçiş kuruluşu ve dönüş hedefini korur.
+- Doğrulama: 10 Chromium testi geçti. Yeni senaryolar parola kullanılabilirken, yerel yöntem yokken ve sağlayıcı keşfi hata verdiğinde doğru görünümü doğruladı. Genel doğrulamada 3.000 test geçti.
+
+### P7-T16cq — Yerel parolayı kayıtlı doğrulama faktörleriyle kurtar
+- [?] Durum
+- Bağımlılık: P7-T16cf
+- Referans: §2.1, §2.9, ADR 0950, ADR 1185, ASVS 6.4.3
+- Dosyalar: Kimlik kurtarma hizmeti, yönetim giriş ve kurtarma ekranları, PostgreSQL ve Chromium testleri
+- Kabul kriterleri: Etkin yerel hesap önceden kayıtlı geçiş anahtarı veya hazır e-posta yöntemiyle kurtarmaya başlayabilir. Mevcut MFA şartları uygulanır. Kanıt amaca ve tarayıcıya bağlı, kısa ömürlü ve tek kullanımlıktır. Parola, denetim kaydı ve oturum iptalleri atomiktir. Normal giriş, kuruluş politikası ve hesap durumunun gizliliği korunur.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.

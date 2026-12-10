@@ -853,6 +853,7 @@
   "auth.showPasswordAction": "Göster",
   "auth.hidePasswordAction": "Gizle",
   "auth.useLink": "E-posta bağlantısıyla giriş yap",
+  "auth.emailLinkUnavailable": "Bu kurulumda e-postayla giriş kullanılamıyor.",
   "auth.requestLink": "Giriş bağlantısı iste",
   "auth.platformEmailSignIn": "Platform yönetimine e-postayla giriş",
   "auth.sendLink": "Bağlantı gönder",

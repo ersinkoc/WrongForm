@@ -62,6 +62,34 @@ test('preserves the platform destination when switching to the email method', as
   } finally { dispose() }
 })
 
+test.each([
+  { method: 'password available', providers: ['password'] },
+  { method: 'no local provider', providers: [] },
+])('explains an unavailable email link with $method', async ({ providers }) => {
+  vi.stubGlobal('fetch', vi.fn<typeof globalThis.fetch>(async url => {
+    expect(url).toBe('/api/v1/auth/providers')
+    return Response.json({ providers })
+  }))
+  const dispose = mount('/admin/login?mode=magic&returnTo=%2Fadmin%2Fplatform%2Fjobs')
+  try {
+    await expect.element(page.getByRole('heading', { name: 'Platform administration' })).toBeVisible()
+    await expect.element(page.getByRole('status')).toHaveTextContent('Email sign-in is unavailable on this installation.')
+    await expect.element(page.getByRole('button', { name: 'Send link' })).not.toBeInTheDocument()
+    const signIn = page.getByRole('button', { name: 'Sign in', exact: true })
+    if (providers.includes('password')) await expect.element(signIn).toBeVisible()
+    else await expect.element(signIn).not.toBeInTheDocument()
+  } finally { dispose() }
+})
+
+test('reports discovery failure without assuming email sign-in is unavailable', async () => {
+  vi.stubGlobal('fetch', vi.fn<typeof globalThis.fetch>(async () => Response.json({ code: 'plugin.unavailable' }, { status: 503 })))
+  const dispose = mount('/admin/login?mode=magic&returnTo=%2Fadmin%2Fplatform')
+  try {
+    await expect.element(page.getByRole('alert')).toBeVisible()
+    await expect.element(page.getByText('Email sign-in is unavailable on this installation.')).not.toBeInTheDocument()
+  } finally { dispose() }
+})
+
 test('requests an email link for the selected platform sign-in', async () => {
   const requests: unknown[] = []
   vi.stubGlobal('fetch', vi.fn<typeof globalThis.fetch>(async (url, init) => {

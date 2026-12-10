@@ -54,9 +54,13 @@ function SignInForm({ destination, preferMagic, tenant, ssoError, verification, 
   const organizational = !platform && (window.location.protocol === 'https:' || window.location.hostname === 'localhost')
     ? <OrganizationSignIn destination={destination} tenant={tenant} failed={ssoError} /> : null
   if (availability.kind === 'loading') return <p role="status">{t('app.loading')}</p>
+  const emailLink = availability.kind === 'ready' && availability.value.providers.includes('magic-link')
+  const unavailableEmail = availability.kind === 'ready' && preferMagic && !emailLink &&
+    <p role="status">{t('auth.emailLinkUnavailable')}</p>
   if (availability.kind === 'error' || availability.value.providers.length === 0) {
     return <>
       <PageHeading>{title}</PageHeading>
+      {unavailableEmail}
       {availability.kind === 'error' ? <RequestError error={availability.error} /> : <p>{t('auth.noProviders')}</p>}
       {organizational}
       {accountSecurity}
@@ -64,7 +68,6 @@ function SignInForm({ destination, preferMagic, tenant, ssoError, verification, 
     </>
   }
   const password = availability.value.providers.includes('password')
-  const emailLink = availability.value.providers.includes('magic-link')
   const passkey = availability.value.providers.includes('passkey') &&
     availability.value.passkeyOrigin === window.location.origin && browserSupportsWebAuthn()
   const magic = emailLink && (preferMagic || !password)
@@ -90,6 +93,7 @@ function SignInForm({ destination, preferMagic, tenant, ssoError, verification, 
 
   return <>
     <PageHeading>{magic && !verification ? t(platform ? 'auth.platformEmailSignIn' : 'auth.requestLink') : title}</PageHeading>
+    {unavailableEmail}
     {(password || emailLink) && <form className={styles.form} onSubmit={submit} aria-busy={busy}>
       <Field label={t('auth.email')} required>{control => <Input {...control} name="email" type="email" defaultValue={verification ? prefilledEmail : undefined} autoComplete="username" maxLength={254} />}</Field>
       {!magic && <Field label={t('auth.password')} required>{control => <div className={styles.passwordControl}>
@@ -110,11 +114,11 @@ function SignInForm({ destination, preferMagic, tenant, ssoError, verification, 
     {error instanceof WebAuthnError
       ? <p className={styles.error} role="alert">{t('auth.passkeyDeviceError')}</p>
       : <RequestError error={error} />}
+    {password && emailLink && <Link className={styles.secondaryLink} href={loginPath(destination, { ...(tenant && { tenant }), ...(verification && { verify: '1' }), ...(!magic && { mode: 'magic' }) })}>
+      {t(magic ? 'auth.signIn' : 'auth.useLink')}
+    </Link>}
     {organizational}
     <div className="grid justify-items-start gap-3 border-t border-(--wf-color-border)/55 pt-4 text-sm">
-      {password && emailLink && <Link className={styles.secondaryLink} href={loginPath(destination, { ...(tenant && { tenant }), ...(verification && { verify: '1' }), ...(!magic && { mode: 'magic' }) })}>
-        {t(magic ? 'auth.signIn' : 'auth.useLink')}
-      </Link>}
       {accountSecurity}
       <Link className={styles.secondaryLink} href={platform ? loginPath() : loginPath(platformHomePath)}>
         {t(platform ? 'installation.organizationSignIn' : 'installation.platformSignIn')}
