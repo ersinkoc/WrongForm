@@ -4193,6 +4193,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Sahip, yönetici ve düzenleyici yalnız kendi kuruluşlarının toplu yanıt sayısını, geçici önizlemesini ve geçerli revizyona bağlı metin ve belge önerilerini alır. İnceleyen ve izleyen ile diğer kuruluşun formu, yanıtı veya dosyası reddedilir. Küçük toplu gruplar gizlenir. Önizleme yanıt veya öneri kaydı yazmaz.
 - Doğrulama: On iki PostgreSQL testi, beş kanıt raporu testi ve ASVS kontrolü geçti. İsteğe bağlı Ollama referans testi bu koşuda çalıştırılmadı. 441 paketlenmiş işlemin 289'u, oturum gerektiren 287 işlemin tamamı dahil, iki kuruluşta beş varsayılan rolle sınandı. Genel doğrulamada 3.015 test geçti.
 
+### P7-T16fb — Kuruluş rollerini platform yönetiminden ayır
+- [x] Durum
+- Bağımlılık: P7-T16fa
+- Referans: §2.9, `07 §4.3 ve §4.8`, ADR 1225 ve ADR 1248
+- Dosyalar: PostgreSQL platform yetki testi, işlem kanıtı eşlemesi ve ASVS listesi
+- Kabul kriterleri: 19 platform işlemi anonim isteği, iki kuruluşun beş varsayılan rolünü ve MFA'sı tamamlanmamış platform yöneticisini reddeder. Platform yöneticisi MFA tamamlandığında seçili kuruluşundan bağımsız olarak iki kuruluşun kayıtlarını ve diğer platform okumalarını açar. Yazma işlemleri yönetici oturumuna bağlı CSRF kanıtını gerektirir.
+- Doğrulama: Yedi PostgreSQL testi, beş kanıt raporu testi ve ASVS kontrolü geçti. Paketlenmiş 19 platform işleminin tamamı matrise bağlandı. Genel doğrulamada 3.015 test geçti.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.

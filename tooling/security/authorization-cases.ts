@@ -331,6 +331,16 @@ export const authorizationCases = [
     operations: ['findWorkflowTaskAssignees', 'reassignWorkflowTask', 'completeWorkflowTask', 'getSubmission'],
   },
   {
+    id: 'platform-authority-matrix-contract',
+    file: 'packages/postgres/src/platform-permissions.integration.test.ts',
+    title: 'enforces platform authority and MFA across every platform operation',
+    scenario: 'Two organizations and all five default roles, anonymous and pending MFA sessions are denied across platform operations. Verified platform reads span organizations and writes require bound CSRF.',
+    operations: ['listPlatformPlans', 'createPlatformPlan', 'getPlatformPlan', 'updatePlatformPlan',
+      'listPlatformTenants', 'createPlatformTenant', 'getPlatformTenant', 'updatePlatformTenant',
+      'getInitialOwnerInvitation', 'resendInitialOwnerInvitation', 'listPlatformPlugins', 'approvePlatformPluginPermissions',
+      'listPlatformJobs', 'retryPlatformJob', 'getPlatformHealth', 'readAuditChecks', 'getAiPricing', 'updateAiPrice', 'getPlatformAiUsage'],
+  },
+  {
     id: 'platform-tenancy-contract',
     file: 'packages/postgres/src/platform-tenancy.integration.test.ts',
     title: 'provisions an isolated tenant through the MFA-protected platform API',
