@@ -3782,6 +3782,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Gelen kutusu eki yerel tarayıcı indirmesiyle imzasız adresten alır. Güncel kuruluş, çalışma alanı, hassasiyet ve dosya kontrolleri GET ve HEAD isteğinde uygulanır. Şifreli ek birincil anahtarla açılır, hassas GET denetlenir. Önceki istemcilerin imzalı bağlantıları korunur.
 - Doğrulama: 54 odaklı SDK ve PostgreSQL testi, paylaşımlı ve atanmış veritabanlarında paketli Chromium indirme provası ve ASVS liste doğrulaması geçti. Genel doğrulamanın yeniden koşusunda 3.005 test geçti.
 
+### P7-T16dc — Yanıt çıktılarını güncel yetkiyle indir
+- [x] Durum
+- Bağımlılık: P7-T16db
+- Referans: §2.9, `07 §4.6`, ADR 1165 ve ADR 1197
+- Dosyalar: Yanıt çıktısı indirme uçları, SDK, gelen kutusu, PostgreSQL ve paketli tarayıcı testleri
+- Kabul kriterleri: Gelen kutusu hazır çıktıları yerel tarayıcı indirmesiyle imzasız adresten alır. GET ve HEAD isteyen kimliği, çalışma alanını, izinleri, kuruluşu ve süreyi doğrular. Dosya adı, UTF-8 CSV, kısmi indirme ve eski imzalı istemciler korunur.
+- Doğrulama: 40 PostgreSQL ve SDK testi, Chromium bileşen testi ve ASVS liste denetimi geçti. Paketli Chromium provası XLSX indirmesini paylaşımlı ve atanmış veritabanlarında bayt düzeyinde doğruladı ve diğer kuruluşun çıktısını reddetti. Genel doğrulamada 3.005 test geçti.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.

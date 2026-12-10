@@ -996,9 +996,15 @@ function createManagementClient(options: WrongformClientOptions, send: ReturnTyp
       return json(send(resource('/exports', id), 'GET', undefined, signal), responseExportSchema)
     },
     responseExportLink,
-    async downloadResponseExport(id: string, signal?: AbortSignal) {
-      const { url } = await responseExportLink(id, signal)
-      return downloadExport(url, signal)
+    async downloadResponseExport(id: string, signal?: AbortSignal): Promise<Response> {
+      try {
+        return await send(resource('/exports', id) + '/content', 'GET', undefined, signal,
+          { headers: { Accept: 'application/octet-stream' } })
+      } catch (error) {
+        if (!(error instanceof WrongformApiError) || error.status !== 404 || error.code !== 'http.not_found') throw error
+        const { url } = await responseExportLink(id, signal)
+        return downloadExport(url, signal)
+      }
     },
     async exportSchedules(formId: string, cursor?: string | null, signal?: AbortSignal) {
       const { exportSchedulesPageSchema } = await import('@wrongform/schema/inbox')

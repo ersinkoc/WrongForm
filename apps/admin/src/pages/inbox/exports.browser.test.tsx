@@ -1,10 +1,11 @@
 import { I18nProvider } from '@oxog/i18n-react'
 import '@wrongform/ui/tokens.css'
+import type { AccountProfile } from '@wrongform/sdk'
 import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
 import { expect, test, vi } from 'vitest'
 import { page } from 'vitest/browser'
-import { ApiProvider } from '../../api.js'
+import { TenantScope } from '../../api.js'
 import { createAdminI18n } from '../../i18n.js'
 import { ResponseExports } from './exports.js'
 
@@ -13,6 +14,11 @@ const exportId = 'exp_0123456789ABCDEFGHJKMNPQRS'
 const transformer = { id: 'tsc_0123456789ABCDEFGHJKMNPQRS', name: 'prepare_billing' }
 const createdAt = '2026-03-16T12:15:00Z'
 const expiresAt = '2030-03-22T12:15:00Z'
+const tenantId = 'tnt_0123456789ABCDEFGHJKMNPQRS'
+const profile: AccountProfile = {
+  user: { id: 'editor', email: 'editor@example.test', name: 'Editor', locale: 'en', isPlatformAdmin: false },
+  activeTenantId: tenantId, memberships: [], permissions: { tenant: ['submissions:read', 'submissions:export'], workspaces: {} },
+}
 
 test('exports selected responses, follows progress and requests a fresh download', async () => {
   const host = document.createElement('main')
@@ -26,10 +32,11 @@ test('exports selected responses, follows progress and requests a fresh download
   const anchorClick = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
     downloads.push(this.getAttribute('href') ?? '')
   })
-  const link = `/api/v1/exports/${exportId}/download?exp=42&sig=fixture`
-  vi.stubGlobal('fetch', vi.fn<typeof globalThis.fetch>(async (input, init) => {
-    const path = new URL(String(input), location.origin).pathname
-    if (path.endsWith('/url')) return Response.json({ url: link, expiresAt })
+  const link = `/api/v1/exports/${exportId}/content?tenant=${tenantId}`
+  const fetch = vi.fn<typeof globalThis.fetch>(async (input, init) => {
+    const url = new URL(String(input), location.origin)
+    const path = url.pathname
+    if (path.endsWith('/content') && init?.method === 'HEAD') return new Response(null)
     if (init?.method === 'POST') {
       requested = true
       body = JSON.parse(String(init.body))
@@ -45,12 +52,13 @@ test('exports selected responses, follows progress and requests a fresh download
         expiresAt: status === 'ready' ? expiresAt : null }], formats, nextCursor: null })
     }
     return new Response(null, { status: 404 })
-  }))
+  })
+  vi.stubGlobal('fetch', fetch)
   try {
     const ids = ['sub_01']
-    flushSync(() => root.render(<I18nProvider i18n={createAdminI18n('en')}><ApiProvider>
+    flushSync(() => root.render(<I18nProvider i18n={createAdminI18n('en')}><TenantScope profile={profile}>
       <ResponseExports formId={formId} ids={ids} columns={['number', 'status']} filter={{ field: 'status', op: 'eq', value: 'new' }} />
-    </ApiProvider></I18nProvider>))
+    </TenantScope></I18nProvider>))
     const trigger = page.getByRole('button', { name: 'Export selection' })
     await trigger.click()
     const dialog = page.getByRole('dialog', { name: 'Export responses' })
@@ -73,6 +81,7 @@ test('exports selected responses, follows progress and requests a fresh download
     await expect.element(create).toBeEnabled()
     await dialog.getByRole('button', { name: 'Download' }).click()
     await expect.poll(() => downloads).toEqual([link])
+    expect(fetch).toHaveBeenCalledWith(link, expect.objectContaining({ method: 'HEAD', headers: { 'X-WF-Tenant': tenantId } }))
     expect(body).toEqual({ format: 'zip', ids, columns: ['number', 'status'], includeFiles: true, transformer: transformer.id,
       filter: { field: 'status', op: 'eq', value: 'new' } })
     expect(key).toBeTruthy()

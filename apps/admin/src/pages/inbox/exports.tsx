@@ -1,8 +1,10 @@
 import type { Cond, ExportFormat, QueryField, ResponseExport, ResponseExportRequest, ResponseExportsPage } from '@wrongform/sdk'
+import { WrongformApiError } from '@wrongform/sdk'
 import { Badge, Button, Checkbox, Dialog, Field, IconButton, RadioGroup, Select, Skeleton, Tabs } from '@wrongform/ui'
 import { CloseIcon, FileIcon } from '@wrongform/ui/icons'
 import { useEffect, useId, useState } from 'react'
-import { RequestError, useAction, useApi, useCreationKey } from '../../api.js'
+import { fetchAdmin } from '../../admin-session.js'
+import { RequestError, useAction, useActiveTenantId, useApi, useCreationKey } from '../../api.js'
 import type { Resource } from '../../api.js'
 import { useMessages } from '../../i18n.js'
 import type { Message } from '../../i18n.js'
@@ -187,7 +189,7 @@ function ExportDialog({ formId, ids, filter, columns, selectedExport, onRequeste
 
 function ExportHistoryRow({ job, highlighted }: { readonly job: ResponseExport; readonly highlighted: boolean }) {
   const { t, locale } = useMessages()
-  const client = useApi()
+  const tenantId = useActiveTenantId()
   const download = useAction()
   const expired = job.status === 'ready' && (!job.expiresAt || Date.parse(job.expiresAt) <= Date.now())
   const date = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' })
@@ -195,10 +197,15 @@ function ExportHistoryRow({ job, highlighted }: { readonly job: ResponseExport; 
     : job.status === 'running' ? 'export.running' : 'export.queued'
   function downloadFile() {
     void download.run(async () => {
-      const { url } = await client.responseExportLink(job.id)
+      if (!tenantId) throw new WrongformApiError(403, 'auth.forbidden')
+      const url = `/api/v1/exports/${encodeURIComponent(job.id)}/content?${new URLSearchParams({ tenant: tenantId })}`
+      const response = await fetchAdmin(url, { method: 'HEAD', headers: { 'X-WF-Tenant': tenantId },
+        credentials: 'same-origin', cache: 'no-store', redirect: 'error' })
+      if (!response.ok) throw new WrongformApiError(response.status, response.status === 404 ? 'file.not_found' : 'http.failed')
       const anchor = document.createElement('a')
       anchor.href = url
       anchor.download = ''
+      anchor.rel = 'noopener noreferrer'
       document.body.append(anchor)
       try { anchor.click() } finally { anchor.remove() }
     })

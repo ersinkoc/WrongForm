@@ -757,6 +757,7 @@ Tamamlanmış gizlilik arşivinin imzalı bağlantısı ve indirme ucu atanmış
 | `GET /api/v1/exports/:id` | Aynı izinler — kendi işinin durumu |
 | `GET /api/v1/exports/:id/url` | Aynı izinler — hazır dosya için beş dakikalık `{ url, expiresAt }` |
 | `GET /api/v1/exports/:id/download` | Aynı izinler ve `exp`, `sig` — özel dosya gövdesi, tek `bytes` aralığı. Hazır CSV çıktıları `text/csv; charset=utf-8` taşır. [ADR 1165](../adr/1165-declare-utf8-csv-exports.md) |
+| `GET/HEAD /api/v1/exports/:id/content` | Aynı güncel izinler ve isteyen kimlik — hazır, süresi dolmamış özel dosya. Varsa tek `tenant` değeri etkin kuruluşla eşleşir. GET aynı dosya başlıklarını ve tek `bytes` aralığını sunar. HEAD yalnız üstveri döndürür. [ADR 1197](../adr/1197-stream-response-exports-with-live-authorization.md) |
 | `GET/POST /api/v1/forms/:id/export-schedules` | `submissions:read` ve `submissions:export` ile kullanıcı oturumu, sahibin programları |
 | `GET/PATCH /api/v1/forms/:id/export-schedules/:scheduleId` | Aynı izinler ve program sahibi. PATCH için `If-Match` |
 | `GET /api/v1/forms/:id/export-schedules/recipients` | Aynı izinler ve kullanıcı oturumu, etkin ve iki izne de sahip üyeler |

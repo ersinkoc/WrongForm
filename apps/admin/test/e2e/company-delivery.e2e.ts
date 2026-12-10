@@ -15,7 +15,7 @@ import { verifyPackagedHttpPolicy } from './http-policy.e2e.ts'
 
 type Applicants = Awaited<ReturnType<typeof fillCompanyApplication>>
 type Installation = Parameters<Parameters<typeof withCompanyInstallation>[0]>[0]
-type OrganizationRecords = { client: WrongformClient; formId: string; responseId: string; attachmentId: string }
+type OrganizationRecords = { client: WrongformClient; formId: string; responseId: string; attachmentId: string; exportId: string }
 const delivery = v.object({ body: v.string(), timestamp: v.string(), signature: v.string(), webhook: v.string() })
 const event = v.object({ type: v.string(), subject: v.object({ type: v.string(), id: v.string() }) })
 
@@ -92,7 +92,8 @@ async function confirmInbox(fixture: Installation, formId: string, { desktop, mo
   } finally { await browser.close() }
 }
 
-async function confirmWorkbook(client: WrongformClient, formId: string, { desktop, mobile }: Applicants) {
+async function confirmWorkbook(fixture: Installation, formId: string, { desktop, mobile }: Applicants) {
+  const { client } = fixture
   const { id } = await client.createResponseExport(formId, {
     format: 'xlsx', ids: [desktop.submissionId, mobile.submissionId], columns: ['number', 'values.experience'],
   }, randomUUID())
@@ -104,10 +105,32 @@ async function confirmWorkbook(client: WrongformClient, formId: string, { deskto
   expect(job.rowCount).toBe(2)
   const response = await client.downloadResponseExport(id)
   expect(response.status).toBe(200)
+  expect(new URL(response.url).pathname).toBe(`/api/v1/exports/${id}/content`)
+  const expected = Buffer.from(await response.arrayBuffer())
+  const browser = await chromium.launch()
+  try {
+    const context = await browser.newContext({ locale: 'tr-TR' })
+    await context.addCookies([...fixture.browserCookies])
+    await context.addInitScript(() => localStorage.setItem('wrongform.language', 'tr'))
+    const page = await context.newPage()
+    const inbox = new URL(`/admin/forms/${formId}/submissions?export=${id}`, fixture.origin)
+    expect((await page.goto(inbox.href))?.status()).toBe(200)
+    const dialog = page.getByRole('dialog', { name: 'Yanıtları dışa aktar', exact: true })
+    const row = dialog.getByRole('listitem').filter({ hasText: 'XLSX' })
+    const [download, head] = await Promise.all([
+      page.waitForEvent('download'),
+      page.waitForResponse(reply => reply.request().method() === 'HEAD' && new URL(reply.url()).pathname === `/api/v1/exports/${id}/content`),
+      row.getByRole('button', { name: 'İndir', exact: true }).click(),
+    ])
+    expect(head.status()).toBe(200)
+    expect([...new URL(download.url()).searchParams.keys()]).toEqual(['tenant'])
+    expect(download.suggestedFilename()).toMatch(/\.xlsx$/u)
+    expect((await readFile(await download.path())).equals(expected)).toBe(true)
+  } finally { await browser.close() }
   const directory = await mkdtemp(join(tmpdir(), 'wrongform-company-xlsx-'))
   try {
     const workbook = join(directory, 'responses.xlsx')
-    await writeFile(workbook, Buffer.from(await response.arrayBuffer()), { mode: 0o600 })
+    await writeFile(workbook, expected, { mode: 0o600 })
     const sheet = execFileSync('unzip', ['-p', workbook, 'xl/worksheets/sheet1.xml'], { encoding: 'utf8' })
     const strings = execFileSync('unzip', ['-p', workbook, 'xl/sharedStrings.xml'], { encoding: 'utf8' })
     const cells = [...strings.matchAll(/<si><t[^>]*>([^<]*)<\/t><\/si>/gu)].map(match => match[1])
@@ -115,6 +138,7 @@ async function confirmWorkbook(client: WrongformClient, formId: string, { deskto
       .map(match => [Number(match[2]), cells[Number(match[3])]])
     expect(rows).toEqual([[desktop.number, 'yes'], [mobile.number, 'none']])
   } finally { await rm(directory, { recursive: true, force: true }) }
+  return id
 }
 
 async function confirmEditor(fixture: Installation) {
@@ -143,6 +167,7 @@ async function confirmOrganizationScope(selected: OrganizationRecords, other: Or
     expect(client.submission(other.responseId)).rejects.toMatchObject({ status: 404 }),
     expect(client.submissionAttachmentLink(other.attachmentId)).rejects.toMatchObject({ status: 404 }),
     expect(client.submissionAttachment(other.attachmentId)).rejects.toMatchObject({ status: 404 }),
+    expect(client.downloadResponseExport(other.exportId)).rejects.toMatchObject({ status: 404 }),
   ])
 }
 
@@ -182,10 +207,10 @@ await withCompanyInstallation(async fixture => {
   for (let run = 1; run <= runs; run++) {
     const applicants = await fillCompanyApplication(publicForm, fixture.mailpit)
     const responses = [applicants.desktop, applicants.mobile]
-    const [attachment] = await Promise.all([
+    const [attachment, exportId] = await Promise.all([
       confirmInbox(fixture, form.id, applicants),
+      confirmWorkbook(fixture, form.id, applicants),
       confirmWebhook(fixture, webhook.id, secret, responses.map(response => response.submissionId)),
-      confirmWorkbook(fixture.client, form.id, applicants),
       ...responses.map(async response => {
         const receipt = await receiveMessage(fixture.mailpit, response.email, companyApplicationTitle + ' · Yanıtınız alındı')
         expect(receipt).toContain('Yanıt numarası: ' + response.number)
@@ -197,7 +222,7 @@ await withCompanyInstallation(async fixture => {
       expect(pdf.type).toBe('application/pdf')
       expect(pdf.size).toBe(attachment.size)
       expect(await pdf.slice(0, 8).text()).toBe('%PDF-1.4')
-      const records = { client: fixture.client, formId: form.id, responseId: applicants.desktop.submissionId, attachmentId: attachment.fileId }
+      const records = { client: fixture.client, formId: form.id, responseId: applicants.desktop.submissionId, attachmentId: attachment.fileId, exportId }
       if (fixture.placement === 'shared') sharedRecords = records
       else {
         if (!sharedRecords) throw new Error('Expected the shared organization fixture')

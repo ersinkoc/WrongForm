@@ -16,7 +16,7 @@ const accepted = v.object({ id: v.string() })
 const fileLink = v.object({ url: v.string(), expiresAt: v.string() })
 const everyExportPermission = ['submissions:read', 'submissions:export']
 
-test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('creates and downloads only an authenticated requester’s current, signed export', { timeout: 20_000 }, async () => {
+test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('creates and downloads only an authenticated requester’s current export', { timeout: 20_000 }, async () => {
   await withTestDatabase(async ({ pool, url }) => {
     await runCoreMigrations(pool)
     const masterKey = Buffer.alloc(32, 63)
@@ -77,11 +77,14 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('creates and downloads 
       expect(created.status).toBe(202)
       const requested = accepted.parse(await created.json())
       const status = `/api/v1/exports/${requested.id}`
+      const content = status + '/content'
+      const preflight = () => app.fetch(new Request(new URL(content + '?tenant=' + tenantId, origin), { method: 'HEAD', headers }))
       expect(created.headers.get('location')).toBe(status)
       expect(await (await request(collection, headers, input, key)).json()).toEqual({ id: requested.id, status: 'queued' })
       expect((await request(collection, headers, { ...input, columns: ['status'] }, key)).status).toBe(409)
       expect(await (await request(status)).json()).toMatchObject({ status: 'queued', processedCount: 0, rowCount: null })
       expect((await request(status + '/url')).status).toBe(404)
+      expect((await preflight()).status).toBe(404)
       expect(await pool.query("SELECT id FROM core.outbox WHERE tenant_id = $1 AND type = 'core.export_requested'", [tenantId])).toHaveLength(1)
       await job.handle({ tenantId, exportId: requested.id }, new AbortController().signal)
       expect(await (await request(status)).json()).toMatchObject({ status: 'ready', processedCount: 1, rowCount: 1 })
@@ -120,9 +123,21 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('creates and downloads 
       const csv = 'Sayı\r\n1\r\n'
       expect(good.headers.get('content-length')).toBe(String(Buffer.byteLength(csv)))
       expect(new TextDecoder('utf-8', { fatal: true }).decode(await good.arrayBuffer())).toBe(csv)
+      const head = await preflight()
+      expect(head.status).toBe(200)
+      expect(head.headers.get('content-disposition')).toBe(good.headers.get('content-disposition'))
+      expect(head.headers.get('content-length')).toBe(String(Buffer.byteLength(csv)))
+      expect(await head.text()).toBe('')
+      const direct = await request(content + '?tenant=' + tenantId)
+      expect(direct.status).toBe(200)
+      expect(direct.headers.get('cache-control')).toBe('private, no-store')
+      expect(await direct.text()).toBe(csv)
+      expect((await request(content, {})).status).toBe(401)
+      expect((await request(content + '?tenant=' + newId('tnt'))).status).toBe(404)
+      expect((await request(content + '?tenant=' + tenantId + '&tenant=' + tenantId)).status).toBe(422)
       expect((await request(link.url, {})).status).toBe(401)
       expect((await request(status + '/download')).status).toBe(404)
-      const ranged = await request(link.url, { ...headers, range: 'bytes=0-0' })
+      const ranged = await request(content, { ...headers, range: 'bytes=0-0' })
       expect(ranged.status).toBe(206)
       expect(ranged.headers.get('content-type')).toBe('text/csv; charset=utf-8')
       expect(ranged.headers.get('content-range')).toBe(`bytes 0-0/${Buffer.byteLength(csv)}`)
@@ -140,10 +155,14 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('creates and downloads 
       await processor.consume(notice.id, await replayNotice())
       expect(send).toHaveBeenCalledTimes(2)
       expect((await request(link.url)).status).toBe(403)
+      expect((await preflight()).status).toBe(403)
+      expect((await request(content)).status).toBe(403)
       await grantRole(everyExportPermission)
       await pool.query("UPDATE core.files SET expires_at = clock_timestamp() - interval '1 second' WHERE tenant_id = $1 AND id = $2", [tenantId, stored.file_id])
       expect((await request(link.url)).status).toBe(404)
       expect((await request(status + '/url')).status).toBe(404)
+      expect((await preflight()).status).toBe(404)
+      expect((await request(content)).status).toBe(404)
 
       const second = accepted.parse(await (await request(collection, headers, input, 'another-export-fixture')).json())
       const resultPage = v.object({ items: v.array(accepted), nextCursor: v.string().nullable() })
@@ -157,6 +176,10 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('creates and downloads 
       expect(openApi.paths['/api/v1/exports/{id}/download']).toMatchObject({
         get: { responses: { '200': { content: { 'application/octet-stream': {} } } } },
       })
+      expect(openApi.paths['/api/v1/exports/{id}/content']).toMatchObject({
+        head: { responses: { '200': { description: 'Export file metadata' } } },
+        get: { responses: { '200': { content: { 'application/octet-stream': {} } } } },
+      })
 
       const apiId = newId('key')
       const api = createApiKeyToken(tenantId)
@@ -164,6 +187,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('creates and downloads 
         VALUES ($1,$2,'Exporter',$3,$4,$5::text[],$6)`, [apiId, tenantId, api.prefix, api.digest, everyExportPermission, owner])
       const apiHeaders = { authorization: `Bearer ${api.token}` }
       expect((await request(status, apiHeaders)).status).toBe(404)
+      expect((await request(content, apiHeaders)).status).toBe(404)
       const schedules = `/api/v1/forms/${formId}/export-schedules`
       expect((await request(schedules, apiHeaders)).status).toBe(403)
       expect(await (await request(schedules + '/recipients?q=edit')).json()).toEqual({ items: [{ id: owner, name: 'Editor' }], nextCursor: null })

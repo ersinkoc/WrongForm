@@ -2,11 +2,11 @@ import { v } from '@oxog/vld'
 import {
   exportFormats, exportIdSchema, responseExportAcceptedSchema, responseExportLinkSchema, responseExportRequestSchema, responseExportSchema, responseExportsPageSchema,
 } from '@wrongform/builder-core/query'
-import { WfError } from '@wrongform/kernel'
+import { tenantIdSchema, WfError } from '@wrongform/kernel'
 import type { SqlExecutor, TenantContentRouter, WrongformKernel } from '@wrongform/kernel'
 import { formIdSchema } from '../../api/schemas/forms.js'
 import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
-import type { HttpParameter, HttpRoute } from '../../http/route.js'
+import type { HttpParameter, HttpRequest, HttpRoute } from '../../http/route.js'
 import { canonicalJsonHash } from '../canonical-json.js'
 import { fileLinkSchema, privateFileHeaders, signedFileParameters } from '../files/private-file-links.js'
 import { privateFileResponse, unavailableFile } from '../files/private-file-response.js'
@@ -27,6 +27,11 @@ const formPath = '/api/v1/forms/{id}/exports'
 const jobPath = '/api/v1/exports/{id}'
 const formParameter: HttpParameter = { in: 'path', name: 'id', required: true, schema: formIdSchema }
 const exportParameter: HttpParameter = { in: 'path', name: 'id', required: true, schema: exportIdSchema }
+const tenantParameter: HttpParameter = { in: 'query', name: 'tenant', required: false, schema: tenantIdSchema }
+const downloadResponses = {
+  200: { description: 'Export file bytes', contentType: 'application/octet-stream' },
+  206: { description: 'A byte range of the export file', contentType: 'application/octet-stream' },
+} satisfies HttpRoute['responses']
 const exportDates = { createdAt: v.date(), completedAt: v.date().nullable(), expiresAt: v.date().nullable() }
 const exportRow = responseExportSchema.extend(exportDates)
 const readyFile = fileLinkSchema.extend({
@@ -76,8 +81,9 @@ export function createResponseExportRoutes({ kernel, storage, masterKey, publicU
   const withWriteScope = withFormScope(kernel, content)
   const signedFiles = createSignedFileUrls(masterKey, publicUrl)
 
-  async function getFile(id: string) {
+  async function getFile(id: string, expectedTenant: string | null = null) {
     return withReadScope(async (tx, scope, authority) => {
+      if (expectedTenant !== null && expectedTenant !== scope.tenantId) return unavailableFile()
       const job = await ownedExport(tx, scope, id, authority)
       if (job.status !== 'ready' || !storage) return unavailableFile()
       const [row] = await tx.query(`
@@ -96,6 +102,15 @@ export function createResponseExportRoutes({ kernel, storage, masterKey, publicU
       return { file: { ...file, mime }, driver, now: scope.now, tenantId: scope.tenantId }
     })
   }
+  const contentRoute = {
+    path: `${jobPath}/content`, authentication: 'required', parameters: [exportParameter, tenantParameter],
+    async handler({ request, params }: HttpRequest) {
+      const id = exportIdSchema.parse(params.id)
+      const expectedTenant = new URL(request.url).searchParams.get('tenant')
+      const { tenantId, file, driver } = await getFile(id, expectedTenant)
+      return privateFileResponse(request, driver, file, { tenantId, fileId: file.fileId, disposition: 'attachment' })
+    },
+  } satisfies Pick<HttpRoute, 'path' | 'authentication' | 'parameters' | 'handler'>
   return [jsonBodyRoute({
     path: formPath, method: 'post', operationId: 'createResponseExport', summary: 'Queue an export of selected form responses',
     authentication: 'required', parameters: [formParameter, idempotencyKey], body: responseExportRequestSchema, maxBodyBytes: 65_536,
@@ -160,8 +175,7 @@ export function createResponseExportRoutes({ kernel, storage, masterKey, publicU
   }, {
     path: `${jobPath}/download`, method: 'get', operationId: 'downloadResponseExport', summary: 'Download the requester’s private export file',
     authentication: 'required', parameters: [exportParameter, ...signedFileParameters(false)],
-    responses: { 200: { description: 'Export file bytes', contentType: 'application/octet-stream' },
-      206: { description: 'A byte range of the export file', contentType: 'application/octet-stream' } },
+    responses: downloadResponses,
     async handler({ request, params }) {
       const id = exportIdSchema.parse(params.id)
       const { searchParams } = new URL(request.url)
@@ -173,5 +187,11 @@ export function createResponseExportRoutes({ kernel, storage, masterKey, publicU
       if (grant?.tenantId !== tenantId || grant.disposition !== 'attachment') return unavailableFile()
       return privateFileResponse(request, driver, file, grant)
     },
+  }, {
+    ...contentRoute, method: 'get', operationId: 'getResponseExportContent', summary: 'Stream the requester’s ready export file',
+    responses: downloadResponses,
+  }, {
+    ...contentRoute, method: 'head', operationId: 'headResponseExportContent', summary: 'Check the requester’s ready export file',
+    responses: { 200: { description: 'Export file metadata' } },
   }]
 }
