@@ -228,6 +228,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('enforces management an
         security: { requests: kernel.requests, authenticate: createSessionAuthenticator({ sessions, resolvePermissions: authz.resolvePermissions }) },
         rateLimiter: createRateLimiter(database, { secret: masterKey }),
         routes: [...createFormRoutes(kernel), ...createTenantSettingsRoutes({ kernel }),
+          ...createSessionManagementRoutes({ sessions, resolvePermissions: authz.resolvePermissions }),
           ...createDraftRoutes(kernel), ...createFormPublicationRoutes(kernel),
           ...createFormCommentRoutes(kernel), ...createFormLinkRoutes(kernel, publicUrl),
           ...createTenantMemberRoutes({ kernel }), ...createTenantRoleRoutes({ kernel }),
@@ -406,6 +407,44 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('enforces management an
           WHERE tenant_id = $1 AND subject_id = $2 AND action = 'submission.sensitive_read' ORDER BY id`, [tenantId, submissionId]))
           .toEqual(readers.map(id => ({ id })))
       }
+
+      const request = ownerRequests.get(north.tenantId) ?? expect.unreachable()
+      const otherTab = ownerRequests.get(south.tenantId) ?? expect.unreachable()
+      const settings = await request('/tenant')
+      expect(settings.status).toBe(200)
+      expect(await settings.json()).toMatchObject({ id: north.tenantId, name: 'north-contract' })
+      const revision = settings.headers.get('etag') ?? expect.unreachable('Expected the organization revision')
+      const change = { name: 'Updated north contract' }
+      const headers = { 'If-Match': revision, 'X-WF-Tenant': north.tenantId }
+
+      expect((await request('/session/switch-tenant', 'POST', { tenantId: south.tenantId })).status).toBe(204)
+      expect(await (await request('/tenant')).json()).toMatchObject({ id: south.tenantId, name: 'south-contract' })
+      const stale = await request('/tenant', 'PATCH', change, headers)
+      expect(stale.status).toBe(409)
+      expect(await stale.json()).toMatchObject({ code: 'conflict.tenant_changed' })
+
+      await pool.query(`UPDATE core.memberships AS membership SET role_id = role.id FROM core.roles AS role
+        WHERE membership.tenant_id = $1 AND membership.user_id = $2 AND role.tenant_id = $1 AND role.key = 'viewer'`,
+        [south.tenantId, owner])
+      expect(await (await request('/me')).json()).toMatchObject({ activeTenantId: south.tenantId,
+        permissions: { tenant: [...systemRolePermissions.viewer].sort() } })
+      const denied = await request('/tenant', 'PATCH', change, { ...headers, 'X-WF-Tenant': south.tenantId })
+      expect(denied.status).toBe(403)
+      expect((await request('/members')).status).toBe(403)
+      expect((await request(`/forms/${south.formId}`)).status).toBe(200)
+      expect((await request(`/forms/${north.formId}`)).status).toBe(404)
+
+      expect((await request('/session/switch-tenant', 'POST', { tenantId: north.tenantId })).status).toBe(204)
+      expect(await (await request('/me')).json()).toMatchObject({ activeTenantId: north.tenantId,
+        permissions: { tenant: expect.arrayContaining(['tenant:manage']) } })
+      expect((await request('/members')).status).toBe(200)
+      const changed = await request('/tenant', 'PATCH', change, headers)
+      expect(changed.status).toBe(200)
+      expect(await changed.json()).toMatchObject({ id: north.tenantId, ...change })
+      expect(await (await otherTab('/me')).json()).toMatchObject({ activeTenantId: south.tenantId,
+        permissions: { tenant: [...systemRolePermissions.viewer].sort() } })
+      expect(await pool.query('SELECT slug, name FROM core.tenants WHERE id IN ($1, $2) ORDER BY slug', [north.tenantId, south.tenantId]))
+        .toEqual([{ slug: 'north-contract', ...change }, { slug: 'south-contract', name: 'south-contract' }])
     } finally {
       try { await kernel.stop() } finally { await rm(directory, { force: true, recursive: true }) }
     }
