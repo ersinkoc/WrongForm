@@ -3742,6 +3742,14 @@ editorTest('opens, edits and reloads a real form in the %s builder (%s)', async 
           }
           if (scenario === 'print raster') {
             const [member] = await pool.query('SELECT user_id FROM core.memberships WHERE tenant_id = $1 AND role_id = $2', [tenantId, roleId])
+            const blank = emptySchema('en')
+            const fieldId = newId('nd')
+            const schema = {
+              ...blank, pages: blank.pages.map(page => ({ ...page, children: [fieldId] })),
+              nodes: { [fieldId]: { id: fieldId, kind: 'field', type: 'core-fields/text', typeVersion: 1,
+                key: 'description', label: { en: 'Description' }, props: {}, layout: { span: 12 } } },
+            }
+            await pool.query('UPDATE core.forms SET draft_schema = $3 WHERE tenant_id = $1 AND id = $2', [tenantId, formId, schema])
             const scenarioName = 'Sample responses'
             const sampleValues = { description: 'Synthetic preview' }
             const scope = previewScenarioScope(tenantId, v.string().parse(member?.user_id), formId)
