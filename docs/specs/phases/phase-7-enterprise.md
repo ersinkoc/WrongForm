@@ -4489,12 +4489,13 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 
 ### P7-T16gj — Paketlenmiş yönetim ve katılımcı akışını tarayıcılarda doğrula
 
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T16gf, P2-T12a
 - Referans: `00 §6`, §2.1, ADR 1278 ve ADR 1282
 - Dosyalar: `apps/admin/test/e2e/company-{browser-matrix,editor,installation,delivery,form}.e2e.ts`, `.github/workflows/ci.yml`
 - Kabul kriterleri: Standart üye parola ve kuruluş onayıyla giriş yapar. Eklenti alanı eklenince kaydedilir ve sayfa yenilenince açılır. Türkçe form masaüstünde ve 390 piksel genişlikte tamamlanır. Playwright Firefox ve WebKit ile Chrome ve Edge sürümleri ve iki veri konumunun sonuçları kaydedilir.
 - Yerel kanıt: HTTPS üzerinden WebKit 27.2, Firefox 159.0 ve Chrome 158.0.8127.36 ortak ve atanmış veritabanlarında geçti. Altı tarayıcı ve veri konumu eşleşmesinde düzenleyici kaydı ile toplam 12 katılımcı yanıtı doğrulandı. Edge kanıtı GitHub koşusunda üretilir.
+- GitHub doğrulaması: Chrome 158.0.8127.88, Edge 158.0.4370.45, Playwright Firefox 159.0 ve WebKit 27.2 ortak ve atanmış veritabanlarında geçti. Sekiz eşleşmenin tamamında düzenleyici açıldı ve toplam 16 katılımcı yanıtı kaydedildi. [GitHub kanıtı](https://github.com/ersinkoc/WrongForm/actions/runs/48568574796/artifacts/16417598098)
 
 ### P7-T16gk — Paketlenmiş yönetim ve katılımcı erişilebilirliğini doğrula
 
