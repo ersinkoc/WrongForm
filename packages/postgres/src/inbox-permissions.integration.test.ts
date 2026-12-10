@@ -1,8 +1,10 @@
 import { v } from '@oxog/vld'
 import { createIdentitySessions, createWrongformKernel, emptySchema, newId, runCoreMigrations, systemRolePermissions } from '@wrongform/kernel'
 import {
-  createExportScheduleRoutes, createHttpApp, createSavedViewRoutes, createSessionAuthenticator,
-  createSubmissionAssigneesRoute, createSubmissionListRoute, sessionCookies,
+  createExportScheduleRoutes, createHttpApp, createInboxActionRoutes, createSavedViewRoutes, createSessionAuthenticator,
+  createSubmissionAssigneesRoute, createSubmissionBulkRoute, createSubmissionDetailRoute, createSubmissionListRoute,
+  createSubmissionNoteMentionsRoute, createSubmissionNotificationsRoute, createSubmissionRemovalRoute,
+  createWorkflowNotificationPreferencesRoutes, createWorkflowNotificationRoutes, sessionCookies,
 } from '@wrongform/server'
 import { expect, test } from 'vitest'
 import { identityDatabase } from './identity-test-fixture.js'
@@ -14,6 +16,9 @@ const roles = ['owner', 'admin', 'editor', 'reviewer', 'viewer'] as const
 const identity = v.object({ id: v.string() })
 const page = v.object({ items: v.array(identity) })
 const query = { filter: { field: 'status', op: 'eq', value: 'new' } }
+const actionPlugin = 'inbox-fixture'
+const preferences = '/me/notification-preferences'
+const notifications = '/notifications'
 
 function revision(response: Response) {
   return { 'If-Match': response.headers.get('etag') ?? expect.unreachable('Expected the current revision') }
@@ -28,12 +33,25 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('enforces inbox view, a
       const { resolvePermissions } = kernel.authorization ?? expect.unreachable('Expected PostgreSQL authorization')
       const sessions = createIdentitySessions(database, { masterKey: Buffer.alloc(32, 182) })
       const clock = new PostgresJobQueue(url, () => {})
+      const actionsCalled: { tenantId: string | null | undefined; ids: readonly string[] }[] = []
+      kernel.registries.inboxActions.registerForReload(actionPlugin, {
+        name: 'review', label: { en: 'Queue review' }, icon: 'check', permission: 'submissions:edit', scope: 'single',
+        async execute(ids) {
+          actionsCalled.push({ tenantId: kernel.requests.require().tenantId, ids })
+          return { message: { en: 'Review queued' } }
+        },
+      })
+      await pool.query(`INSERT INTO core.plugin_installations (plugin_id,version,trust,manifest,status)
+        VALUES ($1,'1.0.0','core','{}','installed')`, [actionPlugin])
       const app = createHttpApp({
         version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
         security: { requests: kernel.requests, authenticate: createSessionAuthenticator({ sessions, resolvePermissions }) },
         routes: [
           ...createSavedViewRoutes(kernel), ...createExportScheduleRoutes({ kernel, clock, storageAvailable: true }),
-          createSubmissionAssigneesRoute(kernel), createSubmissionListRoute(kernel),
+          createSubmissionAssigneesRoute(kernel), createSubmissionListRoute(kernel), createSubmissionDetailRoute(kernel),
+          createSubmissionNoteMentionsRoute(kernel), createSubmissionNotificationsRoute(kernel), createSubmissionBulkRoute(kernel),
+          createSubmissionRemovalRoute(kernel), ...createInboxActionRoutes(kernel), ...createWorkflowNotificationRoutes(kernel),
+          ...createWorkflowNotificationPreferencesRoutes(database, kernel.requests),
         ],
       })
       await pool.query("INSERT INTO core.plans (id,name,limits) VALUES ('inbox-fixture','Inbox fixture','{}')")
@@ -55,6 +73,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('enforces inbox view, a
       async function seedOrganization(slug: string, number: number) {
         const tenantId = newId('tnt')
         await pool.query("INSERT INTO core.tenants (id,slug,name,plan_id,status) VALUES ($1,$2,$2,'inbox-fixture','active')", [tenantId, slug])
+        await pool.query('INSERT INTO core.tenant_plugins (tenant_id,plugin_id,enabled) VALUES ($1,$2,true)', [tenantId, actionPlugin])
         const users = []
         for (const key of roles) {
           const id = newId('usr')
@@ -64,13 +83,15 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('enforces inbox view, a
             [roleId, tenantId, key, systemRolePermissions[key]])
           await pool.query("INSERT INTO core.memberships (id,tenant_id,user_id,role_id,status) VALUES ($1,$2,$3,$4,'active')",
             [newId('mem'), tenantId, id, roleId])
-          users.push({ id, key, request: await signIn(id, tenantId) })
+          users.push({ id, key, notice: newId('ntf'), request: await signIn(id, tenantId) })
         }
         const owner = users.find(user => user.key === 'owner') ?? expect.unreachable('Expected the owner')
         const admin = users.find(user => user.key === 'admin') ?? expect.unreachable('Expected the admin')
         const workspaceId = newId('ws')
         const formId = newId('frm')
         const version = newId('fv')
+        const submissionId = newId('sub')
+        const closedId = newId('sub')
         const schema = emptySchema('en')
         await pool.query("INSERT INTO core.workspaces (id,tenant_id,name) VALUES ($1,$2,'Inbox')", [workspaceId, tenantId])
         await pool.query(`INSERT INTO core.forms (id,tenant_id,workspace_id,title,slug,status,draft_schema,created_by)
@@ -81,7 +102,15 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('enforces inbox view, a
           [tenantId, formId, version])
         await pool.query(`INSERT INTO core.submissions (id,tenant_id,form_id,form_version_id,number,status,"values",meta)
           VALUES ($1,$3,$4,$5,$6,'new','{}','{}'), ($2,$3,$4,$5,$7,'closed','{}','{}')`,
-        [newId('sub'), newId('sub'), tenantId, formId, version, number, number + 1])
+        [submissionId, closedId, tenantId, formId, version, number, number + 1])
+        for (const { id, notice } of users) {
+          await pool.query(`INSERT INTO core.notifications (id,tenant_id,user_id,kind,source_event_id,data)
+            VALUES ($1,$2,$3,'task_assigned',$4,$5::jsonb)`, [notice, tenantId, id, newId('evt'), { formId, submissionId, taskId: newId('wft') }])
+        }
+        const outbox = kernel.events.outbox ?? expect.unreachable('Expected the outbox')
+        await outbox.transaction({ tenantId, actor: { kind: 'system' }, requestId: 'inbox-fixture', now: new Date() }, tx =>
+          tx.emit('core.notify_team_requested', { deliveryId: newId('ntf'), ciphertext: 'fixture', keyVersion: 1 },
+            { subject: { type: 'submission', id: submissionId } }))
         const form = '/forms/' + formId
         const views = form + '/views'
         const schedules = form + '/export-schedules'
@@ -91,7 +120,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('enforces inbox view, a
           format: 'csv', query: { columns: ['number'] }, recipientIds: [owner.id, admin.id], enabled: false }
         const schedule = await owner.request(schedules, 201, 'POST', scheduleInput)
         return {
-          form, views, schedules, scheduleInput, users, owner, admin, number,
+          tenantId, form, formId, submissionId, closedId, views, schedules, scheduleInput, users, owner, admin, number,
           personal: { ...identity.parse(await personal.json()), headers: revision(personal) },
           shared: { ...identity.parse(await shared.json()), headers: revision(shared) },
           schedule: { ...identity.parse(await schedule.json()), headers: revision(schedule) },
@@ -174,6 +203,59 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('enforces inbox view, a
           await peer.request(path, 404, 'PATCH', { name: 'Peer update' }, revision(saved))
         }
       }
+
+      for (const [current, foreign] of [[north, south], [south, north]] as const) {
+        const responsePath = '/submissions/' + current.submissionId
+        const foreignPath = '/submissions/' + foreign.submissionId
+        const read = await current.owner.request(responsePath, 200)
+        const foreignRead = await foreign.owner.request(foreignPath, 200)
+        const action = current.form + '/inbox-actions'
+        const foreignAction = foreign.form + '/inbox-actions'
+        const review = '/' + actionPlugin + '/review'
+        for (const { id, key, notice, request } of current.users) {
+          const canEdit = key === 'owner' || key === 'admin' || key === 'reviewer'
+          const canHide = key === 'owner' || key === 'admin'
+          expect(await (await request(preferences, 200)).json()).toEqual({ inApp: true, email: false, dailyDigest: false })
+          const update = { inApp: true, email: true, dailyDigest: key === 'owner' }
+          expect(await (await request(preferences, 200, 'PATCH', update)).json()).toEqual(update)
+          expect(await (await request(notifications, 200)).json()).toMatchObject({ unread: 1, items: [{ id: notice, readAt: null }] })
+          await request(`${notifications}/${foreign.owner.notice}`, 404, 'PATCH', { read: true })
+          if (key !== 'owner') await request(`${notifications}/${current.owner.notice}`, 404, 'PATCH', { read: true })
+          await request(`${notifications}/${notice}`, 204, 'PATCH', { read: true })
+          expect(await (await request(notifications, 200)).json()).toMatchObject({ unread: 0, items: [{ id: notice, readAt: expect.any(String) }] })
+          expect(await (await request(responsePath + '/notifications', 200)).json()).toEqual({ receipt: null, team: [{ status: 'queued', count: 1 }] })
+          await request(foreignPath + '/notifications', 404)
+          const mentions = await request(responsePath + '/notes/mentions', canEdit ? 200 : 403)
+          if (canEdit) expect(page.parse(await mentions.json()).items.map(item => item.id).sort())
+            .toEqual(current.users.filter(user => user.id !== id).map(user => user.id).sort())
+          await request(foreignPath + '/notes/mentions', 404)
+          expect(await (await request(action, 200)).json()).toMatchObject({ items: canEdit ? [{ pluginId: actionPlugin, name: 'review' }] : [] })
+          await request(foreignAction, 404)
+          const selected = { ids: [current.submissionId], mode: 'single' }
+          const executed = await request(action + review, canEdit ? 200 : 403, 'POST', selected)
+          if (canEdit) {
+            expect(await executed.json()).toEqual({ message: { en: 'Review queued' } })
+            await request(action + review, 404, 'POST', { ...selected, ids: [foreign.submissionId] })
+          }
+          await request(foreignAction + review, 404, 'POST', { ...selected, ids: [foreign.submissionId] })
+          const tags = { ids: selected.ids, action: 'addTags', params: { tags: [key] } }
+          const changed = await request('/submissions/bulk', canEdit ? 200 : 403, 'POST', { ...tags, formId: current.formId })
+          if (canEdit) expect(await changed.json()).toEqual({ matched: 1, updated: 1 })
+          await request('/submissions/bulk', 404, 'POST', { ...tags, formId: foreign.formId, ids: [foreign.submissionId] })
+          await request(foreignPath, canHide ? 404 : 403, 'DELETE', undefined, revision(foreignRead))
+          if (!canHide) await request(responsePath, 403, 'DELETE', undefined, revision(read))
+        }
+      }
+      for (const { owner, admin, submissionId, closedId } of [north, south]) {
+        for (const [request, id] of [[owner.request, submissionId], [admin.request, closedId]] as const) {
+          const path = '/submissions/' + id
+          const latest = await request(path, 200)
+          await request(path, 204, 'DELETE', undefined, revision(latest))
+          await request(path, 404)
+        }
+      }
+      expect(actionsCalled).toEqual([north, south].flatMap(({ tenantId, submissionId }) =>
+        Array.from({ length: 3 }, () => ({ tenantId, ids: [submissionId] }))))
     } finally { await kernel.stop() }
   })
-}, 30_000)
+}, 40_000)

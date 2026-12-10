@@ -4153,6 +4153,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Yalnız sahip betik oluşturur, sürüm okur, önizler ve etkinleştirir. Diğer kuruluşun betiği erişilemez. Yalnız sahip yerel yanıt anahtarını hazırlar ve durumunu görür. Sahip ve yönetici kuruluşun SMTP ayarını okur ve değiştirir. Başka kuruluşun revizyonu kabul edilmez. Yanıtlar anahtar veya SMTP parolası içermez.
 - Doğrulama: Beş PostgreSQL testi, beş kanıt raporu testi ve ASVS kontrolü geçti. Paketlenmiş 441 işlemin 251'i iki kuruluşta beş varsayılan rolle sınandı. Genel doğrulamada 3.015 test geçti.
 
+### P7-T16ew — Varsayılan rollerle yanıt işlemlerini ve bildirimleri doğrula
+- [x] Durum
+- Bağımlılık: P7-T16em, P7-T16en
+- Referans: §2.9, `07 §4.6 ve §4.9`, ADR 0755, ADR 0783, ADR 1077 ve ADR 1243
+- Dosyalar: PostgreSQL yanıt kutusu izin testi, işlem kanıtı eşlemesi ve ASVS listesi
+- Kabul kriterleri: Beş varsayılan rol kendi bildirim ve tercihlerini yönetir ve erişebildiği yanıtın teslim özetini okur. Sahip, yönetici ve inceleyen yorumda üye seçer, izinli kutu eylemini çalıştırır ve toplu yanıt üstverisini değiştirir. Yalnız sahip ve yönetici yanıtı gizler. Diğer kuruluşun yanıtı ve başka alıcının bildirimi reddedilir.
+- Doğrulama: Dokuz PostgreSQL testi, beş kanıt raporu testi ve ASVS kontrolü geçti. İsteğe bağlı ölçek testi bu koşuda çalıştırılmadı. Paketlenmiş 441 işlemin 261'i iki kuruluşta beş varsayılan rolle sınandı. Genel doğrulamada 3.015 test geçti.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.
