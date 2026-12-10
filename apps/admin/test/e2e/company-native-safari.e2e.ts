@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { chmod, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { release, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { v } from '@oxog/vld'
@@ -64,6 +64,7 @@ async function verify(run: WithBrowser, browser: 'safari' | 'firefox', reportPat
   try {
     const pdfPath = join(directory, 'ornek-cv.pdf')
     await writeFile(pdfPath, testPdf())
+    if (browser === 'safari') await chmod(pdfPath, 0o644)
     await run(async (page, version) => {
       expect(version).toBe(company.version)
       const url = new URL(`/f/${tenant}/${company.form.slug}?lang=tr`, origin)

@@ -12,6 +12,8 @@ Run the built admin and respondent applications against a temporary local Postgr
 
 Poll each local service until it reports readiness. The proxy may return a 502 while the app starts, and the macOS curl invocation can exit immediately on that response.
 
+Give the generated PDF fixture the file read bits required by SafariDriver. Fixture credentials and TLS material retain their private file modes.
+
 ## Consequences
 
 Automate organization sign-in, a saved editor change after reload, and a Turkish application that verifies its email and attaches a PDF before submission. Record the browser and macOS versions and the persisted response. Keep independent evidence for the preceding Safari release and iOS Safari 16+ on the release checklist.
