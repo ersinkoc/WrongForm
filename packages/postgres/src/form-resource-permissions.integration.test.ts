@@ -3,8 +3,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { v } from '@oxog/vld'
 import { createIdentitySessions, createWrongformKernel, emptySchema, newId, runCoreMigrations, systemRolePermissions } from '@wrongform/kernel'
-import { createDatasetRoutes, createDatasetRowRoutes, createFormRoutes, createHttpApp, createLocalStorage,
-  createSessionAuthenticator, createThemeMediaRoutes, createThemeRoutes, sessionCookies } from '@wrongform/server'
+import { createBlockRoutes, createBuilderCatalogRoutes, createDatasetRoutes, createDatasetRowRoutes, createFormRoutes, createHttpApp,
+  createLocalStorage, createSessionAuthenticator, createTemplateRoutes, createThemeMediaRoutes, createThemeRoutes,
+  seedSystemTemplates, sessionCookies } from '@wrongform/server'
 import { expect, test } from 'vitest'
 import { identityDatabase } from './identity-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
@@ -13,6 +14,7 @@ const publicUrl = 'https://wrongform.test'
 const roleKeys = ['owner', 'admin', 'editor', 'reviewer', 'viewer'] as const
 const identity = v.object({ id: v.string() })
 const page = v.object({ items: v.array(identity) })
+const catalogue = v.object({ blocks: v.array(identity) })
 const themeImage = v.object({ file: v.object({ fileId: v.string() }) })
 const link = v.object({ url: v.string() })
 const png = Uint8Array.from(Buffer.from(
@@ -20,6 +22,9 @@ const png = Uint8Array.from(Buffer.from(
 const uploadHeaders = { 'Content-Type': 'image/png', 'X-WF-Filename': 'logo.png' }
 const dataset = { name: 'Example offices', rowKeyColumn: 'code', columns: [{ key: 'code', label: 'Office code', type: 'string' }] }
 const theme = { name: 'Example theme', tokens: {}, customCss: null }
+const field = newId('nd')
+const fragment = { rootIds: [field], nodes: { [field]: { id: field, kind: 'field', type: 'core-fields/text', typeVersion: 1,
+  key: 'name', props: {}, label: { en: 'Name' }, layout: { span: 12 } } } }
 
 function revision(response: Response) {
   return { 'If-Match': response.headers.get('etag') ?? expect.unreachable('Expected the current revision') }
@@ -28,6 +33,10 @@ function revision(response: Response) {
 test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('enforces dataset, theme and form styling permissions for every default role in both organizations', async () => {
   await withTestDatabase(async ({ pool }) => {
     await runCoreMigrations(pool)
+    await pool.transaction(async tx => {
+      await tx.query('SET LOCAL ROLE wrongform_platform')
+      await seedSystemTemplates(tx)
+    })
     await pool.query("INSERT INTO core.plans (id, name, limits) VALUES ('resource-fixture', 'Resource fixture', '{}')")
     const database = identityDatabase(pool, ['outbox'])
     const masterKey = Buffer.alloc(32, 175)
@@ -50,6 +59,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('enforces dataset, them
           routes: [
             ...createDatasetRoutes(kernel), ...createDatasetRowRoutes(kernel), ...createThemeRoutes(kernel),
             ...createThemeMediaRoutes({ kernel, storage, masterKey, publicUrl }), ...createFormRoutes(kernel),
+            ...createBlockRoutes(kernel), ...createBuilderCatalogRoutes(kernel), ...createTemplateRoutes(kernel),
           ],
         })
         async function signIn(userId: string, tenantId: string) {
@@ -69,10 +79,14 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('enforces dataset, them
           const tenantId = newId('tnt')
           const workspaceId = newId('ws')
           const formId = newId('frm')
+          const templateId = newId('tpl')
+          const schema = emptySchema('en')
           await pool.query("INSERT INTO core.tenants (id,slug,name,plan_id,status) VALUES ($1,$2,$2,'resource-fixture','active')", [tenantId, slug])
           await pool.query("INSERT INTO core.workspaces (id,tenant_id,name) VALUES ($1,$2,'Test workspace')", [workspaceId, tenantId])
           await pool.query(`INSERT INTO core.forms (id,tenant_id,workspace_id,title,slug,status,draft_schema,created_by)
-            VALUES ($1,$2,$3,'Fixture form','fixture','draft',$4::jsonb,$5)`, [formId, tenantId, workspaceId, emptySchema('en'), owner.id])
+            VALUES ($1,$2,$3,'Fixture form','fixture','draft',$4::jsonb,$5)`, [formId, tenantId, workspaceId, schema, owner.id])
+          await pool.query(`INSERT INTO core.templates (id,tenant_id,name,category,locale,schema)
+            VALUES ($1,$2,$3,'test','en',$4::jsonb)`, [templateId, tenantId, slug + ' template', schema])
           for (const { id, key } of users) {
             const roleId = newId('rol')
             await pool.query('INSERT INTO core.roles (id,tenant_id,key,name,permissions,is_system) VALUES ($1,$2,$3,$3,$4,true)',
@@ -90,7 +104,10 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('enforces dataset, them
           const media = `/themes/${themeId}/media`
           const uploaded = await request(media, 201, 'POST', png, uploadHeaders)
           const { file } = themeImage.parse(await uploaded.json())
-          return { tenantId, slug, form: '/forms/' + formId, themeId, datasetId, rows, media, imageLink: `${media}/${file.fileId}/url`,
+          const block = await request('/blocks', 201, 'POST', { name: slug + ' block', fragment })
+          const blockId = identity.parse(await block.json()).id
+          return { tenantId, slug, form: '/forms/' + formId, formId, templateId, schema, workspaceId, blockId, blockRevision: revision(block),
+            themeId, datasetId, rows, media, imageLink: `${media}/${file.fileId}/url`,
             themeRevision: revision(createdTheme), datasetRevision: revision(imported), request }
         }
         const north = await seedOrganization('north-resources')
@@ -102,6 +119,49 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('enforces dataset, them
           const themeAccess = styles ? 200 : 403
           for (const [current, other] of [[north, south], [south, north]] as const) {
             const request = user.key === 'owner' ? current.request : await signIn(user.id, current.tenantId)
+            const library = await request('/forms?workspaceId=' + current.workspaceId, 200)
+            expect(page.parse(await library.json()).items).toEqual([{ id: current.formId }])
+            await request('/forms?workspaceId=' + other.workspaceId, 404)
+            const locations = await request('/forms/readable-workspaces', 200)
+            expect(page.parse(await locations.json()).items).toEqual([{ id: current.workspaceId }])
+            const templates = await request('/templates?locale=en&workspaceId=' + current.workspaceId, 200)
+            const templateIds = page.parse(await templates.json()).items.map(item => item.id)
+            expect(templateIds).toContain(current.templateId)
+            expect(templateIds).not.toContain(other.templateId)
+            expect(templateIds).toContain('tpl_system_leave-request_en')
+            await request('/templates?workspaceId=' + other.workspaceId, 404)
+            const template = await request('/templates/' + current.templateId, 200)
+            expect(await template.json()).toMatchObject({ id: current.templateId, source: 'tenant', schema: current.schema })
+            await request('/templates/' + other.templateId, 404)
+            const registry = await request('/registry?workspaceId=' + current.workspaceId, 200)
+            expect(catalogue.parse(await registry.json()).blocks).toEqual([{ id: current.blockId }])
+            await request('/registry?workspaceId=' + other.workspaceId, 404)
+            const validation = await request(current.form + '/check', 200, 'POST')
+            expect(await validation.json()).toMatchObject({ rev: 0, valid: expect.any(Boolean), issues: expect.any(Array) })
+            await request(other.form + '/check', 404, 'POST')
+            const ownBlock = '/blocks/' + current.blockId
+            const foreignBlock = '/blocks/' + other.blockId
+            const blockForeignStatus = edits ? 404 : 403
+            await request(foreignBlock + '?version=1', blockForeignStatus)
+            await request(foreignBlock, blockForeignStatus, 'PATCH', { name: 'Foreign block' }, other.blockRevision)
+            await request(foreignBlock, blockForeignStatus, 'DELETE', undefined, other.blockRevision)
+            const blocks = await request('/blocks', datasetAccess)
+            await request(ownBlock, datasetAccess)
+            const savedBlock = await request('/blocks', edits ? 201 : 403, 'POST', { name: user.key + ' block', fragment })
+            if (edits) {
+              expect(page.parse(await blocks.json()).items).toEqual([{ id: current.blockId }])
+              const id = identity.parse(await savedBlock.json()).id
+              const path = '/blocks/' + id
+              const updated = await request(path, 200, 'PATCH', { name: 'Updated block' }, revision(savedBlock))
+              expect(await updated.json()).toMatchObject({ name: 'Updated block', currentVersion: 2 })
+              const first = await request(path + '?version=1', 200)
+              expect(await first.json()).toMatchObject({ version: 1, fragment })
+              await request(path, 204, 'DELETE', undefined, revision(updated))
+              expect(page.parse(await (await request('/blocks', 200)).json()).items).toEqual([{ id: current.blockId }])
+            } else {
+              await request(ownBlock, 403, 'PATCH', { name: 'Denied block' }, current.blockRevision)
+              await request(ownBlock, 403, 'DELETE', undefined, current.blockRevision)
+            }
             const ownDataset = `/datasets/${current.datasetId}`
             const foreignDataset = `/datasets/${other.datasetId}`
             const ownTheme = `/themes/${current.themeId}`

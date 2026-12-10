@@ -4137,6 +4137,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Yalnız sahip ve yönetici kuruluşun alan adını kaydeder, doğrular, arşivler ve geri açar. İki rol alt çalışma alanı oluşturur, düzenler, yetki verir ve boş alanı arşivler. Diğer varsayılan roller yönetim uçlarından reddedilir. Alan adı kanıtı listelerde görünmez. Diğer kuruluşun alan adı, çalışma alanı ve rolü erişilemez.
 - Doğrulama: Üç PostgreSQL testi, beş kanıt raporu testi ve ASVS kontrolü geçti. Paketlenmiş 441 işlemin 228'i iki kuruluşta beş varsayılan rolle sınandı. Genel doğrulamada 3.015 test geçti.
 
+### P7-T16eu — Varsayılan rollerle form kütüphanesi ve blok izinlerini doğrula
+- [x] Durum
+- Bağımlılık: P7-T16eg, P7-T16et
+- Referans: §2.9, `07 §4.4`, ADR 0272, ADR 1025 ve ADR 1241
+- Dosyalar: PostgreSQL form kaynak izin testi, işlem kanıtı eşlemesi ve ASVS listesi
+- Kabul kriterleri: Beş varsayılan rol kendi kuruluşundaki formları, çalışma alanlarını, şablonları ve tasarımcı kataloğunu okur. Taslak denetimi aynı kuruluşun formuna uygulanır. Sahip, yönetici ve düzenleyici blok yönetimi ve sürümleme yapar. İnceleyen ve izleyen blokları tasarımcı kataloğunda görür. Başka kuruluşun formları, çalışma alanları, şablonları ve blokları reddedilir.
+- Doğrulama: Dört PostgreSQL testi, beş kanıt raporu testi ve ASVS kontrolü geçti. Paketlenmiş 441 işlemin 239'u iki kuruluşta beş varsayılan rolle sınandı. Genel doğrulamada 3.015 test geçti.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.
