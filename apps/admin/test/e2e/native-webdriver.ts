@@ -1,0 +1,144 @@
+import { spawn } from 'node:child_process'
+import { once } from 'node:events'
+import { setTimeout as pause } from 'node:timers/promises'
+import { v } from '@oxog/vld'
+
+const elementKey = 'element-6066-11e4-a52e-4f735466cecf'
+const elementReference = v.object({ [elementKey]: v.string() })
+const envelope = v.object({ value: v.unknown() })
+const driverError = v.object({ message: v.string() })
+const sessionInfo = v.object({ sessionId: v.string(), capabilities: v.object({ browserVersion: v.string(), webSocketUrl: v.string() }) })
+const contexts = v.object({ contexts: v.array(v.object({ context: v.string() })) })
+const bidiResponse = v.object({ id: v.number(), type: v.string(), result: v.unknown(), message: v.string().optional() })
+
+async function command(origin: string, route: string, method = 'GET', body?: Readonly<Record<string, unknown>>) {
+  const response = await fetch(origin + route, {
+    method, headers: { 'Content-Type': 'application/json' },
+    ...(body && { body: JSON.stringify(body) }), signal: AbortSignal.timeout(30_000),
+  })
+  const { value } = envelope.parse(await response.json())
+  if (!response.ok) {
+    const failure = driverError.safeParse(value)
+    throw new Error(`WebDriver ${method} ${route} failed: ${failure.success ? failure.data.message : response.status}`)
+  }
+  return value
+}
+
+async function setViewport(endpoint: string, width: number, height: number) {
+  const url = new URL(endpoint)
+  if (url.protocol !== 'ws:' || url.hostname !== '127.0.0.1') throw new Error('Expected a loopback WebDriver socket')
+  const socket = new WebSocket(url)
+  try {
+    await once(socket, 'open', { signal: AbortSignal.timeout(8_000) })
+    async function send(id: number, method: string, params: Readonly<Record<string, unknown>>) {
+      const received = once(socket, 'message', { signal: AbortSignal.timeout(8_000) })
+      socket.send(JSON.stringify({ id, method, params }))
+      const [event]: unknown[] = await received
+      if (!(event instanceof MessageEvent) || typeof event.data !== 'string') throw new Error('Expected a BiDi message')
+      const message = bidiResponse.parse(JSON.parse(event.data))
+      if (message.id !== id || message.type !== 'success') throw new Error(message.message ?? `Unexpected BiDi response to ${method}`)
+      return message.result
+    }
+    const [tab] = contexts.parse(await send(1, 'browsingContext.getTree', { maxDepth: 0 })).contexts
+    if (!tab) throw new Error('Firefox session did not expose a tab')
+    await send(2, 'browsingContext.setViewport', { context: tab.context, viewport: { width, height } })
+  } finally { socket.close() }
+}
+
+export async function withNativeDriver<T>(executable: string, work: (origin: string) => Promise<T>) {
+  const driver = spawn(executable, ['--host', '127.0.0.1', '--port', '0'], { stdio: ['ignore', 'pipe', 'inherit'] })
+  const closed = once(driver, 'close')
+  try {
+    const origin = await new Promise<string>((resolve, reject) => {
+      const timeout = setTimeout(() => reject(new Error('WebDriver did not start')), 10_000)
+      let output = ''
+      driver.stdout.on('data', chunk => {
+        output = (output + String(chunk)).slice(-1024)
+        const listening = output.match(/Listening on (127\.0\.0\.1:\d+)/u)?.[1]
+        if (listening) {
+          clearTimeout(timeout)
+          resolve('http://' + listening)
+        }
+      })
+      void closed.then(() => {
+        clearTimeout(timeout)
+        reject(new Error('WebDriver exited during startup'))
+      }, reject)
+    })
+    return await work(origin)
+  } finally {
+    driver.kill()
+    await closed
+  }
+}
+
+export async function withFirefox<T>(origin: string, binary: string, size: { width: number; height: number },
+  work: (page: NativePage, version: string) => Promise<T>, language = 'en-US') {
+  const session = sessionInfo.parse(await command(origin, '/session', 'POST', { capabilities: { alwaysMatch: {
+    browserName: 'firefox', acceptInsecureCerts: true, webSocketUrl: true,
+    'moz:firefoxOptions': { binary, args: ['-headless'], prefs: { 'intl.accept_languages': language } },
+  } } }))
+  const path = '/session/' + encodeURIComponent(session.sessionId)
+  try {
+    await setViewport(session.capabilities.webSocketUrl, size.width, size.height)
+    const page = new NativePage((route, method, body) => command(origin, path + route, method, body))
+    return await work(page, session.capabilities.browserVersion)
+  } finally { await command(origin, path, 'DELETE') }
+}
+
+type SessionCommand = (route: string, method?: string, body?: Readonly<Record<string, unknown>>) => Promise<unknown>
+
+export class NativePage {
+  private readonly request: SessionCommand
+  constructor(request: SessionCommand) { this.request = request }
+
+  goto(url: URL) { return this.request('/url', 'POST', { url: url.href }) }
+  refresh() { return this.request('/refresh', 'POST', {}) }
+  script(script: string, args: readonly unknown[] = []) { return this.request('/execute/sync', 'POST', { script, args }) }
+  cookie(name: string) { return this.request('/cookie/' + encodeURIComponent(name)) }
+
+  async click(selector: string, text?: string) {
+    const target = await this.element(selector, text)
+    await this.request(target + '/click', 'POST', {})
+  }
+
+  async fill(selector: string, text: string, label?: string) {
+    const target = await this.element(selector, label, Boolean(label))
+    await this.request(target + '/clear', 'POST', {})
+    await this.request(target + '/value', 'POST', { text })
+  }
+
+  async upload(selector: string, path: string) {
+    const target = await this.element(selector, undefined, false, false)
+    await this.request(target + '/value', 'POST', { text: path })
+  }
+
+  async value(selector: string, label: string) {
+    const target = await this.element(selector, label, true)
+    return this.request(target + '/property/value')
+  }
+
+  async element(selector: string, text?: string, labelled = false, visible = true) {
+    const deadline = Date.now() + 20_000
+    do {
+      const value = await this.script(`
+        const [selector, text, labelled, visible] = arguments
+        const tidy = value => (value ?? '').replace(/\\s+/g, ' ').trim()
+        return [...document.querySelectorAll(selector)].find(element => {
+          if (visible && (!element.getClientRects().length || getComputedStyle(element).visibility === 'hidden')) return false
+          if (text === null) return true
+          const label = tidy(element.getAttribute('aria-label'))
+          const content = tidy(element.textContent)
+          if (!labelled) return label === text || content === text
+          const labelledBy = (element.getAttribute('aria-labelledby') ?? '').split(/\\s+/)
+            .flatMap(id => document.getElementById(id)?.textContent ?? [])
+          return [label, ...labelledBy, ...[...(element.labels ?? [])].map(item => item.textContent)]
+            .map(tidy).some(name => name === text || name === text + ' *')
+        }) ?? null
+      `, [selector, text ?? null, labelled, visible])
+      if (value) return '/element/' + encodeURIComponent(elementReference.parse(value)[elementKey])
+      await pause(120)
+    } while (Date.now() < deadline)
+    throw new Error(`Firefox did not find ${selector}${text ? ' named ' + text : ''}`)
+  }
+}

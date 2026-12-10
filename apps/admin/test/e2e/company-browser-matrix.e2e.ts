@@ -43,8 +43,7 @@ const results: { browser: string; version: string; placement: string; publishedR
 const draft = v.object({ schema: v.object({ nodes: v.record(v.object({ label: v.record(v.string()).optional() })) }) })
 const writeReport = () => writeFile(report, JSON.stringify({ imageId, requestedBrowsers: selected, results }, null, 2) + '\n')
 
-await writeReport()
-await withCompanyInstallation(async fixture => {
+const verifyGroup = (group: readonly (keyof typeof browsers)[]) => withCompanyInstallation(async fixture => {
   const { client, request, origin, placement, sampleFormId } = fixture
   const form = await client.createImportedForm({ title: companyApplicationTitle, workspaceId: fixture.workspaceId, schema: companyApplication },
     randomUUID())
@@ -52,7 +51,7 @@ await withCompanyInstallation(async fixture => {
     headers: { 'Idempotency-Key': randomUUID() },
   })
   const publicForm = new URL(`/f/${fixture.tenant}/${form.slug}?lang=tr`, origin)
-  for (const name of selected) {
+  for (const name of group) {
     const browser = await browsers[name]()
     try {
       process.stdout.write(`Checking ${name} ${browser.version()} on ${placement} storage.\n`)
@@ -82,6 +81,16 @@ await withCompanyInstallation(async fixture => {
       await writeReport()
     } finally { await browser.close() }
   }
+}, { bothPlacements: true, https: true })
+
+await writeReport()
+// Four browsers use eight logins and sixteen submissions across both placements.
+const browsersPerInstallation = 4
+for (let offset = 0; offset < selected.length; offset += browsersPerInstallation) {
+  await verifyGroup(selected.slice(offset, offset + browsersPerInstallation))
+}
+
+for (const placement of ['shared', 'assigned']) {
   const milestone = (name: string) => Number(results.find(result => result.placement === placement && result.browser === name)
     ?.version.split('.')[0])
   for (const [currentName, previousName] of [['chrome-current', 'chrome-previous'], ['edge-current', 'edge-previous']] as const) {
@@ -91,6 +100,6 @@ await withCompanyInstallation(async fixture => {
       expect(milestone(currentName)).toBe(previous + 1)
     }
   }
-}, { bothPlacements: true, https: true })
+}
 
 expect(results).toHaveLength(selected.length * 2)

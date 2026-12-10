@@ -4508,21 +4508,30 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 
 ### P7-T16gl — Paketlenmiş akışları iki Chrome ana sürümünde doğrula
 
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T16gj
 - Referans: `00 §6`, ADR 1282, ADR 1285
 - Dosyalar: `tooling/browser-tests/install-chrome-pair.sh`, `apps/admin/test/e2e/company-browser-matrix.e2e.ts`, `.github/workflows/ci.yml`
 - Kabul kriterleri: Kararlı Chrome ana sürümü ve bir önceki ana sürüm HTTPS üzerinden kuruluş girişi, eklenti alanı ekleme, taslağı yeniden açma ve Türkçe form gönderimini iki veritabanı düzeninde tamamlar. GitHub CI raporu sürümleri ve sekiz kalıcı yanıtı doğrular.
-- Yerel kanıt: Üretim imajında Chrome for Testing 160.0.8195.19 ve 159.0.8154.59 ile dört eşleşme geçti. Her eşleşmede masaüstü ve 390 piksel form yanıtı PostgreSQL’de doğrulandı. GitHub raporu bekleniyor.
+- Doğrulama: Üretim imajında yerel Chrome for Testing 160.0.8195.19 ve 159.0.8154.59 ile dört eşleşme geçti. [GitHub raporu](https://github.com/ersinkoc/WrongForm/actions/runs/48580105297/artifacts/16421724060) koşucu kataloğundaki 159.0.8154.59 ve 158.0.8127.107 için iki veritabanı düzeninde sekiz kalıcı yanıtı doğruladı.
 
 ### P7-T16gm — Paketlenmiş akışları iki Edge ana sürümünde doğrula
 
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T16gj
 - Referans: `00 §6`, ADR 1282, ADR 1286
 - Dosyalar: `tooling/browser-tests/install-edge-pair.sh`, `apps/admin/test/e2e/company-browser-matrix.e2e.ts`, `.github/workflows/ci.yml`
 - Kabul kriterleri: Resmî Linux Edge paketlerinin boyutu ve SHA-256 özeti katalogla eşleşir. Son iki kararlı ana sürüm HTTPS üzerinden kuruluş girişi, eklenti alanı ekleme, taslağı yeniden açma ve Türkçe form gönderimini iki veritabanı düzeninde tamamlar. GitHub CI raporu sürümleri ve sekiz kalıcı yanıtı doğrular.
-- Yerel kanıt: Paket boyutu ve SHA-256 kontrollerinden geçen Edge 158.0.4370.61 ve 157.0.4341.60 ile dört eşleşme tamamlandı. Her eşleşmede masaüstü ve 390 piksel form yanıtı PostgreSQL’de doğrulandı. GitHub raporu bekleniyor.
+- Doğrulama: Paket boyutu ve SHA-256 kontrollerinden geçen Edge 158.0.4370.61 ve 157.0.4341.60 ile yerelde ve [GitHub raporunda](https://github.com/ersinkoc/WrongForm/actions/runs/48580105297/artifacts/16421724060) dört eşleşme ve sekiz kalıcı yanıt doğrulandı. Aynı GitHub işinde daha sonra Playwright Firefox ortak deneme hesabının giriş kotasına ulaştı. Birleşik matris bağımsız kurulumlarda en fazla dört tarayıcı çalıştırır.
+
+### P7-T16gn — Mozilla Firefox sürümleriyle paketlenmiş akışları doğrula
+
+- [ ] Durum
+- Bağımlılık: P7-T16gj
+- Referans: `00 §6`, ADR 1282, ADR 1288
+- Dosyalar: `tooling/browser-tests/install-firefox-pair.sh`, `apps/admin/test/e2e/{company-native-firefox.e2e,native-webdriver,company-browser-matrix.e2e,company-form.e2e}.ts`, `.github/workflows/ci.yml`
+- Kabul kriterleri: Mozilla arşivlerinden doğrulanan iki ardışık kararlı Firefox sürümü, iki veritabanı düzeninde kuruluş girişini ve yeniden açılan taslak kaydını tamamlar. Türkçe form masaüstünde ve 390 pikselde e-posta doğrulaması, PDF yükleme ve gönderimi tamamlar. Dar görünümde e-posta bağlantısından taslağa devam edilir. GitHub raporu dört eşleşmede sekiz kalıcı yanıtı doğrular.
+- Yerel kanıt: Firefox 162.0 ve 161.0.1 üretim imajında dört eşleşmeyi ve PostgreSQL’de sekiz kalıcı yanıtı doğruladı. İki bağımsız kurulumda çalışan mevcut Playwright matrisi de 12 eşleşmede 24 kalıcı yanıtı doğruladı. Mozilla Firefox için GitHub raporu bekleniyor.
 
 ## 4. Çıkış kapısı
 

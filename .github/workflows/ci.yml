@@ -203,7 +203,7 @@ jobs:
   deployment:
     name: Docker Compose deployment
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 32
     env:
       WRONGFORM_IMAGE: wrongform:ci-deployment
     steps:
@@ -293,6 +293,20 @@ jobs:
         with:
           name: wrongform-company-browsers
           path: ${{ runner.temp }}/wrongform-company-browsers.json
+          if-no-files-found: warn
+      - name: Verify packaged forms in native Firefox releases
+        id: native-firefox
+        timeout-minutes: 7
+        env:
+          WRONGFORM_FIREFOX_PAIR_DIR: ${{ runner.temp }}/wrongform-firefox-pair
+        run: |
+          bash tooling/browser-tests/install-firefox-pair.sh "$WRONGFORM_FIREFOX_PAIR_DIR"
+          node apps/admin/test/e2e/company-native-firefox.e2e.ts "$RUNNER_TEMP/wrongform-native-firefox.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ always() && steps.native-firefox.outcome != 'skipped' }}
+        with:
+          name: wrongform-native-firefox
+          path: ${{ runner.temp }}/wrongform-native-firefox.json
           if-no-files-found: warn
       - name: Verify the signed self-hosted image archive
         shell: bash

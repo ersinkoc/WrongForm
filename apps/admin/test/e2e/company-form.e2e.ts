@@ -62,7 +62,7 @@ async function fillContact(page: Page, form: URL, mailpit: URL, person: Applican
   await next(page)
 }
 
-function testPdf() {
+export function testPdf() {
   const objects = [
     '<< /Type /Catalog /Pages 2 0 R >>',
     '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
