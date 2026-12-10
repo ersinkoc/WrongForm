@@ -4290,6 +4290,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Yalnız kurulum adresi oturumsuz doğrulama sayfasını ve API'yi sunar. Farklı kuruluşların kodları yalnız kendi üstverisiyle eşleşir. Diğer PDF'nin özeti eşleşmez ve logo imzası diğer kodda çalışmaz. İptal edilen belgenin doğru özeti eşleşmeye devam eder ve iptal durumu görünür. Tema logosu kaldırılırsa önceki imza çalışmaz ve diğer kuruluşun doğrulaması etkilenmez.
 - Doğrulama: Altı PostgreSQL testi, yedi kanıt raporu testi ve ASVS kontrolü geçti. Dört paketlenmiş doğrulama işlemi matrise bağlandı. Genel doğrulamada 3.017 test geçti.
 
+### P7-T16fn — Yerel girişte bağlantının kuruluş hedefini koru
+- [x] Durum
+- Bağımlılık: P7-T16fm
+- Referans: §2.1, §2.9, `07 §3 ve §4.1`, ADR 0682, ADR 1225 ve ADR 1260
+- Dosyalar: Yönetim giriş ve kuruluş rotaları, paketlenmiş PostgreSQL tarayıcı testi ve işlem kanıtı eşlemesi
+- Kabul kriterleri: Genel parolalı giriş üyelik seçimini açar. Kuruluş bağlantısı parola doğrulamasından sonra hedefi korur ve üyeye açık seçim sunar. Üyelik yoksa diğer kuruluş açılmaz. Başarılı seçim özgün yönetim sayfasını ve yalnız hedef kuruluş verisini yükler. İş hesabı ve platform giriş hedefleri mevcut sözleşmeyi korur.
+- Doğrulama: Paketlenmiş Chromium senaryosu önce hedef kaybını yeniden üretti, düzeltmeden sonra geçti. Dokuz PostgreSQL testi, yedi kanıt raporu testi ve ASVS kontrolü geçti. Genel doğrulamada 3.017 test geçti.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.

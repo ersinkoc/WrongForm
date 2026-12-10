@@ -400,6 +400,13 @@ export const authorizationCases = [
     operations: ['loginWithPassword'],
   },
   {
+    id: 'local-organization-sign-in-authority-matrix-contract',
+    file: 'packages/postgres/src/setup.integration.test.ts',
+    title: 'opens a password sign-in link only for the requested organization membership',
+    scenario: 'Packaged browser password sign-in, confirmed membership selection and denied access across two organizations.',
+    operations: ['getAuthProviders', 'loginWithPassword', 'getCurrentUser', 'switchSessionTenant', 'listForms'],
+  },
+  {
     id: 'email-sign-in-contract',
     file: 'packages/postgres/src/magic-login.integration.test.ts',
     title: 'queues requests, confirms browser sign-in and consumes each digest atomically',

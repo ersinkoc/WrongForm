@@ -13,7 +13,7 @@ import { ApiProvider, hasPermission, RequestError, TenantScope, useApi, useResou
 import { AppShell, FullscreenFrame, PublicFrame } from './app-shell.js'
 import type { NavigationPage } from './app-shell.js'
 import { createAdminI18n, languageOf, storedLanguage, useMessages } from './i18n.js'
-import { accountSecurityPath, afterLogin, datasetsPath, domainsPath, formBuilderPattern, formBuilderPreviewPattern, formDetailsPattern, formDocumentsPattern, formInboxPattern, formResponseEditPattern, formsPath, formWorkflowsPattern, homePath, Link, loginPath, matchPath, myTasksPath, navigate, platformHomePath, renewalSignIn, scriptsPath, setupPath, themesPath, useRoute, verificationSignIn, webhooksPath, workAccountTenant } from './router.js'
+import { accountSecurityPath, afterLogin, datasetsPath, domainsPath, formBuilderPattern, formBuilderPreviewPattern, formDetailsPattern, formDocumentsPattern, formInboxPattern, formResponseEditPattern, formsPath, formWorkflowsPattern, homePath, Link, localSignInDestination, loginPath, matchPath, myTasksPath, navigate, organizationSlug, platformHomePath, renewalSignIn, scriptsPath, setupPath, themesPath, useRoute, verificationSignIn, webhooksPath, workAccountTenant } from './router.js'
 import { PageHeading } from './page-heading.js'
 import { EditorLoading } from './pages/forms/editor-loading.js'
 import { EditorBoundary, editorStep } from './pages/forms/editor-recovery.js'
@@ -172,7 +172,10 @@ function Admin() {
   const login = matchPath('/admin/login', pathname)
   const atSetup = matchPath(setupPath, pathname) !== null
   if (login || atSetup) {
-    if (profile && !(login && (workAccountTenant(url) || verificationSignIn(url) || renewalSignIn(url)))) return <PublicFrame><Redirect path={afterLogin(url)} reloadDocument /></PublicFrame>
+    if (profile && !(login && (workAccountTenant(url) || verificationSignIn(url) || renewalSignIn(url)))) {
+      const destination = localSignInDestination(afterLogin(url), url.searchParams.get('tenant') ?? '')
+      return <PublicFrame><Redirect path={destination} reloadDocument /></PublicFrame>
+    }
     return <PublicFrame signedIn={profile !== null}><Suspense fallback={<Loading />}>
       {login && url.searchParams.has('challengeId') ? <Login key={url.search} url={url} /> : <SignInEntry url={url} atSetup={atSetup} email={profile?.user.email} />}
     </Suspense></PublicFrame>
@@ -187,13 +190,23 @@ function Admin() {
 
   const current = pages.find(page => matchPath(page.path, pathname))
   const platform = current?.group === 'platform' && profile.user.isPlatformAdmin
+  const organizationRoute = current?.group !== 'platform' && (current?.path === homePath || current?.permission)
+  const organization = url.searchParams.get('organization') ?? ''
+  const slug = organizationSlug(organization)
+  if (organizationRoute && (slug || /^tnt_[0-9A-HJKMNP-TV-Z]{26}$/u.test(organization))) {
+    const requested = profile.memberships.find(member => member.tenantId === organization || member.tenantSlug === slug)
+    if (!requested || profile.activeTenantId !== requested.tenantId) {
+      return <PublicFrame signedIn><WorkspaceEntry profile={profile} organization={requested?.tenantId ?? organization}
+        destination={pathname + url.search + url.hash} /></PublicFrame>
+    }
+    if (slug) {
+      const destination = new URL(url)
+      destination.searchParams.delete('organization')
+      return <PublicFrame signedIn><Redirect path={pathname + destination.search + destination.hash} /></PublicFrame>
+    }
+  }
   if (current?.path === homePath && !profile.memberships.length && profile.user.isPlatformAdmin) {
     return <PublicFrame><Redirect path={platformHomePath} /></PublicFrame>
-  }
-  const organizationRoute = current?.group !== 'platform' && (current?.path === homePath || current?.permission)
-  const organization = url.searchParams.get('organization')
-  if (organizationRoute && organization && /^tnt_[0-9A-HJKMNP-TV-Z]{26}$/u.test(organization) && profile.activeTenantId !== organization) {
-    return <PublicFrame signedIn><WorkspaceEntry profile={profile} organization={organization} destination={pathname + url.search + url.hash} /></PublicFrame>
   }
   if (organizationRoute && !profile.activeTenantId && profile.memberships.length) {
     return <PublicFrame signedIn><WorkspaceEntry profile={profile} destination={pathname + url.search + url.hash} /></PublicFrame>

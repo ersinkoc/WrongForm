@@ -5,11 +5,11 @@ import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { RequestError, useAction, useApi, useResource } from '../../api.js'
 import { useMessages } from '../../i18n.js'
-import { accountSecurityPath, afterLogin, homePath, Link, loginPath, navigate, platformHomePath, verificationSignIn, workAccountTenant } from '../../router.js'
+import { accountSecurityPath, afterLogin, homePath, Link, localSignInDestination, loginPath, navigate, organizationSlug, platformHomePath, verificationSignIn, workAccountTenant } from '../../router.js'
 import styles from '../../app.module.css'
 import { TotpChallenge } from './totp.js'
 import { PageHeading } from '../../page-heading.js'
-import { OrganizationSignIn, organizationSlug, WorkAccountProviders } from './organization-sign-in.js'
+import { OrganizationSignIn, WorkAccountProviders } from './organization-sign-in.js'
 
 export default function Login({ url, prefilledEmail }: { readonly url: URL; readonly prefilledEmail?: string | undefined }) {
   const challenge = url.searchParams.get('challengeId')
@@ -73,8 +73,9 @@ function SignInForm({ destination, preferMagic, tenant, ssoError, verification, 
   const magic = emailLink && (preferMagic || !password)
 
   function redirect(result: LoginResult) {
-    if (result.mfaRequired) navigate(loginPath(destination, { challengeId: result.challengeId }), true)
-    else window.location.replace(destination)
+    const target = localSignInDestination(destination, tenant)
+    if (result.mfaRequired) navigate(loginPath(target, { challengeId: result.challengeId }), true)
+    else window.location.replace(target)
   }
 
   function submit(event: FormEvent<HTMLFormElement>) {

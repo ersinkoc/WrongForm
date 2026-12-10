@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium, expect as browserExpect } from '@playwright/test'
-import { createFirstPlatformAdmin, createFirstPlatformAdminInDatabase, runCoreMigrations, SecretKeyRing, SecretStore } from '@wrongform/kernel'
+import { createFirstPlatformAdmin, createFirstPlatformAdminInDatabase, emptySchema, hashPassword, newId, runCoreMigrations, SecretKeyRing, SecretStore } from '@wrongform/kernel'
 import type { DatabasePool } from '@wrongform/kernel'
 import { startConfiguredServer } from '@wrongform/server'
 import { expect, test } from 'vitest'
@@ -186,6 +186,83 @@ dbTest('sets up the first administrator in Chromium and reaches the platform thr
       await page.getByRole('button', { name: 'Continue' }).click()
       await browserExpect(page.getByRole('heading', { name: 'Platform tenants' })).toBeVisible()
       expect(errors).toEqual([])
+    } finally { await browser.close() }
+  })
+}, 60_000)
+
+dbTest('opens a password sign-in link only for the requested organization membership', async () => {
+  await withSetupServer(async (base, pool) => {
+    expect((await submit(base, { 'X-WF-Setup-Key': key })).status).toBe(204)
+    const north = { slug: 'north-office', name: 'North Office', tenantId: newId('tnt'), form: 'North intake' }
+    const south = { slug: 'south-office', name: 'South Office', tenantId: newId('tnt'), form: 'South intake' }
+    const member = { id: newId('usr'), email: 'member@example.test', password: ' Local membership test password ' }
+    const restricted = { id: newId('usr'), email: 'restricted@example.test', password: ' Restricted test password ' }
+    await pool.query("INSERT INTO core.plans (id,name,limits) VALUES ('sign-in-test','Sign-in test','{}')")
+    for (const user of [member, restricted]) {
+      await pool.query('INSERT INTO core.users (id,name,email,password_hash) VALUES ($1,$2,$3,$4)',
+        [user.id, user.email, user.email, await hashPassword(user.password)])
+    }
+    for (const organization of [north, south]) {
+      const { tenantId, slug, name, form } = organization
+      const role = newId('rol')
+      const workspace = newId('ws')
+      await pool.query("INSERT INTO core.tenants (id,slug,name,plan_id,status) VALUES ($1,$2,$3,'sign-in-test','active')", [tenantId, slug, name])
+      await pool.query("INSERT INTO core.workspaces (id,tenant_id,name) VALUES ($1,$2,'Office forms')", [workspace, tenantId])
+      await pool.query("INSERT INTO core.roles (id,tenant_id,key,name,permissions) VALUES ($1,$2,'reader','Reader',ARRAY['forms:read'])", [role, tenantId])
+      await pool.query(`INSERT INTO core.forms (id,tenant_id,workspace_id,slug,title,status,draft_schema,created_by)
+        VALUES ($1,$2,$3,'intake',$4,'draft',$5,$6)`, [newId('frm'), tenantId, workspace, form, emptySchema('en'), member.id])
+      for (const user of organization === north ? [member] : [member, restricted]) {
+        await pool.query("INSERT INTO core.memberships (id,tenant_id,user_id,role_id,status) VALUES ($1,$2,$3,$4,'active')",
+          [newId('mem'), tenantId, user.id, role])
+      }
+    }
+    const browser = await chromium.launch()
+    try {
+      const page = await browser.newPage({ locale: 'en-US' })
+      async function signIn(target: typeof page, user: Pick<typeof member, 'email' | 'password'>, tenant?: string) {
+        const query = new URLSearchParams({ returnTo: '/admin/forms', ...(tenant && { tenant }) })
+        await target.goto(base + '/admin/login?' + query)
+        await browserExpect(target.getByRole('heading', { name: 'Organization sign-in' })).toBeVisible()
+        await target.getByLabel('Email address').fill(user.email)
+        await target.locator('input[autocomplete="current-password"]').fill(user.password)
+        const accepted = target.waitForResponse(item => item.url() === base + '/api/v1/auth/login' && item.request().method() === 'POST')
+        await target.getByRole('button', { name: 'Sign in', exact: true }).click()
+        expect((await accepted).status()).toBe(200)
+      }
+      await signIn(page, member)
+      await page.getByRole('button', { name: north.name, exact: true }).click()
+      await browserExpect(page.getByText(north.form, { exact: true })).toBeVisible()
+      await browserExpect(page.getByText(south.form, { exact: true })).toHaveCount(0)
+
+      const scoped = await browser.newPage({ locale: 'en-US' })
+      await signIn(scoped, member, south.slug)
+      await browserExpect(scoped.getByRole('heading', { name: south.name, exact: true })).toBeVisible({ timeout: 5_000 })
+      await scoped.getByRole('button', { name: 'Open this organization', exact: true }).click()
+      await browserExpect(scoped.getByText(south.form, { exact: true })).toBeVisible()
+      await browserExpect(scoped.getByText(north.form, { exact: true })).toHaveCount(0)
+      await browserExpect(scoped).toHaveURL(base + '/admin/forms')
+      expect(await (await scoped.request.get(base + '/api/v1/me')).json()).toMatchObject({ activeTenantId: south.tenantId })
+
+      const otherLink = new URLSearchParams({ tenant: north.slug, returnTo: '/admin/forms' })
+      await scoped.goto(base + '/admin/login?' + otherLink)
+      await browserExpect(scoped.getByRole('heading', { name: north.name, exact: true })).toBeVisible()
+      await scoped.getByRole('button', { name: 'Open this organization', exact: true }).click()
+      await browserExpect(scoped.getByText(north.form, { exact: true })).toBeVisible()
+      await browserExpect(scoped).toHaveURL(base + '/admin/forms')
+
+      const denied = await browser.newPage({ locale: 'en-US' })
+      await signIn(denied, restricted, north.slug)
+      await browserExpect(denied.getByRole('heading', { name: 'Organization link unavailable', exact: true })).toBeVisible()
+      await browserExpect(denied.getByRole('button', { name: 'Open this organization', exact: true })).toHaveCount(0)
+      const csrf = (await denied.context().cookies(base)).find(cookie => cookie.name === '__Host-wf_csrf')?.value
+        ?? expect.unreachable('Expected the signed-in browser request proof')
+      const refused = await denied.request.post(base + '/api/v1/session/switch-tenant', {
+        headers: { Origin: base, 'X-WF-CSRF': csrf }, data: { tenantId: north.tenantId },
+      })
+      expect(refused.status()).toBe(403)
+      expect(await (await denied.request.get(base + '/api/v1/me')).json()).toMatchObject({
+        user: { id: restricted.id }, memberships: [{ tenantId: south.tenantId }],
+      })
     } finally { await browser.close() }
   })
 }, 60_000)

@@ -132,6 +132,22 @@ export function afterLogin(url: URL): string {
   return matchPath('/admin/login', path) || matchPath(setupPath, path) || matchPath('/admin/invitations/accept', path) ? homePath : safe
 }
 
+export function organizationSlug(value: string) {
+  const slug = value.trim().toLowerCase()
+  return /^[a-z0-9][a-z0-9-]{1,47}$/u.test(slug) ? slug : ''
+}
+
+export function localSignInDestination(destination: string, tenant: string): string {
+  const slug = organizationSlug(tenant)
+  if (!slug) return destination
+  const target = new URL(destination, window.location.origin)
+  const { pathname } = target
+  if (pathname === platformHomePath || pathname.startsWith(platformHomePath + '/') ||
+      matchPath(accountSecurityPath, pathname) || target.searchParams.has('organization')) return destination
+  target.searchParams.set('organization', slug)
+  return target.pathname + target.search + target.hash
+}
+
 export function Link({ href, onClick, ...props }: Omit<ComponentPropsWithRef<'a'>, 'href'> & { readonly href: string }) {
   return <a {...props} href={href} onClick={event => {
     onClick?.(event)

@@ -4,15 +4,10 @@ import { useCallback, useState } from 'react'
 import type { FormEvent } from 'react'
 import { RequestError, useAction, useApi, useResource } from '../../api.js'
 import { useMessages } from '../../i18n.js'
+import { organizationSlug } from '../../router.js'
 import styles from '../../app.module.css'
 
 const slugPattern = '[a-z0-9][a-z0-9\\-]{1,47}'
-const validSlug = /^[a-z0-9][a-z0-9-]{1,47}$/u
-
-export function organizationSlug(value: string) {
-  const slug = value.trim().toLowerCase()
-  return validSlug.test(slug) ? slug : ''
-}
 
 export function WorkAccountProviders({ tenant, destination }: { readonly tenant: string; readonly destination: string }) {
   const client = useApi()
