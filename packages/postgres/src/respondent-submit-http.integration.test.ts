@@ -103,9 +103,9 @@ async function fixture(pool: Parameters<typeof seedRealtimeForm>[0], count: numb
   const location = await identifyAccessLink(database, { tenantSlug: 'realtime-test', slug: 'realtime-form' })
     ?? expect.unreachable('Expected the fixture link')
   await pool.query('UPDATE core.access_links SET max_submissions = $3 WHERE tenant_id = $1 AND id = $2', [tenantId, location.linkId, maxSubmissions])
-  async function begin() {
+  async function begin(resolved = location, expectedVersion = versionId) {
     const session = await startRespondentSession({
-      database, location, expectedVersionId: versionId, now: new Date(), requestedLocale: null, acceptLanguage: null,
+      database, location: resolved, expectedVersionId: expectedVersion, now: new Date(), requestedLocale: null, acceptLanguage: null,
     })
     return session.kind === 'started' ? session : expect.unreachable('Expected a started session')
   }
@@ -142,8 +142,8 @@ async function fixture(pool: Parameters<typeof seedRealtimeForm>[0], count: numb
       ...(receiptStorage ? createRespondentReceiptDocumentRoutes({ database, requests: kernel.requests, masterKey, publicUrl: publicUrl.href, storage: receiptStorage }) : [])],
   })
   const first = await begin()
-  const send = (body: object, key?: string, token: string | null = first.token) =>
-    app.fetch(new Request(new URL('/api/public/v1/sessions/' + first.session.id + '/submit', publicUrl), {
+  const send = (body: object, key?: string, token: string | null = first.token, sessionId = first.session.id) =>
+    app.fetch(new Request(new URL('/api/public/v1/sessions/' + sessionId + '/submit', publicUrl), {
       method: 'POST', headers: { 'Content-Type': 'application/json', ...(token && { Authorization: 'Bearer ' + token }),
         ...(key && { 'Idempotency-Key': key }) },
       body: JSON.stringify(body),
@@ -155,6 +155,62 @@ async function fixture(pool: Parameters<typeof seedRealtimeForm>[0], count: numb
     }))
   return { send, saveDraft, begin, app, kernel: activeKernel, database, tenantId, formId, first, versionId, schema, location, rejectedSpam, render, emailDigest }
 }
+
+runInPostgres('enforces the organization monthly limit between concurrent forms and replays the accepted receipt', async () => {
+  await withTestDatabase(async ({ pool }) => {
+    const { send, begin, database, kernel, tenantId, formId, versionId, first, location } = await fixture(pool, 1, null)
+    try {
+      const setLimit = (limit: number | null) => pool.query(
+        'UPDATE core.plans SET limits = $1 WHERE id = $2', [{ submissionsPerMonth: limit }, 'realtime-test'],
+      )
+      const secondForm = newId('frm')
+      const secondVersion = newId('fv')
+      await pool.query(`
+        INSERT INTO core.forms (id, tenant_id, workspace_id, title, slug, status, draft_schema, created_by)
+        SELECT $3, tenant_id, workspace_id, title, 'second-form', 'published', draft_schema, created_by
+        FROM core.forms WHERE tenant_id = $1 AND id = $2
+      `, [tenantId, formId, secondForm])
+      await pool.query(`
+        INSERT INTO core.form_versions (id, tenant_id, form_id, version, schema, schema_hash, plugin_lock, draft_rev, published_by)
+        SELECT $3, tenant_id, $4, 1, schema, schema_hash, plugin_lock, draft_rev, published_by
+        FROM core.form_versions WHERE tenant_id = $1 AND id = $2
+      `, [tenantId, versionId, secondVersion, secondForm])
+      await pool.query('UPDATE core.forms SET current_version_id = $3 WHERE tenant_id = $1 AND id = $2', [tenantId, secondForm, secondVersion])
+      const secondLocation = await identifyAccessLink(database, { tenantSlug: 'realtime-test', slug: 'second-form' })
+        ?? expect.unreachable('Expected the second form link')
+      const second = await begin(secondLocation, secondVersion)
+      const body = requestBody({ answer_0: 'Ada' }, [])
+      const submit = (respondent: typeof first, key = 'monthly-quota') => send(body, key, respondent.token, respondent.session.id)
+      const used = () => pool.query('SELECT accepted_count::int AS count FROM core.submission_monthly_usage WHERE tenant_id = $1', [tenantId])
+      const quotaProblem = { code: 'quota.submissions', status: 402 }
+      await setLimit(0)
+      const refused = await submit(first)
+      expect(refused.status).toBe(402)
+      expect(await refused.json()).toMatchObject(quotaProblem)
+      expect(await used()).toEqual([])
+
+      await setLimit(1)
+      const replies = await Promise.all([submit(first), submit(second)])
+      expect(replies.map(response => response.status).sort()).toEqual([200, 402])
+      const winner = replies[0]?.status === 200 ? first : second
+      const loser = winner === first ? second : first
+      const accepted = replies.find(response => response.status === 200) ?? expect.unreachable('Expected one accepted response')
+      const saved = receipt.parse(await accepted.json())
+      expect(await (await submit(winner)).json()).toEqual(saved)
+      expect(await (await submit(winner, 'new-response')).json()).toMatchObject(quotaProblem)
+      expect(await used()).toEqual([{ count: 1 }])
+      expect(await pool.query('SELECT id FROM core.submissions WHERE tenant_id = $1', [tenantId])).toEqual([{ id: saved.submissionId }])
+      expect(await pool.query("SELECT COUNT(*)::int AS count FROM core.outbox WHERE tenant_id = $1 AND type = 'submission.created'", [tenantId]))
+        .toEqual([{ count: 1 }])
+      expect(await pool.query('SELECT SUM(used_count)::int AS count FROM core.access_links WHERE tenant_id = $1 AND id IN ($2, $3)',
+        [tenantId, location.linkId, secondLocation.linkId])).toEqual([{ count: 1 }])
+
+      await setLimit(null)
+      expect((await submit(loser)).status).toBe(200)
+      expect(await used()).toEqual([{ count: 2 }])
+    } finally { await kernel.stop() }
+  })
+})
 
 runInPostgres('recomputes wizard routing and persists only fields from the session publication', async () => {
   await withTestDatabase(async ({ pool }) => {

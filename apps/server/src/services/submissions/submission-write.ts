@@ -7,6 +7,7 @@ import { createProtectedReceiptContact } from '../notify/protected-receipt-conta
 import { receiptRecipient } from '../notify/receipt-recipient.js'
 import { verificationField } from '../respondent/verification-fields.js'
 import type { StoredRespondent } from '../respondent/session-access.js'
+import { enforceMonthlySubmissionLimit } from '../tenancy/tenant-usage.js'
 import { createSubmissionEditToken, createSubmissionTrackingToken } from './submission-edit-token.js'
 import type { createProtectedResponseValues } from './protected-values.js'
 import { partitionResponseValues, protectedResponseEventValues } from './sensitive.js'
@@ -150,6 +151,7 @@ export function createSubmissionWriter(kernel: Pick<WrongformKernel, 'events' | 
     `, [id, tenantId, form.id, form.versionId, number, link.id, session.id, stored, meta, storedEmail, hashes.email, hashes.phone, tags, now, editHash, editExpiry, trackingHash,
       contact?.ciphertext ?? null, contact?.keyVersion ?? null, protectedResponse?.encryptedValues ?? null, protectedResponse?.keyVersion ?? null,
       protectedResponse?.protectedEmailHashes ?? []])
+    await enforceMonthlySubmissionLimit(tx, keyAuthority, tenantId, now)
     await attachSubmissionFiles(tx, tenantId, id, session.id, files)
     await tx.query(`
       INSERT INTO core.submission_events (id, tenant_id, submission_id, type, actor, created_at) VALUES ($1,$2,$3,'created',$4::jsonb,$5)

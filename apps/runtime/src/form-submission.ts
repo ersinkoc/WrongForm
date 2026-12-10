@@ -39,6 +39,7 @@ function failureMessage(error: unknown): string {
   if (error.code === 'validation.submission_identity') return 'submit.verifyContact'
   if (error.code === 'conflict.submission_identity') return 'submit.duplicate'
   if (error.code === 'conflict.submission_limit') return 'submit.closed'
+  if (error.code === 'quota.submissions') return 'submit.monthlyLimit'
   return 'submit.failed'
 }
 

@@ -65,6 +65,7 @@ export function createRespondentSubmitRoute({ database, kernel, masterKey, publi
     responses: {
       200: { description: 'Submission confirmation', schema: respondentSubmissionReceiptSchema },
       401: { description: 'Missing, expired or invalid form session credential' },
+      402: { description: 'The organization has reached its monthly response limit' },
       409: { description: 'The form submission has changed or reached its limit' }, 410: { description: 'Closed form link' },
       422: { description: 'The form response failed validation' }, 429: { description: 'Too many requests' },
       503: { description: 'A published form contribution is unavailable' },

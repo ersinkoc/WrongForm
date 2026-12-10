@@ -26,7 +26,8 @@ export const storedTenantSettings = v.object({
   branding: v.object({ primary: color.catch(null), primaryContrast: color.catch(null) }).catch({ primary: null, primaryContrast: null }),
 })
 
+const usageCount = v.number().int().min(0).max(Number.MAX_SAFE_INTEGER)
 export const tenantUsageSchema = v.strictObject({
   planId: planIdSchema, limits: planLimitsSchema,
-  usage: planLimitsSchema.extend({ members: v.number().int().min(0).max(Number.MAX_SAFE_INTEGER) }),
+  usage: planLimitsSchema.extend({ members: usageCount, submissionsPerMonth: usageCount }),
 })

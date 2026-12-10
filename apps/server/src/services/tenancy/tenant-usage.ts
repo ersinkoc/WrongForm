@@ -8,6 +8,7 @@ const memberQuotaRow = v.strictObject({
   planId: planIdSchema, limits: storedLimits, used: v.string().regex(/^\d+$/u).transform(value => BigInt(value)),
 })
 type MemberSeats = 'active' | 'reserved'
+const acceptedCountSchema = v.number().int().positive().max(Number.MAX_SAFE_INTEGER)
 
 export async function readMemberQuota(sql: SqlExecutor, tenantId: string, seats: MemberSeats, excluding?: string) {
   const [row] = await sql.query(`
@@ -27,4 +28,26 @@ export async function requireMemberCapacity(sql: SqlExecutor, tenantId: string, 
   if (limits.members !== null && used >= BigInt(limits.members)) {
     throw new WfError('quota.members', 'The tenant has no member seat available')
   }
+}
+
+export async function readMonthlySubmissionUsage(sql: SqlExecutor, tenantId: string, now: Date) {
+  const [row] = await sql.query(`
+    SELECT accepted_count::float8 AS count FROM core.submission_monthly_usage
+    WHERE tenant_id = $1 AND period = $2
+  `, [tenantId, now.toISOString().slice(0, 7)])
+  return row ? acceptedCountSchema.parse(row.count) : undefined
+}
+
+export async function enforceMonthlySubmissionLimit(sql: SqlExecutor, authority: SqlExecutor, tenantId: string, now: Date) {
+  const [plan] = await authority.query(`
+    SELECT p.limits FROM core.tenants t JOIN core.plans p ON p.id = t.plan_id WHERE t.id = $1
+  `, [tenantId])
+  if (!plan) throw new WfError('tenant.not_found', 'The organization was not found')
+  const { submissionsPerMonth } = storedLimits.parse(plan.limits)
+  if (submissionsPerMonth === null) return
+
+  // The submission insert holds the monthly counter's write lock until commit.
+  const count = await readMonthlySubmissionUsage(sql, tenantId, now)
+  if (count === undefined) throw new WfError('db.invalid_submission_usage', 'The submission usage counter was not found')
+  if (count > submissionsPerMonth) throw new WfError('quota.submissions', 'The organization has reached its monthly response limit')
 }

@@ -61,12 +61,22 @@ export default function Organization() {
   const [current, { usage, limits }] = data.value
   const record = saved ?? current
   const tenant = record.value
+  const responseCount = usage.submissionsPerMonth
+  const responseLimit = limits.submissionsPerMonth
   return <>
     <PageHeading view={t('navigation.general')}>{tenant.name}</PageHeading>
     <div className={styles.stats}>
       <Card><dl><dt>{t('tenant.plan')}</dt><dd>{tenant.planId}</dd></dl></Card>
       <Card><dl><dt>{t('tenant.members')}</dt><dd>{formatNumber(usage.members)}</dd></dl></Card>
       <Card><dl><dt>{t('tenant.limit')}</dt><dd>{limits.members === null ? t('app.unlimited') : formatNumber(limits.members)}</dd></dl></Card>
+      {typeof responseCount === 'number' && responseLimit !== undefined && <Card><dl>
+        <dt>{t('tenant.monthlyResponses')}</dt>
+        <dd>{responseLimit === null
+          ? t('tenant.monthlyResponsesUnlimited', { used: formatNumber(responseCount) })
+          : t('tenant.monthlyResponsesOfLimit', { used: formatNumber(responseCount), limit: formatNumber(responseLimit) })}
+          <small className="block text-xs font-medium text-(--wf-color-muted)">{t('tenant.monthlyResponsesPeriod')}</small>
+        </dd>
+      </dl></Card>}
     </div>
     {editable ? <>
       <EditOrganization key={record.etag} record={record} onSaved={setSaved} />

@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto'
-import { createTenantWorkspaceRoutes } from '@wrongform/server'
+import { createTenantSettingsRoutes, createTenantWorkspaceRoutes } from '@wrongform/server'
 import { createFormCommentRoutes } from '@wrongform/server'
 import { createBlockRoutes, createBuilderAiRoutes } from '@wrongform/server'
 import { createTemplateRoutes, seedSystemTemplates } from '@wrongform/server'
@@ -389,7 +389,7 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
   }
   await source.query("INSERT INTO core.users (id,email,name) VALUES ($1,'routed-form-reader@example.test','Route reader')", [actor])
   await source.query(`INSERT INTO core.roles (id,tenant_id,key,name,permissions) VALUES
-    ($2,$1,'route-reader','Route reader',ARRAY['forms:read','forms:edit','forms:publish','forms:create','submissions:read','ai:use']),
+    ($2,$1,'route-reader','Route reader',ARRAY['tenant:read','forms:read','forms:edit','forms:publish','forms:create','submissions:read','ai:use']),
     ($4,$3,'route-reader','Route reader',ARRAY['forms:read','forms:edit','submissions:read'])`, [tenant, role, shared, sharedRole])
   await source.query(`INSERT INTO core.memberships (id,tenant_id,user_id,role_id,status) VALUES
     ($2,$1,$3,$4,'active'),($6,$5,$3,$7,'active')`, [tenant, newId('mem'), actor, role, shared, newId('mem'), sharedRole])
@@ -520,6 +520,7 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
         yield { type: 'done' }
       } }, contentReader), ...createWorkflowNotificationRoutes(kernel, contentReader), createWorkflowTrackingRoute(primary, submissionMaster, contentReader), createWorkflowTaskListRoute(kernel, contentReader), createSubmissionNotificationsRoute(kernel, contentReader), ...createResponseWorkflowRoutes(kernel, contentReader), ...createFormRoutes(kernel, contentReader), ...createDraftRoutes(kernel, contentReader),
         ...createTenantWorkspaceRoutes({ kernel, content: contentReader }),
+        ...createTenantSettingsRoutes({ kernel, content: contentReader }),
         ...createBlockRoutes(kernel, contentReader),
         ...createFormCommentRoutes(kernel, contentReader),
         ...createTemplateRoutes(kernel, contentReader),
@@ -874,8 +875,8 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
     }))).status).toBe(204)
     expect(await target.query('SELECT session_id FROM core.respondent_drafts WHERE tenant_id = $1 AND session_id = $2', [tenant, submitSession]))
       .toEqual([{ session_id: submitSession }])
-    const submit = (answer = 'Allowed synthetic response', server = app) => server.fetch(new Request(submissionSessionUrl + '/submit', {
-      method: 'POST', headers: { ...submissionHeaders, 'Idempotency-Key': 'dedicated-response-replay' },
+    const submit = (answer = 'Allowed synthetic response', server = app, key = 'dedicated-response-replay') => server.fetch(new Request(submissionSessionUrl + '/submit', {
+      method: 'POST', headers: { ...submissionHeaders, 'Idempotency-Key': key },
       body: JSON.stringify({ values: { request: answer }, visitedPages: [submissionPage], clientDurationMs: 1 }),
     }))
     const rejected = await submit('Synthetic response rejected by the pinned validator')
@@ -883,10 +884,26 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
     expect(await rejected.json()).toMatchObject({ issues: [{ code: 'tenant.validator_invalid', path: ['request'] }] })
     expect(await target.query('SELECT session_id FROM core.respondent_drafts WHERE tenant_id = $1 AND session_id = $2', [tenant, submitSession]))
       .toEqual([{ session_id: submitSession }])
+    const usagePath = '/api/v1/tenant/usage'
+    const organizationUsage = v.object({ planId: v.string(), usage: v.object({ submissionsPerMonth: v.number() }) })
+    const beforeUsage = organizationUsage.parse(await (await get(usagePath)).json())
+    const usageQuery = "SELECT accepted_count::int AS count FROM core.submission_monthly_usage WHERE tenant_id = $1 AND period = to_char(statement_timestamp() AT TIME ZONE 'UTC', 'YYYY-MM')"
+    const sourceUsage = await source.query(usageQuery, [tenant])
+    const [previousPlan] = await source.query('SELECT limits::text AS limits FROM core.plans WHERE id = $1', [beforeUsage.planId])
+    const previousLimits = v.string().parse(previousPlan?.limits)
+    const limit = beforeUsage.usage.submissionsPerMonth + 1
+    await source.query("UPDATE core.plans SET limits = limits || jsonb_build_object('submissionsPerMonth', $2::bigint) WHERE id = $1", [beforeUsage.planId, limit])
     const posted = await submit()
     const receipt = await posted.json() as { submissionId: string; number: number; trackingToken: string; editToken: string }
     expect({ status: posted.status, receipt }).toMatchObject({ status: 200, receipt: { submissionId: expect.any(String), number: 1 } })
     expect(await (await submit()).json()).toEqual(receipt)
+    const overLimit = await submit(undefined, app, 'dedicated-new-response')
+    expect(overLimit.status).toBe(402)
+    expect(await overLimit.json()).toMatchObject({ code: 'quota.submissions' })
+    expect(await (await get(usagePath)).json()).toMatchObject({ usage: { submissionsPerMonth: limit }, limits: { submissionsPerMonth: limit } })
+    expect(await target.query(usageQuery, [tenant])).toEqual([{ count: limit }])
+    expect(await source.query(usageQuery, [tenant])).toEqual(sourceUsage)
+    await source.query('UPDATE core.plans SET limits = $2::jsonb WHERE id = $1', [beforeUsage.planId, previousLimits])
     expect(receipt.trackingToken).toMatch(/^[A-Za-z0-9_-]{43}\.[A-Za-z0-9_-]{43}$/u)
     const trackingPath = '/api/public/v1/tracking/' + receipt.trackingToken
     expect((await get(trackingPath)).status).toBe(200)
