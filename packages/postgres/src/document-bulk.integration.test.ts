@@ -156,6 +156,8 @@ async function exerciseBatch(pool: DatabasePool, authority: DatabasePool) {
     expect(result.indexOf('Fixture response 1')).toBeGreaterThan(0)
     expect(result.indexOf('Fixture response 2')).toBeGreaterThan(result.indexOf('Fixture response 1'))
     await setPermissions(permissions.slice(0, 2))
+    expect((await request(location)).status).toBe(403)
+    expect((await request(location + '/url')).status).toBe(403)
     expect((await request(grant.url)).status).toBe(403)
     await setPermissions(permissions)
     await pool.query(`UPDATE core.documents SET revoked_at = clock_timestamp() WHERE tenant_id = $1 AND submission_id = $2`, [tenantId, first])

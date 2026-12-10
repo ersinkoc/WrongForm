@@ -3880,6 +3880,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Kuruluş politikaları, yasal bekletme, şifreleme, e-posta, betik, çalışma alanı kaynakları ve üye bildirimleri gerçek HTTP senaryolarına bağlanır. Yönetim yetkisi kaldırıldığında aynı oturum geçerli betik ayrıntısını, sürüm geçmişini ve sürüm kaynağını artık okuyamaz. Her istek 403 döndürür.
 - Doğrulama: İki seçili PostgreSQL test parçasında 21 test ve genel doğrulamada 3.009 test geçti. Önceki geçerli sonuçlarla birleştirilen 102 senaryo, paketli OpenAPI'deki 434 işlemin 326'sına eşleşti. 108 işlem boş kanıt listesiyle raporlandı.
 
+### P7-T16do — Yanıt ve belge işlemlerinin yetki kanıtını kaydet
+- [x] Durum
+- Bağımlılık: P7-T16dn
+- Referans: §2.9, `07 §4.6–4.9`, ADR 1208
+- Dosyalar: Yetki kanıtı eşlemeleri, rapor testi ve PostgreSQL toplu belge testi
+- Kabul kriterleri: Yanıt düzenleme, düzeltme, toplu işlemler, özel PDF, doğrulama, workflow ve denetim okumaları gerçek HTTP testlerine bağlanır. Üretme izni iptal edildiğinde toplu PDF durumunu okuma, yeni bağlantı alma ve mevcut bağlantıyla indirme aynı oturum için 403 döndürür. Ortak ve atanmış veritabanı sonuçları ayrı kaydedilir.
+- Doğrulama: İki seçili PostgreSQL test parçasında 52 test ve genel doğrulamada 3.009 test geçti. Önceki geçerli sonuçlarla birleştirilen 127 senaryo, paketli OpenAPI'deki 434 işlemin 377'sine eşleşti. 57 işlem boş kanıt listesiyle raporlandı.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.
