@@ -4385,6 +4385,15 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Gerçek OIDC, SAML ACS ve SAML portal girişi, kayıtlı faktörle yerel MFA adımına yönlendirir. Profil ve yönetim belgesi doğrulama öncesi 401 alır. Yerel TOTP oturum cookie'lerini yeniler ve yalnız giriş yapılan kuruluşu açar. Her iki protokol CI'da çalışır.
 - Doğrulama: İki gerçek Keycloak Chromium testi, üç yerel giriş testi, 12 kanıt raporu testi ve ASVS katalog denetimi geçti. 441 paketlenmiş işlemin matris kanıtı doğrulandı. Genel doğrulamada 3.022 test geçti.
 
+### P7-T16fy — Özel PDF sayfa önizlemesini istek kapsamında üret
+
+- [x] Durum
+- Bağımlılık: P7-T16fx
+- Referans: §2.9, Faz 4 PDF yerleşimi, `07 §4.7`, ADR 1271 ve ASVS 14.2.2
+- Dosyalar: `apps/server/src/services/documents/overlay-source-{page,routes}.ts`, `packages/postgres/src/pdf-overlay-source.integration.test.ts`, `docs/security/asvs.md`
+- Kabul kriterleri: Paylaşılan ve atanmış veritabanlarında art arda iki yetkili istek özel PDF'i yeniden okur ve iki raster üretir. Yanıtlar önbelleğe alınmaz. Geçerli izni kaldırılan istekte kaynak okunmaz ve raster üretilmez. Kaynak boyutu ve özet denetimleri uygulanır.
+- Doğrulama: Üç PostgreSQL testi, üç Chromium yerleşim testi, ASVS katalog denetimi ve genel doğrulamada 3.022 test geçti.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.

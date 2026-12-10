@@ -119,13 +119,22 @@ async function exerciseOverlaySources(pool: DatabasePool, authority: DatabasePoo
       fields: [{ name: 'ApplicantName', kind: 'text', readOnly: false, suggestedKey: 'name' }],
     } })
     const page = source + '/pages/0'
-    const preview = await get(page)
-    expect(preview.status).toBe(200)
-    expect(preview.headers.get('cache-control')).toBe('no-store')
-    expect(preview.headers.get('content-type')).toBe('image/png')
-    expect(Buffer.from(await preview.arrayBuffer())).toEqual(png)
-    expect(Buffer.from(await (await get(page)).arrayBuffer())).toEqual(png)
-    expect(rasterize).toHaveBeenCalledExactlyOnceWith(expect.any(Uint8Array), { dpi: 120, pages: [1] }, {}, expect.any(AbortSignal))
+    const readSource = vi.spyOn(storage.driver, 'get')
+    for (const attempt of [1, 2]) {
+      const preview = await get(page)
+      expect(preview.status).toBe(200)
+      expect(preview.headers.get('cache-control')).toBe('no-store')
+      expect(preview.headers.get('content-type')).toBe('image/png')
+      expect(Buffer.from(await preview.arrayBuffer())).toEqual(png)
+      expect(readSource).toHaveBeenCalledTimes(attempt)
+      expect(rasterize).toHaveBeenNthCalledWith(attempt, expect.any(Uint8Array), { dpi: 120, pages: [1] }, {}, expect.any(AbortSignal))
+    }
+    await authority.query("UPDATE core.roles SET permissions = ARRAY['forms:read'] WHERE tenant_id = $1 AND id = $2", [tenantId, roleId])
+    expect((await get(page)).status).toBe(403)
+    expect(readSource).toHaveBeenCalledTimes(2)
+    expect(rasterize).toHaveBeenCalledTimes(2)
+    await authority.query("UPDATE core.roles SET permissions = ARRAY['forms:read','documents:manage'] WHERE tenant_id = $1 AND id = $2",
+      [tenantId, roleId])
     expect((await get(source + '/pages/1')).status).toBe(404)
     await authority.query("UPDATE core.tenant_plugins SET enabled = false WHERE tenant_id = $1 AND plugin_id = 'pdf-chromium'", [tenantId])
     expect((await get(page)).status).toBe(503)
@@ -185,7 +194,7 @@ async function exerciseOverlaySources(pool: DatabasePool, authority: DatabasePoo
     await pool.query("UPDATE core.files SET status = 'clean', sha256 = repeat('0',64) WHERE tenant_id = $1 AND id = $2", [tenantId, fileId])
     expect((await get(source)).status).toBe(404)
     expect((await get(page)).status).toBe(404)
-    expect(rasterize).toHaveBeenCalledOnce()
+    expect(rasterize).toHaveBeenCalledTimes(2)
     expect((await requestTemplate('PATCH', templatePath, update, undefined, restoreTag)).status).toBe(404)
     const versions = await pool.query('SELECT version FROM core.document_template_versions WHERE tenant_id = $1 AND template_id = $2 ORDER BY version',
       [tenantId, first.id])

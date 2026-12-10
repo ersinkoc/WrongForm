@@ -974,6 +974,8 @@ Form baskı önizlemesi taslağın güncel sürümünü ve örnek yanıtın bas�
 
 PDF kaynak listesi ve yükleme `fileId`, ad, boyut, tür ve temiz / karantina / reddedilme durumuyla çalışır. Kaynağın ayrıntısında `inspection` yalnız temiz dosyada ve saklanan özet doğrulandığında döner. Alan önerileri form taslağındaki basılabilir kök alanlardan çıkarılır. Kaynağın ham PDF baytları bu uçlarla sunulmaz. Bkz. [ADR 0544](../adr/0544-private-pdf-overlay-source-files.md).
 
+Özel PDF sayfa önizlemesi her yetkili istekte kaynağı özel depodan okur, boyutunu ve özetini doğrular, seçili sayfayı 120 DPI PNG olarak döndürür. Sunucu görüntüyü sonraki istekler için önbelleğe almaz. Yanıt `Cache-Control: no-store` taşır. Bkz. [ADR 1271](../adr/1271-render-private-pdf-previews-per-request.md).
+
 Atanmış formun PDF yerleşim kaynağı dosya kayıtlarını ve tarama olayını içerik hedefinde tutar. Yükleme, inceleme ve özel sayfa provası için çalışma alanı, izin ve etkin sağlayıcı birincilde doğrulanır. Bkz. [ADR 1068](../adr/1068-manage-assigned-pdf-overlay-sources.md).
 
 Kuruluş ayarlarındaki `settings.pdfa` varsayılanı kapalıdır. Yayımlanmış formun `print.pdfa` değeri otomatik PDF için kuruluş seçimini geçersiz kılar. İstek kabul edilirken arşiv kararı iş kaydına yazılır. Bkz. [ADR 0545](../adr/0545-pdfa-job-policy.md).

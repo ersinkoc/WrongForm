@@ -18,7 +18,7 @@ import { idempotencyKey, replayCreation } from '../tenancy/creation-requests.js'
 import { page, pagination, paging } from '../tenancy/pagination.js'
 import { inspectPdfSource, overlaySourceFilter, readPdfSourceBytes, readPdfSourceRecord, readPdfSourceUpload, resolvePdfOverlay } from './overlay-source.js'
 import type { OverlaySourceCandidate } from './overlay-source.js'
-import { createOverlayPageRasterizer } from './overlay-source-page.js'
+import { rasterizeOverlayPage } from './overlay-source-page.js'
 import { resolveDocumentProvider } from './render-jobs.js'
 
 const path = '/api/v1/forms/{id}/draft/pdf-sources' as const
@@ -37,7 +37,6 @@ export function createPdfOverlaySourceRoutes({ kernel, storage, scanFiles, conte
 }): readonly HttpRoute[] {
   const read = withFormReadScope(kernel, content)
   const mutate = withFormScope(kernel, content)
-  const renderPage = createOverlayPageRasterizer(storage)
   return [{
     path, method: 'get', operationId: 'listPdfOverlaySources', summary: 'List private PDF sources for the form', authentication: 'required',
     parameters: [formParameter, ...paging], responses: { 200: { description: 'PDF sources', schema: documentPdfSourcesSchema } },
@@ -129,9 +128,9 @@ export function createPdfOverlaySourceRoutes({ kernel, storage, scanFiles, conte
         const overlay = await resolvePdfOverlay(authority, kernel, tenantId)
         const renderer = await resolveDocumentProvider(authority, kernel, tenantId)
         if (!renderer?.rasterize) throw new WfError('plugin.unavailable', 'The PDF preview is unavailable')
-        return { tenantId, file, overlay, renderer, rasterize: renderer.rasterize }
+        return { file, overlay, renderer, rasterize: renderer.rasterize }
       })
-      const png = await renderPage({ ...prepared, formId, page, signal: request.signal })
+      const png = await rasterizeOverlayPage(storage, { ...prepared, page, signal: request.signal })
       return new Response(new Uint8Array(png), { headers: { ...privateFileHeaders, 'Content-Type': 'image/png' } })
     },
   }]
