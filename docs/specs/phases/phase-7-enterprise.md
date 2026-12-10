@@ -137,6 +137,7 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Tüm yüzeylerde nonce tabanlı sıkı CSP; `http.csp` hook'uyla genişletme.
 - Otomatik güvenlik paketi (`P7-T16`): OWASP ZAP baseline taraması (CI), **yetki matrisi fuzz'ı** (iki tenant, her rol, OpenAPI'deki her uç; başka tenant'ın id'leriyle istekler → hepsi 403/404), RLS testi, oturum sabitleme, CSRF, IDOR, dosya erişimi, SSRF senaryoları.
 - Paketlenen OpenAPI'deki her işlem en az bir başarılı yetki senaryosuna bağlı olmalıdır. CI, eksik işlemleri içeren raporu yükler ve zorunlu kontrolü başarısız sayar. Rol ve tenant matrisinin çıkış ölçütü ayrıca uygulanır. Bkz. [ADR 1225](../../adr/1225-require-packaged-operation-authorization-evidence.md).
+- CI, raporu yükledikten sonra ortak oturum, platform ve SCIM dizin işlemlerini ilgili yetki matrisine göre ayrıca denetler. Bir işlemin matrisi eksikse yöntem, yol ve işlem kimliğiyle birlikte kontrol başarısız olur. Bkz. [ADR 1251](../../adr/1251-enforce-packaged-authorization-matrices.md).
 - SBOM (CycloneDX, dev aracı), bağımlılık denetimi, imaj imzalama (cosign), sürüm notlarında güvenlik bölümü. Uygulama SBOM çıktısı sabit pnpm sürümüyle üretim kilit grafiğinden çıkarılır. Bkz. [ADR 1105](../../adr/1105-build-a-runtime-dependency-sbom-in-ci.md).
 - Üretim bağımlılığı bildirimleri kod değişikliklerinde ve varsayılan dalda günlük takvimle denetlenir. Bakım politikası her önem düzeyi için inceleme ve düzeltme sürelerini belirler. Bkz. [ADR 1149](../../adr/1149-track-production-advisory-remediation.md).
 - OWASP ASVS L2 kontrol listesi `docs/security/asvs.md` olarak tutulur. Uygulanabilirlik kararları gerekçe ve yerel kanıt bağlantısıyla kaydedilir. Paketlenen protokol veya roller değiştiğinde karar yeniden incelenir. Bkz. [ADR 1171](../../adr/1171-record-asvs-applicability.md).
@@ -4216,6 +4217,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Dosyalar: PostgreSQL SCIM dizin izin testi, işlem kanıtı eşlemesi ve ASVS listesi
 - Kabul kriterleri: 17 SCIM işlemi anonim istekleri ve iki kuruluşun beş varsayılan rolüne ait yönetim oturumlarını reddeder. Her dizin anahtarı keşfi açar ve yalnız kendi kuruluşunun kullanıcı ve gruplarını yönetir. Diğer kuruluşun kaydı değişmez. Doğrulanmamış etki alanı ve başka kuruluşun üyeliği eklenemez. İptal edilen anahtar erişimini kaybederken diğer anahtar çalışır.
 - Doğrulama: On PostgreSQL testi, beş kanıt raporu testi ve ASVS kontrolü geçti. Paketlenmiş 17 SCIM dizin işleminin tamamı matrise bağlandı. Genel doğrulamada 3.015 test geçti.
+
+### P7-T16fe — Paketlenen yetki matrislerini CI'da zorunlu kıl
+- [x] Durum
+- Bağımlılık: P7-T16fa, P7-T16fb, P7-T16fd
+- Referans: §2.9, ADR 1225 ve ADR 1251
+- Dosyalar: işlem kanıtı denetimi ve testi, CI, İngilizce yetki kanıtı kılavuzu
+- Kabul kriterleri: Paketlenen ortak yönetim oturumu, platform ve SCIM dizin işlemleri kendi matrisleriyle eşleşir. Yalnız genel yetki senaryosu bulunan veya başka işleme ait matrise işaret eden kayıt zorunlu kontrolü geçemez. Hata, eksik matrisle birlikte yöntemi, yolu ve işlem kimliğini gösterir. Rapor hata öncesi yüklenir.
+- Doğrulama: Yedi rapor testi ve iş akışı sözdizimi denetimi geçti. Paketlenmiş 441 işlemin bu üç matris kapsamındaki 323'ü denetimden geçti. Üç ayrı örnekten matris kanıtı kaldırıldığında genel kanıt denetimi geçti, yeni denetim üç satırı birlikte bildirdi. Genel doğrulamada 3.017 test geçti.
 
 ## 4. Çıkış kapısı
 

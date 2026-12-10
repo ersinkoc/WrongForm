@@ -11,14 +11,18 @@ const document = v.object({
   openapi: v.string().regex(/^3\.1\.\d+$/u),
   paths: v.record(v.string(), v.record(v.string(), v.unknown())),
 })
+const authenticationGate = v.enum(['none', 'optional', 'required', 'platform'])
 const operation = v.object({
   operationId: v.string().min(1),
-  'x-wrongform-authentication': v.enum(['none', 'optional', 'required', 'platform']),
+  'x-wrongform-authentication': authenticationGate,
 })
 const caseIds = v.array(v.string())
-const evidenceReport = v.object({ operations: v.array(v.object({
+const evidenceOperation = v.object({
   operationId: v.string().min(1), method: v.string().min(1), path: v.string().min(1), evidence: caseIds,
-})).min(1) })
+})
+const evidenceReport = v.object({ operations: v.array(evidenceOperation).min(1) })
+const matrixOperation = evidenceOperation.extend({ authentication: authenticationGate })
+const matrixReport = v.object({ operations: v.array(matrixOperation).min(1) })
 const resultSource = v.enum(['postgres', 'dedicated', 'keycloak'])
 const httpMethods = new Set(['get', 'put', 'post', 'delete', 'options', 'head', 'patch', 'trace'])
 
@@ -91,6 +95,35 @@ export function requireOperationEvidence(input: unknown): void {
   throw new Error(['Packaged operations without a passing authorization case', ...details].join('\n'))
 }
 
+const directoryPath = '/api/v1/plugins/auth-scim/v2'
+const roleMatrices = {
+  organization: { label: 'default organization roles', matches: (id: string) => id.startsWith('default-role-') },
+  platform: { label: 'platform authority', matches: (id: string) => id === 'platform-authority-matrix-contract' },
+  directory: { label: 'SCIM directory', matches: (id: string) => id === 'scim-directory-authority-matrix-contract' },
+}
+
+function applicableMatrix({ path, authentication }: v.infer<typeof matrixOperation>) {
+  if (path === directoryPath || path.startsWith(directoryPath + '/')) return roleMatrices.directory
+  if (authentication === 'required') return roleMatrices.organization
+  if (authentication === 'platform') return roleMatrices.platform
+}
+
+export function requireRoleMatrixEvidence(input: unknown): number {
+  const { operations } = matrixReport.parse(input)
+  const missing: string[] = []
+  let applicable = 0
+  for (const entry of operations) {
+    const matrix = applicableMatrix(entry)
+    if (!matrix) continue
+    applicable++
+    const covered = authorizationCases.some(testCase => matrix.matches(testCase.id) && entry.evidence.includes(testCase.id)
+      && testCase.operations.some(id => id === entry.operationId))
+    if (!covered) missing.push(`${entry.method.toUpperCase()} ${entry.path} (${entry.operationId}): ${matrix.label}`)
+  }
+  if (missing.length) throw new Error(['Packaged operations without a passing authorization matrix', ...missing].join('\n'))
+  return applicable
+}
+
 if (import.meta.main) {
   const [, , mode, input, output, ...shards] = process.argv
   const readJson = async (path: string): Promise<unknown> => JSON.parse(await readFile(path, 'utf8'))
@@ -103,7 +136,10 @@ if (import.meta.main) {
     process.stdout.write(`Authorization evidence recorded for ${report.summary.withEvidence} of ${report.summary.operations} OpenAPI operations.\n`)
   } else if (mode === 'check' && input && !output) {
     requireOperationEvidence(await readJson(input))
+  } else if (mode === 'check-matrices' && input && !output) {
+    const count = requireRoleMatrixEvidence(await readJson(input))
+    process.stdout.write(`Role matrix evidence verified for ${count} packaged operations.\n`)
   } else {
-    throw new Error('Usage: authorization-evidence.ts collect TEST_REPORT RESULTS [postgres|dedicated|keycloak] | report OPENAPI REPORT RESULTS... | check REPORT')
+    throw new Error('Usage: authorization-evidence.ts collect TEST_REPORT RESULTS [postgres|dedicated|keycloak] | report OPENAPI REPORT RESULTS... | check REPORT | check-matrices REPORT')
   }
 }

@@ -4,6 +4,8 @@ The CI workflow publishes `wrongform-authorization-evidence` from the default Do
 
 CI uploads the JSON report and then checks that each documented operation has at least one passing case. If an operation has an empty evidence list, the required check fails and lists its method, path and operation ID. A passing result means each operation has evidence for the specific scenarios described by its cases. The full role and organization matrix is a separate Phase 7 exit criterion. [CI coverage decision](../adr/1225-require-packaged-operation-authorization-evidence.md) · [Phase 7 exit criteria](../specs/phases/phase-7-enterprise.md#4-çıkış-kapısı)
 
-To check a downloaded report locally, run `node tooling/security/authorization-evidence.ts check PATH_TO_REPORT`.
+CI also requires the applicable matrix for each operation with the `required` or `platform` authentication gate and for directory routes under `/api/v1/plugins/auth-scim/v2`. A case must cover the operation in the catalogue. The failure identifies the missing matrix and operation. [Matrix decision](../adr/1251-enforce-packaged-authorization-matrices.md)
+
+To check a downloaded report locally, run `node tooling/security/authorization-evidence.ts check PATH_TO_REPORT` and `node tooling/security/authorization-evidence.ts check-matrices PATH_TO_REPORT`.
 
 When adding a case, review the requests and assertions in its test, then record its exact file, title, scenario and operation IDs. Parameterized cases use the reported title for each relevant placement. PostgreSQL shards publish the identifiers of matched passing cases. The evidence job validates those identifiers and verifies that the operations exist in the packaged API. [Case catalogue](../../tooling/security/authorization-cases.ts) · [Evidence generator](../../tooling/security/authorization-evidence.ts)

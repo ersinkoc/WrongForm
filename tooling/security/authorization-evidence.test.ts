@@ -1,7 +1,7 @@
 import { resolve } from 'node:path'
 import { expect, test } from 'vitest'
 import { authorizationCases } from './authorization-cases.js'
-import { buildAuthorizationEvidence, collectAuthorizationCases, requireOperationEvidence } from './authorization-evidence.js'
+import { buildAuthorizationEvidence, collectAuthorizationCases, requireOperationEvidence, requireRoleMatrixEvidence } from './authorization-evidence.js'
 
 const root = resolve('fixture-workspace')
 const ids = authorizationCases.map(testCase => testCase.id)
@@ -169,6 +169,37 @@ test('requires a passing case for every packaged operation', () => {
     `Packaged operations without a passing authorization case\nGET /operations/${mapped.length + 1} (anotherUnmappedOperation)\nGET /operations/${mapped.length} (unmappedOperation)`,
   )
   expect(() => requireOperationEvidence({ operations: [] })).toThrow()
+})
+
+const matrixOperations = [
+  { method: 'get', path: '/api/v1/forms/{id}', operationId: 'getForm', authentication: 'required',
+    evidence: ['default-role-contract', 'form-library-contract'] },
+  { method: 'get', path: '/api/platform/v1/plans', operationId: 'listPlatformPlans', authentication: 'platform',
+    evidence: ['platform-authority-matrix-contract', 'platform-tenancy-contract'] },
+  { method: 'get', path: '/api/v1/plugins/auth-scim/v2/Schemas', operationId: 'readScimSchemas', authentication: 'none',
+    evidence: ['scim-directory-authority-matrix-contract', 'scim-directory-contract'] },
+  { method: 'get', path: '/healthz', operationId: 'getLiveness', authentication: 'none',
+    evidence: ['configured-http-discovery-contract'] },
+] as const
+
+test('requires the applicable packaged matrix and leaves generic evidence to the operation check', () => {
+  expect(requireRoleMatrixEvidence({ operations: matrixOperations })).toBe(3)
+  const operations = matrixOperations.map(entry => ({ ...entry, evidence: entry.evidence.slice(-1) }))
+  expect(() => requireOperationEvidence({ operations })).not.toThrow()
+  expect(() => requireRoleMatrixEvidence({ operations })).toThrow([
+    'Packaged operations without a passing authorization matrix',
+    'GET /api/v1/forms/{id} (getForm): default organization roles',
+    'GET /api/platform/v1/plans (listPlatformPlans): platform authority',
+    'GET /api/v1/plugins/auth-scim/v2/Schemas (readScimSchemas): SCIM directory',
+  ].join('\n'))
+})
+
+test('rejects unknown case references and matrices for another operation', () => {
+  const [detail] = matrixOperations
+  for (const id of ['default-role-unknown', 'default-role-submission-ai-contract']) {
+    expect(() => requireRoleMatrixEvidence({ operations: [{ ...detail, evidence: [id] }] })).toThrow('default organization roles')
+  }
+  expect(() => requireRoleMatrixEvidence({ operations: [{ ...detail, authentication: undefined }] })).toThrow()
 })
 
 test('requires a passing result from the designated specialized test source', () => {

@@ -368,6 +368,8 @@ jobs:
           if-no-files-found: error
       - name: Require evidence for each packaged operation
         run: node tooling/security/authorization-evidence.ts check "$RUNNER_TEMP/wrongform-authorization-evidence.json"
+      - name: Require organization, platform, and directory matrices
+        run: node tooling/security/authorization-evidence.ts check-matrices "$RUNNER_TEMP/wrongform-authorization-evidence.json" >> "$GITHUB_STEP_SUMMARY"
 
   verify:
     if: ${{ always() }}
