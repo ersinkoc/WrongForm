@@ -116,6 +116,7 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 
 ### 2.7 Ölçek
 
+- Paylaşılan kurulumun 1.0 veri hacmi, sentetik kuruluş, form sürümü ve yanıtları aynı PostgreSQL veritabanında birlikte yükleyen provada ölçülür. Filtreli gelen kutusunun ilk ve devam sayfası üretim işleyicisinden geçer. Bkz. [ADR 1281](../../adr/1281-rehearse-shared-installation-capacity.md).
 - **Partition (P7-T11):** `03 §12`'deki tablolar aylık range partition'a; geçiş, yeni partition'lı tablo + kopyalama + isim değiştirme ile çevrimiçi (batch'li, kısa kilitli son adım); gelecek ayların partition'larını oluşturan iş.
 - **Read replica:** `db.read` havuzu; inbox listeleri, export'lar, analitik ve `data.ask` sorguları replica'ya; okuma-sonrası-yazma tutarlılığı gereken uçlar (detay sayfası) birincile. Replika gecikmesi > 10 sn ise otomatik birincile düşme.
   - Kurulumda `database.readUrl` veya `WRONGFORM_DATABASE_READ_URL` ile aynı PostgreSQL kümesinin fiziksel replikası seçilir. Yalnız açıkça yönlendirilen tenant okumaları havuzu kullanır. Rol, küme, veritabanı ve WAL durumu denetlenir. Birincil izin denetimleri korunur. Bkz. [ADR 0962](../../adr/0962-optional-read-replica-pool.md).
@@ -4475,6 +4476,15 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Dosyalar: `apps/admin/test/e2e/{company-installation,automatic-pdf-latency}.e2e.ts`, `.github/workflows/ci.yml`, `docs/operations/self-hosting.md`
 - Kabul kriterleri: Gerçek bir katılımcı yanıtından çalışan uygulama ve sıcak Chromium renderer 20 ölçülen özel PDF üretir. Her dosya beş A4 sayfasıdır. En yakın sıra P95 değeri 3.000 ms altındadır. GitHub CI raporu saklar.
 - Yerel doğrulama: İki üretim imajı provasında 20 ölçümün P95 değeri sırasıyla 1.975,42 ms ve 1.960,45 ms oldu. Tüm çıktıların beş A4 sayfası içerdiği doğrulandı. Renderer seçeneği kapalıyken şirket provası iki yanıt, webhook, makbuz ve XLSX çıktısıyla geçti. Genel doğrulamanın iki işçili tekrarında 3.025 test geçti.
+
+### P7-T16gi — Paylaşılan kurulumun 1.0 veri hacmini ölç
+
+- [ ] Durum
+- Bağımlılık: P7-T11hg, P3-T08
+- Referans: `00 §6`, §2.7, Faz 3 gelen kutusu ve ADR 1281
+- Dosyalar: `packages/postgres/src/{install-capacity-fixture,submission-inbox.integration.test}.ts`, `docs/operations/self-hosting.md`
+- Kabul kriterleri: Tek veritabanında 1.000 kuruluş, 100.000 sürüm ve 50.000.000 yanıt sayılır. Bir milyon yanıtlı formda filtreli ilk ve devam sayfası 20 ölçümde ayrı ayrı P95 < 500 ms sağlar. Rapor gerçek satır sayımlarını, örnekleri, PostgreSQL sürümünü ve disk hacmini saklar.
+- Yerel kanıt: 40.000 yanıtta ilk sayfa P95 32,32 ms, devam sayfası P95 32,45 ms oldu. Altı mevcut PostgreSQL gelen kutusu testi ve 3.025 genel test geçti. Tam koşu 500.000 yanıttaki büyümeye göre yaklaşık 83,5 GiB ek alan öngördü ve 51,1 GiB boş alanla güvenli biçimde durdu. 50 milyon yanıt ölçümü açık.
 
 ## 4. Çıkış kapısı
 

@@ -1,8 +1,10 @@
+import { writeFile } from 'node:fs/promises'
 import { v } from '@oxog/vld'
 import { createIdentitySessions, createWrongformKernel, emptySchema, newId, runCoreMigrations } from '@wrongform/kernel'
 import { createHttpApp, createSessionAuthenticator, createSubmissionDetailRoute, createSubmissionListRoute, createSubmissionRemovalRoute } from '@wrongform/server'
 import { expect, test, vi } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
+import { capacitySizes, seedInstallCapacity } from './install-capacity-fixture.js'
 import { withTestDatabase } from './test-database.js'
 
 const runInPostgres = test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')
@@ -369,6 +371,55 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1' && process.env.WRONGFORM
     })
   },
   120_000,
+)
+
+test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1' && Boolean(process.env.WRONGFORM_INSTALL_CAPACITY))(
+  'measures filtered inbox pagination at shared installation capacity',
+  { timeout: 7_200_000 }, async () => {
+    const mode = process.env.WRONGFORM_INSTALL_CAPACITY
+    const report = process.env.WRONGFORM_CAPACITY_REPORT
+    if ((mode !== 'smoke' && mode !== 'full') || !report) throw new Error('Specify smoke or full and a capacity report path')
+    const size = capacitySizes[mode]
+    await withInbox(async ({ list, grant, pool, tenantId, formId }) => {
+      await grant()
+      const counts = await seedInstallCapacity(pool, { tenantId, formId }, mode, report)
+      expect(counts).toMatchObject({
+        organizations: size.organizations, versions: size.organizations * size.versionsPerOrganization,
+        responses: size.responses, measuredFormResponses: size.measuredFormResponses,
+      })
+      const filter = JSON.stringify({ field: 'status', op: 'eq', value: 'reviewing' })
+      const query = { filter, columns: '["values.rank"]', limit: '50' }
+      const initial = inboxPage.parse(await (await list(query)).json())
+      const cursor = initial.nextCursor ?? expect.unreachable('Expected continuation after 50 responses')
+      const newest = size.measuredFormResponses - size.measuredFormResponses % 97
+      const expected = (offset: number) => Array.from({ length: 50 }, (_, index) => newest - (offset + index) * 97)
+      const firstNumbers = expected(0)
+      const continuationNumbers = expected(50)
+      const firstMs: number[] = []
+      const continuationMs: number[] = []
+      for (let sample = 0; sample < 20; sample++) {
+        for (const [parameters, numbers, times] of [
+          [query, firstNumbers, firstMs],
+          [{ ...query, cursor }, continuationNumbers, continuationMs],
+        ] as const) {
+          const startedAt = performance.now()
+          const response = await list(parameters)
+          expect(response.status).toBe(200)
+          const page = inboxPage.parse(await response.json())
+          times.push(performance.now() - startedAt)
+          expect(page.form.id).toBe(formId)
+          expect(page.latestNumber).toBe(size.measuredFormResponses)
+          expect(page.items.map(item => item.number)).toEqual(numbers)
+        }
+      }
+      const p95 = (values: number[]) => values.toSorted((a, b) => a - b)[18] ?? Number.POSITIVE_INFINITY
+      const p95Ms = { first: p95(firstMs), continuation: p95(continuationMs) }
+      await writeFile(report, JSON.stringify({ mode, status: 'measured', ...counts, p95Ms,
+        samplesMs: { first: firstMs, continuation: continuationMs } }, null, 2) + '\n')
+      expect(p95Ms.first).toBeLessThan(500)
+      expect(p95Ms.continuation).toBeLessThan(500)
+    })
+  },
 )
 
 runInPostgres('filters responses by status and waiting step on the same scoped workflow run', async () => {

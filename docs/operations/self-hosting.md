@@ -116,6 +116,19 @@ The disposable Compose installation warms Chromium once, then measures 20 docume
 
 For a local Ollama installation, start Ollama with `OLLAMA_NO_CLOUD=1` and set `WRONGFORM_OLLAMA_CLOUD_DISABLED=true`. Configure `WRONGFORM_OLLAMA_ORIGIN` and `WRONGFORM_OLLAMA_ADDRESS`. Use loopback when both processes share the same network namespace, or a private HTTPS endpoint with a certificate for that origin. Enable Ollama in the organization and select the model in AI settings. For response data, configure masking or blocking for sensitive fields in the organization's AI privacy settings. [AI provider and privacy settings](../../docs/specs/phases/phase-5-ai.md)
 
+## Rehearse shared PostgreSQL capacity
+
+On a test host, start the development PostgreSQL instance and run `pnpm test:db:prepare`. The rehearsal creates a temporary database and seeds it with 1,000 organizations, 100,000 published form versions, and 50 million synthetic responses. Set `WRONGFORM_CAPACITY_STORAGE_PATH` to an accessible path on the PostgreSQL data filesystem if it differs from the workspace filesystem. After the first 500,000 responses, the full run reports the projected additional database space. It stops if the estimate would leave less than 8 GiB or if available space later falls below that limit. Allow time and disk capacity for the data, indexes, and WAL.
+
+```sh
+WRONGFORM_DATABASE_TESTS=1 WRONGFORM_INSTALL_CAPACITY=full \
+  WRONGFORM_CAPACITY_REPORT=/tmp/wrongform-capacity.json \
+  pnpm exec vitest run --project node --maxWorkers=1 \
+    packages/postgres/src/submission-inbox.integration.test.ts -t 'shared installation capacity'
+```
+
+The report records actual database counts and size, the PostgreSQL version, and twenty samples each for the first and continuation pages of the filtered inbox. Set the mode to `smoke` to check the rehearsal with a smaller data set.
+
 ## Backup, restore, and audit
 
 Use PostgreSQL-compatible `pg_dump` and `pg_restore` on the machine that runs the CLI. Keep connection files readable by the installation operator only.

@@ -81,4 +81,4 @@ Konumlandırma: anket aracı değil, kurumsal e-form, belge ve süreç dijitalle
 | Erişilebilirlik | Runtime ve admin: WCAG 2.2 AA |
 | Tarayıcılar | Son 2 sürüm Chrome, Edge, Firefox, Safari; iOS Safari 16+ |
 | Dil | Admin arayüzü başlangıçta `tr`, `en`; RTL (`ar`, `he`) runtime ve PDF'te Faz 3/4'ten itibaren |
-| Ölçek (tek kurulum) | 1.000 tenant, 100.000 form versiyonu, 50M submission; app ve worker yatay ölçeklenir |
+| Ölçek (tek kurulum) | 1.000 tenant, 100.000 form versiyonu, 50M submission; app ve worker yatay ölçeklenir. [Paylaşılan veritabanı provası](../adr/1281-rehearse-shared-installation-capacity.md) |
