@@ -142,6 +142,7 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - CI parola, e-posta bağlantısı ve geçiş anahtarı giriş işlemleriyle hesap ve kuruluş seçimi için ilgili iki hesaplı kanıtı ister. [ADR 1266](../../adr/1266-enforce-local-sign-in-evidence.md)
 - CI, OIDC ve SAML giriş işlemlerinde ilgili iki kuruluşlu kanıtı ister. SAML ACS dönüşü gerçek Keycloak koşusundan gelir. [ADR 1267](../../adr/1267-verify-independent-federated-organizations.md)
 - CI, hesap güvenliği ve davet kabulünde ilgili hesap ve kuruluş kapsamı testlerini ister. [ADR 1268](../../adr/1268-enforce-account-and-invitation-evidence.md)
+- CI, katılımcı belgeleri ve statik varlıklar için tarayıcı ve yayımlama testlerini, ilk kurulum ve keşif uçları için kurulum testlerini ister. Matris kategorisi bulunmayan paketlenmiş işlemler CI kontrolünü başarısız sayar. [ADR 1269](../../adr/1269-packaged-browser-installation-matrices.md)
 - SBOM (CycloneDX, dev aracı), bağımlılık denetimi, imaj imzalama (cosign), sürüm notlarında güvenlik bölümü. Uygulama SBOM çıktısı sabit pnpm sürümüyle üretim kilit grafiğinden çıkarılır. Bkz. [ADR 1105](../../adr/1105-build-a-runtime-dependency-sbom-in-ci.md).
 - Üretim bağımlılığı bildirimleri kod değişikliklerinde ve varsayılan dalda günlük takvimle denetlenir. Bakım politikası her önem düzeyi için inceleme ve düzeltme sürelerini belirler. Bkz. [ADR 1149](../../adr/1149-track-production-advisory-remediation.md).
 - OWASP ASVS L2 kontrol listesi `docs/security/asvs.md` olarak tutulur. Uygulanabilirlik kararları gerekçe ve yerel kanıt bağlantısıyla kaydedilir. Paketlenen protokol veya roller değiştiğinde karar yeniden incelenir. Bkz. [ADR 1171](../../adr/1171-record-asvs-applicability.md).
@@ -4365,6 +4366,15 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Dosyalar: PostgreSQL TOTP ve davet testleri, paket yetki raporu ve birim testleri
 - Kabul kriterleri: İki kuruluşun daveti yalnız kendi üyeliğini etkinleştirir ve oturum açmaz. Açık iki hesabın TOTP kodu ve oturum kanıtı yalnız kendi oturumunu tamamlar. Hesap parolası, cihaz oturumları, geçiş anahtarı iptali, TOTP ve davet kabulü işlemleri CI matris kontrolüne dahildir.
 - Doğrulama: Üç PostgreSQL testi, 11 kanıt raporu testi ve ASVS kontrolü geçti. 13 işlemle zorunlu matris sayısı 419 oldu. Genel doğrulamada 3.021 test geçti.
+
+### P7-T16fw — Tarayıcı belgeleri ve kurulum işlemlerinin kanıtını zorunlu kıl
+
+- [x] Durum
+- Bağımlılık: P7-T16fv
+- Referans: §2.9, `07 §3, §4.5`, ADR 1225 ve ADR 1269
+- Dosyalar: `tooling/security/authorization-{cases,evidence,evidence.test}.ts`, `packages/postgres/src/runtime-custom-domain.integration.test.ts`
+- Kabul kriterleri: Aynı form kısa adı iki doğrulanmış alanda kendi yayımlanmış sürümünü açar. Başka kuruluşun adresi reddedilir. Her paketlenmiş işlemde doğru kurulum, tarayıcı veya mevcut yetki kategorisinin kanıtı zorunludur.
+- Doğrulama: 16 PostgreSQL ve tarayıcı testi, 12 kanıt raporu testi ve ASVS kontrolü geçti. Paketlenmiş 441 işlemin tamamı ilgili matris kontrolünü geçti. Genel doğrulamada 3.022 test geçti.
 
 ## 4. Çıkış kapısı
 

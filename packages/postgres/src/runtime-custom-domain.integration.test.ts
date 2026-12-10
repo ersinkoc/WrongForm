@@ -45,6 +45,22 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('opens a verified host 
     `, [domain, tenantId, '0'.repeat(64)])
     const otherTenant = newId('tnt')
     await pool.query("INSERT INTO core.tenants (id,slug,name,plan_id,status) VALUES ($1,'other','Other','realtime-test','active')", [otherTenant])
+    const otherWorkspace = newId('ws')
+    const otherForm = newId('frm')
+    const otherVersion = newId('fv')
+    const otherAuthor = newId('usr')
+    await pool.query("INSERT INTO core.users (id,email,name) VALUES ($1,'other-author@example.test','Other author')", [otherAuthor])
+    await pool.query("INSERT INTO core.workspaces (id,tenant_id,name) VALUES ($1,$2,'Other workspace')", [otherWorkspace, otherTenant])
+    await pool.query(`
+      INSERT INTO core.forms (id, tenant_id, workspace_id, title, slug, status, draft_schema, created_by)
+      VALUES ($1,$2,$3,'Other form','realtime-form','draft',$4,$5)
+    `, [otherForm, otherTenant, otherWorkspace, schema, otherAuthor])
+    await pool.query(`
+      INSERT INTO core.form_versions (id, tenant_id, form_id, version, schema, schema_hash, plugin_lock, draft_rev, published_by)
+      VALUES ($1,$2,$3,1,$4,'other-fixture','{}',0,$5)
+    `, [otherVersion, otherTenant, otherForm, schema, otherAuthor])
+    await pool.query("UPDATE core.forms SET current_version_id = $3, status = 'published' WHERE tenant_id = $1 AND id = $2",
+      [otherTenant, otherForm, otherVersion])
     await pool.query(`
       INSERT INTO core.tenant_domains (id, tenant_id, hostname, verification_token_hash, verified_at)
       VALUES ($1,$2,'foreign.example.test',$3,now())
@@ -112,7 +128,16 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('opens a verified host 
       expect(await alias.text()).toContain('name="wrongform-public-path" content="/f/realtime-test/realtime-form"')
       const direct = await fetchPage(custom + '/f/realtime-test/realtime-form')
       expect(direct.status).toBe(200)
+      expect(await direct.text()).toContain(`name="wrongform-version" content="${versionId}"`)
+      for (const path of ['/realtime-form', '/f/other/realtime-form']) {
+        const other = await fetchPage(otherHost + path)
+        expect(other.status).toBe(200)
+        const html = await other.text()
+        expect(html).toContain(`name="wrongform-version" content="${otherVersion}"`)
+        expect(html).not.toContain(versionId)
+      }
       expect((await fetchPage(custom + '/f/other/realtime-form')).status).toBe(404)
+      expect((await fetchPage(otherHost + '/f/realtime-test/realtime-form')).status).toBe(404)
       expect((await fetchPage(custom + '/api/v1/openapi.json')).status).toBe(404)
       const management = await fetchPage(custom + '/admin/forms/a?private=query')
       expect(management.status).toBe(303)

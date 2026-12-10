@@ -125,6 +125,13 @@ const accountSecurityPaths = new Set([
   '/api/v1/me/password', '/api/v1/me/passkeys/{id}', '/api/v1/me/sessions', '/api/v1/me/totp',
 ])
 const accountSecurityCases = new Set(['default-role-personal-security-contract', 'totp-enrollment-contract'])
+const installationPaths = new Set(['/api/v1/setup', '/healthz', '/readyz', '/api/v1/openapi.json'])
+const installationCases = new Set(['first-administrator-setup-contract', 'configured-http-discovery-contract'])
+const browserDocumentPrefixes = ['/a/', '/e/', '/f/', '/l/', '/r/', '/s/', '/_runtime/assets/', '/_modules/', '/_plugins/']
+const browserDocumentCases = new Set([
+  'respondent-runtime-documents-contract', 'respondent-embed-script-contract',
+  'published-form-link-contract', 'runtime-domain-documents-contract',
+])
 const authorizationMatrices = {
   organization: { label: 'default organization roles', matches: (id: string) => id.startsWith('default-role-') },
   platform: { label: 'platform authority', matches: (id: string) => id === 'platform-authority-matrix-contract' },
@@ -134,6 +141,8 @@ const authorizationMatrices = {
   invitation: { label: 'organization invitation scope', matches: (id: string) => id === 'tenant-invitation-contract' },
   localSignIn: { label: 'local sign-in scope', matches: (id: string) => localSignInCases.has(id) },
   publicCapability: { label: 'public capability scope', matches: (id: string) => publicCapabilityCases.has(id) },
+  installation: { label: 'installation setup and discovery', matches: (id: string) => installationCases.has(id) },
+  browserDocuments: { label: 'public browser documents and assets', matches: (id: string) => browserDocumentCases.has(id) },
 }
 
 function applicableMatrix({ path, authentication }: v.infer<typeof matrixOperation>) {
@@ -147,22 +156,23 @@ function applicableMatrix({ path, authentication }: v.infer<typeof matrixOperati
   if (path.startsWith('/api/v1/invitations/')) return authorizationMatrices.invitation
   if (path.startsWith('/api/public/v1/') ||
     path.startsWith('/files/') || path === '/v/{verifyCode}') return authorizationMatrices.publicCapability
+  if (installationPaths.has(path)) return authorizationMatrices.installation
+  if (path === '/r' || path === '/embed.js' || browserDocumentPrefixes.some(prefix => path.startsWith(prefix))) {
+    return authorizationMatrices.browserDocuments
+  }
 }
 
 export function requireAuthorizationMatrixEvidence(input: unknown): number {
   const { operations } = matrixReport.parse(input)
   const missing: string[] = []
-  let applicable = 0
   for (const entry of operations) {
     const matrix = applicableMatrix(entry)
-    if (!matrix) continue
-    applicable++
-    const covered = authorizationCases.some(testCase => matrix.matches(testCase.id) && entry.evidence.includes(testCase.id)
+    const covered = matrix && authorizationCases.some(testCase => matrix.matches(testCase.id) && entry.evidence.includes(testCase.id)
       && testCase.operations.some(id => id === entry.operationId))
-    if (!covered) missing.push(`${entry.method.toUpperCase()} ${entry.path} (${entry.operationId}): ${matrix.label}`)
+    if (!covered) missing.push(`${entry.method.toUpperCase()} ${entry.path} (${entry.operationId}): ${matrix?.label ?? 'unclassified operation'}`)
   }
   if (missing.length) throw new Error(['Packaged operations without a passing authorization matrix', ...missing].join('\n'))
-  return applicable
+  return operations.length
 }
 
 if (import.meta.main) {

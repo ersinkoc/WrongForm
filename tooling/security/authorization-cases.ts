@@ -1187,6 +1187,13 @@ export const authorizationCases = [
     operations: ['verifyAuditChain'],
   },
   {
+    id: 'runtime-domain-documents-contract',
+    file: 'packages/postgres/src/runtime-custom-domain.integration.test.ts',
+    title: 'opens a verified host only within the organization that registered it',
+    scenario: 'Separate published versions at matching slugs on two verified organization domains.',
+    operations: ['openPublicFormLink'],
+  },
+  {
     id: 'respondent-runtime-documents-contract',
     file: 'packages/postgres/src/runtime-page.integration.test.ts',
     title: 'opens one browser session for the publication in the respondent document (wizard)',

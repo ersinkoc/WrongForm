@@ -204,8 +204,8 @@ const matrixOperations = [
     evidence: ['configured-http-discovery-contract'] },
 ] as const
 
-test('requires the applicable packaged matrix and leaves generic evidence to the operation check', () => {
-  expect(requireAuthorizationMatrixEvidence({ operations: matrixOperations })).toBe(3)
+test('requires the applicable packaged matrix, including installation discovery', () => {
+  expect(requireAuthorizationMatrixEvidence({ operations: matrixOperations })).toBe(4)
   const operations = matrixOperations.map(entry => ({ ...entry, evidence: entry.evidence.slice(-1) }))
   expect(() => requireOperationEvidence({ operations })).not.toThrow()
   expect(() => requireAuthorizationMatrixEvidence({ operations })).toThrow([
@@ -213,6 +213,27 @@ test('requires the applicable packaged matrix and leaves generic evidence to the
     'GET /api/v1/forms/{id} (getForm): default organization roles',
     'GET /api/platform/v1/plans (listPlatformPlans): platform authority',
     'GET /api/v1/plugins/auth-scim/v2/Schemas (readScimSchemas): SCIM directory',
+  ].join('\n'))
+})
+
+test('requires operation-specific browser and setup results and rejects unclassified paths', () => {
+  const operations = [
+    { method: 'get', path: '/_runtime/assets/{file}', operationId: 'getRuntimeAsset', authentication: 'none',
+      evidence: ['respondent-runtime-documents-contract'] },
+    { method: 'post', path: '/api/v1/setup', operationId: 'createFirstAdministrator', authentication: 'none',
+      evidence: ['first-administrator-setup-contract'] },
+  ]
+  expect(requireAuthorizationMatrixEvidence({ operations })).toBe(2)
+  expect(() => requireAuthorizationMatrixEvidence({ operations: [
+    { ...operations[0], evidence: ['respondent-embed-script-contract'] },
+    { ...operations[1], evidence: ['configured-http-discovery-contract'] },
+    { method: 'get', path: '/future', operationId: 'openFutureDocument', authentication: 'none',
+      evidence: ['respondent-runtime-documents-contract'] },
+  ] })).toThrow([
+    'Packaged operations without a passing authorization matrix',
+    'GET /_runtime/assets/{file} (getRuntimeAsset): public browser documents and assets',
+    'POST /api/v1/setup (createFirstAdministrator): installation setup and discovery',
+    'GET /future (openFutureDocument): unclassified operation',
   ].join('\n'))
 })
 
