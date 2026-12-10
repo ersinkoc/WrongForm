@@ -1,10 +1,12 @@
 import { createPublishedRendererEngine, FormView } from '@wrongform/renderer'
 import type { FormViewProps } from '@wrongform/renderer'
 import type { FormSchema, InboxActionDescriptor, SubmissionAttachment, SubmissionDetail, SubmissionListItem, SubmissionsPage } from '@wrongform/sdk'
+import { WrongformApiError } from '@wrongform/sdk'
 import { Badge, Button, Dialog, Tabs } from '@wrongform/ui'
 import { useCallback, useMemo, useRef, useState } from 'react'
 import '@wrongform/renderer/styles.css'
-import { RequestError, useAction, useApi, useResource, useTenantPermissions, useWorkspacePermission } from '../../api.js'
+import { fetchAdmin } from '../../admin-session.js'
+import { RequestError, useAction, useActiveTenantId, useApi, useResource, useTenantPermissions, useWorkspacePermission } from '../../api.js'
 import { createAdminI18n, languageOf, useMessages } from '../../i18n.js'
 import type { Message } from '../../i18n.js'
 import { useRoute } from '../../router.js'
@@ -252,7 +254,7 @@ const fileStatus = { clean: 'inbox.fileReady', quarantined: 'inbox.filePending',
 
 function Attachments({ files }: { readonly files: readonly SubmissionAttachment[] }) {
   const { t, locale } = useMessages()
-  const client = useApi()
+  const tenantId = useActiveTenantId()
   const action = useAction()
   const size = new Intl.NumberFormat(locale, { style: 'unit', unit: 'kilobyte', maximumFractionDigits: 1 })
   if (!files.length) return <p className="text-sm text-(--wf-color-muted)">{t('inbox.noFiles')}</p>
@@ -266,9 +268,13 @@ function Attachments({ files }: { readonly files: readonly SubmissionAttachment[
         <div className="flex items-center gap-2">
           <Badge tone={file.status === 'rejected' ? 'danger' : 'neutral'}>{t(fileStatus[file.status])}</Badge>
           {file.status === 'clean' && <Button variant="secondary" disabled={action.busy} onClick={() => void action.run(async () => {
-            const grant = await client.submissionAttachmentLink(file.fileId)
+            if (!tenantId) throw new WrongformApiError(403, 'auth.forbidden')
+            const url = `/api/v1/files/${encodeURIComponent(file.fileId)}/download?${new URLSearchParams({ tenant: tenantId })}`
+            const response = await fetchAdmin(url, { method: 'HEAD', headers: { 'X-WF-Tenant': tenantId },
+              credentials: 'same-origin', cache: 'no-store', redirect: 'error' })
+            if (!response.ok) throw new WrongformApiError(response.status, response.status === 404 ? 'file.not_found' : 'http.failed')
             const download = document.createElement('a')
-            download.href = grant.url
+            download.href = url
             download.download = file.name
             download.rel = 'noopener noreferrer'
             download.click()

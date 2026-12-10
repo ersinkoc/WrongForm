@@ -605,8 +605,12 @@ test.runIf(databaseEnabled)('requires the current workspace’s sensitive permis
       SELECT $3, tenant_id, workspace_id, 'role', $4, ARRAY['submissions:read'] FROM core.forms WHERE tenant_id = $1 AND id = $2
     `, [tenantId, formId, grantId, roleId])
     const request = (id: string) => app.fetch(new Request(`${origin}/api/v1/files/${id}/url`, { headers: { Cookie: cookie } }))
+    const stream = (id: string, method = 'GET', selected = tenantId) => app.fetch(new Request(
+      `${origin}/api/v1/files/${id}/download?tenant=${selected}`, { method, headers: { Cookie: cookie, Range: 'bytes=0-5' } }))
     expect((await request(publicId)).status).toBe(200)
     expect((await request(privateId)).status).toBe(404)
+    expect((await stream(privateId, 'HEAD')).status).toBe(404)
+    expect((await stream(privateId)).status).toBe(404)
     await pool.query("UPDATE core.workspace_grants SET permissions = array_append(permissions, 'submissions:read_sensitive') WHERE tenant_id = $1 AND id = $2", [tenantId, grantId])
     const granted = await request(privateId)
     expect(granted.status).toBe(200)
@@ -615,9 +619,23 @@ test.runIf(databaseEnabled)('requires the current workspace’s sensitive permis
     expect(presignGet).toHaveBeenCalledTimes(1)
     expect((await app.fetch(new Request(url, { method: 'HEAD' }))).headers.get('content-length')).toBe(String(original.length))
     expect(Buffer.from(await (await app.fetch(new Request(url))).arrayBuffer())).toEqual(original)
+    const preflight = await stream(privateId, 'HEAD')
+    expect(preflight.status).toBe(200)
+    expect(preflight.headers.get('content-length')).toBe(String(original.length))
+    expect(await preflight.text()).toBe('')
+    expect((await stream(privateId, 'GET', newId('tnt'))).status).toBe(404)
+    await expect(pool.query(`SELECT subject_id FROM core.audit_log WHERE tenant_id = $1 AND action = 'submission.sensitive_file_grant'`, [tenantId]))
+      .resolves.toEqual([{ subject_id: submissionId }])
+    const direct = await stream(privateId)
+    expect(direct.status).toBe(200)
+    expect(direct.headers.get('accept-ranges')).toBe('none')
+    expect(direct.headers.get('content-disposition')).toContain('attachment;')
+    expect(Buffer.from(await direct.arrayBuffer())).toEqual(original)
+    await pool.query("UPDATE core.workspace_grants SET permissions = ARRAY['submissions:read'] WHERE tenant_id = $1 AND id = $2", [tenantId, grantId])
+    expect((await stream(privateId)).status).toBe(404)
     await expect(pool.query(`
       SELECT subject_id, data FROM core.audit_log WHERE tenant_id = $1 AND action = 'submission.sensitive_file_grant'
-    `, [tenantId])).resolves.toEqual([{ subject_id: submissionId, data: {} }])
+    `, [tenantId])).resolves.toEqual([{ subject_id: submissionId, data: {} }, { subject_id: submissionId, data: {} }])
   }, { sensitivePhoto: true, cleanupStaging: true, scanFiles: true }))
 
 test.runIf(databaseEnabled)('releases a restored draft attachment by file ID without removing its private bytes', { timeout: 20_000 }, () =>

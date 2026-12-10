@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setTimeout as pause } from 'node:timers/promises'
@@ -73,6 +73,21 @@ async function confirmInbox(fixture: Installation, formId: string, { desktop, mo
     }
     const attachment = desktopDetail.files.find(file => file.name === 'ornek-cv.pdf')
     if (!attachment) throw new Error('Expected the uploaded PDF attachment')
+    await desktopRow.click()
+    await page.getByRole('tab', { name: 'Dosyalar', exact: true }).click()
+    const path = `/api/v1/files/${attachment.fileId}/download`
+    const [download, preflight] = await Promise.all([
+      page.waitForEvent('download'),
+      page.waitForResponse(response => response.request().method() === 'HEAD' && new URL(response.url()).pathname === path),
+      page.getByRole('button', { name: 'İndir', exact: true }).click(),
+    ])
+    expect(preflight.status()).toBe(200)
+    const address = new URL(download.url())
+    expect(address.pathname).toBe(path)
+    expect([...address.searchParams.keys()]).toEqual(['tenant'])
+    const bytes = await readFile(await download.path())
+    expect(bytes.length).toBe(attachment.size)
+    expect(bytes.subarray(0, 8).toString()).toBe('%PDF-1.4')
     return attachment
   } finally { await browser.close() }
 }
@@ -127,6 +142,7 @@ async function confirmOrganizationScope(selected: OrganizationRecords, other: Or
     expect(client.form(other.formId)).rejects.toMatchObject({ status: 404 }),
     expect(client.submission(other.responseId)).rejects.toMatchObject({ status: 404 }),
     expect(client.submissionAttachmentLink(other.attachmentId)).rejects.toMatchObject({ status: 404 }),
+    expect(client.submissionAttachment(other.attachmentId)).rejects.toMatchObject({ status: 404 }),
   ])
 }
 

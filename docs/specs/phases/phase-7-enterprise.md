@@ -3774,6 +3774,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Güncel istemci görseli tek oturum isteğinde alır. Özgün yayın ve atanmış tema kapsamı, özel alan adı, dosya durumu ve depolama sürücüsü korunur. İmzalı eski istemci yolu çalışır.
 - Doğrulama: 59 odaklı SDK, PostgreSQL ve Chromium testi ile ayrı içerik veritabanı provası geçti. 50 alanlık formda Lighthouse ortanca LCP 753 ms, dağıtılan runtime JavaScript 108.092 bayt gzip ölçüldü. Genel doğrulamada 3.004 test geçti.
 
+### P7-T16db — Yönetim yanıt eklerini güncel yetkiyle indir
+- [x] Durum
+- Bağımlılık: P7-T16da
+- Referans: §2.9, `07 §4.6`, ADR 0810, ADR 0839 ve ADR 1196
+- Dosyalar: Yönetim eki indirme ucu, SDK, gelen kutusu, PostgreSQL ve paketli tarayıcı testleri
+- Kabul kriterleri: Gelen kutusu eki yerel tarayıcı indirmesiyle imzasız adresten alır. Güncel kuruluş, çalışma alanı, hassasiyet ve dosya kontrolleri GET ve HEAD isteğinde uygulanır. Şifreli ek birincil anahtarla açılır, hassas GET denetlenir. Önceki istemcilerin imzalı bağlantıları korunur.
+- Doğrulama: 54 odaklı SDK ve PostgreSQL testi, paylaşımlı ve atanmış veritabanlarında paketli Chromium indirme provası ve ASVS liste doğrulaması geçti. Genel doğrulamanın yeniden koşusunda 3.005 test geçti.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.

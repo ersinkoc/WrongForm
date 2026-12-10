@@ -1193,9 +1193,14 @@ function createManagementClient(options: WrongformClientOptions, send: ReturnTyp
     submissionAttachmentLink(fileId: string, signal?: AbortSignal) {
       return json(send(`${resource('/files', fileId)}/url`, 'GET', undefined, signal), privateFileLinkSchema)
     },
-    submissionAttachment(fileId: string, signal?: AbortSignal) {
-      const path = `${resource('/files', fileId)}/url?disposition=inline`
-      return openPrivateFile(send(path, 'GET', undefined, signal), options.fetch ?? globalThis.fetch, signal)
+    async submissionAttachment(fileId: string, signal?: AbortSignal): Promise<Blob> {
+      const path = resource('/files', fileId)
+      try {
+        return (await send(path + '/download?disposition=inline', 'GET', undefined, signal)).blob()
+      } catch (error) {
+        if (!(error instanceof WrongformApiError) || error.status !== 404 || error.code !== 'http.not_found') throw error
+        return openPrivateFile(send(path + '/url?disposition=inline', 'GET', undefined, signal), options.fetch ?? globalThis.fetch, signal)
+      }
     },
     formVersions: (id: string, cursor?: string | null, signal?: AbortSignal) =>
       json(send(withCursor(`${resource('/forms', id)}/versions`, cursor), 'GET', undefined, signal), formVersionsSchema),

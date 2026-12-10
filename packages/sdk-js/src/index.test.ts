@@ -395,14 +395,31 @@ test('uses tenant scope for an attachment grant and omits credentials when openi
   const file = newId('fil')
   const url = 'https://storage.example.test/private/file'
   const fetch = vi.fn<typeof globalThis.fetch>()
+    .mockResolvedValueOnce(Response.json({ code: 'http.not_found' }, { status: 404 }))
     .mockResolvedValueOnce(Response.json({ url, expiresAt: '2026-03-16T12:15:00Z' }))
     .mockResolvedValueOnce(new Response('file contents', { headers: { 'Content-Type': 'text/plain' } }))
   const client = createWrongformClient({ fetch, tenantId: 'tnt_fixture' })
   const signal = new AbortController().signal
   expect(await (await client.submissionAttachment(file, signal)).text()).toBe('file contents')
-  expect(fetch.mock.calls[0]?.[0]).toBe('/api/v1/files/' + file + '/url?disposition=inline')
-  expect(new Headers(fetch.mock.calls[0]?.[1]?.headers).get('x-wf-tenant')).toBe('tnt_fixture')
-  expect(fetch.mock.calls[1]).toEqual([url, { credentials: 'omit', cache: 'no-store', redirect: 'error', signal }])
+  expect(fetch.mock.calls[0]?.[0]).toBe('/api/v1/files/' + file + '/download?disposition=inline')
+  expect(fetch.mock.calls[1]?.[0]).toBe('/api/v1/files/' + file + '/url?disposition=inline')
+  expect(new Headers(fetch.mock.calls[1]?.[1]?.headers).get('x-wf-tenant')).toBe('tnt_fixture')
+  expect(fetch.mock.calls[2]).toEqual([url, { credentials: 'omit', cache: 'no-store', redirect: 'error', signal }])
+})
+
+test('streams authorized attachments directly and refuses legacy fallback for a denied file', async () => {
+  const file = newId('fil')
+  const tenantId = newId('tnt')
+  const path = `/api/v1/files/${file}/download`
+  const fetch = vi.fn<typeof globalThis.fetch>()
+    .mockResolvedValueOnce(new Response('document', { headers: { 'Content-Type': 'application/pdf' } }))
+    .mockResolvedValueOnce(Response.json({ code: 'file.not_found' }, { status: 404 }))
+  const client = createWrongformClient({ fetch, tenantId })
+  expect(await (await client.submissionAttachment(file)).text()).toBe('document')
+  expect(fetch.mock.calls[0]?.[0]).toBe(path + '?disposition=inline')
+  expect(new Headers(fetch.mock.calls[0]?.[1]?.headers).get('x-wf-tenant')).toBe(tenantId)
+  await expect(client.submissionAttachment(file)).rejects.toMatchObject({ status: 404, code: 'file.not_found' })
+  expect(fetch).toHaveBeenCalledTimes(2)
 })
 
 test('saves and revises a response view with the supplied idempotency key and ETag', async () => {
