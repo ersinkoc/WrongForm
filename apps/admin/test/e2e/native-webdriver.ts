@@ -7,6 +7,7 @@ const elementKey = 'element-6066-11e4-a52e-4f735466cecf'
 const elementReference = v.object({ [elementKey]: v.string() })
 const envelope = v.object({ value: v.unknown() })
 const driverError = v.object({ message: v.string() })
+const backspace = '\uE003'
 const sessionInfo = v.object({
   sessionId: v.string(),
   capabilities: v.object({ browserVersion: v.string(), browserName: v.string(), webSocketUrl: v.string().optional() }),
@@ -122,8 +123,16 @@ export class NativePage {
 
   async fill(selector: string, text: string, label?: string) {
     const target = await this.element(selector, label, Boolean(label))
-    await this.request(target + '/clear', 'POST', {})
-    await this.request(target + '/value', 'POST', { text })
+    const current = await this.request(target + '/property/value')
+    if (current === text) return
+    if (current) {
+      const element = { [elementKey]: decodeURIComponent(target.slice('/element/'.length)) }
+      await this.script('arguments[0].focus(); arguments[0].select()', [element])
+    }
+    await this.request(target + '/value', 'POST', { text: text || backspace })
+    if (await this.request(target + '/property/value') !== text) {
+      throw new Error(`WebDriver did not replace the input value for ${label ?? selector}`)
+    }
   }
 
   async upload(selector: string, path: string) {

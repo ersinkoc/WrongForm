@@ -12,6 +12,8 @@ Run the built admin and respondent applications against a temporary local Postgr
 
 Poll each local service until it reports readiness. The proxy may return a 502 while the app starts, and the macOS curl invocation can exit immediately on that response.
 
+Select prefilled text in the browser before sending replacement keystrokes and verify the input value before saving. In one Safari run the clear command left the controlled field label intact and the next keystrokes appended to it.
+
 Give the generated PDF fixture the file read bits required by SafariDriver. Fixture credentials and TLS material retain their private file modes.
 When the attachment does not appear, record the browser file events and upload response statuses from the disposable fixture.
 
