@@ -14,4 +14,4 @@ Yayın hataları ilgili alanla birlikte gösterilir. Eşzamanlı taslak değişi
 
 ## Sonuçlar
 
-Başarılı yanıt yeni sürüm numarasını gösterir. Public form bağlantısı çalışma zamanı kullanılabilir olduğunda eklenir.
+Başarılı yanıt yeni sürüm numarasını gösterir ve dialog açıksa klavye odağını bu bildirime taşır. Paylaşım yetkisi varsa Tab paylaşım bağlantısına ilerler. Escape dialogu kapatır ve odağı yayın düğmesine döndürür.

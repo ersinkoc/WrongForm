@@ -262,7 +262,7 @@ interface BuilderStore {
 - Düzenleyicide taslak denetimi, ortak HTTP taşıması üzerinden kayıtlı revizyonu okur. Sonuç, bekleyen yerel işlem yoksa ve revizyon son kayıtla eşleşiyorsa gösterilir. Alanla ilişkili sonuç ilgili sayfaya gidip alanı seçer. Bkz. [ADR 0165](../../adr/0165-check-saved-draft-in-editor.md).
 - Builder kataloğu alan ve validator şemalarını JSON Schema olarak, fonksiyonların çağrı adlarını ve imzalarını, eklenti blokları ile tenant bloklarının güncel sürümlerini veri olarak döndürür.
 - Yayın akışı (`forms.publish`): form satırı kilitlenir → tenant registry'siyle `analyzeForm` + tip `check`'leri + `form.beforePublish` hook'u → hata varsa `422` ve sorun listesi → `form_versions` satırı (`version = max + 1`, `schema`, `schema_hash = sha256(canonicalJson(schema))`, `plugin_lock`) → `forms.current_version_id`, `status = 'published'` → `form.published` event'i.
-- Yayın yetkili kullanıcı düzenleyiciden kayıtlı revizyonu notla birlikte yayımlayabilir. Yanıt kesilirse aynı yayın isteği aynı anahtarla tekrarlanır. Hatalar alan konumuyla, başarı yeni sürüm numarasıyla gösterilir. Bkz. [ADR 0169](../../adr/0169-publish-from-form-editor.md).
+- Yayın yetkili kullanıcı düzenleyiciden kayıtlı revizyonu notla birlikte yayımlayabilir. Yanıt kesilirse aynı yayın isteği aynı anahtarla tekrarlanır. Hatalar alan konumuyla, başarı yeni sürüm numarasıyla gösterilir. Açık yayın dialogunda odak yeni sürüm bildirimine geçer. Paylaşım yetkisi varsa Tab paylaşım bağlantısına ilerler. Bkz. [ADR 0169](../../adr/0169-publish-from-form-editor.md).
 - Form ayrıntıları yayımlanmış sürümleri tarih ve notla, en yeniden başlayarak listeler. Güncel sürüm işaretlenir. Sürüm ayrıntısı kayıtlı şema özetini ve eklenti kilidini okur. Bkz. [ADR 0170](../../adr/0170-visible-form-version-history.md).
 - `plugin_lock`: açıkça belirtilen eklentiler ile alan, doğrulayıcı ve ifade katkılarının etkin sürümlerini, kurulum bağımlılıklarıyla beraber içerir. Açık sürüm aralıkları kurulu sürümle karşılaştırılır. Bkz. [ADR 0168](../../adr/0168-atomic-form-publication.md).
 - Diff (`builder-core/src/diff.ts`): node id'sine göre eklenen/silinen/değişen (değişen yollar listesiyle)/taşınan; sayfalar ve ayarlar için de. UI: versiyon seçici, değişiklik listesi, iki önizlemeyi yan yana gösterme.
@@ -1599,8 +1599,9 @@ Düzenleme yetkisi olan kullanıcı doldurma ayarlarında otomatik kayıt, e-pos
 - Referans: §2.10, `07 §4.4`, ADR 0169
 - Dosyalar: builder-core yayın protokolü ve HTTP taşıması, sunucu yayın şeması, düzenleyici toolbar ve Radix dialog, yönetim çevirileri, Chromium senaryosu
 - İş: Yetkiye göre yayın düğmesi göster. Kayıtlı revizyon, isteğe bağlı not, yayın sonucu ve sorun gezinmesini bağla.
-- Kabul kriterleri: Yalnız yetkili form ekranında yayın eylemi görünür. Sunucu yayınlayıp yanıt kaybolursa tekrar aynı sürümü gösterir. Hatalı taslakta ilgili alan gösterilir ve yeni sürüm oluşmaz.
+- Kabul kriterleri: Yalnız yetkili form ekranında yayın eylemi görünür. Sunucu yayınlayıp yanıt kaybolursa tekrar aynı sürümü gösterir. Hatalı taslakta ilgili alan gösterilir ve yeni sürüm oluşmaz. Başarılı yayından sonra klavye odağı sürüm bildirimine geçer. Paylaşım yetkisi varsa Tab paylaşım bağlantısına ulaşır. Escape odağı yayın düğmesine döndürür.
 - Doğrulama: Vite ve üretim Chromium senaryolarında gerçek yayın yanıtı kesildi, tekrar aynı sürümü döndürdü. Sorunlu alan odağı, çalışma alanı yetkisi ve 390 piksel mobil düzen sınandı. 12 hedef test ve `pnpm verify --maxWorkers=2` ile 1.432 test geçti. Yerel denetim `@oxog/strkit@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
+- Klavye doğrulaması: Vite ve üretim dağıtımında dört Chromium senaryosu yayın bildirimini, yetkiye bağlı paylaşımı ve Escape ile yayın düğmesine dönüşü sınadı. Genel doğrulamada 3.025 test geçti.
 
 ### P2-T13d — Yayımlanmış sürümleri listele ve oku
 - [x] Durum

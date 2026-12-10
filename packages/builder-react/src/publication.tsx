@@ -31,10 +31,14 @@ export function Publication({ publish, rev, disabled, nodes, retention, label, l
   const attempt = useRef<{ readonly key: string; readonly rev: number; readonly notes: string } | null>(null)
   const request = useRef<AbortController | null>(null)
   const destination = useRef<NodeId | null>(null)
+  const confirmation = useRef<HTMLParagraphElement>(null)
   const stale = state.kind === 'stale' || (draftRev !== rev && state.kind !== 'retry')
   const running = state.kind === 'publishing'
 
   useEffect(() => () => request.current?.abort(), [])
+  useEffect(() => {
+    if (state.kind === 'published') confirmation.current?.focus()
+  }, [state.kind])
 
   function submit() {
     if (disabled || stale || request.current) return
@@ -87,7 +91,7 @@ export function Publication({ publish, rev, disabled, nodes, retention, label, l
         <Dialog.Close asChild><IconButton label={t('builder.closePanel')}><CloseIcon width={18} height={18} /></IconButton></Dialog.Close>
       </div>
       {state.kind === 'published' ? <div className="grid gap-3">
-        <p className={styles.checkEmpty} role="status"><CheckIcon width={19} height={19} />
+        <p ref={confirmation} className={styles.checkEmpty} role="status" tabIndex={-1}><CheckIcon width={19} height={19} />
           {t('builder.publishedVersion', { version: state.version })}
         </p>
         {shareHref && <a className="w-fit font-semibold" href={shareHref}>{t('share.open')}</a>}
