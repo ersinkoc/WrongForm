@@ -208,7 +208,8 @@ installation_state() {
 }
 installation_state >"$state/before"
 
-compose stop
+# Recreate the containers while retaining the installation and PostgreSQL volumes.
+compose down
 compose up -d --wait --wait-timeout 90
 app="http://$(compose port app 3000)"
 if [ "$mode" = "--browser-passkey" ]; then app="$WRONGFORM_PUBLIC_URL"; fi

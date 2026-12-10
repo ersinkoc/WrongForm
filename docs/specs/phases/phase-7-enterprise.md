@@ -4570,6 +4570,15 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - İlk GitHub koşusu iOS 16.0 (20A360) çalışma ortamını kurup iPhone'u açtı. SafariDriver, simülatördeki Safari oturumu başlamadan önce bağlantı zaman aşımı bildirdi. [Koşu](https://github.com/ersinkoc/WrongForm/actions/runs/48607917285/job/149371924108)
 - İkinci ARM64 koşusunda MobileSafari süreci başlatıldı ve SafariDriver 27.2 aynı mobil bağlantı zaman aşımını verdi. Intel SafariDriver 26.6 koşusu ile karşılaştırma yapılır. [Koşu](https://github.com/ersinkoc/WrongForm/actions/runs/48612552607/job/149388556323)
 
+### P7-T16gs — Paket provasında yeniden başlatma durumunu doğrula
+
+- [x] Durum
+- Bağımlılık: P7-T16ef
+- Referans: `§2.9`, ADR 1226, ADR 1292
+- Dosyalar: `deploy/smoke.sh`
+- Kabul kriterleri: Yalnız geçici prova projesinin konteynerleri yeniden oluşur. Aynı adlandırılmış birimler, kurulum dosyası özetleri ve ikinci giriş doğrulanır. Eşzamanlı SMTP ve WebAuthn provalarında her proje bağımsız çalışır.
+- Doğrulama: Paketli SMTP ve WebAuthn provaları aynı imajla ayrı Compose projelerinde yeniden oluşturuldu ve ikinci girişler geçti. İlk giriş her iki kurulumda 23 saniye sürdü. Genel doğrulamada 3.026 test geçti.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.
