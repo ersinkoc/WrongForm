@@ -3856,6 +3856,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Kurulum, oturum, parola, MFA, federasyon, davet ve dizin uçları doğrulandıkları senaryolara bağlanır. SCIM şema koleksiyonu yalnız geçerli dizin kimliğiyle açılır ve beklenen şemaları döndürür. Her eşleme iki PostgreSQL test parçasından gelen gerçek sonuçlarla doğrulanır.
 - Doğrulama: İki PostgreSQL parçasında 56 test ve genel doğrulamada 3.009 test geçti. 44 senaryo, paketli OpenAPI'deki 434 işlemin 188'ine eşleşti. 246 işlem boş kanıt listesiyle raporlandı. SCIM şema koleksiyonu yönetim oturumuyla 401, dizin anahtarıyla 200 döndürdü.
 
+### P7-T16dl — Katılımcı işlemlerinin yetki kanıtını kaydet
+- [x] Durum
+- Bağımlılık: P7-T16dk
+- Referans: §2.9, `07 §4.4–4.6`, ADR 1205
+- Dosyalar: Yetki kanıtı eşlemeleri, rapor testi ve katılımcı yükleme entegrasyon testi
+- Kabul kriterleri: Yayımlanmış bağlantılar, katılımcı oturumları, taslaklar, doğrulama, seçenekler, özel dosyalar ve gönderim makbuzları gerçek HTTP senaryolarıyla eşleşir. Kimliksiz yükleme OPTIONS isteği yalnız protokol yeteneklerini döndürür ve yükleme durumunu açıklamaz. İki test parçasından doğrulanmış kanıtlar paketli OpenAPI ile birleştirilir.
+- Doğrulama: İki PostgreSQL parçasında 110 test ve genel doğrulamada 3.009 test geçti. 67 senaryo, paketli OpenAPI'deki 434 işlemin 232'sine eşleşti. 202 işlem boş kanıt listesiyle raporlandı. Yükleme OPTIONS isteği 204 ve protokol yetenekleri döndürdü. Başka katılımcının HEAD isteği 404 aldı.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.

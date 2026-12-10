@@ -86,6 +86,16 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('acknowledges resumable
       const path = created.headers.get('Location') ?? expect.unreachable('Upload location is missing')
       expect(path).toMatch(/^\/api\/public\/v1\/uploads\/upl_[0-9A-HJKMNP-TV-Z]{26}$/u)
       const id = path.split('/').at(-1) ?? expect.unreachable('Upload identifier is missing')
+      const metadata = await app.fetch(http(path, 'OPTIONS'))
+      expect(metadata.status).toBe(204)
+      for (const header of ['Tus-Version', 'Tus-Extension', 'Tus-Max-Size', 'Cache-Control']) {
+        expect(metadata.headers.get(header)).toBe(options.headers.get(header))
+        expect(metadata.headers.has(header)).toBe(true)
+      }
+      for (const header of ['Upload-Length', 'Upload-Offset', 'Upload-Expires', 'Upload-Metadata']) {
+        expect(metadata.headers.has(header)).toBe(false)
+      }
+      expect(await metadata.text()).toBe('')
       const readState = () => pool.query(`
         SELECT u.offset_bytes::text AS offset, f.status, f.storage_key FROM core.uploads u
         JOIN core.files f ON f.tenant_id = u.tenant_id AND f.id = u.file_id WHERE u.tenant_id = $1 AND u.id = $2
