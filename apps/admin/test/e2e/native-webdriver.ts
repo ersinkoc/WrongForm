@@ -144,13 +144,13 @@ export class NativePage {
     await this.request(target + '/value', 'POST', { text })
   }
 
-  async fillDigits(selector: string, digits: string, label: string) {
-    const target = await this.element(selector, label, true)
+  async fillCharacters(selector: string, text: string, label?: string) {
+    const target = await this.element(selector, label, Boolean(label))
     await this.request(target + '/clear', 'POST', {})
-    for (const digit of digits) await this.request(target + '/value', 'POST', { text: digit })
+    for (const character of text) await this.request(target + '/value', 'POST', { text: character })
     const element = { [elementKey]: decodeURIComponent(target.slice('/element/'.length)) }
-    if (await this.script('return arguments[0].value', [element]) !== digits) {
-      throw new Error(`WebDriver did not enter the expected digits for ${label}`)
+    if (await this.script('return arguments[0].value', [element]) !== text) {
+      throw new Error(`WebDriver did not enter the expected input for ${label ?? selector}`)
     }
   }
 

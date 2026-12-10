@@ -23,7 +23,7 @@ The portable Linux preflight checks the standalone file input and then exercises
 When the attachment does not appear, record file selection events, whether the generated PDF bytes can be read, and upload method, byte length, status and error code from the disposable fixture.
 Check the recipient displayed by the verification dialog and confirm that the code input appears before polling Mailpit. A failed transition records the dialog error and verification request status.
 Allow up to one minute to start the browser session. Report the failed WebDriver command and retain the journey error if session cleanup also fails.
-Send numeric fixture values one digit at a time and verify the input values. Wait for the attachment and the enabled navigation control, and report form validation messages if the address step does not advance.
+Send authentication and postcode fixture values one character at a time and verify the input values. Wait for the attachment and the enabled navigation control, and report validation messages if the address step does not advance.
 
 ## Consequences
 

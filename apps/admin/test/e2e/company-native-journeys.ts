@@ -21,8 +21,8 @@ export async function checkEditor(fixture: EditorFixture, page: NativePage, labe
   const login = new URL('/admin/login', fixture.origin)
   login.search = new URLSearchParams({ tenant: fixture.tenant, returnTo: '/admin/forms' }).toString()
   await page.goto(login)
-  await page.fill('input[type="email"]', credentials.email)
-  await page.fill('input[type="password"]', credentials.password)
+  await page.fillCharacters('input[type="email"]', credentials.email)
+  await page.fillCharacters('input[type="password"]', credentials.password)
   await page.click(button, 'Sign in')
   await page.click(button, 'Open this organization')
   await page.element('h1,h2', 'Forms')
@@ -56,7 +56,7 @@ export function applicant(): Applicant {
 export async function fillContact(page: NativePage, form: URL, mailpit: URL, person: Applicant, experienced: boolean) {
   await page.goto(form)
   await page.fill(control, person.name, 'Ad ve soyad')
-  await page.fill(control, person.email, 'E-posta adresi')
+  await page.fillCharacters(control, person.email, 'E-posta adresi')
   await page.fill(control, '12345098710', 'T.C. kimlik numarası')
   await page.click('label,[role="radio"]', experienced ? 'Var' : 'Yok')
   await page.click(button, 'E-postayı doğrula')
@@ -79,7 +79,7 @@ export async function fillContact(page: NativePage, form: URL, mailpit: URL, per
   `), { timeout: 20_000, message: 'Verification did not reach the email code step' }).toMatchObject({ sent: true })
   const code = (await receiveMessage(mailpit, person.email, 'Form doğrulama kodunuz')).match(/\b[0-9]{6}\b/u)?.[0]
   if (!code) throw new Error('The verification message contained no six-digit code')
-  await page.fillDigits('[role="dialog"] input', code, 'Doğrulama kodu')
+  await page.fillCharacters('[role="dialog"] input', code, 'Doğrulama kodu')
   await page.click('[role="dialog"] button', 'Kodu doğrula')
   await page.element(text, 'E-posta doğrulandı')
   await page.click(button, 'İleri')
@@ -92,7 +92,7 @@ export async function fillAddressAndSubmit(page: NativePage, pdfPath: string, dr
   await page.click('[role="option"]', 'Ankara')
   await page.fill('input[role="combobox"]', 'Çankaya', 'İlçe')
   await page.click('[role="option"]', 'Çankaya')
-  await page.fillDigits(control, '06550', 'Posta kodu')
+  await page.fillCharacters(control, '06550', 'Posta kodu')
   const fileInput = 'input[type="file"]'
   await page.script(`
     const input = document.querySelector(arguments[0])
