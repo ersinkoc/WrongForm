@@ -1,6 +1,6 @@
 # ADR 1302 — Use the Intel image listed with Safari 26
 
-Status: Accepted
+Status: Trial completed and runner selection reverted
 
 ## Context
 
@@ -8,8 +8,8 @@ The macOS 15 Intel runner started returning Safari 27.2. Both native journeys pa
 
 ## Decision
 
-Use the system Safari on `macos-26-intel` for the older desktop release. GitHub lists [Safari 26.6 on the Intel image](https://github.com/actions/runner-images/blob/main/images/macos/macos-26-Readme.md) and [Safari 27.2 on the ARM64 image](https://github.com/actions/runner-images/blob/main/images/macos/macos-26-arm64-Readme.md). Run the current full product journey and record the bundled driver and reported browser versions.
+Run the current product journey on `macos-26-intel`, which GitHub lists with [Safari 26.6](https://github.com/actions/runner-images/blob/main/images/macos/macos-26-Readme.md). Record the bundled driver and reported browser versions. [The trial reached SafariDriver and timed out creating a session](https://github.com/ersinkoc/WrongForm/actions/runs/48674404439/job/149608518682). Restore `macos-15-intel` for the working Intel journey and keep the version diagnostics.
 
 ## Consequences
 
-The release check still requires two consecutive versions and a persisted response from each native journey. An unavailable browser session or mismatched major versions fail CI. The iOS simulator workflow remains independent.
+The release check requires two consecutive versions and a persisted response from each native journey. Current hosted runner evidence leaves previous-major coverage open. The iOS simulator workflow runs separately.
