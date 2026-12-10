@@ -1,6 +1,7 @@
 import { resolve } from 'node:path'
 import { expect, test } from 'vitest'
-import { authorizationCases, buildAuthorizationEvidence, collectAuthorizationCases } from './authorization-evidence.js'
+import { authorizationCases } from './authorization-cases.js'
+import { buildAuthorizationEvidence, collectAuthorizationCases } from './authorization-evidence.js'
 
 const root = resolve('fixture-workspace')
 const ids = authorizationCases.map(testCase => testCase.id)
@@ -34,6 +35,8 @@ test('joins both shards and shows operations without recorded evidence', () => {
   expect(report.operations.find(entry => entry.operationId === 'getForm')).toMatchObject({
     method: 'get', authentication: 'required', evidence: ['default-role-contract', 'workspace-grant-contract', 'form-library-contract'],
   })
+  expect(report.operations.find(entry => entry.operationId === 'downloadPrivacyExport')?.evidence)
+    .toEqual(['privacy-archive-shared-contract', 'privacy-archive-assigned-contract'])
   expect(report.operations.find(entry => entry.operationId === 'unmappedOperation')?.evidence).toEqual([])
   expect(report.cases).toEqual(authorizationCases)
 })

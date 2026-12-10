@@ -3839,6 +3839,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Paketli OpenAPI'deki her işlem raporda yer alır. Eşleştirilen testler ilgili CI koşusunda dosya ve ad bazında geçmiş olmalıdır. Eksik, atlanmış, çift kaydedilmiş test ve OpenAPI'den kaldırılmış işlem rapor adımını başarısız kılar. Kanıtsız işlemler boş kanıt listesiyle görünür.
 - Doğrulama: Paketli kurulum belgesi ve sekiz PostgreSQL testinin iki parçası yerelde birleştirildi. Raporda 434 işlem, 46 eşleştirme ve 388 boş kanıt listesi yer aldı. Bir test sonucu çıkarıldığında rapor komutu hata verdi. Üç araç testi, actionlint ve genel doğrulamada 3.009 test geçti.
 
+### P7-T16dj — Mevcut yetki senaryolarını işlem raporuna bağla
+- [x] Durum
+- Bağımlılık: P7-T16di
+- Referans: §2.9, ADR 1202 ve ADR 1203
+- Dosyalar: Yetki kanıtı eşlemeleri, oluşturucu testi ve rapor kılavuzu
+- Kabul kriterleri: Platform, kuruluş ayarları, federasyon, gizlilik ve workflow senaryoları mevcut HTTP testleri ve işlem kimlikleriyle eşleşir. Paylaşımlı ve atanmış gizlilik arşivi sonuçları ayrı kaydedilir. İki test parçası çalıştırılır ve kanıtsız işlemler raporda görünür.
+- Doğrulama: İki PostgreSQL parçasında 31 test geçti. 27 senaryo, paketli OpenAPI'deki 434 işlemin 125'ine eşleşti. 309 işlem boş kanıt listesiyle raporlandı. Üç rapor aracı testi ve genel doğrulamada 3.009 test geçti.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.

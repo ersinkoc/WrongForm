@@ -1,64 +1,7 @@
 import { readFile, writeFile } from 'node:fs/promises'
 import { relative } from 'node:path'
 import { v } from '@oxog/vld'
-
-export const authorizationCases = [
-  {
-    id: 'default-role-contract',
-    file: 'packages/postgres/src/permissions.integration.test.ts',
-    title: 'enforces management and inbox permissions for every default role in both organizations',
-    scenario: 'Two organizations, five default roles, response permissions and requester-owned export jobs.',
-    operations: ['getForm', 'listFormWorkspaceOptions', 'getTenantSettings', 'listTenantMembers', 'listTenantRoles',
-      'listFormSubmissions', 'getSubmission', 'updateSubmissionMetadata', 'addSubmissionNote', 'listFormResponseExports', 'getResponseExport'],
-  },
-  {
-    id: 'workspace-grant-contract',
-    file: 'packages/postgres/src/tenant-workspaces.integration.test.ts',
-    title: 'manages rooted workspaces and the effective scope of active grants',
-    scenario: 'Workspace administration, inherited grants, form moves and revocation in an existing session.',
-    operations: ['listTenantWorkspaces', 'createTenantWorkspace', 'getTenantWorkspace', 'updateTenantWorkspace', 'archiveTenantWorkspace',
-      'listWorkspaceGrants', 'createWorkspaceGrant', 'getWorkspaceGrant', 'updateWorkspaceGrant', 'revokeWorkspaceGrant',
-      'createForm', 'getForm', 'updateForm'],
-  },
-  {
-    id: 'response-export-contract',
-    file: 'packages/postgres/src/export-api.integration.test.ts',
-    title: 'creates and downloads only an authenticated requester’s current export',
-    scenario: 'Requester ownership, active permissions, ready and expired files, legacy grants and authenticated streaming.',
-    operations: ['createResponseExport', 'listFormResponseExports', 'getResponseExport', 'getResponseExportLink',
-      'downloadResponseExport', 'getResponseExportContent', 'headResponseExportContent'],
-  },
-  {
-    id: 'form-library-contract',
-    file: 'packages/postgres/src/forms.integration.test.ts',
-    title: 'manages forms through tenant and workspace scoped HTTP routes',
-    scenario: 'Scoped listing, form creation, duplication and archival, and access to system and organization templates.',
-    operations: ['listForms', 'listFormWorkspaceOptions', 'listReadableFormWorkspaces', 'createForm', 'getForm', 'updateForm',
-      'duplicateForm', 'archiveForm', 'listFormTemplates', 'readFormTemplate'],
-  },
-  {
-    id: 'tenant-key-contract',
-    file: 'packages/postgres/src/tenant-api-keys.integration.test.ts',
-    title: 'issues tenant keys, protects their replay and resolves the current effective scopes',
-    scenario: 'Tenant session requirements, limited roles, replay, key expiry policy and revocation.',
-    operations: ['listTenantApiKeys', 'createTenantApiKey', 'revokeTenantApiKey', 'readTenantApiKeyPolicy',
-      'updateTenantApiKeyPolicy', 'listTenantRoles'],
-  },
-  {
-    id: 'tenant-member-contract',
-    file: 'packages/postgres/src/tenant-members.integration.test.ts',
-    title: 'manages current tenant members and closes their access without losing the last owner',
-    scenario: 'Membership reads, role changes, revocation of access and preservation of the final owner.',
-    operations: ['listTenantMembers', 'getTenantMember', 'updateTenantMember', 'removeTenantMember'],
-  },
-  {
-    id: 'tenant-role-contract',
-    file: 'packages/postgres/src/tenant-roles.integration.test.ts',
-    title: 'manages tenant roles with scoped grants, revisions and safe archival',
-    scenario: 'Scoped role listing, delegation, revisions and protection of system or assigned roles.',
-    operations: ['listTenantRoles', 'createTenantRole', 'getTenantRole', 'updateTenantRole', 'archiveTenantRole'],
-  },
-] as const
+import { authorizationCases } from './authorization-cases.ts'
 
 const vitestReport = v.object({ testResults: v.array(v.object({
   name: v.string(),
