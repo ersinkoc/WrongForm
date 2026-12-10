@@ -85,6 +85,10 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('saves immutable draft 
         { action: 'tenant.script_created', data: { kind: 'function', version: 1 } },
         { action: 'tenant.script_version_created', data: { kind: 'function', version: 2 } },
       ])
+      await pool.query("UPDATE core.roles SET permissions = array_remove(permissions, 'tenant:manage') WHERE tenant_id = $1 AND id = $2", [tenantId, roleId])
+      for (const resource of [path, path + '/versions', path + '/versions/1']) {
+        expect((await get(resource)).status).toBe(403)
+      }
     } finally { await kernel.stop() }
   })
 })
