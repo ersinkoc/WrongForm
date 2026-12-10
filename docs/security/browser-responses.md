@@ -26,10 +26,12 @@ New management sessions use `__Host-wf_session` and `__Host-wf_csrf`. The server
 
 A shared-host installation remains open for application hostname isolation. Automatic form confirmations accept the canonical installation origin, the verified organization origin serving the submission, and explicitly configured external HTTPS origins. The server applies the current policy to stored redirects when returning a replayed receipt. [Confirmation redirect policy](../adr/1178-allowlist-public-confirmation-redirects.md) · [HTTP and replay evidence](../../packages/postgres/src/respondent-submit-http.integration.test.ts)
 
-The Compose deployment job runs ZAP passive rules against eight fixed anonymous responses from a fresh installation. It verifies the expected HTTP status codes and uploads the JSON report as `wrongform-zap-passive`. Medium and high alerts fail the check. The report retains low and informational alerts. [Passive plan](../../deploy/security/zap-passive.yaml) · [Baseline decision](../adr/1199-scan-packaged-http-responses-passively.md)
+The Compose deployment job runs ZAP passive rules against eight fixed anonymous responses from a fresh installation. The plan checks expected HTTP statuses. The report verifier checks the fixture origin, eight observed endpoints, GET coverage and alert severity. CI uploads the raw JSON as `wrongform-zap-passive`, including low and informational alerts. [Passive plan](../../deploy/security/zap-passive.yaml) · [Baseline decision](../adr/1199-scan-packaged-http-responses-passively.md) · [Report validation](../adr/1275-verify-passive-baseline-report.md)
 
 Run the same check locally with an existing application image or let Compose build its default image.
 
 ```sh
 WRONGFORM_ZAP_REPORT_DIR=/tmp/wrongform-zap deploy/smoke.sh --security-baseline
 ```
+
+Verify a downloaded report with `node tooling/security/passive-baseline-report.ts PATH_TO_REPORT`.

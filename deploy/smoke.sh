@@ -70,6 +70,9 @@ if [ "$mode" = --security-baseline ]; then
     ghcr.io/zaproxy/zaproxy@sha256:d0fa70b1d435b883ed66ab97f8b50a5406dc75e9fbaeef80a8884293c8f9437c \
     zap.sh -Xmx512m -cmd -autorun /zap/wrongform-passive.yaml || result=$?
   docker cp "$scanner:/home/zap/wrongform-zap.json" "$report_dir/wrongform-zap.json"
+  if ! node "$directory/../tooling/security/passive-baseline-report.ts" "$report_dir/wrongform-zap.json" && [ "$result" -eq 0 ]; then
+    result=1
+  fi
   exit "$result"
 fi
 

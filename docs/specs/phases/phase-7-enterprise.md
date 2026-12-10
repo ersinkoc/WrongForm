@@ -4421,6 +4421,15 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Arkadaki handler hedefli bir önbellek başlığı döndürse bile korunan yanıtta `no-store` geçerlidir. Özel 206 yanıtının aralık ve ETag bilgileri korunur. Genel statik GET ve 304 yanıtları kendi başlıklarını korur. Caddy HTTPS provası korunan yanıtlardaki başlıkları denetler.
 - Doğrulama: 13 HTTP testi, varsayılan ve upstream TLS Caddy provaları, ASVS katalog denetimi ve genel doğrulamada 3.022 test geçti.
 
+### P7-T16gc — Paketlenmiş pasif raporun kapsamını doğrula
+
+- [x] Durum
+- Bağımlılık: P7-T16gb
+- Referans: §2.9, ADR 1199 ve ADR 1275
+- Dosyalar: `deploy/smoke.sh`, `tooling/security/passive-baseline-report{,.test}.ts`, `docs/security/{authorization-evidence,browser-responses}.md`
+- Kabul kriterleri: Paketli ZAP JSON raporu sabit Compose origin'i, sekiz gözlenen uç ve yalnız GET yöntemini kanıtlar. Eksik kapsam, beklenmeyen origin, geçersiz rapor ve orta veya yüksek bulgu CI kontrolünü başarısız sayar. Bilgilendirme ve düşük bulgular raporda korunur.
+- Doğrulama: Üç rapor doğrulama testi, sekiz uçlu yerel Compose provası ve genel doğrulamada 3.025 test geçti. Yerel ve GitHub pasif raporlarında sıfır orta veya yüksek bulgu ve bir bilgilendirme kaydı bulundu.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.
