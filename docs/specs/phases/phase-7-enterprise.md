@@ -4274,6 +4274,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: İki kuruluşun özel alan adı kendi yanıt numarasını ve yalnız yayıma açık adımları gösterir. Eski yol ve Bearer uçlarında başka alan adında okuma ve yenileme yapılamaz. Süresi bitmiş e-posta kanıtı okumaz. Tanıtıcıyla yenileme yalnız özgün doğrulanmış alıcıya gider. Bir çalışma alanı arşivlendiğinde diğer kuruluşun takibi devam eder.
 - Doğrulama: 15 PostgreSQL testi, yedi kanıt raporu testi ve ASVS kontrolü geçti. Dört paketlenmiş yanıt takip işlemi matrise bağlandı. Genel doğrulamada 3.017 test geçti.
 
+### P7-T16fl — Makbuz ve yayın görsellerinin kapsamını doğrula
+- [x] Durum
+- Bağımlılık: P7-T16fk
+- Referans: §2.9, `07 §4.5 ve §4.7`, ADR 0350, ADR 0567, ADR 1194, ADR 1195, ADR 1225 ve ADR 1258
+- Dosyalar: PostgreSQL katılımcı dosya testi ve işlem kanıtı eşlemesi
+- Kabul kriterleri: Yalnız yanıtı gönderen oturum PDF durumuna ve imzalı indirmeye erişir. Görsel yalnız kendisini kullanan yayının oturumlarına sunulur. İki kuruluşun özel alan adı, imzaları ve dosyaları ayrı kalır. İptal edilen makbuz ve karantinadaki görsel önceden verilmiş imzayla da açılamaz. Diğer kuruluşun indirmeleri devam eder.
+- Doğrulama: 20 PostgreSQL testi, yedi kanıt raporu testi ve ASVS kontrolü geçti. Ayrı katılımcı gecikme testi bu koşuda çalıştırılmadı. Beş paketlenmiş dosya işlemi matrise bağlandı. Genel doğrulamada 3.017 test geçti.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.

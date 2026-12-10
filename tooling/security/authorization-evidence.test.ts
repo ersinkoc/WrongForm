@@ -54,7 +54,7 @@ test('joins both shards and shows operations without recorded evidence', () => {
   expect(report.operations.find(entry => entry.operationId === 'headPrivateFile')?.evidence)
     .toContain('respondent-file-authority-matrix-contract')
   expect(report.operations.find(entry => entry.operationId === 'downloadRespondentReceiptDocument')?.evidence)
-    .toEqual(['respondent-receipt-document-contract', 'respondent-receipt-assigned-contract'])
+    .toEqual(['respondent-artifact-authority-matrix-contract', 'respondent-receipt-document-contract', 'respondent-receipt-assigned-contract'])
   expect(report.operations.find(entry => entry.operationId === 'getSavedView')?.evidence)
     .toEqual(['default-role-inbox-contract', 'form-saved-view-contract'])
   expect(report.operations.find(entry => entry.operationId === 'previewPdfOverlayPage')?.evidence)

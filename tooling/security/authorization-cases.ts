@@ -668,6 +668,14 @@ export const authorizationCases = [
     operations: ['listFormMedia', 'uploadFormMedia', 'getFormMediaLink', 'getRespondentMediaLink', 'downloadPrivateFile'],
   },
   {
+    id: 'respondent-artifact-authority-matrix-contract',
+    file: 'packages/postgres/src/respondent-artifacts.integration.test.ts',
+    title: 'separates receipt PDFs and published media across organization domains',
+    scenario: 'Receipt session ownership, signed PDF and media delivery, publication-scoped images and live revocation across distinct domains.',
+    operations: ['getRespondentReceiptDocument', 'downloadRespondentReceiptDocument', 'getRespondentMediaLink',
+      'downloadPrivateFile', 'headPrivateFile'],
+  },
+  {
     id: 'respondent-submit-contract',
     file: 'packages/postgres/src/respondent-submit-http.integration.test.ts',
     title: 'recomputes wizard routing and persists only fields from the session publication',
