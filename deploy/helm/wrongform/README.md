@@ -76,6 +76,18 @@ The API uses a pre-stop drain period, and the worker reports readiness through a
 
 The default API disruption budget protects one ready pod. Set `worker.disruptionBudget.enabled` or `renderer.disruptionBudget.enabled` to protect those deployments during voluntary eviction. Choose replica counts that allow the required availability during maintenance.
 
+### Rehearse the upgrade in Kind
+
+Use Docker, Kind, kubectl, Helm 3, jq and OpenSSL. Load both application images and `postgres:19-alpine` into Docker before running the rehearsal. Use distinct version tags for the previous release and the candidate. Both images must support the standard chart readiness and drain settings.
+
+```sh
+kind create cluster --name wrongform-upgrade
+sh deploy/helm/check-upgrade.sh wrongform-upgrade \
+  wrongform:previous wrongform:candidate > helm-upgrade.json
+```
+
+The script creates a disposable namespace in the selected Kind cluster and loads the Docker images into its nodes. It tracks requests for `/readyz` and the HTML login document through the Kubernetes Service while the chart rolls forward and the old pods exit. It checks that two API pods and one worker run the candidate and are ready. The JSON report records the inputs, the candidate pods and the per-endpoint counts. Failed responses or an incomplete sample fail the command. The script removes its namespace when it exits.
+
 ## Scale and monitor the release
 
 Enable `api.autoscaling.enabled` or `worker.autoscaling.enabled` to scale on CPU usage. The cluster must provide the Kubernetes resource metrics API. To scale workers on pending jobs, enable `worker.autoscaling.queueMetric.enabled` and configure the external metrics adapter to return the total ready job count for this installation. The HPA targets `queueMetric.averageValue` jobs per worker.

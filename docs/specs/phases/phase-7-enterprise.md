@@ -128,6 +128,7 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 
 - **Helm chart:** `api`, `worker`, `renderer` Deployment'ları; HPA (CPU + kuyruk derinliği metriği), PDB, NetworkPolicy (renderer sadece worker'dan erişilebilir), harici Postgres ve depolama, Secret'lar, ServiceMonitor.
 - **Sıfır kesintili güncelleme politikası:** migration'lar genişlet/daralt (expand/contract) kuralına uyar: bir sürüm N, N−1 koduyla uyumlu şema bırakmalıdır. `tooling/migration-lint`: kolon silme/yeniden adlandırma, NOT NULL ekleme (varsayılansız), tip daraltma içeren migration'ları "contract" etiketi olmadan reddeder.
+- **Helm yükseltme provası:** İki paketlenmiş imajı ayrı bir Kind namespace'inde çalıştırır. Yükseltme boyunca Kubernetes Service üzerinden hazırlık ve giriş belgesini ölçer. Önceki podlar kapanınca aday API ve worker hazırlığını ve ölçüm raporunu doğrular. Bkz. [ADR 1279](../../adr/1279-repeat-helm-availability-smoke.md).
 - **Yedekleme:** `wrongform backup create` (pg_dump özel format + depolama nesne listesi manifest'i + sürüm bilgisi), `backup restore` (boş hedefe), `backup verify` (geçici veritabanına geri yükleyip sayım ve audit zinciri doğrulaması). Oluşturma komutu `wrongform backup create --database-url-file <yol> --output <yeni-dizin>` biçimindedir. Bkz. [ADR 0916](../../adr/0916-postgresql-backup-snapshot.md).
 - **Geri yükleme:** `wrongform backup restore --database-url-file <hedef-url-dosyası> --input <yedek-dizini>` güvenilir kurulum arşivini tek işlemde önceden hazırlanmış boş hedefe yükler. Arşiv ve bildirim doğrulaması yazımdan önce tamamlanır. Gerekli PostgreSQL rolleri, kurulum anahtarları ve özel nesne depolama içeriği ayrı olarak sağlanır. Bkz. [ADR 0918](../../adr/0918-atomic-backup-restore.md).
 - **Prova:** `wrongform backup verify --database-url-file <bakım-url-dosyası> --input <yedek-dizini>` aynı PostgreSQL sunucusunda yeni bir geçici veritabanı oluşturur. Geri yüklenen satır sayıları ve migration özetleri kaynak bildirimiyle, denetim zincirleri kendi özetleriyle doğrulanır. Komut tamamlanınca oluşturduğu geçici veritabanını kaldırır. Bkz. [ADR 0921](../../adr/0921-backup-restore-verification.md).
@@ -4456,6 +4457,15 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Dosyalar: `apps/admin/test/e2e/company-{installation,delivery}.e2e.ts`
 - Kabul kriterleri: Standart üye Chromium'da parolası ve kuruluş onayıyla iki veritabanı düzenine de girer. Profil seçili kuruluşu gösterir. Form listesi iframe kullanmaz ve düzenleyici yayımlanan eklentilerle açılır.
 - Doğrulama: Paketlenmiş Chromium ve Docker Compose provası paylaşılan ve atanmış veritabanlarında geçti. İki düzende de iki yanıt, webhook teslimi, e-posta makbuzu ve XLSX çıktısı doğrulandı. Genel doğrulamada 3.025 test geçti.
+
+### P7-T16gg — Paketlenmiş imajlarla Helm yükseltmesinde hizmeti ölç
+
+- [x] Durum
+- Bağımlılık: P7-T14, P7-T16gf
+- Referans: §2.8, ADR 0965, ADR 0966, ADR 0967 ve ADR 1279
+- Dosyalar: `deploy/helm/{check-upgrade.sh,upgrade-probe.mjs,wrongform/README.md}`
+- Kabul kriterleri: Ayrı bir Kind namespace'inde iki farklı paketlenmiş imaj arasında yükseltme yapılır. Kubernetes Service, önceki podlar kapanana kadar hazırlık ve giriş belgesi isteklerine hatasız yanıt verir. İki API ve bir worker adayı hazırdır. JSON raporunda imaj kimlikleri ve sayaçlar saklanır.
+- Doğrulama: Kind'da iki paketlenmiş geliştirme imajı arasında yükseltmede her uç 175 isteğe hatasız yanıt verdi. İki API ve bir worker aynı aday imaj kimliğiyle hazırdı. Geçici namespace kaldırıldı ve aynı imajı iki kez seçen prova reddedildi. Genel doğrulamada 3.025 test geçti.
 
 ## 4. Çıkış kapısı
 

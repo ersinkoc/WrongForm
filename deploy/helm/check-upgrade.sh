@@ -1,0 +1,199 @@
+#!/bin/sh
+set -eu
+
+if [ "$#" -ne 3 ]; then
+  echo 'Usage: sh deploy/helm/check-upgrade.sh KIND_CLUSTER PREVIOUS_IMAGE CANDIDATE_IMAGE' >&2
+  exit 2
+fi
+
+cluster=$1
+previous=$2
+candidate=$3
+postgres=postgres:19-alpine
+root=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
+namespace="wrongform-upgrade-$(date +%s)-$$"
+umask 077
+state=$(mktemp -d)
+created=false
+
+kube() {
+  kubectl --kubeconfig "$state/kubeconfig" --namespace "$namespace" "$@"
+}
+
+cleanup() {
+  status=$?
+  trap - EXIT
+  if [ "$created" = true ]; then
+    if [ "$status" -ne 0 ]; then
+      kube get pods >&2 || true
+      kube get events >&2 || true
+    fi
+    if ! kubectl --kubeconfig "$state/kubeconfig" delete namespace "$namespace" --timeout=90s >&2; then
+      status=1
+    fi
+  fi
+  rm -rf -- "$state"
+  exit "$status"
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+previous_id=$(docker image inspect --format '{{.Id}}' -- "$previous")
+candidate_id=$(docker image inspect --format '{{.Id}}' -- "$candidate")
+if [ "$previous_id" = "$candidate_id" ]; then
+  echo 'Provide two different WrongForm images.' >&2
+  exit 2
+fi
+kind get kubeconfig --name "$cluster" > "$state/kubeconfig"
+platform=$(kube get nodes -o json | jq -er '
+  [.items[].status.nodeInfo | .operatingSystem + "/" + .architecture]
+  | unique | select(length == 1) | .[0]')
+docker image save --platform "$platform" --output "$state/images.tar" -- "$previous" "$candidate" "$postgres"
+kind load image-archive --name "$cluster" "$state/images.tar" >&2
+rm -- "$state/images.tar"
+
+kube create namespace "$namespace" >&2
+created=true
+openssl rand -hex 32 | tr -d '\n' > "$state/password"
+test "$(wc -c < "$state/password")" -eq 64
+kube create secret generic postgres-password --from-file=password="$state/password" >&2
+kube apply -f - >&2 <<'YAML'
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres
+spec:
+  selector: { app: postgres }
+  ports: [{ port: 5432 }]
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: postgres
+  labels: { app: postgres }
+spec:
+  automountServiceAccountToken: false
+  containers:
+    - name: postgres
+      image: postgres:19-alpine
+      imagePullPolicy: Never
+      env:
+        - { name: POSTGRES_DB, value: wrongform }
+        - { name: POSTGRES_USER, value: wrongform }
+        - name: POSTGRES_PASSWORD
+          valueFrom:
+            secretKeyRef: { name: postgres-password, key: password }
+      readinessProbe:
+        exec: { command: [pg_isready, -h, "127.0.0.1", -U, wrongform] }
+        periodSeconds: 2
+      volumeMounts:
+        - { name: data, mountPath: /var/lib/postgresql }
+  volumes:
+    - { name: data, emptyDir: {} }
+YAML
+kube wait --for=condition=Ready pod/postgres --timeout=90s >&2
+
+# Pass the image through JSON to preserve the reference as data.
+jq -n --arg image "$previous" '{
+  apiVersion: "v1", kind: "Pod", metadata: {name: "bootstrap"},
+  spec: {
+    automountServiceAccountToken: false, restartPolicy: "Never",
+    containers: [{
+      name: "bootstrap", image: $image, imagePullPolicy: "Never",
+      securityContext: {runAsUser: 0},
+      command: ["sh", "-ec", "node node_modules/@wrongform/cli/dist/compose.js credentials
+        cp /run/postgres/password /var/lib/wrongform-postgres/password
+        node node_modules/@wrongform/cli/dist/compose.js bootstrap http://wrongform-api:3000
+        touch /tmp/bootstrap-ready
+        sleep 120"],
+      readinessProbe: {exec: {command: ["test", "-f", "/tmp/bootstrap-ready"]}, periodSeconds: 1},
+      volumeMounts: [
+        {name: "config", mountPath: "/var/lib/wrongform"},
+        {name: "postgres", mountPath: "/var/lib/wrongform-postgres"},
+        {name: "password", mountPath: "/run/postgres", readOnly: true}
+      ]
+    }],
+    volumes: [
+      {name: "config", emptyDir: {}},
+      {name: "postgres", emptyDir: {}},
+      {name: "password", secret: {secretName: "postgres-password"}}
+    ]
+  }
+}' > "$state/bootstrap.json"
+kube apply -f "$state/bootstrap.json" >&2
+if ! kube wait --for=condition=Ready pod/bootstrap --timeout=90s >&2; then
+  kube logs bootstrap >&2
+  exit 1
+fi
+for file in config.json installation-url; do
+  kube exec bootstrap -- cat "/var/lib/wrongform/$file" > "$state/$file"
+done
+kube create secret generic wrongform-installation \
+  --from-file=config.json="$state/config.json" \
+  --from-file=installation-url="$state/installation-url" >&2
+kube delete pod/bootstrap --wait=false >&2
+
+rollout() {
+  helm --kubeconfig "$state/kubeconfig" --namespace "$namespace" upgrade --install \
+    wrongform "$root/wrongform" --set-string "image=$1" --set imagePullPolicy=Never \
+    --wait --timeout 150s >&2
+  kube rollout status deployment/wrongform-api --timeout=45s >&2
+  kube rollout status deployment/wrongform-worker --timeout=45s >&2
+}
+
+pod_selector='app.kubernetes.io/instance=wrongform'
+rollout "$previous"
+kube get pods -l "$pod_selector" -o name > "$state/previous-pods"
+test "$(wc -l < "$state/previous-pods")" -eq 3
+
+kube create configmap upgrade-probe --from-file="$root/upgrade-probe.mjs" >&2
+jq -n --arg image "$candidate" '{
+  apiVersion: "v1", kind: "Pod", metadata: {name: "upgrade-probe"},
+  spec: {
+    automountServiceAccountToken: false, restartPolicy: "Never", activeDeadlineSeconds: 360,
+    containers: [{
+      name: "probe", image: $image, imagePullPolicy: "Never",
+      command: ["node", "/probe/upgrade-probe.mjs"],
+      readinessProbe: {exec: {command: ["test", "-f", "/tmp/upgrade-ready"]}, periodSeconds: 1},
+      volumeMounts: [{name: "probe", mountPath: "/probe", readOnly: true}]
+    }],
+    volumes: [{name: "probe", configMap: {name: "upgrade-probe"}}]
+  }
+}' > "$state/probe.json"
+kube apply -f "$state/probe.json" >&2
+kube wait --for=condition=Ready pod/upgrade-probe --timeout=45s >&2
+candidate_runtime_id=$(kube get pod upgrade-probe -o jsonpath='{.status.containerStatuses[0].imageID}')
+test -n "$candidate_runtime_id"
+kube exec upgrade-probe -- touch /tmp/upgrade-start
+rollout "$candidate"
+while IFS= read -r pod; do
+  kube wait --for=delete "$pod" --timeout=60s >&2
+done < "$state/previous-pods"
+
+kube get pods -l "$pod_selector" -o json > "$state/candidate-pods.json"
+jq -e --arg image "$candidate" --arg runtimeId "$candidate_runtime_id" '
+  .items | length == 3 and
+  ([.[].metadata.labels["app.kubernetes.io/component"]] | sort == ["api", "api", "worker"]) and
+  all(.[];
+    .metadata.deletionTimestamp == null and
+    (.status.containerStatuses | length == 1 and all(.[]; .ready and .imageID == $runtimeId)) and
+    (.spec.containers | length == 1 and all(.[]; .image == $image)))
+' "$state/candidate-pods.json" > /dev/null
+
+kube exec upgrade-probe -- touch /tmp/upgrade-finished
+kube wait --for=jsonpath='{.status.phase}'=Succeeded pod/upgrade-probe --timeout=20s >&2
+kube logs upgrade-probe > "$state/samples.json"
+jq --arg previous "$previous" --arg previousId "$previous_id" \
+  --arg candidate "$candidate" --arg candidateId "$candidate_id" \
+  --slurpfile pods "$state/candidate-pods.json" '
+  {
+    previous: {image: $previous, id: $previousId},
+    candidate: {image: $candidate, id: $candidateId},
+    candidatePods: [$pods[0].items[] | {
+      role: .metadata.labels["app.kubernetes.io/component"],
+      imageId: .status.containerStatuses[0].imageID
+    }],
+    samples: .
+  }' "$state/samples.json"
+jq -e 'length == 2 and all(.[]; .attemptsDuringUpgrade >= 10 and .errors == 0)' "$state/samples.json" > /dev/null
