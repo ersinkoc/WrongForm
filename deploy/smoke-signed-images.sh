@@ -24,27 +24,43 @@ docker image save -o wrongform-images.tar -- "$1" "$2"
 sha256sum wrongform-images.tar > wrongform-images.sha256
 cosign sign-blob --key cosign.key --signing-config offline-signing.json \
   --bundle wrongform-images.sigstore.json wrongform-images.sha256
+
+mkdir unrelated
+(
+  cd unrelated
+  printf '%s\n' 'Synthetic archive fixture' > wrongform-images.tar
+  cp wrongform-images.tar alternate.tar
+  sha256sum alternate.tar > wrongform-images.sha256
+  cosign sign-blob --key ../cosign.key --signing-config ../offline-signing.json \
+    --bundle wrongform-images.sigstore.json wrongform-images.sha256
+)
 unset COSIGN_PASSWORD
 
-verify_manifest() {
-  cosign verify-blob --key cosign.pub --insecure-ignore-tlog \
-    --bundle wrongform-images.sigstore.json "$1"
+verify_archive() {
+  "$directory/verify-signed-images.sh" "$work/cosign.pub" "$1"
 }
 
-verify_manifest wrongform-images.sha256
-sha256sum --strict --check wrongform-images.sha256
+require_rejection() {
+  if verify_archive "$1" > "$2-rejection.log" 2>&1; then
+    printf 'Archive verification accepted %s.\n' "$2" >&2
+    exit 1
+  fi
+}
 
-cp wrongform-images.sha256 modified.sha256
-printf '\n' >> modified.sha256
-if verify_manifest modified.sha256 > manifest-rejection.log 2>&1; then
-  printf '%s\n' 'Cosign accepted the modified digest file' >&2
-  exit 1
-fi
+verify_archive .
+require_rejection unrelated unrelated-filename
+
+cp wrongform-images.sigstore.json original.sigstore.json
+cp unrelated/wrongform-images.sigstore.json wrongform-images.sigstore.json
+require_rejection . unrelated-bundle
+mv original.sigstore.json wrongform-images.sigstore.json
+
+cp wrongform-images.sha256 original.sha256
+printf '\n' >> wrongform-images.sha256
+require_rejection . modified-manifest
+mv original.sha256 wrongform-images.sha256
 
 printf '\n' >> wrongform-images.tar
-if sha256sum --strict --check wrongform-images.sha256 > archive-rejection.log 2>&1; then
-  printf '%s\n' 'Digest verification accepted the modified image archive' >&2
-  exit 1
-fi
+require_rejection . modified-archive
 
-printf '%s\n' 'Signed application and PDF renderer archive verified. Both changes were rejected.'
+printf '%s\n' 'Signed application and PDF renderer archive verified. All invalid cases were rejected.'

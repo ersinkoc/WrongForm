@@ -186,16 +186,14 @@ cosign sign-blob --key cosign.key --signing-config offline-signing.json \
   --bundle wrongform-images.sigstore.json wrongform-images.sha256
 ```
 
-On the destination host, obtain the trusted public key through an authenticated channel. Place the archive, digest file and signature bundle in the working directory. The explicit transparency-log flag selects verification with the supplied public key for the offline signature. [Cosign verification guide](https://docs.sigstore.dev/cosign/verifying/verify/)
+On the destination host, obtain the trusted public key through an authenticated channel. Place the archive, digest file and signature bundle in a directory you control. The verifier computes the digest from the archive you plan to load and checks that exact manifest line with the trusted key. [Cosign verification guide](https://docs.sigstore.dev/cosign/verifying/verify/) · [Archive verification](../adr/1276-bind-offline-image-signatures-to-the-archive.md)
 
 ```sh
-cosign verify-blob --key /path/to/trusted/cosign.pub --insecure-ignore-tlog \
-  --bundle wrongform-images.sigstore.json wrongform-images.sha256 &&
-sha256sum --strict --check wrongform-images.sha256 &&
-docker image load -i wrongform-images.tar
+deploy/verify-signed-images.sh /path/to/trusted/cosign.pub /path/to/archives &&
+docker image load -i /path/to/archives/wrongform-images.tar
 ```
 
-The required Docker Compose CI job runs this signature check with freshly packaged application and PDF renderer images and a temporary signing key. It checks that changing either the signed digest file or the archive makes verification fail. [Deployment workflow](../../.github/workflows/ci.yml)
+The required Docker Compose CI job runs this verifier with freshly packaged application and PDF renderer images and a temporary signing key. It checks that a changed archive, a changed digest, a signed digest for another filename or an unrelated bundle fails verification. [Deployment workflow](../../.github/workflows/ci.yml)
 
 ## Maintenance and data placement
 

@@ -4430,6 +4430,15 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Paketli ZAP JSON raporu sabit Compose origin'i, sekiz gözlenen uç ve yalnız GET yöntemini kanıtlar. Eksik kapsam, beklenmeyen origin, geçersiz rapor ve orta veya yüksek bulgu CI kontrolünü başarısız sayar. Bilgilendirme ve düşük bulgular raporda korunur.
 - Doğrulama: Üç rapor doğrulama testi, sekiz uçlu yerel Compose provası ve genel doğrulamada 3.025 test geçti. Yerel ve GitHub pasif raporlarında sıfır orta veya yüksek bulgu ve bir bilgilendirme kaydı bulundu.
 
+### P7-T16gd — Çevrimdışı imzayı yüklenen imaj arşivine bağla
+
+- [x] Durum
+- Bağımlılık: P7-T16gc
+- Referans: §2.8, §2.9, ADR 1112, ADR 1124 ve ADR 1276
+- Dosyalar: `deploy/{verify-signed-images,smoke-signed-images}.sh`, `docs/operations/self-hosting.md`
+- Kabul kriterleri: Yükleme öncesi doğrulama `wrongform-images.tar` için hesaplanan tek SHA-256 satırının imzalı satırla birebir eşleşmesini ister. Geçerli arşiv doğrulanır. Değişen arşiv, değişen özet, başka dosyaya ait imzalı özet ve başka bir özetin imza paketi reddedilir.
+- Doğrulama: Cosign 3.1.6 üretim uygulaması ve PDF renderer arşivini doğruladı. Dört olumsuz senaryo reddedildi. Genel doğrulamanın tekrarında 3.025 test geçti.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.
