@@ -18,6 +18,8 @@ Select the prefilled editor label before sending replacement keystrokes, then ve
 
 Give the generated PDF fixture the file read bits required by SafariDriver. Fixture credentials and TLS material retain their private file modes.
 When the attachment does not appear, record the browser file events and upload response statuses from the disposable fixture.
+Check the recipient displayed by the verification dialog and confirm that the code input appears before polling Mailpit. A failed transition records the dialog error and verification request status.
+Allow up to one minute to start the browser session. Report the failed WebDriver command and retain the journey error if session cleanup also fails.
 
 ## Consequences
 

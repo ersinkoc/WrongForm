@@ -60,7 +60,23 @@ export async function fillContact(page: NativePage, form: URL, mailpit: URL, per
   await page.fill(control, '12345098710', 'T.C. kimlik numarası')
   await page.click('label,[role="radio"]', experienced ? 'Var' : 'Yok')
   await page.click(button, 'E-postayı doğrula')
+  await page.element('[role="dialog"]')
+  const displaysRecipient = await page.script(`
+    const dialog = document.querySelector('[role="dialog"]')
+    return dialog?.textContent.includes(arguments[0])
+  `, [person.email])
+  if (!displaysRecipient) throw new Error('The verification dialog did not display the test recipient')
   await page.click('[role="dialog"] button', 'Kod gönder')
+  await expect.poll(() => page.script(`
+    const dialog = document.querySelector('[role="dialog"]')
+    const request = performance.getEntriesByType('resource')
+      .findLast(entry => new URL(entry.name).pathname.endsWith('/verify/email/start'))
+    return {
+      sent: Boolean(dialog?.querySelector('input[autocomplete="one-time-code"]')),
+      alert: dialog?.querySelector('[role="alert"]')?.textContent,
+      responseStatus: request?.responseStatus
+    }
+  `), { timeout: 20_000, message: 'Verification did not reach the email code step' }).toMatchObject({ sent: true })
   const code = (await receiveMessage(mailpit, person.email, 'Form doğrulama kodunuz')).match(/\b[0-9]{6}\b/u)?.[0]
   if (!code) throw new Error('The verification message contained no six-digit code')
   await page.fill('[role="dialog"] input', code, 'Doğrulama kodu')

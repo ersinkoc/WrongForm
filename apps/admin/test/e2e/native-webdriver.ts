@@ -15,9 +15,12 @@ const contexts = v.object({ contexts: v.array(v.object({ context: v.string() }))
 const bidiResponse = v.object({ id: v.number(), type: v.string(), result: v.unknown(), message: v.string().optional() })
 
 async function command(origin: string, route: string, method = 'GET', body?: Readonly<Record<string, unknown>>) {
+  const timeout = route === '/session' && method === 'POST' ? 60_000 : 30_000
   const response = await fetch(origin + route, {
     method, headers: { 'Content-Type': 'application/json' },
-    ...(body && { body: JSON.stringify(body) }), signal: AbortSignal.timeout(30_000),
+    ...(body && { body: JSON.stringify(body) }), signal: AbortSignal.timeout(timeout),
+  }).catch((cause: unknown) => {
+    throw new Error(`WebDriver ${method} ${route} did not return a response`, { cause })
   })
   const { value } = envelope.parse(await response.json())
   if (!response.ok) {
@@ -90,6 +93,7 @@ export async function withFirefox<T>(origin: string, binary: string, size: { wid
 export async function withSafari<T>(origin: string, work: (page: NativePage, version: string) => Promise<T>) {
   return withSession(origin, { browserName: 'safari', acceptInsecureCerts: true }, (page, capabilities) => {
     if (capabilities.browserName.toLowerCase() !== 'safari') throw new Error('Expected native Safari')
+    process.stdout.write(`Opened native Safari ${capabilities.browserVersion}.\n`)
     return work(page, capabilities.browserVersion)
   })
 }
@@ -98,10 +102,16 @@ async function withSession<T>(origin: string, alwaysMatch: Readonly<Record<strin
   work: (page: NativePage, capabilities: v.infer<typeof sessionInfo>['capabilities']) => Promise<T>) {
   const session = sessionInfo.parse(await command(origin, '/session', 'POST', { capabilities: { alwaysMatch } }))
   const path = '/session/' + encodeURIComponent(session.sessionId)
+  let completed = false
   try {
     const page = new NativePage((route, method, body) => command(origin, path + route, method, body))
-    return await work(page, session.capabilities)
-  } finally { await command(origin, path, 'DELETE') }
+    const result = await work(page, session.capabilities)
+    completed = true
+    return result
+  } finally {
+    try { await command(origin, path, 'DELETE') }
+    catch (error) { if (completed) throw error }
+  }
 }
 
 type SessionCommand = (route: string, method?: string, body?: Readonly<Record<string, unknown>>) => Promise<unknown>
