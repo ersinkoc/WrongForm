@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url'
 import { v } from '@oxog/vld'
 import { chromium, expect as browserExpect } from '@playwright/test'
 import type { Locator, Page, Response as BrowserResponse, Route } from '@playwright/test'
+import { browserSessionCookies } from './identity-test-fixture.js'
 import { digitizeDocxFixture, digitizeDocxMime } from './digitize-test-fixtures.js'
 import { builderClipboardType, createHttpBuilderTransport, parseBuilderField, parseRealtimeServerFrame, previewScenarioScope, textSchema } from '@wrongform/builder-core'
 import type { FieldNode } from '@wrongform/builder-core'
@@ -3675,10 +3676,7 @@ editorTest('opens, edits and reloads a real form in the %s builder (%s)', async 
               if (frame.success) events.push(frame.data.t)
             })
           })
-          await page.context().addCookies(cookie.split('; ').map(pair => {
-            const separator = pair.indexOf('=')
-            return { name: pair.slice(0, separator), value: pair.slice(separator + 1), url: origin }
-          }))
+          await page.context().addCookies(browserSessionCookies(origin, cookie))
           await page.goto(`${origin}/admin/forms`)
           const formRow = page.getByRole('row').filter({ hasText: 'Realtime form' })
           const waitForLibrary = () => browserExpect(formRow.getByRole('link', { name: 'Realtime form', exact: true }))

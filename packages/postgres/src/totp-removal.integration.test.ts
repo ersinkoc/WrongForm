@@ -7,7 +7,7 @@ import { chromium, expect as browserExpect } from '@playwright/test'
 import { hashPassword, newId } from '@wrongform/kernel'
 import { startConfiguredServer } from '@wrongform/server'
 import { expect, test } from 'vitest'
-import { authenticatorCode, identityDatabase, installAuthPlugins, passwordInstallation, readIdentityCookies, testAuthenticatorClock, totpInstallation } from './identity-test-fixture.js'
+import { browserSessionCookies, authenticatorCode, identityDatabase, installAuthPlugins, passwordInstallation, readIdentityCookies, testAuthenticatorClock, totpInstallation } from './identity-test-fixture.js'
 import { PostgresJobQueue, postgresOutboxSubscriber } from './pg-boss.js'
 import { withTestDatabase } from './test-database.js'
 
@@ -100,11 +100,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('removes optional TOTP 
         const browser = await chromium.launch()
         try {
           const page = await browser.newPage({ locale: 'en-US' })
-          await page.context().addCookies(optional.auth.cookie.split('; ').map(cookie => {
-            const [name = '', value = ''] = cookie.split('=', 2)
-            return { name, value, domain: new URL(origin).hostname, path: '/', secure: true,
-              httpOnly: name === '__Host-wf_session', sameSite: 'Lax' as const }
-          }))
+          await page.context().addCookies(browserSessionCookies(origin, optional.auth.cookie))
           await page.goto(origin + securityPage)
           await page.getByRole('textbox', { name: 'Verification code' }).fill(optional.fresh())
           const reply = page.waitForResponse(response => response.url() === origin + factorPath && response.request().method() === 'DELETE')

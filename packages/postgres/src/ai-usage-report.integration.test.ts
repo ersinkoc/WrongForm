@@ -5,6 +5,7 @@ import { createAiSettingsRoutes, createHttpApp, createPluginAssets, createSessio
   loadAdminSpa, loadBrowserAssets, startServer } from '@wrongform/server'
 import type { HttpAppOptions } from '@wrongform/server'
 import { expect, test } from 'vitest'
+import { browserSessionCookies } from './identity-test-fixture.js'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
 
@@ -95,10 +96,7 @@ async function checkReportScreen(origin: string, cookie: string) {
   const browser = await chromium.launch()
   try {
     const context = await browser.newContext({ locale: 'en-US', viewport: { width: 390, height: 844 } })
-    await context.addCookies(cookie.split('; ').map(part => {
-      const separator = part.indexOf('=')
-      return { name: part.slice(0, separator), value: part.slice(separator + 1), url: origin }
-    }))
+    await context.addCookies(browserSessionCookies(origin, cookie))
     const page = await context.newPage()
     const failures: Error[] = []
     page.on('pageerror', error => failures.push(error))

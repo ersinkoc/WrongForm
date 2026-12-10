@@ -5,7 +5,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
 import { v } from '@oxog/vld'
 import type { DatabasePool, DatabasePools, PlatformOperation } from '@wrongform/kernel'
-import type { Page } from '@playwright/test'
+import type { BrowserContext, Page } from '@playwright/test'
 import { expect } from 'vitest'
 
 export const passwordInstallation = { id: 'auth-password', package: '@wrongform/plugin-auth-password', version: '0.1.0', trust: 'core' } as const
@@ -150,4 +150,15 @@ export function readIdentityCookies(response: Response) {
   expect(cookies[1]).toMatch(/^__Host-wf_csrf=[A-Za-z0-9_-]+; Path=\/; Secure; SameSite=Lax$/)
   const values = cookies.map(cookie => cookie.split(';', 1)[0])
   return { cookie: values.join('; '), csrf: values[1]?.slice('__Host-wf_csrf='.length) ?? '' }
+}
+
+export function browserSessionCookies(origin: string, header: string): Parameters<BrowserContext['addCookies']>[0] {
+  const domain = new URL(origin).hostname
+  return header.split('; ').map(pair => {
+    const separator = pair.indexOf('=')
+    if (separator <= 0) throw new Error('Expected a session cookie name and value')
+    const name = pair.slice(0, separator)
+    return { name, value: pair.slice(separator + 1), domain, path: '/', secure: true,
+      sameSite: 'Lax', httpOnly: name === '__Host-wf_session' }
+  })
 }

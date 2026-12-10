@@ -9,6 +9,7 @@ import {
 } from '@wrongform/server'
 import type { HttpAppOptions } from '@wrongform/server'
 import { expect, test, vi } from 'vitest'
+import { browserSessionCookies } from './identity-test-fixture.js'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
 
@@ -485,10 +486,7 @@ async function exerciseAiSettingsInBrowser(base: string, cookie: string, csrfTok
   const browser = await chromium.launch()
   try {
     const context = await browser.newContext({ locale: 'en-US', viewport: { width: 390, height: 844 } })
-    await context.addCookies(cookie.split('; ').map(part => {
-      const separator = part.indexOf('=')
-      return { name: part.slice(0, separator), value: part.slice(separator + 1), url: base }
-    }))
+    await context.addCookies(browserSessionCookies(base, cookie))
     const page = await context.newPage()
     page.setDefaultTimeout(7_500)
     const errors: Error[] = []

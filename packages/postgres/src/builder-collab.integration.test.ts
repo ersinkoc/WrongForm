@@ -8,6 +8,7 @@ import { createHttpBuilderTransport, parseRealtimeClientFrame } from '@wrongform
 import type { BuilderDraft, FormSchema, NodeId, RealtimeClientMessage } from '@wrongform/builder-core'
 import { runCoreMigrations } from '@wrongform/kernel'
 import { expect, test } from 'vitest'
+import { browserSessionCookies } from './identity-test-fixture.js'
 import { collabFixture } from './builder-collab-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
 
@@ -37,10 +38,7 @@ async function pauseBuilderTransactions(pages: readonly Page[]) {
 
 async function editor(browser: Browser, origin: string, cookie: string) {
   const context = await browser.newContext({ locale: 'en-US', viewport: { width: 1440, height: 900 } })
-  await context.addCookies(cookie.split('; ').map(pair => {
-    const separator = pair.indexOf('=')
-    return { name: pair.slice(0, separator), value: pair.slice(separator + 1), url: origin }
-  }))
+  await context.addCookies(browserSessionCookies(origin, cookie))
   return context.newPage()
 }
 

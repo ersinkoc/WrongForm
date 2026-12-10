@@ -12,6 +12,7 @@ import {
   createRuntimeLinkRoutes, createRuntimeResumeRoutes, loadBrowserAssets, loadRuntimeSpa, startServer,
 } from '@wrongform/server'
 import { expect, test } from 'vitest'
+import { browserSessionCookies } from './identity-test-fixture.js'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { respondentChoicePlugin, writeRespondentChoiceFixture } from './respondent-choice-fixture.js'
 import { withTestDatabase } from './test-database.js'
@@ -219,10 +220,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each(['single', 'wizard
       const browser = await chromium.launch()
       try {
         const context = await browser.newContext({ locale: 'en-US', colorScheme: mode === 'wizard' ? 'dark' : 'light', viewport: { width: 390, height: 844 } })
-        await context.addCookies(cookie.split('; ').map(pair => {
-          const separator = pair.indexOf('=')
-          return { name: pair.slice(0, separator), value: pair.slice(separator + 1), url: origin }
-        }))
+        await context.addCookies(browserSessionCookies(origin, cookie))
         const page = await context.newPage()
         const errors: string[] = []
         const attempts: { version: string | undefined; cookie: string | undefined }[] = []

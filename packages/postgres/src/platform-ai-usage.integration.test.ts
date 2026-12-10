@@ -4,7 +4,7 @@ import { createIdentitySessions, createWrongformKernel, newId, platformAiUsageRe
 import { createHttpApp, createPlatformAiUsageRoute, createPlatformAuthenticator, createPluginAssets, createSessionAuthenticator,
   createSessionManagementRoutes, loadAdminSpa, loadBrowserAssets, sessionCookies, startServer } from '@wrongform/server'
 import { expect, test } from 'vitest'
-import { identityDatabase } from './identity-test-fixture.js'
+import { browserSessionCookies, identityDatabase } from './identity-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
 
 const totals = { attempts: '2', reportedAttempts: '2', pricedAttempts: '1', inputTokens: '32', outputTokens: '14', costMicros: '850' }
@@ -83,10 +83,7 @@ async function checkPlatformUsage(origin: string, cookie: string) {
   const browser = await chromium.launch()
   try {
     const context = await browser.newContext({ locale: 'en-US', viewport: { width: 390, height: 844 } })
-    await context.addCookies(cookie.split('; ').map(part => {
-      const separator = part.indexOf('=')
-      return { name: part.slice(0, separator), value: part.slice(separator + 1), url: origin }
-    }))
+    await context.addCookies(browserSessionCookies(origin, cookie))
     const page = await context.newPage()
     const failures: Error[] = []
     page.on('pageerror', failure => failures.push(failure))
