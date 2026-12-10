@@ -3598,6 +3598,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: PDF ve dışa aktarma işleri yeni özel dosyaları aynı kota altında saklar. Kuruluş API'si ve yönetim ekranı sınırı, saklanan dosya baytlarını ve etkin rezervasyonları gösterir.
 - Doğrulama: Altı dosyada 12 PostgreSQL testi ve üç Chromium testi geçti. Paylaşılan ve ayrı hedef işçileri kota reddinde yeni dosyayı yayımlamadı. Genel doğrulamanın kapsam koşusunda 2.983 test geçti.
 
+### P7-T16cf — Yönetim giriş ve kurtarma kontrollerini doğrula
+- [x] Durum
+- Bağımlılık: P7-T16m, P7-T16by, P7-T16ca
+- Referans: §2.1 ve §2.9, `07 §4.1`, ADR 0811, ADR 0850, ADR 0950, ADR 0951 ve ADR 1135
+- Dosyalar: Kimlik doğrulama kılavuzu, parola sözleşme ve PostgreSQL testleri, ASVS kanıtı
+- Kabul kriterleri: Yönetim giriş yöntemleri, deneme sınırları ve kurtarma kapsamı belgelenir. Deneme penceresi bitince etkin hesap tekrar giriş yapabilir. Parola istekleri ipucu ve güvenlik sorusu alanlarını reddeder. Açık kurtarma ve ikinci faktör ölçütleri ayrı kaydedilir.
+- Doğrulama: On dosyada 18 odaklı test geçti. Beş ASVS ölçütüne kanıt eklendi, dört açık ölçüt tanımlandı ve iki ölçüt için uygulanabilirlik kararı kaydedildi. Genel doğrulamanın kapsam koşusunda 2.984 test geçti.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.

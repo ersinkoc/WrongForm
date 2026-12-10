@@ -1,7 +1,7 @@
 import { scryptSync } from 'node:crypto'
 import { expect, test, vi } from 'vitest'
 import type { DatabasePools, SqlExecutor } from '../db/pools.js'
-import { createPasswordVerifier, hashPassword, passwordCredentialsSchema, verifyPasswordHash } from './passwords.js'
+import { changePasswordSchema, createPasswordVerifier, hashPassword, passwordCredentialsSchema, verifyPasswordHash } from './passwords.js'
 import { firstPlatformAdminSchema, firstPlatformAdminSetupSchema } from './platform-admin.js'
 
 test('retains a serializable email contract for OpenAPI while normalizing the runtime value', () => {
@@ -19,6 +19,17 @@ test('requires eight Unicode code points when provisioning an administrator', ()
     expect(schema.safeParse({ ...account, password: '🌿'.repeat(7) }).success).toBe(false)
     expect(schema.safeParse({ ...account, password: '🌿'.repeat(8) }).success).toBe(true)
     expect(schema.toJSONSchema()).toMatchObject({ properties: { password: { minLength: 8 } } })
+  }
+})
+
+test('rejects hints and knowledge-based questions in password requests', () => {
+  const credentials = { email: 'person@example.test', password: 'Synthetic password' }
+  const setup = { ...credentials, name: 'Test administrator' }
+  const change = { currentPassword: credentials.password, newPassword: 'Synthetic replacement password' }
+  for (const extra of [{ passwordHint: 'Fixture hint' }, { securityQuestion: 'Fixture question' }, { securityAnswer: 'Fixture answer' }]) {
+    expect(passwordCredentialsSchema.safeParse({ ...credentials, ...extra }).success).toBe(false)
+    expect(firstPlatformAdminSetupSchema.safeParse({ ...setup, ...extra }).success).toBe(false)
+    expect(changePasswordSchema.safeParse({ ...change, ...extra }).success).toBe(false)
   }
 })
 

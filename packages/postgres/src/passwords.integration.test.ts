@@ -24,12 +24,14 @@ test.runIf(databaseTests)('runs the installed password provider, HTTP admission 
       const legacy = 'scrypt$v1$' + salt.toString('base64url') + '$' + key.toString('base64url')
       const person = newId('usr')
       const admin = newId('usr')
+      const limitedAccount = newId('usr')
       await pool.query(`
         INSERT INTO core.users (id, name, email, password_hash, status, is_platform_admin) VALUES
           ($1, 'Person', 'Person@EXAMPLE.test', $5, 'active', false),
           ($2, 'Admin', 'admin@example.test', $4, 'active', true),
-          ($3, 'Disabled', 'disabled@example.test', $4, 'disabled', false)
-      `, [person, admin, newId('usr'), legacy, stronger])
+          ($3, 'Disabled', 'disabled@example.test', $4, 'disabled', false),
+          ($6, 'Rate limit fixture', 'quota@example.test', $5, 'active', false)
+      `, [person, admin, newId('usr'), legacy, stronger, limitedAccount])
       const db = identityDatabase(pool)
       const kernel = await createWrongformKernel({
         directory, database: db, plugins: [installation], corePackages: new Map([[installation.id, installation.package]]),
@@ -81,7 +83,7 @@ test.runIf(databaseTests)('runs the installed password provider, HTTP admission 
         expect((await post(' '.repeat(16_385))).status).toBe(413)
 
         for (let count = 0; count < 10; count++) {
-          const rejected = await login('quota@example.test')
+          const rejected = await login('quota@example.test', password.trim())
           expect(rejected.status).toBe(401)
           await rejected.arrayBuffer()
         }
@@ -120,6 +122,17 @@ test.runIf(databaseTests)('runs the installed password provider, HTTP admission 
         ])
         expect(JSON.stringify(audit)).not.toContain(password)
         expect(JSON.stringify(audit)).not.toContain('@example.test')
+
+        // Move only synthetic attempts outside the normal rolling window.
+        await pool.query(`UPDATE core.rate_limit_buckets SET window_start = window_start - interval '16 minutes'
+          WHERE key LIKE 'login:%' OR key LIKE 'login-ip:%'`)
+        await expect.poll(async () => {
+          const recovered = await login('quota@example.test')
+          if (recovered.ok) expect(await (await protectedRoute(readCookies(recovered))).json()).toEqual({ actor: { kind: 'user', id: limitedAccount } })
+          await recovered.arrayBuffer()
+          return recovered.status
+        }, { timeout: 4_000 }).toBe(200)
+        expect(await pool.query('SELECT status FROM core.users WHERE id = $1', [limitedAccount])).toEqual([{ status: 'active' }])
       } finally { await server.stop() }
     })
   } finally { await rm(directory, { recursive: true, force: true }) }

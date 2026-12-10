@@ -142,6 +142,8 @@ Use the audit timeline for administrative changes and security events. In the op
 
 ## Local password requirements
 
+The [management sign-in and recovery guide](../security/authentication.md) describes the available sign-in methods, their attempt limits and recovery steps.
+
 New local passwords require at least eight Unicode characters. Organization managers can raise the minimum in **Settings → General → Password requirements**. A member who belongs to several active organizations must meet the highest minimum. Existing passwords keep working until members change them.
 
 An upgraded installation may show a legacy breach-list requirement in this section. A manager can select **Remove the legacy breach-list requirement** and save to let members change their passwords under the local length rules.
