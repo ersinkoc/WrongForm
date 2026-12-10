@@ -14,16 +14,21 @@ const t = createRuntimeTranslation('en', new Map(), {})
 
 test('loads the ready receipt with the current session and downloads it on click', async () => {
   const path = `/api/public/v1/sessions/${session.id}/receipts/${submissionId}/document`
-  const download = path + '/download?exp=1800000000&sig=document-signature'
+  const download = path + '/download'
+  const grant = 'exp=1800000000&sig=document-signature'
   let requests = 0
   const fetch = vi.fn<typeof globalThis.fetch>(async (url, init) => {
     expect(new Headers(init?.headers).get('authorization')).toBe('Bearer ' + session.token)
-    if (url === download) return new Response('%PDF-1.7', { headers: { 'content-type': 'application/pdf' } })
+    if (url === download) {
+      expect(new Headers(init?.headers).get('x-wf-receipt-grant')).toBe(grant)
+      return new Response('%PDF-1.7', { headers: { 'content-type': 'application/pdf' } })
+    }
     expect(url).toBe(path)
+    expect(new Headers(init?.headers).get('x-wf-receipt-transport')).toBe('header')
     requests += 1
     if (requests === 1) return Response.json({ code: 'plugin.unavailable' }, { status: 503 })
     if (requests === 2) return Response.json({ status: 'queued' })
-    return Response.json({ status: 'ready', expiresAt: new Date(Date.now() + 3_600_000).toISOString(), filename: 'request-7.pdf', url: download })
+    return Response.json({ status: 'ready', expiresAt: new Date(Date.now() + 3_600_000).toISOString(), filename: 'request-7.pdf', url: download + '#' + grant })
   })
   const clicked = vi.fn()
   const action = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {

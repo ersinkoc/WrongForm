@@ -430,17 +430,20 @@ export function createRespondentClient(options: Pick<WrongformClientOptions, 'fe
     },
     async receiptDocument(id: string, token: string, submissionId: string, signal?: AbortSignal) {
       const { respondentReceiptDocumentSchema } = await import('@wrongform/schema/inbox')
-      return json(send(receiptDocumentPath(id, submissionId), 'GET', undefined, signal, bearer(token)), respondentReceiptDocumentSchema)
+      const headers = { ...bearer(token).headers, 'X-WF-Receipt-Transport': 'header' }
+      return json(send(receiptDocumentPath(id, submissionId), 'GET', undefined, signal, { headers }), respondentReceiptDocumentSchema)
     },
     async downloadReceiptDocument(id: string, token: string, submissionId: string, url: string, signal?: AbortSignal) {
       const path = receiptDocumentPath(id, submissionId) + '/download'
-      if (!url.startsWith(path + '?')) throw new WrongformApiError(0, 'http.invalid_response')
+      const headerTransport = url.startsWith(path + '#')
+      if (!headerTransport && !url.startsWith(path + '?')) throw new WrongformApiError(0, 'http.invalid_response')
       const search = new URLSearchParams(url.slice(path.length + 1))
       const [exp] = search.getAll('exp')
       const [sig] = search.getAll('sig')
       if (search.size !== 2 || !exp || !sig) throw new WrongformApiError(0, 'http.invalid_response')
-      const response = await send(path + '?' + new URLSearchParams({ exp, sig }), 'GET', undefined, signal,
-        { headers: { ...bearer(token).headers, Accept: 'application/pdf' } })
+      const grant = new URLSearchParams({ exp, sig }).toString()
+      const headers = { ...bearer(token).headers, Accept: 'application/pdf', ...(headerTransport && { 'X-WF-Receipt-Grant': grant }) }
+      const response = await send(headerTransport ? path : path + '?' + grant, 'GET', undefined, signal, { headers })
       if (response.headers.get('content-type')?.split(';')[0] !== 'application/pdf') {
         throw new WrongformApiError(response.status, 'http.invalid_response')
       }

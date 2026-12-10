@@ -696,3 +696,26 @@ test('loads the respondent receipt PDF with its session credential only on the m
   await expect(client.downloadReceiptDocument(sessionId, 'session-token', submissionId, download + '&sig=duplicate')).rejects.toMatchObject({ code: 'http.invalid_response' })
   expect(fetch).toHaveBeenCalledTimes(2)
 })
+
+test('negotiates a header grant and downloads a receipt without proof in the HTTP address', async () => {
+  const sessionId = 'rs_' + '1'.repeat(26)
+  const submissionId = 'sub_' + '2'.repeat(26)
+  const status = `/api/public/v1/sessions/${sessionId}/receipts/${submissionId}/document`
+  const path = status + '/download'
+  const grant = 'exp=1800000000&sig=receipt-proof'
+  const fetch = vi.fn<typeof globalThis.fetch>(async url => url === status
+    ? Response.json({ status: 'ready', expiresAt: '2027-01-15T08:00:00Z', filename: 'receipt.pdf', url: path + '#' + grant })
+    : new Response('%PDF-1.7', { headers: { 'content-type': 'application/pdf' } }))
+  const client = createRespondentClient({ fetch })
+  const result = await client.receiptDocument(sessionId, 'session-token', submissionId)
+  if (result.status !== 'ready') expect.unreachable('Expected a ready PDF')
+  expect(new Headers(fetch.mock.calls[0]?.[1]?.headers).get('x-wf-receipt-transport')).toBe('header')
+  expect(await (await client.downloadReceiptDocument(sessionId, 'session-token', submissionId, result.url)).text()).toBe('%PDF-1.7')
+  expect(fetch.mock.calls[1]?.[0]).toBe(path)
+  const headers = new Headers(fetch.mock.calls[1]?.[1]?.headers)
+  expect(headers.get('authorization')).toBe('Bearer session-token')
+  expect(headers.get('x-wf-receipt-grant')).toBe(grant)
+  await expect(client.downloadReceiptDocument(sessionId, 'session-token', submissionId, result.url + '&sig=duplicate'))
+    .rejects.toMatchObject({ code: 'http.invalid_response' })
+  expect(fetch).toHaveBeenCalledTimes(2)
+})

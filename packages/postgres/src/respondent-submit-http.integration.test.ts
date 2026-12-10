@@ -539,8 +539,8 @@ runInPostgres('releases a ready PDF only to the same respondent session with a l
       const replay = await send(requestBody({ answer_0: 'Private receipt' }, []), 'download')
       expect(await replay.json()).toEqual(result)
       const status = (session: string) => `/api/public/v1/sessions/${session}/receipts/${result.submissionId}/document`
-      const request = (path: string, token: string | null = first.token) => app.fetch(new Request(new URL(path, publicUrl), {
-        headers: token ? { Authorization: 'Bearer ' + token } : {},
+      const request = (path: string, token: string | null = first.token, headers?: Record<string, string>) => app.fetch(new Request(new URL(path, publicUrl), {
+        headers: { ...(token && { Authorization: 'Bearer ' + token }), ...headers },
       }), '192.0.2.41')
       const own = status(first.session.id)
       expect((await request(own, null)).status).toBe(401)
@@ -567,10 +567,25 @@ runInPostgres('releases a ready PDF only to the same respondent session with a l
       expect(pdf.headers.get('content-type')).toBe('application/pdf')
       expect(pdf.headers.get('content-disposition')).toContain('attachment;')
       expect(await pdf.text()).toContain('Private respondent fixture')
+      const issued = await request(own, first.token, { 'X-WF-Receipt-Transport': 'header' })
+      const privateGrant = new URL(v.object({ url: v.string() }).parse(await issued.json()).url, publicUrl)
+      expect(privateGrant.pathname).toBe(own + '/download')
+      expect(privateGrant.search).toBe('')
+      expect(privateGrant.hash).toMatch(/^#exp=\d+&sig=/u)
+      const proof = { 'X-WF-Receipt-Grant': privateGrant.hash.slice(1) }
+      expect((await request(privateGrant.pathname)).status).toBe(404)
+      expect((await request(privateGrant.pathname, null, proof)).status).toBe(401)
+      expect((await request(status(elsewhere.session.id) + '/download', elsewhere.token, proof)).status).toBe(404)
+      expect((await request(ready.url, first.token, proof)).status).toBe(404)
+      expect((await request(privateGrant.pathname, first.token, { 'X-WF-Receipt-Grant': proof['X-WF-Receipt-Grant'] + '&sig=duplicate' })).status).toBe(404)
+      const partial = await request(privateGrant.pathname, first.token, { ...proof, Range: 'bytes=0-4' })
+      expect(partial.status).toBe(206)
+      expect(await partial.text()).toBe('%PDF-')
       expect((await request(own + '/download?exp=1&sig=' + encodeURIComponent(download.searchParams.get('sig') ?? ''))).status).toBe(404)
       expect((await request(ready.url + '&sig=duplicate')).status).toBe(404)
       await pool.query('UPDATE core.documents SET revoked_at = clock_timestamp() WHERE tenant_id = $1 AND id = $2', [tenantId, documentId])
       expect((await request(ready.url)).status).toBe(404)
+      expect((await request(privateGrant.pathname, first.token, proof)).status).toBe(404)
       expect((await request(own)).status).toBe(404)
     } finally { await kernel.stop(); await rm(directory, { recursive: true, force: true }) }
   })
@@ -623,14 +638,9 @@ runInPostgres('serves an assigned receipt only while its session and primary wor
         const { submissionId } = result
         expect(await source.query('SELECT id FROM core.document_render_jobs WHERE tenant_id = $1', [tenantId])).toEqual([])
         const status = `/api/public/v1/sessions/${first.session.id}/receipts/${submissionId}/document`
-        const request = (path: string, token: string | null = first.token) => app.fetch(new Request(new URL(path, publicUrl), {
-          headers: token ? { Authorization: 'Bearer ' + token } : {},
+        const request = (path: string, token: string | null = first.token, headers?: Record<string, string>) => app.fetch(new Request(new URL(path, publicUrl), {
+          headers: { ...(token && { Authorization: 'Bearer ' + token }), ...headers },
         }))
-        const checkStatus = async (path: string, token: string | null = first.token) => {
-          const response = await request(path, token)
-          await response.body?.cancel()
-          return response.status
-        }
         expect(await (await request(status)).json()).toEqual({ status: 'queued' })
         const [job] = await target.query('SELECT id, pdfa FROM core.document_render_jobs WHERE tenant_id = $1 AND submission_id = $2', [tenantId, submissionId])
         expect(job?.pdfa).toBe(false)
@@ -638,19 +648,25 @@ runInPostgres('serves an assigned receipt only while its session and primary wor
         const worker = createDocumentRenderJob({ database: assigned, kernel, storage, publicUrl: publicUrl.href,
           assignment: { primary: database, tenantId, reference: 'receipt-fixture' } })
         await worker.handle({ tenantId, documentId }, new AbortController().signal)
-        const { url } = v.object({ status: v.literal('ready'), url: v.string() }).parse(await (await request(status)).json())
-        expect(await checkStatus(url, null)).toBe(401)
-        expect(await (await request(url)).text()).toContain('Private respondent fixture')
+        const { url } = v.object({ status: v.literal('ready'), url: v.string() }).parse(
+          await (await request(status, first.token, { 'X-WF-Receipt-Transport': 'header' })).json())
+        const download = new URL(url, publicUrl)
+        expect(download.pathname).toBe(status + '/download')
+        expect(download.search).toBe('')
+        const proof = { 'X-WF-Receipt-Grant': download.hash.slice(1) }
+        const getPdf = (token: string | null = first.token) => request(download.pathname, token, proof)
+        expect((await getPdf(null)).status).toBe(401)
+        expect(await (await getPdf()).text()).toContain('Private respondent fixture')
         await source.query('UPDATE core.workspaces SET archived_at = clock_timestamp() WHERE tenant_id = $1 AND id = $2', [tenantId, workspaceId])
-        expect(await checkStatus(url)).toBe(404)
+        expect((await getPdf()).status).toBe(404)
         await source.query('UPDATE core.workspaces SET archived_at = NULL WHERE tenant_id = $1 AND id = $2', [tenantId, workspaceId])
         await target.query('UPDATE core.documents SET revoked_at = clock_timestamp() WHERE tenant_id = $1 AND id = $2', [tenantId, documentId])
-        expect(await checkStatus(url)).toBe(404)
+        expect((await getPdf()).status).toBe(404)
         await target.query('UPDATE core.documents SET revoked_at = NULL WHERE tenant_id = $1 AND id = $2', [tenantId, documentId])
         const expiredAt = new Date(Date.now() - 60_000)
         await target.query(`UPDATE core.respondent_sessions SET started_at = $3::timestamptz - interval '1 minute', expires_at = $3
           WHERE tenant_id = $1 AND id = $2`, [tenantId, first.session.id, expiredAt])
-        expect(await checkStatus(url)).toBe(404)
+        expect((await getPdf()).status).toBe(404)
       } finally { await kernel.stop(); await rm(directory, { recursive: true, force: true }) }
     })
   })

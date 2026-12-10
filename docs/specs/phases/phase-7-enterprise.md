@@ -3758,6 +3758,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Yeni bağlantı kanıtı tarayıcı parçasındadır. Hazırlama ve onay istekleri sabit adreslerde aynı kökenli gövdeler kullanır. Önizleme oturum açmaz. Onay cookie'si özgün kanıta bağlıdır. Tek kullanımlılık, süre, yönetim hedefi, MFA, denetim ve eski bağlantılar korunur.
 - Doğrulama: Dört çekirdek ve üç PostgreSQL testi, yönetim tarayıcı provası ve SMTP'li Docker Compose provası geçti. Chromium, Firefox ve WebKit HTTPS ters vekilinde kimlik sağlayıcısına yalnız açık onaydan sonra ulaştı. Genel doğrulamada 3.002 test geçti.
 
+### P7-T16cz — Makbuz PDF’sinin indirme imzasını HTTP adresinden çıkar
+- [x] Durum
+- Bağımlılık: P7-T16cy
+- Referans: §2.9, `07 §4.7`, ADR 0567 ve ADR 1194
+- Dosyalar: Makbuz indirme uçları, SDK, Chromium ve PostgreSQL testleri
+- Kabul kriterleri: Güncel istemci imzayı sabit adrese başlıkta taşır. Mevcut sorgu istemcileri çalışır. İmza, oturum, dosya, süre, kuruluş ve çalışma alanı doğrulanır. Çift taşıma reddedilir ve PDF indirme çalışır.
+- Doğrulama: 54 SDK ve PostgreSQL testi ile üç Chromium testi geçti. Paylaşımlı ve atanmış veritabanlarında erişim ve iptal sınırları doğrulandı. Genel doğrulamada 3.003 test geçti.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.

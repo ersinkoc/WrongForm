@@ -83,24 +83,32 @@ export function createRespondentReceiptDocumentRoutes({ database, requests, stor
   }
   return [{
     path: documentPath, method: 'get', operationId: 'getRespondentReceiptDocument', summary: 'Get the current session’s receipt PDF status',
-    parameters, rateLimit, responses: { 200: { description: 'Receipt PDF status', schema: respondentReceiptDocumentSchema } },
+    parameters: [...parameters, { in: 'header', name: 'X-WF-Receipt-Transport', required: false, schema: v.string() }],
+    rateLimit, responses: { 200: { description: 'Receipt PDF status', schema: respondentReceiptDocumentSchema } },
     async handler(event) {
       const record = await load(event)
       if (record.status !== 'ready') return jsonResponse(record, 200, privateFileHeaders)
       const { file, tenantId, now, id, submissionId } = record
       const grant = links.issue({ tenantId, fileId: file.fileId, disposition: 'attachment' }, now)
-      const url = downloadPath(id, submissionId) + new URL(grant.url).search
+      const signedQuery = new URL(grant.url).search
+      const proof = event.request.headers.get('x-wf-receipt-transport') === 'header' ? '#' + signedQuery.slice(1) : signedQuery
+      const url = downloadPath(id, submissionId) + proof
       return jsonResponse(respondentReceiptDocumentSchema.parse({ status: record.status, url, expiresAt: grant.expiresAt, filename: file.name }), 200, privateFileHeaders)
     },
   }, {
     path: `${documentPath}/download`, method: 'get', operationId: 'downloadRespondentReceiptDocument', summary: 'Download the current session’s signed PDF',
-    parameters: [...parameters, ...signedFileParameters(true)], rateLimit,
+    parameters: [...parameters, ...signedFileParameters(false),
+      { in: 'header', name: 'X-WF-Receipt-Grant', required: false, schema: v.string() }], rateLimit,
     responses: { 200: { description: 'Receipt PDF bytes', contentType: 'application/pdf' }, 206: { description: 'Receipt PDF range', contentType: 'application/pdf' } },
     async handler(event) {
       const { request } = event
       const { searchParams } = new URL(request.url)
-      const [expiry, extraExpiry] = searchParams.getAll('exp')
-      const [signature, extraSignature] = searchParams.getAll('sig')
+      const header = request.headers.get('x-wf-receipt-grant')
+      if (header !== null && (searchParams.size !== 0 || header.length > 256)) return unavailableFile()
+      const proof = header === null ? searchParams : new URLSearchParams(header)
+      if (header !== null && proof.size !== 2) return unavailableFile()
+      const [expiry, extraExpiry] = proof.getAll('exp')
+      const [signature, extraSignature] = proof.getAll('sig')
       if (!expiry || !signature || extraExpiry !== undefined || extraSignature !== undefined) return unavailableFile()
       const record = await load(event)
       if (record.status !== 'ready') return unavailableFile()

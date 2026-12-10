@@ -897,8 +897,10 @@ Görünüm `{ name, visibility, query }` ile oluşturulur. PATCH isteği güncel
 | `GET /api/v1/forms/:id/draft/pdf-sources/:fileId/pages/:page` | `forms:read` ve `documents:manage` — sıfır tabanlı kaynak sayfası, 120 DPI özel PNG |
 | `GET /api/v1/forms/:id/draft/print-templates` | `forms:read` — form için kullanılabilen otomatik ve tasarlanmış şablonlar, ayrıca belge yönetim yetkisiyle formun yayımlanmış yerleşim şablonları |
 | `POST /api/v1/submissions/:id/documents` | `submissions:read`, `documents:generate`, `documents:read` — `{ templateId? }`, `Idempotency-Key`, `202 { id, status: 'queued' }` |
-| `GET /api/public/v1/sessions/:id/receipts/:submissionId/document` | Kabul eden yanıt oturumu — `queued`, `failed` veya `ready` ve bir saatlik imzalı adres |
-| `GET /api/public/v1/sessions/:id/receipts/:submissionId/document/download` | Aynı oturum belirteci ve belgeye özel imza — `application/pdf` |
+| `GET /api/public/v1/sessions/:id/receipts/:submissionId/document` | Kabul eden yanıt oturumu — `queued`, `failed` veya `ready` ve bir saatlik imza. `X-WF-Receipt-Transport: header` seçilirse imza adresin tarayıcı parçasındadır. |
+| `GET /api/public/v1/sessions/:id/receipts/:submissionId/document/download` | Aynı oturum belirteci ve `X-WF-Receipt-Grant` başlığında `exp=…&sig=…` veya eski sorgu çifti — `application/pdf` |
+
+Güncel SDK, makbuz PDF’sinin imzasını sabit indirme adresine başlıkta iletir. Başlık ve sorgu imzaları aynı istekte reddedilir. Eski istemciler imzalı sorgu kullanmaya devam edebilir. Bkz. [ADR 1194](../adr/1194-send-receipt-download-grants-in-headers.md).
 | `GET /api/v1/document-jobs/:id` | `submissions:read` ve `documents:read` — isteyen kimlik için `{ id, status }` |
 | `GET /api/v1/submissions/:id/documents` | `submissions:read` ve `documents:read` — sayfalı belge listesi |
 | `POST /api/v1/documents/bulk` | `submissions:read`, `documents:read`, `documents:generate` — `{ formId, submissionIds \| filter, templateId?, merge }`, `Idempotency-Key`, `202 { id, status: 'queued', total }` |
