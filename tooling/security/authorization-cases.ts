@@ -1034,6 +1034,15 @@ export const authorizationCases = [
     operations: ['readRespondentEdit', 'validateRespondentEditField', 'saveRespondentEdit'],
   },
   {
+    id: 'response-correction-authority-matrix-contract',
+    file: 'packages/postgres/src/submission-correction.integration.test.ts',
+    title: 'keeps renewed email correction proofs and edits on the original response in two organizations',
+    scenario: 'Separate organization responses and recipients use the legacy and bearer correction transports. Recovery, authorization, options, validation and edits stay on the original response and permitted fields.',
+    operations: ['authorizeEmailedCorrection', 'authorizeEmailedCorrectionWithBearer', 'refreshEmailedCorrection', 'refreshEmailedCorrectionWithBearer',
+      'readRespondentEdit', 'readRespondentEditWithBearer', 'readRespondentEditOptions', 'readRespondentEditOptionsWithBearer',
+      'validateRespondentEditField', 'validateRespondentEditFieldWithBearer', 'saveRespondentEdit', 'saveRespondentEditWithBearer'],
+  },
+  {
     id: 'response-correction-shared-ordinary-contract',
     file: 'packages/postgres/src/submission-correction.integration.test.ts',
     title: 'creates one private correction request for the shared response (ordinary)',
