@@ -3813,6 +3813,15 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Dosyalar: Docker Compose provası, ZAP planı, CI ve tarayıcı yanıtları kılavuzu
 - Kabul kriterleri: Yalıtılmış Compose kurulumunda belirlenmiş anonim GET istekleri beklenen durum kodlarını döndürür. Pasif analiz tamamlanır. Orta veya yüksek bulgu, plan uyarısı veya hata CI adımını başarısız kılar. JSON raporu CI'da saklanır.
 - Doğrulama: ZAP 2.17.1 sekiz yanıtta orta veya yüksek bulgu üretmedi. Tek bilgilendirme kaydı JSON raporuna yazıldı. Beklenen HTTP kodu değiştirilmiş prova hata koduyla tamamlandı ve raporu korudu. İş akışı actionlint ile doğrulandı. Genel doğrulamada 3.006 test geçti.
+- GitHub Actions'ta tarama ve rapor yükleme adımları geçti. [CI raporu](https://github.com/ersinkoc/WrongForm/actions/runs/48472788404#artifacts)
+
+### P7-T16dg — Varsayılan rollerle gelen kutusu yetkilerini doğrula
+- [x] Durum
+- Bağımlılık: P7-T16dd, P7-T16dc
+- Referans: §2.9, `07 §4.6, §6`, ADR 1200
+- Dosyalar: PostgreSQL rol sözleşmesi ve ASVS kanıtı
+- Kabul kriterleri: Beş varsayılan rol iki kuruluşta yanıt listesi ve ayrıntısını kendi kapsamıyla okur. Hassas değerleri yalnız izinli rol görür. Etiket, not ve çıktı geçmişi izinleri ayrı ayrı uygulanır. Kullanıcı yalnız kendi çıktı işini görür. Kuruluş dışındaki işlemler reddedilir. Saklanan etiket, not ve hassas okuma kayıtları izinli işlemlerle eşleşir.
+- Doğrulama: Beş rolün iki kuruluşta açtığı 10 oturumla 190 sabit yönetim isteği doğrulandı. İlgili 13 PostgreSQL testi, ASVS liste denetimi ve genel doğrulamada 3.006 test geçti.
 
 ## 4. Çıkış kapısı
 

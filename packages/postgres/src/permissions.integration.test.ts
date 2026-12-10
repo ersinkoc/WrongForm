@@ -1,6 +1,8 @@
-import { can, createIdentitySessions, createWrongformKernel, emptySchema, newId, runCoreMigrations, systemRolePermissions } from '@wrongform/kernel'
-import { createFormRoutes, createHttpApp, createSessionAuthenticator, createSessionManagementRoutes, createTenantMemberRoutes,
-  createTenantRoleRoutes, createTenantSettingsRoutes, sessionCookies } from '@wrongform/server'
+import { can, createIdentitySessions, createWrongformKernel, emptySchema, newId, ResponseKeyRing, runCoreMigrations,
+  systemRolePermissions, TenantResponseKeyStore } from '@wrongform/kernel'
+import { createFormRoutes, createHttpApp, createProtectedResponseValues, createResponseExportRoutes, createSessionAuthenticator,
+  createSessionManagementRoutes, createSubmissionDetailRoute, createSubmissionListRoute, createSubmissionMetadataRoute,
+  createSubmissionNoteRoute, createTenantMemberRoutes, createTenantRoleRoutes, createTenantSettingsRoutes, sessionCookies } from '@wrongform/server'
 import { expect, test } from 'vitest'
 import { identityDatabase } from './identity-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
@@ -124,60 +126,96 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('enforces tenant and wo
   })
 }, 20_000)
 
-test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('enforces the documented management reads for every default role in both organizations', async () => {
+test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('enforces management and inbox permissions for every default role in both organizations', async () => {
   await withTestDatabase(async ({ pool }) => {
     await runCoreMigrations(pool)
     await pool.query("INSERT INTO core.plans (id, name, limits) VALUES ('role-contract', 'Role contract', '{}')")
     const roles = [
-      { key: 'owner', manage: 200, create: 200 },
-      { key: 'admin', manage: 200, create: 200 },
-      { key: 'editor', manage: 403, create: 200 },
-      { key: 'reviewer', manage: 403, create: 403 },
-      { key: 'viewer', manage: 403, create: 403 },
+      { key: 'owner', manage: 200, create: 200, edit: 200, note: 201, export: 200, readSensitive: true },
+      { key: 'admin', manage: 200, create: 200, edit: 200, note: 201, export: 200, readSensitive: true },
+      { key: 'editor', manage: 403, create: 200, edit: 403, note: 403, export: 403, readSensitive: false },
+      { key: 'reviewer', manage: 403, create: 403, edit: 200, note: 201, export: 403, readSensitive: false },
+      { key: 'viewer', manage: 403, create: 403, edit: 403, note: 403, export: 403, readSensitive: false },
     ] as const
     const accounts = roles.map(role => ({ ...role, userId: newId('usr') }))
     for (const { key, userId } of accounts) {
       await pool.query('INSERT INTO core.users (id, name, email) VALUES ($1, $2, $3)', [userId, key, key + '@example.test'])
     }
     const owner = accounts[0]?.userId ?? expect.unreachable('Expected the organization owner')
+    const database = identityDatabase(pool, ['outbox'])
+    const masterKey = Buffer.alloc(32, 93)
+    const protection = createProtectedResponseValues(new TenantResponseKeyStore(new ResponseKeyRing(1, [{ version: 1, key: masterKey }])))
+    const blank = emptySchema('en')
+    const visibleId = newId('nd')
+    const privateId = newId('nd')
+    const field = { kind: 'field', type: 'core-fields/text', typeVersion: 1, props: {}, layout: { span: 12 } } as const
+    const publication: typeof blank = { ...blank, pages: blank.pages.map(page => ({ ...page, children: [visibleId, privateId] })),
+      nodes: {
+        [visibleId]: { ...field, id: visibleId, key: 'summary' },
+        [privateId]: { ...field, id: privateId, key: 'restricted', sensitive: true },
+      } }
     async function seedOrganization(slug: string) {
       const tenantId = newId('tnt')
       const workspaceId = newId('ws')
       const formId = newId('frm')
+      const versionId = newId('fv')
+      const submissionId = newId('sub')
+      const values = { summary: slug, restricted: `restricted-${slug}` }
+      const exportIds = new Map<string, string>()
       await pool.query("INSERT INTO core.tenants (id, slug, name, status, plan_id) VALUES ($1,$2,$2,'active','role-contract')", [tenantId, slug])
       await pool.query("INSERT INTO core.workspaces (id, tenant_id, name) VALUES ($1,$2,'Forms workspace')", [workspaceId, tenantId])
       await pool.query(`INSERT INTO core.forms (id, tenant_id, workspace_id, title, slug, status, draft_schema, created_by)
-        VALUES ($1,$2,$3,'Fixture form','fixture','draft',$4::jsonb,$5)`, [formId, tenantId, workspaceId, emptySchema('en'), owner])
+        VALUES ($1,$2,$3,'Fixture form','fixture','draft',$4::jsonb,$5)`, [formId, tenantId, workspaceId, publication, owner])
+      await pool.query(`INSERT INTO core.form_versions (id, tenant_id, form_id, version, schema, schema_hash, plugin_lock, draft_rev, published_by)
+        VALUES ($1,$2,$3,1,$4::jsonb,'role-contract','{}',0,$5)`, [versionId, tenantId, formId, publication, owner])
+      await pool.query("UPDATE core.forms SET current_version_id = $3, status = 'published' WHERE tenant_id = $1 AND id = $2", [tenantId, formId, versionId])
+      await database.withTenant(tenantId, async tx => {
+        const sealed = await protection.seal(tx, { tenantId, submissionId }, publication, values)
+        await tx.query(`INSERT INTO core.submissions (id,tenant_id,form_id,form_version_id,number,"values",encrypted_values,key_version,meta)
+          VALUES ($1,$2,$3,$4,1,$5::jsonb,$6::bytea,$7,'{}')`,
+        [submissionId, tenantId, formId, versionId, sealed.values, sealed.encryptedValues, sealed.keyVersion])
+      })
       for (const { key, userId } of accounts) {
         const roleId = newId('rol')
         await pool.query('INSERT INTO core.roles (id, tenant_id, key, name, permissions, is_system) VALUES ($1,$2,$3,$3,$4,true)',
           [roleId, tenantId, key, systemRolePermissions[key]])
         await pool.query("INSERT INTO core.memberships (id, tenant_id, user_id, role_id, status) VALUES ($1,$2,$3,$4,'active')",
           [newId('mem'), tenantId, userId, roleId])
+        const exportId = newId('exp')
+        await pool.query(`INSERT INTO core.exports (id,tenant_id,form_id,form_version_id,format,locale,query,latest_number,requested_by,requested_by_kind)
+          VALUES ($1,$2,$3,$4,'csv','en','{}',1,$5,'user')`, [exportId, tenantId, formId, versionId, userId])
+        exportIds.set(key, exportId)
       }
-      return { tenantId, formId }
+      return { tenantId, formId, submissionId, values, exportIds }
     }
     const north = await seedOrganization('north-contract')
     const south = await seedOrganization('south-contract')
-    const database = identityDatabase(pool)
     const kernel = await createWrongformKernel({
       directory: process.cwd(), database, plugins: [], enabledPluginIds: () => new Set(), hookLogger: { warn() {}, error() {} },
     })
     try {
       const authz = kernel.authorization ?? expect.unreachable('Expected PostgreSQL authorization')
-      const sessions = createIdentitySessions(database, { masterKey: new Uint8Array(32).fill(93) })
+      const sessions = createIdentitySessions(database, { masterKey })
+      const publicUrl = 'https://wrongform.test'
       const app = createHttpApp({
         version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
         security: { requests: kernel.requests, authenticate: createSessionAuthenticator({ sessions, resolvePermissions: authz.resolvePermissions }) },
         routes: [...createFormRoutes(kernel), ...createTenantSettingsRoutes({ kernel }),
-          ...createTenantMemberRoutes({ kernel }), ...createTenantRoleRoutes({ kernel })],
+          ...createTenantMemberRoutes({ kernel }), ...createTenantRoleRoutes({ kernel }),
+          createSubmissionListRoute(kernel), createSubmissionDetailRoute(kernel, protection),
+          createSubmissionMetadataRoute(kernel), createSubmissionNoteRoute(kernel),
+          ...createResponseExportRoutes({ kernel, storage: undefined, masterKey, publicUrl })],
       })
       for (const account of accounts) {
         for (const [current, other] of [[north, south], [south, north]] as const) {
           const session = await sessions.issue(account.userId, { mfaSatisfied: false })
           await sessions.switchTenant(session, current.tenantId)
           const cookie = sessionCookies(session).map(value => value.split(';', 1)[0]).join('; ')
-          const request = (path: string) => app.fetch(new Request('https://wrongform.test/api/v1' + path, { headers: { cookie } }))
+          const request = (path: string, method = 'GET', body?: object, extra?: Record<string, string>) =>
+            app.fetch(new Request(publicUrl + '/api/v1' + path, { method,
+              headers: { cookie, 'X-WF-CSRF': session.csrfToken, ...(body && { 'Content-Type': 'application/json' }), ...extra },
+              ...(body && { body: JSON.stringify(body) }),
+            }))
           const visibleForm = await request('/forms/' + current.formId)
           expect(visibleForm.status, account.key).toBe(200)
           expect(await visibleForm.json()).toMatchObject({ id: current.formId })
@@ -189,7 +227,69 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('enforces the documente
             expect(response.status, account.key + ' ' + path).toBe(status)
             await response.body?.cancel()
           }
+
+          const list = await request(`/forms/${current.formId}/submissions`)
+          expect(list.status, account.key).toBe(200)
+          expect(await list.json()).toMatchObject({ items: [{ id: current.submissionId, formId: current.formId }] })
+          const item = `/submissions/${current.submissionId}`
+          const detail = await request(item)
+          expect(detail.status, account.key).toBe(200)
+          const tag = detail.headers.get('etag') ?? expect.unreachable('Expected a response revision')
+          const received: unknown = await detail.json()
+          expect(received).toMatchObject({ id: current.submissionId, sensitiveValuesHidden: !account.readSensitive,
+            values: account.readSensitive ? current.values : { summary: current.values.summary } })
+          if (!account.readSensitive) expect(JSON.stringify(received)).not.toContain(current.values.restricted)
+
+          const edit = { tags: [account.key] }
+          const headers = { 'If-Match': tag }
+          const updated = await request(item, 'PATCH', edit, headers)
+          expect(updated.status, account.key).toBe(account.edit)
+          if (account.edit === 200) expect(await updated.json()).toMatchObject(edit)
+          else await updated.body?.cancel()
+          const note = { text: `Contract note from ${account.key}` }
+          const noteKey = { 'Idempotency-Key': `contract-${account.key}` }
+          const added = await request(item + '/notes', 'POST', note, noteKey)
+          expect(added.status, account.key).toBe(account.note)
+          await added.body?.cancel()
+
+          const ownExport = current.exportIds.get(account.key) ?? expect.unreachable('Expected the requester’s fixture job')
+          const otherAccount = account.key === 'owner' ? 'admin' : 'owner'
+          const peerExport = current.exportIds.get(otherAccount) ?? expect.unreachable('Expected another requester’s fixture job')
+          const history = await request(`/forms/${current.formId}/exports`)
+          expect(history.status, account.key).toBe(account.export)
+          if (account.export === 200) expect(await history.json()).toMatchObject({ items: [{ id: ownExport }] })
+          else await history.body?.cancel()
+          const job = await request(`/exports/${ownExport}`)
+          expect(job.status, account.key).toBe(account.export)
+          if (account.export === 200) expect(await job.json()).toMatchObject({ id: ownExport })
+          else await job.body?.cancel()
+
+          const foreignItem = `/submissions/${other.submissionId}`
+          const foreignExport = other.exportIds.get(account.key) ?? expect.unreachable('Expected the other organization’s fixture job')
+          for (const [result, status] of [
+            [await request(`/forms/${other.formId}/submissions`), 404],
+            [await request(foreignItem), 404],
+            [await request(foreignItem, 'PATCH', edit, headers), account.edit === 200 ? 404 : 403],
+            [await request(foreignItem + '/notes', 'POST', note, noteKey), account.note === 201 ? 404 : 403],
+            [await request(`/forms/${other.formId}/exports`), 404],
+            [await request(`/exports/${foreignExport}`), 404],
+            [await request(`/exports/${peerExport}`), 404],
+          ] as const) {
+            expect(result.status, account.key).toBe(status)
+            await result.body?.cancel()
+          }
         }
+      }
+      for (const { tenantId, submissionId } of [north, south]) {
+        expect(await pool.query('SELECT tags FROM core.submissions WHERE tenant_id = $1 AND id = $2', [tenantId, submissionId]))
+          .toEqual([{ tags: ['reviewer'] }])
+        expect(await pool.query(`SELECT data->>'text' AS text FROM core.submission_events
+          WHERE tenant_id = $1 AND submission_id = $2 AND type = 'note' ORDER BY text`, [tenantId, submissionId]))
+          .toEqual(['admin', 'owner', 'reviewer'].map(role => ({ text: `Contract note from ${role}` })))
+        const readers = accounts.filter(account => account.readSensitive).map(account => account.userId).sort()
+        expect(await pool.query(`SELECT actor->>'id' AS id FROM core.audit_log
+          WHERE tenant_id = $1 AND subject_id = $2 AND action = 'submission.sensitive_read' ORDER BY id`, [tenantId, submissionId]))
+          .toEqual(readers.map(id => ({ id })))
       }
     } finally { await kernel.stop() }
   })
