@@ -5,7 +5,6 @@ import type { DatabasePools, IdentitySessions, SqlExecutor, WrongformKernel } fr
 import { slugSchema } from '../../api/schemas/platform-tenancy.js'
 import { jsonBodyRoute, jsonResponse, readLimitedText } from '../../http/json.js'
 import type { HttpRequest, HttpRoute } from '../../http/route.js'
-import { readUniqueCookie } from '../../http/security.js'
 import { invalidFederatedIdentity, linkFederatedAccount, lockFederatedTenant, ownsVerifiedEmailDomain } from './federated-account.js'
 import { applyFederatedMembership } from './federated-membership.js'
 import { samlPortalPath, samlPublicPath, samlServiceProvider } from './saml-addresses.js'
@@ -16,6 +15,7 @@ import { issuedSessionCookies, sessionProof } from './session-http.js'
 import type { TenantSessionPolicy } from './tenant-sso-policy.js'
 import type { TenantNetworkPolicy } from './tenant-network.js'
 import { supportsFederatedSignIn } from './federated-origin.js'
+import { createFederatedProofCookie } from './federated-proof-cookie.js'
 import { finishFederatedReauthentication, reauthenticationDestination, reauthenticationFailure } from './federated-reauthentication.js'
 
 const base = samlPublicPath
@@ -30,8 +30,8 @@ const storedProvider = v.strictObject({
   emailAttribute: v.string(), nameAttribute: v.string().nullable(), claimMapping: federatedRoleMappingSchema, tenantSlug: slugSchema, tenantName: v.string(),
 })
 const noStore = { 'Cache-Control': 'no-store' }
-const cookieName = 'wf_saml'
-const portalCookieName = 'wf_saml_portal'
+const proofCookie = createFederatedProofCookie('wf_saml', id => `${base}/${id}/acs`, 'None')
+const portalCookie = createFederatedProofCookie('wf_saml_portal', id => samlPortalPath(id) + '/confirm', 'Lax')
 const acsFormLimit = 1024 * 1024
 
 interface SamlLoginOptions {
@@ -60,24 +60,16 @@ function ipLimit(namespace: 'saml-providers-ip' | 'saml-metadata-ip' | 'saml-sta
   return ({ clientIp }: HttpRequest) => ({ namespace, subject: clientIp ?? 'unavailable', limit: 50, windowMs: 15 * 60_000 })
 }
 
-function cookie(id: string, value: string, lifetime: number) {
-  return `${cookieName}=${value}; Path=${base}/${id}/acs; Max-Age=${lifetime}; Secure; HttpOnly; SameSite=None`
-}
-
 function signInRedirect(id: string, location: string, credentials: readonly string[] = []) {
   const headers = new Headers({ ...noStore, Location: location })
-  headers.append('Set-Cookie', cookie(id, '', 0))
+  proofCookie.write(headers, id, '', 0)
   for (const credential of credentials) headers.append('Set-Cookie', credential)
   return new Response(null, { status: 303, headers })
 }
 
-function portalCookie(id: string, value: string, lifetime: number) {
-  return `${portalCookieName}=${value}; Path=${samlPortalPath(id)}/confirm; Max-Age=${lifetime}; Secure; HttpOnly; SameSite=Lax`
-}
-
 function portalRedirect(id: string, location: string, value: string, lifetime: number, credentials: readonly string[] = []) {
   const headers = new Headers({ ...noStore, Location: location })
-  headers.append('Set-Cookie', portalCookie(id, value, lifetime))
+  portalCookie.write(headers, id, value, lifetime)
   for (const credential of credentials) headers.append('Set-Cookie', credential)
   return new Response(null, { status: 303, headers })
 }
@@ -149,7 +141,9 @@ export function createSamlLoginRoutes({ publicUrl, database, kernel, sessions, t
     const configured = new URL(client.entryPoint)
     if (!target || target.origin !== configured.origin || target.pathname !== configured.pathname || target.username || target.password || target.hash ||
         !await states.bind({ ...binding, requestId: result.requestId, returnTo, ...(reauthentication && { reauthentication }) }, browser)) invalidState()
-    return jsonResponse({ authorizationUrl: target.href }, 200, { ...noStore, 'Set-Cookie': cookie(binding.providerId, browser.browserProof, 300) })
+    const headers = new Headers(noStore)
+    proofCookie.write(headers, binding.providerId, browser.browserProof, 300)
+    return jsonResponse({ authorizationUrl: target.href }, 200, headers)
   }
 
   function subjectDigest({ binding, client }: Configuration, identity: SamlIdentity) {
@@ -220,7 +214,7 @@ export function createSamlLoginRoutes({ publicUrl, database, kernel, sessions, t
 
   async function readApproval(event: HttpRequest) {
     const id = samlProviderIdSchema.parse(event.params.id)
-    const cookieValue = readUniqueCookie(event.request, portalCookieName)
+    const cookieValue = portalCookie.read(event.request)
     if (!cookieValue) return null
     const { keys, configuration } = await loadPortal(id, event)
     const proof = readPortalProof(keys, configuration.binding, cookieValue)
@@ -288,7 +282,7 @@ export function createSamlLoginRoutes({ publicUrl, database, kernel, sessions, t
       const id = samlProviderIdSchema.parse(event.params.id)
       const { relayState, response } = await callbackForm(event.request)
       const tenantId = samlStateTenant(relayState)
-      const browserProof = readUniqueCookie(event.request, cookieName)
+      const browserProof = proofCookie.read(event.request)
       if (!tenantId || !browserProof) invalidState()
       const configuration = await loadConfiguration(tenantId, id)
       const proof = await states.consume(configuration.binding, { relayState, browserProof })

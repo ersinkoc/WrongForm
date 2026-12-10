@@ -84,7 +84,15 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('confirms an opted-in S
       const started = await start()
       expect(started.status()).toBe(303)
       expect(started.headers().location).toBe(confirm)
-      expect(started.headers()['set-cookie']).toMatch(/wf_saml_portal=[A-Za-z0-9._-]+; .*HttpOnly; SameSite=Lax/u)
+      const startCookies = started.headersArray().filter(header => header.name.toLowerCase() === 'set-cookie').map(header => header.value)
+      const proofAttributes = 'Secure; HttpOnly; SameSite=Lax'
+      expect(startCookies[0]).toMatch(/^__Secure-wf_saml_portal=[A-Za-z0-9._-]+; /u)
+      expect(startCookies[0]).toContain(`Path=${confirm};`)
+      expect(startCookies[1]).toBe(`wf_saml_portal=; Path=${confirm}; Max-Age=0; ${proofAttributes}`)
+      expect(await context.cookies(origin + confirm)).toContainEqual(expect.objectContaining({
+        name: '__Secure-wf_saml_portal', path: confirm, httpOnly: true, secure: true, sameSite: 'Lax',
+      }))
+      expect(await context.cookies(origin + '/admin/')).toEqual([])
       expect(started.headers()['set-cookie']).not.toContain(email)
       expect((await start()).status()).toBe(401)
       expect(await accounts()).toEqual([])
@@ -100,7 +108,15 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('confirms an opted-in S
       expect(await accounts()).toEqual([])
       const completed = page.waitForResponse(response => response.url() === origin + confirm && response.request().method() === 'POST')
       await page.getByRole('button', { name: 'Sign in' }).click()
-      expect((await completed).status()).toBe(303)
+      const confirmed = await completed
+      expect(confirmed.status()).toBe(303)
+      const confirmationCookies = await confirmed.headersArray()
+      expect(confirmationCookies.filter(header => header.name.toLowerCase() === 'set-cookie').map(header => header.value))
+        .toEqual(expect.arrayContaining([
+          `__Secure-wf_saml_portal=; Path=${confirm}; Max-Age=0; ${proofAttributes}`,
+          `wf_saml_portal=; Path=${confirm}; Max-Age=0; ${proofAttributes}`,
+        ]))
+      expect(await context.cookies(origin + confirm)).not.toContainEqual(expect.objectContaining({ name: '__Secure-wf_saml_portal' }))
       const me = await context.request.get(origin + '/api/v1/me')
       expect(me.status()).toBe(200)
       expect(await me.json()).toMatchObject({ activeTenantId: tenantId, user: { email } })

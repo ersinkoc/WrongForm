@@ -144,12 +144,17 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('signs into an organiza
           const target = new URL(authorizationLink.parse(JSON.parse(text)).authorizationUrl)
           expect(target.origin).toBe(issuer)
           expect(target.searchParams.get('code_challenge_method')).toBe('S256')
-          const browser = response.headers.getSetCookie()[0] ?? expect.unreachable('Expected browser proof')
-          expect(browser).toMatch(/; Secure; HttpOnly; SameSite=Lax$/u)
+          const [browser = '', expiredLegacy] = response.headers.getSetCookie()
+          const proofAttributes = `Path=/api/v1/auth/oidc/${providerId}/callback; Max-Age=300; Secure; HttpOnly; SameSite=Lax`
+          expect(browser).toMatch(/^__Secure-wf_oidc=[A-Za-z0-9_-]+;/u)
+          expect(browser).toContain(proofAttributes)
+          expect(expiredLegacy).toBe(`wf_oidc=; ${proofAttributes.replace('Max-Age=300', 'Max-Age=0')}`)
           const callback = new URL(target.searchParams.get('redirect_uri') ?? expect.unreachable('Expected callback URL'))
           expect(callback.href).toBe(`${base}/${providerId}/callback`)
           callback.search = new URLSearchParams({ state: target.searchParams.get('state') ?? '', code: fixture.code(target, groups, claims) }).toString()
-          return (cookie = browser.split(';', 1)[0] ?? '', peer = '192.0.2.19') => app.fetch(new Request(callback, { headers: { cookie } }), peer)
+          const proof = browser.split(';', 1)[0] ?? ''
+          return (cookieValue = (cookie: string) => cookie, peer = '192.0.2.19') =>
+            app.fetch(new Request(callback, { headers: { cookie: cookieValue(proof) } }), peer)
         }
         const blockedCallback = await (await authorization(['edit']))(undefined, '198.51.100.4')
         expect(blockedCallback.status).toBe(303)
@@ -165,11 +170,14 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('signs into an organiza
           const invalid = await (await authorization(['edit'], undefined, claims))()
           expect(invalid.status).toBe(303)
           expect(invalid.headers.get('location')).toContain('oidcError=1')
-          expect(invalid.headers.getSetCookie()).toHaveLength(1)
+          const attrs = `Path=/api/v1/auth/oidc/${providerId}/callback; Max-Age=0; Secure; HttpOnly; SameSite=Lax`
+          expect(invalid.headers.getSetCookie()).toEqual([`__Secure-wf_oidc=; ${attrs}`, `wf_oidc=; ${attrs}`])
           expect(await pool.query("SELECT id FROM core.auth_identities WHERE provider = 'oidc'")).toEqual([])
         }
         const finish = await authorization(['edit'])
-        expect((await finish('')).status).toBe(401)
+        expect((await finish(() => '')).status).toBe(401)
+        const legacyCookie = (cookie: string) => cookie.replace(/^__Secure-/u, '')
+        expect((await finish(cookie => `__Secure-wf_oidc=; ${legacyCookie(cookie)}`)).status).toBe(401)
         const first = await finish()
         expect(first.status, await first.clone().text()).toBe(303)
         expect(first.headers.get('location')).toBe('/admin/forms')
@@ -192,7 +200,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('signs into an organiza
         expect((await app.fetch(new Request(publicUrl + '/api/v1/me', { headers: { cookie: firstSession.cookie } }))).status).toBe(401)
         const renewedProfile = await app.fetch(new Request(publicUrl + '/api/v1/me', { headers: { cookie: renewedSession.cookie } }))
         expect(await renewedProfile.json()).toMatchObject({ activeTenantId: tenantId, memberships: [{ tenantId, roleId }] })
-        const next = await (await authorization([]))()
+        const next = await (await authorization([]))(legacyCookie)
         expect(next.headers.get('location')).toBe('/admin/forms')
         const secondSession = readIdentityCookies(next)
         const updated = await app.fetch(new Request(publicUrl + '/api/v1/me', { headers: { cookie: secondSession.cookie } }))

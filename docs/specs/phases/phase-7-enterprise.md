@@ -3646,6 +3646,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Ana hostun sertifikası doğrulanır ve bir kuruluş editörü WSS üzerinden kendi taslağına katılır. Varsayılan Compose ve HTTPS upstream kipleri geçer. Açık HTTP dinleyicisi aynı yükseltmeyi yönlendirmeden reddeder.
 - Doğrulama: İki Caddy Compose provası ve dört PostgreSQL gerçek zamanlı bağlantı testi geçti. Genel doğrulamada 2.991 test geçti.
 
+### P7-T16cl — Federasyon tarayıcı kanıtı cookie adlarını güvenceye al
+- [x] Durum
+- Bağımlılık: P7-T16ci
+- Referans: §2.9, `07 §4.1`, ADR 1180
+- Dosyalar: OIDC, SAML ve portal giriş uçları, federasyon cookie yardımcı işlevi, PostgreSQL ve tarayıcı testleri
+- Kabul kriterleri: Üç federasyon kanıtı `__Secure-` adıyla ve kendi geri çağrı yoluyla verilir. Geçerli eski kanıt tamamlanabilir. Tercih edilen ad mevcutsa eksik veya tekrarlı değer eski ada dönmez. Sonuçta önceki ve yeni kanıt cookie'leri aynı yolda sonlandırılır.
+- Doğrulama: 13 odaklı HTTP ve cookie testi, üç PostgreSQL giriş testi, iki gerçek Keycloak tarayıcı provası ve genel doğrulamada 2.993 test geçti.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.

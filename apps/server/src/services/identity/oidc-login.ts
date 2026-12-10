@@ -4,12 +4,12 @@ import type { DatabasePools, IdentitySessions, SecretKeyRing, SecretStore, Wrong
 import { slugSchema } from '../../api/schemas/platform-tenancy.js'
 import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
 import type { HttpRequest, HttpRoute } from '../../http/route.js'
-import { readUniqueCookie } from '../../http/security.js'
 import { associateOidcAccount, oidcAccountSubject } from './oidc-account.js'
 import { applyFederatedMembership } from './federated-membership.js'
 import { issuedSessionCookies, sessionProof } from './session-http.js'
 import type { TenantNetworkPolicy } from './tenant-network.js'
 import { supportsFederatedSignIn } from './federated-origin.js'
+import { createFederatedProofCookie } from './federated-proof-cookie.js'
 import { finishFederatedReauthentication, reauthenticationDestination, reauthenticationFailure } from './federated-reauthentication.js'
 
 const base = '/api/v1/auth/oidc'
@@ -25,7 +25,7 @@ const configRow = v.strictObject({
   providerRevision: v.string(), claimMapping: federatedRoleMappingSchema, tenantSlug: slugSchema,
 })
 const noStore = { 'Cache-Control': 'no-store' }
-const proofCookie = 'wf_oidc'
+const proofCookie = createFederatedProofCookie('wf_oidc', id => `${base}/${id}/callback`, 'Lax')
 const providerName = 'auth-oidc/oidc'
 
 interface OidcLoginOptions {
@@ -52,10 +52,6 @@ function ipLimit(namespace: 'oidc-providers-ip' | 'oidc-start-ip' | 'oidc-callba
   return ({ clientIp }: HttpRequest) => ({ namespace, subject: clientIp ?? 'unavailable', limit: 50, windowMs: 15 * 60_000 })
 }
 
-function browserCookie(id: string, value: string, maxAge: number) {
-  return `${proofCookie}=${value}; Path=${base}/${id}/callback; Max-Age=${maxAge}; Secure; HttpOnly; SameSite=Lax`
-}
-
 function providerOrigins(issuer: string, trustedOrigins: readonly string[]) {
   return new Set([new URL(issuer).origin, ...trustedOrigins])
 }
@@ -74,7 +70,7 @@ function connection(allowed: ReadonlySet<string>, publicFetch: typeof createSafe
 
 function signInRedirect(id: string, location: string, credentials: readonly string[] = []) {
   const headers = new Headers({ ...noStore, Location: location })
-  headers.append('Set-Cookie', browserCookie(id, '', 0))
+  proofCookie.write(headers, id, '', 0)
   for (const cookie of credentials) headers.append('Set-Cookie', cookie)
   return new Response(null, { status: 303, headers })
 }
@@ -131,7 +127,9 @@ export function createOidcLoginRoutes({ publicUrl, database, kernel, secretKeys,
       codeChallenge: proof.codeChallenge, ...(reauthentication && { reauthenticate: true }) }, connection(allowed, publicFetch))) }
     catch { throw new WfError('plugin.unavailable', 'The identity provider is currently unavailable') }
     if (!allowDestination(target, allowed)) invalidState()
-    return jsonResponse({ authorizationUrl: target.href }, 200, { ...noStore, 'Set-Cookie': browserCookie(binding.providerId, proof.browserProof, 300) })
+    const headers = new Headers(noStore)
+    proofCookie.write(headers, binding.providerId, proof.browserProof, 300)
+    return jsonResponse({ authorizationUrl: target.href }, 200, headers)
   }
 
   return [{
@@ -179,7 +177,7 @@ export function createOidcLoginRoutes({ publicUrl, database, kernel, secretKeys,
       const callback = new URL(event.request.url)
       const [state] = callback.searchParams.getAll('state')
       const tenantId = state && oidcStateTenant(state)
-      const browserProof = readUniqueCookie(event.request, proofCookie)
+      const browserProof = proofCookie.read(event.request)
       if (!tenantId || !state || !browserProof || callback.searchParams.getAll('state').length !== 1) invalidState()
       const { binding, client, allowed, claimMapping, tenantSlug } = await loadConfiguration(tenantId, id)
       const proof = await states.consume(binding, state, browserProof)

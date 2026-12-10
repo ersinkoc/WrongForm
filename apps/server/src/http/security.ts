@@ -46,9 +46,18 @@ export function readUniqueCookie(request: Request, name: string): string | undef
   return uniqueCookie(requestCookies(request), name)
 }
 
+function hasCookie(cookies: readonly string[], name: string): boolean {
+  return cookies.some(value => value.startsWith(name + '='))
+}
+
+export function readPreferredCookie(request: Request, preferred: string, legacy: string): string | undefined {
+  const cookies = requestCookies(request)
+  return uniqueCookie(cookies, hasCookie(cookies, preferred) ? preferred : legacy)
+}
+
 export function readSessionCredentials(request: Request) {
   const cookies = requestCookies(request)
-  const names = cookies.some(value => value.startsWith(sessionCookieNames.host.session + '='))
+  const names = hasCookie(cookies, sessionCookieNames.host.session)
     ? sessionCookieNames.host : sessionCookieNames.legacy
   return { token: uniqueCookie(cookies, names.session), csrfToken: uniqueCookie(cookies, names.csrf) }
 }

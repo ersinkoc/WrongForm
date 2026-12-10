@@ -110,7 +110,7 @@ Yönetim dağıtımı açıkken kurulum adresinin `GET /` yolu herkese açık an
 | `POST /api/v1/auth/magic-link` | — | `{ email, destination?: "organization" \| "platform" }` → e-posta teslimi hazırsa hesap durumundan bağımsız 202, teslim kullanılamıyorsa 503 |
 | `GET /api/v1/auth/magic-link/:token` | — | Tarayıcı giriş onay formu |
 | `POST /api/v1/auth/magic-link/:token` | form kanıtı + cookie | Tek kullanımlık doğrulama, oturum ve 303 yönlendirmesi |
-| `POST /api/v1/auth/logout` | oturum + CSRF | Oturumu iptal eder, iki cookie'yi siler ve 204 döner |
+| `POST /api/v1/auth/logout` | oturum + CSRF | Oturumu iptal eder, oturum ve CSRF cookie'lerinin geçerli ve önceki adlarını sonlandırır, 204 döner |
 | `GET /api/v1/auth/providers` | — | Hazır birincil yöntemler (`?tenant=slug`). Geçiş anahtarı açıksa `passkeyOrigin` döner. |
 | `POST /api/v1/auth/passkey/options`, `POST /api/v1/auth/passkey` | kanonik WebAuthn origin'i | Keşfedilebilir anahtar seçenekleri ve giriş |
 | `GET /api/v1/auth/mfa/passkey` | MFA bekleyen hesap cookie'si | Bu oturumda geçiş anahtarının kullanılabilirliği |
@@ -131,6 +131,8 @@ Yönetim dağıtımı açıkken kurulum adresinin `GET /` yolu herkese açık an
 | `DELETE /api/v1/me/passkeys/:id` | son 10 dakikada doğrulanmış yönetim oturumu ve CSRF | Hesaba ait anahtarı iptal eder |
 
 E-posta bağlantısı kurulum yönetimine veya kuruluş çalışma alanına dönebilir. Hedef bağlantının sunucu kaydından okunur ve gerektiğinde MFA adımında korunur. Bkz. [ADR 0959](../adr/0959-email-sign-in-destination.md).
+
+OIDC geri dönüşü `__Secure-wf_oidc`, SAML ACS geri dönüşü `__Secure-wf_saml`, SAML portal onayı `__Secure-wf_saml_portal` tarayıcı kanıtını kullanır. Cookie'ler sağlayıcıya özgü uç yoluna bağlıdır ve `Secure` ile `HttpOnly` taşır. OIDC ve portal onayı `SameSite=Lax`, SAML ACS `SameSite=None` kullanır. Ön ekli cookie varsa eski ad okunmaz. Geçişte daha önce açılmış istekler kendi kısa süreleri ve tek kullanım kuralları içinde tamamlanabilir. Bkz. [ADR 1180](../adr/1180-secure-federated-proof-cookie-names.md).
 
 `/api/v1/setup` uçları yalnız kurulum anahtarı dosyası verilen HTTP süreçlerinde kayıtlıdır ve yanıtları önbelleğe alınmaz. GET, `defaults=1` seçildiğinde ve ilk yönetici gerekiyorsa sihirbazda önceden doldurulacak dağıtım origin'ini de verir. POST anahtarı başlıktan doğrular, JSON gövdesini 16 KiB ile sınırlar ve oturum cookie'si üretmez. İstekte `Origin` varsa istek URL'sinin veya dağıtım public URL'sinin origin'iyle eşleşir. Geçersiz origin veya anahtar `403 auth.invalid_setup_key`, var olan yönetici `409 conflict.platform_admin_exists`, başka bir hesaba ait e-posta `409 conflict.platform_admin_email` döner. CLI ile yapılan kurulum da GET sonucunu hemen kapatır.
 
