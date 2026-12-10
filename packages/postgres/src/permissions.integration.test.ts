@@ -1,7 +1,4 @@
 import { createHash } from 'node:crypto'
-import { mkdtemp, rm } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
 import { v } from '@oxog/vld'
 import { appendAudit, can, createIdentitySessions, createRateLimiter, createWrongformKernel, emptySchema, newId, ResponseKeyRing, runCoreMigrations, SecretKeyRing,
   systemRolePermissions, TenantResponseKeyStore } from '@wrongform/kernel'
@@ -9,10 +6,11 @@ import { createAuditRoute, createAuditVerificationRoute, createDocumentReadRoute
   createHttpApp, createLocalStorage, createProtectedResponseValues, createResponseExportRoutes, createSessionAuthenticator,
   createSessionManagementRoutes, createSubmissionDetailRoute, createSubmissionListRoute, createSubmissionMetadataRoute,
   createSubmissionNoteRoute, createTenantApiKeyRoutes, createTenantAuthenticator, createTenantMemberRoutes, createTenantRoleRoutes, createTenantSettingsRoutes, createTenantWorkspaceRoutes,
-  sessionCookies } from '@wrongform/server'
+  createWorkflowCatalogueRoute, createWorkflowDefinitionRoutes, createWorkflowMemberRoute, createWorkflowSimulationRoute, sessionCookies } from '@wrongform/server'
 import { expect, test } from 'vitest'
 import { identityDatabase } from './identity-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
+import { withWorkflowKernel } from './workflow-kernel-test-fixture.js'
 
 test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('enforces tenant and workspace grants in the live management request context', async () => {
   await withTestDatabase(async ({ pool }) => {
@@ -150,7 +148,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('enforces management an
     }
     const owner = accounts[0]?.userId ?? expect.unreachable('Expected the organization owner')
     const viewer = accounts.find(account => account.key === 'viewer')?.userId ?? expect.unreachable('Expected the organization viewer')
-    const database = identityDatabase(pool, ['outbox'])
+    const database = identityDatabase(pool, ['outbox', 'plugins'])
     const masterKey = Buffer.alloc(32, 93)
     const protection = createProtectedResponseValues(new TenantResponseKeyStore(new ResponseKeyRing(1, [{ version: 1, key: masterKey }])))
     const blank = emptySchema('en')
@@ -162,11 +160,18 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('enforces management an
         [visibleId]: { ...field, id: visibleId, key: 'summary' },
         [privateId]: { ...field, id: privateId, key: 'restricted', sensitive: true },
       } }
+    const workflow = {
+      version: 1, start: 'st_condition', trigger: { kind: 'manual' },
+      steps: { st_condition: { id: 'st_condition', type: 'workflow-core-steps/condition', name: { en: 'Check' }, config: {},
+        transitions: [{ on: 'true', when: 'true', to: '$end' }, { on: 'false', to: '$end' }] } },
+      settings: { allowCancel: true, tracking: { enabled: false, showSteps: 'none' } },
+    }
     async function seedOrganization(slug: string) {
       const tenantId = newId('tnt')
       const workspaceId = newId('ws')
       const grantId = newId('grt')
       const formId = newId('frm')
+      const workflowId = newId('wfl')
       const versionId = newId('fv')
       const submissionId = newId('sub')
       const documentId = newId('doc')
@@ -185,6 +190,12 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('enforces management an
         VALUES ($1,$2,$3,1,$4::jsonb,repeat('a',64),'{}',0,$5)`, [versionId, tenantId, formId, publication, owner])
       await pool.query("UPDATE core.forms SET current_version_id = $3, status = 'published' WHERE tenant_id = $1 AND id = $2", [tenantId, formId, versionId])
       await database.withTenant(tenantId, async tx => {
+        await tx.query(`INSERT INTO core.workflows (id, tenant_id, form_id, name, draft)
+          VALUES ($1,$2,$3,'Fixture workflow',$4::jsonb)`, [workflowId, tenantId, formId, workflow])
+        await tx.query(`INSERT INTO core.workflow_versions (tenant_id, workflow_id, version, definition, published_by)
+          VALUES ($1,$2,1,$3::jsonb,$4)`, [tenantId, workflowId, workflow, owner])
+        await tx.query(`UPDATE core.workflows SET status = 'published', current_version = 1
+          WHERE tenant_id = $1 AND id = $2`, [tenantId, workflowId])
         const sealed = await protection.seal(tx, { tenantId, submissionId }, publication, values)
         await tx.query(`INSERT INTO core.submissions (id,tenant_id,form_id,form_version_id,number,"values",encrypted_values,key_version,meta)
           VALUES ($1,$2,$3,$4,1,$5::jsonb,$6::bytea,$7,'{}')`,
@@ -214,15 +225,11 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('enforces management an
         VALUES ($1,$2,$3,'user',$4,ARRAY['forms:read'])`, [grantId, tenantId, workspaceId, viewer])
       await appendAudit(pool, { tenantId, actor: { type: 'system', id: null }, subject: { type: 'workspace', id: workspaceId },
         action: 'workspace.updated', data: {} })
-      return { tenantId, workspaceId, grantId, formId, versionId, submissionId, documentId, storageKey, pdf, values, exportIds }
+      return { tenantId, workspaceId, grantId, formId, versionId, workflowId, submissionId, documentId, storageKey, pdf, values, exportIds }
     }
     const north = await seedOrganization('north-contract')
     const south = await seedOrganization('south-contract')
-    const directory = await mkdtemp(join(tmpdir(), 'wrongform-role-pdf-'))
-    const kernel = await createWrongformKernel({
-      directory: process.cwd(), database, plugins: [], enabledPluginIds: () => new Set(), hookLogger: { warn() {}, error() {} },
-    })
-    try {
+    await withWorkflowKernel(database, pool, [north.tenantId, south.tenantId], async (kernel, directory) => {
       const authz = kernel.authorization ?? expect.unreachable('Expected PostgreSQL authorization')
       const sessions = createIdentitySessions(database, { masterKey })
       const publicUrl = 'https://wrongform.test'
@@ -238,6 +245,8 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('enforces management an
           ...createSessionManagementRoutes({ sessions, resolvePermissions: authz.resolvePermissions }),
           ...createDraftRoutes(kernel), ...createFormPublicationRoutes(kernel),
           ...createFormCommentRoutes(kernel), ...createFormLinkRoutes(kernel, publicUrl),
+          ...createWorkflowDefinitionRoutes(kernel), createWorkflowCatalogueRoute(kernel), createWorkflowMemberRoute(kernel),
+          createWorkflowSimulationRoute(kernel),
           ...createTenantMemberRoutes({ kernel }), ...createTenantRoleRoutes({ kernel }),
           ...createTenantWorkspaceRoutes({ kernel }),
           ...createTenantApiKeyRoutes({ kernel, secretKeys: new SecretKeyRing(1, [{ version: 1, key: masterKey }]) }),
@@ -260,6 +269,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('enforces management an
       const ownerRequests = new Map<string, Awaited<ReturnType<typeof openSession>>>()
       const viewerRequests = new Map<string, Awaited<ReturnType<typeof openSession>>>()
       const downloadPaths = new Map<string, string>()
+      const workflowTags = new Map<string, string>()
       const readKey = v.object({ key: v.object({ id: v.string() }), token: v.string() })
       const keys = new Map<string, v.infer<typeof readKey>>()
       const keyInput = { name: 'Form reader', scopes: ['forms:read'] }
@@ -271,6 +281,10 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('enforces management an
         expect(url).toMatch(/^\/api\/v1\/documents\//u)
         ownerRequests.set(organization.tenantId, request)
         downloadPaths.set(organization.tenantId, url.slice('/api/v1'.length))
+        const workflow = await request(`/forms/${organization.formId}/workflows/${organization.workflowId}`)
+        expect(workflow.status).toBe(200)
+        workflowTags.set(organization.tenantId, workflow.headers.get('etag') ?? expect.unreachable('Expected the workflow revision'))
+        await workflow.body?.cancel()
         const issued = await request('/api-keys', 'POST', keyInput)
         expect(issued.status).toBe(201)
         keys.set(organization.tenantId, readKey.parse(await issued.json()))
@@ -294,6 +308,65 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('enforces management an
 
           const form = '/forms/' + current.formId
           const foreignForm = '/forms/' + other.formId
+          const workflowPath = `${form}/workflows/${current.workflowId}`
+          const foreignWorkflow = `${foreignForm}/workflows/${other.workflowId}`
+          const workflowSave = { name: 'Updated fixture workflow', draft: workflow }
+          const simulate = { definition: workflow, values: {}, autoApprove: false,
+            startedAt: '2026-12-09T00:00:00Z', until: '2026-12-09T00:01:00Z' }
+          const workflowAccess = account.author ? 200 : 403
+          for (const [path, status] of [
+            [form + '/workflows', workflowAccess], [workflowPath, workflowAccess],
+            [workflowPath + '/versions', workflowAccess], [workflowPath + '/versions/1', workflowAccess],
+            [form + '/workflow-steps', workflowAccess], [form + '/workflow-members?q=owner', workflowAccess],
+            [foreignForm + '/workflows', 404], [foreignWorkflow, 404], [foreignWorkflow + '/versions', 404],
+            [foreignWorkflow + '/versions/1', 404], [foreignForm + '/workflow-steps', 404],
+            [foreignForm + '/workflow-members?q=owner', 404],
+            [`${form}/workflows/${other.workflowId}`, account.author ? 404 : 403],
+          ] as const) {
+            const response = await request(path)
+            expect(response.status, account.key + ' ' + path).toBe(status)
+            await response.body?.cancel()
+          }
+          const createWorkflow = { name: 'Workflow for ' + account.key }
+          const currentWorkflowTag = workflowTags.get(current.tenantId) ?? expect.unreachable()
+          const foreignWorkflowTag = workflowTags.get(other.tenantId) ?? expect.unreachable()
+          const newWorkflow = await request(form + '/workflows', 'POST', createWorkflow)
+          expect(newWorkflow.status, account.key).toBe(account.author ? 201 : 403)
+          const simulation = await request(form + '/workflow-simulation', 'POST', simulate)
+          expect(simulation.status, account.key).toBe(workflowAccess)
+          for (const [path, method, body] of [
+            [foreignForm + '/workflows', 'POST', createWorkflow],
+            [foreignWorkflow, 'PUT', workflowSave], [foreignWorkflow + '/publish', 'POST', {}],
+            [foreignForm + '/workflow-simulation', 'POST', simulate],
+          ] as const) {
+            const response = await request(path, method, body, { 'If-Match': foreignWorkflowTag })
+            expect(response.status, account.key + ' ' + path).toBe(404)
+            await response.body?.cancel()
+          }
+          if (account.author) {
+            expect(await simulation.json()).toMatchObject({ history: [{ stepId: 'st_condition' }], effects: [] })
+            const { id } = v.object({ id: v.string() }).parse(await newWorkflow.json())
+            const target = `${form}/workflows/${id}`
+            const initialTag = newWorkflow.headers.get('etag') ?? expect.unreachable('Expected the workflow draft revision')
+            const saved = await request(target, 'PUT', { ...createWorkflow, draft: workflow }, { 'If-Match': initialTag })
+            expect(saved.status).toBe(200)
+            const savedTag = saved.headers.get('etag') ?? expect.unreachable('Expected the saved workflow revision')
+            const published = await request(target + '/publish', 'POST', {}, { 'If-Match': savedTag })
+            expect(published.status, await published.clone().text()).toBe(201)
+            expect(await published.json()).toMatchObject({ currentVersion: 1, status: 'published' })
+            const publishedTag = published.headers.get('etag') ?? expect.unreachable('Expected the published workflow revision')
+            const edited = { name: createWorkflow.name, draft: { ...workflow, settings: { ...workflow.settings, allowCancel: false } } }
+            const updated = await request(target, 'PUT', edited, { 'If-Match': publishedTag })
+            expect(updated.status).toBe(200)
+            expect(await updated.json()).toMatchObject({ ...edited, currentVersion: 1 })
+            expect(await (await request(target + '/versions/1')).json()).toMatchObject({ version: 1, definition: workflow })
+          } else {
+            await newWorkflow.body?.cancel()
+            await simulation.body?.cancel()
+            const headers = { 'If-Match': currentWorkflowTag }
+            expect((await request(workflowPath, 'PUT', workflowSave, headers)).status).toBe(403)
+            expect((await request(workflowPath + '/publish', 'POST', {}, headers)).status).toBe(403)
+          }
           const lifecycle = { title: 'Lifecycle ' + account.key, workspaceId: current.workspaceId }
           const copy = { ...lifecycle, title: 'Lifecycle copy ' + account.key }
           const create = await request('/forms', 'POST', { ...lifecycle, from: { blank: true } })
@@ -317,6 +390,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('enforces management an
               expect(record).toMatchObject({ workspaceId: current.workspaceId, draftRev: 0 })
             }
             const target = '/forms/' + created.id
+            expect((await request(`${target}/workflows/${current.workflowId}`)).status).toBe(404)
             const versionRecord = v.object({ id: v.string(), version: v.number(), draftRev: v.number() })
             const initial = await request(target + '/publish', 'POST', { expectedDraftRev: 0 })
             expect(initial.status, account.key).toBe(201)
@@ -621,8 +695,6 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('enforces management an
       expect((await patchForm(northViewer, north.formId, renamedRevision, 'After grant revocation')).status).toBe(403)
       expect(await pool.query('SELECT id, title FROM core.forms WHERE tenant_id = $1 AND id = $2', [north.tenantId, north.formId]))
         .toEqual([{ id: north.formId, title }])
-    } finally {
-      try { await kernel.stop() } finally { await rm(directory, { force: true, recursive: true }) }
-    }
+    })
   })
 }, 25_000)

@@ -3,7 +3,7 @@ export const authorizationCases = [
     id: 'default-role-contract',
     file: 'packages/postgres/src/permissions.integration.test.ts',
     title: 'enforces management and inbox permissions for every default role in both organizations',
-    scenario: 'Two organizations, five default roles, active workspace grants, organization switches, form lifecycle, private PDFs, API keys and audit.',
+    scenario: 'Two organizations, five default roles, active workspace grants, organization switches, form lifecycle, workflow design, private PDFs, API keys and audit.',
     operations: ['getForm', 'listFormWorkspaceOptions', 'getTenantSettings', 'listTenantMembers', 'listTenantRoles',
       'getFormDraft', 'getFormOps', 'submitFormOps', 'listFormVersions', 'getFormVersion', 'createFormComment', 'listFormAccessLinks',
       'listSubmissionDocuments', 'getDocument', 'getDocumentLink', 'downloadDocument',
@@ -12,6 +12,8 @@ export const authorizationCases = [
       'updateWorkspaceGrant', 'revokeWorkspaceGrant', 'updateForm',
       'listTenantApiKeys', 'createTenantApiKey', 'revokeTenantApiKey', 'listAuditEntries', 'verifyAuditChain',
       'createForm', 'duplicateForm', 'publishForm', 'compareFormVersions', 'restoreFormVersion', 'archiveForm',
+      'listFormWorkflows', 'createFormWorkflow', 'getFormWorkflow', 'saveFormWorkflow', 'publishFormWorkflow',
+      'listFormWorkflowVersions', 'getFormWorkflowVersion', 'listFormWorkflowSteps', 'findWorkflowMembers', 'simulateFormWorkflow',
       'listFormSubmissions', 'getSubmission', 'updateSubmissionMetadata', 'addSubmissionNote', 'listFormResponseExports', 'getResponseExport'],
   },
   {

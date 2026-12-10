@@ -3968,6 +3968,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Yalnız sahip, yönetici ve düzenleyici form oluşturur, çoğaltır, yayımlar, geri yükler ve arşivler. Yayım farkı iki gerçek sürümden okunur. Geri yükleme taslağı değiştirir ve son yayımı korur. Etkin kuruluşun dışındaki form ve çalışma alanları erişim sağlamaz.
 - Doğrulama: İki kuruluşta 710 sabit HTTP isteği doğrulandı. İki PostgreSQL testi, dört rapor testi, ASVS liste denetimi ve genel doğrulamada 3.010 test geçti.
 
+### P7-T16dz — Varsayılan rollerle iş akışı tasarım izinlerini doğrula
+- [x] Durum
+- Bağımlılık: P7-T16dy
+- Referans: §2.9, `07 §4.9 ve §6`, ADR 0736, ADR 0740 ve ADR 1219
+- Dosyalar: PostgreSQL varsayılan rol ve akış testleri, ortak akış test kurulumu, işlem kanıtı eşlemesi ve ASVS listesi
+- Kabul kriterleri: Yalnız sahip, yönetici ve düzenleyici iş akışlarını listeler, taslak kaydeder, yayımlar, yayın geçmişini ve tasarım seçeneklerini okur, simülasyon çalıştırır. Sonraki taslak değişikliği sabit yayını korur. Etkin kuruluşun dışındaki form ve doğru kuruluşta başka forma ait akış açılmaz.
+- Doğrulama: İki kuruluşta 940 sabit HTTP isteği doğrulandı. Dokuz PostgreSQL testi, dört rapor testi, ASVS liste denetimi ve genel doğrulamada 3.010 test geçti.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.

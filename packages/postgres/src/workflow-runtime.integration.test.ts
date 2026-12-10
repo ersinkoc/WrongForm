@@ -1,12 +1,11 @@
-import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
+import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { v } from '@oxog/vld'
 import {
-  createIdentitySessions, createRateLimiter, createWrongformKernel, digestOpaqueToken, emptySchema, eventEnvelopeSchema, EventDeliveries, EventProcessor, newId, Outbox, OutboxDispatcher, runCoreMigrations, startEventWorker,
+  createIdentitySessions, createRateLimiter, digestOpaqueToken, emptySchema, eventEnvelopeSchema, EventDeliveries, EventProcessor, newId, Outbox, OutboxDispatcher, runCoreMigrations, startEventWorker,
 } from '@wrongform/kernel'
-import type { DatabasePool, DatabasePools, WrongformKernel } from '@wrongform/kernel'
+import type { DatabasePool } from '@wrongform/kernel'
 import {
   assignWorkflowTask, createHttpApp, createWorkflowActionIssuer, createWorkflowActionRoutes, createWorkflowBatchApprovalRoute, createSessionAuthenticator, createWorkflowRuntime, createWorkflowTaskDecisionRoute, createWorkflowTaskListRoute, createWorkflowStepInvocation, registerWorkflowCoreTriggers, registerWorkflowWorkRequests, startWorkflowWorkQueue,
   createDocumentRenderJob, createLocalStorage, createSubmissionTrackingToken, createTrackingAuthorization, createWorkflowDocumentAction, createFormEmailRenderer, enqueueWorkflowInput, createRespondentEditRoutes, createWorkflowNotificationPreferencesRoutes, createWorkflowNotificationRoutes, createWorkflowReviews, createWorkflowTrackingRoute,
@@ -19,28 +18,9 @@ import { identityDatabase } from './identity-test-fixture.js'
 import { PostgresJobQueue, postgresOutboxSubscriber } from './pg-boss.js'
 import { withTestDatabase } from './test-database.js'
 import { protectVerifiedResponseEmail } from './verified-response-test-fixture.js'
+import { withWorkflowKernel } from './workflow-kernel-test-fixture.js'
 
-const plugin = { id: 'workflow-core-steps', package: '@wrongform/plugin-workflow-core-steps', version: '0.1.0', trust: 'core' } as const
 const unused = (): never => expect.unreachable('The metadata step requested an unrelated capability')
-
-async function withWorkflowKernel(database: DatabasePools, pool: DatabasePool, tenantId: string,
-  work: (kernel: WrongformKernel) => Promise<void>) {
-  const directory = await mkdtemp(join(tmpdir(), 'wrongform-workflow-runtime-'))
-  try {
-    await mkdir(join(directory, 'node_modules', '@wrongform'), { recursive: true })
-    await symlink(fileURLToPath(new URL('../../../plugins/workflow-core-steps/', import.meta.url)), join(directory, 'node_modules', plugin.package), 'junction')
-    await writeFile(join(directory, 'wrongform.plugins.lock.json'), JSON.stringify({ version: 1, plugins: {
-      [plugin.id]: { package: plugin.package, version: plugin.version, trust: plugin.trust, permissions: [] },
-    } }))
-    const kernel = await createWrongformKernel({ directory, database, installationPool: pool, plugins: [plugin],
-      corePackages: new Map([[plugin.id, plugin.package]]), hookLogger: { warn() {}, error() {} } })
-    try {
-      expect(kernel.plugins.status(plugin.id)?.state).toBe('ready')
-      await pool.query('INSERT INTO core.tenant_plugins (tenant_id, plugin_id, enabled) VALUES ($1,$2,true)', [tenantId, plugin.id])
-      await work(kernel)
-    } finally { await kernel.stop() }
-  } finally { await rm(directory, { recursive: true, force: true }) }
-}
 
 test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('pins and runs the published workflow condition after the active script changes', { timeout: 25_000 }, async () => {
   await withTestDatabase(async ({ pool }) => {
@@ -67,7 +47,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('pins and runs the publ
       settings: { allowCancel: true, tracking: { enabled: false, showSteps: 'none' } } }
     await pool.query("INSERT INTO core.workflows (id, tenant_id, form_id, name, draft) VALUES ($1,$2,$3,'Fixture',$4)",
       [workflowId, tenantId, formId, draft])
-    await withWorkflowKernel(database, pool, tenantId, async kernel => {
+    await withWorkflowKernel(database, pool, [tenantId], async kernel => {
       const { resolvePermissions } = kernel.authorization ?? expect.unreachable('Missing fixture authorizer')
       const sessions = createIdentitySessions(database, { masterKey })
       const app = createHttpApp({
@@ -160,7 +140,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('runs a published respo
       await pool.query("UPDATE core.workflows SET status = 'published', current_version = 1 WHERE tenant_id = $1 AND id = $2", [tenantId, followup])
     }
 
-    await withWorkflowKernel(database, pool, tenantId, async kernel => {
+    await withWorkflowKernel(database, pool, [tenantId], async kernel => {
       const report = vi.fn()
       const queue = new PostgresJobQueue(url, report)
       try {
@@ -287,7 +267,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('member workflow decisi
       await pool.query("UPDATE core.workflows SET status = 'published', current_version = 1 WHERE tenant_id = $1 AND id = $2", [tenantId, id])
     }
 
-    await withWorkflowKernel(database, pool, tenantId, async kernel => {
+    await withWorkflowKernel(database, pool, [tenantId], async kernel => {
       const { consumers, local, outbox } = kernel.events
       if (!outbox || !kernel.authorization) expect.unreachable('Expected workflow infrastructure')
       const queue = new PostgresJobQueue(url, () => {})
@@ -534,7 +514,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each(['ordinary', 'encr
     await pool.query(`INSERT INTO core.workflow_versions (tenant_id, workflow_id, version, definition, published_by, published_at)
       VALUES ($1,$2,1,$3::jsonb,'test',now() - INTERVAL '1 hour')`, [tenantId, workflowId, publication])
     await pool.query("UPDATE core.workflows SET status = 'published', current_version = 1 WHERE tenant_id = $1 AND id = $2", [tenantId, workflowId])
-    await withWorkflowKernel(database, pool, tenantId, async kernel => {
+    await withWorkflowKernel(database, pool, [tenantId], async kernel => {
       await pool.query(`INSERT INTO core.plugin_installations (plugin_id, version, trust, manifest, status)
         VALUES ('core-fields','1.0.0','core','{}','installed')
         ON CONFLICT (plugin_id) DO UPDATE SET status = 'installed'`)
@@ -728,7 +708,7 @@ async function exerciseWorkflowDocuments(pool: DatabasePool, authority: Database
   await pool.query("UPDATE core.workflows SET status = 'published', current_version = 1 WHERE tenant_id = $1 AND id = $2", [tenantId, workflowId])
   const directory = await mkdtemp(join(tmpdir(), 'wrongform-workflow-document-files-'))
   try {
-    await withWorkflowKernel(primary, authority, tenantId, async core => {
+    await withWorkflowKernel(primary, authority, [tenantId], async core => {
       await authority.query(`INSERT INTO core.plugin_installations (plugin_id, version, trust, manifest, status, candidate_digest)
         VALUES ('pdf-chromium','0.1.0','core','{}','installed','fixture-pdf')`)
       await authority.query("INSERT INTO core.tenant_plugins (tenant_id,plugin_id,enabled) VALUES ($1,'pdf-chromium',true)", [tenantId])
