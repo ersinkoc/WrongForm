@@ -2,7 +2,8 @@ import { expect } from '@playwright/test'
 import type { Browser, Page } from '@playwright/test'
 import type { withCompanyInstallation } from './company-installation.e2e.ts'
 
-type Installation = Parameters<Parameters<typeof withCompanyInstallation>[0]>[0]
+type Installation = Pick<Parameters<Parameters<typeof withCompanyInstallation>[0]>[0],
+  'origin' | 'tenant' | 'tenantId' | 'sampleFormId' | 'editorSignIn'>
 type EditorStage = 'sign-in' | 'organization-confirmation' | 'forms' | 'editor'
 
 export async function withCompanyEditor(fixture: Installation, browser: Browser, exercise?: (page: Page) => Promise<void>,

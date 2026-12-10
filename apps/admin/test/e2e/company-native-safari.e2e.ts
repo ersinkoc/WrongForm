@@ -4,9 +4,10 @@ import { chmod, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { release, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { v } from '@oxog/vld'
-import { expect } from '@playwright/test'
+import { chromium, expect } from '@playwright/test'
 import { createWrongformClient, createWrongformRequest } from '@wrongform/sdk'
 import type { WrongformClientOptions } from '@wrongform/sdk'
+import { withCompanyEditor } from './company-editor.e2e.ts'
 import { testPdf } from './company-form.e2e.ts'
 import { companyApplication, companyApplicationTitle } from './company-form.fixture.ts'
 import { applicant, button, checkEditor, control, fillAddressAndSubmit, fillContact } from './company-native-journeys.ts'
@@ -31,9 +32,7 @@ if (origin.protocol !== 'https:' || origin.hostname !== '127.0.0.1' ||
 }
 const { tenantId, sampleFormId, email, password } = fixtureSchema.parse(JSON.parse(await readFile(fixturePath, 'utf8')))
 
-async function authenticatedClient(page: NativePage) {
-  const session = cookie.parse(await page.cookie('__Host-wf_session')).value
-  const csrf = cookie.parse(await page.cookie('__Host-wf_csrf')).value
+function authenticatedClient(session: string, csrf: string) {
   const options: WrongformClientOptions = {
     baseUrl: origin.origin, tenantId, csrfToken: () => csrf,
     fetch(input, init) {
@@ -44,6 +43,36 @@ async function authenticatedClient(page: NativePage) {
     },
   }
   return { client: createWrongformClient(options), request: createWrongformRequest(options) }
+}
+
+async function nativeClient(page: NativePage) {
+  const session = cookie.parse(await page.cookie('__Host-wf_session')).value
+  const csrf = cookie.parse(await page.cookie('__Host-wf_csrf')).value
+  return authenticatedClient(session, csrf)
+}
+
+async function publishCompany({ client, request }: ReturnType<typeof authenticatedClient>) {
+  const { value: demoForm } = await client.form(sampleFormId)
+  const form = await client.createImportedForm({ title: companyApplicationTitle,
+    workspaceId: demoForm.workspaceId, schema: companyApplication }, randomUUID())
+  await request(`/forms/${form.id}/publish`, 'POST', { expectedDraftRev: form.draftRev }, undefined,
+    { headers: { 'Idempotency-Key': randomUUID() } })
+  return { client, form }
+}
+
+async function prepareMobileCompany(tenant: string) {
+  const browser = await chromium.launch()
+  try {
+    let company: Awaited<ReturnType<typeof publishCompany>> | undefined
+    await withCompanyEditor({ origin, tenant, tenantId, sampleFormId, editorSignIn: { email, password } }, browser, async page => {
+      const cookies = await page.context().cookies(origin.origin)
+      const session = cookie.parse(cookies.find(item => item.name === '__Host-wf_session')).value
+      const csrf = cookie.parse(cookies.find(item => item.name === '__Host-wf_csrf')).value
+      company = await publishCompany(authenticatedClient(session, csrf))
+    })
+    if (!company) throw new Error('Expected the published mobile fixture')
+    return { ...company, version: browser.version() }
+  } finally { await browser.close() }
 }
 
 async function checkStandaloneFile(page: NativePage, path: string, size: number) {
@@ -78,18 +107,12 @@ async function checkStandaloneFile(page: NativePage, path: string, size: number)
 
 async function verify(run: WithBrowser, browser: 'safari' | 'firefox', reportPath: string, runOnIPhone?: WithBrowser) {
   const tenant = 'wrongform-demo'
-  const company = await run(async (page, version) => {
+  const company = runOnIPhone ? await prepareMobileCompany(tenant) : await run(async (page, version) => {
     await checkEditor({
       origin, tenant, sampleFormId, editorSignIn: { email, password },
-      request: async (...args) => (await authenticatedClient(page)).request(...args),
+      request: async (...args) => (await nativeClient(page)).request(...args),
     }, page, `Native ${browser} field`)
-    const { client, request } = await authenticatedClient(page)
-    const { value: demoForm } = await client.form(sampleFormId)
-    const form = await client.createImportedForm({ title: companyApplicationTitle,
-      workspaceId: demoForm.workspaceId, schema: companyApplication }, randomUUID())
-    await request(`/forms/${form.id}/publish`, 'POST', { expectedDraftRev: form.draftRev }, undefined,
-      { headers: { 'Idempotency-Key': randomUUID() } })
-    return { client, form, version }
+    return { ...await publishCompany(await nativeClient(page)), version }
   })
   const directory = await mkdtemp(join(browser === 'safari' ? '/private/tmp' : tmpdir(), 'wrongform-native-safari-'))
   try {

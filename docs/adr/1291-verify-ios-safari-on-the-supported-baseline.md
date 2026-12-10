@@ -12,7 +12,7 @@ GitHub'ın macOS 15 Intel koşucusunda Xcode 16.4 ve Apple'ın iOS 16.0 simülat
 
 Çalışma ortamının kurulumu CI'da ayrı bir adımda doğrulanır. Geçici bir iPhone 14 açıldıktan sonra Safari uygulaması başlatılır ve SafariDriver oturumu bu simülatöre bağlanır. Kullanıcı aracısından iPhone ve iOS 16.0 doğrulanır.
 
-Masaüstü Safari ile örnek form yayımlanır. Katılımcı akışı iOS Safari'de çalışır. Sentetik PDF, testte dosya bırakma olayıyla gerçek yükleme alanına verilir. Form gönderildikten sonra PostgreSQL'deki yanıt doğrulanır ve simülatör kaldırılır.
+Örnek form, mevcut Chromium kuruluş girişi ve düzenleyici provası üzerinden yayımlanır. SafariDriver, yalnız iOS Safari'deki katılımcı oturumunu açar. Sentetik PDF, testte dosya bırakma olayıyla gerçek yükleme alanına verilir. Form gönderildikten sonra PostgreSQL'deki yanıt doğrulanır ve simülatör kaldırılır.
 
 ## Sonuçlar
 

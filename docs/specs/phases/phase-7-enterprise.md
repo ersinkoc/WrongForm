@@ -4486,6 +4486,7 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Dosyalar: `packages/postgres/src/{install-capacity-fixture,submission-inbox.integration.test}.ts`, `docs/operations/self-hosting.md`
 - Kabul kriterleri: Tek veritabanında 1.000 kuruluş, 100.000 sürüm ve 50.000.000 yanıt sayılır. Bir milyon yanıtlı formda filtreli ilk ve devam sayfası 20 ölçümde ayrı ayrı P95 < 500 ms sağlar. Rapor gerçek satır sayımlarını, örnekleri, PostgreSQL sürümünü ve disk hacmini saklar.
 - Yerel kanıt: 40.000 yanıtta ilk sayfa P95 32,32 ms, devam sayfası P95 32,45 ms oldu. Altı mevcut PostgreSQL gelen kutusu testi ve 3.025 genel test geçti. Tam koşu 500.000 yanıttaki büyümeye göre yaklaşık 83,5 GiB ek alan öngördü ve 51,1 GiB boş alanla güvenli biçimde durdu. 50 milyon yanıt ölçümü açık.
+- Tek formlu PostgreSQL 19 provası: Bir milyon yanıtta filtreli ilk sayfa P95 28,12 ms, devam sayfası P95 27,38 ms oldu. [ADR 1293](../../adr/1293-time-million-response-fixture-separately.md)
 
 ### P7-T16gj — Paketlenmiş yönetim ve katılımcı akışını tarayıcılarda doğrula
 
@@ -4541,6 +4542,7 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Dosyalar: `.github/workflows/ci.yml`, `tooling/browser-tests/run-native-safari.sh`, `tooling/wrongform-cli/test/native-browser-installation.ts`, `apps/admin/test/e2e/{company-native-safari.e2e,company-native-journeys,native-webdriver}.ts`
 - Kabul kriterleri: macOS ARM64 koşucusundaki SafariDriver gerçek kuruluş girişini ve kayıttan sonra tekrar açılan düzenleyici alanını doğrular. Yayımlanmış Türkçe form e-posta doğrulaması ve PDF yüklemesiyle tamamlanır, yanıt PostgreSQL’de okunur. Rapor gerçek Safari ve macOS sürümünü, koşucu mimarisini ve dosya seçme yöntemini kaydeder. CI, ARM64 ve Intel raporlarında ardışık iki Safari ana sürümünü arar.
 - GitHub kanıtı: Safari 27.2, macOS 26.7.2 ve ARM64 üzerinde kuruluş girişi, kaydedilen düzenleyici etiketi, e-posta doğrulaması, PDF yüklemesi, açık rıza ve PostgreSQL’de bir kalıcı yanıt doğrulandı. PDF, formun sürükle-bırak alanından yüklendi. Intel raporuyla Safari 26 ve 27 ana sürümleri doğrulandı. [Koşu](https://github.com/ersinkoc/WrongForm/actions/runs/48605898491/job/149364615676) · [Rapor](https://github.com/ersinkoc/WrongForm/actions/runs/48605898491/artifacts/16433672314)
+- Tekrar koşusu: Karakter karakter giriş ve değer doğrulamasından sonra Safari 27.2 ve 26.6 aynı CI koşusunda birer kalıcı yanıt verdi. [GitHub kanıtı](https://github.com/ersinkoc/WrongForm/actions/runs/48618086423)
 
 ### P7-T16gp — Önceki yerel Safari sürümünü Intel koşucusunda doğrula
 
@@ -4569,6 +4571,7 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: SafariDriver iPhone simülatöründeki gerçek iOS 16.0 Safari oturumuna bağlanır. Yayımlanmış form mobil genişlikte taşmadan görünür. E-posta doğrulaması, PDF yüklemesi, açık rıza ve gönderimden sonra bir kalıcı yanıt doğrulanır.
 - İlk GitHub koşusu iOS 16.0 (20A360) çalışma ortamını kurup iPhone'u açtı. SafariDriver, simülatördeki Safari oturumu başlamadan önce bağlantı zaman aşımı bildirdi. [Koşu](https://github.com/ersinkoc/WrongForm/actions/runs/48607917285/job/149371924108)
 - İkinci ARM64 koşusunda MobileSafari süreci başlatıldı ve SafariDriver 27.2 aynı mobil bağlantı zaman aşımını verdi. Intel SafariDriver 26.6 koşusu ile karşılaştırma yapılır. [Koşu](https://github.com/ersinkoc/WrongForm/actions/runs/48612552607/job/149388556323)
+- Intel koşusunda iOS 16.0 simülatörü ve MobileSafari açıldı. Örnek formu yayımlamak için açılan masaüstü Safari oturumu zaman aşımına uğradı. Mobil koşu için örnek formu yayımlama işi Chromium kurulum provasına taşındı. [Koşu](https://github.com/ersinkoc/WrongForm/actions/runs/48615430999/job/149398889139)
 
 ### P7-T16gs — Paket provasında yeniden başlatma durumunu doğrula
 
@@ -4578,6 +4581,7 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Dosyalar: `deploy/smoke.sh`
 - Kabul kriterleri: Yalnız geçici prova projesinin konteynerleri yeniden oluşur. Aynı adlandırılmış birimler, kurulum dosyası özetleri ve ikinci giriş doğrulanır. Eşzamanlı SMTP ve WebAuthn provalarında her proje bağımsız çalışır.
 - Doğrulama: Paketli SMTP ve WebAuthn provaları aynı imajla ayrı Compose projelerinde yeniden oluşturuldu ve ikinci girişler geçti. İlk giriş her iki kurulumda 23 saniye sürdü. Genel doğrulamada 3.026 test geçti.
+- GitHub'da paketli SMTP ve WebAuthn adımı iki eşzamanlı kurulumla geçti. [Dağıtım koşusu](https://github.com/ersinkoc/WrongForm/actions/runs/48618086423/job/149408486925)
 
 ## 4. Çıkış kapısı
 
