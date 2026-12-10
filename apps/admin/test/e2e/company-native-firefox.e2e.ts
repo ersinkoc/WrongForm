@@ -3,22 +3,16 @@ import { randomUUID } from 'node:crypto'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { v } from '@oxog/vld'
 import { expect } from '@playwright/test'
 import { receiveMessage, testPdf } from './company-form.e2e.ts'
 import { companyApplication, companyApplicationTitle } from './company-form.fixture.ts'
+import { applicant, button, checkEditor, control, fillAddressAndSubmit, fillContact, street } from './company-native-journeys.ts'
 import { withCompanyInstallation } from './company-installation.e2e.ts'
 import { withFirefox, withNativeDriver } from './native-webdriver.ts'
 import type { NativePage } from './native-webdriver.ts'
 
-type Installation = Parameters<Parameters<typeof withCompanyInstallation>[0]>[0]
-type Applicant = { readonly name: string; readonly email: string }
+type Applicant = ReturnType<typeof applicant>
 
-const draft = v.object({ schema: v.object({ nodes: v.record(v.object({ label: v.record(v.string()).optional() })) }) })
-const control = 'input,textarea'
-const text = 'p,span,div,[role="status"]'
-const button = 'button,[role="button"]'
-const street = 'Örnek Sokak 12'
 const desktop = { width: 1440, height: 900 }
 const mobile = { width: 390, height: 844 }
 const [report] = process.argv.slice(2)
@@ -28,77 +22,6 @@ if (!report || !browserDirectory || !image) throw new Error('Provide a report pa
 const imageId = execFileSync('docker', ['image', 'inspect', '--format', '{{.Id}}', '--', image], { encoding: 'utf8' }).trim()
 const results: { browser: string; version: string; placement: string; publishedResponses: number }[] = []
 const writeReport = () => writeFile(report, JSON.stringify({ imageId, results }, null, 2) + '\n')
-
-async function checkEditor(fixture: Installation, page: NativePage, label: string) {
-  const credentials = fixture.editorSignIn
-  if (!credentials) throw new Error('Expected organization editor credentials')
-  const login = new URL('/admin/login', fixture.origin)
-  login.search = new URLSearchParams({ tenant: fixture.tenant, returnTo: '/admin/forms' }).toString()
-  await page.goto(login)
-  await page.fill('input[type="email"]', credentials.email)
-  await page.fill('input[type="password"]', credentials.password)
-  await page.click(button, 'Sign in')
-  await page.click(button, 'Open this organization')
-  await page.element('h1,h2', 'Forms')
-  expect(await page.cookie('__Host-wf_session')).toMatchObject({ secure: true, httpOnly: true })
-  expect(await page.script('return document.querySelectorAll("iframe").length')).toBe(0)
-  await page.goto(new URL('/admin/forms/' + fixture.sampleFormId, fixture.origin))
-  await page.click('a', 'Open editor')
-  await page.element('[role="tab"]', 'Design')
-
-  const draftNodes = async () => {
-    const response = await fixture.request(`/forms/${fixture.sampleFormId}/draft`, 'GET')
-    return draft.parse(await response.json()).schema.nodes
-  }
-  const initial = Object.keys(await draftNodes())
-  await page.click('[role="tab"]', 'Fields')
-  await page.click(button, 'Add Short text')
-  await expect.poll(async () => Object.keys(await draftNodes()).length, { timeout: 12_000 }).toBe(initial.length + 1)
-  await page.fill(control, label, 'Field label')
-  await page.click(button, 'Apply changes')
-  await expect.poll(async () => Object.entries(await draftNodes()).filter(([id]) => !initial.includes(id))
-    .flatMap(([, node]) => Object.values(node.label ?? {})), { timeout: 12_000 }).toContain(label)
-  await page.refresh()
-  await page.element(button, 'Select ' + label)
-}
-
-function applicant(): Applicant {
-  const marker = randomUUID().slice(0, 8)
-  return { name: 'Firefox adayı ' + marker, email: `firefox-${marker}@example.test` }
-}
-
-async function fillContact(page: NativePage, form: URL, mailpit: URL, person: Applicant, experienced: boolean) {
-  await page.goto(form)
-  await page.fill(control, person.name, 'Ad ve soyad')
-  await page.fill(control, person.email, 'E-posta adresi')
-  await page.fill(control, '12345098710', 'T.C. kimlik numarası')
-  await page.click('label,[role="radio"]', experienced ? 'Var' : 'Yok')
-  await page.click(button, 'E-postayı doğrula')
-  await page.click('[role="dialog"] button', 'Kod gönder')
-  const code = (await receiveMessage(mailpit, person.email, 'Form doğrulama kodunuz')).match(/\b[0-9]{6}\b/u)?.[0]
-  if (!code) throw new Error('The verification message contained no six-digit code')
-  await page.fill('[role="dialog"] input', code, 'Doğrulama kodu')
-  await page.click('[role="dialog"] button', 'Kodu doğrula')
-  await page.element(text, 'E-posta doğrulandı')
-  await page.click(button, 'İleri')
-}
-
-async function fillAddressAndSubmit(page: NativePage, pdfPath: string) {
-  await page.fill(control, 'Örnek Mahalle', 'Mahalle veya köy')
-  await page.fill(control, street, 'Cadde, sokak ve bina no')
-  await page.fill('input[role="combobox"]', 'Ankara', 'İl')
-  await page.click('[role="option"]', 'Ankara')
-  await page.fill('input[role="combobox"]', 'Çankaya', 'İlçe')
-  await page.click('[role="option"]', 'Çankaya')
-  await page.fill(control, '06550', 'Posta kodu')
-  await page.upload('input[type="file"]', pdfPath)
-  await page.element(text, 'ornek-cv.pdf')
-  await page.click(button, 'İleri')
-  await page.element('h1,h2,h3', 'Aydınlatma ve açık rıza')
-  await page.click('[role="checkbox"],input[type="checkbox"]')
-  await page.click(button, 'Yanıtı gönder')
-  await page.element('h1,h2,h3', 'Başvurun alındı')
-}
 
 async function saveForLater(page: NativePage, form: URL, mailpit: URL, person: Applicant) {
   await fillContact(page, form, mailpit, person, false)

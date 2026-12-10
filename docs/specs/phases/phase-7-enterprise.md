@@ -4533,6 +4533,15 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Mozilla arşivlerinden doğrulanan iki ardışık kararlı Firefox sürümü, iki veritabanı düzeninde kuruluş girişini ve yeniden açılan taslak kaydını tamamlar. Türkçe form masaüstünde ve 390 pikselde e-posta doğrulaması, PDF yükleme ve gönderimi tamamlar. Dar görünümde e-posta bağlantısından taslağa devam edilir. GitHub raporu dört eşleşmede sekiz kalıcı yanıtı doğrular.
 - Yerel kanıt: Firefox 162.0 ve 161.0.1 üretim imajında dört eşleşmeyi ve PostgreSQL’de sekiz kalıcı yanıtı doğruladı. İki bağımsız kurulumda çalışan mevcut Playwright matrisi de 12 eşleşmede 24 kalıcı yanıtı doğruladı. Mozilla Firefox için GitHub raporu bekleniyor.
 
+### P7-T16go — macOS koşucusunda yerel Safari ile ürün akışını doğrula
+
+- [ ] Durum
+- Bağımlılık: P7-T16gj
+- Referans: `00 §6`, ADR 1282, ADR 1289
+- Dosyalar: `.github/workflows/ci.yml`, `tooling/browser-tests/run-native-safari.sh`, `tooling/wrongform-cli/test/native-browser-installation.ts`, `apps/admin/test/e2e/{company-native-safari.e2e,company-native-journeys,native-webdriver}.ts`
+- Kabul kriterleri: macOS koşucusundaki SafariDriver gerçek kuruluş girişini ve kayıttan sonra tekrar açılan düzenleyici alanını doğrular. Yayımlanmış Türkçe form e-posta doğrulaması ve PDF yüklemesiyle tamamlanır, yanıt PostgreSQL’de okunur. Rapor gerçek Safari ve macOS sürümünü kaydeder. Önceki Safari sürümü ve iOS Safari 16+ için bağımsız kanıt gerekir.
+- Yerel kanıt: Linux ön kontrolü aynı üretim derlemesini ayrı PostgreSQL 19, HTTPS ve Mailpit ile çalıştırdı. Firefox 162.0 üzerinde gerçek giriş, düzenleyici kaydı ve Türkçe formun bir kalıcı yanıtı doğrulandı. Yerel Safari sonucu için macOS koşusu bekleniyor.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.

@@ -7,7 +7,10 @@ const elementKey = 'element-6066-11e4-a52e-4f735466cecf'
 const elementReference = v.object({ [elementKey]: v.string() })
 const envelope = v.object({ value: v.unknown() })
 const driverError = v.object({ message: v.string() })
-const sessionInfo = v.object({ sessionId: v.string(), capabilities: v.object({ browserVersion: v.string(), webSocketUrl: v.string() }) })
+const sessionInfo = v.object({
+  sessionId: v.string(),
+  capabilities: v.object({ browserVersion: v.string(), browserName: v.string(), webSocketUrl: v.string().optional() }),
+})
 const contexts = v.object({ contexts: v.array(v.object({ context: v.string() })) })
 const bidiResponse = v.object({ id: v.number(), type: v.string(), result: v.unknown(), message: v.string().optional() })
 
@@ -74,15 +77,30 @@ export async function withNativeDriver<T>(executable: string, work: (origin: str
 
 export async function withFirefox<T>(origin: string, binary: string, size: { width: number; height: number },
   work: (page: NativePage, version: string) => Promise<T>, language = 'en-US') {
-  const session = sessionInfo.parse(await command(origin, '/session', 'POST', { capabilities: { alwaysMatch: {
+  return withSession(origin, {
     browserName: 'firefox', acceptInsecureCerts: true, webSocketUrl: true,
     'moz:firefoxOptions': { binary, args: ['-headless'], prefs: { 'intl.accept_languages': language } },
-  } } }))
+  }, async (page, capabilities) => {
+    if (!capabilities.webSocketUrl) throw new Error('Firefox did not provide a BiDi endpoint')
+    await setViewport(capabilities.webSocketUrl, size.width, size.height)
+    return work(page, capabilities.browserVersion)
+  })
+}
+
+export async function withSafari<T>(origin: string, work: (page: NativePage, version: string) => Promise<T>) {
+  return withSession(origin, { browserName: 'safari', acceptInsecureCerts: true }, (page, capabilities) => {
+    if (capabilities.browserName.toLowerCase() !== 'safari') throw new Error('Expected native Safari')
+    return work(page, capabilities.browserVersion)
+  })
+}
+
+async function withSession<T>(origin: string, alwaysMatch: Readonly<Record<string, unknown>>,
+  work: (page: NativePage, capabilities: v.infer<typeof sessionInfo>['capabilities']) => Promise<T>) {
+  const session = sessionInfo.parse(await command(origin, '/session', 'POST', { capabilities: { alwaysMatch } }))
   const path = '/session/' + encodeURIComponent(session.sessionId)
   try {
-    await setViewport(session.capabilities.webSocketUrl, size.width, size.height)
     const page = new NativePage((route, method, body) => command(origin, path + route, method, body))
-    return await work(page, session.capabilities.browserVersion)
+    return await work(page, session.capabilities)
   } finally { await command(origin, path, 'DELETE') }
 }
 

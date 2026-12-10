@@ -435,6 +435,35 @@ jobs:
             ${{ runner.temp }}/wrongform-builder-ai.md
           if-no-files-found: error
 
+  native-safari:
+    name: Native Safari
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-workspace
+      - name: Prepare local test services and SafariDriver
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: '1'
+        run: |
+          brew install postgresql@19 caddy mailpit
+          printf '%s/bin\n' "$(brew --prefix postgresql@19)" >> "$GITHUB_PATH"
+          sudo /usr/bin/safaridriver --enable
+      - name: Build the installation
+        run: pnpm exec turbo run build --filter=@wrongform/deployment --filter=@wrongform/admin --filter=@wrongform/runtime --filter=@wrongform/sdk
+      - name: Verify the native Safari journey
+        run: |
+          report="$RUNNER_TEMP/wrongform-native-safari.json"
+          bash tooling/browser-tests/run-native-safari.sh "$report"
+          jq -e '.browser == "safari" and .platform == "darwin" and .publishedResponses == 1' "$report"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: wrongform-native-safari
+          path: ${{ runner.temp }}/wrongform-native-safari.json
+          if-no-files-found: error
+
   authorization-evidence:
     name: OpenAPI authorization evidence
     needs: [postgres, deployment, dedicated-database, saml-keycloak]
@@ -470,7 +499,7 @@ jobs:
 
   verify:
     if: ${{ always() }}
-    needs: [source, workbook-compatibility, isomorphic, postgres, http-latency, deployment, dedicated-database, pdf-visual, builder-ai, authorization-evidence]
+    needs: [source, workbook-compatibility, isomorphic, postgres, http-latency, deployment, dedicated-database, pdf-visual, builder-ai, native-safari, authorization-evidence]
     permissions: {}
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -486,6 +515,7 @@ jobs:
           DEDICATED_DATABASE_RESULT: ${{ needs.dedicated-database.result }}
           PDF_VISUAL_RESULT: ${{ needs.pdf-visual.result }}
           BUILDER_AI_RESULT: ${{ needs.builder-ai.result }}
+          NATIVE_SAFARI_RESULT: ${{ needs.native-safari.result }}
           AUTHORIZATION_EVIDENCE_RESULT: ${{ needs.authorization-evidence.result }}
         run: |
           printf 'Source %s\nWorkbook %s\nIsomorphic %s\nPostgreSQL %s\nDeployment %s\nDedicated database %s\nPDF visual %s\nBuilder AI %s\n' \
@@ -500,5 +530,7 @@ jobs:
           test "$DEDICATED_DATABASE_RESULT" = success
           test "$PDF_VISUAL_RESULT" = success
           test "$BUILDER_AI_RESULT" = success
+          printf 'Native Safari %s\n' "$NATIVE_SAFARI_RESULT"
+          test "$NATIVE_SAFARI_RESULT" = success
           printf 'Authorization evidence %s\n' "$AUTHORIZATION_EVIDENCE_RESULT"
           test "$AUTHORIZATION_EVIDENCE_RESULT" = success

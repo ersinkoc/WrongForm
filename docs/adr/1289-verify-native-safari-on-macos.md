@@ -1,0 +1,15 @@
+# ADR 1289 — Verify native Safari on an isolated macOS runner
+
+Status: Accepted
+
+## Context
+
+The Linux WebKit run does not exercise Apple Safari. The macOS 15 and 26 hosted images currently advertise the same Safari release, so using both images cannot establish two-release coverage.
+
+## Decision
+
+Run the built admin and respondent applications against a temporary local PostgreSQL installation on a macOS runner. Use the existing installation bootstrap and packaged plugin lock. Expose the test installation through loopback HTTPS and send test email only to a local Mailpit process. Use the system SafariDriver to open a disposable browser session.
+
+## Consequences
+
+Automate organization sign-in, a saved editor change after reload, and a Turkish application that verifies its email and attaches a PDF before submission. Record the browser and macOS versions and the persisted response. Keep independent evidence for the preceding Safari release and iOS Safari 16+ on the release checklist.
