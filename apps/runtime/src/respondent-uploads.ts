@@ -35,14 +35,25 @@ function waitForPoll(signal: AbortSignal): Promise<void> {
 }
 
 async function waitForFileScan(location: string, headers: HeadersInit, request: typeof fetch, userSignal?: AbortSignal): Promise<Response> {
-  const expiry = AbortSignal.timeout(scanWaitMs)
-  const signal = userSignal ? AbortSignal.any([userSignal, expiry]) : expiry
   const url = new URL(location)
-  for (;;) {
-    await waitForPoll(signal)
-    const response = await request(url, { method: 'HEAD', headers, redirect: 'error', signal })
-    if (response.status !== 200 || response.headers.get('Tus-Resumable') !== '1.0.0') throw new Error('The upload scan status could not be read')
-    if (!scanPending(response)) return response
+  userSignal?.throwIfAborted()
+  const expiry = AbortSignal.timeout(scanWaitMs)
+  const controller = new AbortController()
+  const { signal } = controller
+  const cancel = () => controller.abort(userSignal?.reason)
+  const expire = () => controller.abort(expiry.reason)
+  userSignal?.addEventListener('abort', cancel, { once: true })
+  expiry.addEventListener('abort', expire, { once: true })
+  try {
+    for (;;) {
+      await waitForPoll(signal)
+      const response = await request(url, { method: 'HEAD', headers, redirect: 'error', signal })
+      if (response.status !== 200 || response.headers.get('Tus-Resumable') !== '1.0.0') throw new Error('The upload scan status could not be read')
+      if (!scanPending(response)) return response
+    }
+  } finally {
+    userSignal?.removeEventListener('abort', cancel)
+    expiry.removeEventListener('abort', expire)
   }
 }
 

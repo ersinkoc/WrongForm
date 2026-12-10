@@ -4550,6 +4550,15 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Dosyalar: `.github/workflows/ci.yml`, `tooling/browser-tests/install-native-safari-intel.sh`, `apps/admin/test/e2e/company-native-safari.e2e.ts`
 - Kabul kriterleri: macOS Intel koşucusu SHA-256 doğrulanmış PostgreSQL 19, Caddy ve Mailpit paketlerini kullanır. Aynı SafariDriver akışı bir kalıcı yanıtı doğrular. CI, ARM64 ve Intel raporlarında ardışık iki Safari ana sürümünü arar. iOS Safari 16+ için bağımsız kanıt gerekir.
 
+### P7-T16gq — Safari 16'da imza ve çizim tarama beklemesini sürdür
+
+- [x] Durum
+- Bağımlılık: P3-T06c1
+- Referans: `00 §6`, `06`, ADR 0358, ADR 1290
+- Dosyalar: `apps/runtime/src/respondent-uploads{.ts,.test.ts}`
+- Kabul kriterleri: `AbortSignal.any()` bulunmadığında bekleyen tarama aynı yetkili kaynaktan okunur. Kullanıcı iptali ve 45 saniyelik süre dolumu ağ isteğini durdurur. Temiz tarama dosya referansını verir.
+- Doğrulama: Eski kod, birleşik sinyal API'si devre dışı bırakıldığında tarama beklemesinde hata verdi. Düzeltmeden sonra sekiz yükleme testi ve genel doğrulamada 3.026 test geçti. Gerçek iOS Safari koşusu ayrıca izlenir.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.

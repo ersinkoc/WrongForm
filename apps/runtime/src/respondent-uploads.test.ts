@@ -61,8 +61,11 @@ test('removes a draft attachment by its persistent ID and terminates an interrup
   ])
 })
 
-test('waits on the same scoped resource before adopting a scanned capture', async () => {
+test('waits on the same scoped resource without AbortSignal.any before adopting a scanned capture', async () => {
   vi.useFakeTimers()
+  const abortAny = vi.spyOn(AbortSignal, 'any').mockImplementation(() => {
+    throw new TypeError('AbortSignal.any is unavailable')
+  })
   try {
     const resource = endpoint + '/' + release
     const pending = { ...finished, 'Upload-Length': '4', 'X-WF-File-Status': 'quarantined', 'X-WF-File-Scan': 'pending' }
@@ -74,12 +77,16 @@ test('waits on the same scoped resource before adopting a scanned capture', asyn
     const api = createRespondentUploads({ id: 'rs_fixture', token: 'fixture-only' }, { endpoint, request }).forField(['sign'])
     const announced = vi.fn()
     const saved = vi.fn()
-    const upload = api.upload(new File(['mock'], 'sign.png', { type: 'image/png' }), { waitForScan: true, onScanPending: announced }).then(saved)
+    const upload = api.upload(new File(['mock'], 'sign.png', { type: 'image/png' }), {
+      waitForScan: true, onScanPending: announced, signal: new AbortController().signal,
+    })
+    const finishedUpload = upload.then(saved, () => undefined)
     await vi.advanceTimersByTimeAsync(0)
     expect(announced).toHaveBeenCalledOnce()
     expect(saved).not.toHaveBeenCalled()
     await vi.runAllTimersAsync()
     await upload
+    await finishedUpload
     expect(saved).toHaveBeenCalledWith(expect.objectContaining({ fileId }))
     for (const [url, options] of request.mock.calls.slice(2)) {
       expect(url).toEqual(new URL(resource))
@@ -87,7 +94,10 @@ test('waits on the same scoped resource before adopting a scanned capture', asyn
       expect(new Headers(options?.headers).get('authorization')).toBe('Bearer fixture-only')
     }
     expect(request.mock.calls.map(([, options]) => options?.method)).toEqual(['POST', 'PATCH', 'HEAD', 'HEAD'])
-  } finally { vi.useRealTimers() }
+  } finally {
+    abortAny.mockRestore()
+    vi.useRealTimers()
+  }
 })
 
 test('drops a rejected capture location and preserves the preview until a later accepted save', async () => {
@@ -153,4 +163,39 @@ test('aborts waiting on a completed capture and preserves its private transfer',
     await api.cancel?.(artifact)
     expect(request.mock.calls.map(([, options]) => options?.method)).toEqual(['POST', 'PATCH'])
   } finally { vi.useRealTimers() }
+})
+
+test('aborts an in-flight scan status request at the capture deadline', async () => {
+  vi.useFakeTimers()
+  const expiry = new AbortController()
+  const deadline = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(expiry.signal)
+  try {
+    const resource = endpoint + '/' + release
+    const request = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(new Response(null, { status: 201, headers: { ...tus, Location: resource } }))
+      .mockResolvedValueOnce(new Response(null, { status: 204, headers: {
+        ...finished, 'X-WF-File-Status': 'quarantined', 'X-WF-File-Scan': 'pending',
+      } }))
+      .mockImplementationOnce(async (_url, options) => {
+        const signal = options?.signal
+        if (!signal) throw new Error('Missing scan request signal')
+        return new Promise((_resolve, reject) => {
+          signal.addEventListener('abort', () => reject(signal.reason), { once: true })
+        })
+      })
+    const api = createRespondentUploads({ id: 'rs_fixture', token: 'fixture-only' }, { endpoint, request }).forField(['sign'])
+    const caller = new AbortController()
+    const file = new File(['mock'], 'sign.png', { type: 'image/png' })
+    const reason = new DOMException('Scan deadline elapsed', 'TimeoutError')
+    const timedOut = expect(api.upload(file, { waitForScan: true, signal: caller.signal })).rejects.toBe(reason)
+    await vi.advanceTimersByTimeAsync(500)
+    expect(deadline).toHaveBeenCalledWith(45_000)
+    expect(request.mock.calls.map(([, options]) => options?.method)).toEqual(['POST', 'PATCH', 'HEAD'])
+    expiry.abort(reason)
+    await timedOut
+    expect(caller.signal.aborted).toBe(false)
+  } finally {
+    deadline.mockRestore()
+    vi.useRealTimers()
+  }
 })
