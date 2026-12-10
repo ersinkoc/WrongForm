@@ -4596,6 +4596,15 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: İki üretim derlemesi iOS 16.0 JavaScript hedefini kapsar. Doğrulanmış ortak modüller tek React örneğiyle açılır. Katılımcı uygulaması 120.000 bayt gzip ve mobil LCP sınırlarını karşılar.
 - Doğrulama: Her iki üretim derlemesi ve ortak React modüllerinin tarayıcı testi geçti. Katılımcı JavaScript'i gzip ile 108.137 bayt. Üç mobil Lighthouse gezinmesinde ortanca LCP 754,3 ms.
 
+### P7-T16grc — iOS 16.0'da imzalı adres ve yönlendirme makbuzunu aç
+
+- [x] Durum
+- Bağımlılık: P7-T16grb
+- Referans: `00 §6`, Faz 3 §2.3, ADR 0369, ADR 1178 ve ADR 1299
+- Dosyalar: `packages/sdk-js/src/{schemas.ts,index.test.ts}`
+- Kabul kriterleri: `URL.canParse()` olmadığında SDK doğrulanmış HTTP ve HTTPS makbuzlarını ve imzalı dosya adreslerini işler. Bozuk ve göreli adresler geçersiz yanıt sayılır. İmzalı adrese katılımcı oturum bilgisi gönderilmez.
+- Doğrulama: `URL.canParse()` devre dışı bırakıldığında eski SDK geçerli makbuzu reddetti. Düzeltmeden sonra iki geçerli makbuz, üç geçersiz adres ve imzalı medya isteği sınandı. 47 SDK testi geçti.
+
 ### P7-T16gs — Paket provasında yeniden başlatma durumunu doğrula
 
 - [x] Durum

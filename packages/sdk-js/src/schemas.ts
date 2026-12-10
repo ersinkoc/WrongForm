@@ -161,7 +161,13 @@ export const formsSchema = v.object({ items: v.array(formListRecord), nextCursor
 export const formMediaPageSchema = v.strictObject({ items: v.array(fileRefSchema), nextCursor: v.string().nullable() })
 export const formMediaUploadSchema = v.strictObject({ file: fileRefSchema, status: v.enum(['clean', 'quarantined']) })
 export const privateFileLinkSchema = v.strictObject({
-  url: v.string().refine(value => URL.canParse(value) && /^https?:\/\//iu.test(value), 'Expected a web address.'),
+  url: v.string().refine(value => {
+    if (!/^https?:\/\//iu.test(value)) return false
+    try {
+      const { protocol } = new URL(value)
+      return protocol === 'http:' || protocol === 'https:'
+    } catch { return false }
+  }, 'Expected a web address.'),
   expiresAt: v.iso.datetime({ offset: true }),
 })
 export const formVersionIdentity = v.strictObject({

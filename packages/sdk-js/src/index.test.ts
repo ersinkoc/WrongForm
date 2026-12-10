@@ -338,6 +338,38 @@ test('keeps the path and label of server issues on a rejected form response', as
     .rejects.toMatchObject({ status: 422, code: 'validation.failed', requestId: 'req_fixture', issues })
 })
 
+test('validates respondent redirect and private file URLs without URL.canParse', async () => {
+  vi.stubGlobal('URL', Object.defineProperty(class extends URL {}, 'canParse', { value: undefined }))
+  try {
+    const fetch = vi.fn<typeof globalThis.fetch>()
+    const client = createRespondentClient({ fetch })
+    const input = { values: {}, visitedPages: [], clientDurationMs: 100 }
+    const receipt = (url: string) => ({
+      submissionId: 'sub_01ARZ3NDEKTSV4RRFFQ69G5FAV', number: 42, confirmation: { kind: 'redirect', url },
+    })
+    const submit = (url: string) => {
+      fetch.mockResolvedValueOnce(Response.json(receipt(url)))
+      return client.submit('rs_fixture', 'fixture-proof', input, 'first-attempt')
+    }
+    for (const url of ['https://forms.example.test/thanks', 'http://forms.example.test/thanks']) {
+      await expect(submit(url)).resolves.toEqual(receipt(url))
+    }
+    for (const url of ['/thanks', 'https://[broken', 'ftp://forms.example.test/thanks']) {
+      await expect(submit(url)).rejects.toMatchObject({ code: 'http.invalid_response' })
+    }
+
+    const signedUrl = 'https://storage.example.test/files/fixture?exp=1&sig=fixture'
+    fetch.mockResolvedValueOnce(Response.json({ url: signedUrl, expiresAt: '2030-07-14T09:35:00.000Z' }))
+      .mockResolvedValueOnce(new Response('preview', { headers: { 'Content-Type': 'image/png' } }))
+    const preview = await client.previewMedia('rs_fixture', 'fixture-proof', 'fil_01ARZ3NDEKTSV4RRFFQ69G5FAV')
+    expect(await preview.text()).toBe('preview')
+    const [target, request] = fetch.mock.lastCall ?? []
+    expect(target).toBe(signedUrl)
+    expect(request?.credentials).toBe('omit')
+    expect(new Headers(request?.headers).has('authorization')).toBe(false)
+  } finally { vi.unstubAllGlobals() }
+})
+
 test('reads tenant-scoped inbox pages with JSON filters and a separate event cursor', async () => {
   const formId = newId('frm')
   const id = newId('sub')
