@@ -294,6 +294,66 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('enforces management an
 
           const form = '/forms/' + current.formId
           const foreignForm = '/forms/' + other.formId
+          const lifecycle = { title: 'Lifecycle ' + account.key, workspaceId: current.workspaceId }
+          const copy = { ...lifecycle, title: 'Lifecycle copy ' + account.key }
+          const create = await request('/forms', 'POST', { ...lifecycle, from: { blank: true } })
+          expect(create.status, account.key).toBe(account.author ? 201 : 403)
+          const duplicate = await request(form + '/duplicate', 'POST', copy)
+          expect(duplicate.status, account.key).toBe(account.author ? 201 : 403)
+          const foreignCreate = await request('/forms', 'POST', { ...lifecycle, workspaceId: other.workspaceId })
+          const foreignCopy = await request(foreignForm + '/duplicate', 'POST', copy)
+          for (const response of [foreignCreate, foreignCopy]) {
+            expect(response.status, account.key).toBe(account.author ? 404 : 403)
+            await response.body?.cancel()
+          }
+          expect((await request(foreignForm + '/publish', 'POST', { expectedDraftRev: 0 })).status).toBe(404)
+          expect((await request(foreignForm + '/restore', 'POST', { versionId: other.versionId, expectedDraftRev: 0 })).status).toBe(404)
+
+          if (account.author) {
+            const formRecord = v.object({ id: v.string(), workspaceId: v.string(), draftRev: v.number() })
+            const created = formRecord.parse(await create.json())
+            const copied = formRecord.parse(await duplicate.json())
+            for (const record of [created, copied]) {
+              expect(record).toMatchObject({ workspaceId: current.workspaceId, draftRev: 0 })
+            }
+            const target = '/forms/' + created.id
+            const versionRecord = v.object({ id: v.string(), version: v.number(), draftRev: v.number() })
+            const initial = await request(target + '/publish', 'POST', { expectedDraftRev: 0 })
+            expect(initial.status, account.key).toBe(201)
+            const first = versionRecord.parse(await initial.json())
+            expect(first).toMatchObject({ version: 1, draftRev: 0 })
+            const changed = await request(target + '/ops', 'POST', { baseRev: 0, tx: {
+              txId: 'published-print', source: 'user',
+              ops: [{ opId: 'published-print', op: { kind: 'form.set', path: ['print', 'showQr'], value: true } }],
+            } })
+            expect(changed.status).toBe(200)
+            expect(await changed.json()).toMatchObject({ rev: 1, rejected: [] })
+            const republished = await request(target + '/publish', 'POST', { expectedDraftRev: 1 })
+            expect(republished.status).toBe(201)
+            const second = versionRecord.parse(await republished.json())
+            expect(second).toMatchObject({ version: 2, draftRev: 1 })
+            const diff = await request(`${target}/versions/${first.id}/diff/${second.id}`)
+            expect(diff.status).toBe(200)
+            expect(await diff.json()).toMatchObject({ before: 1, after: 2 })
+            const restored = await request(target + '/restore', 'POST', { versionId: first.id, expectedDraftRev: 1 })
+            expect(restored.status).toBe(200)
+            expect(await restored.json()).toEqual({ rev: 2, restored: true })
+            const latest = await request(target)
+            expect(await latest.json()).toMatchObject({ draftRev: 2, currentVersionId: second.id })
+            const restoredDraft = await request(target + '/draft')
+            expect(await restoredDraft.json()).toMatchObject({ rev: 2, schema: { print: { showQr: false } } })
+            const etag = latest.headers.get('etag') ?? expect.unreachable('Expected the form revision')
+            expect((await request(target, 'DELETE', undefined, { 'If-Match': etag })).status).toBe(204)
+            expect((await request(target)).status).toBe(404)
+          } else {
+            await create.body?.cancel()
+            await duplicate.body?.cancel()
+            expect((await request(form + '/publish', 'POST', { expectedDraftRev: 0 })).status).toBe(403)
+            expect((await request(form + '/restore', 'POST', { versionId: current.versionId, expectedDraftRev: 0 })).status).toBe(403)
+            const etag = visibleForm.headers.get('etag') ?? expect.unreachable('Expected the form revision')
+            expect((await request(form, 'DELETE', undefined, { 'If-Match': etag })).status).toBe(403)
+          }
+
           const ownKey = keys.get(current.tenantId) ?? expect.unreachable()
           const foreignKey = keys.get(other.tenantId) ?? expect.unreachable()
           const auditQuery = (workspaceId: string) => '/audit?' + new URLSearchParams({
