@@ -531,26 +531,32 @@ test('creates and downloads a response export within the configured tenant origi
   expect(fetch).toHaveBeenCalledTimes(9)
 })
 
-test('downloads a privacy archive only from its issued tenant API path', async () => {
+test('streams a privacy archive with live tenant authorization and supports an older server', async () => {
   const id = newId('gdr')
   const expiresAt = '2026-03-16T12:15:00Z'
   const path = `/api/v1/gdpr-requests/${id}/download?exp=42&sig=fixture`
   const fetch = vi.fn<typeof globalThis.fetch>()
+    .mockResolvedValueOnce(new Response('current archive'))
+    .mockResolvedValueOnce(Response.json({ code: 'file.not_found' }, { status: 404 }))
+    .mockResolvedValueOnce(Response.json({ code: 'http.not_found' }, { status: 404 }))
     .mockResolvedValueOnce(Response.json({ url: path, expiresAt }))
     .mockResolvedValueOnce(new Response('archive'))
     .mockResolvedValueOnce(Response.json({ url: path.replace(id, newId('gdr')), expiresAt }))
     .mockResolvedValueOnce(Response.json({ url: 'https://foreign.example.test' + path, expiresAt }))
   const baseUrl = 'https://forms.example.test'
   const client = createWrongformClient({ baseUrl, fetch, apiKey: 'fixture-key', tenantId: 'tnt_fixture' })
+  expect(await (await client.downloadPrivacyExport(id)).text()).toBe('current archive')
+  expect(fetch.mock.calls[0]?.[0]).toBe(baseUrl + `/api/v1/gdpr-requests/${id}/content`)
+  await expect(client.downloadPrivacyExport(id)).rejects.toMatchObject({ code: 'file.not_found' })
   expect(await (await client.downloadPrivacyExport(id)).text()).toBe('archive')
-  expect(fetch.mock.calls[0]?.[0]).toBe(baseUrl + `/api/v1/gdpr-requests/${id}/url`)
-  expect(fetch.mock.calls[1]?.[0]).toBe(baseUrl + path)
-  const headers = new Headers(fetch.mock.calls[1]?.[1]?.headers)
+  expect(fetch.mock.calls[3]?.[0]).toBe(baseUrl + `/api/v1/gdpr-requests/${id}/url`)
+  expect(fetch.mock.calls[4]?.[0]).toBe(baseUrl + path)
+  const headers = new Headers(fetch.mock.calls[0]?.[1]?.headers)
   expect(headers.get('authorization')).toBe('Bearer fixture-key')
   expect(headers.get('x-wf-tenant')).toBe('tnt_fixture')
   await expect(client.privacyExportLink(id)).rejects.toMatchObject({ code: 'http.invalid_response' })
   await expect(client.privacyExportLink(id)).rejects.toMatchObject({ code: 'http.invalid_response' })
-  expect(fetch).toHaveBeenCalledTimes(4)
+  expect(fetch).toHaveBeenCalledTimes(7)
 })
 
 test('creates, reads and pauses an export schedule with the active tenant and revision', async () => {

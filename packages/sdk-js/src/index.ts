@@ -1181,9 +1181,15 @@ function createManagementClient(options: WrongformClientOptions, send: ReturnTyp
       return json(send(resource('/gdpr-requests', id) + '/erase', 'POST', undefined, signal, { headers: { 'If-Match': etag } }), privacyRequestSchema)
     },
     privacyExportLink,
-    async downloadPrivacyExport(id: string, signal?: AbortSignal) {
-      const { url } = await privacyExportLink(id, signal)
-      return downloadExport(url, signal)
+    async downloadPrivacyExport(id: string, signal?: AbortSignal): Promise<Response> {
+      try {
+        return await send(resource('/gdpr-requests', id) + '/content', 'GET', undefined, signal,
+          { headers: { Accept: 'application/octet-stream' } })
+      } catch (error) {
+        if (!(error instanceof WrongformApiError) || error.status !== 404 || error.code !== 'http.not_found') throw error
+        const { url } = await privacyExportLink(id, signal)
+        return downloadExport(url, signal)
+      }
     },
     async requestSubmissionCorrection(id: string, input: CreateSubmissionCorrection, etag: string, key: string,
       signal?: AbortSignal): Promise<SubmissionCorrectionReceipt> {

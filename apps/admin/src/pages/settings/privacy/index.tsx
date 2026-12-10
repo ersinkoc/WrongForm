@@ -2,6 +2,7 @@ import { WrongformApiError } from '@wrongform/sdk'
 import type { CreatePrivacyRequest, PrivacyRequest, PrivacyRequestPage } from '@wrongform/sdk'
 import { AddIcon, Badge, Button, Card, Dialog, EmptyState, Field, FileIcon, Input, Select, ShieldIcon, Skeleton } from '@wrongform/ui'
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { fetchAdmin } from '../../../admin-session.js'
 import { RequestError, useAction, useActiveTenantId, useApi, useCreationKey, useResource } from '../../../api.js'
 import { useMessages } from '../../../i18n.js'
 import { PageHeading } from '../../../page-heading.js'
@@ -74,6 +75,7 @@ function RequestRow({ request, prepared, date }: {
   const { t } = useMessages()
   const client = useApi()
   const action = useAction()
+  const tenantId = useActiveTenantId()
   const archive = request.kind === 'export'
   const statusRef = useRef<HTMLSpanElement>(null)
   const expiresAt = archive && request.completedAt && request.status === 'completed'
@@ -105,10 +107,15 @@ function RequestRow({ request, prepared, date }: {
         void action.run(async () => prepared(await client.preparePrivacyExport(request.id)))}>{t('privacy.prepare')}</Button>}
       {archive && request.status === 'completed' && !expired && <Button variant="secondary" disabled={action.busy} onClick={() =>
         void action.run(async () => {
-          const { url } = await client.privacyExportLink(request.id)
+          if (!tenantId) throw new WrongformApiError(403, 'auth.forbidden')
+          const url = `/api/v1/gdpr-requests/${encodeURIComponent(request.id)}/content?${new URLSearchParams({ tenant: tenantId })}`
+          const response = await fetchAdmin(url, { method: 'HEAD', headers: { 'X-WF-Tenant': tenantId },
+            credentials: 'same-origin', cache: 'no-store', redirect: 'error' })
+          if (!response.ok) throw new WrongformApiError(response.status, response.status === 404 ? 'file.not_found' : 'http.failed')
           const download = document.createElement('a')
           download.href = url
           download.download = ''
+          download.rel = 'noopener noreferrer'
           document.body.append(download)
           try { download.click() } finally { download.remove() }
         })}>{t('privacy.download')}</Button>}

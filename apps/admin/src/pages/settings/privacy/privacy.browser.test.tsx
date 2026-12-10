@@ -28,7 +28,7 @@ function mount() {
   return () => { root.unmount(); host.remove(); vi.unstubAllGlobals(); vi.restoreAllMocks() }
 }
 
-test('retries intake with the same key, follows preparation and downloads a fresh ZIP', async () => {
+test('retries intake, follows preparation and streams the ZIP from the current organization', async () => {
   const email = 'subject@example.test'
   const createdAt = new Date().toISOString()
   const keys: (string | null)[] = []
@@ -38,8 +38,9 @@ test('retries intake with the same key, follows preparation and downloads a fres
   vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
     if (this.hasAttribute('download')) downloads.push(this.getAttribute('href') ?? '')
   })
+  let preflights = 0
   vi.stubGlobal('fetch', vi.fn<typeof fetch>(async (input, config) => {
-    const { pathname } = new URL(String(input), location.origin)
+    const { pathname, search } = new URL(String(input), location.origin)
     const headers = new Headers(config?.headers)
     expect(headers.get('X-WF-Tenant')).toBe('tenant')
     if (pathname === base && config?.method === 'POST') {
@@ -59,8 +60,11 @@ test('retries intake with the same key, follows preparation and downloads a fres
       request = { ...request, status: 'processing' }
       return Response.json(request, { status: 202 })
     }
-    expect(pathname).toBe(`${base}/${id}/url`)
-    return Response.json({ url: `${base}/${id}/download?exp=42&sig=fixture`, expiresAt: createdAt })
+    expect(pathname).toBe(`${base}/${id}/content`)
+    expect(config?.method).toBe('HEAD')
+    expect(search).toBe('?tenant=tenant')
+    preflights++
+    return new Response(null, { status: preflights === 1 ? 404 : 200 })
   }))
   const unmount = mount()
   try {
@@ -79,7 +83,10 @@ test('retries intake with the same key, follows preparation and downloads a fres
     await item.getByRole('button', { name: 'Prepare ZIP' }).click()
     await expect.element(item.getByText('Preparing', { exact: true })).toBeVisible()
     await item.getByRole('button', { name: 'Download ZIP' }).click()
-    await expect.poll(() => downloads).toEqual([`${base}/${id}/download?exp=42&sig=fixture`])
+    await expect.element(item.getByRole('alert')).toBeVisible()
+    expect(downloads).toEqual([])
+    await item.getByRole('button', { name: 'Download ZIP' }).click()
+    await expect.poll(() => downloads).toEqual([`${base}/${id}/content?tenant=tenant`])
     expect(keys).toEqual([expect.any(String), keys[0]])
     await expect.element(page.getByText(email, { exact: true })).not.toBeInTheDocument()
     expect(polls).toBe(1)

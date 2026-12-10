@@ -771,6 +771,7 @@ Tamamlanmış gizlilik arşivinin imzalı bağlantısı ve indirme ucu atanmış
 | `POST /api/v1/gdpr-requests/:id/erase` | Aynı yetki ve güncel `If-Match` — onaylanan kapsamı kuyruğa alır, `202` güncel durum |
 | `GET /api/v1/gdpr-requests/:id/url` | Kuruluş `gdpr:manage` — hazır paket için en fazla beş dakikalık `{ url, expiresAt }` |
 | `GET /api/v1/gdpr-requests/:id/download` | Güncel kuruluş `gdpr:manage`, `exp` ve `sig` — özel ZIP gövdesi, tek `bytes` aralığı |
+| `GET/HEAD /api/v1/gdpr-requests/:id/content` | Güncel kuruluş `gdpr:manage` ve arşivin korumalı çalışma alanlarında güncel hassas okuma izni. ZIP akışı veya dosya üstverisi. İsteğe bağlı `tenant` etkin kuruluşla eşleşir. |
 | `GET/POST/PATCH/DELETE /api/v1/webhooks`, endpoint altındaki teslim geçmişi ve yeniden gönderme | `webhooks:manage` |
 | `GET /api/v1/datasets` ve `GET /api/v1/datasets/{id}` | `datasets:manage` — listede `cursor`, `limit`, `archived` |
 | `POST /api/v1/datasets` | `datasets:manage` — `{ key, name, columns, rowKeyColumn }` |
@@ -791,6 +792,8 @@ Atanmış kuruluşta kişisel veri talebi ve erişim arşivi güncel içerik hed
 Atanmış veri silme isteği güncel kapsamı, revizyonu ve hukukî kilidi içerik hedefinde doğrular. Birincil yetkili üye ve şifreli adres kapsamı bağlar. Yanıt temizliği hedefte tamamlandıktan sonra adres kopyası birincilden ve onaylı dosyaların baytları özel depodan kaldırılır. Bkz. [ADR 1086](../adr/1086-erase-assigned-response-data.md).
 
 Kuruluş panelindeki `/admin/settings/privacy` sayfası kuruluş kapsamındaki `gdpr:manage` yetkisiyle açılır. Erişim ve silme talepleri kaydedilebilir. Geçmiş, e-posta adresini göstermeden talep türünü, zamanını, referansını ve durumunu listeler. Erişim işlemi buradan başlatılır ve tamamlandığında ZIP indirilebilir. Silme talebi inceleme kaydı olarak görünür. Bkz. [ADR 0466](../adr/0466-organization-privacy-ui.md).
+
+Gizlilik ekranı `content` adresinde önce HEAD ile kullanılabilirliği denetler, ardından tarayıcının yerel indirmesini başlatır. GET isteği kuruluşu, güncel izinleri, arşiv kaydını, dosya bağı ve süresini yeniden doğrular. Tek bayt aralığı desteklenir. SDK, yeni uçta yalnız `404 http.not_found` alınırsa eski imzalı indirmeye döner. Bkz. [ADR 1222](../adr/1222-stream-privacy-archives-with-live-authorization.md).
 
 Betikli yanıt için `/admin/forms/:formId/submissions/:id/edit` özel yönetim belgesidir. Kuruluş oturumu, yanıtın çalışma alanında `submissions:read` ve `submissions:edit` ister. Korunan yanıt için `submissions:read_sensitive` da gerektirir. İlk HTML kaynak veya yanıt değeri taşımaz. `GET /api/v1/forms/:formId/submissions/:id/edit-functions?version=:versionId`, aynı kökenli yetkili kullanıcı isteğinde `{ versionId, scripts }` döndürür ve sonucu önbelleğe aldırmaz. Yanıtın sürüm kimliği değişmişse 409 döner. `scripts` yalnız ilgili yayının `script_lock` içindeki fonksiyon sürümlerini içerir. Bkz. [ADR 0914](../adr/0914-organization-script-editor-preview-policy.md). `edit-context?scriptStatus=1` yalnız betikli özgün yayınlar için `usesTenantScripts: true` taşır. Yönetim arayüzü bu işaretle özel belgeye geçiş sunar. Yetkili `edit-functions` ve `draft/preview-functions` yanıtları, alan doğrulayıcısı kullanıldığında `validatorScripts` alanını ekler. Taslak yalnız kayıtlı revizyonda kullanılan etkin doğrulayıcıyı, yanıt düzenleyicisi özgün yayımın kilitli sürümünü alır.
 

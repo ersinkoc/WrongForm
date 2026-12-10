@@ -3984,6 +3984,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Yalnız sahip ve yönetici gizlilik taleplerini ve saklama kilitlerini yönetir. Geçerli arşiv bağlantısı ve kilit ETag’i başka kuruluşta erişim sağlamaz. Listeler kişi adresini ve kilit gerekçesini açmaz. Yalnız sahip kuruluşun asgari saklama süresini değiştirebilir. Başka kuruluşun ayar ETag’i yazma yetkisi vermez.
 - Doğrulama: İki kuruluşta 238 sabit HTTP isteği doğrulandı. PostgreSQL senaryosu, dört kanıt raporu testi, ASVS liste denetimi ve genel doğrulamada 3.010 test geçti.
 
+### P7-T16eb — Gizlilik arşivlerini güncel yetkiyle indir
+- [x] Durum
+- Bağımlılık: P7-T16dc, P7-T16ea
+- Referans: §2.9, `07 §4.6`, ADR 0832, ADR 1197 ve ADR 1222
+- Dosyalar: özel arşiv indirme rotaları, yönetim gizlilik ekranı, SDK, PostgreSQL, Chromium ve kanıt raporu testleri
+- Kabul kriterleri: Yönetim ve SDK indirmesi istek adresinde imza taşımaz. GET ve HEAD etkin kuruluşu, arşiv kapsamını ve dosyanın süresini doğrular. İzin kaybı, başka kuruluş ve süresi dolan dosya engellenir. Geçerli dosya ve aralıklar tarayıcıya akıtılır. Eski imzalı indirme çalışır.
+- Doğrulama: Dört PostgreSQL, 39 SDK, dört kanıt raporu ve dört Chromium testi geçti. ASVS liste denetimi ve genel doğrulamada 3.010 test geçti.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.

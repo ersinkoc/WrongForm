@@ -117,14 +117,14 @@ export const authorizationCases = [
     file: 'packages/postgres/src/privacy-archive.integration.test.ts',
     title: 'produces private JSON and verified attachments for matching responses on the shared database',
     scenario: 'Shared database archive preparation, current permissions and private download.',
-    operations: ['preparePrivacyExport', 'getPrivacyExportLink', 'downloadPrivacyExport'],
+    operations: ['preparePrivacyExport', 'getPrivacyExportLink', 'downloadPrivacyExport', 'getPrivacyExportContent', 'headPrivacyExportContent'],
   },
   {
     id: 'privacy-archive-assigned-contract',
     file: 'packages/postgres/src/privacy-archive.integration.test.ts',
     title: 'produces private JSON and verified attachments for matching responses on the assigned database',
     scenario: 'Assigned database archive preparation, current permissions and private download.',
-    operations: ['preparePrivacyExport', 'getPrivacyExportLink', 'downloadPrivacyExport'],
+    operations: ['preparePrivacyExport', 'getPrivacyExportLink', 'downloadPrivacyExport', 'getPrivacyExportContent', 'headPrivacyExportContent'],
   },
   {
     id: 'privacy-erasure-contract',
@@ -668,7 +668,8 @@ export const authorizationCases = [
     title: 'enforces privacy, legal hold and retention permissions for every default role in both organizations',
     scenario: 'Two organizations and all default roles check privacy requests, archive links and bytes, legal holds and owner-only retention changes.',
     operations: ['listPrivacyRequests', 'createPrivacyRequest', 'preparePrivacyExport', 'getPrivacyErasureScope', 'approvePrivacyErasure',
-      'getPrivacyExportLink', 'downloadPrivacyExport', 'listTenantLegalHolds', 'createTenantLegalHold', 'readTenantLegalHold',
+      'getPrivacyExportLink', 'downloadPrivacyExport', 'getPrivacyExportContent', 'headPrivacyExportContent',
+      'listTenantLegalHolds', 'createTenantLegalHold', 'readTenantLegalHold',
       'releaseTenantLegalHold', 'readTenantRetentionPolicy', 'updateTenantRetentionPolicy'],
   },
   {
