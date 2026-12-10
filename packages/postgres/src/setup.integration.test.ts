@@ -1,14 +1,18 @@
 import { createHash } from 'node:crypto'
+import { once } from 'node:events'
 import { mkdtemp, rm } from 'node:fs/promises'
+import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium, expect as browserExpect } from '@playwright/test'
+import type { Page } from '@playwright/test'
+import { v } from '@oxog/vld'
 import { createFirstPlatformAdmin, createFirstPlatformAdminInDatabase, emptySchema, hashPassword, newId, runCoreMigrations, SecretKeyRing, SecretStore } from '@wrongform/kernel'
 import type { DatabasePool } from '@wrongform/kernel'
 import { startConfiguredServer } from '@wrongform/server'
 import { expect, test } from 'vitest'
-import { authenticatorCode, freshAuthenticatorCounter, identityDatabase, installAuthPlugins, passwordInstallation, totpInstallation } from './identity-test-fixture.js'
+import { authenticatorCode, freshAuthenticatorCounter, identityDatabase, installAuthPlugins, passkeyInstallation, passwordInstallation, totpInstallation } from './identity-test-fixture.js'
 import { PostgresJobQueue, postgresOutboxSubscriber } from './pg-boss.js'
 import { writeNotificationFixture } from './plugin-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
@@ -24,27 +28,41 @@ const smtpSettings = { url: 'smtps://fixture:fixture-password@smtp.example.test'
 const smtpSecretValue = JSON.stringify(smtpSettings)
 const setupMasterKey = Buffer.alloc(32, 35)
 
-async function withSetupServer(run: (base: string, pool: DatabasePool) => Promise<void>, smtp?: 'available' | 'configured') {
+async function localPasskeyPort() {
+  const listener = createServer().listen(0, '127.0.0.1')
+  try {
+    await once(listener, 'listening')
+    const address = listener.address()
+    if (!address || typeof address === 'string') throw new Error('Expected an available local TCP port')
+    return address.port
+  } finally { await listener[Symbol.asyncDispose]() }
+}
+
+async function withSetupServer(run: (base: string, pool: DatabasePool) => Promise<void>, mode?: 'available' | 'configured' | 'passkey') {
   const directory = await mkdtemp(join(tmpdir(), 'wrongform-setup-'))
   try {
-    await installAuthPlugins(directory, plugins)
-    const channel = smtp && await writeNotificationFixture(directory, 'smtp')
-    const installedPlugins = channel ? [...plugins, channel.installation] : plugins
+    const passkeys = mode === 'passkey'
+    const auth = passkeys ? [...plugins, passkeyInstallation] : plugins
+    await installAuthPlugins(directory, auth)
+    const channel = !passkeys && mode && await writeNotificationFixture(directory, 'smtp')
+    const installedPlugins = channel ? [...auth, channel.installation] : auth
+    const port = passkeys ? await localPasskeyPort() : 0
+    const publicUrl = passkeys ? 'http://localhost:' + port : 'http://127.0.0.1'
     await withTestDatabase(async ({ pool, url }) => {
       const queue = new PostgresJobQueue(url, () => {})
       const server = await startConfiguredServer({
         directory, database: identityDatabase(pool, ['migrations', 'plugins', 'tenancy']), installationPool: pool, queue,
         subscribe: postgresOutboxSubscriber(url), closeInfrastructure: () => queue.close(), hookLogger: { warn() {}, error() {} },
         corePackages: new Map(installedPlugins.map(plugin => [plugin.id, plugin.package])),
-        config: { mode: 'api', publicUrl: 'http://127.0.0.1', database: { url, platformUrl: url },
+        config: { mode: 'api', publicUrl, database: { url, platformUrl: url },
           masterKey: setupMasterKey.toString('base64'), storage: { default: 'local' }, plugins: installedPlugins,
-          ...(smtp === 'configured' && { smtp: smtpSettings }) },
-        http: { hostname: '127.0.0.1', port: 0, setupKeyDigest: createHash('sha256').update(key).digest(),
+          ...(mode === 'configured' && { smtp: smtpSettings }) },
+        http: { hostname: '127.0.0.1', port, setupKeyDigest: createHash('sha256').update(key).digest(),
           adminDirectory: fileURLToPath(new URL('../../../apps/admin/dist/', import.meta.url)),
           browserDirectory: fileURLToPath(new URL('../../../apps/server/dist/browser-assets/', import.meta.url)) },
       })
       try {
-        await run(`http://127.0.0.1:${server.address?.port ?? expect.unreachable('Missing setup listener')}`, pool)
+        await run(passkeys ? publicUrl : `http://127.0.0.1:${server.address?.port ?? expect.unreachable('Missing setup listener')}`, pool)
       } finally { await server.stop() }
     })
   } finally { await rm(directory, { recursive: true, force: true }) }
@@ -265,6 +283,111 @@ dbTest('opens a password sign-in link only for the requested organization member
       })
     } finally { await browser.close() }
   })
+}, 60_000)
+
+dbTest('keeps browser passkeys and pending second factors scoped to their accounts', async () => {
+  await withSetupServer(async (base, pool) => {
+    expect((await submit(base, { 'X-WF-Setup-Key': key })).status).toBe(204)
+    const second = { name: 'Second Operator', email: 'second-operator@example.test', password: 'Synthetic second operator password' }
+    await pool.query('INSERT INTO core.users (id,name,email,password_hash,is_platform_admin) VALUES ($1,$2,$3,$4,true)',
+      [newId('usr'), second.name, second.email, await hashPassword(second.password)])
+    const browser = await chromium.launch()
+    try {
+      const security = base + '/admin/account/security'
+      const profile = base + '/api/v1/me'
+      const mfa = base + '/api/v1/auth/mfa/passkey'
+      const postResponse = (page: Page, path: string) => page.waitForResponse(response => response.request().method() === 'POST' &&
+        new URL(response.url()).pathname === path)
+      async function passwordSignIn(page: Page, user: typeof account) {
+        await page.goto(security)
+        await page.getByLabel('Email address').fill(user.email)
+        await page.locator('input[autocomplete="current-password"]').fill(user.password)
+        await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+        await browserExpect(page.getByRole('heading', { name: 'Verify your identity' })).toBeVisible()
+        return v.string().parse(new URL(page.url()).searchParams.get('challengeId'))
+      }
+      async function signOut(page: Page) {
+        await Promise.all([
+          page.waitForURL(url => url.pathname === '/admin/login'),
+          page.getByRole('button', { name: 'Sign out', exact: true }).click(),
+        ])
+      }
+      async function register(user: typeof account, label: string) {
+        const page = await browser.newPage({ locale: 'en-US' })
+        const cdp = await page.context().newCDPSession(page)
+        await cdp.send('WebAuthn.enable')
+        await cdp.send('WebAuthn.addVirtualAuthenticator', {
+          options: { protocol: 'ctap2', transport: 'internal', hasResidentKey: true, hasUserVerification: true,
+            isUserVerified: true, automaticPresenceSimulation: true },
+        })
+        await passwordSignIn(page, user)
+        await page.getByRole('button', { name: 'Set up an authenticator', exact: true }).click()
+        const secret = await page.getByLabel('Setup key').inputValue()
+        await page.getByLabel('Verification code').fill(authenticatorCode(secret, await freshAuthenticatorCounter()))
+        await page.getByRole('button', { name: 'Confirm setup', exact: true }).click()
+        await browserExpect(page.getByRole('heading', { name: 'Recovery codes', exact: true })).toBeVisible()
+        const recoveryCode = v.string().min(1).parse(await page.locator('code').first().textContent())
+        await page.getByRole('button', { name: 'Continue', exact: true }).click()
+        await page.getByRole('textbox', { name: 'Passkey name' }).fill(label)
+        const options = postResponse(page, '/api/v1/me/passkeys/options')
+        const registration = postResponse(page, '/api/v1/me/passkeys')
+        await page.getByRole('button', { name: 'Add passkey', exact: true }).click()
+        expect((await options).status()).toBe(200)
+        const created = await registration
+        expect(created.status()).toBe(201)
+        await browserExpect(page.getByText(label, { exact: true })).toBeVisible()
+        const proof = v.object({ response: v.object({ id: v.string() }) }).parse(created.request().postDataJSON())
+        return { user, page, label, recoveryCode, credentialId: proof.response.id }
+      }
+      const first = await register(account, 'First operator device')
+      const other = await register(second, 'Second operator device')
+      const factors = (page: Page, challengeId: string) => page.request.get(mfa + '?' + new URLSearchParams({ challengeId }))
+      for (const own of [first, other]) {
+        const { page, label, user, recoveryCode } = own
+        const inventory = await page.request.get(base + '/api/v1/me/passkeys')
+        expect(inventory.status()).toBe(200)
+        expect(await inventory.json()).toMatchObject({ origin: base, keys: [{ label }] })
+        await signOut(page)
+        await page.goto(security)
+        const options = postResponse(page, '/api/v1/auth/passkey/options')
+        const primary = postResponse(page, '/api/v1/auth/passkey')
+        await page.getByRole('button', { name: 'Sign in with a passkey', exact: true }).click()
+        expect((await options).status()).toBe(200)
+        expect((await primary).status()).toBe(200)
+        await browserExpect(page.getByRole('heading', { name: 'Verify your identity' })).toBeVisible()
+        const challengeId = v.string().parse(new URL(page.url()).searchParams.get('challengeId'))
+        expect(await (await factors(page, challengeId)).json()).toEqual({ available: false })
+        expect((await page.request.get(profile)).status()).toBe(401)
+        await page.getByLabel('Verification code').fill(recoveryCode)
+        await page.getByRole('button', { name: 'Verify', exact: true }).click()
+        await browserExpect(page).toHaveURL(security)
+        expect(await (await page.request.get(profile)).json()).toMatchObject({ user: { email: user.email } })
+        await signOut(page)
+      }
+      const firstChallenge = await passwordSignIn(first.page, first.user)
+      const otherChallenge = await passwordSignIn(other.page, other.user)
+      for (const [own, ownChallenge, foreignChallenge] of [[first, firstChallenge, otherChallenge], [other, otherChallenge, firstChallenge]] as const) {
+        const { page, credentialId, user } = own
+        expect(await (await factors(page, foreignChallenge)).json()).toEqual({ available: false })
+        expect(await (await factors(page, ownChallenge)).json()).toEqual({ available: true })
+        const cookies = await page.context().cookies(base)
+        const csrf = v.string().parse(cookies.find(cookie => cookie.name === '__Host-wf_csrf')?.value)
+        const pending = v.string().parse(cookies.find(cookie => cookie.name === '__Host-wf_session')?.value)
+        const denied = await page.request.post(mfa + '/options', { headers: { Origin: base, 'X-WF-CSRF': csrf }, data: { challengeId: foreignChallenge } })
+        expect(denied.status()).toBe(401)
+        const options = postResponse(page, '/api/v1/auth/mfa/passkey/options')
+        const verified = postResponse(page, '/api/v1/auth/mfa/passkey')
+        await page.getByRole('button', { name: 'Verify with a passkey', exact: true }).click()
+        const offered = await options
+        expect(offered.status()).toBe(200)
+        expect(await offered.json()).toMatchObject({ options: { allowCredentials: [{ id: credentialId }] } })
+        expect((await verified).status()).toBe(200)
+        await browserExpect(page).toHaveURL(security)
+        expect((await page.context().cookies(base)).find(cookie => cookie.name === '__Host-wf_session')?.value).not.toBe(pending)
+        expect(await (await page.request.get(profile)).json()).toMatchObject({ user: { email: user.email } })
+      }
+    } finally { await browser.close() }
+  }, 'passkey')
 }, 60_000)
 
 dbTest('offers an optional SMTP pair in the browser when setup advertises it', async () => {

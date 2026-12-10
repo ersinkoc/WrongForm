@@ -1290,6 +1290,14 @@ export const authorizationCases = [
       'getPasskeyMfaAvailability', 'beginPasskeyMfa', 'verifyPasskeyMfa'],
   },
   {
+    id: 'browser-passkey-authority-matrix-contract',
+    file: 'packages/postgres/src/setup.integration.test.ts',
+    title: 'keeps browser passkeys and pending second factors scoped to their accounts',
+    scenario: 'Separate virtual authenticators, primary passkeys followed by MFA, and account and session-bound secondary WebAuthn choices.',
+    operations: ['beginPasskeyRegistration', 'registerPasskey', 'beginPasskeySignIn', 'loginWithPasskey',
+      'getPasskeyMfaAvailability', 'beginPasskeyMfa', 'verifyPasskeyMfa'],
+  },
+  {
     id: 'keycloak-saml-session-contract',
     source: 'keycloak',
     file: 'packages/postgres/src/saml-keycloak.integration.test.ts',

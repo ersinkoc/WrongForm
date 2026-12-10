@@ -178,7 +178,7 @@ test('joins both shards and shows operations without recorded evidence', () => {
   expect(report.operations.find(entry => entry.operationId === 'headSubmissionAttachment')?.evidence)
     .toContain('default-role-response-edit-contract')
   expect(report.operations.find(entry => entry.operationId === 'verifyPasskeyMfa')?.evidence)
-    .toEqual(['packaged-passkey-contract'])
+    .toEqual(['packaged-passkey-contract', 'browser-passkey-authority-matrix-contract'])
   expect(report.operations.find(entry => entry.operationId === 'unmappedOperation')?.evidence).toEqual([])
   expect(report.cases).toEqual(authorizationCases)
 })

@@ -10,11 +10,12 @@ import { expect } from 'vitest'
 
 export const passwordInstallation = { id: 'auth-password', package: '@wrongform/plugin-auth-password', version: '0.1.0', trust: 'core' } as const
 export const totpInstallation = { id: 'auth-totp', package: '@wrongform/plugin-auth-totp', version: '0.1.0', trust: 'core' } as const
+export const passkeyInstallation = { id: 'auth-passkey', package: '@wrongform/plugin-auth-passkey', version: '0.1.0', trust: 'core' } as const
 export const magicInstallation = { id: 'auth-magic-link', package: '@wrongform/plugin-auth-magic-link', version: '0.1.1', trust: 'core' } as const
 export const oidcInstallation = { id: 'auth-oidc', package: '@wrongform/plugin-auth-oidc', version: '0.1.0', trust: 'core' } as const
 export const samlInstallation = { id: 'auth-saml', package: '@wrongform/plugin-auth-saml', version: '0.1.0', trust: 'core' } as const
 export const scimInstallation = { id: 'auth-scim', package: '@wrongform/plugin-auth-scim', version: '0.1.0', trust: 'core' } as const
-type Installation = typeof passwordInstallation | typeof totpInstallation | typeof magicInstallation | typeof oidcInstallation | typeof samlInstallation | typeof scimInstallation
+type Installation = typeof passwordInstallation | typeof totpInstallation | typeof passkeyInstallation | typeof magicInstallation | typeof oidcInstallation | typeof samlInstallation | typeof scimInstallation
 
 export function authenticatorCode(secret: string, counter: number): string {
   const bits = Array.from(secret, char => 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'.indexOf(char).toString(2).padStart(5, '0')).join('')
@@ -59,7 +60,7 @@ export function testAuthenticatorClock(database: DatabasePools) {
 
 const approvals = {
   'auth-oidc': ['identity:oidc'], 'auth-saml': ['identity:saml'], 'auth-scim': ['identity:scim'],
-  'auth-password': ['identity:passwords'], 'auth-totp': ['identity:totp'], 'auth-magic-link': ['identity:magic-links', 'jobs', 'notify:send'],
+  'auth-password': ['identity:passwords'], 'auth-passkey': ['identity:passkeys'], 'auth-totp': ['identity:totp'], 'auth-magic-link': ['identity:magic-links', 'jobs', 'notify:send'],
 } as const
 
 export async function verifyKeycloakSessionReauthentication(page: Page, origin: string, method: 'oidc' | 'saml') {

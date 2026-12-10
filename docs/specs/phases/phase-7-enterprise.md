@@ -4298,6 +4298,22 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Genel parolalı giriş üyelik seçimini açar. Kuruluş bağlantısı parola doğrulamasından sonra hedefi korur ve üyeye açık seçim sunar. Üyelik yoksa diğer kuruluş açılmaz. Başarılı seçim özgün yönetim sayfasını ve yalnız hedef kuruluş verisini yükler. İş hesabı ve platform giriş hedefleri mevcut sözleşmeyi korur.
 - Doğrulama: Paketlenmiş Chromium senaryosu önce hedef kaybını yeniden üretti, düzeltmeden sonra geçti. Dokuz PostgreSQL testi, yedi kanıt raporu testi ve ASVS kontrolü geçti. Genel doğrulamada 3.017 test geçti.
 
+### P7-T16fo — Geçiş anahtarının hesap ve oturum kapsamını doğrula
+- [x] Durum
+- Bağımlılık: P7-T16fn
+- Referans: §2.1, §2.9, `07 §4.1`, ADR 0809, ADR 0811, ADR 0812, ADR 1225 ve ADR 1261
+- Dosyalar: Paketlenmiş PostgreSQL tarayıcı testi ve işlem kanıtı eşlemesi
+- Kabul kriterleri: Ayrı Chromium doğrulayıcıları yalnız kendi hesabına kaydolur. Birincil geçiş anahtarı mevcut MFA şartını kaldırmaz. Parola oturumunda ikinci faktör seçenekleri yalnız ilgili hesabın anahtarını içerir. Diğer bekleyen oturumla kullanılabilirlik ve seçenek alınamaz. Başarılı doğrulama doğru oturumun belirtecini yeniler.
+- Doğrulama: 12 PostgreSQL ve Chromium testi, yedi kanıt raporu testi ve ASVS kontrolü geçti. Yedi WebAuthn işlemi matrise bağlandı. Genel doğrulamada 3.017 test geçti.
+
+### P7-T16fp — CI çalışma kitabı uyumluluk ortamını sabitle
+- [x] Durum
+- Bağımlılık: P7-T16fe
+- Referans: §2.9, ADR 1262
+- Dosyalar: Ana CI iş akışı
+- Kabul kriterleri: Ubuntu kaynağından LibreOffice Calc kurulumu başarılır ve çalışma kitabı uyumluluk testleri çalışır. Eksik paket dizini başarısız sayılır.
+- Doğrulama: İş akışı actionlint kontrolünden geçti. Ubuntu 24.04 kapsayıcısında Calc kuruldu ve iki tabloyu koruyan çalışma kitabı uyumluluk testi geçti.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.
