@@ -16,15 +16,17 @@ const operation = v.object({
   'x-wrongform-authentication': v.enum(['none', 'optional', 'required', 'platform']),
 })
 const caseIds = v.array(v.string())
+const resultSource = v.enum(['postgres', 'dedicated', 'keycloak'])
 const httpMethods = new Set(['get', 'put', 'post', 'delete', 'options', 'head', 'patch', 'trace'])
 
-export function collectAuthorizationCases(input: unknown, root: string): string[] {
+export function collectAuthorizationCases(input: unknown, root: string, source: v.infer<typeof resultSource> = 'postgres'): string[] {
   const { testResults } = vitestReport.parse(input)
+  const cases = authorizationCases.filter(entry => ('source' in entry ? entry.source : 'postgres') === source)
   const observed = new Set<string>()
   for (const { name, assertionResults } of testResults) {
     const file = relative(root, name).replaceAll('\\', '/')
     for (const { title, status } of assertionResults) {
-      const testCase = authorizationCases.find(entry => entry.file === file && entry.title === title)
+      const testCase = cases.find(entry => entry.file === file && entry.title === title)
       if (!testCase) continue
       if (observed.has(testCase.id)) throw new Error(`Repeated authorization result: ${testCase.id}`)
       if (status !== 'passed') throw new Error(`Authorization case did not pass: ${testCase.id}`)
@@ -81,14 +83,14 @@ export function buildAuthorizationEvidence(input: unknown, shards: readonly unkn
 if (import.meta.main) {
   const [, , mode, input, output, ...shards] = process.argv
   const readJson = async (path: string): Promise<unknown> => JSON.parse(await readFile(path, 'utf8'))
-  if (mode === 'collect' && input && output && !shards.length) {
-    const collected = collectAuthorizationCases(await readJson(input), process.cwd())
+  if (mode === 'collect' && input && output && shards.length <= 1) {
+    const collected = collectAuthorizationCases(await readJson(input), process.cwd(), resultSource.parse(shards[0] ?? 'postgres'))
     await writeFile(output, JSON.stringify(collected) + '\n')
   } else if (mode === 'report' && input && output && shards.length) {
     const report = buildAuthorizationEvidence(await readJson(input), await Promise.all(shards.map(readJson)))
     await writeFile(output, JSON.stringify(report, null, 2) + '\n')
     process.stdout.write(`Authorization evidence recorded for ${report.summary.withEvidence} of ${report.summary.operations} OpenAPI operations.\n`)
   } else {
-    throw new Error('Usage: authorization-evidence.ts collect TEST_REPORT RESULTS | report OPENAPI REPORT RESULTS...')
+    throw new Error('Usage: authorization-evidence.ts collect TEST_REPORT RESULTS [postgres|dedicated|keycloak] | report OPENAPI REPORT RESULTS...')
   }
 }

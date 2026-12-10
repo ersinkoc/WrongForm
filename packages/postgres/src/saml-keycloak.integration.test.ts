@@ -114,6 +114,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1' && process.env.WRONGFORM
                     method: 'POST', headers: { 'content-type': 'application/json' },
                     body: JSON.stringify({ tenant: 'realtime-test', returnTo: '/admin/forms' }),
                   })
+                  if (response.status !== 200) throw new Error(`Unexpected SAML start status ${response.status}`)
                   return response.json()
                 }, route)
                 await page.goto(authorization.parse(raw).authorizationUrl)

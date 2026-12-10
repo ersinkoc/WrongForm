@@ -1023,10 +1023,27 @@ export const authorizationCases = [
   },
   {
     id: 'packaged-passkey-contract',
+    source: 'deployment',
     file: 'deploy/smoke-browser.mjs',
     title: 'Passkey registration, primary sign-in, second factor, replay and revocation smoke passed.',
     scenario: 'Packaged WebAuthn registration, discoverable sign-in, session-bound second factor, replay rejection and device revocation.',
     operations: ['beginPasskeyRegistration', 'registerPasskey', 'beginPasskeySignIn', 'loginWithPasskey',
       'getPasskeyMfaAvailability', 'beginPasskeyMfa', 'verifyPasskeyMfa'],
+  },
+  {
+    id: 'keycloak-saml-session-contract',
+    source: 'keycloak',
+    file: 'packages/postgres/src/saml-keycloak.integration.test.ts',
+    title: 'accepts a Keycloak signed SAML sign-in for a verified organization and calls the real ACS',
+    scenario: 'Live provider discovery, network and verified-domain scope, signed ACS and SAML session reauthentication.',
+    operations: ['listSignInSamlProviders', 'startSamlSignIn', 'finishSamlSignIn', 'reauthenticateSamlSession'],
+  },
+  {
+    id: 'dedicated-workflow-design-contract',
+    source: 'dedicated',
+    file: 'packages/postgres/src/dedicated-target.integration.test.ts',
+    title: 'checks the configured separate database and prints only its reference from the CLI',
+    scenario: 'Workflow step registry and simulation use the assigned form database and current organization authority.',
+    operations: ['listFormWorkflowSteps', 'simulateFormWorkflow'],
   },
 ] as const

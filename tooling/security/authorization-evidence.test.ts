@@ -65,6 +65,17 @@ test('joins both shards and shows operations without recorded evidence', () => {
   expect(report.cases).toEqual(authorizationCases)
 })
 
+test('requires a passing result from the designated specialized test source', () => {
+  const entry = authorizationCases.find(testCase => testCase.id === 'keycloak-saml-session-contract') ?? expect.unreachable()
+  const result = (status: string) => ({
+    testResults: [{ name: resolve(root, entry.file), assertionResults: [{ status, title: entry.title }] }],
+  })
+  expect(collectAuthorizationCases(result('skipped'), root)).toEqual([])
+  expect(collectAuthorizationCases(result('passed'), root, 'dedicated')).toEqual([])
+  expect(collectAuthorizationCases(result('passed'), root, 'keycloak')).toEqual([entry.id])
+  expect(() => collectAuthorizationCases(result('skipped'), root, 'keycloak')).toThrow('Authorization case did not pass')
+})
+
 test('rejects missing and duplicate results and stale operation mappings', () => {
   const complete = spec(mapped)
   expect(() => buildAuthorizationEvidence(complete, [ids.slice(1)])).toThrow('Missing passing authorization case')

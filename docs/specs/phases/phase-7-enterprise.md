@@ -3912,6 +3912,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Chromium paketli uygulamada geçiş anahtarı kaydı, birincil giriş ve parola oturumunun ikinci faktörünü tamamlar. İstek yolları ve HTTP başarı kodları açıkça denetlenir. Tekrar ve iptal senaryoları geçer. CI yalnız başarılı senaryonun kimliğini işlem raporuna ekler.
 - Doğrulama: Yeni Compose imajı Chromium ile kayıt, keşfedilebilir giriş, ikinci faktör, tekrar, cihaz iptali ve oturum iptali senaryolarını geçti. Önceki geçerli PostgreSQL sonuçlarıyla birleştirilen 141 senaryo, paketli OpenAPI'deki 434 işlemin 428'ine eşleşti. Actionlint ve genel doğrulamada 3.009 test geçti.
 
+### P7-T16ds — SAML ve atanmış workflow yetki kanıtını yayımla
+- [x] Durum
+- Bağımlılık: P7-T16dr
+- Referans: §2.9, `07 §4.1 ve §4.9`, ADR 1212
+- Dosyalar: Keycloak ve atanmış veritabanı CI görevleri, yetki raporu aracı ve kılavuz
+- Kabul kriterleri: Gerçek Keycloak testi sağlayıcı sorgusunu, giriş başlangıcını, ACS ve yeniden doğrulamayı kapsar. Atanmış veritabanı testi workflow adımlarını listeler ve simülasyonu tamamlar. İki sonuç kendi kaynaklarında doğrulanır ve paketli işlem raporuna eklenir. Düzenli PostgreSQL parçalarında atlanan özel testler geçerli kanıt sayılmaz.
+- Doğrulama: Dört atanmış veritabanı testi, gerçek Keycloak SAML testi, actionlint ve genel doğrulamada 3.010 test geçti. Önceki geçerli sonuçlarla birleştirilen 143 senaryo paketli OpenAPI'deki 434 işlemin tamamına eşleşti.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.

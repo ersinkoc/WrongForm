@@ -7,6 +7,7 @@ case "$protocol" in
   oidc|saml) ;;
   *) printf 'Expected oidc or saml\n' >&2; exit 2 ;;
 esac
+if [[ $# -gt 0 ]]; then shift; fi
 fixture=$(mktemp -d)
 container=''
 cleanup() {
@@ -31,4 +32,4 @@ if ! curl --silent --fail --retry 90 --retry-all-errors --retry-max-time 110 --r
 fi
 pnpm exec turbo run build --filter=@wrongform/server --filter="@wrongform/plugin-auth-$protocol" --concurrency=2
 WRONGFORM_DATABASE_TESTS=1 WRONGFORM_KEYCLOAK_TESTS=1 NODE_EXTRA_CA_CERTS="$fixture/localhost.crt" \
-  pnpm exec vitest run --project node "packages/postgres/src/$protocol-keycloak.integration.test.ts"
+  pnpm exec vitest run --project node "packages/postgres/src/$protocol-keycloak.integration.test.ts" "$@"
