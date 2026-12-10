@@ -4129,6 +4129,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Prova sürüm geçmişinin kapandığını ve doğru örnek yanıtı seçtiğini doğrular. İki simülasyon isteğinin yanıtını bekler, ilk bekleme ile sanal saatteki tamamlamayı denetler ve kalıcı çalışma oluşmadığını doğrular. Hata, etkileşimin sabit adını verir ve tarayıcı verisi günlükte yer almaz.
 - Doğrulama: Önceki ve güncellenen SMTP tarayıcı provaları aynı yerel imajla ayrı kurulumlarda geçti. Genel doğrulamada 3.015 test geçti.
 
+### P7-T16et — Varsayılan rollerle alan adı ve çalışma alanı yönetimini doğrula
+- [x] Durum
+- Bağımlılık: P7-T16ei, P7-T16eq
+- Referans: §2.9, `07 §4.2 ve §4.5.2`, ADR 0406 ve ADR 1240
+- Dosyalar: PostgreSQL kuruluş izin testi, işlem kanıtı eşlemesi ve ASVS listesi
+- Kabul kriterleri: Yalnız sahip ve yönetici kuruluşun alan adını kaydeder, doğrular, arşivler ve geri açar. İki rol alt çalışma alanı oluşturur, düzenler, yetki verir ve boş alanı arşivler. Diğer varsayılan roller yönetim uçlarından reddedilir. Alan adı kanıtı listelerde görünmez. Diğer kuruluşun alan adı, çalışma alanı ve rolü erişilemez.
+- Doğrulama: Üç PostgreSQL testi, beş kanıt raporu testi ve ASVS kontrolü geçti. Paketlenmiş 441 işlemin 228'i iki kuruluşta beş varsayılan rolle sınandı. Genel doğrulamada 3.015 test geçti.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.
