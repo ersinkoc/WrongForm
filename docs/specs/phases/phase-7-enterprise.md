@@ -3804,7 +3804,7 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Referans: `07 §4.6`, ADR 1197
 - Dosyalar: Şirket başvurusu Docker Compose tarayıcı provası
 - Kabul kriterleri: Birden fazla XLSX işi varken bağlantının vurguladığı kayıttan indirme başlar. HEAD ve tarayıcı indirme adreslerinde aynı iş yer alır.
-- Doğrulama: Aynı kurulumda 10 ardışık koşu ve paylaşımlı ve atanmış veritabanı yerleşimleri geçti.
+- Doğrulama: Aynı kurulumda 10 ardışık koşu ve paylaşımlı ve atanmış veritabanı yerleşimleri yerelde ve GitHub Actions'ta geçti. [CI provası](https://github.com/ersinkoc/WrongForm/actions/runs/48472788404)
 
 ### P7-T16df — Paketlenmiş HTTP yanıtlarını ZAP ile pasif denetle
 - [x] Durum
@@ -3822,6 +3822,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Dosyalar: PostgreSQL rol sözleşmesi ve ASVS kanıtı
 - Kabul kriterleri: Beş varsayılan rol iki kuruluşta yanıt listesi ve ayrıntısını kendi kapsamıyla okur. Hassas değerleri yalnız izinli rol görür. Etiket, not ve çıktı geçmişi izinleri ayrı ayrı uygulanır. Kullanıcı yalnız kendi çıktı işini görür. Kuruluş dışındaki işlemler reddedilir. Saklanan etiket, not ve hassas okuma kayıtları izinli işlemlerle eşleşir.
 - Doğrulama: Beş rolün iki kuruluşta açtığı 10 oturumla 190 sabit yönetim isteği doğrulandı. İlgili 13 PostgreSQL testi, ASVS liste denetimi ve genel doğrulamada 3.006 test geçti.
+
+### P7-T16dh — Canlı form işlemlerinde çalışma alanı izinlerini doğrula
+- [x] Durum
+- Bağımlılık: P7-T16dg
+- Referans: §2.9, `07 §4.2, §4.4, §6`, ADR 1201
+- Dosyalar: PostgreSQL çalışma alanı sözleşmesi ve ASVS kanıtı
+- Kabul kriterleri: Alt çalışma alanındaki form devralınan izinle düzenlenir. İzinli hedefe taşınabilir. Kardeş çalışma alanına ve başka kuruluşa taşıma reddedilir. Çalışma alanının dalı veya rol izni değiştiğinde aynı oturum güncel sonucu alır. İzin iptalinden sonraki denemeler kayıtlı başlığı ve çalışma alanını değiştirmez.
+- Doğrulama: Altı gerçek PostgreSQL testi ve ASVS liste denetimi geçti. Canlı HTTP provasında olay yazılamadığında izin iptali geri alındı. Başarılı iptalden sonra aynı oturum formu okuyabildi ve düzenleme reddedildi. Genel doğrulamada 3.006 test geçti.
 
 ## 4. Çıkış kapısı
 
