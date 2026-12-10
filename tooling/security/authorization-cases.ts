@@ -73,6 +73,15 @@ export const authorizationCases = [
     operations: ['listTenantRoles', 'createTenantRole', 'getTenantRole', 'updateTenantRole', 'archiveTenantRole'],
   },
   {
+    id: 'default-role-inbox-contract',
+    file: 'packages/postgres/src/inbox-permissions.integration.test.ts',
+    title: 'enforces inbox view, assignee and export schedule access for each default role',
+    scenario: 'Two organizations and all default roles check personal and shared views, assignees and export schedule ownership.',
+    operations: ['listSavedViews', 'getSavedView', 'createSavedView', 'updateSavedView', 'deleteSavedView', 'listFormSubmissions',
+      'listSubmissionAssignees', 'listFormExportSchedules', 'listExportScheduleRecipients',
+      'getExportSchedule', 'createExportSchedule', 'updateExportSchedule'],
+  },
+  {
     id: 'default-role-form-collaboration-contract',
     file: 'packages/postgres/src/form-collaboration-permissions.integration.test.ts',
     title: 'enforces access link, comment and image permissions for each default form role',

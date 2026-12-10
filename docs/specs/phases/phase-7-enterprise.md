@@ -4073,6 +4073,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Her iki kuruluşta sahip, yönetici ve düzenleyici form bağlantılarını yönetir, yorum yazar ve görsel yükler. Beş rol kendi kuruluşundaki form yorumlarını, yorum sayılarını ve temiz çalışma alanı görsellerini okur. Başka kuruluşun formu ve başka forma ait yorum ve bağlantı kimlikleri reddedilir. Görsel çalışma alanına, bağlantı listesi formuna bağlıdır ve listede ilk oluşturma sırasında verilen gizli adres yer almaz.
 - Doğrulama: Dört PostgreSQL dosyası ve kanıt raporu toplam 11 testte geçti. Paketlenmiş 441 işlemin 156'sı iki kuruluşta beş varsayılan rolle sınandı. Genel doğrulamada 3.015 test geçti.
 
+### P7-T16em — Varsayılan rollerle yanıt kutusu görünümlerini ve dışa aktarma programlarını doğrula
+- [x] Durum
+- Bağımlılık: P7-T16el, P7-T16ea
+- Referans: §2.9, `07 §4.6`, ADR 0376, ADR 0446, ADR 1022 ve ADR 1233
+- Dosyalar: PostgreSQL yanıt kutusu izin testi, işlem kanıtı eşlemesi ve ASVS listesi
+- Kabul kriterleri: Beş varsayılan rol kendi görünümünü yönetir, uygular ve paylaşılan görünümleri okur. Sahip, yönetici ve inceleyen paylaşılan görünümü yönetir, atanabilir üyeleri listeler. Sahip ve yönetici yalnız kendi dışa aktarma programını yönetir ve iki yanıt iznine de sahip alıcı seçer. Başka kullanıcının kişisel görünümü ve programı ile kuruluş dışındaki kayıtlar reddedilir.
+- Doğrulama: Dört PostgreSQL testi, beş kanıt raporu testi ve ASVS kontrolü geçti. Paketlenmiş 441 işlemin 167'si iki kuruluşta beş varsayılan rolle sınandı. Genel doğrulamada 3.015 test geçti.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.

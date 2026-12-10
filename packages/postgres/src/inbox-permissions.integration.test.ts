@@ -1,0 +1,179 @@
+import { v } from '@oxog/vld'
+import { createIdentitySessions, createWrongformKernel, emptySchema, newId, runCoreMigrations, systemRolePermissions } from '@wrongform/kernel'
+import {
+  createExportScheduleRoutes, createHttpApp, createSavedViewRoutes, createSessionAuthenticator,
+  createSubmissionAssigneesRoute, createSubmissionListRoute, sessionCookies,
+} from '@wrongform/server'
+import { expect, test } from 'vitest'
+import { identityDatabase } from './identity-test-fixture.js'
+import { PostgresJobQueue } from './pg-boss.js'
+import { withTestDatabase } from './test-database.js'
+
+const publicUrl = 'https://wrongform.test'
+const roles = ['owner', 'admin', 'editor', 'reviewer', 'viewer'] as const
+const identity = v.object({ id: v.string() })
+const page = v.object({ items: v.array(identity) })
+const query = { filter: { field: 'status', op: 'eq', value: 'new' } }
+
+function revision(response: Response) {
+  return { 'If-Match': response.headers.get('etag') ?? expect.unreachable('Expected the current revision') }
+}
+
+test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('enforces inbox view, assignee and export schedule access for each default role', async () => {
+  await withTestDatabase(async ({ pool, url }) => {
+    await runCoreMigrations(pool)
+    const database = identityDatabase(pool)
+    const kernel = await createWrongformKernel({ directory: process.cwd(), database, plugins: [], hookLogger: { warn() {}, error() {} } })
+    try {
+      const { resolvePermissions } = kernel.authorization ?? expect.unreachable('Expected PostgreSQL authorization')
+      const sessions = createIdentitySessions(database, { masterKey: Buffer.alloc(32, 182) })
+      const clock = new PostgresJobQueue(url, () => {})
+      const app = createHttpApp({
+        version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
+        security: { requests: kernel.requests, authenticate: createSessionAuthenticator({ sessions, resolvePermissions }) },
+        routes: [
+          ...createSavedViewRoutes(kernel), ...createExportScheduleRoutes({ kernel, clock, storageAvailable: true }),
+          createSubmissionAssigneesRoute(kernel), createSubmissionListRoute(kernel),
+        ],
+      })
+      await pool.query("INSERT INTO core.plans (id,name,limits) VALUES ('inbox-fixture','Inbox fixture','{}')")
+
+      async function signIn(userId: string, tenantId: string) {
+        const session = await sessions.issue(userId, { mfaSatisfied: false })
+        await sessions.switchTenant(session, tenantId)
+        const cookie = sessionCookies(session).map(value => value.split(';', 1)[0]).join('; ')
+        return async (path: string, status: number, method = 'GET', body?: object, headers?: Record<string, string>) => {
+          const response = await app.fetch(new Request(publicUrl + '/api/v1' + path, { method,
+            headers: { cookie, 'X-WF-CSRF': session.csrfToken, ...(body && { 'Content-Type': 'application/json' }), ...headers },
+            ...(body && { body: JSON.stringify(body) }),
+          }))
+          expect(response.status, method + ' ' + path).toBe(status)
+          return response
+        }
+      }
+
+      async function seedOrganization(slug: string, number: number) {
+        const tenantId = newId('tnt')
+        await pool.query("INSERT INTO core.tenants (id,slug,name,plan_id,status) VALUES ($1,$2,$2,'inbox-fixture','active')", [tenantId, slug])
+        const users = []
+        for (const key of roles) {
+          const id = newId('usr')
+          const roleId = newId('rol')
+          await pool.query('INSERT INTO core.users (id,name,email) VALUES ($1,$2,$3)', [id, key, `${key}@${slug}.example.test`])
+          await pool.query('INSERT INTO core.roles (id,tenant_id,key,name,permissions,is_system) VALUES ($1,$2,$3,$3,$4,true)',
+            [roleId, tenantId, key, systemRolePermissions[key]])
+          await pool.query("INSERT INTO core.memberships (id,tenant_id,user_id,role_id,status) VALUES ($1,$2,$3,$4,'active')",
+            [newId('mem'), tenantId, id, roleId])
+          users.push({ id, key, request: await signIn(id, tenantId) })
+        }
+        const owner = users.find(user => user.key === 'owner') ?? expect.unreachable('Expected the owner')
+        const admin = users.find(user => user.key === 'admin') ?? expect.unreachable('Expected the admin')
+        const workspaceId = newId('ws')
+        const formId = newId('frm')
+        const version = newId('fv')
+        const schema = emptySchema('en')
+        await pool.query("INSERT INTO core.workspaces (id,tenant_id,name) VALUES ($1,$2,'Inbox')", [workspaceId, tenantId])
+        await pool.query(`INSERT INTO core.forms (id,tenant_id,workspace_id,title,slug,status,draft_schema,created_by)
+          VALUES ($1,$2,$3,'Inbox form','inbox','draft',$4::jsonb,$5)`, [formId, tenantId, workspaceId, schema, owner.id])
+        await pool.query(`INSERT INTO core.form_versions (id,tenant_id,form_id,version,schema,schema_hash,plugin_lock,draft_rev,published_by)
+          VALUES ($1,$2,$3,1,$4::jsonb,'current','{}',0,$5)`, [version, tenantId, formId, schema, owner.id])
+        await pool.query("UPDATE core.forms SET current_version_id = $3, status = 'published' WHERE tenant_id = $1 AND id = $2",
+          [tenantId, formId, version])
+        await pool.query(`INSERT INTO core.submissions (id,tenant_id,form_id,form_version_id,number,status,"values",meta)
+          VALUES ($1,$3,$4,$5,$6,'new','{}','{}'), ($2,$3,$4,$5,$7,'closed','{}','{}')`,
+        [newId('sub'), newId('sub'), tenantId, formId, version, number, number + 1])
+        const form = '/forms/' + formId
+        const views = form + '/views'
+        const schedules = form + '/export-schedules'
+        const personal = await owner.request(views, 201, 'POST', { name: 'Owner view', visibility: 'personal', query })
+        const shared = await owner.request(views, 201, 'POST', { name: 'Shared view', visibility: 'shared', query })
+        const scheduleInput = { name: 'Morning export', cron: '0 9 * * *', timeZone: 'Europe/Tallinn',
+          format: 'csv', query: { columns: ['number'] }, recipientIds: [owner.id, admin.id], enabled: false }
+        const schedule = await owner.request(schedules, 201, 'POST', scheduleInput)
+        return {
+          form, views, schedules, scheduleInput, users, owner, admin, number,
+          personal: { ...identity.parse(await personal.json()), headers: revision(personal) },
+          shared: { ...identity.parse(await shared.json()), headers: revision(shared) },
+          schedule: { ...identity.parse(await schedule.json()), headers: revision(schedule) },
+        }
+      }
+
+      const north = await seedOrganization('north-inbox', 11)
+      const south = await seedOrganization('south-inbox', 21)
+      for (const [current, other] of [[north, south], [south, north]] as const) {
+        const ownerView = current.views + '/' + current.personal.id
+        const sharedView = current.views + '/' + current.shared.id
+        const ownerSchedule = current.schedules + '/' + current.schedule.id
+        const submissions = current.form + '/submissions'
+        const memberIds = current.users.map(user => user.id).sort()
+        const recipientIds = [current.owner.id, current.admin.id].sort()
+        for (const { id, key, request } of current.users) {
+          const canEditShared = key === 'owner' || key === 'admin' || key === 'reviewer'
+          const canSchedule = key === 'owner' || key === 'admin'
+          const response = await request(current.views, 200)
+          const ids = page.parse(await response.json()).items.map(item => item.id).sort()
+          expect(ids).toEqual((key === 'owner' ? [current.shared.id, current.personal.id] : [current.shared.id]).sort())
+          expect(await (await request(sharedView, 200)).json()).toMatchObject({ name: 'Shared view', visibility: 'shared' })
+          expect(await (await request(submissions + '?view=' + current.shared.id, 200)).json())
+            .toMatchObject({ items: [{ number: current.number }] })
+          await request(current.views + '/' + other.shared.id, 404)
+          await request(other.views, 404)
+          await request(submissions + '?view=' + other.personal.id, 404)
+          if (key !== 'owner') {
+            await request(ownerView, 404)
+            await request(ownerView, 404, 'PATCH', { name: 'Hidden update' }, current.personal.headers)
+            await request(ownerView, 404, 'DELETE', undefined, current.personal.headers)
+            await request(submissions + '?view=' + current.personal.id, 404)
+          }
+          const created = await request(current.views, 201, 'POST', { name: 'My inbox', visibility: 'personal', query })
+          const view = identity.parse(await created.json())
+          const personal = current.views + '/' + view.id
+          await request(personal, 200)
+          const renamed = await request(personal, 200, 'PATCH', { name: 'My filtered inbox' }, revision(created))
+          expect(await renamed.json()).toMatchObject({ name: 'My filtered inbox', revision: 2 })
+          expect(await (await request(submissions + '?view=' + view.id, 200)).json()).toMatchObject({ items: [{ number: current.number }] })
+          await request(personal, 204, 'DELETE', undefined, revision(renamed))
+          await request(personal, 404)
+
+          const newShared = await request(current.views, canEditShared ? 201 : 403, 'POST', { name: 'Another shared view', visibility: 'shared', query })
+          const assignees = await request(submissions + '/assignees', canEditShared ? 200 : 403)
+          if (canEditShared) {
+            expect(page.parse(await assignees.json()).items.map(item => item.id).sort()).toEqual(memberIds)
+            const path = current.views + '/' + identity.parse(await newShared.json()).id
+            const edited = await request(path, 200, 'PATCH', { name: 'Updated shared view' }, revision(newShared))
+            expect(await edited.json()).toMatchObject({ name: 'Updated shared view' })
+            await request(path, 204, 'DELETE', undefined, revision(edited))
+          } else {
+            await request(sharedView, 403, 'PATCH', { name: 'Denied shared update' }, current.shared.headers)
+            await request(sharedView, 403, 'DELETE', undefined, current.shared.headers)
+          }
+
+          const list = await request(current.schedules, canSchedule ? 200 : 403)
+          const recipients = await request(current.schedules + '/recipients', canSchedule ? 200 : 403)
+          const input = { ...current.scheduleInput, name: 'My export' }
+          const newSchedule = await request(current.schedules, canSchedule ? 201 : 403, 'POST', input)
+          if (!canSchedule) {
+            await request(ownerSchedule, 403)
+            await request(ownerSchedule, 403, 'PATCH', { name: 'Denied schedule update' }, current.schedule.headers)
+            continue
+          }
+          expect(page.parse(await list.json()).items.map(item => item.id)).toEqual(key === 'owner' ? [current.schedule.id] : [])
+          expect(page.parse(await recipients.json()).items.map(item => item.id).sort()).toEqual(recipientIds)
+          await request(ownerSchedule, key === 'owner' ? 200 : 404)
+          if (key !== 'owner') await request(ownerSchedule, 404, 'PATCH', { name: 'Hidden schedule update' }, current.schedule.headers)
+          await request(current.schedules + '/' + other.schedule.id, 404)
+          await request(other.schedules, 404)
+          const reviewer = current.users.find(user => user.key === 'reviewer') ?? expect.unreachable('Expected the reviewer')
+          await request(current.schedules, 422, 'POST', { ...input, recipientIds: [reviewer.id] })
+          await request(current.schedules, 422, 'POST', { ...input, recipientIds: [other.owner.id] })
+          const path = current.schedules + '/' + identity.parse(await newSchedule.json()).id
+          const saved = await request(path, 200, 'PATCH', { name: 'Renamed export', recipientIds: [id] }, revision(newSchedule))
+          expect(await saved.json()).toMatchObject({ name: 'Renamed export', enabled: false, nextAt: null, recipientIds: [id] })
+          const peer = key === 'owner' ? current.admin : current.owner
+          await peer.request(path, 404)
+          await peer.request(path, 404, 'PATCH', { name: 'Peer update' }, revision(saved))
+        }
+      }
+    } finally { await kernel.stop() }
+  })
+}, 30_000)
