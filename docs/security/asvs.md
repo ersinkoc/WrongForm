@@ -213,6 +213,13 @@ These decisions describe the protocols and roles shipped by WrongForm. Review th
 | v5.0.0-10.7.1 | The external authorization server prompts for consent to OAuth requests. | [OIDC login routes](../../apps/server/src/services/identity/oidc-login.ts) · [SSO design](../specs/phases/phase-7-enterprise.md#21-sso-ve-dizin) |
 | v5.0.0-10.7.2 | The external authorization server renders and explains any requested OAuth consent. | [OIDC login routes](../../apps/server/src/services/identity/oidc-login.ts) · [SSO design](../specs/phases/phase-7-enterprise.md#21-sso-ve-dizin) |
 | v5.0.0-10.7.3 | The external authorization server owns OAuth grants and user consent management. | [OIDC login routes](../../apps/server/src/services/identity/oidc-login.ts) · [SSO design](../specs/phases/phase-7-enterprise.md#21-sso-ve-dizin) |
+| v5.0.0-17.1.1 | The bundled deployment exposes the HTTP application and has no TURN relay. | [Compose service inventory](../../deploy/docker-compose.yml) · [API surfaces](../specs/07-api.md#1-yüzeyler) |
+| v5.0.0-17.2.1 | The application uses TLS for HTTPS and secure WebSocket traffic. The bundle has no DTLS media identity or certificate key. | [Bundled proxy](../../deploy/caddy/Caddyfile) · [Realtime architecture](../specs/01-architecture.md#10-ortak-düzenleme-kanalı) |
+| v5.0.0-17.2.2 | The bundle has no media server or DTLS-SRTP transport. | [Compose service inventory](../../deploy/docker-compose.yml) · [API surfaces](../specs/07-api.md#1-yüzeyler) |
+| v5.0.0-17.2.3 | The application receives form attachments through HTTP and has no RTP or SRTP media receiver. | [API surfaces](../specs/07-api.md#1-yüzeyler) · [Compose service inventory](../../deploy/docker-compose.yml) |
+| v5.0.0-17.2.4 | The bundled process handles HTTP requests and WebSocket messages. It has no SRTP packet parser. | [Application processes](../specs/01-architecture.md) · [Compose service inventory](../../deploy/docker-compose.yml) |
+| v5.0.0-17.3.1 | The realtime endpoint carries editing and response events. The bundle has no WebRTC signaling service. | [Realtime gateway](../../apps/server/src/realtime/gateway.ts) · [Realtime architecture](../specs/01-architecture.md#10-ortak-düzenleme-kanalı) |
+| v5.0.0-17.3.2 | The realtime gateway decodes the WrongForm editing protocol over WebSocket. WebRTC signaling is outside this surface. | [Realtime gateway](../../apps/server/src/realtime/gateway.ts) · [Realtime architecture](../specs/01-architecture.md#10-ortak-düzenleme-kanalı) |
 
 ## Level 2 checklist
 
@@ -222,7 +229,7 @@ Run `node tooling/security/asvs-checklist.ts /path/to/ASVS-5.0.0-en-flat.json` w
 
 <!-- asvs-level-2:start -->
 
-**122 mapped, 36 tracked open, 27 not applicable, 68 awaiting assessment**
+**122 mapped, 36 tracked open, 34 not applicable, 61 awaiting assessment**
 
 | Chapter | Mapped evidence | Tracked open | Not applicable | Awaiting assessment |
 | --- | --- | --- | --- | --- |
@@ -242,6 +249,6 @@ Run `node tooling/security/asvs-checklist.ts /path/to/ASVS-5.0.0-en-flat.json` w
 | V14 | 14.3.2 | 14.1.1, 14.1.2, 14.2.1, 14.2.2, 14.2.3, 14.2.4, 14.3.1, 14.3.3 | — | — |
 | V15 | 15.1.1, 15.1.2, 15.2.3 | 15.2.1, 15.3.1, 15.3.2, 15.3.3, 15.3.4, 15.3.7 | — | 15.1.3, 15.2.2, 15.3.5, 15.3.6 |
 | V16 | 16.1.1, 16.2.1, 16.2.3, 16.2.4, 16.2.5, 16.3.1, 16.3.2, 16.3.4, 16.4.1, 16.4.2, 16.5.1, 16.5.3 | 16.4.3 | — | 16.2.2, 16.3.3, 16.5.2 |
-| V17 | — | — | — | 17.1.1, 17.2.1, 17.2.2, 17.2.3, 17.2.4, 17.3.1, 17.3.2 |
+| V17 | — | — | 17.1.1, 17.2.1, 17.2.2, 17.2.3, 17.2.4, 17.3.1, 17.3.2 | — |
 
 <!-- asvs-level-2:end -->

@@ -3523,6 +3523,7 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Dosyalar: ASVS kontrol listesi, üreteç ve doğrulama testleri
 - Kabul kriterleri: Uygulanmayan her ölçüt, listedeki tek kaydını ve gerekçesiyle yerel kanıt bağlantısını korur. Yinelenen veya kanıtsız karar reddedilir. İlk kararlar paketlenmiş HTTP, WebSocket ve OIDC rollerine dayanır.
 - Doğrulama: 253 kimlik sabit katalogla eşleşti. 24 uygulanabilirlik kararı kaydedildi. Dört kontrol listesi testi, dört PostgreSQL gerçek zaman testi ve kapsam koşusundaki 2.983 test geçti.
+- WebRTC değerlendirmesi: Paketli dağıtım HTTP ve WebSocket kullanır. TURN, DTLS-SRTP ve WebRTC sinyalleşmesine ait yedi V17 maddesinin her biri için kapsam kararı ve yerel kanıt kaydedildi. [ASVS listesi](../../security/asvs.md#not-applicable-to-the-bundled-distribution)
 
 ### P7-T16bz — CI PDF bağımlılıklarını ilgili işlerde kur
 - [x] Durum
