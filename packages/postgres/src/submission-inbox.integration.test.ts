@@ -148,7 +148,7 @@ runInPostgres('lists only authorized live forms, with current publication fields
 }, databaseTestTimeoutMs)
 
 runInPostgres('walks tied, numeric and missing sort keys and scopes the cursor to its query', async () => {
-  await withInbox(async ({ list, grant, response }) => {
+  await withInbox(async ({ list, grant, response, pool, tenantId }) => {
     await grant()
     const first = await response(1, { rank: 8 })
     const second = await response(2, { rank: 8 })
@@ -179,6 +179,10 @@ runInPostgres('walks tied, numeric and missing sort keys and scopes the cursor t
     const result = await list({ filter: JSON.stringify({ field: 'tags', op: 'eq', value: [] }) })
     expect(result.status).toBe(200)
     expect(inboxPage.parse(await result.json()).items).toHaveLength(4)
+    await pool.query('UPDATE core.submissions SET deleted_at = now() WHERE tenant_id = $1 AND id = $2', [tenantId, defaultOrder[1] ?? expect.unreachable()])
+    const afterRemoval = await list({ limit: '2', cursor: recent.nextCursor ?? expect.unreachable() })
+    expect(afterRemoval.status).toBe(200)
+    expect(inboxPage.parse(await afterRemoval.json())).toMatchObject({ items: [], nextCursor: null })
   })
 }, databaseTestTimeoutMs)
 

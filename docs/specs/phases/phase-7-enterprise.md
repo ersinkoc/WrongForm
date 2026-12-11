@@ -4490,6 +4490,7 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Tek formlu PostgreSQL 19 provası: Bir milyon yanıtta filtreli ilk sayfa P95 28,12 ms, devam sayfası P95 27,38 ms oldu. [ADR 1293](../../adr/1293-time-million-response-fixture-separately.md)
 - Tam prova yerel test PostgreSQL'ini ayrı porttan seçebilir ve dört saatlik test sınırı kullanır. [ADR 1295](../../adr/1295-run-capacity-rehearsal-on-an-isolated-postgres.md)
 - Ayrı porttaki PostgreSQL 19 provası 4 kuruluş, 12 sürüm ve 40.000 yanıtı doğruladı. İlk ve devam sayfalarında yirmişer örneğin P95 değerleri 25,31 ms ve 24,98 ms oldu. Prova sonrası geçici veritabanı kalmadı. Varsayılan portta gelen kutusu iş akışı testi de geçti.
+- Tam hacimli ilk koşu 50 milyon yanıtı yükledi. İlk sayfa eşiği geçti ve devam sayfasının P95 değeri 690,15 ms ile 500 ms eşiğini aştı. [ADR 1303](../../adr/1303-seek-from-the-inbox-cursor.md)
 
 ### P7-T16gia — Kapasite provasının disk tahminini yükleme boyunca yenile
 
@@ -4499,6 +4500,15 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Dosyalar: `packages/postgres/src/install-capacity-fixture{,.test}.ts`, `docs/operations/self-hosting.md`
 - Kabul kriterleri: 500.000 yanıttaki ilk tahmin korunur. İkinci milyondan itibaren her milyon eşiğinde tahmin güncellenir. Tahmin ve batch öncesi denetim aynı, varsayılan 8 GiB olan rezervi kullanır. İlk tahmin sığsa bile çok kuruluşlu örnekte yetersiz alan saptanırsa bir sonraki batch yüklenmeden prova durur.
 - Doğrulama: Dört regresyon testi, paketin TypeScript ve değişen dosyaların lint denetimi geçti. 12 GiB rezervli ayrı PostgreSQL 19 provası 40.000 yanıtı doğruladı. İlk ve devam sayfalarında P95 sırasıyla 28,82 ms ve 29,37 ms oldu.
+
+### P7-T16gib — Varsayılan gelen kutusu imlecini dizinden ara
+
+- [x] Durum
+- Bağımlılık: P7-T11hg, P3-T08
+- Referans: `00 §6`, §2.7 ve ADR 1303
+- Dosyalar: `apps/server/src/services/submissions/list.ts`, `packages/postgres/src/submission-inbox.integration.test.ts`
+- Kabul kriterleri: Genel hazırlanmış plan, tarih ve kimlik sınırını dizinde uygular. Aynı tarihteki yanıtlar kimlikle doğru sırada devam eder. Silinmiş imleç boş devam sayfası verir. Özel sıralamalar mevcut NULL ve yön kurallarıyla devam eder.
+- Doğrulama: İki milyon yanıtlı önceki uygulama planında imleç birleştirme filtresinde kaldı. Küçük hazırlanmış sorgu karşılaştırmasında skaler alt sorgu sınırı dizine taşıdı ve plan süresi 656,68 ms'den 10,13 ms'ye indi. Düzeltilen uygulamanın gerçek PostgreSQL planı dizin sınırını doğruladı. Yedi gelen kutusu testi ve genel doğrulamada 3.033 test geçti. 40.000 yanıtlık provada devam sayfasının P95 değeri 59,12 ms oldu.
 
 ### P7-T16gj — Paketlenmiş yönetim ve katılımcı akışını tarayıcılarda doğrula
 

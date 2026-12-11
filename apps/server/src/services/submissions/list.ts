@@ -58,9 +58,6 @@ function requestQuery(search: URLSearchParams): Query {
 }
 
 function positionAfter(order: Compiled['orderKeys']) {
-  if (order.length === 1 && order[0]?.field === 'createdAt' && order[0].dir === 'desc') {
-    return '(s.created_at, s.id) < (anchor.k0, anchor.id)'
-  }
   let after = 's.id < anchor.id'
   for (const [index, { sql, dir }] of [...order.entries()].reverse()) {
     const key = 'anchor.k' + index
@@ -105,10 +102,24 @@ async function readPage(tx: SqlExecutor, scope: { tenantId: string; formId: stri
     return '$' + parameters.length
   }
   const { after } = view
-  const anchor = after === null ? '' : `WITH anchor AS (
-    SELECT s.id, ${compiled.orderKeys.map(({ sql }, index) => `${sql} AS k${index}`).join(', ')}
-    ${versionJoin} WHERE ${formScope} AND s.id = ${bind(after)}
-  )`
+  let anchor = ''
+  let anchorJoin = ''
+  let seek = ''
+  if (after !== null) {
+    const id = bind(after)
+    const anchorSource = `${versionJoin} WHERE ${formScope} AND s.id = ${id}`
+    const [order] = compiled.orderKeys
+    if (compiled.orderKeys.length === 1 && order?.field === 'createdAt' && order.dir === 'desc') {
+      seek = `AND (s.created_at, s.id) < ((SELECT s.created_at ${anchorSource}), ${id})`
+    } else {
+      anchor = `WITH anchor AS (
+        SELECT s.id, ${compiled.orderKeys.map(({ sql }, index) => `${sql} AS k${index}`).join(', ')}
+        ${anchorSource}
+      )`
+      anchorJoin = 'CROSS JOIN anchor'
+      seek = `AND (${positionAfter(compiled.orderKeys)})`
+    }
+  }
   const preview = previewSql(compiled.columns ?? [], view.catalog, bind)
   const { status, step } = view.workflow
   const workflow = status || step ? `AND EXISTS (
@@ -125,9 +136,9 @@ async function readPage(tx: SqlExecutor, scope: { tenantId: string; formId: stri
   const rows = await tx.query(`
     ${anchor}
     SELECT ${submissionSummaryColumns(view.includeRespondentEmail)}, ${preview} AS preview
-    ${versionJoin} ${after === null ? '' : 'CROSS JOIN anchor'}
+    ${versionJoin} ${anchorJoin}
     WHERE ${formScope} AND (${compiled.where}) ${workflow}
-    ${after === null ? '' : `AND (${positionAfter(compiled.orderKeys)})`}
+    ${seek}
     ORDER BY ${compiled.orderBy} LIMIT ${bind(view.limit + 1)}
   `, parameters)
   return rows.map(raw => {
