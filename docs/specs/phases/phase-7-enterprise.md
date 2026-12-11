@@ -4481,16 +4481,17 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 
 ### P7-T16gi — Paylaşılan kurulumun 1.0 veri hacmini ölç
 
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T11hg, P3-T08
 - Referans: `00 §6`, §2.7, Faz 3 gelen kutusu, ADR 1281 ve ADR 1295
-- Dosyalar: `packages/postgres/src/{install-capacity-fixture,submission-inbox.integration.test,test-database}.ts`, `docs/operations/self-hosting.md`
+- Dosyalar: `packages/postgres/src/{install-capacity-fixture,submission-inbox.integration.test,test-database}.ts`, `docs/operations/self-hosting.md`, `docs/operations/evidence/shared-installation-capacity-932a6a53.json`
 - Kabul kriterleri: Tek veritabanında 1.000 kuruluş, 100.000 sürüm ve 50.000.000 yanıt sayılır. Bir milyon yanıtlı formda filtreli ilk ve devam sayfası 20 ölçümde ayrı ayrı P95 < 500 ms sağlar. Rapor gerçek satır sayımlarını, örnekleri, PostgreSQL sürümünü ve disk hacmini saklar.
-- Yerel kanıt: 40.000 yanıtta ilk sayfa P95 32,32 ms, devam sayfası P95 32,45 ms oldu. Altı mevcut PostgreSQL gelen kutusu testi ve 3.025 genel test geçti. Tam koşu 500.000 yanıttaki büyümeye göre yaklaşık 83,5 GiB ek alan öngördü ve 51,1 GiB boş alanla güvenli biçimde durdu. 50 milyon yanıt ölçümü açık.
+- Yerel kanıt: 40.000 yanıtta ilk sayfa P95 32,32 ms, devam sayfası P95 32,45 ms oldu. Altı mevcut PostgreSQL gelen kutusu testi ve 3.025 genel test geçti. İlk disk ön ölçümü 500.000 yanıttaki büyümeye göre yaklaşık 83,5 GiB ek alan öngördü ve 51,1 GiB boş alanla durdu.
 - Tek formlu PostgreSQL 19 provası: Bir milyon yanıtta filtreli ilk sayfa P95 28,12 ms, devam sayfası P95 27,38 ms oldu. [ADR 1293](../../adr/1293-time-million-response-fixture-separately.md)
 - Tam prova yerel test PostgreSQL'ini ayrı porttan seçebilir ve dört saatlik test sınırı kullanır. [ADR 1295](../../adr/1295-run-capacity-rehearsal-on-an-isolated-postgres.md)
 - Ayrı porttaki PostgreSQL 19 provası 4 kuruluş, 12 sürüm ve 40.000 yanıtı doğruladı. İlk ve devam sayfalarında yirmişer örneğin P95 değerleri 25,31 ms ve 24,98 ms oldu. Prova sonrası geçici veritabanı kalmadı. Varsayılan portta gelen kutusu iş akışı testi de geçti.
 - Tam hacimli ilk koşu 50 milyon yanıtı yükledi. İlk sayfa eşiği geçti ve devam sayfasının P95 değeri 690,15 ms ile 500 ms eşiğini aştı. [ADR 1303](../../adr/1303-seek-from-the-inbox-cursor.md)
+- Tam hacimli doğrulama: `932a6a53` ile ayrı PostgreSQL 19.0 örneğinde 1.000 kuruluş, 100.000 form sürümü ve 50.000.000 yanıt sayıldı. Bir milyon yanıtlı formda yirmişer ham örnekten ilk sayfa P95 30,98 ms, devam sayfası P95 88,13 ms olarak yeniden hesaplandı. Veritabanı 100.992.784.927 bayttı ve veri diskinde ölçülen en düşük boş alan 169,5 GiB oldu. Koşu 3 saat 27 dakika sürdü ve geçici konteyner kapandı. [Ham ölçüm raporu](../../operations/evidence/shared-installation-capacity-932a6a53.json)
 
 ### P7-T16gia — Kapasite provasının disk tahminini yükleme boyunca yenile
 
