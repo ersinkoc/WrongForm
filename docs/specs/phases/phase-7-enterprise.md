@@ -3002,6 +3002,7 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Dosyalar: parola yenileme PostgreSQL testi ve ASVS kanıtı
 - Kabul kriterleri: 64 karakteri aşan yeni parola kabul edilir. Girişte parolanın baş ve son boşlukları ile ortak uzun önekten sonraki karakterler korunur. ADR 0951 kararıyla açık kalan ASVS parola kataloğu maddeleri belgelenir.
 - Parola yenileme, giriş ve HTTP davranışı için 22 odaklı test geçti.
+- Kurulum ve parola ayrımı: İlk yönetici kurulduktan sonra kurulum anahtarını parola olarak kullanmak 401 döndürür ve oturum çerezi üretmez. Davet etkinleştirmesi ayrı kalır. Kuruluşa özgü parola sözcükleri listesi ve denetimi açık ASVS maddeleri olarak izlenir. [ASVS listesi](../../security/asvs.md)
 
 ### P7-T16n — Yerel denetim JSONL kayıt sınırını doğrula
 - [x] Durum

@@ -175,6 +175,12 @@ dbTest('sets up the first administrator in Chromium and reaches the platform thr
       expect(await (await fetch(`${base}/api/v1/setup?defaults=1`)).json()).toEqual({ required: false })
       expect(await pool.query('SELECT public_url FROM core.installation_settings')).toEqual([{ public_url: installedUrl }])
       expect((await submit(base, { 'X-WF-Setup-Key': key })).status).toBe(409)
+      const setupKeySignIn = await fetch(`${base}/api/v1/auth/login`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: account.email, password: key }),
+      })
+      expect(setupKeySignIn.status).toBe(401)
+      expect(setupKeySignIn.headers.getSetCookie()).toEqual([])
 
       await pool.query(`
         UPDATE core.users SET created_at = statement_timestamp() - interval '2 years'
