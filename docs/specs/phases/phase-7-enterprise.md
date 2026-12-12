@@ -3009,7 +3009,8 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Bağımlılık: P7-T08c, P7-T11ge
 - Referans: §2.4, §2.9 ve ADR 0798, 0801, 1119
 - Dosyalar: denetim bölümü PostgreSQL ve CLI testi, ASVS kanıtı
-- Kabul kriterleri: Çok satırlı Unicode denetim değeri tek JSONL kayıt satırında kalır. Çözülen değer özgün metinle eşleşir. Bölüm geçişinden sonra aynı kanıt dışa aktarılır ve çevrimdışı doğrulayıcı çalışır.
+- Kabul kriterleri: Çok satırlı Unicode denetim değeri tek JSONL kayıt satırında kalır. Çözülen değer özgün metinle eşleşir. Açık saat dilimi farkıyla yazılan kayıt, UTC Unix zamanını mikrosaniye hassasiyetinde dışa aktarır. Bölüm geçişinden sonra aynı kanıt dışa aktarılır ve çevrimdışı doğrulayıcı çalışır.
+- Servislerin saat eşitlemesi, kurulum bazında kanıt gerektirir ve ASVS V16.2.2 altında açık izlenir.
 - Denetim bölümü için beş PostgreSQL ve CLI entegrasyon testi geçti.
 
 ### P7-T16o — HTTP TRACE metodunu dinleyicide reddet

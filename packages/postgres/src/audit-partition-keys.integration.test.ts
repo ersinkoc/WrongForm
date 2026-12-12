@@ -222,7 +222,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('switches audit tables 
     const database = identityDatabase(pool, ['migrations', 'jobs'])
     const tenantId = newId('tnt')
     const record = {
-      tenantId, occurredAt: '2024-01-02T03:04:05.123456Z', actor: { type: 'system', id: null },
+      tenantId, occurredAt: '2024-01-02T08:34:05.123456+05:30', actor: { type: 'system', id: null },
       subject: { type: 'tenant', id: tenantId }, action: 'fixture.cutover', data: { note: 'Geçiş tamamlandı\nİkinci satır\tKontrol edildi' },
       sourceEventId: newId('evt'),
     }
@@ -248,7 +248,9 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('switches audit tables 
       const lines = before.trimEnd().split('\n')
       expect(lines).toHaveLength(2)
       const entry = v.object({ payload: v.string() }).parse(JSON.parse(lines[1] ?? ''))
-      expect(JSON.parse(entry.payload)).toEqual(expect.arrayContaining([record.data]))
+      const payload = v.array(v.unknown()).parse(JSON.parse(entry.payload))
+      expect(payload[3]).toBe('1704164645.123456')
+      expect(payload[8]).toEqual(record.data)
       const platformBefore = await proof('platform')
       await database.withPlatform('migrations', async tx => {
         await tx.query('LOCK TABLE ONLY core.audit_log IN ROW EXCLUSIVE MODE')
