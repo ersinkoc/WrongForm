@@ -187,6 +187,23 @@ runInPostgres('walks tied, numeric and missing sort keys and scopes the cursor t
 }, databaseTestTimeoutMs)
 
 
+runInPostgres('enforces filter depth, condition and operand limits at the inbox HTTP boundary', async () => {
+  await withInbox(async ({ list, grant, response }) => {
+    await grant()
+    const id = await response(1, {})
+    const leaf = { field: 'status', op: 'eq', value: 'new' }
+    const nested = (depth: number) => Array.from({ length: depth }).reduce<unknown>(filter => ({ not: filter }), leaf)
+    const permitted = await list({ filter: JSON.stringify(nested(8)) })
+    expect(permitted.status).toBe(200)
+    expect(inboxPage.parse(await permitted.json()).items.map(item => item.id)).toEqual([id])
+
+    for (const filter of [nested(9), { and: Array.from({ length: 128 }, () => leaf) },
+      { field: 'status', op: 'in', value: Array.from({ length: 201 }, () => 'new') }]) {
+      expect((await list({ filter: JSON.stringify(filter) })).status).toBe(422)
+    }
+  })
+}, databaseTestTimeoutMs)
+
 runInPostgres('keeps historically sensitive keys and derived email out of current inbox queries', async () => {
   await withInbox(async ({ list, grant, pool, tenantId, formId, versionId, response }) => {
     const first = await response(1, { rank: 7, note: 'protected@example.test' })

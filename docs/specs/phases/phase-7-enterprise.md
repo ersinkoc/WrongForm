@@ -3090,6 +3090,7 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Dosyalar: `docs/security/asvs.md` ve kontrol listesini doğrulayan araç
 - Kabul kriterleri: Sabit ASVS 5.0.0 kaynağındaki 70 Seviye 1 ve 183 Seviye 2 kimliğinin her biri bir kez sınıflandırılır. Kanıt kapsamı, bilinen açık ve değerlendirilmeyi bekleyen gereksinim görünür. Bilinmeyen kimlik, yinelenen satır ve kopuk yerel kanıt bağlantısı reddedilir. Doğrulama sürüm uygunluğu ilan etmez.
 - Doğrulama: Oluşturulan 253 kimlik sabit kaynakla birebir eşleşti. Değiştirilmiş katalog, yinelenen kimlik ve kopuk yerel bağlantı reddedildi. Çevrimdışı test, belge durumunu ve kimlik özetini denetler.
+- Sorgu sınırı kanıtı: Gelen kutusu HTTP testi sekiz düzeyli filtreyi kabul eder. Derinlik, koşul sayısı veya liste operandı sınırı aşıldığında 422 döner. [ASVS 4.3.1 kanıtı](../../security/asvs.md)
 
 ### P7-T16y — Geçiş anahtarı iptalinde yakın tarihli giriş iste
 - [x] Durum

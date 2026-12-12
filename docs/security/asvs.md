@@ -28,6 +28,7 @@ The release target is Level 2 of the [OWASP Application Security Verification St
 | v5.0.0-3.5.5 | [Embed browser test](../../packages/embed/src/browser.browser.test.ts), [Runtime sender](../../apps/runtime/src/embed-events.ts) | The embed loader rejects messages from a different origin, a different window, and a replaced iframe. Only a strictly parsed message from the active frame can report a submission. |
 | v5.0.0-4.1.2 | [Caddy port 80 policy](../../deploy/caddy/Caddyfile), [packaged HTTPS smoke](../../deploy/caddy/smoke-hsts.sh) | The bundled Caddy listener redirects HTML document GET and HEAD requests. Cleartext requests for APIs, health, assets and downloads receive a 400 without `Location`, including on a custom hostname. |
 | v5.0.0-4.1.3 | [Client address tests](../../apps/server/src/http/security.test.ts), [packaged Caddy smoke](../../deploy/caddy/smoke-hsts.sh) | The application reads forwarded addresses from configured proxy peers. A supplied `X-Forwarded-For` value does not change the rate-limit budget through bundled Caddy. Other intermediaries need equivalent forwarding rules. |
+| v5.0.0-4.3.1 | [Inbox HTTP test](../../packages/postgres/src/submission-inbox.integration.test.ts), [filter schema](../../packages/schema/src/query.ts), [query compiler tests](../../apps/server/src/services/submissions/query-compiler.test.ts), [aggregate schema](../../packages/schema/src/aggregate.ts) | The response inbox limits filter nesting to eight levels, the condition tree to 128 nodes and list operands to 200 values. The HTTP test accepts the depth boundary and returns 422 when the request exceeds any of the three limits. The compiler checks filter fields against the published catalogue and sets a two-second PostgreSQL statement timeout for inbox reads. Aggregate queries also bound dimensions, metrics and result rows. |
 | v5.0.0-4.4.2 | [Realtime integration test](../../packages/postgres/src/draft-realtime.integration.test.ts), [handshake implementation](../../apps/server/src/realtime/gateway.ts) | The gateway accepts the saved installation origin. The integration test changes that origin and verifies that the old origin and an unrelated origin are refused on a new handshake. |
 | v5.0.0-5.1.1 | [File upload policy](file-uploads.md), [typed upload tests](../../apps/server/src/services/files/sniff.test.ts) | The first-party upload inventory specifies formats, suffixes, input and extraction limits, quarantine and download handling. |
 | v5.0.0-5.2.1 | [Respondent upload limits](../../packages/postgres/src/respondent-upload-http.integration.test.ts), [PostgreSQL upload bounds](../../packages/postgres/src/upload-storage.integration.test.ts) | Resumable respondent uploads enforce the field byte and file-count limits before completing an upload. Oversized requests and invalid offsets are rejected, and an invalid chunk does not advance the recorded offset. |
@@ -229,14 +230,14 @@ Run `node tooling/security/asvs-checklist.ts /path/to/ASVS-5.0.0-en-flat.json` w
 
 <!-- asvs-level-2:start -->
 
-**122 mapped, 36 tracked open, 34 not applicable, 61 awaiting assessment**
+**123 mapped, 36 tracked open, 34 not applicable, 60 awaiting assessment**
 
 | Chapter | Mapped evidence | Tracked open | Not applicable | Awaiting assessment |
 | --- | --- | --- | --- | --- |
 | V1 | — | 1.1.1 | — | 1.1.2, 1.2.1, 1.2.2, 1.2.3, 1.2.4, 1.2.5, 1.2.6, 1.2.7, 1.2.8, 1.2.9, 1.3.1, 1.3.2, 1.3.3, 1.3.4, 1.3.5, 1.3.6, 1.3.7, 1.3.8, 1.3.9, 1.3.10, 1.3.11, 1.4.1, 1.4.2, 1.4.3, 1.5.1, 1.5.2 |
 | V2 | 2.1.1, 2.1.2, 2.1.3, 2.2.1, 2.2.2, 2.2.3, 2.3.1, 2.3.3, 2.3.4, 2.4.1 | 2.3.2 | — | — |
 | V3 | 3.2.1, 3.2.2, 3.3.2, 3.3.4, 3.4.1, 3.4.2, 3.4.3, 3.4.4, 3.4.5, 3.4.6, 3.5.1, 3.5.5 | 3.3.1, 3.3.3, 3.5.4, 3.7.2 | 3.5.2 | 3.5.3, 3.7.1 |
-| V4 | 4.1.2, 4.1.3, 4.4.2 | 4.1.1, 4.4.1 | 4.3.2, 4.4.3, 4.4.4 | 4.2.1, 4.3.1 |
+| V4 | 4.1.2, 4.1.3, 4.3.1, 4.4.2 | 4.1.1, 4.4.1 | 4.3.2, 4.4.3, 4.4.4 | 4.2.1 |
 | V5 | 5.1.1, 5.2.1, 5.2.3, 5.3.1, 5.3.2, 5.4.1, 5.4.2 | 5.2.2, 5.4.3 | — | — |
 | V6 | 6.1.1, 6.1.3, 6.2.1, 6.2.2, 6.2.3, 6.2.5, 6.2.6, 6.2.7, 6.2.8, 6.2.9, 6.2.10, 6.3.1, 6.3.2, 6.3.4, 6.4.2, 6.5.1, 6.5.2, 6.5.3, 6.5.4, 6.5.5, 6.6.2, 6.8.1, 6.8.2, 6.8.3, 6.8.4 | 6.2.4, 6.2.12, 6.3.3, 6.4.3, 6.4.4 | 6.6.1, 6.6.3 | 6.1.2, 6.2.11, 6.4.1 |
 | V7 | 7.1.1, 7.1.2, 7.1.3, 7.2.1, 7.2.2, 7.2.3, 7.2.4, 7.3.1, 7.3.2, 7.4.1, 7.4.2, 7.4.3, 7.4.4, 7.5.1, 7.5.2, 7.6.1, 7.6.2 | 7.4.5 | — | — |
