@@ -418,11 +418,13 @@ dbTest('offers an optional SMTP pair in the browser when setup advertises it', a
       await page.getByLabel('Confirm password').fill(account.password)
       const smtpUrl = page.getByLabel('SMTP server URL')
       await browserExpect(smtpUrl).toHaveAttribute('type', 'password')
+      await browserExpect(smtpUrl).toBeHidden()
       const submit = page.getByRole('button', { name: 'Create administrator' })
       const withoutSmtp = page.waitForResponse(response => response.url() === `${base}/api/v1/setup`)
       await submit.click()
       await withoutSmtp
       expect(submissions).toEqual([{ ...account, publicUrl: base }])
+      await page.getByText('SMTP (optional)', { exact: true }).press('Enter')
       await smtpUrl.fill(smtpSettings.url)
       await submit.click()
       await browserExpect(page.getByRole('alert')).toHaveText('Enter both SMTP fields or leave both blank.')
