@@ -1468,6 +1468,15 @@ Sayaçlar aynı milisaniyede kabul edilen istekleri aynı satırda birleştirir.
 - Kabul kriterleri: Temiz kurulumda yönetim girişi sihirbaza açılır. Anahtar veya gönderilen origin geçersizse hesap yazılmaz. Anahtar URL ve yanıtlarda görünmez. CLI ve HTTP eşzamanlı çalışsa da en çok bir hesap oluşturulur. Hesap oluşturulduktan sonra sihirbaz kapanır. Tarayıcı, parola ve MFA ile panele ulaşır.
 - Doğrulama: Chromium ilk hesabı oluşturup parola ve TOTP ile platform ekranına ulaştı. PostgreSQL eşzamanlı CLI ve HTTP kurulumunda tek hesap ve tek denetim kaydı yazdı. `pnpm verify --maxWorkers=2`, `pnpm test:db`, `pnpm build` ve `deploy/smoke.sh` başarılı.
 
+### P1-T24e1 — İlk kurulumda anahtarı bulmayı ve e-posta adımını kolaylaştır
+
+- [x] Durum
+- Bağımlılık: P1-T24e, P1-T24hb, P1-T24i
+- Referans: `01 §3`, `07 §4.1`, ADR 0110, ADR 0119 ve ADR 1308
+- Dosyalar: kurulum arayüzü, yönetim çevirileri ve paketlenmiş Chromium provası
+- Kabul kriterleri: Anahtar alanının yanındaki açılır yardım, Docker Compose komutunu gösterir. İsteğe bağlı SMTP alanları başlangıçta kapalı, klavyeyle erişilebilir ve sunucunun bildirdiği kurulumlarda kullanılabilir. SMTP girilen ve SMTP atlanan temiz kurulumlar ilk yönetici girişini tamamlar.
+- Doğrulama: Paketlenmiş Chromium provası komutu 390 pikselde klavyeyle açtı. Temiz Compose kurulumlarında ilk giriş SMTP atlandığında 14, Mailpit kullanıldığında 16 saniye sürdü. Her iki kurulumda yeniden başlatma sonrası giriş geçti. Caddy HTTPS ve doğrulanmış WebSocket bağlantısı da geçti.
+
 ### P1-T24f — Sihirbazda dış erişim adresi
 
 - [x] Durum

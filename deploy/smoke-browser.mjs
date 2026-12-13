@@ -75,6 +75,17 @@ try {
     await page.getByRole('combobox', { name: 'Dil' }).click()
     await page.getByRole('option', { name: 'English' }).click()
     await expect(page).toHaveTitle('Set up WrongForm | WrongForm')
+    step = 'read the installation key instructions on a narrow screen'
+    const viewport = page.viewportSize()
+    await page.setViewportSize({ width: 390, height: 844 })
+    const keyHelp = page.getByText('Find the key in Docker Compose', { exact: true })
+    const keyCommand = page.getByText('docker compose -f deploy/docker-compose.yml exec -T app cat /var/lib/wrongform/setup-key', { exact: true })
+    await expect(keyCommand).toBeHidden()
+    await keyHelp.press('Enter')
+    await expect(keyCommand).toBeVisible()
+    expect(await page.locator('html').evaluate(node => node.scrollWidth)).toBeLessThanOrEqual(390)
+    await keyHelp.press('Enter')
+    if (viewport) await page.setViewportSize(viewport)
     step = 'fill the installation fields'
     await page.getByLabel('Installation key').fill(readFileSync(0, 'utf8').trim())
     await page.getByRole('textbox', { name: 'Public URL', exact: true }).fill(origin)
@@ -82,8 +93,11 @@ try {
     await page.getByLabel('Email address').fill(email)
     await page.getByLabel(/^Password\b/u).fill(password)
     await page.getByLabel('Confirm password').fill(password)
+    const smtpUrl = page.getByLabel('SMTP server URL')
+    await expect(smtpUrl).toBeHidden()
     if (mailbox) {
-      await page.getByLabel('SMTP server URL').fill('smtp://mailpit:1025')
+      await page.getByText('SMTP (optional)', { exact: true }).press('Enter')
+      await smtpUrl.fill('smtp://mailpit:1025')
       await page.getByLabel('SMTP sender').fill('wrongform@example.test')
     }
     step = 'submit the first administrator'

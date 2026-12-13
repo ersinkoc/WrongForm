@@ -7,6 +7,8 @@ import { loginPath } from '../../router.js'
 import styles from '../../app.module.css'
 import { PageHeading } from '../../page-heading.js'
 
+const composeKeyCommand = 'docker compose -f deploy/docker-compose.yml exec -T app cat /var/lib/wrongform/setup-key'
+
 export default function Setup({ destination, publicUrl, smtpSetupAvailable }: {
   readonly destination: string
   readonly publicUrl: string
@@ -48,6 +50,11 @@ export default function Setup({ destination, publicUrl, smtpSetupAvailable }: {
     <form method="post" className={styles.form} onSubmit={submit} aria-busy={busy}>
       <Field label={t('setup.key')} description={t('setup.keyHelp')} required>{control =>
         <Input {...control} name="key" type="password" autoComplete="off" maxLength={43} />}</Field>
+      <details className="min-w-0 rounded-lg border border-(--wf-color-border) px-3 py-2 text-sm">
+        <summary className="cursor-pointer font-medium">{t('setup.composeKey')}</summary>
+        <p className="mb-2 mt-3">{t('setup.composeKeyHelp')}</p>
+        <code className="block select-all rounded-md bg-(--wf-color-background) p-2 [overflow-wrap:anywhere]">{composeKeyCommand}</code>
+      </details>
       <Field label={t('setup.publicUrl')} description={t('setup.publicUrlHelp')} required>{control =>
         <Input {...control} name="publicUrl" type="url" defaultValue={publicUrl} maxLength={2_048} />}</Field>
       <Field label={t('setup.name')} required>{control => <Input {...control} name="name" autoComplete="name" maxLength={160} />}</Field>
@@ -57,12 +64,14 @@ export default function Setup({ destination, publicUrl, smtpSetupAvailable }: {
         <Input {...control} name="password" type="password" autoComplete="new-password" minLength={minLength} maxLength={1_024} />}</Field>
       <Field label={t('setup.confirmPassword')} required>{control =>
         <Input {...control} name="confirmation" type="password" autoComplete="new-password" maxLength={1_024} />}</Field>
-      {smtpSetupAvailable && <fieldset className={styles.form}>
-        <legend>{t('setup.smtp')}</legend>
-        <Field label={t('setup.smtpUrl')}>{control =>
-          <Input {...control} name="smtpUrl" type="password" autoComplete="off" placeholder="smtps://smtp.example.test" />}</Field>
-        <Field label={t('setup.smtpFrom')}>{control => <Input {...control} name="smtpFrom" />}</Field>
-      </fieldset>}
+      {smtpSetupAvailable && <details className="min-w-0 rounded-lg border border-(--wf-color-border) px-3 py-2 text-sm">
+        <summary className="cursor-pointer font-medium">{t('setup.smtp')}</summary>
+        <fieldset aria-label={t('setup.smtp')} className={`${styles.form} m-0 mt-3 min-w-0 border-0 p-0`}>
+          <Field label={t('setup.smtpUrl')}>{control =>
+            <Input {...control} name="smtpUrl" type="password" autoComplete="off" placeholder="smtps://smtp.example.test" />}</Field>
+          <Field label={t('setup.smtpFrom')}>{control => <Input {...control} name="smtpFrom" />}</Field>
+        </fieldset>
+      </details>}
       <RequestError error={error} />
       <Button type="submit" disabled={busy}>{t('setup.create')}</Button>
     </form>
