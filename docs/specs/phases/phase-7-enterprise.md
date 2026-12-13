@@ -4660,6 +4660,15 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Doğrulama: Paketli SMTP ve WebAuthn provaları aynı imajla ayrı Compose projelerinde yeniden oluşturuldu ve ikinci girişler geçti. İlk giriş her iki kurulumda 23 saniye sürdü. Genel doğrulamada 3.026 test geçti.
 - GitHub'da paketli SMTP ve WebAuthn adımı iki eşzamanlı kurulumla geçti. [Dağıtım koşusu](https://github.com/ersinkoc/WrongForm/actions/runs/48618086423/job/149408486925)
 
+### P7-T16gt — Özel dosya indirmesinde depolama kesintisini bildir
+
+- [x] Durum
+- Bağımlılık: P3-T05b2d2, P7-T16av
+- Referans: §2.9, `07 §4.6`, ADR 1309 ve ASVS V16.5.2
+- Dosyalar: özel dosya yanıtı, HTTP testi ve ASVS kanıtı
+- Kabul kriterleri: Depo üstverisi veya dosya akışı açılırken bağımlılık hatası alan yetkili indirme isteği, önbelleksiz `503` döndürür. Dosya, depo ve anahtar ayrıntıları yanıta eklenmez. Depo nesnesi bulunamadığında mevcut `404` davranışı uygulanır. Depo geri geldiğinde indirme ve bayt aralığı tekrar çalışır.
+- Doğrulama: Düzeltme öncesi üç kesinti senaryosu `500` döndürdü. Düzeltme sonrası 26 odaklı test ve üç PostgreSQL indirme senaryosu geçti. Korumalı akışta ham depoya geçmeden tekrar denenebildiği doğrulandı.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.

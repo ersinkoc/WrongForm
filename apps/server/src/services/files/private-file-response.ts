@@ -40,11 +40,20 @@ interface PrivateFile {
   readonly sha256: string
 }
 
+async function readPrivateStorage<T>(read: () => Promise<T>): Promise<T> {
+  try {
+    return await read()
+  } catch (error) {
+    if (error instanceof WfError) throw error
+    throw new WfError('plugin.unavailable', 'Private file storage is unavailable')
+  }
+}
+
 export async function privateFileResponse(request: Request, driver: StorageDriver, file: PrivateFile, grant: FileUrlGrant, protectedContent?: {
   readonly storageSize: number
   readonly open: () => Promise<ReadableStream<Uint8Array>>
 }) {
-  const info = await driver.head(file.storageKey)
+  const info = await readPrivateStorage(() => driver.head(file.storageKey))
   if (!info || info.size !== (protectedContent?.storageSize ?? file.size)) return unavailableFile()
   const etag = `"${file.sha256}"`
   const headers = new Headers({
@@ -67,6 +76,6 @@ export async function privateFileResponse(request: Request, driver: StorageDrive
   }
   if (range) headers.set('Content-Range', `bytes ${range.start}-${range.end}/${file.size}`)
   headers.set('Content-Length', String(range ? range.end - range.start + 1 : file.size))
-  const body = await (protectedContent ? protectedContent.open() : driver.get(file.storageKey, range))
+  const body = await readPrivateStorage(() => protectedContent ? protectedContent.open() : driver.get(file.storageKey, range))
   return new Response(body, { status: range ? 206 : 200, headers })
 }

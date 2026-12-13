@@ -184,6 +184,7 @@ The session rotation check runs in both `deploy/smoke.sh --browser` and `deploy/
 | v5.0.0-15.3.7 | Declared scalar query parameters reject duplicates before dispatch. The HTTP test checks that query and header names remain separate. The signed export test checks that duplicate signatures still produce the private-file refusal. Other request sources and routes without declared query parameters need separate assessment. [HTTP router tests](../../apps/server/src/http/app.test.ts) · [Signed export route test](../../packages/postgres/src/export-api.integration.test.ts) |
 | v5.0.0-16.2.2 | Audit proof exports preserve the UTC instant and microseconds of a record supplied with an explicit time zone offset. The chain also verifies in a PostgreSQL session with a non-UTC time zone. Clock synchronization across services and timestamp formats in independent logs still require installation evidence. [Audit export test](../../packages/postgres/src/audit-partition-keys.integration.test.ts) · [Audit chain test](../../packages/postgres/src/audit-chain.integration.test.ts) · [Operator guidance](../operations/self-hosting.md#logging-and-telemetry) |
 | v5.0.0-16.4.3 | Open. The installation owner selected local audit verification and JSONL export. The packaged deployment has no automatic audit delivery to a separate analysis system. [ADR 0801](../adr/0801-audit-siem-destination.md) |
+| v5.0.0-16.5.2 | Private downloads return a generic, uncacheable `503` when metadata reads or stream opening fail. Tests cover a successful read after recovery, preserved ranges for unprotected files, and no raw storage fallback for protected files. Other external service failure modes require separate evidence. [Private download HTTP tests](../../apps/server/src/services/files/private-file-response.test.ts) |
 
 ## Not applicable to the bundled distribution
 
@@ -234,7 +235,7 @@ Run `node tooling/security/asvs-checklist.ts /path/to/ASVS-5.0.0-en-flat.json` w
 
 <!-- asvs-level-2:start -->
 
-**124 mapped, 39 tracked open, 34 not applicable, 56 awaiting assessment**
+**124 mapped, 40 tracked open, 34 not applicable, 55 awaiting assessment**
 
 | Chapter | Mapped evidence | Tracked open | Not applicable | Awaiting assessment |
 | --- | --- | --- | --- | --- |
@@ -253,7 +254,7 @@ Run `node tooling/security/asvs-checklist.ts /path/to/ASVS-5.0.0-en-flat.json` w
 | V13 | 13.1.1, 13.4.1, 13.4.3, 13.4.4, 13.4.5 | 13.2.4, 13.4.2 | — | 13.2.1, 13.2.2, 13.2.3, 13.2.5, 13.3.1, 13.3.2 |
 | V14 | 14.3.2 | 14.1.1, 14.1.2, 14.2.1, 14.2.2, 14.2.3, 14.2.4, 14.3.1, 14.3.3 | — | — |
 | V15 | 15.1.1, 15.1.2, 15.2.3 | 15.2.1, 15.3.1, 15.3.2, 15.3.3, 15.3.4, 15.3.7 | — | 15.1.3, 15.2.2, 15.3.5, 15.3.6 |
-| V16 | 16.1.1, 16.2.1, 16.2.3, 16.2.4, 16.2.5, 16.3.1, 16.3.2, 16.3.4, 16.4.1, 16.4.2, 16.5.1, 16.5.3 | 16.2.2, 16.4.3 | — | 16.3.3, 16.5.2 |
+| V16 | 16.1.1, 16.2.1, 16.2.3, 16.2.4, 16.2.5, 16.3.1, 16.3.2, 16.3.4, 16.4.1, 16.4.2, 16.5.1, 16.5.3 | 16.2.2, 16.4.3, 16.5.2 | — | 16.3.3 |
 | V17 | — | — | 17.1.1, 17.2.1, 17.2.2, 17.2.3, 17.2.4, 17.3.1, 17.3.2 | — |
 
 <!-- asvs-level-2:end -->
