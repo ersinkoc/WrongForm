@@ -4584,11 +4584,12 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 
 ### P7-T16gpa — Intel Safari oturumunu bağımsız doğrula
 
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T16gp
 - Referans: `00 §6`, ADR 1289, ADR 1302, ADR 1305
 - Dosyalar: `.github/workflows/native-safari-startup.yml`
 - Kabul kriterleri: Elle başlatılan prova, iki ayrı `macos-26-intel` koşucusunda SafariDriver'ın varsayılan başlangıcını ve Safari'nin `about:blank` ile önceden açılmasını karşılaştırır. Her koşu sürücü ve işletim sistemi sürümünü kaydeder. Başarılı oturum gerçek tarayıcı sürümünü kaydeder ve kapatılır. Oturum hatası ilgili koşuyu başarısız kılar. İki ana sürümün ürün akışı ile doğrulanması ayrı çıkış koşulu olarak kalır.
+- GitHub kanıtı: İki koşucu da macOS 26.7.3 ve SafariDriver 27.2 bildirdi. Varsayılan başlangıç ve Safari'yi önceden açma, uygulama kurulmadan önce aynı oturum zaman aşımıyla durdu. 26.6 kapsamı açık. [Prova](https://github.com/ersinkoc/WrongForm/actions/runs/49086935928) · [Koşucu imajı](https://github.com/actions/runner-images/releases/tag/macos-26%2F20261208.0923)
 
 ### P7-T16gq — Safari 16'da imza ve çizim tarama beklemesini sürdür
 

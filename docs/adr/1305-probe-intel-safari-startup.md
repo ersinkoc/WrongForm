@@ -13,3 +13,5 @@ Run a manual WebDriver session probe on two fresh `macos-26-intel` instances. St
 ## Consequences
 
 The probe tests whether launching Safari first changes session creation on the hosted image. The release check continues to require two actual product journeys on consecutive Safari major versions.
+
+Both probe jobs reported macOS 26.7.3 and SafariDriver 27.2. Both reached the loopback driver and timed out during session creation. The updated image no longer supplies Safari 26.6. [Probe run](https://github.com/ersinkoc/WrongForm/actions/runs/49086935928) · [Image release](https://github.com/actions/runner-images/releases/tag/macos-26%2F20261208.0923)
