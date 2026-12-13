@@ -40,6 +40,11 @@ export function FormWorkspaceFilter({ value, select }: { readonly value: string;
   if (result.kind === 'error') return <div className={styles.workspaceFilter}>
     <RequestError error={result.error} /><Button type="button" variant="secondary" onClick={retry}>{t('app.retry')}</Button>
   </div>
+  if (result.kind === 'ready' && value && !items.some(({ workspace }) => workspace.id === value)) {
+    return <div className={styles.workspaceFilter}>
+      <Button type="button" variant="secondary" onClick={() => select('')}>{t('forms.workspaceAll')}</Button>
+    </div>
+  }
   if (items.length < 2) return null
   const choose = (id: string) => select(id === all ? '' : id)
   const options = [{ value: all, label: t('forms.workspaceAll') }, ...items.map(({ workspace, path }) => ({ value: workspace.id, label: path }))]

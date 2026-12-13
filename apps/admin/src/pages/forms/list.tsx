@@ -1,7 +1,8 @@
+import { v } from '@oxog/vld'
 import type { FormFilter, FormListRecord, FormMetadata } from '@wrongform/sdk'
 import { Button, ChevronEndIcon, Field, FileIcon, Input, SearchIcon, Select } from '@wrongform/ui'
 import { useCallback, useState } from 'react'
-import { useApi, useWorkspacePermission } from '../../api.js'
+import { useActiveTenantId, useApi, useCurrentUserId, useWorkspacePermission } from '../../api.js'
 import { useMessages } from '../../i18n.js'
 import { PageHeading } from '../../page-heading.js'
 import { formBuilderPath, formDetailsPath, Link, useRoute } from '../../router.js'
@@ -12,6 +13,21 @@ import { FormWorkspaceFilter } from './workspace-filter.js'
 import styles from './list.module.css'
 
 const statuses = ['draft', 'published', 'closed', 'archived'] as const
+const historyEntry = v.object({ formLibrary: v.object({
+  scope: v.string(),
+  filters: v.object({
+    q: v.string().min(1).max(200).exactOptional(),
+    status: v.enum(statuses).exactOptional(),
+    workspaceId: v.string().regex(/^ws_[0-9A-HJKMNP-TV-Z]{26}$/u).exactOptional(),
+  }),
+}) })
+
+function restoreFilters(scope: string): FormFilter {
+  const saved = historyEntry.safeParse(window.history.state)
+  if (!saved.success || saved.data.formLibrary.scope !== scope) return {}
+  const { q, status, workspaceId } = saved.data.formLibrary.filters
+  return { ...(q && { q }), ...(status && { status }), ...(workspaceId && { workspaceId }) }
+}
 
 function EditorLink({ form }: { readonly form: FormMetadata }) {
   const { t } = useMessages()
@@ -23,21 +39,29 @@ function EditorLink({ form }: { readonly form: FormMetadata }) {
 }
 
 export default function FormList() {
+  const scope = JSON.stringify([useActiveTenantId(), useCurrentUserId()])
+  return <FormLibrary key={scope} scope={scope} />
+}
+
+function FormLibrary({ scope }: { readonly scope: string }) {
   const { t, locale } = useMessages()
   const { searchParams } = useRoute()
   const client = useApi()
   const canRead = useWorkspacePermission('forms:read')
   const canCreate = useWorkspacePermission('forms:create')
-  const [query, setQuery] = useState('')
-  const [status, setStatus] = useState('all')
-  const [filters, setFilters] = useState<FormFilter>({})
-  const [workspace, setWorkspace] = useState('')
+  const [filters, setFilters] = useState(() => restoreFilters(scope))
+  const [query, setQuery] = useState(filters.q ?? '')
+  const [status, setStatus] = useState<string>(filters.status ?? 'all')
   const [created, setCreated] = useState<FormMetadata | null>(null)
-  const load = useCallback((cursor?: string | null, signal?: AbortSignal) => client.forms(cursor, signal,
-    { ...filters, ...(workspace && { workspaceId: workspace }) }), [client, filters, workspace])
+  const workspace = filters.workspaceId ?? ''
+  const load = useCallback((cursor?: string | null, signal?: AbortSignal) => client.forms(cursor, signal, filters), [client, filters])
   const date = new Intl.DateTimeFormat(locale, { dateStyle: 'medium' })
   const time = new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeStyle: 'short' })
   const title = t('navigation.forms')
+  function applyFilters(next: FormFilter) {
+    window.history.replaceState({ formLibrary: { scope, filters: next } }, '')
+    setFilters(next)
+  }
 
   return <>
     <div className={styles.heading}>
@@ -46,7 +70,7 @@ export default function FormList() {
         setCreated(form)
         setQuery('')
         setStatus('all')
-        setFilters({})
+        applyFilters(workspace === form.workspaceId ? { workspaceId: workspace } : {})
       }} />}
     </div>
     {searchParams.get('archived') === '1' && <p className={styles.created} role="status">{t('forms.archiveDone')}</p>}
@@ -55,13 +79,16 @@ export default function FormList() {
       <EditorLink form={created} />
     </div>}
     {canRead && <div className={styles.workspaceLayout}>
-      <FormWorkspaceFilter value={workspace} select={setWorkspace} />
+      <FormWorkspaceFilter value={workspace} select={workspaceId => {
+        const { q, status: appliedStatus } = filters
+        applyFilters({ ...(q && { q }), ...(appliedStatus && { status: appliedStatus }), ...(workspaceId && { workspaceId }) })
+      }} />
       <section className={styles.results} aria-label={title}>
         <form className={styles.filters} role="search" onSubmit={event => {
           event.preventDefault()
           const q = query.trim()
           const chosen = statuses.find(value => value === status)
-          setFilters({ ...(q && { q }), ...(chosen && { status: chosen }) })
+          applyFilters({ ...(q && { q }), ...(chosen && { status: chosen }), ...(workspace && { workspaceId: workspace }) })
         }}>
           <Field label={t('forms.searchLabel')} className="min-w-0 grow basis-56">{control => <span className={styles.searchInput}>
             <SearchIcon width={16} height={16} />
@@ -75,10 +102,10 @@ export default function FormList() {
           {(query || status !== 'all' || filters.q || filters.status) && <Button type="button" variant="secondary" onClick={() => {
             setQuery('')
             setStatus('all')
-            setFilters({})
+            applyFilters(workspace ? { workspaceId: workspace } : {})
           }}>{t('forms.clear')}</Button>}
         </form>
-        <PagedTable<FormListRecord> key={JSON.stringify([workspace, filters, created?.id])} heading={false} title={title}
+        <PagedTable<FormListRecord> key={JSON.stringify([filters.q, filters.status, workspace, created?.id])} heading={false} title={title}
           empty={workspace || filters.q || filters.status ? t('forms.noMatches') : t('forms.empty')} load={load} columns={[
             { id: 'name', header: t('forms.name'), rowHeader: true, cell: form => <div className={styles.identity}>
               <span className={styles.symbol}><FileIcon width={20} height={20} /></span>

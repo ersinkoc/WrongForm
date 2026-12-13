@@ -2226,6 +2226,15 @@ Düzenleme yetkisi olan kullanıcı doldurma ayarlarında otomatik kayıt, e-pos
 - Kabul kriterleri: 1.440 pikselde sonuç tablosu ağacın yanındaki ana alanı doldurur. 390 pikselde tek çalışma alanı kontrolü görünür ve tablo taşmaz.
 - Doğrulama: Üretim PostgreSQL ve Chromium senaryosu masaüstü ve 390 piksel mobil yerleşimi doğruladı. `pnpm verify --maxWorkers=2` ile 1.661 test ve SDK API denetimi geçti. Canlı yerel önizlemede iki form Chrome 158 ile açıldı.
 
+### P2-T18l — Form kütüphanesine dönerken filtreleri koru
+
+- [x] Durum
+- Bağımlılık: P2-T18a, P2-T18b, P2-T18d, P2-T18h
+- Referans: `07 §4.4`, ADR 0146, ADR 0272 ve ADR 1306
+- Dosyalar: yönetim form listesi ve PostgreSQL/Chromium yönetim senaryosu
+- Kabul kriterleri: Tarayıcının Geri eylemi ve sayfa yenileme, aynı hesap ve kuruluş için uygulanmış arama, durum ve çalışma alanı filtresini geri getirir. Filtreler adres çubuğuna yazılmaz. Artık erişilemeyen çalışma alanı filtresi, tüm çalışma alanlarına dönülerek temizlenebilir. Etkin filtreden farklı bir çalışma alanında taslak oluşturulursa çalışma alanı filtresi temizlenir ve kullanıcı yetkisi dâhilindeki yeni taslağı listede görebilir.
+- Doğrulama: Eski derlemede Geri eylemi arama metnini kaybetti. Üretim derlemesindeki PostgreSQL ve Chromium senaryosu Geri eylemini, yenilemeyi, 390 piksel çalışma alanı seçimini, farklı alanda oluşturulan taslağın listede görünmesini ve arşivlenmiş alandan çıkışı doğruladı.
+
 ### P2-T19 — Çıkış kapısı E2E senaryosu
 - [x] Durum
 - Bağımlılık: P2-T17, P2-T15, P2-T19a, P2-T19b
