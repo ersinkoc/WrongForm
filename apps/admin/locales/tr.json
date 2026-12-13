@@ -529,6 +529,8 @@
   "forms.rename": "Adı değiştir",
   "forms.renamed": "Form adı kaydedildi.",
   "forms.reload": "Güncel adı yükle",
+  "forms.renameConflict": "Siz düzenlerken form değişti. Kaydetmeden önce güncel adı yükleyin.",
+  "forms.latestName": "Güncel ad “{title}”. Kaydetmeden önce düzenlediğiniz adı kontrol edin.",
   "forms.notFound": "Bu forma ulaşılamıyor.",
   "navigation.general": "Kuruluş",
   "navigation.notifications": "Bildirimler",

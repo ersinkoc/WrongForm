@@ -2137,6 +2137,15 @@ Düzenleme yetkisi olan kullanıcı doldurma ayarlarında otomatik kayıt, e-pos
 - Kabul kriterleri: Form bağlantısı doğru kuruluşta çalışır. İsim değişikliği slug'ı korur. Aynı kaydın eski düzenleyicisi çakışma alır ve güncel adı yükleyebilir.
 - Doğrulama: `pnpm verify`, üretim derlemesi ve 56 PostgreSQL testi geçti. Chromium gerçek iki sekmede çakışmayı, salt okunur rolü, odak ve 390 pikselde 200 karakterli başlığı doğruladı.
 
+### P2-T18c1 — Ad çakışmasında kullanıcının yazdığını koru
+
+- [x] Durum
+- Bağımlılık: P2-T18c
+- Referans: `07 §4.4`, ADR 0152 ve ADR 1307
+- Dosyalar: form ayrıntısı, yönetim çevirileri, PostgreSQL/Chromium yönetim senaryosu
+- Kabul kriterleri: İki sekme aynı form adını düzenlediğinde çakışan sekme, güncel adı ve ETag'i yüklerken kullanıcının metnini korur. Güncel ad görünür, odak ad alanına döner ve yazma yalnız kullanıcının yeni Kaydet eylemiyle yapılır. Yenileme hatası tekrar denenebilir. Vazgeçip düzenlemeyi yeniden açmak önceki hata durumunu sıfırlar.
+- Doğrulama: Eski derlemede vazgeçip yeniden açınca çakışma eylemi ekranda kaldı. Üretim Chromium ve PostgreSQL senaryosu iki sekmede çakışmayı, kesilen yenilemenin tekrarını, korunan metni, güncel adla karşılaştırmayı, klavye odağını ve son kaydı doğruladı.
+
 ### P2-T18d — Form kütüphanesinden doğrudan düzenleyiciye geçiş
 - [x] Durum
 - Bağımlılık: P2-T18c, P2-T08ad

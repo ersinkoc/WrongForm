@@ -34,9 +34,8 @@ function FormDetailsRoute({ id }: { readonly id: string }) {
 
 function FormRecord({ initial, reload }: { readonly initial: Revision<FormMetadata>; readonly reload: () => void }) {
   const { t, locale } = useMessages()
-  const client = useApi()
   const [record, setRecord] = useState(initial)
-  const { value: form, etag } = record
+  const { value: form } = record
   const canManageWorkflows = useWorkspacePermission('workflows:manage', form.workspaceId)
   const canManageDocuments = useWorkspacePermission('documents:manage', form.workspaceId)
   const canReadResponses = useWorkspacePermission('submissions:read', form.workspaceId)
@@ -47,22 +46,15 @@ function FormRecord({ initial, reload }: { readonly initial: Revision<FormMetada
   const [copy, setCopy] = useState<FormMetadata | null>(null)
   const canReadCopy = useWorkspacePermission('forms:read', copy?.workspaceId)
   const canEditCopy = useWorkspacePermission('forms:edit', copy?.workspaceId)
-  const [name, setName] = useState(form.title)
   const [editing, setEditing] = useState(false)
   const [saved, setSaved] = useState(false)
-  const { busy, error, run } = useAction()
-  const input = useRef<HTMLInputElement>(null)
   const editButton = useRef<HTMLButtonElement>(null)
   const restoreFocus = useRef(false)
   useEffect(() => {
-    if (editing) input.current?.focus()
-    else if (restoreFocus.current) editButton.current?.focus()
+    if (!editing && restoreFocus.current) editButton.current?.focus()
     restoreFocus.current = false
   }, [editing])
-  const finish = () => { restoreFocus.current = true; setEditing(false) }
-  const title = name.trim()
   const updatedAt = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(form.updatedAt))
-  const stale = error instanceof WrongformApiError && error.code === 'conflict.stale'
 
   return <>
     <div className="flex w-full flex-wrap items-center gap-3">
@@ -97,36 +89,66 @@ function FormRecord({ initial, reload }: { readonly initial: Revision<FormMetada
       </dl>
       {!editing && (canEdit || canArchive) && <div className="flex flex-wrap gap-2">
         {canEdit && <Button ref={editButton} variant="secondary" onClick={() => {
-          setName(form.title)
           setSaved(false)
           setEditing(true)
         }}>{t('forms.rename')}</Button>}
         {canEdit && <FormThemePicker record={record} onChange={setRecord} reload={reload} />}
         {canArchive && <FormArchive record={record} reload={reload} />}
       </div>}
-      {canEdit && editing && <form className="grid gap-3" aria-busy={busy} onSubmit={event => {
-        event.preventDefault()
-        if (stale || !title || title === form.title) return
-        void run(async () => {
-          setRecord(await client.renameForm(form.id, title, etag))
-          setSaved(true)
-          finish()
-        })
-      }}>
-        <Field label={t('forms.title')} required>{control => (
-          <Input {...control} ref={input} value={name} onChange={event => setName(event.target.value)} maxLength={200} disabled={busy} />
-        )}</Field>
-        <RequestError error={error} />
-        <div className="flex flex-wrap gap-2">
-          {!stale && <Button type="submit" disabled={busy || !title || title === form.title}>{t('settings.save')}</Button>}
-          {stale && <Button onClick={reload}>{t('forms.reload')}</Button>}
-          <Button variant="secondary" disabled={busy} onClick={finish}>{t('settings.cancel')}</Button>
-        </div>
-      </form>}
+      {canEdit && editing && <FormRename record={record} update={setRecord} finish={renamed => {
+        restoreFocus.current = true
+        setSaved(renamed)
+        setEditing(false)
+      }} />}
       {saved && <p role="status">{t('forms.renamed')}</p>}
     </Card>
     <FormVersions formId={form.id} canRestore={canEdit} />
   </>
+}
+
+function FormRename({ record, update, finish }: {
+  readonly record: Revision<FormMetadata>
+  readonly update: (record: Revision<FormMetadata>) => void
+  readonly finish: (renamed: boolean) => void
+}) {
+  const { t } = useMessages()
+  const client = useApi()
+  const { value: form, etag } = record
+  const [name, setName] = useState(form.title)
+  const [conflict, setConflict] = useState<'stale' | 'review' | null>(null)
+  const { busy, error, run } = useAction()
+  const input = useRef<HTMLInputElement>(null)
+  useEffect(() => { input.current?.focus() }, [])
+  const title = name.trim()
+  const canSave = !busy && conflict !== 'stale' && !!title && title !== form.title
+  const renameConflict = error instanceof WrongformApiError && error.code === 'conflict.stale'
+
+  return <form className="grid gap-3" aria-busy={busy} onSubmit={event => {
+    event.preventDefault()
+    if (!canSave) return
+    void run(async () => {
+      try {
+        update(await client.renameForm(form.id, title, etag))
+        finish(true)
+      } catch (failure) {
+        if (failure instanceof WrongformApiError && failure.code === 'conflict.stale') setConflict('stale')
+        throw failure
+      }
+    })
+  }}>
+    <Field label={t('forms.title')} required description={conflict === 'review' && (
+      <span role="status" className="[overflow-wrap:anywhere]">{t('forms.latestName', { title: form.title })}</span>
+    )}>{control => <Input {...control} ref={input} value={name} onChange={event => setName(event.target.value)} maxLength={200} readOnly={busy} />}</Field>
+    {renameConflict ? <p role="alert" className={styles.error}>{t('forms.renameConflict')}</p> : <RequestError error={error} />}
+    <div className="flex flex-wrap gap-2">
+      {conflict === 'stale' ? <Button disabled={busy} onClick={() => void run(async () => {
+        update(await client.form(form.id))
+        setConflict('review')
+        input.current?.focus()
+      })}>{t('forms.reload')}</Button> : <Button type="submit" disabled={!canSave}>{t('settings.save')}</Button>}
+      <Button variant="secondary" disabled={busy} onClick={() => finish(false)}>{t('settings.cancel')}</Button>
+    </div>
+  </form>
 }
 
 function FormArchive({ record, reload }: { readonly record: Revision<FormMetadata>; readonly reload: () => void }) {

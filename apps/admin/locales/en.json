@@ -529,6 +529,8 @@
   "forms.rename": "Change name",
   "forms.renamed": "Form name saved.",
   "forms.reload": "Load latest name",
+  "forms.renameConflict": "The form changed while you were editing. Load its latest name before saving.",
+  "forms.latestName": "The current name is “{title}”. Review your edit before saving.",
   "forms.notFound": "This form is unavailable.",
   "navigation.general": "Organization",
   "navigation.notifications": "Notifications",
