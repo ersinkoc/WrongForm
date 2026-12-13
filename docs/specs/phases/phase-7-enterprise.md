@@ -4582,6 +4582,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - GitHub kanıtı: Safari 26.6, macOS 15.7.9 ve x64 üzerinde kuruluş girişi, yeniden yükleme sonrası düzenleyici kaydı, e-posta doğrulaması ve PDF yüklemesi geçti. Sürükle-bırak alanından gönderilen PDF'li formun bir kalıcı yanıtı PostgreSQL’de doğrulandı. [Koşu](https://github.com/ersinkoc/WrongForm/actions/runs/48605898491/job/149364615474) · [Rapor](https://github.com/ersinkoc/WrongForm/actions/runs/48605898491/artifacts/16434660544)
 - Koşucu güncellemesi: macOS 15 Intel imajı Safari 27.2 verdiğinde ardışık sürüm kontrolü durdu. `macos-26-intel` provasında SafariDriver oturum açarken zaman aşımına uğradı. Çalışan Intel akışı macOS 15'e döndü. Sürüm denetimi gerçek tarayıcı raporlarını ve mimarileri günlüğe yazar. Güncel koşularda Safari 26 kapsamı açık. [ADR 1302](../../adr/1302-use-the-intel-safari-26-image.md)
 
+### P7-T16gpa — Intel Safari oturumunu bağımsız doğrula
+
+- [ ] Durum
+- Bağımlılık: P7-T16gp
+- Referans: `00 §6`, ADR 1289, ADR 1302, ADR 1305
+- Dosyalar: `.github/workflows/native-safari-startup.yml`
+- Kabul kriterleri: Elle başlatılan prova, iki ayrı `macos-26-intel` koşucusunda SafariDriver'ın varsayılan başlangıcını ve Safari'nin `about:blank` ile önceden açılmasını karşılaştırır. Her koşu sürücü ve işletim sistemi sürümünü kaydeder. Başarılı oturum gerçek tarayıcı sürümünü kaydeder ve kapatılır. Oturum hatası ilgili koşuyu başarısız kılar. İki ana sürümün ürün akışı ile doğrulanması ayrı çıkış koşulu olarak kalır.
+
 ### P7-T16gq — Safari 16'da imza ve çizim tarama beklemesini sürdür
 
 - [x] Durum

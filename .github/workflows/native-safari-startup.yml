@@ -1,0 +1,50 @@
+name: Intel Safari startup
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  safari-startup:
+    name: Safari startup (${{ matrix.startup }})
+    runs-on: macos-26-intel
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        startup: [driver-launch, launch-services]
+    steps:
+      - name: Create and close a native Safari session
+        shell: bash
+        env:
+          STARTUP: ${{ matrix.startup }}
+        run: |
+          test "$(uname -m)" = x86_64
+          sw_vers -productVersion
+          /usr/bin/safaridriver --version
+          sudo /usr/bin/safaridriver --enable
+          if [[ "$STARTUP" == launch-services ]]; then
+            open -g -a Safari about:blank
+          fi
+
+          port=$(node -e 'const server = require("node:net").createServer().listen(0,"127.0.0.1",()=>{ console.log(server.address().port); server.close() })')
+          driver_url="http://127.0.0.1:$port"
+          /usr/bin/safaridriver --port "$port" > "$RUNNER_TEMP/safaridriver.log" 2>&1 &
+          driver_pid=$!
+          cleanup() {
+            if [[ $? -ne 0 ]]; then cat "$RUNNER_TEMP/safaridriver.log"; fi
+            kill "$driver_pid" 2>/dev/null || true
+            wait "$driver_pid" 2>/dev/null || true
+          }
+          trap cleanup EXIT
+          curl --silent --show-error --fail --retry 10 --retry-connrefused --retry-delay 1 \
+            --max-time 2 --retry-max-time 15 "$driver_url/status" >/dev/null
+          response=$(curl --silent --show-error --max-time 65 --json \
+            '{"capabilities":{"alwaysMatch":{"browserName":"safari"}}}' "$driver_url/session")
+          session_id=$(jq -er '.value.sessionId | select(type == "string" and test("^[A-Za-z0-9-]+$"))' <<< "$response") || {
+            jq -r '.value.message // "SafariDriver returned no session ID"' <<< "$response" >&2
+            exit 1
+          }
+          curl --silent --show-error --fail --max-time 15 --request DELETE "$driver_url/session/$session_id" >/dev/null
+          jq -er '.value.capabilities | select(.browserName == "safari") | .browserVersion | select(type == "string" and length > 0) | "Opened native Safari \(.)"' <<< "$response"
