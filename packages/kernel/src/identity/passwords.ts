@@ -17,6 +17,7 @@ export const changePasswordSchema = v.strictObject({
 })
 export const accountPasswordStatusSchema = v.strictObject({ available: v.boolean(), minLength: v.number().int().min(minimumLocalPasswordLength).max(1_024) })
 const policyRow = v.strictObject({ minLength: accountPasswordStatusSchema.shape.minLength, requiresBreachList: v.boolean() })
+const passwordWriteRow = policyRow.extend({ changed: v.boolean() })
 const passwordHash = /^scrypt\$(v[12])\$([A-Za-z0-9_-]{21}[AQgw])\$([A-Za-z0-9_-]{42}[AEIMQUYcgkosw048])$/u
 const parameters = Object.freeze({ N: 32_768, r: 8, maxmem: 64 * 1024 ** 2 })
 
@@ -48,14 +49,35 @@ export async function verifyPasswordHash(password: string, encoded: string | nul
   return match !== null && equal
 }
 
-export async function readAccountPasswordPolicy(sql: SqlExecutor, userId: string) {
-  const [policy] = await sql.query(`
+const accountPasswordPolicy = `
     SELECT GREATEST($2::int, max((t.security_policy #>> '{passwordPolicy,minLength}')::int)) AS "minLength",
       COALESCE(bool_or((t.security_policy #>> '{passwordPolicy,disallowBreached}')::boolean), false) AS "requiresBreachList"
     FROM core.memberships m JOIN core.tenants t ON t.id = m.tenant_id AND t.status = 'active'
     WHERE m.user_id = $1 AND m.status = 'active'
-  `, [userId, minimumLocalPasswordLength])
+`
+
+export async function readAccountPasswordPolicy(sql: SqlExecutor, userId: string) {
+  const [policy] = await sql.query(accountPasswordPolicy, [userId, minimumLocalPasswordLength])
   return policyRow.parse(policy)
+}
+
+// The caller authenticates the operation and locks the active account before writing.
+export async function writeExistingLocalPassword(sql: SqlExecutor, userId: string, password: string): Promise<void> {
+  const hash = await hashPassword(password)
+  const length = [...password].length
+  const [row] = await sql.query(`
+    WITH policy AS MATERIALIZED (${accountPasswordPolicy}), changed AS (
+      UPDATE core.users u SET password_hash = $3 FROM policy
+      WHERE u.id = $1 AND u.status = 'active' AND u.password_hash IS NOT NULL
+        AND NOT policy."requiresBreachList" AND $4::int >= policy."minLength"
+      RETURNING u.id
+    )
+    SELECT policy.*, EXISTS (SELECT 1 FROM changed) AS changed FROM policy
+  `, [userId, minimumLocalPasswordLength, hash, length])
+  const { minLength, requiresBreachList, changed } = passwordWriteRow.parse(row)
+  if (requiresBreachList) throw new WfError('validation.password_policy_unavailable', 'The required local password list is unavailable')
+  if (length < minLength) throw new WfError('validation.password_too_short', 'The new password is shorter than the required minimum')
+  if (!changed) throw new WfError('auth.unauthenticated', 'Authentication is required')
 }
 
 export function createPasswordVerifier(db: Pick<DatabasePools, 'withPlatform'>): PasswordVerifier {

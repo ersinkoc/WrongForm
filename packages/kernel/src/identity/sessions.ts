@@ -13,7 +13,7 @@ import type { FederatedLoginMethod } from './federated-session-scope.js'
 import { accountSessionId, ownSessionRow, ownSessionScope, ownSessionsPageInput, reauthenticationProofSchema, requireRecentAccountAuthentication, revokeAccountSessions,
   revokeActiveOwnSessions } from './own-sessions.js'
 import type { ReauthenticationProof } from './own-sessions.js'
-import { accountPasswordStatusSchema, changePasswordSchema, hashPassword, readAccountPasswordPolicy, verifyPasswordHash } from './passwords.js'
+import { accountPasswordStatusSchema, changePasswordSchema, readAccountPasswordPolicy, verifyPasswordHash, writeExistingLocalPassword } from './passwords.js'
 import { hasActiveTotp } from './session-policy.js'
 import { managementSessionDeadline, managementSessionExpiry, maximumManagementSessionHours } from './session-expiry.js'
 
@@ -312,12 +312,7 @@ export function createIdentitySessions(database: Pick<DatabasePools, 'withPlatfo
         if (!await verifyPasswordHash(currentPassword, passwordHash)) {
           throw new WfError('validation.current_password', 'The current password is incorrect')
         }
-        const { minLength, requiresBreachList } = await readAccountPasswordPolicy(sql, session.userId)
-        if (requiresBreachList) throw new WfError('validation.password_policy_unavailable', 'The required local password list is unavailable')
-        if ([...newPassword].length < minLength) {
-          throw new WfError('validation.password_too_short', 'The new password is shorter than the required minimum')
-        }
-        await sql.query("UPDATE core.users SET password_hash = $2 WHERE id = $1 AND status = 'active'", [session.userId, await hashPassword(newPassword)])
+        await writeExistingLocalPassword(sql, session.userId, newPassword)
         await writeIdentityAudit(sql, { actorUserId: session.userId, subject: { type: 'user', id: session.userId },
           action: 'auth.password.changed', data: {} })
         if (revokeOtherSessions) {
