@@ -109,6 +109,8 @@ export { resolveInstallationPublicUrl } from './config/installation-public-url.j
 export * from './identity/magic-links.js'
 export { createOpaqueToken, digestOpaqueToken, opaqueTokenSchema } from './identity/session-tokens.js'
 export { createPasskeyChallenges } from './identity/passkey-challenges.js'
+export { createPasswordRecovery } from './identity/password-recovery.js'
+export { tenantRequiresMfa } from './identity/session-policy.js'
 export { isFederatedLogin } from './identity/federated-session-scope.js'
 export { federatedRoleMappingSchema, resolveFederatedRoleMapping } from './identity/federation-role-mapping.js'
 export type { FederatedRoleMapping } from './identity/federation-role-mapping.js'

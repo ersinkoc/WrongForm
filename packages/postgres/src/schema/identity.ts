@@ -268,6 +268,26 @@ export const passkeyCredentials = core.table('passkey_credentials', {
   index('passkey_credentials_live_owner_idx').on(table.userId, table.rpId, table.createdAt, table.id).where(sql`${table.revokedAt} IS NULL`),
 ])
 
+export const passwordRecoveryChallenges = core.table('password_recovery_challenges', {
+  challengeHash: text('challenge_hash').primaryKey(),
+  browserHash: text('browser_hash').notNull(),
+  accountHash: bytea('account_hash').notNull(),
+  userId: text('user_id').notNull().references(() => users.id),
+  origin: text('origin').notNull(),
+  method: text('method', { enum: ['email', 'passkey'] }).notNull(),
+  createdAt: timestamptz('created_at').notNull().default(sql`statement_timestamp()`),
+  expiresAt: timestamptz('expires_at').notNull(),
+  consumedAt: timestamptz('consumed_at'),
+}, table => [
+  check('password_recovery_challenges_challenge_hash_check', sql`${table.challengeHash} ~ '^[0-9a-f]{64}$'`),
+  check('password_recovery_challenges_browser_hash_check', sql`${table.browserHash} ~ '^[0-9a-f]{64}$'`),
+  check('password_recovery_challenges_account_hash_check', sql`octet_length(${table.accountHash}) = 32`),
+  check('password_recovery_challenges_origin_check', sql`length(${table.origin}) BETWEEN 1 AND 2048`),
+  check('password_recovery_challenges_method_check', sql`${table.method} IN ('email', 'passkey')`),
+  check('password_recovery_window_check', sql`${table.expiresAt} > ${table.createdAt} AND
+    (${table.consumedAt} IS NULL OR (${table.consumedAt} >= ${table.createdAt} AND ${table.consumedAt} < ${table.expiresAt}))`),
+])
+
 export const oidcLoginStates = core.table('oidc_login_states', {
   stateHash: text('state_hash').primaryKey(),
   tenantId: text('tenant_id').notNull().references(() => tenants.id),

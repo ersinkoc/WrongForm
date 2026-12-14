@@ -260,6 +260,7 @@ const coreFiles = [
   '0192_monthly_submission_usage.sql',
   '0193_file_storage_usage.sql',
   '0194_upload_tenant_expiry_index.sql',
+  '0195_password_recovery_challenges.sql',
 ]
 
 test('uses the installed core baseline and records exact file checksums', async () => {

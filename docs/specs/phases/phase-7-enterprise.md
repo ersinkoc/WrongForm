@@ -3702,7 +3702,7 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 
 ### P7-T16cq — Yerel parolayı kayıtlı doğrulama faktörleriyle kurtar
 - [ ] Durum
-- Bağımlılık: P7-T16cf, P7-T16cq1
+- Bağımlılık: P7-T16cf, P7-T16cq1, P7-T16cq2
 - Referans: §2.1, §2.9, ADR 0950, ADR 1185, ASVS 6.4.3
 - Dosyalar: Kimlik kurtarma hizmeti, yönetim giriş ve kurtarma ekranları, PostgreSQL ve Chromium testleri
 - Kabul kriterleri: Etkin yerel hesap önceden kayıtlı geçiş anahtarı veya hazır e-posta yöntemiyle kurtarmaya başlayabilir. Mevcut MFA şartları uygulanır. Kanıt amaca ve tarayıcıya bağlı, kısa ömürlü ve tek kullanımlıktır. Parola, denetim kaydı ve oturum iptalleri atomiktir. Normal giriş, kuruluş politikası ve hesap durumunun gizliliği korunur.
@@ -3715,6 +3715,15 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Dosyalar: çekirdek parola yazımı, oturum servisi ve kimlik testleri
 - Kabul kriterleri: Mevcut yerel parolayı değiştiren ortak işlem, etkin kuruluşların en uzun parola şartını ve eski katalog gereksinimini parola yazımıyla aynı PostgreSQL ifadesinde uygular. Başarısız politika denetimi parola özetini veya oturumları değiştirmez. Giriş ve denetim kaydı davranışı korunur.
 - Doğrulama: 23 odaklı birim testi ve 4 PostgreSQL entegrasyon testi geçti. Genel doğrulamada 3.041 test geçti.
+
+### P7-T16cq2 — Kurtarma kanıtını parola yazımıyla aynı işlemde tüket
+
+- [x] Durum
+- Bağımlılık: P7-T16cq1
+- Referans: §2.1, §2.9, ADR 1185 ve ADR 1310
+- Dosyalar: çekirdek kurtarma işlemi, kimlik denetimi, PostgreSQL migration ve şema tanımı, kimlik ve PostgreSQL testleri
+- Kabul kriterleri: Beş dakikalık kurtarma kanıtı tarayıcıya, kurulum kökenine, birincil kurtarma yöntemine ve mevcut yerel hesap durumuna bağlıdır. Başlangıç ve sonuç denetimleri hesap ve etkin üye rollerinin MFA kurallarını uygular. Birincil geçiş anahtarı ek faktör sayılmaz. Faktör denetimi başarısız olduğunda işlem geri alınır. Başarı kanıtı tüketir, parolayı güncel politikayla yazar, tüm uygulama oturumlarını iptal eder ve denetim kaydı ekler. Eşzamanlı veya farklı tarayıcıdan kullanım ikinci bir parola yazamaz.
+- Doğrulama: Odaklı PostgreSQL, migration, şema ve birim koşularında 18 test geçti. Genel doğrulamada 3.043 test geçti. Faktör sağlayıcıları ve giriş ekranı P7-T16cq kapsamında doğrulanır.
 
 ### P7-T16cr — Tarayıcı paketinde sunulan dosya türlerini sınırla
 - [x] Durum
@@ -4623,7 +4632,7 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Bir sonraki provada Chromium giriş modülünü yüklerken beş saniyelik görünürlük denetimi doldu. Doğrulamalar mevcut yirmi saniyelik tarayıcı işlem sınırını kullanır. [Koşu](https://github.com/ersinkoc/WrongForm/actions/runs/48625866418/job/149436309333) · [ADR 1296](../../adr/1296-wait-for-lazy-login-on-native-browser-runners.md)
 - Yerel Chromium provası giriş modülünü 7,5 saniye geciktirdi. Önceki denetim giriş alanını beklerken doldu. Yeni denetim kuruluş girişi, düzenleyici ve örnek form yayımını geçti.
 - SafariDriver gerçek iOS 16.0 oturumu açtı. Yayımlanmış formun ilk alanı görünmedi. Yerel üretim grafiği provasındaki import map eksikliği aynı açılış adımını durdurdu. [Koşu](https://github.com/ersinkoc/WrongForm/actions/runs/48630634557/job/149453307293)
-- ADR 1297 yükleyicisini içeren `320af35c` için yeni iOS 16.0 koşusu başlatıldı. [Koşu](https://github.com/ersinkoc/WrongForm/actions/runs/49241209199)
+- ADR 1297 yükleyicisini içeren `320af35c` koşusunda simülatörün veri geçişi başarısız oldu. İş tarayıcı oturumu açılmadan iptal edildi. [Koşu](https://github.com/ersinkoc/WrongForm/actions/runs/49241209199) · [Yeniden deneme](https://github.com/ersinkoc/WrongForm/actions/runs/49252869299)
 
 ### P7-T16gra — iOS 16.0 katılımcı modüllerini yükle
 
