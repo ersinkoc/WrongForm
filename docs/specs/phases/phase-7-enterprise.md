@@ -3701,11 +3701,12 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Doğrulama: 10 Chromium testi geçti. Yeni senaryolar parola kullanılabilirken, yerel yöntem yokken ve sağlayıcı keşfi hata verdiğinde doğru görünümü doğruladı. Genel doğrulamada 3.000 test geçti.
 
 ### P7-T16cq — Yerel parolayı kayıtlı doğrulama faktörleriyle kurtar
-- [ ] Durum
-- Bağımlılık: P7-T16cf, P7-T16cq1, P7-T16cq2
+- [x] Durum
+- Bağımlılık: P7-T16cf, P7-T16cq1, P7-T16cq2, P7-T16cq3
 - Referans: §2.1, §2.9, ADR 0950, ADR 1185, ASVS 6.4.3
 - Dosyalar: Kimlik kurtarma hizmeti, yönetim giriş ve kurtarma ekranları, PostgreSQL ve Chromium testleri
 - Kabul kriterleri: Etkin yerel hesap önceden kayıtlı geçiş anahtarı veya hazır e-posta yöntemiyle kurtarmaya başlayabilir. Mevcut MFA şartları uygulanır. Kanıt amaca ve tarayıcıya bağlı, kısa ömürlü ve tek kullanımlıktır. Parola, denetim kaydı ve oturum iptalleri atomiktir. Normal giriş, kuruluş politikası ve hesap durumunun gizliliği korunur.
+- Doğrulama: Paketlenmiş Chromium akışı önceden kayıtlı WebAuthn anahtarıyla başladı, zorunlu TOTP olmadan reddedildi ve geçerli TOTP sonrası yeni parolayla normal girişe döndü. E-posta HTTP ve arayüz testleri ile şablon testi geçti. Genel doğrulamada 3.045 test geçti.
 
 ### P7-T16cq1 — Yerel parola yazımında güncel hesap politikasını uygula
 
@@ -3724,6 +3725,15 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Dosyalar: çekirdek kurtarma işlemi, kimlik denetimi, PostgreSQL migration ve şema tanımı, kimlik ve PostgreSQL testleri
 - Kabul kriterleri: Beş dakikalık kurtarma kanıtı tarayıcıya, kurulum kökenine, birincil kurtarma yöntemine ve mevcut yerel hesap durumuna bağlıdır. Başlangıç ve sonuç denetimleri hesap ve etkin üye rollerinin MFA kurallarını uygular. Birincil geçiş anahtarı ek faktör sayılmaz. Faktör denetimi başarısız olduğunda işlem geri alınır. Başarı kanıtı tüketir, parolayı güncel politikayla yazar, tüm uygulama oturumlarını iptal eder ve denetim kaydı ekler. Eşzamanlı veya farklı tarayıcıdan kullanım ikinci bir parola yazamaz.
 - Doğrulama: Odaklı PostgreSQL, migration, şema ve birim koşularında 18 test geçti. Genel doğrulamada 3.043 test geçti. Faktör sağlayıcıları ve giriş ekranı P7-T16cq kapsamında doğrulanır.
+
+### P7-T16cq3 — Kurtarma kanıtını yerel doğrulama sağlayıcılarına bağla
+
+- [x] Durum
+- Bağımlılık: P7-T16cq2
+- Referans: §2.1, §2.9, ADR 1185, ADR 1310 ve ADR 1311
+- Dosyalar: parola kurtarma HTTP hizmeti, kimlik faktörleri, SMTP şablonu ve PostgreSQL testleri
+- Kabul kriterleri: E-posta isteği genel yanıtla tamamlanır ve sır yalnız amaçlı e-postaya gider. Geçiş anahtarı doğrulaması önceden kayıtlı ve hedef hesaba ait bir kimlik bilgisi ister. Ek MFA kanıtı aynı işleme bağlıdır. HTTP uçları köken, tarayıcı ve kullanım sınırlarını uygular, yönetim oturumu oluşturmaz.
+- Doğrulama: PostgreSQL HTTP testi köken, tarayıcı, e-posta, ek WebAuthn seçeneği, tekrar ve IP kotasını doğruladı. Paketlenmiş Chromium provasında geçiş anahtarı ve TOTP birlikte kurtarmayı tamamladı. Ayrı Chromium arayüz testi e-posta isteğini ve yeni parola onayını doğruladı.
 
 ### P7-T16cr — Tarayıcı paketinde sunulan dosya türlerini sınırla
 - [x] Durum
@@ -4633,6 +4643,7 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Yerel Chromium provası giriş modülünü 7,5 saniye geciktirdi. Önceki denetim giriş alanını beklerken doldu. Yeni denetim kuruluş girişi, düzenleyici ve örnek form yayımını geçti.
 - SafariDriver gerçek iOS 16.0 oturumu açtı. Yayımlanmış formun ilk alanı görünmedi. Yerel üretim grafiği provasındaki import map eksikliği aynı açılış adımını durdurdu. [Koşu](https://github.com/ersinkoc/WrongForm/actions/runs/48630634557/job/149453307293)
 - ADR 1297 yükleyicisini içeren `320af35c` koşusunda simülatörün veri geçişi başarısız oldu. İş tarayıcı oturumu açılmadan iptal edildi. [Koşu](https://github.com/ersinkoc/WrongForm/actions/runs/49241209199) · [Yeniden deneme](https://github.com/ersinkoc/WrongForm/actions/runs/49252869299)
+- İkinci koşu da `MCCleanup.migrator` adımında veri geçişi hatası verdi ve iş SafariDriver oturumu açılmadan zaman sınırına ulaştı.
 
 ### P7-T16gra — iOS 16.0 katılımcı modüllerini yükle
 

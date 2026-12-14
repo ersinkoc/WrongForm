@@ -108,6 +108,44 @@ test('requests an email link for the selected platform sign-in', async () => {
   } finally { dispose() }
 })
 
+test('requests and completes a password reset from the login screen', async () => {
+  const requests: unknown[] = []
+  vi.stubGlobal('fetch', vi.fn<typeof globalThis.fetch>(async (url, init) => {
+    if (url === '/api/v1/auth/providers') return Response.json({ providers: ['password', 'magic-link'] })
+    requests.push({ url, body: JSON.parse(String(init?.body)) as unknown })
+    return new Response(null, { status: url === '/api/v1/auth/password-recovery/email' ? 202 : 204 })
+  }))
+  const start = mount('/admin/login?recovery=start')
+  try {
+    await page.getByRole('textbox', { name: 'Email address' }).fill('owner@example.test')
+    await page.getByRole('button', { name: 'Send reset link' }).click()
+    await expect.element(page.getByRole('status')).toHaveTextContent(
+      'If your account can be recovered by email, a link will arrive shortly. Open it within five minutes in this browser.')
+  } finally { start() }
+
+  vi.stubGlobal('fetch', vi.fn<typeof globalThis.fetch>(async (url, init) => {
+    if (url === '/api/v1/auth/providers') return Response.json({ providers: ['password', 'magic-link'] })
+    requests.push({ url, body: JSON.parse(String(init?.body)) as unknown })
+    return new Response(null, { status: 204 })
+  }))
+  const challenge = 'A'.repeat(43)
+  const finish = mount('/admin/login?recovery=email#' + challenge)
+  try {
+    const newPassword = 'Fixture new account password'
+    await page.getByLabelText(/^New password\b/u).fill(newPassword)
+    await page.getByLabelText(/^Confirm new password\b/u).fill('Different confirmation')
+    await page.getByRole('button', { name: 'Reset password', exact: true }).click()
+    await expect.element(page.getByText('Enter the same new password in both fields.')).toBeVisible()
+    await page.getByLabelText(/^Confirm new password\b/u).fill(newPassword)
+    await page.getByRole('button', { name: 'Reset password', exact: true }).click()
+    await expect.element(page.getByRole('heading', { name: 'Password reset', exact: true })).toBeVisible()
+    expect(requests).toEqual([
+      { url: '/api/v1/auth/password-recovery/email', body: { email: 'owner@example.test' } },
+      { url: '/api/v1/auth/password-recovery/complete', body: { method: 'email', challenge, newPassword } },
+    ])
+  } finally { finish() }
+})
+
 test.each([['oidc', 'oid'], ['saml', 'sam']] as const)('starts %s sign-in only when the user selects the provider', async (method, prefix) => {
   await page.viewport(390, 844)
   const id = `${prefix}_` + '0'.repeat(26)

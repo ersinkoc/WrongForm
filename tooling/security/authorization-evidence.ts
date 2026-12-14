@@ -116,6 +116,7 @@ const localSignInCases = new Set([
   'local-organization-sign-in-authority-matrix-contract',
   'browser-passkey-authority-matrix-contract',
   'email-sign-in-authority-matrix-contract',
+  'password-recovery-email-matrix-contract',
 ])
 const federatedSignInCases = new Set([
   'oidc-sign-in-contract', 'keycloak-saml-session-contract', 'saml-portal-sign-in-contract',
@@ -150,7 +151,7 @@ function applicableMatrix({ path, authentication }: v.infer<typeof matrixOperati
   if (authentication === 'required') return authorizationMatrices.organization
   if (authentication === 'platform') return authorizationMatrices.platform
   if (path.startsWith('/api/v1/auth/oidc/') || path.startsWith('/api/v1/auth/saml/')) return authorizationMatrices.federatedSignIn
-  if (localSignInPaths.has(path) || path.startsWith('/api/v1/auth/magic-link/')) return authorizationMatrices.localSignIn
+  if (localSignInPaths.has(path) || path.startsWith('/api/v1/auth/magic-link/') || path.startsWith('/api/v1/auth/password-recovery/')) return authorizationMatrices.localSignIn
   if (accountSecurityPaths.has(path) || path.startsWith('/api/v1/auth/mfa/totp/') ||
     path.startsWith('/api/v1/me/sessions/')) return authorizationMatrices.accountSecurity
   if (path.startsWith('/api/v1/invitations/')) return authorizationMatrices.invitation

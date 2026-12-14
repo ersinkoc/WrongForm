@@ -31,6 +31,7 @@ The packaged limits use rolling fifteen-minute windows. The values come from the
 | Password sign-in | 50 requests per client IP and 10 per normalized email address |
 | Email link | 50 requests per client IP for requests and confirmations, with 10 delivery requests per normalized email address |
 | Primary passkey | 50 requests per client IP across challenge creation and verification |
+| Password recovery | 50 requests per client IP, 10 starts per normalized email address, and 10 verification requests per recovery browser |
 | TOTP and recovery code | 50 requests per client IP, with 10 verification requests for the pending session token |
 | Passkey second factor | 10 requests per pending session across options and confirmation |
 | OIDC and SAML | 50 requests per client IP in each route group, including initiation and callback or assertion handling |
@@ -41,4 +42,6 @@ Exhausted budgets return HTTP 429 with `Retry-After`. The limiter stores keyed d
 
 Keep the recovery codes issued at authenticator enrollment. Each code can satisfy the authenticator step once, after primary sign-in, and session verification rotates the session cookies. Managing a passkey requires recent authentication. TOTP removal requires an authenticated eligible account and a current authenticator code. [Authenticator and recovery codes](../../packages/postgres/src/totp.integration.test.ts) · [Passkey management](../adr/0809-passkey-registration-management.md) · [Authenticator removal](../adr/0127-totp-self-service-removal.md)
 
-The password change form requires the current password. Users can sign in through an already configured alternative and must still satisfy any required second factor. A local forgotten-password reset and an identity-proofing process for accounts that have lost every required factor remain open. The sign-in and setup forms collect credentials without password hints or security questions. SMS and voice codes are outside the management authentication methods. Respondent contact verification has its own form policy. [Password change contract](../adr/0950-change-existing-account-password.md) · [Release evidence](asvs.md#known-open-requirements)
+Choose **Forgot your password?** on the management sign-in page. Use a previously registered passkey or, when installation email is available, open the reset link within five minutes in the browser that requested it. The reset checks current account and organization MFA rules. A primary passkey does not satisfy the additional factor. After the new password is saved, existing application sessions end and you can sign in again under your normal organization policy. [Password recovery contract](../adr/1185-recover-local-password-with-existing-factors.md) · [Browser and email proofs](../adr/1311-serve-password-recovery-proofs.md)
+
+The signed-in password change form requires the current password. An identity-proofing process for users who lose every required factor remains open. [Password change contract](../adr/0950-change-existing-account-password.md) · [Release evidence](asvs.md#known-open-requirements)

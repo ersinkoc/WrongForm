@@ -44,6 +44,19 @@ test('escapes invitation data in the HTML email while preserving the plaintext l
   })
 })
 
+test('describes the password recovery link and its initiating browser in the selected language', async () => {
+  vi.clearAllMocks()
+  const url = 'https://forms.example.test/admin/login?recovery=email#fixture'
+  const config = { url: 'smtp://mail.example.test', from: 'sender@example.test' }
+  await expect(smtpChannel.send({ template: 'password-recovery', locale: 'tr', data: { url }, to: 'recipient@example.test' },
+    config, { tenantId: null, signal: new AbortController().signal })).rejects.toThrow()
+  expect(failure.send).toHaveBeenCalledExactlyOnceWith({
+    from: config.from, to: 'recipient@example.test', subject: 'WrongForm parola yenileme bağlantısı',
+    text: `Bu bağlantıyı isteği başlattığınız tarayıcıda beş dakika içinde açın.\n\n${url}`,
+    html: `<p>Bu bağlantıyı isteği başlattığınız tarayıcıda beş dakika içinde açın.</p><p><a href="${url}">Parolayı yenile</a></p>`,
+  })
+})
+
 test('escapes an endpoint name in the owner pause notice', async () => {
   vi.clearAllMocks()
   const url = 'https://forms.example.test/admin/settings/webhooks?endpoint=fixture'

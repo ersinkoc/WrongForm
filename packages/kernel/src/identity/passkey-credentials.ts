@@ -56,14 +56,15 @@ export async function listPasskeyAuthenticatorIds(tx: SqlExecutor, input: OwnerS
   return records.map(record => credentialId.parse(record.credential_id))
 }
 
-export async function findPasskeyCredential(tx: SqlExecutor, input: AuthenticationScope): Promise<Credential | null> {
+export async function findPasskeyCredential(tx: SqlExecutor, input: AuthenticationScope, registeredBefore?: Date): Promise<Credential | null> {
   const { rpId, credentialId } = authenticationScope.parse(input)
   const [record] = await tx.query(`
     SELECT p.id, p.user_id AS "userId", p.rp_id AS "rpId", p.credential_id AS "credentialId",
       p.public_key AS "publicKey", p.counter::float8 AS counter
     FROM core.passkey_credentials p JOIN core.users u ON u.id = p.user_id AND u.status = 'active'
     WHERE p.rp_id = $1 AND p.credential_id = $2 AND p.revoked_at IS NULL
-  `, [rpId, credentialId])
+      AND ($3::timestamptz IS NULL OR p.created_at <= $3)
+  `, [rpId, credentialId, registeredBefore ?? null])
   return record ? stored.parse(record) : null
 }
 

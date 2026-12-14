@@ -128,6 +128,10 @@ Yönetim dağıtımı açıkken kurulum adresinin `GET /` yolu herkese açık an
 | `POST /api/v1/auth/logout` | oturum + CSRF | Oturumu iptal eder, oturum ve CSRF cookie'lerinin geçerli ve önceki adlarını sonlandırır, 204 döner |
 | `GET /api/v1/auth/providers` | — | Hazır birincil yöntemler (`?tenant=slug`). Geçiş anahtarı açıksa `passkeyOrigin` döner. |
 | `POST /api/v1/auth/passkey/options`, `POST /api/v1/auth/passkey` | kanonik WebAuthn origin'i | Keşfedilebilir anahtar seçenekleri ve giriş |
+| `POST /api/v1/auth/password-recovery/email` | kurulum kökeni | `{ email }` ile kurtarma bağlantısı ister ve genel 202 döner |
+| `POST /api/v1/auth/password-recovery/passkey` | kurulum kökeni | `{ email }` için hesap durumundan bağımsız `{ challenge, options }` ve kurtarma tarayıcısı çerezi |
+| `POST /api/v1/auth/password-recovery/email/passkey` | kurulum kökeni ve kurtarma tarayıcısı çerezi | `{ challenge }` ile ek geçiş anahtarı doğrulamasının seçenekleri |
+| `POST /api/v1/auth/password-recovery/complete` | kurulum kökeni ve kurtarma tarayıcısı çerezi | `{ method, challenge, newPassword, passkey?, totp? }` ile parola yenileme, oturum iptalleri ve 204 |
 | `GET /api/v1/auth/mfa/passkey` | MFA bekleyen hesap cookie'si | Bu oturumda geçiş anahtarının kullanılabilirliği |
 | `POST /api/v1/auth/mfa/passkey/options`, `POST /api/v1/auth/mfa/passkey` | parola/e-posta ile açılmış MFA oturumu + CSRF | Hesaba bağlı ikinci faktör seçenekleri ve doğrulama |
 | `GET /api/v1/auth/oidc/:providerId/start`, `/callback` | — | Faz 7 |
@@ -162,6 +166,8 @@ Sihirbaz POST'ta `publicUrl` alanını gönderir. Değer mutlak bir HTTP(S) orig
 `POST /api/v1/auth/login` başarılı doğrulamada `200` ve `{ mfaRequired: false }` veya `{ mfaRequired: true, challengeId }` döndürür. `challengeId` bekleyen oturumun kimliğidir. HTTP, doğrulanmış girişte oturum ve CSRF cookie'lerini yazar. Geçersiz kimlik `401 auth.invalid_credentials`, kota dolumu `429 rate_limited`, 16 KiB'yi aşan gövde `413 http.body_too_large` döner.
 
 `POST /api/v1/auth/passkey/options` hesap tanıtıcısı almadan `{ challenge, options }` döner. `POST /api/v1/auth/passkey` aynı origin'den `{ challenge, response }` alır. Doğrulanan giriş parola girişinin oturum yanıtını ve cookie'lerini kullanır. Hatalı, süresi dolan veya tekrar kullanılan kanıt `401 auth.invalid_credentials` döndürür. Bkz. [ADR 0811](../adr/0811-passkey-primary-sign-in.md).
+
+Parola kurtarma, beş dakika geçerli ayrı bir tarayıcı çerezi ve amaca bağlı kanıt kullanır. E-posta belirteci yalnız bağlantının istemci parçasına yazılır. Başarı güncel hesap MFA kuralları ve parola politikasıyla doğrulanır. HTTP 204 yanıtı kurtarma çerezini temizler ve giriş oturumu oluşturmaz. Geçersiz, yanlış tarayıcıdan gelen veya kullanılmış kanıt aynı `401 auth.invalid_credentials` yanıtını alır. Bkz. [ADR 1185](../adr/1185-recover-local-password-with-existing-factors.md) ve [ADR 1311](../adr/1311-serve-password-recovery-proofs.md).
 
 `POST /api/v1/auth/mfa/verify`, `totp` yönteminde şifreyle açılmış oturum ve CSRF kontrolünden sonra altı haneli TOTP veya kurtarma kodu kabul eder. `challengeId` cookie'nin oturumuyla eşleşir. Başarı `200 { mfaRequired: false }` ve yeni oturum cookie'leri döndürür. Geçersiz, adımı dolmuş veya kullanılmış kod `401 auth.invalid_mfa` döner. TOTP kurulumunda, ikinci faktör doğrulamasında ve faktör kaldırmada yalnız PostgreSQL saatinin güncel 30 saniyelik adımı kabul edilir. Kabul edilen adım tekrar kullanılamaz (ADR 1131).
 

@@ -14,16 +14,17 @@ const assertion = v.object({
 export const passkeyAssertionProof = v.strictObject({ challenge: opaqueTokenSchema, response: v.record(v.string(), v.unknown()) })
 
 export async function verifyPasskeyAssertion(tx: SqlExecutor, provider: NonNullable<ReturnType<typeof activePasskeyProvider>>,
-  { origin, rpId, challenge, response, userId }: {
+  { origin, rpId, challenge, response, userId, registeredBefore }: {
     readonly origin: string
     readonly rpId: string
     readonly challenge: string
     readonly response: unknown
     readonly userId?: string
+    readonly registeredBefore?: Date
   }): Promise<string | null> {
   const candidate = assertion.safeParse(response)
   if (!candidate.success) return null
-  const credential = await findPasskeyCredential(tx, { rpId, credentialId: candidate.data.id })
+  const credential = await findPasskeyCredential(tx, { rpId, credentialId: candidate.data.id }, registeredBefore)
   if (!credential || (userId && credential.userId !== userId)) return null
   const { userHandle } = candidate.data.response
   if ((userHandle != null || !userId) && userHandle !== Buffer.from(credential.userId).toString('base64url')) return null

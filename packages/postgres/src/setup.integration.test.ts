@@ -343,7 +343,7 @@ dbTest('keeps browser passkeys and pending second factors scoped to their accoun
         expect(created.status()).toBe(201)
         await browserExpect(page.getByText(label, { exact: true })).toBeVisible()
         const proof = v.object({ response: v.object({ id: v.string() }) }).parse(created.request().postDataJSON())
-        return { user, page, label, recoveryCode, credentialId: proof.response.id }
+        return { user, page, label, secret, recoveryCode, credentialId: proof.response.id }
       }
       const first = await register(account, 'First operator device')
       const other = await register(second, 'Second operator device')
@@ -392,6 +392,29 @@ dbTest('keeps browser passkeys and pending second factors scoped to their accoun
         expect((await page.context().cookies(base)).find(cookie => cookie.name === '__Host-wf_session')?.value).not.toBe(pending)
         expect(await (await page.request.get(profile)).json()).toMatchObject({ user: { email: user.email } })
       }
+      await signOut(first.page)
+      await first.page.getByRole('link', { name: 'Forgot your password?' }).click()
+      await first.page.getByLabel('Email address').fill(first.user.email)
+      const recoveryOptions = postResponse(first.page, '/api/v1/auth/password-recovery/passkey')
+      await first.page.getByRole('button', { name: 'Use a passkey', exact: true }).click()
+      const recoveryStart = await recoveryOptions
+      expect(recoveryStart.status(), await recoveryStart.text()).toBe(200)
+      await browserExpect(first.page.getByRole('heading', { name: 'Reset password', exact: true })).toBeVisible()
+      const newPassword = 'Fixture recovered account passphrase'
+      await first.page.getByLabel(/^New password\b/u).fill(newPassword)
+      await first.page.getByLabel(/^Confirm new password\b/u).fill(newPassword)
+      await first.page.getByRole('button', { name: 'Reset password', exact: true }).click()
+      await browserExpect(first.page.getByRole('alert')).toContainText('The reset link or verification could not be confirmed.')
+      await pool.query(`UPDATE core.auth_identities a SET data = jsonb_set(a.data, '{lastCounter}', '0')
+        FROM core.users u WHERE a.user_id = u.id AND a.provider = 'totp' AND u.email = $1`, [first.user.email])
+      const freshCode = authenticatorCode(first.secret, await freshAuthenticatorCounter())
+      await first.page.getByLabel('Authenticator app code (if required)').fill(freshCode)
+      await first.page.getByRole('button', { name: 'Reset password', exact: true }).click()
+      await browserExpect(first.page.getByRole('heading', { name: 'Password reset', exact: true })).toBeVisible()
+      expect((await first.page.request.get(profile)).status()).toBe(401)
+      expect((await other.page.request.get(profile)).status()).toBe(200)
+      await first.page.getByRole('link', { name: 'Sign in', exact: true }).click()
+      await passwordSignIn(first.page, { ...first.user, password: newPassword })
     } finally { await browser.close() }
   }, 'passkey')
 }, 60_000)

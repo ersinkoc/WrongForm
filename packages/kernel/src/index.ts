@@ -124,7 +124,7 @@ export { passkeyAuthenticationOptionsSchema, passkeyIdSchema, passkeyLabelSchema
 export { createApiKeyToken, readApiKeyToken } from './identity/api-key-tokens.js'
 export { claimScimCredential, issueScimCredential, revokeScimCredential, scimCredentialId, scimCredentialTenant } from './identity/scim-credentials.js'
 export * from './identity/invitation-tokens.js'
-export { createIdentityTotp } from './identity/totp.js'
+export { createIdentityTotp, hasRecoveryTotp, verifyRecoveryTotp } from './identity/totp.js'
 export type { IdentityTotpOptions } from './identity/totp.js'
 export * from './security/rate-limit.js'
 export { createSafeFetch } from './security/safe-fetch.js'

@@ -62,6 +62,15 @@ function render(message: NotifyMessage<string>) {
     return preparedEmail.parse(message.content)
   }
   const turkish = message.locale.toLowerCase().split('-')[0] === 'tr'
+  if (message.template === 'password-recovery') {
+    const { url } = linkMessage.parse(message.data)
+    return emailContent(
+      turkish ? 'WrongForm parola yenileme bağlantısı' : 'Reset your WrongForm password',
+      turkish ? 'Bu bağlantıyı isteği başlattığınız tarayıcıda beş dakika içinde açın.' : 'Open this link within five minutes in the browser that requested it.',
+      turkish ? 'Parolayı yenile' : 'Reset password',
+      url,
+    )
+  }
   if (message.template === 'magic-link') {
     const { url } = linkMessage.parse(message.data)
     return emailContent(

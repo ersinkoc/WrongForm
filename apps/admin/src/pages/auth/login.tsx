@@ -10,10 +10,12 @@ import styles from '../../app.module.css'
 import { TotpChallenge } from './totp.js'
 import { PageHeading } from '../../page-heading.js'
 import { OrganizationSignIn, WorkAccountProviders } from './organization-sign-in.js'
+import { PasswordRecovery } from './password-recovery.js'
 
 export default function Login({ url, prefilledEmail }: { readonly url: URL; readonly prefilledEmail?: string | undefined }) {
   const challenge = url.searchParams.get('challengeId')
   const destination = afterLogin(url)
+  if (url.searchParams.has('recovery')) return <PasswordRecovery url={url} />
   if (challenge && /^ses_[0-9A-HJKMNP-TV-Z]{26}$/u.test(challenge)) {
     return <TotpChallenge challengeId={challenge} destination={destination} />
   }
@@ -118,6 +120,8 @@ function SignInForm({ destination, preferMagic, tenant, ssoError, verification, 
     {password && emailLink && <Link className={styles.secondaryLink} href={loginPath(destination, { ...(tenant && { tenant }), ...(verification && { verify: '1' }), ...(!magic && { mode: 'magic' }) })}>
       {t(magic ? 'auth.signIn' : 'auth.useLink')}
     </Link>}
+    {password && (emailLink || passkey) && (window.location.protocol === 'https:' || window.location.hostname === 'localhost') && <Link className={styles.secondaryLink}
+      href={loginPath(destination, { ...(tenant && { tenant }), recovery: 'start' })}>{t('auth.forgotPassword')}</Link>}
     {organizational}
     <div className="grid justify-items-start gap-3 border-t border-(--wf-color-border)/55 pt-4 text-sm">
       {accountSecurity}

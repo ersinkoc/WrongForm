@@ -162,7 +162,8 @@ import { createInstallationSmtp, installationSmtpSchema, smtpChannelName, smtpPl
 import { activeMagicLinkProvider, createMagicLinkRoutes } from './services/identity/magic-link-http.js'
 import { activePasswordProvider, createPasswordLoginRoute } from './services/identity/password-login.js'
 import { createAccountPasswordRoutes } from './services/identity/account-password.js'
-import { createPasskeyManagementRoutes } from './services/identity/passkey-http.js'
+import { createPasswordRecoveryRoutes } from './services/identity/password-recovery-http.js'
+import { activePasskeyProvider, createPasskeyManagementRoutes } from './services/identity/passkey-http.js'
 import { createPlatformAuthenticator, createSessionAuthenticator } from './services/identity/session-http.js'
 import { createScimDiscoveryRoutes } from './services/identity/scim-discovery.js'
 import { createScimGroupRoutes } from './services/identity/scim-group-routes.js'
@@ -183,7 +184,7 @@ import { createTenantNetworkPolicy } from './services/identity/tenant-network.js
 import { createTenantMemberSessionRoutes } from './services/identity/tenant-member-sessions.js'
 import { createSessionManagementRoutes } from './services/identity/session-management.js'
 import { createSetupRoutes } from './services/identity/setup-http.js'
-import { createTotpRoutes, createTotpStatusRoute } from './services/identity/totp-http.js'
+import { activeTotpProvider, createTotpRoutes, createTotpStatusRoute } from './services/identity/totp-http.js'
 import { createPlatformPluginRoutes } from './services/plugins/platform-plugins.js'
 import { createTenantPluginRoutes } from './services/plugins/tenant-plugins.js'
 import { createTenantApiKeyRoutes } from './services/tenancy/api-key-routes.js'
@@ -716,6 +717,15 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
           ...createPasskeyMfaRoutes({ database, kernel, sessions, publicUrl: config.publicUrl, mfaRequiredForPlatformAdmins }),
           createAuthProvidersRoute(kernel, () => hookLogger.warn({}, 'Sign-in email availability check failed'), config.publicUrl),
           ...createMagicLinkRoutes(kernel, platformNotificationsAvailable, resolveInstallationOrigin),
+          ...createPasswordRecoveryRoutes({ database, publicUrl: config.publicUrl, mfaRequiredForPlatformAdmins, secretKeys,
+            passwordAvailable: () => activePasswordProvider(kernel) !== null,
+            totpAvailable: () => activeTotpProvider(kernel) !== null, passkeyProvider: () => activePasskeyProvider(kernel),
+            ...(platformNotify && { email: {
+              ready: async () => activeMagicLinkProvider(kernel) !== null && await platformNotificationsAvailable(),
+              async deliver(to, locale, url) { await platformNotify.send({ template: 'password-recovery', locale, to, data: { url } }) },
+              onFailure: () => hookLogger.warn({}, 'Password recovery email delivery failed'),
+            } }),
+          }),
           ...createSessionManagementRoutes({ sessions, resolvePermissions, tenantNetwork, tenantSso }),
           ...createAccountPasswordRoutes(sessions, () => activePasswordProvider(kernel) !== null),
           ...createTenantMemberSessionRoutes({ database, kernel }), ...createPlatformTenancyRoutes({

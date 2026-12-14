@@ -172,7 +172,7 @@ function Admin() {
   const login = matchPath('/admin/login', pathname)
   const atSetup = matchPath(setupPath, pathname) !== null
   if (login || atSetup) {
-    if (profile && !(login && (workAccountTenant(url) || verificationSignIn(url) || renewalSignIn(url)))) {
+    if (profile && !(login && (url.searchParams.has('recovery') || workAccountTenant(url) || verificationSignIn(url) || renewalSignIn(url)))) {
       const destination = localSignInDestination(afterLogin(url), url.searchParams.get('tenant') ?? '')
       return <PublicFrame><Redirect path={destination} reloadDocument /></PublicFrame>
     }

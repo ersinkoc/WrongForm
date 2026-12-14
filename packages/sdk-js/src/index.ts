@@ -469,6 +469,10 @@ export function createRespondentClient(options: Pick<WrongformClientOptions, 'fe
 
 function createPasskeyClient(send: ReturnType<typeof createWrongformRequest>) {
   return {
+    beginPasswordRecoveryPasskey: (email: string): Promise<PasskeyAuthenticationOptions> =>
+      json(send('/auth/password-recovery/passkey', 'POST', { email }), passkeyAuthenticationOptionsSchema),
+    beginPasswordRecoveryEmailMfa: (challenge: string): Promise<PasskeyAuthenticationOptions> =>
+      json(send('/auth/password-recovery/email/passkey', 'POST', { challenge }), passkeyAuthenticationOptionsSchema),
     beginPasskeySignIn: (): Promise<PasskeyAuthenticationOptions> => json(send('/auth/passkey/options', 'POST'), passkeyAuthenticationOptionsSchema),
     loginWithPasskey: (input: { readonly challenge: string; readonly response: object }): Promise<v.infer<typeof loginSchema>> =>
       json(send('/auth/passkey', 'POST', input), loginSchema),
@@ -819,6 +823,11 @@ function createManagementClient(options: WrongformClientOptions, send: ReturnTyp
     async removeTotp(code: string) { await send('/me/totp', 'DELETE', { code }) },
     async requestMagicLink(email: string, destination?: 'organization' | 'platform') {
       await send('/auth/magic-link', 'POST', { email, ...(destination && { destination }) })
+    },
+    async requestPasswordRecoveryEmail(email: string) { await send('/auth/password-recovery/email', 'POST', { email }) },
+    async completePasswordRecovery(input: { readonly method: 'email' | 'passkey'; readonly challenge: string;
+      readonly newPassword: string; readonly passkey?: object; readonly totp?: string }) {
+      await send('/auth/password-recovery/complete', 'POST', input)
     },
     async acceptInvitation(token: string) { await send(`/invitations/${encodeURIComponent(token)}/accept`, 'POST') },
     async selectTenant(tenantId: string) { await send('/session/switch-tenant', 'POST', { tenantId }) },

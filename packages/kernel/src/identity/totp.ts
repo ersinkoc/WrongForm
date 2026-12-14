@@ -73,6 +73,30 @@ async function writeFactor(sql: SqlExecutor, userId: string, data: Factor): Prom
   if (!written) throw new WfError('db.invalid_totp', 'Invalid TOTP identity owner')
 }
 
+function decryptSeed(secretKeys: SecretKeyRing, userId: string, seed: Factor['seed']): Buffer {
+  return Buffer.from(secretKeys.decrypt(secretAddress(userId), Buffer.from(seed.ciphertext, 'base64url'), seed.keyVersion), 'base64url')
+}
+
+export async function hasRecoveryTotp(sql: SqlExecutor, userId: string): Promise<boolean> {
+  return (await readFactor(sql, userId))?.state === 'active'
+}
+
+async function consumeTotpCode(sql: SqlExecutor, secretKeys: SecretKeyRing, userId: string,
+  active: v.infer<typeof activeFactor>, code: string, now: number): Promise<boolean> {
+  const counter = matchTotpCounter(decryptSeed(secretKeys, userId, active.seed), code, now, active.lastCounter)
+  if (counter === undefined) return false
+  await writeFactor(sql, userId, { ...active, lastCounter: counter })
+  return true
+}
+
+// Recovery has already locked this account in the transaction that consumes the proof.
+export async function verifyRecoveryTotp(sql: SqlExecutor, secretKeys: SecretKeyRing, userId: string, code: string): Promise<boolean> {
+  const active = await readFactor(sql, userId)
+  if (active?.state !== 'active') return false
+  const [clock] = await sql.query('SELECT clock_timestamp() AS now')
+  return consumeTotpCode(sql, secretKeys, userId, active, code, clockSchema.parse(clock).now.getTime())
+}
+
 export interface IdentityTotpOptions {
   readonly masterKey: Uint8Array
   readonly secretKeys: SecretKeyRing
@@ -136,7 +160,7 @@ export function createIdentityTotp(db: Pick<DatabasePools, 'withPlatform'>, {
   }
 
   function decrypt(userId: string, seed: Factor['seed']): Buffer {
-    return Buffer.from(secretKeys.decrypt(secretAddress(userId), Buffer.from(seed.ciphertext, 'base64url'), seed.keyVersion), 'base64url')
+    return decryptSeed(secretKeys, userId, seed)
   }
 
   async function rotate(sql: SqlExecutor, session: LockedSession, method: 'totp' | 'recovery-code'): Promise<TotpSessionProof> {
@@ -207,9 +231,7 @@ export function createIdentityTotp(db: Pick<DatabasePools, 'withPlatform'>, {
         if (active?.state !== 'active' || session.mfaVerified) return null
         const method = /^\d{6}$/u.test(response) ? 'totp' : 'recovery-code'
         if (method === 'totp') {
-          const counter = matchTotpCounter(decrypt(session.userId, active.seed), response, session.now, active.lastCounter)
-          if (counter === undefined) return null
-          await writeFactor(sql, session.userId, { ...active, lastCounter: counter })
+          if (!await consumeTotpCode(sql, secretKeys, session.userId, active, response, session.now)) return null
         } else {
           const digest = hashRecovery(response)
           if (!active.recovery.includes(digest)) return null

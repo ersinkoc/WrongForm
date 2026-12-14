@@ -14,6 +14,7 @@ const handlerAuthentication = new Set([
   'getOpenApi', 'setupStatus', 'createFirstAdministrator', 'acceptTenantInvitation',
   'getAuthProviders', 'loginWithPassword', 'beginPasskeySignIn', 'loginWithPasskey',
   'requestMagicLink', 'reviewMagicLink', 'prepareMagicLinkConfirmation', 'confirmMagicLink',
+  'requestPasswordRecoveryEmail', 'beginPasswordRecoveryPasskey', 'beginPasswordRecoveryEmailMfa', 'completePasswordRecovery',
   'showMagicLinkConfirmation', 'redeemMagicLink',
   'startTotpEnrollment', 'confirmTotpEnrollment', 'verifyMfa',
   'getPasskeyMfaAvailability', 'beginPasskeyMfa', 'verifyPasskeyMfa',
