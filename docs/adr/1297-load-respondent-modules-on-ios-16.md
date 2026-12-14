@@ -1,6 +1,6 @@
 # ADR 1297 — iOS 16 katılımcı modüllerini yükle
 
-Durum: Önerildi
+Durum: Kabul edildi
 
 ## Bağlam
 
@@ -8,7 +8,7 @@ Gerçek iOS 16.0 Safari oturumu yayımlanmış formun ilk alanını bulamadı. S
 
 ## Karar
 
-Yerel import map desteği bulunmadığında, sürümü sabitlenmiş MIT lisanslı `es-module-shims` paketinin JS/CSP dağıtımını kurulumun kendi adresinden yükle. Tarayıcı desteği olan belge yerel modül yolunu kullanır. Eklenti seçimi kilitli yayın sürümüne göre yapılmaya devam eder. Üretim derleme hedefi ADR 1298'de tanımlanır.
+Yerel import map desteği bulunmadığında, MIT lisanslı `es-module-shims` 1.10.0 paketinin JS/CSP dağıtımını kurulumun kendi adresinden yükle. Bu sürüm, tüm runtime JavaScript dosyalarıyla birlikte 120.000 bayt gzip sınırını karşılar. Katılımcı paketi lisans metnini içerir. Tarayıcı desteği olan belge yerel modül yolunu kullanır. Eklenti seçimi kilitli yayın sürümüne göre yapılmaya devam eder. Üretim derleme hedefi ADR 1298'de tanımlanır.
 
 Uyumluluk yolu belgenin mevcut CSP nonce'unu ve aynı kökeni kullanır. Uygulama parçalarının SHA-256 değerleri doğrulanmış ortak modüller ve eklenti değerleriyle birlikte yükleyiciye verilir. Yükleyici tanımlanmamış bütünlüğü reddeder.
 

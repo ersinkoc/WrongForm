@@ -1,6 +1,6 @@
 # ADR 1185 — Recover a local password with existing factors
 
-Durum: Önerildi
+Durum: Kabul edildi
 
 ## Bağlam
 
@@ -14,4 +14,4 @@ Kurtarma istekleri hesap durumundan bağımsız genel yanıt verir ve IP ile hes
 
 ## Sonuçlar
 
-Mevcut SMTP veya geçiş anahtarı üzerinden kurtarma mümkün olur. Tüm gereken faktörlerin kaybedilmesi ayrı kimlik doğrulama tasarımı gerektirir. Eski parolasız değiştirme yolu güvenlik modeli onayına tabidir.
+Mevcut SMTP veya geçiş anahtarı üzerinden kurtarma mümkün olur. Tüm gereken faktörlerin kaybedilmesi ayrı kimlik doğrulama tasarımı gerektirir.

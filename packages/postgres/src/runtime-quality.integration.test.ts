@@ -20,6 +20,7 @@ const databaseTests = process.env.WRONGFORM_DATABASE_TESTS === '1'
 const runtimeDirectory = fileURLToPath(new URL('../../../apps/runtime/dist/', import.meta.url))
 const plugin = { id: 'core-fields', package: '@wrongform/plugin-core-fields', version: '0.33.0', trust: 'core' } as const
 const fixtureUrl = '/f/realtime-test/realtime-form'
+const disableNativeImportMaps = "Object.defineProperty(HTMLScriptElement, 'supports', { value: () => false })"
 
 async function withPublishedForm(mode: 'single' | 'wizard', fieldCount: number, check: (url: string, directory: string) => Promise<void>, media?: 'attachment' | 'signature', validateFirstAnswer = false) {
   await withTestDatabase(async ({ pool }) => {
@@ -91,6 +92,70 @@ async function auditAccessibility(page: Page) {
   })
   expect(failures).toEqual([])
 }
+
+test.runIf(databaseTests)('loads the locked form on native and shimmed browsers under the same CSP', async () => {
+  await withPublishedForm('single', 1, async url => {
+    const browser = await chromium.launch()
+    try {
+      for (const shimmed of [false, true]) {
+        const page = await browser.newPage({ locale: 'en-US' })
+        const shimRequests: string[] = []
+        page.on('request', request => { if (request.url().includes('/es-module-shims-')) shimRequests.push(request.url()) })
+        if (shimmed) await page.addInitScript(disableNativeImportMaps)
+        const response = await page.goto(url)
+        const policy = response?.headers()['content-security-policy']
+        expect(policy).toContain("script-src 'self' 'nonce-")
+        expect(policy).not.toContain('blob:')
+        expect(policy).not.toContain('unsafe-eval')
+        await browserExpect(page.getByRole('textbox', { name: 'Answer 1' })).toBeVisible()
+        expect(shimRequests).toHaveLength(shimmed ? 1 : 0)
+        await page.getByRole('textbox', { name: 'Answer 1' }).fill('iOS compatibility fixture')
+        const submitted = page.waitForResponse(response => response.request().method() === 'POST' && response.url().endsWith('/submit'))
+        await page.getByRole('button', { name: 'Send response', exact: true }).click()
+        expect((await submitted).status()).toBe(200)
+        await page.close()
+      }
+    } finally { await browser.close() }
+  })
+}, 60_000)
+
+test.runIf(databaseTests)('requires matching integrity before loading a shimmed runtime entry', async () => {
+  await withPublishedForm('single', 1, async url => {
+    const browser = await chromium.launch()
+    try {
+      for (const mode of ['unlisted', 'altered'] as const) {
+        const page = await browser.newPage({ locale: 'en-US' })
+        await page.addInitScript(disableNativeImportMaps)
+        await page.route(url, async route => {
+          const response = await route.fetch()
+          const markup = await response.text()
+          const entry = /data-entry="([^"]+)"/u.exec(markup)?.[1] ?? expect.unreachable('Missing runtime entry')
+          if (mode === 'unlisted') {
+            const body = markup.replace(/(<script type="importmap" [^>]+>)([^<]*)(<\/script>)/u, (_match, open: string, value: string, close: string) => {
+              const map = v.object({ imports: v.record(v.string()), integrity: v.record(v.string()) }).parse(JSON.parse(value))
+              const dependency = Object.keys(map.integrity).find(asset => /\/_runtime\/assets\/runtime-[\w-]+\.js$/u.test(asset))
+                ?? expect.unreachable('Missing runtime application chunk')
+              delete map.integrity[dependency]
+              return open + JSON.stringify(map) + close
+            })
+            await route.fulfill({ response, body })
+          } else {
+            await page.route(new URL(entry, url).href, async entryRoute => {
+              const asset = await entryRoute.fetch()
+              await entryRoute.fulfill({ response: asset, body: await asset.text() + '\n/* changed in the fixture */' })
+            })
+            await route.fulfill({ response })
+          }
+        })
+        const failure = page.waitForEvent('pageerror', { timeout: 10_000 })
+        await page.goto(url)
+        expect((await failure).message).toMatch(mode === 'unlisted' ? /no integrity/iu : /failed to fetch|access control checks/iu)
+        await browserExpect(page.getByRole('textbox', { name: 'Answer 1' })).toHaveCount(0)
+        await page.close()
+      }
+    } finally { await browser.close() }
+  })
+}, 35_000)
 
 test.runIf(databaseTests)('fills and reviews two production form steps by keyboard without WCAG violations', async () => {
   await withPublishedForm('wizard', 6, async url => {

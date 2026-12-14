@@ -421,6 +421,9 @@ importers:
       '@wrongform/ui':
         specifier: workspace:*
         version: link:../../packages/ui
+      es-module-shims:
+        specifier: 1.10.0
+        version: 1.10.0
       react:
         specifier: 19.3.1
         version: 19.3.1
@@ -4355,6 +4358,9 @@ packages:
   es-module-lexer@2.3.2:
     resolution: {integrity: sha512-poHGpORABojJJucnV9KbOavETW8lBVnphkW77ER5/BQ5Fz7oXSoCNek7IH3vR5nRjdsEz926ibFYX8KtLQmdyw==}
 
+  es-module-shims@1.10.0:
+    resolution: {integrity: sha512-3PmuShQBd9d8pulTFx6L7HKgncnZ1oeSSbrEfnUasb3Tv974BAvyFtW1HLPJSkh5fCaU9JNZbBzPdbxSwg2zqA==}
+
   esbuild@0.28.2:
     resolution: {integrity: sha512-HKVLS8dvII+xoKW9kmqxbRKrnWEXfJJr/FZhhJmiqIB0e053QNYFqOBouTMO/k5sID4MvCiUCvv8b9M4h32wIA==}
     engines: {node: '>=18'}
@@ -8103,6 +8109,8 @@ snapshots:
   entities@9.0.0: {}
 
   es-module-lexer@2.3.2: {}
+
+  es-module-shims@1.10.0: {}
 
   esbuild@0.28.2:
     optionalDependencies:

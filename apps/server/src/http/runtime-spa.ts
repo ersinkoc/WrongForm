@@ -8,6 +8,7 @@ import { selectRuntimeLocale } from '../services/links/runtime-locale.js'
 import type { PreparedRespondent } from '../services/respondent/session-start.js'
 import type { PluginAssets } from './plugin-assets.js'
 import type { HttpRequest, HttpRoute } from './route.js'
+import { loadRuntimeModuleScripts } from './runtime-module-scripts.js'
 import { readStaticFiles, serveStaticFile } from './static-web-files.js'
 import type { StaticFile } from './static-web-files.js'
 
@@ -41,10 +42,15 @@ export async function loadRuntimeSpa(directory: string, plugins: Pick<PluginAsse
     }
     const files = new Map<string, StaticFile>()
     await readStaticFiles(root, files)
+    const modules = loadRuntimeModuleScripts(body, files)
+    async function renderBody(nonce: string, shell?: string) {
+      const layout = shell === undefined ? modules.template : modules.template.replace('<div id="wf-root"></div>', () => shell)
+      const start = await modules.start(nonce)
+      return layout.replace('</body>', () => start + '</body>')
+    }
     const renderDocument = async ({ cspNonce, customDomain, request }: HttpRequest, tenantId: string, form: OpenLink['form'], locale: string, heading: string, showHeading: boolean, embedParent?: string,
       proof?: { readonly name: 'wrongform-editor-proof' | 'wrongform-resume-proof'; readonly value: string }) => {
       const map = await plugins.importMap(tenantId, { entry: 'runtime', pluginVersions: form.pluginLock })
-      const json = JSON.stringify(map).replaceAll('<', '\\u003c')
       const title = await html`<title>${heading}</title>`
       const powLevel = showHeading ? form.schema.settings.antiAbuse.pow : 'off'
       const tr = locale.toLowerCase().split('-')[0] === 'tr'
@@ -68,7 +74,7 @@ export async function loadRuntimeSpa(directory: string, plugins: Pick<PluginAsse
 .wf-respondent-title{max-inline-size:var(--wf-respondent-max-width,46rem);margin-inline:auto;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-start;gap:.75rem;padding:2rem 1rem 0}.wf-respondent-title h1{margin:0;min-inline-size:0;flex:1 1 13rem;font-size:1.875rem;font-weight:600;line-height:1.2;letter-spacing:-.025em;overflow-wrap:anywhere}#wf-runtime-language:empty{display:none}.wf-opening-status{max-inline-size:46rem;margin-inline:auto;padding-inline:1rem}
 @media (min-width:640px){.wf-respondent-title{padding:3rem 2rem 0}.wf-respondent-title h1{font-size:2.25rem}.wf-opening-status{padding-inline:2rem}}</style>`
       const document = head.replace('lang="en"', `lang="${locale}" dir="${localeDirection(locale)}"`).replace('<title>WrongForm</title>', () => String(title))
-        + String(metadata) + `<script type="importmap" nonce="${cspNonce}">${json}</script>` + preloads.join('') + (shell ? body.replace('<div id="wf-root"></div>', () => String(shell)) : body)
+        + String(metadata) + modules.importMap(map, cspNonce) + preloads.join('') + await renderBody(cspNonce, shell === undefined ? undefined : String(shell))
       return new Response(document, { headers: {
         'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow',
       } })
@@ -79,9 +85,8 @@ export async function loadRuntimeSpa(directory: string, plugins: Pick<PluginAsse
         acceptLanguage: request.headers.get('accept-language') })
       const heading = await html`<title>${locale === 'tr' ? title.tr : title.en}</title>`
       const map = await plugins.importMap(null, { entry: 'runtime' })
-      const json = JSON.stringify(map).replaceAll('<', '\\u003c')
       const markup = head.replace('lang="en"', `lang="${locale}"`).replace('<title>WrongForm</title>', () => String(heading))
-        + metadata + `<script type="importmap" nonce="${cspNonce}">${json}</script>` + body
+        + metadata + modules.importMap(map, cspNonce) + await renderBody(cspNonce)
       return new Response(markup, { headers: {
         'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow',
       } })

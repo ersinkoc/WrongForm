@@ -1,9 +1,25 @@
+import { readFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
+import { dirname, resolve } from 'node:path'
 import tailwindcss from '@tailwindcss/vite'
 import { defineConfig } from 'vite'
+import type { Plugin } from 'vite'
 import { pureSchemaInitializers } from './src/build/pure-schema-initializers.js'
 
+function respondentModuleShim(): Plugin {
+  return {
+    name: 'wrongform-respondent-module-shim',
+    generateBundle() {
+      const distribution = createRequire(import.meta.url).resolve('es-module-shims')
+      this.emitFile({ type: 'asset', name: 'es-module-shims.js', source: readFileSync(distribution) })
+      this.emitFile({ type: 'asset', fileName: 'licenses/es-module-shims.txt',
+        source: readFileSync(resolve(dirname(distribution), '../LICENSE')) })
+    },
+  }
+}
+
 export default defineConfig({
-  plugins: [tailwindcss(), pureSchemaInitializers],
+  plugins: [tailwindcss(), pureSchemaInitializers, respondentModuleShim()],
   base: '/_runtime/',
   resolve: { dedupe: ['react', 'react-dom'] },
   build: {

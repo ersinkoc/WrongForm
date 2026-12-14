@@ -3701,7 +3701,7 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Doğrulama: 10 Chromium testi geçti. Yeni senaryolar parola kullanılabilirken, yerel yöntem yokken ve sağlayıcı keşfi hata verdiğinde doğru görünümü doğruladı. Genel doğrulamada 3.000 test geçti.
 
 ### P7-T16cq — Yerel parolayı kayıtlı doğrulama faktörleriyle kurtar
-- [?] Durum
+- [ ] Durum
 - Bağımlılık: P7-T16cf
 - Referans: §2.1, §2.9, ADR 0950, ADR 1185, ASVS 6.4.3
 - Dosyalar: Kimlik kurtarma hizmeti, yönetim giriş ve kurtarma ekranları, PostgreSQL ve Chromium testleri
@@ -4617,11 +4617,12 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 
 ### P7-T16gra — iOS 16.0 katılımcı modüllerini yükle
 
-- [?] Durum
+- [x] Durum
 - Bağımlılık: P7-T16grb, P7-T16grd
 - Referans: `00 §6`, Faz 3 §2.3, ADR 0335, ADR 1297
 - Dosyalar: `apps/runtime`, `apps/server/src/http/runtime-spa*`, katılımcı dağıtım ve tarayıcı testleri
 - Kabul kriterleri: Yerel import map bulunmadığında aynı kökenli uyumluluk yolu doğrulanmış uygulama ve eklenti kodunu yükler. Mevcut CSP ile değiştirilmiş veya bütünlüğü tanımlanmamış modüller çalışmaz. Yerel modül yolu, kilitli yayın sürümü, tek React örneği ve katılımcı performans bütçesi doğrulanır.
+- Yerel kanıt: Chromium ve WebKit iki yükleme yolunda paketlenmiş formu gönderdi. Bütünlüğü tanımlanmayan uygulama parçası ve değiştirilmiş giriş modülü reddedildi. Üretim paketi 119.924 bayt gzip ve mobil Lighthouse LCP ortancası 754 ms. Gerçek iOS 16.0 doğrulaması P7-T16gr altında izlenir.
 
 ### P7-T16grb — Katılımcı ve ortak tarayıcı derleme hedefini sabitle
 

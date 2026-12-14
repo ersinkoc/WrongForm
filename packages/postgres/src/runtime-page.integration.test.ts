@@ -239,7 +239,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each(['single', 'wizard
         expect(document?.headers()['cache-control']).toBe('no-store')
         const html = await document?.text() ?? ''
         expect(html).toContain(`name="wrongform-version" content="${older}"`)
-        expect(html.indexOf('type="importmap"')).toBeLessThan(html.indexOf('type="module"'))
+        expect(html.indexOf('type="importmap"')).toBeLessThan(html.indexOf('data-entry="/_runtime/assets/'))
         const nonce = /<script type="importmap" nonce="([^"]+)"/u.exec(html)?.[1]
         expect(nonce).toBeTruthy()
         expect(document?.headers()['content-security-policy']).toContain(`'nonce-${nonce}'`)
