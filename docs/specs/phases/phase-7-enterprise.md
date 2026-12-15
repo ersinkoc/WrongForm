@@ -4633,7 +4633,7 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 ### P7-T16gr — iOS Safari 16.0 katılımcı akışını doğrula
 
 - [ ] Durum
-- Bağımlılık: P7-T16gj, P7-T16gq, P7-T16gra
+- Bağımlılık: P7-T16gj, P7-T16gq, P7-T16gra, P7-T16gre
 - Referans: `00 §6`, ADR 1282, ADR 1291, ADR 1294, ADR 1296, ADR 1297
 - Dosyalar: `.github/workflows/native-ios-safari.yml`, `tooling/browser-tests/run-native-{ios-safari,safari}.sh`, `apps/admin/test/e2e/{company-editor.e2e,company-native-safari.e2e,native-webdriver}.ts`
 - Kabul kriterleri: SafariDriver iPhone simülatöründeki gerçek iOS 16.0 Safari oturumuna bağlanır. Yayımlanmış form mobil genişlikte taşmadan görünür. E-posta doğrulaması, PDF yüklemesi, açık rıza ve gönderimden sonra bir kalıcı yanıt doğrulanır.
@@ -4646,6 +4646,15 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - SafariDriver gerçek iOS 16.0 oturumu açtı. Yayımlanmış formun ilk alanı görünmedi. Yerel üretim grafiği provasındaki import map eksikliği aynı açılış adımını durdurdu. [Koşu](https://github.com/ersinkoc/WrongForm/actions/runs/48630634557/job/149453307293)
 - ADR 1297 yükleyicisini içeren `320af35c` koşusunda simülatörün veri geçişi başarısız oldu. İş tarayıcı oturumu açılmadan iptal edildi. [Koşu](https://github.com/ersinkoc/WrongForm/actions/runs/49241209199) · [Yeniden deneme](https://github.com/ersinkoc/WrongForm/actions/runs/49252869299)
 - İkinci koşu da `MCCleanup.migrator` adımında veri geçişi hatası verdi ve iş SafariDriver oturumu açılmadan zaman sınırına ulaştı.
+
+### P7-T16gre — iOS simülatörü veri geçişi hatasında dur
+
+- [x] Durum
+- Bağımlılık: P7-T16gra
+- Referans: `00 §6`, ADR 1294 ve ADR 1312
+- Dosyalar: `tooling/browser-tests/run-native-ios-safari{.sh,.test.ts}`
+- Kabul kriterleri: `bootstatus` sıfır dönse de terminal veri geçişi hatası Safari ve tarayıcı provasını başlatmaz. Açılış çıktısı CI günlüğünde kalır. Başarı ve hata yolları yalnız koşunun açtığı aygıtı temizler.
+- Doğrulama: Üç yerel betik testi başarılı açılışı, komut hatasını ve sıfır çıkış koduyla bildirilen terminal veri geçişi hatasını sınadı. `bash -n` ve iş akışı doğrulaması geçti.
 
 ### P7-T16gra — iOS 16.0 katılımcı modüllerini yükle
 

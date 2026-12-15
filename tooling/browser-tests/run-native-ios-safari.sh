@@ -25,12 +25,19 @@ if ! has_runtime; then
 fi
 
 device=$(xcrun simctl create 'WrongForm Safari iOS 16.0' "$device_type" "$runtime")
+boot_log=''
 cleanup() {
   xcrun simctl shutdown "$device" 2>/dev/null || true
-  xcrun simctl delete "$device"
+  xcrun simctl delete "$device" || true
+  if [[ -n $boot_log ]]; then rm -f -- "$boot_log"; fi
 }
 trap cleanup EXIT
+boot_log=$(mktemp "${TMPDIR:-/tmp}/wrongform-ios-boot.XXXXXX")
 xcrun simctl boot "$device"
-xcrun simctl bootstatus "$device" -b
+LC_ALL=C xcrun simctl bootstatus "$device" -b 2>&1 | tee "$boot_log"
+if grep -Eq '^[[:space:]]*Data Migration Failed[[:space:]]*$' "$boot_log"; then
+  printf 'The iOS 16.0 Simulator failed data migration before Safari could start.\n' >&2
+  exit 1
+fi
 xcrun simctl launch "$device" com.apple.mobilesafari
 WRONGFORM_NATIVE_IOS_DEVICE="$device" bash tooling/browser-tests/run-native-safari.sh "$report"
