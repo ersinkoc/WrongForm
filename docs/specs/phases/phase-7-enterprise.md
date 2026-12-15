@@ -1800,6 +1800,8 @@ Derlenmiş CLI ayrılmamış hedefi ve tek tarafta bulunan eklenti migration'ın
 
 Derlenmiş CLI iki PostgreSQL veritabanında farklı eklenti tablo kapsamını reddetti. Eşleşen bölüm kökleriyle envanter geçti. Kaynağa özgü alt bölüm ve içindeki sınama değeri çıktı dışında kaldı.
 
+Parola kurtarma kanıtları birincil kurulum kimliği kapsamındadır. Taşıma kataloğu tabloyu tanır ve kuruluş kopyasının dışında tutar. PostgreSQL 19 üzerinde CI ile aynı ayrı veritabanı provası dört testle geçti. Bkz. [ADR 1310](../../adr/1310-bind-password-recovery-proofs.md).
+
 ### P7-T13h — Eklentilerin kuruluş depolamasını özel hedefe kopyala
 - [x] Durum
 - Bağımlılık: P7-T13g

@@ -23,7 +23,7 @@ const primaryTables = new Set([
   'ai_jobs', 'ai_pricing', 'ai_usage', 'api_keys', 'audit_chain', 'audit_chain_check_runs', 'audit_chain_checks', 'audit_log',
   'audit_log_event_keys', 'audit_seq', 'auth_identities', 'dedicated_database_owner', 'document_verification_locations', 'encryption_keys',
   'installation_settings', 'magic_login_tokens', 'memberships', 'oidc_login_states', 'oidc_providers',
-  'passkey_challenges', 'passkey_credentials', 'plans', 'platform_creation_requests', 'plugin_installations',
+  'passkey_challenges', 'passkey_credentials', 'password_recovery_challenges', 'plans', 'platform_creation_requests', 'plugin_installations',
   'rate_limit_buckets', 'respondent_session_locations', 'roles', 'saml_login_states', 'saml_portal_approvals', 'saml_providers', 'schema_migrations',
   'response_edit_locations', 'response_tracking_locations',
   'scim_credentials', 'scim_group_members', 'scim_groups', 'scim_role_mappings', 'scim_users', 'secrets',

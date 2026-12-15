@@ -8,6 +8,7 @@ test('classifies live data, primary identities and partition maintenance without
   const query = vi.fn(async () => [
     { schema: 'core', name: 'users', tenantPolicy: false, foreignKeys: [] },
     { schema: 'core', name: 'memberships', tenantPolicy: true, foreignKeys: ['core.users'] },
+    { schema: 'core', name: 'password_recovery_challenges', tenantPolicy: false, foreignKeys: ['core.users'] },
     { schema: 'core', name: 'submissions_next', tenantPolicy: false, foreignKeys: [] },
     forms,
     kv,
@@ -15,6 +16,7 @@ test('classifies live data, primary identities and partition maintenance without
   await expect(readTenantMoveInventory({ query })).resolves.toEqual([
     { schema: 'core', name: 'users', scope: 'primary', foreignKeys: [] },
     { schema: 'core', name: 'memberships', scope: 'primary', foreignKeys: ['core.users'] },
+    { schema: 'core', name: 'password_recovery_challenges', scope: 'primary', foreignKeys: ['core.users'] },
     { schema: 'core', name: 'submissions_next', scope: 'maintenance', foreignKeys: [] },
     { schema: 'core', name: 'forms', scope: 'tenant', foreignKeys: ['core.themes', 'core.workspaces'] },
     { schema: 'plugin_antiabuse', name: 'kv', scope: 'tenant', foreignKeys: [] },
