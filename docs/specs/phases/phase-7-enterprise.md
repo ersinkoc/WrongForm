@@ -4613,7 +4613,7 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - GitHub kanıtı: Safari 26.6, macOS 15.7.9 ve x64 üzerinde kuruluş girişi, yeniden yükleme sonrası düzenleyici kaydı, e-posta doğrulaması ve PDF yüklemesi geçti. Sürükle-bırak alanından gönderilen PDF'li formun bir kalıcı yanıtı PostgreSQL’de doğrulandı. [Koşu](https://github.com/ersinkoc/WrongForm/actions/runs/48605898491/job/149364615474) · [Rapor](https://github.com/ersinkoc/WrongForm/actions/runs/48605898491/artifacts/16434660544)
 - Koşucu güncellemesi: macOS 15 Intel imajı Safari 27.2 verdiğinde ardışık sürüm kontrolü durdu. `macos-26-intel` provasında SafariDriver oturum açarken zaman aşımına uğradı. Çalışan Intel akışı macOS 15'e döndü. Sürüm denetimi gerçek tarayıcı raporlarını ve mimarileri günlüğe yazar. Güncel koşularda Safari 26 kapsamı açık. [ADR 1302](../../adr/1302-use-the-intel-safari-26-image.md)
 - Dağıtım, ayrı veritabanı ve OpenAPI yetki kanıtı geçti. ARM64 ve Intel akışları birer kalıcı yanıt verdi. Her iki rapor Safari 27.2 gösterdiği için genel CI, ardışık Safari sürümü denetiminde kaldı. [GitHub kanıtı](https://github.com/ersinkoc/WrongForm/actions/runs/49774362317)
-- `691388f5` koşusunda iki mimaride de Safari 27.2 birer yanıt kaydetti. ZAP raporunda orta ve yüksek bulgu yok ve yayımlanmış 445 OpenAPI işleminin tamamında yetki kanıtı var. Ardışık Safari sürümleri denetimi için güncel Safari 26 koşusu bekleniyor. [GitHub kanıtı](https://github.com/ersinkoc/WrongForm/actions/runs/49794337577)
+- `ced4765c` koşusunda iki mimaride de Safari 27.2 birer yanıt kaydetti. ZAP raporunda orta ve yüksek bulgu yok ve yayımlanmış 445 OpenAPI işleminin tamamında yetki kanıtı var. CI yalnız ardışık Safari ana sürümleri adımında kaldı. [GitHub kanıtı](https://github.com/ersinkoc/WrongForm/actions/runs/49815936399/job/153501384898)
 
 ### P7-T16gpa — Intel Safari oturumunu bağımsız doğrula
 
@@ -4707,6 +4707,15 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Dosyalar: `tooling/browser-tests/run-native-safari{.sh,.test.ts}`, `apps/admin/test/e2e/native-webdriver.ts`
 - Kabul kriterleri: Yalnız koşunun iPhone simülatörü, aynı koşuda üretilen ve IPv4 döngü adresiyle eşleşen HTTPS sertifikasına güvenir. Güven kurulamazsa SafariDriver başlamadan prova hata verir. iOS Safari oturumu normal sertifika doğrulamasını kullanır. Formun tamamlanması P7-T16gr altında doğrulanır.
 - Yerel doğrulama: Betik testleri üretilen sertifikayı, seçili aygıt kimliğini ve komut sırasını denetledi. Güven deposu komutu hata verdiğinde gezinme başlamadı. WebDriver testleri iOS oturumunun sertifika doğrulaması istediğini doğruladı. Gerçek simülatör koşusu bekleniyor.
+
+### P7-T16grm — iOS veri geçişi hatasından yeni simülatörle toparlan
+
+- [ ] Durum
+- Bağımlılık: P7-T16gre, P7-T16grf
+- Referans: `00 §6`, ADR 1312, ADR 1313, ADR 1322
+- Dosyalar: `tooling/browser-tests/run-native-ios-safari{.sh,.test.ts}`
+- Kabul kriterleri: Yalnız `bootstatus` sıfır dönüp terminal veri geçişi hatası bildirdiğinde koşu kendi ilk aygıtını kaldırır ve aynı iOS sürümüyle ikinci bir geçici aygıt açar. Safari yalnız başarılı aygıtta başlar. İkinci veri geçişi hatası, diğer açılış hataları ve tarayıcı hataları koşuyu başarısız bırakır. Her iki denemenin açılış kayıtları görünür.
+- Yerel doğrulama: Yedi betik senaryosu ilk açılış başarısını, ikinci aygıtta toparlanmayı, iki geçiş hatasını, açılış komutunun hata kodunu ve Safari oturumu ile form hatalarının sonucunu doğruladı. Gerçek simülatör koşusu bekleniyor.
 
 ### P7-T16gre — iOS simülatörü veri geçişi hatasında dur
 

@@ -50,23 +50,34 @@ if ! has_runtime; then
   exit 1
 fi
 
-device=$(xcrun simctl create 'WrongForm Safari iOS 16.0' "$device_type" "$runtime")
+device=''
 boot_log=''
-cleanup() {
+remove_device() {
+  if [[ -z $device ]]; then return 0; fi
   xcrun simctl shutdown "$device" 2>/dev/null || true
-  xcrun simctl delete "$device" || true
+  xcrun simctl delete "$device" || return
+  device=''
+}
+cleanup() {
+  remove_device || true
   if [[ -n $boot_log ]]; then rm -f -- "$boot_log"; fi
 }
 trap cleanup EXIT
 boot_log=$(mktemp "${TMPDIR:-/tmp}/wrongform-ios-boot.XXXXXX")
 developer_dir=${DEVELOPER_DIR:-$(xcode-select -p)}
-open -a "$developer_dir/Applications/Simulator.app" --args -CurrentDeviceUDID "$device"
-wait_for_booted_device "$device"
-LC_ALL=C xcrun simctl bootstatus "$device" 2>&1 | tee "$boot_log"
-if grep -Eq '^[[:space:]]*Data Migration Failed[[:space:]]*$' "$boot_log"; then
+simulator_open_args=(-a "$developer_dir/Applications/Simulator.app")
+for attempt in 1 2; do
+  device=$(xcrun simctl create 'WrongForm Safari iOS 16.0' "$device_type" "$runtime")
+  open "${simulator_open_args[@]}" --args -CurrentDeviceUDID "$device"
+  wait_for_booted_device "$device"
+  LC_ALL=C xcrun simctl bootstatus "$device" 2>&1 | tee "$boot_log"
+  if ! grep -Eq '^[[:space:]]*Data Migration Failed[[:space:]]*$' "$boot_log"; then break; fi
   printf 'The iOS 16.0 Simulator failed data migration before Safari could start.\n' >&2
-  exit 1
-fi
+  if [[ $attempt == 2 ]]; then exit 1; fi
+  remove_device
+  simulator_open_args=(-n "${simulator_open_args[@]}")
+  printf 'Retrying the iOS 16.0 boot on a new Simulator device.\n'
+done
 xcrun simctl launch "$device" com.apple.mobilesafari
 if WRONGFORM_NATIVE_IOS_DEVICE="$device" bash tooling/browser-tests/run-native-safari.sh "$report" 2>&1 | tee "$boot_log"; then
   exit 0

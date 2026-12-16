@@ -8,12 +8,14 @@ import { expect, test } from 'vitest'
 const script = fileURLToPath(new URL('./run-native-ios-safari.sh', import.meta.url))
 
 test.each([
-  { boot: 'Data Migration Failed', bootExit: '0', journey: 'success', diagnostics: false, expected: 1 },
+  { boot: 'Data Migration Failed', bootExit: '0', replacement: 'Data Migration Failed', journey: 'success', diagnostics: false, expected: 1 },
+  { boot: 'Data Migration Failed', bootExit: '0', replacement: 'Finished', journey: 'success', diagnostics: false, expected: 0 },
+  { boot: 'Data Migration Failed', bootExit: '0', replacement: 'Finished', journey: 'session-failure', diagnostics: true, expected: 9 },
   { boot: 'Simulator service error', bootExit: '7', journey: 'success', diagnostics: false, expected: 7 },
   { boot: 'Finished', bootExit: '0', journey: 'success', diagnostics: false, expected: 0 },
   { boot: 'Finished', bootExit: '0', journey: 'session-failure', diagnostics: true, expected: 9 },
   { boot: 'Finished', bootExit: '0', journey: 'form-failure', diagnostics: false, expected: 9 },
-])('starts the journey and collects scoped diagnostics ($boot, $journey)', async ({ boot, bootExit, journey, diagnostics, expected }) => {
+])('starts the journey and collects scoped diagnostics ($boot, $replacement, $journey)', async ({ boot, bootExit, replacement, journey, diagnostics, expected }) => {
   const directory = await mkdtemp(join(tmpdir(), 'wf-ios-boot-'))
   const invocations = join(directory, 'invocations')
   try {
@@ -28,14 +30,19 @@ case "$2" in
       printf '%s\n' '{"runtimes":[{"identifier":"com.apple.CoreSimulator.SimRuntime.iOS-16-0","isAvailable":true}]}'
     else
       state=Booting
-      if [[ -f "$WF_IOS_INVOCATIONS.booting" ]]; then state=Booted; fi
-      touch "$WF_IOS_INVOCATIONS.booting"
-      printf '{"devices":{"fixture-runtime":[{"udid":"fixture-device","state":"%s"}]}}\n' "$state"
+      if [[ -f "$WF_IOS_INVOCATIONS.$5.booting" ]]; then state=Booted; fi
+      touch "$WF_IOS_INVOCATIONS.$5.booting"
+      printf '{"devices":{"fixture-runtime":[{"udid":"%s","state":"%s"}]}}\n' "$5" "$state"
     fi ;;
-  create) printf '%s\n' 'fixture-device' ;;
+  create)
+    if [[ -f "$WF_IOS_INVOCATIONS.created" ]]; then printf '%s\n' 'replacement-device'; else
+      touch "$WF_IOS_INVOCATIONS.created"
+      printf '%s\n' 'fixture-device'
+    fi ;;
   boot) printf '%s\n' 'Unable to boot device in current state: Booted' >&2; exit 149 ;;
   bootstatus)
     if [[ "$4" == -b ]]; then exit 149; fi
+    if [[ "$3" == replacement-device ]]; then printf '\t%s\n' "$WF_IOS_REPLACEMENT"; exit 0; fi
     printf '\t%s\n' "$WF_IOS_STATUS"; exit "$WF_IOS_EXIT" ;;
   io) exit 3 ;;
   spawn)
@@ -58,7 +65,7 @@ esac
     const diagnosticsPath = join(directory, 'simulator')
     const result = spawnSync('/bin/bash', [script, report], { encoding: 'utf8', env: { ...process.env,
       PATH: `${directory}:${process.env.PATH}`, WF_IOS_INVOCATIONS: invocations,
-      WF_IOS_STATUS: boot, WF_IOS_EXIT: bootExit, WF_IOS_JOURNEY: journey,
+      WF_IOS_STATUS: boot, WF_IOS_EXIT: bootExit, WF_IOS_REPLACEMENT: replacement ?? '', WF_IOS_JOURNEY: journey,
       DEVELOPER_DIR: '/Applications/Fixture Xcode.app/Contents/Developer',
       WRONGFORM_NATIVE_IOS_DIAGNOSTICS: diagnosticsPath,
     } })
@@ -67,15 +74,24 @@ esac
     expect(result.stdout).toContain(boot)
     expect(calls).toContain('open -a /Applications/Fixture Xcode.app/Contents/Developer/Applications/Simulator.app --args -CurrentDeviceUDID fixture-device\nsimctl list -j devices fixture-device\nsimctl list -j devices fixture-device\nsimctl bootstatus fixture-device\n')
     expect(calls).toContain('simctl shutdown fixture-device\nsimctl delete fixture-device\n')
-    if (boot === 'Finished') {
-      expect(calls).toContain('simctl launch fixture-device com.apple.mobilesafari')
-      expect(calls).toContain(`journey fixture-device tooling/browser-tests/run-native-safari.sh ${report}`)
+    expect(calls.match(/^simctl create /gmu)).toHaveLength(replacement ? 2 : 1)
+    const journeyDevice = replacement ? 'replacement-device' : 'fixture-device'
+    if (replacement) {
+      expect(result.stdout).toContain(replacement)
+      expect(calls).toContain('simctl delete fixture-device\nsimctl create ')
+      expect(calls).toContain('open -n -a /Applications/Fixture Xcode.app/Contents/Developer/Applications/Simulator.app --args -CurrentDeviceUDID replacement-device\nsimctl list -j devices replacement-device\nsimctl list -j devices replacement-device\nsimctl bootstatus replacement-device\n')
+      expect(calls).toContain('simctl shutdown replacement-device\nsimctl delete replacement-device\n')
+      expect(calls).not.toContain('simctl launch fixture-device')
+    }
+    if ((replacement ?? boot) === 'Finished') {
+      expect(calls).toContain(`simctl launch ${journeyDevice} com.apple.mobilesafari`)
+      expect(calls).toContain(`journey ${journeyDevice} tooling/browser-tests/run-native-safari.sh ${report}`)
     } else {
       expect(calls).not.toContain('simctl launch')
       expect(calls).not.toContain('journey fixture-device')
     }
     if (diagnostics) {
-      expect(calls).toContain(`simctl io fixture-device screenshot ${diagnosticsPath}/screen.png\nsimctl spawn fixture-device launchctl list\nsimctl shutdown fixture-device\n`)
+      expect(calls).toContain(`simctl io ${journeyDevice} screenshot ${diagnosticsPath}/screen.png\nsimctl spawn ${journeyDevice} launchctl list\nsimctl shutdown ${journeyDevice}\n`)
       expect(result.stderr).toContain('Could not capture the iOS Simulator screen')
       expect(await readFile(join(diagnosticsPath, 'services.txt'), 'utf8')).toBe('101 0 com.apple.webinspectord\n')
     } else {
