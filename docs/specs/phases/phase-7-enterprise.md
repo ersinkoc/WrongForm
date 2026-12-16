@@ -4779,6 +4779,15 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Yalnız iPhone oturumunda iletişim adımındaki radyo seçimi ve e-posta doğrulama düğmeleri için WebDriver hedefi tuttuğu doğrulanan noktaya tek parmak dokunma dizisi gönderir. Hedef erişilebilir hale gelmezse dokunma gönderilmez. Diğer etkileşimler mevcut element tıklama komutunu kullanır. Formun tamamlanması P7-T16gr altında doğrulanır.
 - Yerel doğrulama: WebDriver testleri dokunma dizisini, örtülü hedefte durmayı ve masaüstü komutunu doğruladı. Paketlenmiş WebKit 16.0 provası radyo seçimi ve e-posta doğrulama adımlarında aynı görüş alanı hesabıyla dokundu, doğrulamayı tamamladı ve veritabanına bir yanıt kaydetti. Gerçek iPhone koşusu bekleniyor.
 
+### P7-T16grt — Yerel tarayıcı provasının posta kodunu bütün olarak gir
+
+- [ ] Durum
+- Bağımlılık: P7-T16gp, P7-T16grq
+- Referans: `00 §6`, ADR 1282, ADR 1304, ADR 1327, ADR 1330
+- Dosyalar: `apps/admin/test/e2e/{company-native-journeys,native-webdriver,native-webdriver.test}.ts`
+- Kabul kriterleri: Posta kodu ilk denemede başındaki sıfırla birlikte tek yerel WebDriver komutuyla girilir. Alanın tamamı eşleşmezse mevcut karakter girişi bir kez denenir. İkinci eşleşmeme veya WebDriver hatası formun gönderilmesini durdurur.
+- Yerel doğrulama: WebDriver testi başındaki sıfır kaybolduğunda ikinci denemenin tam metni geri getirdiğini doğruladı. Paketlenmiş WebKit 16.0 provası posta kodunu `06550` olarak geri okudu ve form gönderiminden sonra veritabanında bir yanıt buldu. Masaüstü Safari CI koşusu bekleniyor.
+
 ### P7-T16gre — iOS simülatörü veri geçişi hatasında dur
 
 - [x] Durum

@@ -209,11 +209,12 @@ export class NativePage {
     await this.request(target + '/value', 'POST', { text })
   }
 
-  async fillCharacters(selector: string, text: string, label?: string) {
+  async fillCharacters(selector: string, text: string, label?: string,
+    { wholeTextFirst = this.iphone }: { readonly wholeTextFirst?: boolean } = {}) {
     for (let attempt = 0; attempt < 2; attempt++) {
       const target = await this.element(selector, label, Boolean(label))
       await this.request(target + '/clear', 'POST', {})
-      const entries = this.iphone && attempt === 0 && text.length > 0 ? [text] : text
+      const entries = wholeTextFirst && attempt === 0 && text.length > 0 ? [text] : text
       for (const entry of entries) await this.request(target + '/value', 'POST', { text: entry })
       if (await this.script('return arguments[0].value', [referenceFor(target)]) === text) return
     }

@@ -189,6 +189,20 @@ test('retries incomplete whole iPhone input with native character entry', async 
   expect(read).toHaveBeenCalledTimes(2)
 })
 
+test('preserves the leading zero when desktop postal entry uses the whole value first', async () => {
+  const { page, command, read } = fixture(['6550', '06550'])
+
+  await page.fillCharacters('input', '06550', 'Posta kodu', { wholeTextFirst: true })
+
+  expect(command.mock.calls).toEqual([
+    ['/element/first/clear', 'POST', {}],
+    ['/element/first/value', 'POST', { text: '06550' }],
+    ['/element/second/clear', 'POST', {}],
+    ...Array.from('06550', text => ['/element/second/value', 'POST', { text }]),
+  ])
+  expect(read).toHaveBeenCalledTimes(2)
+})
+
 test('fails after two incomplete attempts without reporting the field value', async () => {
   const { page, locate } = fixture(['a', 'b'])
 
