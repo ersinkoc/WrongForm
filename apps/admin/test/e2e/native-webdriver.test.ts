@@ -1,6 +1,6 @@
 import { expect, test, vi } from 'vitest'
 import { fillContact } from './company-native-journeys.js'
-import { NativePage } from './native-webdriver.js'
+import { NativePage, withSafari } from './native-webdriver.js'
 
 function fixture(...values: string[]) {
   const command = vi.fn<ConstructorParameters<typeof NativePage>[0]>().mockResolvedValue(null)
@@ -10,6 +10,24 @@ function fixture(...values: string[]) {
   for (const value of values) read.mockResolvedValueOnce(value)
   return { page, command, locate, read }
 }
+
+test.each([
+  { device: 'fixture-device', platform: 'iOS', acceptInsecureCerts: false },
+  { device: undefined, platform: 'macOS', acceptInsecureCerts: true },
+])('requests the expected TLS validation for a $platform Safari session', async ({ device, platform, acceptInsecureCerts }) => {
+  const driver = vi.fn<typeof fetch>()
+    .mockResolvedValueOnce(Response.json({ value: {
+      sessionId: 'fixture', capabilities: { browserName: 'safari', browserVersion: '16.0', platformName: platform },
+    } }))
+    .mockResolvedValueOnce(Response.json({ value: null }))
+  vi.stubGlobal('fetch', driver)
+  try {
+    await withSafari('http://127.0.0.1:6105', async () => {}, device)
+    expect(JSON.parse(String(driver.mock.calls[0]?.[1]?.body))).toMatchObject({
+      capabilities: { alwaysMatch: { browserName: 'safari', acceptInsecureCerts } },
+    })
+  } finally { vi.unstubAllGlobals() }
+})
 
 test('types once when the complete field value matches', async () => {
   const { page, locate, read } = fixture('ab')

@@ -62,6 +62,7 @@ CN = WrongForm test fixture
 [extensions]
 subjectAltName = IP:127.0.0.1
 basicConstraints = critical,CA:TRUE
+extendedKeyUsage = serverAuth
 EOF
 openssl req -x509 -nodes -newkey rsa:2048 -days 1 -config "$work/cert.conf" \
   -keyout "$work/tls.key" -out "$work/tls.crt" >/dev/null 2>&1
@@ -98,6 +99,9 @@ node tooling/wrongform-cli/test/native-browser-installation.ts seed "$work" "$da
 if [[ -z ${WRONGFORM_NATIVE_PROOF_FIREFOX:-} ]]; then
   safari_args=(--port "$driver_port")
   if [[ -n ${WRONGFORM_NATIVE_IOS_DEVICE:-} ]]; then
+    openssl x509 -in "$work/tls.crt" -outform DER -out "$work/tls.cer"
+    xcrun simctl keychain "$WRONGFORM_NATIVE_IOS_DEVICE" add-root-cert "$work/tls.cer"
+    printf 'Installed the test HTTPS certificate on the iOS Simulator.\n'
     startup_page="http://127.0.0.1:$app_port/healthz"
     wait_ready "$startup_page"
     xcrun simctl openurl "$WRONGFORM_NATIVE_IOS_DEVICE" "$startup_page"

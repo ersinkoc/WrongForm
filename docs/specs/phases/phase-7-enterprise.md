@@ -4688,6 +4688,7 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Dosyalar: StrKit paket yaması ve çalışma alanı kilidi
 - Kabul kriterleri: Mevcut `sentenceCase` sözcük ayırma sonuçları ESM ve CommonJS dağıtımlarında korunur. WebKit 16.0 provası yayımlanmış formun alan modülünü ayrıştırır ve ilk alanı açar. Gerçek iOS Safari katılımcı kabulü P7-T16gr altında izlenir.
 - Doğrulama: Yamadan önce Playwright 1.27 WebKit 16.0, paketli alan modülünü düzenli ifade hatasıyla reddetti. Yama sonrası 4.681 örnekte ESM ve CommonJS sonuçları önceki sürümle eşleşti. Sabit kilit dosyasından oluşturulan imajda WebKit 16.0, 390 pikselde formu açtı, e-postayı doğruladı, PDF yükledi, açık rıza ve gönderimi geçti. Taze PostgreSQL kurulumunda bir yanıt kaydedildi.
+- İlk yamalı iPhone koşusu `Data Migration Failed` bildirdi ve Safari başlamadan durdu. [Koşu](https://github.com/ersinkoc/WrongForm/actions/runs/49815965712/job/153485251282)
 
 ### P7-T16grk — Paket girdisi değişikliklerinde iPhone provasını başlat
 
@@ -4697,6 +4698,15 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Dosyalar: `.github/workflows/native-ios-safari.yml`
 - Kabul kriterleri: Ana dala gönderilen kök paket tanımı, bağımlılık kilidi, çalışma alanı ayarı veya paket yaması iOS 16.0 provasını otomatik başlatır. Mevcut prova dosyası tetikleyicileri ve elle başlatma korunur. Yalnız dokümantasyon değişikliği iPhone işini başlatmaz.
 - Doğrulama: `actionlint` geçti. StrKit düzeltmesinin gerçek değişiklik listesiyle eski ve yeni yol filtreleri karşılaştırıldı. Yeni filtre üç paket girdisini eşleştirdi. Prova betiği eşleşmeye devam etti ve tek başına faz belgesi eşleşmedi.
+
+### P7-T16grl — iPhone provasının yerel HTTPS sertifikasını doğrula
+
+- [ ] Durum
+- Bağımlılık: P7-T16gri, P7-T16grk
+- Referans: `00 §6`, ADR 1282, ADR 1315, ADR 1318, ADR 1321
+- Dosyalar: `tooling/browser-tests/run-native-safari{.sh,.test.ts}`, `apps/admin/test/e2e/native-webdriver.ts`
+- Kabul kriterleri: Yalnız koşunun iPhone simülatörü, aynı koşuda üretilen ve IPv4 döngü adresiyle eşleşen HTTPS sertifikasına güvenir. Güven kurulamazsa SafariDriver başlamadan prova hata verir. iOS Safari oturumu normal sertifika doğrulamasını kullanır. Formun tamamlanması P7-T16gr altında doğrulanır.
+- Yerel doğrulama: Betik testleri üretilen sertifikayı, seçili aygıt kimliğini ve komut sırasını denetledi. Güven deposu komutu hata verdiğinde gezinme başlamadı. WebDriver testleri iOS oturumunun sertifika doğrulaması istediğini doğruladı. Gerçek simülatör koşusu bekleniyor.
 
 ### P7-T16gre — iOS simülatörü veri geçişi hatasında dur
 

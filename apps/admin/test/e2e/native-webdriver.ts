@@ -98,7 +98,7 @@ export async function withSafari<T>(origin: string, work: (page: NativePage, ver
     platformName: 'iOS', 'safari:useSimulator': true, 'safari:deviceUDID': deviceId,
     'safari:platformVersion': '16.0',
   } : {}
-  return withSession(origin, { browserName: 'safari', acceptInsecureCerts: true, ...simulator }, (page, capabilities) => {
+  return withSession(origin, { browserName: 'safari', acceptInsecureCerts: !deviceId, ...simulator }, (page, capabilities) => {
     if (capabilities.browserName.toLowerCase() !== 'safari') throw new Error('Expected native Safari')
     if (deviceId && capabilities.platformName?.toLowerCase() !== 'ios') throw new Error('Expected an iOS Safari session')
     process.stdout.write(`Opened native Safari ${capabilities.browserVersion} on ${capabilities.platformName ?? 'macOS'}.\n`)
