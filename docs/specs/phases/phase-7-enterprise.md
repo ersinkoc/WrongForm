@@ -4709,6 +4709,7 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Yalnız koşunun iPhone simülatörü, aynı koşuda üretilen ve IPv4 döngü adresiyle eşleşen HTTPS sertifikasına güvenir. Güven kurulamazsa SafariDriver başlamadan prova hata verir. iOS Safari oturumu normal sertifika doğrulamasını kullanır. Formun tamamlanması P7-T16gr altında doğrulanır.
 - Yerel doğrulama: Betik testleri üretilen sertifikayı, seçili aygıt kimliğini ve komut sırasını denetledi. Güven deposu komutu hata verdiğinde gezinme başlamadı. WebDriver testleri iOS oturumunun sertifika doğrulaması istediğini doğruladı. Gerçek simülatör koşusu bekleniyor.
 - İlk koşuda simülatör açıldı. Yerel Caddy UDP bağlantı noktası çakışmasıyla sertifika simülatöre kurulmadan durdu. Başlatıcının düzeltmesi P7-T16grn altında izlenir. [Koşu](https://github.com/ersinkoc/WrongForm/actions/runs/49819743654/job/153498561313)
+- Caddy düzeltmesiyle HTTPS hazır oldu ve sertifika gerçek iOS 16.0 simülatörüne kuruldu. `simctl openurl` zaman aşımı, SafariDriver oturumundan önce oluştu. [Koşu](https://github.com/ersinkoc/WrongForm/actions/runs/49823537675/job/153512202168)
 
 ### P7-T16grm — iOS veri geçişi hatasından yeni simülatörle toparlan
 
@@ -4727,6 +4728,15 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Dosyalar: `tooling/browser-tests/run-native-safari{.sh,.test.ts}`
 - Kabul kriterleri: Provanın Caddy dinleyicisi HTTPS üzerinde HTTP/1.1 ve HTTP/2 sunar. Aynı numaradaki UDP portu dolu olduğunda HTTPS hazır olur. Safari, iPhone ve Firefox senaryoları mevcut yerel HTTPS adresini ve test sertifikasını kullanır.
 - Doğrulama: Caddy 2.11.9 ile aynı UDP portu tutulduğunda önceki yapılandırma açılmadı. Yeni yapılandırma sertifikası doğrulanan HTTP/1.1 ve HTTP/2 hazır olma isteklerine 200 verdi. Yerel tarayıcı başlatıcı testleri geçti.
+
+### P7-T16gro — iPhone başlangıç sayfasının açılmasını bir kez daha dene
+
+- [ ] Durum
+- Bağımlılık: P7-T16grh, P7-T16grn
+- Referans: `00 §6`, ADR 1315, ADR 1324
+- Dosyalar: `tooling/browser-tests/run-native-safari{.sh,.test.ts}`
+- Kabul kriterleri: Yalnız iPhone provasının `/healthz` açma komutu `NSPOSIXErrorDomain` kod 60 verirse aynı aygıt ve adres için bir kez daha çalışır. İkinci hata ile diğer ilk hatalar SafariDriver başlamadan döner. Başlatma ve form kabulü başarılı bir tarayıcı oturumu gerektirir.
+- Yerel doğrulama: Dört betik senaryosu sertifika kurulum hatasını, yeniden denenmeyen açılış hatasını, ilk zaman aşımından sonra ikinci sonucu ve arka arkaya iki zaman aşımını doğruladı. Gerçek simülatör koşusu bekleniyor.
 
 ### P7-T16gre — iOS simülatörü veri geçişi hatasında dur
 
