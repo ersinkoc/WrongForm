@@ -2,9 +2,9 @@ import { expect, test, vi } from 'vitest'
 import { fillContact } from './company-native-journeys.js'
 import { NativePage, withSafari } from './native-webdriver.js'
 
-function fixture(values: readonly string[] = [], wholeTextFirst = false) {
+function fixture(values: readonly unknown[] = [], iphone = false) {
   const command = vi.fn<ConstructorParameters<typeof NativePage>[0]>().mockResolvedValue(null)
-  const page = new NativePage(command, wholeTextFirst)
+  const page = new NativePage(command, iphone)
   const locate = vi.spyOn(page, 'element').mockResolvedValueOnce('/element/first').mockResolvedValueOnce('/element/second')
   const read = vi.spyOn(page, 'script')
   for (const value of values) read.mockResolvedValueOnce(value)
@@ -27,6 +27,60 @@ test.each([
       capabilities: { alwaysMatch: { browserName: 'safari', acceptInsecureCerts } },
     })
   } finally { vi.unstubAllGlobals() }
+})
+
+test('activates an iPhone control with a native touch sequence at its hit-tested point', async () => {
+  const { page, command, locate, read } = fixture([{ x: 118, y: 207 }], true)
+
+  await page.tap('button', 'Verify email')
+
+  expect(locate).toHaveBeenCalledExactlyOnceWith(':is(button):not(:disabled):not([aria-disabled="true"])', 'Verify email')
+  expect(read).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('elementFromPoint'), [
+    { 'element-6066-11e4-a52e-4f735466cecf': 'first' },
+  ])
+  expect(command).toHaveBeenCalledExactlyOnceWith('/actions', 'POST', { actions: [{
+    type: 'pointer', id: 'finger', parameters: { pointerType: 'touch' }, actions: [
+      { type: 'pointerMove', origin: 'viewport', duration: 0, x: 118, y: 207 },
+      { type: 'pointerDown', button: 0 },
+      { type: 'pause', duration: 50 },
+      { type: 'pointerUp', button: 0 },
+    ],
+  }] })
+})
+
+test('fails an obstructed iPhone interaction before sending touch input', async () => {
+  const { page, command, read } = fixture([], true)
+  read.mockResolvedValue(null)
+
+  await expect(page.tap('button', 'Verify email')).rejects.toThrow('WebDriver could not tap Verify email')
+  expect(command).not.toHaveBeenCalled()
+})
+
+test('waits for the iPhone target to become reachable before sending a single touch', async () => {
+  const { page, command, read } = fixture([null, { x: 118, y: 207 }], true)
+
+  await page.tap('button', 'Verify email')
+
+  expect(read).toHaveBeenCalledTimes(2)
+  expect(command).toHaveBeenCalledOnce()
+})
+
+test('uses element click for a desktop control', async () => {
+  const { page, command, read } = fixture()
+
+  await page.tap('button', 'Verify email')
+
+  expect(read).not.toHaveBeenCalled()
+  expect(command).toHaveBeenCalledExactlyOnceWith('/element/first/click', 'POST', {})
+})
+
+test('preserves ordinary iPhone element clicks where the journey has not requested touch', async () => {
+  const { page, command, read } = fixture([], true)
+
+  await page.click('button', 'Next')
+
+  expect(read).not.toHaveBeenCalled()
+  expect(command).toHaveBeenCalledExactlyOnceWith('/element/first/click', 'POST', {})
 })
 
 test.each([false, true])('preserves the native session result when cleanup also fails (journey failure %s)', async journeyFails => {

@@ -4743,21 +4743,23 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 
 ### P7-T16grp — iPhone e-posta doğrulama düğmesinin etkileşimini kaydet
 
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T16gri, P7-T16grj
 - Referans: `00 §6`, Faz 3 §2, ADR 0323, ADR 1318, ADR 1326
 - Dosyalar: `apps/admin/test/e2e/{company-native-journeys,company-native-safari.e2e,native-webdriver.test}.ts`
 - Kabul kriterleri: Yalnız iPhone kabul provasının doğrulama penceresi açılamadığında, aynı oturum sınırlı olay türlerini, düğmeye ulaşıp ulaşmadıklarını ve pencere durumunu kaydeder. Alan değerleri ve istek içeriği özete girmez. Tanı hataları özgün prova hatasını değiştirmez.
-- Yerel doğrulama: Paketlenmiş WebKit 16.0 provası dokunmanın ve tıklamanın düğmeye ulaştığını, bir görünür pencere açıldığını ve veritabanında bir yanıt kaldığını gösterdi. WebDriver testleri tanının düğme komutundan önce başladığını ve özgün hata ile aşamanın korunduğunu doğruladı. Gerçek iPhone tanısı bekleniyor.
+- Yerel doğrulama: Paketlenmiş WebKit 16.0 provası dokunmanın ve tıklamanın düğmeye ulaştığını, bir görünür pencere açıldığını ve veritabanında bir yanıt kaldığını gösterdi. WebDriver testleri tanının düğme komutundan önce başladığını ve özgün hata ile aşamanın korunduğunu doğruladı.
+- Gerçek iPhone tanısı doğru form adresini, görünür doğrulama düğmesini, boş olay listesini ve hiç açılmamış pencereyi kaydetti. [Tanı dosyaları](https://github.com/ersinkoc/WrongForm/actions/runs/49841570632/artifacts/17021534057)
 
 ### P7-T16grq — iPhone provasındaki metni önce tek yerel komutla gir
 
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T16grl
 - Referans: `00 §6`, ADR 1282, ADR 1304, ADR 1327
 - Dosyalar: `apps/admin/test/e2e/native-webdriver{,.test}.ts`
 - Kabul kriterleri: Yalnız iPhone Safari oturumunda, değeri denetlenen metin girişinin ilk denemesi tek bir yerel WebDriver tuş gönderme komutu kullanır. Alanın tamamı eşleşmezse alan temizlenir ve bir kez karakter karakter girilir. İkinci eşleşmeme ve komut hatası provayı durdurur. Girilen değer hata metnine eklenmez.
-- Yerel doğrulama: WebDriver testleri ilk iPhone komutunda tam metni, eşleşmeme sonrasında tek karakter dizisini ve iki aşamadaki değer denetimini doğruladı. Oturum kapanışı hata verdiğinde özgün prova hatasının korunduğu da sınandı. Gerçek iPhone koşusu bekleniyor.
+- Yerel doğrulama: WebDriver testleri ilk iPhone komutunda tam metni, eşleşmeme sonrasında tek karakter dizisini ve iki aşamadaki değer denetimini doğruladı. Oturum kapanışı hata verdiğinde özgün prova hatasının korunduğu da sınandı.
+- Gerçek iPhone koşusunda e-posta alanı tam değer denetimini geçti. Prova e-posta doğrulama penceresinde durdu. [Koşu](https://github.com/ersinkoc/WrongForm/actions/runs/49841570632/job/153576340071)
 
 ### P7-T16grr — SafariDriver oturum oluşturmadan bağlantı hatası verirse yeniden bağlan
 
@@ -4767,6 +4769,15 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Dosyalar: `apps/admin/test/e2e/native-webdriver{,.test}.ts`, `tooling/browser-tests/run-native-ios-safari{.sh,.test.ts}`, `.github/workflows/native-ios-safari.yml`
 - Kabul kriterleri: Yalnız iPhone Safari oturumunun ilk isteğinde SafariDriver `session not created` kodu ve `RWIApplication` bekleme hatasını birlikte bildirirse aynı aygıta bir kez daha bağlan. İkinci hata ve yanıtı belirsiz ağ hatası provayı durdurur. Başlamış tarayıcı işlemleri yeniden çalıştırılmaz.
 - Yerel doğrulama: WebDriver testleri aynı aygıta ikinci denemeyi, belirsiz ağ ya da başka sürücü hatasında durmayı ve ikinci hata sonrası prova başlatılmadığını denetledi. Betik testi son sürücü hatasında tanının korunduğunu doğruladı. Gerçek iPhone koşusu bekleniyor.
+
+### P7-T16grs — iPhone iletişim adımındaki kontrolleri yerel dokunmayla etkinleştir
+
+- [ ] Durum
+- Bağımlılık: P7-T16grp, P7-T16grq
+- Referans: `00 §6`, ADR 1282, ADR 1326, ADR 1329
+- Dosyalar: `apps/admin/test/e2e/native-webdriver{,.test}.ts`, `apps/admin/test/e2e/company-native-journeys.ts`
+- Kabul kriterleri: Yalnız iPhone oturumunda iletişim adımındaki radyo seçimi ve e-posta doğrulama düğmeleri için WebDriver hedefi tuttuğu doğrulanan noktaya tek parmak dokunma dizisi gönderir. Hedef erişilebilir hale gelmezse dokunma gönderilmez. Diğer etkileşimler mevcut element tıklama komutunu kullanır. Formun tamamlanması P7-T16gr altında doğrulanır.
+- Yerel doğrulama: WebDriver testleri dokunma dizisini, örtülü hedefte durmayı ve masaüstü komutunu doğruladı. Paketlenmiş WebKit 16.0 provası radyo seçimi ve e-posta doğrulama adımlarında aynı görüş alanı hesabıyla dokundu, doğrulamayı tamamladı ve veritabanına bir yanıt kaydetti. Gerçek iPhone koşusu bekleniyor.
 
 ### P7-T16gre — iOS simülatörü veri geçişi hatasında dur
 

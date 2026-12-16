@@ -68,12 +68,12 @@ export async function fillContact(page: NativePage, form: URL, mailpit: URL, per
     await page.fill(control, person.name, 'Ad ve soyad')
     await page.fillCharacters(control, person.email, 'E-posta adresi')
     await page.fill(control, '12345098710', 'T.C. kimlik numarası')
-    await page.click('label,[role="radio"]', experienced ? 'Var' : 'Yok')
+    await page.tap('label,[role="radio"]', experienced ? 'Var' : 'Yok')
     stage = 'email-dialog'
     await diagnostics?.recordEmailDialog().catch(() => {
       process.stderr.write('Could not record iOS email dialog input.\n')
     })
-    await page.click(button, 'E-postayı doğrula')
+    await page.tap(button, 'E-postayı doğrula')
     await page.element('[role="dialog"]')
   } catch (error) {
     await diagnostics?.capture(stage).catch(() => {
@@ -86,7 +86,7 @@ export async function fillContact(page: NativePage, form: URL, mailpit: URL, per
     return dialog?.textContent.includes(arguments[0])
   `, [person.email])
   if (!displaysRecipient) throw new Error('The verification dialog did not display the test recipient')
-  await page.click('[role="dialog"] button', 'Kod gönder')
+  await page.tap('[role="dialog"] button', 'Kod gönder')
   await expect.poll(() => page.script(`
     const dialog = document.querySelector('[role="dialog"]')
     const request = performance.getEntriesByType('resource')
@@ -100,7 +100,7 @@ export async function fillContact(page: NativePage, form: URL, mailpit: URL, per
   const code = (await receiveMessage(mailpit, person.email, 'Form doğrulama kodunuz')).match(/\b[0-9]{6}\b/u)?.[0]
   if (!code) throw new Error('The verification message contained no six-digit code')
   await page.fillCharacters('[role="dialog"] input', code, 'Doğrulama kodu')
-  await page.click('[role="dialog"] button', 'Kodu doğrula')
+  await page.tap('[role="dialog"] button', 'Kodu doğrula')
   await page.element(text, 'E-posta doğrulandı')
   await page.click(button, 'İleri')
 }

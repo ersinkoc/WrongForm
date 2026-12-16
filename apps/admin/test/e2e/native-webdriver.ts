@@ -5,6 +5,7 @@ import { v } from '@oxog/vld'
 
 const elementKey = 'element-6066-11e4-a52e-4f735466cecf'
 const elementReference = v.object({ [elementKey]: v.string() })
+const viewportPoint = v.object({ x: v.number().int(), y: v.number().int() })
 const envelope = v.object({ value: v.unknown() })
 const driverError = v.object({ message: v.string(), error: v.string().optional() })
 const sessionInfo = v.object({
@@ -140,12 +141,16 @@ async function withSession<T>(origin: string, alwaysMatch: Readonly<Record<strin
 
 type SessionCommand = (route: string, method?: string, body?: Readonly<Record<string, unknown>>) => Promise<unknown>
 
+function referenceFor(target: string) {
+  return { [elementKey]: decodeURIComponent(target.slice('/element/'.length)) }
+}
+
 export class NativePage {
   private readonly request: SessionCommand
-  private readonly wholeTextFirst: boolean
-  constructor(request: SessionCommand, wholeTextFirst = false) {
+  private readonly iphone: boolean
+  constructor(request: SessionCommand, iphone = false) {
     this.request = request
-    this.wholeTextFirst = wholeTextFirst
+    this.iphone = iphone
   }
 
   goto(url: URL) { return this.request('/url', 'POST', { url: url.href }) }
@@ -162,6 +167,42 @@ export class NativePage {
     await this.request(target + '/click', 'POST', {})
   }
 
+  async tap(selector: string, text?: string) {
+    if (!this.iphone) {
+      await this.click(selector, text)
+      return
+    }
+    const target = await this.element(`:is(${selector}):not(:disabled):not([aria-disabled="true"])`, text)
+    const element = referenceFor(target)
+    let point: unknown = null
+    for (let attempt = 0; attempt < 10 && point === null; attempt++) {
+      if (attempt > 0) await pause(100)
+      point = await this.script(`
+        const element = arguments[0]
+        element.scrollIntoView({ block: 'center', inline: 'nearest' })
+        const rect = element.getBoundingClientRect()
+        const left = Math.max(0, rect.left)
+        const right = Math.min(document.documentElement.clientWidth, rect.right)
+        const top = Math.max(0, rect.top)
+        const bottom = Math.min(document.documentElement.clientHeight, rect.bottom)
+        if (right <= left || bottom <= top) return null
+        const x = Math.floor((left + right) / 2)
+        const y = Math.floor((top + bottom) / 2)
+        return element.contains(document.elementFromPoint(x, y)) ? { x, y } : null
+      `, [element])
+    }
+    if (point === null) throw new Error(`WebDriver could not tap ${text ?? selector}`)
+    const { x, y } = viewportPoint.parse(point)
+    await this.request('/actions', 'POST', { actions: [{
+      type: 'pointer', id: 'finger', parameters: { pointerType: 'touch' }, actions: [
+        { type: 'pointerMove', origin: 'viewport', duration: 0, x, y },
+        { type: 'pointerDown', button: 0 },
+        { type: 'pause', duration: 50 },
+        { type: 'pointerUp', button: 0 },
+      ],
+    }] })
+  }
+
   async fill(selector: string, text: string, label?: string) {
     const target = await this.element(selector, label, Boolean(label))
     await this.request(target + '/clear', 'POST', {})
@@ -172,18 +213,16 @@ export class NativePage {
     for (let attempt = 0; attempt < 2; attempt++) {
       const target = await this.element(selector, label, Boolean(label))
       await this.request(target + '/clear', 'POST', {})
-      const entries = this.wholeTextFirst && attempt === 0 && text.length > 0 ? [text] : text
+      const entries = this.iphone && attempt === 0 && text.length > 0 ? [text] : text
       for (const entry of entries) await this.request(target + '/value', 'POST', { text: entry })
-      const element = { [elementKey]: decodeURIComponent(target.slice('/element/'.length)) }
-      if (await this.script('return arguments[0].value', [element]) === text) return
+      if (await this.script('return arguments[0].value', [referenceFor(target)]) === text) return
     }
     throw new Error(`WebDriver did not enter the expected input for ${label ?? selector}`)
   }
 
   async replaceText(selector: string, text: string, label: string) {
     const target = await this.element(selector, label, true)
-    const element = { [elementKey]: decodeURIComponent(target.slice('/element/'.length)) }
-    await this.script('arguments[0].focus(); arguments[0].select()', [element])
+    await this.script('arguments[0].focus(); arguments[0].select()', [referenceFor(target)])
     await this.request(target + '/value', 'POST', { text })
   }
 
