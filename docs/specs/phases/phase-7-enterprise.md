@@ -4822,6 +4822,16 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Dosyalar: `apps/admin/test/e2e/{company-native-journeys,company-native-safari.e2e,company-native-firefox.e2e,native-webdriver.test}.ts`
 - Kabul kriterleri: Deneyim ve adres adımlarında `İleri`, rıza kontrolü ve gönderim iPhone'da yerel giriş yolunu, masaüstünde mevcut tıklamayı kullanır. Deneyimden sonra adres başlığı, gönderimden önce açık rızanın seçildiği ve sonrasında makbuz doğrulanır.
 - Yerel doğrulama: WebDriver testi rıza doğrulanmadan gönderim komutu çağrılmadığını denetledi. Paketlenmiş WebKit 16.0 provası tüm sihirbaz düğmelerini ve rıza kontrolünü Boşluk tuşuyla etkinleştirdi, bir PDF yükledi ve PostgreSQL'de bir yanıt kaydetti.
+- Intel iOS 16.0 koşusunda deneyim sayfasındaki yerel `İleri` komutu tamamlandı. Prova adres başlığını beklerken durdu. [Koşu](https://github.com/ersinkoc/WrongForm/actions/runs/49881397955/job/153717676067)
+
+### P7-T16grx — Yerel provada deneyim alanlarının yazıldığını doğrula
+
+- [ ] Durum
+- Bağımlılık: P7-T16grt, P7-T16grv
+- Referans: `00 §6`, Faz 3 §2, ADR 1304, ADR 1331, ADR 1336
+- Dosyalar: `apps/admin/test/e2e/{company-native-journeys,company-native-safari.e2e,native-webdriver.test}.ts`
+- Kabul kriterleri: Şirket ve pozisyon alanlarının odağı ve tam değeri, `İleri` komutundan önce mevcut yerel metin yöntemiyle doğrulanır. Yazım veya geçiş başarısız olursa iPhone tanısı mevcut sayfa göstergelerini ve boş zorunlu veya geçersiz kontrol sayılarını kaydeder. Özgün hata geri döner ve tanı kaydı yanıt değerlerini içermez.
+- Yerel doğrulama: WebDriver testleri iki alanın tam değer denetimini ve eşleşme hatasından sonra `İleri` çağrısının yapılmadığını doğruladı. Paketlenmiş WebKit 16.0 provası odak ve değer kontrollerinden sonra adres adımına geçti, PDF'yi yükledi ve PostgreSQL'de bir yanıt buldu.
 
 ### P7-T16gre — iOS simülatörü veri geçişi hatasında dur
 

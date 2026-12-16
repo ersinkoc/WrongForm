@@ -53,16 +53,23 @@ export function applicant(): Applicant {
   return { name: 'Firefox adayı ' + marker, email: `firefox-${marker}@example.test` }
 }
 
-export type ContactStartStage = 'form-input' | 'email-dialog' | 'contact-next'
+export type FormJourneyStage = 'form-input' | 'email-dialog' | 'contact-next' | 'experience-next'
+type CaptureFormFailure = (stage: FormJourneyStage) => Promise<void>
 
 interface ContactStartDiagnostics {
   recordEmailDialog(): Promise<void>
-  capture(stage: ContactStartStage): Promise<void>
+  capture: CaptureFormFailure
+}
+
+async function preserveFormDiagnostics(capture: CaptureFormFailure | undefined, stage: FormJourneyStage) {
+  await capture?.(stage).catch(() => {
+    process.stderr.write('Could not capture iOS form diagnostics.\n')
+  })
 }
 
 export async function fillContact(page: NativePage, form: URL, mailpit: URL, person: Applicant, experienced: boolean,
   diagnostics?: ContactStartDiagnostics) {
-  let stage: ContactStartStage = 'form-input'
+  let stage: FormJourneyStage = 'form-input'
   try {
     await page.goto(form)
     await page.fill(control, person.name, 'Ad ve soyad')
@@ -100,18 +107,22 @@ export async function fillContact(page: NativePage, form: URL, mailpit: URL, per
     await page.tap(button, 'İleri')
     await page.element('h1,h2,h3', experienced ? 'İş deneyimi' : 'Adres ve CV')
   } catch (error) {
-    await diagnostics?.capture(stage).catch(() => {
-      process.stderr.write('Could not capture iOS form startup diagnostics.\n')
-    })
+    await preserveFormDiagnostics(diagnostics?.capture, stage)
     throw error
   }
 }
 
-export async function fillExperience(page: NativePage) {
-  await page.fill(control, 'Örnek Şirket', 'Şirket')
-  await page.fill(control, 'Tasarımcı', 'Pozisyon')
-  await page.tap(button, 'İleri')
-  await page.element('h1,h2,h3', 'Adres ve CV')
+export async function fillExperience(page: NativePage, capture?: CaptureFormFailure) {
+  const inputOptions = { wholeTextFirst: true, focusBeforeInput: true }
+  try {
+    await page.fillCharacters(control, 'Örnek Şirket', 'Şirket', inputOptions)
+    await page.fillCharacters(control, 'Tasarımcı', 'Pozisyon', inputOptions)
+    await page.tap(button, 'İleri')
+    await page.element('h1,h2,h3', 'Adres ve CV')
+  } catch (error) {
+    await preserveFormDiagnostics(capture, 'experience-next')
+    throw error
+  }
 }
 
 export async function fillAddressAndSubmit(page: NativePage, pdfPath: string, droppedPdf?: Uint8Array) {

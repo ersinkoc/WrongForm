@@ -1,5 +1,5 @@
 import { expect, test, vi } from 'vitest'
-import { fillAddressAndSubmit, fillContact } from './company-native-journeys.js'
+import { fillAddressAndSubmit, fillContact, fillExperience } from './company-native-journeys.js'
 import { NativePage, withSafari } from './native-webdriver.js'
 
 function fixture(values: readonly unknown[] = [], iphone = false) {
@@ -50,6 +50,32 @@ test('activates the remaining iPhone form buttons and verifies consent before su
     ['button,[role="button"]', 'Yanıtı gönder'],
   ])
   expect(locate).toHaveBeenLastCalledWith('h1,h2,h3', 'Başvurun alındı')
+})
+
+test.each([false, true])('requires verified experience values before advancing (mismatch %s)', async mismatch => {
+  const { page, locate } = fixture([], true)
+  const error = new Error('Experience value did not match')
+  const capture = vi.fn<() => Promise<void>>().mockResolvedValue(undefined)
+  vi.spyOn(page, 'fill').mockResolvedValue(undefined)
+  const fill = vi.spyOn(page, 'fillCharacters').mockResolvedValueOnce(undefined)
+  if (mismatch) fill.mockRejectedValueOnce(error)
+  else fill.mockResolvedValueOnce(undefined)
+  const tap = vi.spyOn(page, 'tap').mockResolvedValue(undefined)
+
+  const journey = fillExperience(page, capture)
+  if (mismatch) {
+    await expect(journey).rejects.toBe(error)
+    expect(tap).not.toHaveBeenCalled()
+    expect(capture).toHaveBeenCalledExactlyOnceWith('experience-next')
+  } else {
+    await expect(journey).resolves.toBeUndefined()
+    expect(tap).toHaveBeenCalledExactlyOnceWith('button,[role="button"]', 'İleri')
+    expect(locate).toHaveBeenCalledExactlyOnceWith('h1,h2,h3', 'Adres ve CV')
+    expect(capture).not.toHaveBeenCalled()
+  }
+  const options = { wholeTextFirst: true, focusBeforeInput: true }
+  expect(fill).toHaveBeenNthCalledWith(1, 'input,textarea', 'Örnek Şirket', 'Şirket', options)
+  expect(fill).toHaveBeenNthCalledWith(2, 'input,textarea', 'Tasarımcı', 'Pozisyon', options)
 })
 
 test('activates an iPhone control with a native touch sequence at its hit-tested point', async () => {
@@ -305,7 +331,7 @@ test('keeps the first field failure if the startup diagnostic also fails', async
       { recordEmailDialog: async () => {}, capture })).rejects.toBe(error)
     expect(fill).toHaveBeenCalledOnce()
     expect(capture).toHaveBeenCalledExactlyOnceWith('form-input')
-    expect(output).toHaveBeenCalledWith('Could not capture iOS form startup diagnostics.\n')
+    expect(output).toHaveBeenCalledWith('Could not capture iOS form diagnostics.\n')
   } finally { output.mockRestore() }
 })
 

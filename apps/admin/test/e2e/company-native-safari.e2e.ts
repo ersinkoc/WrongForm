@@ -11,7 +11,7 @@ import { withCompanyEditor } from './company-editor.e2e.ts'
 import { testPdf } from './company-form.e2e.ts'
 import { companyApplication, companyApplicationTitle } from './company-form.fixture.ts'
 import { applicant, checkEditor, fillAddressAndSubmit, fillContact, fillExperience } from './company-native-journeys.ts'
-import type { ContactStartStage } from './company-native-journeys.ts'
+import type { FormJourneyStage } from './company-native-journeys.ts'
 import { withFirefox, withNativeDriver, withSafari } from './native-webdriver.ts'
 import type { NativePage } from './native-webdriver.ts'
 
@@ -128,7 +128,7 @@ async function recordEmailDialog(page: NativePage) {
   `)
 }
 
-async function captureFormStartup(page: NativePage, url: URL, directory: string, stage: ContactStartStage) {
+async function captureFormStartup(page: NativePage, url: URL, directory: string, stage: FormJourneyStage) {
   await mkdir(directory, { recursive: true })
   try {
     const snapshot = await page.script(`
@@ -161,11 +161,13 @@ async function captureFormStartup(page: NativePage, url: URL, directory: string,
           visibleDialogs: dialogs.filter(dialog => dialog.getClientRects().length && getComputedStyle(dialog).visibility !== 'hidden').length,
           events: trace?.events ?? []
         } } : {}),
-        ...(stage === 'contact-next' ? { transition: {
+        ...(stage === 'contact-next' || stage === 'experience-next' ? { transition: {
           contact: headings.includes('İletişim'),
           experience: headings.includes('İş deneyimi'),
           address: headings.includes('Adres ve CV'),
           checkedRadios: document.querySelectorAll('[role="radio"][aria-checked="true"]').length,
+          emptyRequiredTextFields: [...document.querySelectorAll('input[required]:not([type="hidden"]),textarea[required]')]
+            .filter(field => field.getClientRects().length > 0 && field.value === '').length,
           invalidFields: document.querySelectorAll('[aria-invalid="true"]').length
         } } : {})
       }
@@ -198,11 +200,9 @@ async function verify(run: WithBrowser, browser: 'safari' | 'firefox', reportPat
       if (!runOnIPhone) expect(version).toBe(company.version)
       const url = new URL(`/f/${tenant}/${company.form.slug}?lang=tr`, origin)
       const diagnostics = runOnIPhone && process.env.WRONGFORM_NATIVE_IOS_DIAGNOSTICS
+      const capture = diagnostics ? (stage: FormJourneyStage) => captureFormStartup(page, url, diagnostics, stage) : undefined
       await fillContact(page, url, mailpit, applicant(), true,
-        diagnostics ? {
-          recordEmailDialog: () => recordEmailDialog(page),
-          capture: stage => captureFormStartup(page, url, diagnostics, stage),
-        } : undefined)
+        capture ? { recordEmailDialog: () => recordEmailDialog(page), capture } : undefined)
       let ios: { platformVersion: string; viewportWidth: number } | undefined
       if (runOnIPhone) {
         const screen = mobileScreen.parse(await page.script(`
@@ -217,7 +217,7 @@ async function verify(run: WithBrowser, browser: 'safari' | 'firefox', reportPat
         expect(screen.documentWidth).toBeLessThanOrEqual(screen.width)
         ios = { platformVersion: iosVersion, viewportWidth: screen.width }
       }
-      await fillExperience(page)
+      await fillExperience(page, capture)
       const canRead = !runOnIPhone && await checkStandaloneFile(page, pdfPath, pdf.byteLength)
       const useNativePicker = browser === 'safari' && canRead
       await fillAddressAndSubmit(page, pdfPath, useNativePicker ? undefined : pdf)
