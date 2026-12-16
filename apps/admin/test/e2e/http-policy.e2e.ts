@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { v } from '@oxog/vld'
 import { expect } from '@playwright/test'
 
@@ -47,13 +48,27 @@ async function verifyOpenApiAuthentication(origin: URL) {
   expect(mismatches).toEqual([])
 }
 
-async function verifyPackagedAssets(origin: URL, document: string, directory: string) {
-  const entries = [
-    { attribute: /<script\b[^>]*\bsrc="([^"]+)"/g, mediaType: 'text/javascript' },
-    { attribute: /<link\b[^>]*\brel="stylesheet"[^>]*\bhref="([^"]+)"/g, mediaType: 'text/css' },
-  ]
-  for (const { attribute, mediaType } of entries) {
-    const path = Array.from(document.matchAll(attribute), match => match[1]).find(src => src?.startsWith(`${directory}/`))
+function respondentScriptAssets(scriptTags: readonly string[], directory: string, nonce: string) {
+  const boot = scriptTags.find(tag => /\sdata-entry="/u.test(tag))
+  if (!boot) throw new Error('Missing respondent bootstrap script')
+  expect(boot).toContain(`nonce="${nonce}"`)
+  return ['entry', 'shim'].map(name => {
+    const path = new RegExp(`\\sdata-${name}="([^"]+)"`, 'u').exec(boot)?.[1]
+    const integrity = new RegExp(`\\sdata-${name}-integrity="([^"]+)"`, 'u').exec(boot)?.[1]
+    if (!path?.startsWith(`${directory}/`) || !integrity) throw new Error(`Missing respondent ${name} path or integrity`)
+    return { path, integrity }
+  })
+}
+
+export async function verifyPackagedAssets(origin: URL, document: string, directory: string, nonce: string) {
+  const scriptTags = [...document.matchAll(/<script\b[^>]*>/gu)].map(match => match[0])
+  const stylesheet = Array.from(document.matchAll(/<link\b[^>]*\brel="stylesheet"[^>]*\bhref="([^"]+)"/gu), match => match[1])
+    .find(path => path?.startsWith(`${directory}/`))
+  const scripts = directory === '/_runtime/assets' ? respondentScriptAssets(scriptTags, directory, nonce)
+    : [{ path: scriptTags.map(tag => /\ssrc="([^"]+)"/u.exec(tag)?.[1]).find(path => path?.startsWith(`${directory}/`)), integrity: undefined }]
+  const entries = [...scripts.map(script => ({ ...script, mediaType: 'text/javascript' })),
+    { path: stylesheet, mediaType: 'text/css', integrity: undefined }]
+  for (const { path, mediaType, integrity } of entries) {
     if (!path) throw new Error(`Missing ${mediaType} entry under ${directory}`)
 
     const url = new URL(path, origin)
@@ -63,7 +78,9 @@ async function verifyPackagedAssets(origin: URL, document: string, directory: st
     expect(asset.headers.get('x-content-type-options'), path).toBe('nosniff')
     const cacheControl = directory === '/admin/assets' ? 'public, no-cache' : 'public, max-age=31536000, immutable'
     expect(asset.headers.get('cache-control'), path).toBe(cacheControl)
-    expect(utf8.decode(await asset.arrayBuffer()).length, path).toBeGreaterThan(0)
+    const bytes = await asset.arrayBuffer()
+    expect(utf8.decode(bytes).length, path).toBeGreaterThan(0)
+    if (integrity) expect(`sha256-${createHash('sha256').update(new Uint8Array(bytes)).digest('base64')}`, path).toBe(integrity)
     const etag = asset.headers.get('etag')
     if (!etag) throw new Error('Missing asset ETag for ' + path)
     const unchanged = await fetch(url, { headers: { 'If-None-Match': etag }, redirect: 'manual' })
@@ -105,7 +122,7 @@ export async function verifyPackagedHttpPolicy(origin: URL, publicForm: URL, ses
       expect(response.headers.get('content-type')).toBe('text/html; charset=utf-8')
       const document = utf8.decode(await response.arrayBuffer())
       expect(document).toContain(`nonce="${nonce}"`)
-      await verifyPackagedAssets(origin, document, assetDirectory)
+      await verifyPackagedAssets(origin, document, assetDirectory, nonce)
     } else {
       expect(response.headers.get('content-type')).toContain('application/problem+json')
       await response.body?.cancel()

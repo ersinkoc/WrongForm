@@ -2916,6 +2916,7 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Dosyalar: paketlenmiş şirket başvuru provası, `docs/security/asvs.md`
 - Kabul kriterleri: Giriş belgesi, olağan yayımlanmış form ve anonim hesap hatası iki veritabanı düzeninde CSP, nosniff ve referrer politikalarını taşır. HTML önbelleğe alınmaz ve belge nonce değeri başlıktakiyle eşleşir. ASVS 5.0.0 kanıtları kapsadıkları yüzeyi ve HTTPS kurulum koşulunu belirtir.
 - Paketlenmiş tarayıcı provasında üç HTTP yüzeyi hem ortak hem atanmış hedefte doğrulandı. İlgili sekiz sunucu testi geçti.
+- Katılımcı belgesinin nonce değerli başlangıç betiği, uygulama girişini ve uyumluluk yükleyicisini belirtir. Paketlenmiş HTTP denetimi iki dosyanın içerik türünü, önbellek başlıklarını ve yayımlanan SHA-256 özetlerini doğrular. Derlenmiş dağıtım yerel denetimden geçti. Birim testleri, geçerli ve hatalı özet senaryolarını kapsadı. Bkz. [ADR 1297](../../adr/1297-load-respondent-modules-on-ios-16.md).
 
 ### P7-T16c — Paketlenmiş kurulumda seçili kuruluş kapsamını doğrula
 - [x] Durum
@@ -4646,6 +4647,7 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - SafariDriver gerçek iOS 16.0 oturumu açtı. Yayımlanmış formun ilk alanı görünmedi. Yerel üretim grafiği provasındaki import map eksikliği aynı açılış adımını durdurdu. [Koşu](https://github.com/ersinkoc/WrongForm/actions/runs/48630634557/job/149453307293)
 - ADR 1297 yükleyicisini içeren `320af35c` koşusunda simülatörün veri geçişi başarısız oldu. İş tarayıcı oturumu açılmadan iptal edildi. [Koşu](https://github.com/ersinkoc/WrongForm/actions/runs/49241209199) · [Yeniden deneme](https://github.com/ersinkoc/WrongForm/actions/runs/49252869299)
 - İkinci koşu da `MCCleanup.migrator` adımında veri geçişi hatası verdi ve iş SafariDriver oturumu açılmadan zaman sınırına ulaştı.
+- Sonraki koşuda simülatör açıldı ve MobileSafari başlatıldı. SafariDriver, `RWIApplication` görünmeden bağlantı zaman aşımına uğradı. [Koşu](https://github.com/ersinkoc/WrongForm/actions/runs/49554381955)
 
 ### P7-T16gre — iOS simülatörü veri geçişi hatasında dur
 
