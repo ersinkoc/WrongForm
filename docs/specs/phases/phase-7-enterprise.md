@@ -4661,6 +4661,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Yalnız oturum kurulmadan SafariDriver bağlantısı başarısız olduğunda koşunun kendi simülatöründen ekran görüntüsü ve Safari ile Web Inspector süreç kayıtları alınır. Kayıtlar aygıt kapatılmadan üretilir ve normal sürücü tanılarıyla birlikte yedi gün saklanır. Tanı komutu hataları özgün test çıkış kodunu değiştirmez.
 - Doğrulama: GitHub ekran görüntüsünde Safari ana sayfası açık. MobileSafari ve Web Inspector süreçlerinin ikisi de çalışıyordu. SafariDriver, form adresine gidilmeden önce uzak tarayıcı bağlantısında zaman aşımına uğradı. Beş yerel senaryo, form açıldıktan sonraki hatada tanı alınmadığını ve ekran görüntüsü komutunun hatasında özgün çıkış kodunun korunduğunu doğruladı. [Koşu](https://github.com/ersinkoc/WrongForm/actions/runs/49794337314) · [Tanı dosyaları](https://github.com/ersinkoc/WrongForm/actions/runs/49794337314/artifacts/16999828545)
 
+### P7-T16grh — SafariDriver öncesi simülatörde yerel web sayfasını aç
+
+- [ ] Durum
+- Bağımlılık: P7-T16grg
+- Referans: `00 §6`, ADR 1282, ADR 1315
+- Dosyalar: `tooling/browser-tests/run-native-safari.sh`, `.github/workflows/native-ios-safari.yml`
+- Kabul kriterleri: Yalnız iOS provası, SafariDriver başlamadan önce seçili simülatörde aynı koşunun hazır `/healthz` sayfasını açar. SafariDriver bağlantısının ve HTTPS katılımcı akışının sonucu gerçek iOS 16.0 koşusunda kaydedilir.
+
 ### P7-T16gre — iOS simülatörü veri geçişi hatasında dur
 
 - [x] Durum

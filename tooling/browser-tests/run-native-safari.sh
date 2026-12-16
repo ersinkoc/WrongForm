@@ -97,7 +97,13 @@ node tooling/wrongform-cli/test/native-browser-installation.ts seed "$work" "$da
 
 if [[ -z ${WRONGFORM_NATIVE_PROOF_FIREFOX:-} ]]; then
   safari_args=(--port "$driver_port")
-  if [[ -n ${WRONGFORM_NATIVE_IOS_DEVICE:-} ]]; then safari_args+=(--diagnose); fi
+  if [[ -n ${WRONGFORM_NATIVE_IOS_DEVICE:-} ]]; then
+    startup_page="http://127.0.0.1:$app_port/healthz"
+    wait_ready "$startup_page"
+    xcrun simctl openurl "$WRONGFORM_NATIVE_IOS_DEVICE" "$startup_page"
+    printf 'Asked the iOS Simulator to open the loopback health page.\n'
+    safari_args+=(--diagnose)
+  fi
   /usr/bin/safaridriver "${safari_args[@]}" >"$work/safari.log" 2>&1 &
   children+=("$!")
   wait_ready "$driver_url/status"
