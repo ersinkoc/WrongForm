@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { chmod, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { release, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { v } from '@oxog/vld'
@@ -105,6 +105,35 @@ async function checkStandaloneFile(page: NativePage, path: string, size: number)
   } finally { await page.script('document.querySelector(arguments[0])?.remove()', [selector]) }
 }
 
+async function captureFormStartup(page: NativePage, url: URL, directory: string) {
+  await mkdir(directory, { recursive: true })
+  try {
+    const snapshot = await page.script(`
+      const [origin, pathname] = arguments
+      const resources = performance.getEntriesByType('resource').flatMap(entry => {
+        const resource = new URL(entry.name)
+        if (resource.origin !== origin || !/^\\/_(runtime|modules|plugins)\\//.test(resource.pathname)) return []
+        return [{ path: resource.pathname, status: entry.responseStatus ?? null }]
+      })
+      return {
+        expectedLocation: location.origin === origin && location.pathname === pathname,
+        documentState: document.readyState,
+        fieldCount: document.querySelectorAll('input:not([type="hidden"]),textarea').length,
+        rootChildCount: document.getElementById('wf-root')?.childElementCount ?? 0,
+        nameLabelPresent: [...document.querySelectorAll('label')].some(label => label.textContent?.includes('Ad ve soyad')),
+        runtimeBoot: Boolean(document.querySelector('script[data-entry]')),
+        importMapShim: Boolean(document.querySelector('script[type="importmap-shim"]')),
+        importShimAvailable: typeof window.importShim === 'function',
+        resourceCount: resources.length,
+        resources: resources.slice(0, 40)
+      }
+    `, [url.origin, url.pathname])
+    await writeFile(join(directory, 'form-startup.json'), JSON.stringify(snapshot, null, 2) + '\n')
+  } finally {
+    await writeFile(join(directory, 'form-startup.png'), await page.screenshot())
+  }
+}
+
 async function verify(run: WithBrowser, browser: 'safari' | 'firefox', reportPath: string, runOnIPhone?: WithBrowser) {
   const tenant = 'wrongform-demo'
   const company = runOnIPhone ? await prepareMobileCompany(tenant) : await run(async (page, version) => {
@@ -126,7 +155,9 @@ async function verify(run: WithBrowser, browser: 'safari' | 'firefox', reportPat
     const journey = await (runOnIPhone ?? run)(async (page, version) => {
       if (!runOnIPhone) expect(version).toBe(company.version)
       const url = new URL(`/f/${tenant}/${company.form.slug}?lang=tr`, origin)
-      await fillContact(page, url, mailpit, applicant(), true)
+      const diagnostics = runOnIPhone && process.env.WRONGFORM_NATIVE_IOS_DIAGNOSTICS
+      await fillContact(page, url, mailpit, applicant(), true,
+        diagnostics ? () => captureFormStartup(page, url, diagnostics) : undefined)
       await page.element('h1,h2,h3', 'İş deneyimi')
       let ios: { platformVersion: string; viewportWidth: number } | undefined
       if (runOnIPhone) {

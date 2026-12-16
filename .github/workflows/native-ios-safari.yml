@@ -8,6 +8,9 @@ on:
       - .github/workflows/native-ios-safari.yml
       - tooling/browser-tests/run-native-ios-safari.sh
       - tooling/browser-tests/run-native-safari.sh
+      - apps/admin/test/e2e/company-native-journeys.ts
+      - apps/admin/test/e2e/company-native-safari.e2e.ts
+      - apps/admin/test/e2e/native-webdriver.ts
 
 permissions:
   contents: read
@@ -45,6 +48,9 @@ jobs:
             if grep -Fq 'Error: WebDriver POST /session failed:' "$output" && ! grep -Fq 'Opened native Safari ' "$output"; then
               echo 'session-failed=true' >> "$GITHUB_OUTPUT"
             fi
+            if [[ -f "$WRONGFORM_NATIVE_IOS_DIAGNOSTICS/form-startup.json" || -f "$WRONGFORM_NATIVE_IOS_DIAGNOSTICS/form-startup.png" ]]; then
+              echo 'form-startup-failed=true' >> "$GITHUB_OUTPUT"
+            fi
             exit 1
           fi
           jq -e '
@@ -65,4 +71,12 @@ jobs:
             ~/Library/Logs/com.apple.WebDriver/
             ${{ runner.temp }}/wrongform-ios-simulator/
           if-no-files-found: warn
+          retention-days: 7
+      - name: Preserve native iOS form startup diagnostics
+        if: ${{ failure() && steps.iphone-journey.outputs.form-startup-failed == 'true' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: wrongform-ios-form-startup
+          path: ${{ runner.temp }}/wrongform-ios-simulator/form-startup.*
+          if-no-files-found: error
           retention-days: 7

@@ -1,4 +1,5 @@
 import { expect, test, vi } from 'vitest'
+import { fillContact } from './company-native-journeys.js'
 import { NativePage } from './native-webdriver.js'
 
 function fixture(...values: string[]) {
@@ -49,4 +50,30 @@ test('propagates a WebDriver command failure without retrying', async () => {
 
   await expect(page.fillCharacters('input', 'ab', 'Email')).rejects.toBe(error)
   expect(locate).toHaveBeenCalledTimes(1)
+})
+
+test('decodes the WebDriver session screenshot', async () => {
+  const { page, command } = fixture()
+  const png = Buffer.from('89504e470d0a1a0a', 'hex')
+  command.mockResolvedValueOnce(png.toString('base64'))
+
+  await expect(page.screenshot()).resolves.toEqual(png)
+  expect(command).toHaveBeenCalledExactlyOnceWith('/screenshot')
+})
+
+test('keeps the first field failure if the startup diagnostic also fails', async () => {
+  const { page } = fixture()
+  vi.spyOn(page, 'goto').mockResolvedValue(null)
+  const error = new Error('First field is unavailable')
+  const fill = vi.spyOn(page, 'fill').mockRejectedValueOnce(error)
+  const capture = vi.fn<() => Promise<void>>().mockRejectedValue(new Error('Screenshot unavailable'))
+  const output = vi.spyOn(process.stderr, 'write').mockImplementation(() => true)
+
+  try {
+    await expect(fillContact(page, new URL('https://127.0.0.1/f/demo/test'), new URL('http://127.0.0.1:8025'),
+      { name: 'Test respondent', email: 'respondent@example.test' }, true, capture)).rejects.toBe(error)
+    expect(fill).toHaveBeenCalledOnce()
+    expect(capture).toHaveBeenCalledOnce()
+    expect(output).toHaveBeenCalledWith('Could not capture iOS form startup diagnostics.\n')
+  } finally { output.mockRestore() }
 })

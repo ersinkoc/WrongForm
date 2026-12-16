@@ -53,9 +53,17 @@ export function applicant(): Applicant {
   return { name: 'Firefox adayı ' + marker, email: `firefox-${marker}@example.test` }
 }
 
-export async function fillContact(page: NativePage, form: URL, mailpit: URL, person: Applicant, experienced: boolean) {
-  await page.goto(form)
-  await page.fill(control, person.name, 'Ad ve soyad')
+export async function fillContact(page: NativePage, form: URL, mailpit: URL, person: Applicant, experienced: boolean,
+  onStartupFailure?: () => Promise<void>) {
+  try {
+    await page.goto(form)
+    await page.fill(control, person.name, 'Ad ve soyad')
+  } catch (error) {
+    await onStartupFailure?.().catch(() => {
+      process.stderr.write('Could not capture iOS form startup diagnostics.\n')
+    })
+    throw error
+  }
   await page.fillCharacters(control, person.email, 'E-posta adresi')
   await page.fill(control, '12345098710', 'T.C. kimlik numarası')
   await page.click('label,[role="radio"]', experienced ? 'Var' : 'Yok')

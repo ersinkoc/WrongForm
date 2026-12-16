@@ -4671,6 +4671,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Yalnız iOS provası, SafariDriver başlamadan önce seçili simülatörde aynı koşunun hazır `/healthz` sayfasını açar. SafariDriver bağlantısının ve HTTPS katılımcı akışının sonucu gerçek iOS 16.0 koşusunda kaydedilir.
 - Doğrulama: GitHub günlüğü seçili simülatöre açma isteğini ve kurulan gerçek iOS 16.0 Safari oturumunu kaydetti. Katılımcı testi `Ad ve soyad` alanını beklerken durdu. [Koşu](https://github.com/ersinkoc/WrongForm/actions/runs/49804556662/job/153445115324)
 
+### P7-T16gri — iOS form açılışını Safari oturumu içinden kaydet
+
+- [ ] Durum
+- Bağımlılık: P7-T16grh
+- Referans: `00 §6`, ADR 1297, ADR 1318
+- Dosyalar: iOS GitHub iş akışı ve yerel tarayıcı uçtan uca provası
+- Kabul kriterleri: Yalnız iPhone kabul provasının ilk gezinme veya alan hatasında, aynı Safari oturumundan ekran görüntüsü ve sınırlı yükleme özeti alınır. Tanı hatası özgün sonucu değiştirmez. CI dosyaları ayrı çıktı olarak yedi gün saklar.
+
 ### P7-T16gre — iOS simülatörü veri geçişi hatasında dur
 
 - [x] Durum

@@ -133,6 +133,10 @@ export class NativePage {
   script(script: string, args: readonly unknown[] = []) { return this.request('/execute/sync', 'POST', { script, args }) }
   cookie(name: string) { return this.request('/cookie/' + encodeURIComponent(name)) }
 
+  async screenshot() {
+    return Buffer.from(v.string().parse(await this.request('/screenshot')), 'base64')
+  }
+
   async click(selector: string, text?: string) {
     const target = await this.element(`:is(${selector}):not(:disabled):not([aria-disabled="true"])`, text)
     await this.request(target + '/click', 'POST', {})
