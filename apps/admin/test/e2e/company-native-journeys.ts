@@ -107,6 +107,13 @@ export async function fillContact(page: NativePage, form: URL, mailpit: URL, per
   }
 }
 
+export async function fillExperience(page: NativePage) {
+  await page.fill(control, 'Örnek Şirket', 'Şirket')
+  await page.fill(control, 'Tasarımcı', 'Pozisyon')
+  await page.tap(button, 'İleri')
+  await page.element('h1,h2,h3', 'Adres ve CV')
+}
+
 export async function fillAddressAndSubmit(page: NativePage, pdfPath: string, droppedPdf?: Uint8Array) {
   await page.fill(control, 'Örnek Mahalle', 'Mahalle veya köy')
   await page.fill(control, street, 'Cadde, sokak ve bina no')
@@ -186,7 +193,7 @@ export async function fillAddressAndSubmit(page: NativePage, pdfPath: string, dr
     `, [fileInput])
     throw new Error('The PDF was not shown as attached. ' + JSON.stringify(evidence), { cause: error })
   }
-  await page.click(button, 'İleri')
+  await page.tap(button, 'İleri')
   try {
     await page.element('h1,h2,h3', 'Aydınlatma ve açık rıza')
   } catch (error) {
@@ -201,7 +208,8 @@ export async function fillAddressAndSubmit(page: NativePage, pdfPath: string, dr
     `)
     throw new Error('The address step did not advance to consent. ' + JSON.stringify(evidence), { cause: error })
   }
-  await page.click('[role="checkbox"],input[type="checkbox"]')
-  await page.click(button, 'Yanıtı gönder')
+  await page.tap('button[role="checkbox"]')
+  await page.element('button[role="checkbox"][aria-checked="true"]')
+  await page.tap(button, 'Yanıtı gönder')
   await page.element('h1,h2,h3', 'Başvurun alındı')
 }

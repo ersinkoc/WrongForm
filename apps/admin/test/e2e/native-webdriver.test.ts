@@ -1,5 +1,5 @@
 import { expect, test, vi } from 'vitest'
-import { fillContact } from './company-native-journeys.js'
+import { fillAddressAndSubmit, fillContact } from './company-native-journeys.js'
 import { NativePage, withSafari } from './native-webdriver.js'
 
 function fixture(values: readonly unknown[] = [], iphone = false) {
@@ -27,6 +27,29 @@ test.each([
       capabilities: { alwaysMatch: { browserName: 'safari', acceptInsecureCerts } },
     })
   } finally { vi.unstubAllGlobals() }
+})
+
+test('activates the remaining iPhone form buttons and verifies consent before submitting', async () => {
+  const { page, locate } = fixture([], true)
+  vi.spyOn(page, 'fill').mockResolvedValue(undefined)
+  vi.spyOn(page, 'fillCharacters').mockResolvedValue(undefined)
+  vi.spyOn(page, 'upload').mockResolvedValue(undefined)
+  vi.spyOn(page, 'click').mockResolvedValue(undefined)
+  const tap = vi.spyOn(page, 'tap').mockImplementation(async (_selector, label) => {
+    if (label === 'Yanıtı gönder') {
+      expect(locate).toHaveBeenLastCalledWith('button[role="checkbox"][aria-checked="true"]')
+    }
+  })
+  locate.mockReset().mockResolvedValue('/element/fixture')
+
+  await fillAddressAndSubmit(page, '/fixture.pdf')
+
+  expect(tap.mock.calls).toEqual([
+    ['button,[role="button"]', 'İleri'],
+    ['button[role="checkbox"]'],
+    ['button,[role="button"]', 'Yanıtı gönder'],
+  ])
+  expect(locate).toHaveBeenLastCalledWith('h1,h2,h3', 'Başvurun alındı')
 })
 
 test('activates an iPhone control with a native touch sequence at its hit-tested point', async () => {

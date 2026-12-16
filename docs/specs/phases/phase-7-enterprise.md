@@ -4773,7 +4773,7 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 
 ### P7-T16grs — iPhone iletişim adımındaki kontrolleri yerel girişle etkinleştir
 
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T16grp, P7-T16grq
 - Referans: `00 §6`, ADR 1282, ADR 1326, ADR 1329, ADR 1332
 - Dosyalar: `apps/admin/test/e2e/native-webdriver{,.test}.ts`, `apps/admin/test/e2e/company-native-journeys.ts`
@@ -4781,6 +4781,7 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Yerel doğrulama: WebDriver testleri dokunma dizisini, örtülü hedefte durmayı, masaüstü komutunu ve aynı iPhone oturumunda yerel Boşluk tuşuna geçişi doğruladı. Paketlenmiş WebKit 16.0'da ayrı dokunma ve klavye provaları doğrulama penceresini açtı, e-posta kodunu ve form gönderimini tamamladı, her biri veritabanına bir yanıt kaydetti. Gerçek iPhone klavye koşusu bekleniyor.
 - Gerçek Safari iOS 16.0 sürücüsü `POST /actions` isteğine `not implemented` verdi. Yerel klavye yolu ADR 1332 altında tanımlanır. [Koşu](https://github.com/ersinkoc/WrongForm/actions/runs/49848386855/job/153600557533)
 - Intel üzerindeki gerçek iOS 16.0 oturumu klavye yoluna geçti ve e-posta doğrulaması tamamlandı. Prova sonraki sayfayı beklerken durdu. [Koşu](https://github.com/ersinkoc/WrongForm/actions/runs/49869422682/job/153675306780)
+- Sonraki iOS 16.0 koşusunda klavye yolu e-posta doğrulamasını ve deneyim seçiminin gerektirdiği sayfaya geçişi tamamladı. [Koşu](https://github.com/ersinkoc/WrongForm/actions/runs/49874040420/job/153691661222)
 
 ### P7-T16grt — Yerel tarayıcı provasının posta kodunu bütün olarak gir
 
@@ -4805,12 +4806,22 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 
 ### P7-T16grv — Yerel form provasının ilk sayfa geçişini doğrula
 
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T16grp, P7-T16grq
 - Referans: `00 §6`, Faz 3 §2, ADR 0319, ADR 1332, ADR 1334
 - Dosyalar: `apps/admin/test/e2e/{company-native-journeys,company-native-safari.e2e,company-native-firefox.e2e,native-webdriver.test}.ts`
 - Kabul kriterleri: E-posta doğrulaması tamamlandıktan sonra ilk `İleri` düğmesi iPhone'da mevcut yerel giriş yolunu, masaüstünde mevcut tıklamayı kullanır. `Var` için deneyim, `Yok` için adres başlığı görünür olmalıdır. Geçiş durursa iPhone tanısı sayfa göstergelerini, seçili radyo ve geçersiz kontrol sayılarını tutar. Yanıt değerleri rapora yazılmaz ve özgün hata korunur.
 - Yerel doğrulama: WebDriver testleri iki başlığı ve başarısız geçişin özgün hatasını denetledi. Paketlenmiş WebKit 16.0 provası `Var` yanıtıyla e-postayı doğruladı, Boşluk tuşuyla deneyim sayfasına geçti, PDF'yi yükledi ve PostgreSQL'de bir yanıt kaydetti.
+- Gerçek iOS 16.0 koşusu deneyim sayfasını ve iki metin alanını buldu. Bu sayfanın `İleri` düğmesinde düz WebDriver tıklaması `element not interactable` verdi. Yerel Firefox'un iki sürümü, iki veritabanı düzeninde toplam sekiz yanıt kaydetti.
+
+### P7-T16grw — Yerel form provasının kalan düğmelerini etkinleştir
+
+- [ ] Durum
+- Bağımlılık: P7-T16grs, P7-T16grv
+- Referans: `00 §6`, Faz 3 §2, ADR 0319, ADR 1335
+- Dosyalar: `apps/admin/test/e2e/{company-native-journeys,company-native-safari.e2e,company-native-firefox.e2e,native-webdriver.test}.ts`
+- Kabul kriterleri: Deneyim ve adres adımlarında `İleri`, rıza kontrolü ve gönderim iPhone'da yerel giriş yolunu, masaüstünde mevcut tıklamayı kullanır. Deneyimden sonra adres başlığı, gönderimden önce açık rızanın seçildiği ve sonrasında makbuz doğrulanır.
+- Yerel doğrulama: WebDriver testi rıza doğrulanmadan gönderim komutu çağrılmadığını denetledi. Paketlenmiş WebKit 16.0 provası tüm sihirbaz düğmelerini ve rıza kontrolünü Boşluk tuşuyla etkinleştirdi, bir PDF yükledi ve PostgreSQL'de bir yanıt kaydetti.
 
 ### P7-T16gre — iOS simülatörü veri geçişi hatasında dur
 

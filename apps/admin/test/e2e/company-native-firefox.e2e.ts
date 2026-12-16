@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { expect } from '@playwright/test'
 import { receiveMessage, testPdf } from './company-form.e2e.ts'
 import { companyApplication, companyApplicationTitle } from './company-form.fixture.ts'
-import { applicant, button, checkEditor, control, fillAddressAndSubmit, fillContact, street } from './company-native-journeys.ts'
+import { applicant, button, checkEditor, control, fillAddressAndSubmit, fillContact, fillExperience, street } from './company-native-journeys.ts'
 import { withCompanyInstallation } from './company-installation.e2e.ts'
 import { withFirefox, withNativeDriver } from './native-webdriver.ts'
 import type { NativePage } from './native-webdriver.ts'
@@ -56,9 +56,7 @@ try {
       const publicForm = new URL(`/f/${fixture.tenant}/${form.slug}?lang=tr`, fixture.origin)
       await withFirefox(driver, binary, desktop, async page => {
         await fillContact(page, publicForm, fixture.mailpit, applicant(), true)
-        await page.fill(control, 'Örnek Şirket', 'Şirket')
-        await page.fill(control, 'Tasarımcı', 'Pozisyon')
-        await page.click(button, 'İleri')
+        await fillExperience(page)
         await fillAddressAndSubmit(page, pdfPath)
       }, 'tr-TR')
       const resume = await withFirefox(driver, binary, mobile, page => saveForLater(page, publicForm, fixture.mailpit, applicant()), 'tr-TR')

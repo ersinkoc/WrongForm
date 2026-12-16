@@ -10,7 +10,7 @@ import type { WrongformClientOptions } from '@wrongform/sdk'
 import { withCompanyEditor } from './company-editor.e2e.ts'
 import { testPdf } from './company-form.e2e.ts'
 import { companyApplication, companyApplicationTitle } from './company-form.fixture.ts'
-import { applicant, button, checkEditor, control, fillAddressAndSubmit, fillContact } from './company-native-journeys.ts'
+import { applicant, checkEditor, fillAddressAndSubmit, fillContact, fillExperience } from './company-native-journeys.ts'
 import type { ContactStartStage } from './company-native-journeys.ts'
 import { withFirefox, withNativeDriver, withSafari } from './native-webdriver.ts'
 import type { NativePage } from './native-webdriver.ts'
@@ -217,9 +217,7 @@ async function verify(run: WithBrowser, browser: 'safari' | 'firefox', reportPat
         expect(screen.documentWidth).toBeLessThanOrEqual(screen.width)
         ios = { platformVersion: iosVersion, viewportWidth: screen.width }
       }
-      await page.fill(control, 'Örnek Şirket', 'Şirket')
-      await page.fill(control, 'Tasarımcı', 'Pozisyon')
-      await page.click(button, 'İleri')
+      await fillExperience(page)
       const canRead = !runOnIPhone && await checkStandaloneFile(page, pdfPath, pdf.byteLength)
       const useNativePicker = browser === 'safari' && canRead
       await fillAddressAndSubmit(page, pdfPath, useNativePicker ? undefined : pdf)
