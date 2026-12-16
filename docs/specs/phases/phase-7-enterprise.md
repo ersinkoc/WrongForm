@@ -4749,6 +4749,15 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Yalnız iPhone kabul provasının doğrulama penceresi açılamadığında, aynı oturum sınırlı olay türlerini, düğmeye ulaşıp ulaşmadıklarını ve pencere durumunu kaydeder. Alan değerleri ve istek içeriği özete girmez. Tanı hataları özgün prova hatasını değiştirmez.
 - Yerel doğrulama: Paketlenmiş WebKit 16.0 provası dokunmanın ve tıklamanın düğmeye ulaştığını, bir görünür pencere açıldığını ve veritabanında bir yanıt kaldığını gösterdi. WebDriver testleri tanının düğme komutundan önce başladığını ve özgün hata ile aşamanın korunduğunu doğruladı. Gerçek iPhone tanısı bekleniyor.
 
+### P7-T16grq — iPhone provasındaki metni önce tek yerel komutla gir
+
+- [ ] Durum
+- Bağımlılık: P7-T16grl
+- Referans: `00 §6`, ADR 1282, ADR 1304, ADR 1327
+- Dosyalar: `apps/admin/test/e2e/native-webdriver{,.test}.ts`
+- Kabul kriterleri: Yalnız iPhone Safari oturumunda, değeri denetlenen metin girişinin ilk denemesi tek bir yerel WebDriver tuş gönderme komutu kullanır. Alanın tamamı eşleşmezse alan temizlenir ve bir kez karakter karakter girilir. İkinci eşleşmeme ve komut hatası provayı durdurur. Girilen değer hata metnine eklenmez.
+- Yerel doğrulama: WebDriver testleri ilk iPhone komutunda tam metni, eşleşmeme sonrasında tek karakter dizisini ve iki aşamadaki değer denetimini doğruladı. Oturum kapanışı hata verdiğinde özgün prova hatasının korunduğu da sınandı. Gerçek iPhone koşusu bekleniyor.
+
 ### P7-T16gre — iOS simülatörü veri geçişi hatasında dur
 
 - [x] Durum

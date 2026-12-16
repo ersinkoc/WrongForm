@@ -103,30 +103,35 @@ export async function withSafari<T>(origin: string, work: (page: NativePage, ver
     if (deviceId && capabilities.platformName?.toLowerCase() !== 'ios') throw new Error('Expected an iOS Safari session')
     process.stdout.write(`Opened native Safari ${capabilities.browserVersion} on ${capabilities.platformName ?? 'macOS'}.\n`)
     return work(page, capabilities.browserVersion)
-  })
+  }, Boolean(deviceId))
 }
 
 async function withSession<T>(origin: string, alwaysMatch: Readonly<Record<string, unknown>>,
-  work: (page: NativePage, capabilities: v.infer<typeof sessionInfo>['capabilities']) => Promise<T>) {
+  work: (page: NativePage, capabilities: v.infer<typeof sessionInfo>['capabilities']) => Promise<T>, wholeTextFirst = false) {
   const session = sessionInfo.parse(await command(origin, '/session', 'POST', { capabilities: { alwaysMatch } }))
   const path = '/session/' + encodeURIComponent(session.sessionId)
-  let completed = false
+  let result: T
+  let cleanupFailure: { error: unknown } | undefined
   try {
-    const page = new NativePage((route, method, body) => command(origin, path + route, method, body))
-    const result = await work(page, session.capabilities)
-    completed = true
-    return result
+    const page = new NativePage((route, method, body) => command(origin, path + route, method, body), wholeTextFirst)
+    result = await work(page, session.capabilities)
   } finally {
     try { await command(origin, path, 'DELETE') }
-    catch (error) { if (completed) throw error }
+    catch (error) { cleanupFailure = { error } }
   }
+  if (cleanupFailure) throw cleanupFailure.error
+  return result
 }
 
 type SessionCommand = (route: string, method?: string, body?: Readonly<Record<string, unknown>>) => Promise<unknown>
 
 export class NativePage {
   private readonly request: SessionCommand
-  constructor(request: SessionCommand) { this.request = request }
+  private readonly wholeTextFirst: boolean
+  constructor(request: SessionCommand, wholeTextFirst = false) {
+    this.request = request
+    this.wholeTextFirst = wholeTextFirst
+  }
 
   goto(url: URL) { return this.request('/url', 'POST', { url: url.href }) }
   refresh() { return this.request('/refresh', 'POST', {}) }
@@ -152,7 +157,8 @@ export class NativePage {
     for (let attempt = 0; attempt < 2; attempt++) {
       const target = await this.element(selector, label, Boolean(label))
       await this.request(target + '/clear', 'POST', {})
-      for (const character of text) await this.request(target + '/value', 'POST', { text: character })
+      const entries = this.wholeTextFirst && attempt === 0 && text.length > 0 ? [text] : text
+      for (const entry of entries) await this.request(target + '/value', 'POST', { text: entry })
       const element = { [elementKey]: decodeURIComponent(target.slice('/element/'.length)) }
       if (await this.script('return arguments[0].value', [element]) === text) return
     }

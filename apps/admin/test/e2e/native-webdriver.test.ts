@@ -2,9 +2,9 @@ import { expect, test, vi } from 'vitest'
 import { fillContact } from './company-native-journeys.js'
 import { NativePage, withSafari } from './native-webdriver.js'
 
-function fixture(...values: string[]) {
+function fixture(values: readonly string[] = [], wholeTextFirst = false) {
   const command = vi.fn<ConstructorParameters<typeof NativePage>[0]>().mockResolvedValue(null)
-  const page = new NativePage(command)
+  const page = new NativePage(command, wholeTextFirst)
   const locate = vi.spyOn(page, 'element').mockResolvedValueOnce('/element/first').mockResolvedValueOnce('/element/second')
   const read = vi.spyOn(page, 'script')
   for (const value of values) read.mockResolvedValueOnce(value)
@@ -29,8 +29,25 @@ test.each([
   } finally { vi.unstubAllGlobals() }
 })
 
+test.each([false, true])('preserves the native session result when cleanup also fails (journey failure %s)', async journeyFails => {
+  const driver = vi.fn<typeof fetch>()
+    .mockResolvedValueOnce(Response.json({ value: {
+      sessionId: 'fixture', capabilities: { browserName: 'safari', browserVersion: '16.0', platformName: 'iOS' },
+    } }))
+    .mockResolvedValueOnce(Response.json({ value: { message: 'cleanup failed' } }, { status: 500 }))
+  vi.stubGlobal('fetch', driver)
+  const error = new Error('Journey failed')
+  try {
+    const journey = withSafari('http://127.0.0.1:6105', async () => {
+      if (journeyFails) throw error
+    }, 'fixture-device')
+    if (journeyFails) await expect(journey).rejects.toBe(error)
+    else await expect(journey).rejects.toThrow('WebDriver DELETE /session/fixture failed: cleanup failed')
+  } finally { vi.unstubAllGlobals() }
+})
+
 test('types once when the complete field value matches', async () => {
-  const { page, locate, read } = fixture('ab')
+  const { page, locate, read } = fixture(['ab'])
 
   await page.fillCharacters('input', 'ab', 'Email')
 
@@ -39,7 +56,7 @@ test('types once when the complete field value matches', async () => {
 })
 
 test('locates and clears the control again before retrying incomplete input', async () => {
-  const { page, command, locate } = fixture('a', 'ab')
+  const { page, command, locate } = fixture(['a', 'ab'])
 
   await page.fillCharacters('input', 'ab', 'Email')
 
@@ -54,8 +71,35 @@ test('locates and clears the control again before retrying incomplete input', as
   ])
 })
 
+test('sends iPhone text in one native command when the full value matches', async () => {
+  const { page, command, read } = fixture(['ab'], true)
+
+  await page.fillCharacters('input', 'ab', 'Email')
+
+  expect(command.mock.calls).toEqual([
+    ['/element/first/clear', 'POST', {}],
+    ['/element/first/value', 'POST', { text: 'ab' }],
+  ])
+  expect(read).toHaveBeenCalledOnce()
+})
+
+test('retries incomplete whole iPhone input with native character entry', async () => {
+  const { page, command, read } = fixture(['a', 'ab'], true)
+
+  await page.fillCharacters('input', 'ab', 'Email')
+
+  expect(command.mock.calls).toEqual([
+    ['/element/first/clear', 'POST', {}],
+    ['/element/first/value', 'POST', { text: 'ab' }],
+    ['/element/second/clear', 'POST', {}],
+    ['/element/second/value', 'POST', { text: 'a' }],
+    ['/element/second/value', 'POST', { text: 'b' }],
+  ])
+  expect(read).toHaveBeenCalledTimes(2)
+})
+
 test('fails after two incomplete attempts without reporting the field value', async () => {
-  const { page, locate } = fixture('a', 'b')
+  const { page, locate } = fixture(['a', 'b'])
 
   await expect(page.fillCharacters('input', 'ab', 'Email')).rejects.toThrow(/^WebDriver did not enter the expected input for Email$/u)
   expect(locate).toHaveBeenCalledTimes(2)
