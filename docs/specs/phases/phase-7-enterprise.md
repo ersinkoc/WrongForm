@@ -4935,12 +4935,20 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 
 ### P7-T16gw — PostgreSQL imajını temiz Docker istemci yapılandırmasıyla çek
 
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T16cg
 - Referans: `02 §9`, ADR 1338
 - Dosyalar: `.github/workflows/ci.yml`, test konvansiyonları
 - Kabul kriterleri: Yalnız PostgreSQL HTTP gecikme işinin Compose başlangıcı boş bir geçici Docker istemci dizini kullanır. Aynı genel PostgreSQL imajı ve ölçümler korunur. İmaj çekme hatası işi durdurur.
-- Yerel doğrulama: Boş Docker yapılandırmasıyla `postgres:19-alpine` yeniden çekildi ve Compose sağlıklı PostgreSQL başlattı. Migration ve kiracı izolasyonu geçti. 100 alanlı gönderimin p95 süresi 61 ms, 1.000 formluk kütüphanenin en yavaş sayfası 32 ms ölçüldü. Her iki eşik 300 ms. GitHub koşucusunda doğrulama açık.
+- Yerelde imaj yeniden çekildi ve migration ile kiracı izolasyonu geçti. GitHub koşucusu aynı imajı çekti ve iki ölçümü tamamladı. 100 alanlı gönderimin p95 süresi 64 ms, 1.000 formluk kütüphanenin en yavaş sayfası 211 ms oldu. Her iki eşik 300 ms. [CI](https://github.com/ersinkoc/WrongForm/actions/runs/49900414416/job/153785510447)
+
+### P7-T16gx — Genel imaj kullanan CI işlerinde temiz Docker yapılandırmasını kullan
+
+- [ ] Durum
+- Bağımlılık: P7-T16gw
+- Referans: `02 §9`, ADR 1339
+- Dosyalar: `.github/actions/setup-public-docker/action.yml`, `.github/workflows/ci.yml`, test konvansiyonları
+- Kabul kriterleri: Altı genel imaj işi Docker çalıştırmadan önce iş başına temiz bir istemci dizini oluşturur. Compose ile doğrudan Docker komutları aynı ayarı kullanır. İşler mevcut imajlarını çekip mevcut kabul kontrollerini tamamlar.
 
 ## 4. Çıkış kapısı
 

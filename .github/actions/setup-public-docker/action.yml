@@ -1,0 +1,10 @@
+name: Prepare Docker for public images
+description: Use an empty, job-local Docker client configuration for public image pulls and builds
+runs:
+  using: composite
+  steps:
+    - name: Isolate Docker client configuration
+      shell: bash
+      run: |
+        docker_config="$(mktemp -d "$RUNNER_TEMP/wrongform-docker.XXXXXX")"
+        printf 'DOCKER_CONFIG=%s\n' "$docker_config" >> "$GITHUB_ENV"
