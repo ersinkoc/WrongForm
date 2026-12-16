@@ -1,6 +1,6 @@
 import { expect, test, vi } from 'vitest'
 import { fillAddressAndSubmit, fillContact, fillExperience } from './company-native-journeys.js'
-import { NativePage, withSafari } from './native-webdriver.js'
+import { NativePage, reopenIPhoneSafari, withSafari } from './native-webdriver.js'
 
 function fixture(values: readonly unknown[] = [], iphone = false) {
   const command = vi.fn<ConstructorParameters<typeof NativePage>[0]>().mockResolvedValue(null)
@@ -10,6 +10,34 @@ function fixture(values: readonly unknown[] = [], iphone = false) {
   for (const value of values) read.mockResolvedValueOnce(value)
   return { page, command, locate, read }
 }
+
+test.each(['launch', 'openurl', 'success'] as const)('reports and bounds each iPhone restart command (%s)', failure => {
+  const health = 'http://127.0.0.1:6105/healthz'
+  const stopped = new Error('simulator command failed')
+  const run = vi.fn<(args: readonly string[], timeout: number) => void>(args => {
+    if (args[1] === failure) throw stopped
+  })
+  const output = vi.spyOn(process.stdout, 'write').mockImplementation(() => true)
+  try {
+    const reopen = () => reopenIPhoneSafari('fixture-device', health, run)
+    if (failure === 'success') expect(reopen).not.toThrow()
+    else expect(reopen).toThrow(stopped)
+    expect(run.mock.calls).toEqual([
+      [['simctl', 'launch', '--terminate-running-process', 'fixture-device', 'com.apple.mobilesafari'], 60_000],
+      ...(failure === 'launch' ? [] : [[['simctl', 'openurl', 'fixture-device', health], 60_000]]),
+    ])
+    expect(output).toHaveBeenNthCalledWith(1, 'Relaunching MobileSafari on the test simulator.\n')
+    if (failure !== 'launch') expect(output).toHaveBeenNthCalledWith(2, 'Opening the health page in restarted MobileSafari.\n')
+  } finally { output.mockRestore() }
+})
+
+test('rejects a non-fixture address before restarting MobileSafari', () => {
+  const run = vi.fn()
+
+  expect(() => reopenIPhoneSafari('fixture-device', 'http://example.test:6105/healthz', run))
+    .toThrow('Expected the iPhone loopback health page')
+  expect(run).not.toHaveBeenCalled()
+})
 
 test.each([
   { device: 'fixture-device', platform: 'iOS', acceptInsecureCerts: false },

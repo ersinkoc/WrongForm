@@ -12,7 +12,7 @@ import { testPdf } from './company-form.e2e.ts'
 import { companyApplication, companyApplicationTitle } from './company-form.fixture.ts'
 import { applicant, checkEditor, fillAddressAndSubmit, fillContact, fillExperience } from './company-native-journeys.ts'
 import type { FormJourneyStage } from './company-native-journeys.ts'
-import { withFirefox, withNativeDriver, withSafari } from './native-webdriver.ts'
+import { reopenIPhoneSafari, withFirefox, withNativeDriver, withSafari } from './native-webdriver.ts'
 import type { NativePage } from './native-webdriver.ts'
 
 type WithBrowser = <T>(work: (page: NativePage, version: string) => Promise<T>) => Promise<T>
@@ -236,14 +236,7 @@ if (firefox && geckodriver) {
 } else {
   const deviceId = process.env.WRONGFORM_NATIVE_IOS_DEVICE
   const startupPage = process.env.WRONGFORM_NATIVE_IOS_STARTUP_PAGE
-  const reopen = deviceId && startupPage ? () => {
-    const url = new URL(startupPage)
-    if (url.protocol !== 'http:' || url.hostname !== '127.0.0.1' || !url.port || url.pathname !== '/healthz' ||
-      url.username || url.password || url.search || url.hash) throw new Error('Expected the iPhone loopback health page')
-    const options = { timeout: 20_000, stdio: 'pipe' } as const
-    execFileSync('xcrun', ['simctl', 'launch', '--terminate-running-process', deviceId, 'com.apple.mobilesafari'], options)
-    execFileSync('xcrun', ['simctl', 'openurl', deviceId, url.href], options)
-  } : undefined
+  const reopen = deviceId && startupPage ? () => reopenIPhoneSafari(deviceId, startupPage) : undefined
   await verify(work => withSafari(driver.origin, work), 'safari', report,
     deviceId ? work => withSafari(driver.origin, work, deviceId, reopen) : undefined)
 }

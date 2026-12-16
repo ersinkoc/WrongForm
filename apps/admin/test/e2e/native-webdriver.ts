@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process'
+import { execFileSync, spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { setTimeout as pause } from 'node:timers/promises'
 import { v } from '@oxog/vld'
@@ -120,6 +120,20 @@ export async function withSafari<T>(origin: string, work: (page: NativePage, ver
 function isIPhoneAttachTimeout(error: unknown) {
   return error instanceof WebDriverCommandError && error.driverCode === 'session not created' &&
     error.message.includes('waiting for its RWIApplication to appear')
+}
+
+export function reopenIPhoneSafari(deviceId: string, startupPage: string,
+  run: (args: readonly string[], timeout: number) => void = (args, timeout) => {
+    execFileSync('xcrun', args, { timeout, stdio: 'pipe' })
+  }) {
+  const url = new URL(startupPage)
+  if (url.protocol !== 'http:' || url.hostname !== '127.0.0.1' || !url.port || url.pathname !== '/healthz' ||
+    url.username || url.password || url.search || url.hash) throw new Error('Expected the iPhone loopback health page')
+  const timeout = 60_000
+  process.stdout.write('Relaunching MobileSafari on the test simulator.\n')
+  run(['simctl', 'launch', '--terminate-running-process', deviceId, 'com.apple.mobilesafari'], timeout)
+  process.stdout.write('Opening the health page in restarted MobileSafari.\n')
+  run(['simctl', 'openurl', deviceId, url.href], timeout)
 }
 
 async function openSession(origin: string, alwaysMatch: Readonly<Record<string, unknown>>, iphone: boolean, reopen?: () => void) {

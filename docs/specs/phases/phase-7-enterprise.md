@@ -4626,12 +4626,13 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 
 ### P7-T16gpb — Masaüstü Safari karakter hatasında alanı bir kez yeniden yaz
 
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T16go, P7-T16gp
 - Referans: `00 §6`, ADR 1304, ADR 1341
 - Dosyalar: `apps/admin/test/e2e/native-webdriver{.ts,.test.ts}`
 - Kabul kriterleri: Yalnız masaüstü Safari'nin ilk karakter girişindeki `unknown error` ve `Invalid character: '\0'` yanıtı toparlanmayı başlatır. Alan tekrar bulunup temizlenir, bütün metin bir yerel komutla gönderilir ve alanın tam değeri doğrulanır. İkinci deneme başarısızsa prova durur. iOS, Firefox, temizleme ve taşıma hataları bu yolu kullanmaz.
 - Yerel doğrulama: Düzeltmeden önce üç toparlanma senaryosu başarısızdı. Düzeltmeden sonra 55 WebDriver ve başlatıcı testi geçti. Tam değer, ikinci komut hatası, eksik değer, başka sürücü cevabı, yanıtsız istek ve iPhone ayrımı denetlendi.
+- GitHub doğrulaması: Yeni giriş yolu eklendikten sonra Safari 27.2 akışı Intel ve ARM64 üzerinde tamamlandı. Her iki koşu PDF yüklemesini ve bir kalıcı yanıtı doğruladı. [Intel raporu](https://github.com/ersinkoc/WrongForm/actions/runs/49908634070/artifacts/17052886077) · [ARM64 raporu](https://github.com/ersinkoc/WrongForm/actions/runs/49908634070/artifacts/17051242798)
 
 ### P7-T16gq — Safari 16'da imza ve çizim tarama beklemesini sürdür
 
@@ -4870,6 +4871,15 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Dosyalar: `apps/admin/test/e2e/{company-native-journeys,native-webdriver,native-webdriver.test}.ts`
 - Kabul kriterleri: iPhone provasının il ve ilçe alanları etkin hale gelince doğrulanmış metin girilir. Yerel Aşağı Ok komutundan sonra beklenen seçeneğin etkin olduğu doğrulanır ve yerel Enter seçimi kaydeder. Açılır liste kapanır ve alan seçili etiketi gösterir. Yanlış etkin seçenek veya kaydedilmemiş değer provayı durdurur. Masaüstü seçimi tıklamayla sürer.
 - Yerel doğrulama: 59 WebDriver ve başlatıcı testi geçti. Paketlenmiş WebKit 16.0 provası Ankara ve Çankaya'yı klavyeyle seçti, PDF'yi yükledi, rızayı doğruladı ve PostgreSQL'de bir yanıt kaydetti. Gerçek iOS koşusu açık.
+
+### P7-T16grab — iPhone Safari yeniden açma adımlarını ayrı sürelerle sınırla
+
+- [ ] Durum
+- Bağımlılık: P7-T16grf, P7-T16grr
+- Referans: `00 §6`, ADR 1294, ADR 1337, ADR 1343
+- Dosyalar: `apps/admin/test/e2e/{company-native-safari.e2e,native-webdriver,native-webdriver.test}.ts`
+- Kabul kriterleri: Var olan MobileSafari yeniden açma yolunda aynı geçici aygıtta uygulamanın başlatılması ve yerel sağlık sayfasının açılması ayrı ayrı 60 saniyeyle sınırlanır. Başlatıcının günlüğü iki adımı ayrı gösterir. Başlatma hatası sayfayı açmayı, her iki komut hatası SafariDriver'ın son bağlantısını engeller. Yalnız doğrulanan yerel sağlık adresi kullanılır.
+- Yerel doğrulama: 63 WebDriver ve başlatıcı testi geçti. İki komutun sırası, ayrı süre sınırları, her adımın günlük kaydı, komut başarısızlığında durma ve harici adresi reddetme doğrulandı.
 
 ### P7-T16gre — iOS simülatörü veri geçişi hatasında dur
 
