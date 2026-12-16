@@ -65,17 +65,19 @@ cleanup() {
 trap cleanup EXIT
 boot_log=$(mktemp "${TMPDIR:-/tmp}/wrongform-ios-boot.XXXXXX")
 developer_dir=${DEVELOPER_DIR:-$(xcode-select -p)}
-simulator_open_args=(-a "$developer_dir/Applications/Simulator.app")
 for attempt in 1 2; do
   device=$(xcrun simctl create 'WrongForm Safari iOS 16.0' "$device_type" "$runtime")
-  open "${simulator_open_args[@]}" --args -CurrentDeviceUDID "$device"
+  if [[ $attempt == 1 ]]; then
+    open -a "$developer_dir/Applications/Simulator.app" --args -CurrentDeviceUDID "$device"
+  else
+    xcrun simctl boot "$device"
+  fi
   wait_for_booted_device "$device"
   LC_ALL=C xcrun simctl bootstatus "$device" 2>&1 | tee "$boot_log"
   if ! grep -Eq '^[[:space:]]*Data Migration Failed[[:space:]]*$' "$boot_log"; then break; fi
   printf 'The iOS 16.0 Simulator failed data migration before Safari could start.\n' >&2
   if [[ $attempt == 2 ]]; then exit 1; fi
   remove_device
-  simulator_open_args=(-n "${simulator_open_args[@]}")
   printf 'Retrying the iOS 16.0 boot on a new Simulator device.\n'
 done
 xcrun simctl launch "$device" com.apple.mobilesafari

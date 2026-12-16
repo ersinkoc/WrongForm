@@ -11,11 +11,12 @@ test.each([
   { boot: 'Data Migration Failed', bootExit: '0', replacement: 'Data Migration Failed', journey: 'success', diagnostics: false, expected: 1 },
   { boot: 'Data Migration Failed', bootExit: '0', replacement: 'Finished', journey: 'success', diagnostics: false, expected: 0 },
   { boot: 'Data Migration Failed', bootExit: '0', replacement: 'Finished', journey: 'session-failure', diagnostics: true, expected: 9 },
+  { boot: 'Data Migration Failed', bootExit: '0', replacement: 'Failed to start simulator', replacementExit: '78', journey: 'success', diagnostics: false, expected: 78 },
   { boot: 'Simulator service error', bootExit: '7', journey: 'success', diagnostics: false, expected: 7 },
   { boot: 'Finished', bootExit: '0', journey: 'success', diagnostics: false, expected: 0 },
   { boot: 'Finished', bootExit: '0', journey: 'session-failure', diagnostics: true, expected: 9 },
   { boot: 'Finished', bootExit: '0', journey: 'form-failure', diagnostics: false, expected: 9 },
-])('starts the journey and collects scoped diagnostics ($boot, $replacement, $journey)', async ({ boot, bootExit, replacement, journey, diagnostics, expected }) => {
+])('starts the journey and collects scoped diagnostics ($boot, $replacement, $journey)', async ({ boot, bootExit, replacement, replacementExit, journey, diagnostics, expected }) => {
   const directory = await mkdtemp(join(tmpdir(), 'wf-ios-boot-'))
   const invocations = join(directory, 'invocations')
   try {
@@ -39,7 +40,10 @@ case "$2" in
       touch "$WF_IOS_INVOCATIONS.created"
       printf '%s\n' 'fixture-device'
     fi ;;
-  boot) printf '%s\n' 'Unable to boot device in current state: Booted' >&2; exit 149 ;;
+  boot)
+    if [[ "$3" != replacement-device ]]; then exit 149; fi
+    if [[ "$WF_IOS_REPLACEMENT_EXIT" != 0 ]]; then printf '%s\n' "$WF_IOS_REPLACEMENT" >&2; fi
+    exit "$WF_IOS_REPLACEMENT_EXIT" ;;
   bootstatus)
     if [[ "$4" == -b ]]; then exit 149; fi
     if [[ "$3" == replacement-device ]]; then printf '\t%s\n' "$WF_IOS_REPLACEMENT"; exit 0; fi
@@ -66,6 +70,7 @@ esac
     const result = spawnSync('/bin/bash', [script, report], { encoding: 'utf8', env: { ...process.env,
       PATH: `${directory}:${process.env.PATH}`, WF_IOS_INVOCATIONS: invocations,
       WF_IOS_STATUS: boot, WF_IOS_EXIT: bootExit, WF_IOS_REPLACEMENT: replacement ?? '', WF_IOS_JOURNEY: journey,
+      WF_IOS_REPLACEMENT_EXIT: replacementExit ?? '0',
       DEVELOPER_DIR: '/Applications/Fixture Xcode.app/Contents/Developer',
       WRONGFORM_NATIVE_IOS_DIAGNOSTICS: diagnosticsPath,
     } })
@@ -77,9 +82,15 @@ esac
     expect(calls.match(/^simctl create /gmu)).toHaveLength(replacement ? 2 : 1)
     const journeyDevice = replacement ? 'replacement-device' : 'fixture-device'
     if (replacement) {
-      expect(result.stdout).toContain(replacement)
       expect(calls).toContain('simctl delete fixture-device\nsimctl create ')
-      expect(calls).toContain('open -n -a /Applications/Fixture Xcode.app/Contents/Developer/Applications/Simulator.app --args -CurrentDeviceUDID replacement-device\nsimctl list -j devices replacement-device\nsimctl list -j devices replacement-device\nsimctl bootstatus replacement-device\n')
+      expect(calls).not.toContain('CurrentDeviceUDID replacement-device')
+      if (replacementExit) {
+        expect(result.stderr).toContain(replacement)
+        expect(calls).toContain('simctl boot replacement-device\nsimctl shutdown replacement-device\n')
+      } else {
+        expect(result.stdout).toContain(replacement)
+        expect(calls).toContain('simctl boot replacement-device\nsimctl list -j devices replacement-device\nsimctl list -j devices replacement-device\nsimctl bootstatus replacement-device\n')
+      }
       expect(calls).toContain('simctl shutdown replacement-device\nsimctl delete replacement-device\n')
       expect(calls).not.toContain('simctl launch fixture-device')
     }

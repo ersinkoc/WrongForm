@@ -4715,10 +4715,11 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 
 - [ ] Durum
 - Bağımlılık: P7-T16gre, P7-T16grf
-- Referans: `00 §6`, ADR 1312, ADR 1313, ADR 1322
+- Referans: `00 §6`, ADR 1312, ADR 1313, ADR 1322, ADR 1325
 - Dosyalar: `tooling/browser-tests/run-native-ios-safari{.sh,.test.ts}`
-- Kabul kriterleri: Yalnız `bootstatus` sıfır dönüp terminal veri geçişi hatası bildirdiğinde koşu kendi ilk aygıtını kaldırır ve aynı iOS sürümüyle ikinci bir geçici aygıt açar. Safari yalnız başarılı aygıtta başlar. İkinci veri geçişi hatası, diğer açılış hataları ve tarayıcı hataları koşuyu başarısız bırakır. Her iki denemenin açılış kayıtları görünür.
-- Yerel doğrulama: Yedi betik senaryosu ilk açılış başarısını, ikinci aygıtta toparlanmayı, iki geçiş hatasını, açılış komutunun hata kodunu ve Safari oturumu ile form hatalarının sonucunu doğruladı. Gerçek simülatör koşusu bekleniyor.
+- Kabul kriterleri: Yalnız `bootstatus` sıfır dönüp terminal veri geçişi hatası bildirdiğinde koşu kendi ilk aygıtını kaldırır ve aynı iOS sürümüyle ikinci bir geçici aygıt açar. İlk aygıtı Simulator uygulaması, ikinci aygıtı `simctl boot` başlatır. Safari yalnız başarılı aygıtta başlar. İkinci veri geçişi hatası, diğer açılış hataları ve tarayıcı hataları koşuyu başarısız bırakır. Her iki denemenin açılış kayıtları görünür.
+- Yerel doğrulama: Sekiz betik senaryosu ilk açılışı, ikinci aygıtta toparlanmayı, iki geçiş hatasını, açılış komutlarının hata kodlarını ve Safari oturumu ile form hatalarının sonucunu doğruladı. Gerçek simülatör koşusu bekleniyor.
+- GitHub'da ilk geçiş hatası ikinci bir aygıt oluşturdu. İkinci Simulator uygulaması örneği `Booted` durumuna ulaşamadı. ADR 1325 ikinci aygıtın doğrudan başlatılmasını tanımlar. [Koşu](https://github.com/ersinkoc/WrongForm/actions/runs/49821472579/job/153504729725)
 
 ### P7-T16grn — Yerel tarayıcı provasının HTTPS bağlantısını TCP üzerinden aç
 
