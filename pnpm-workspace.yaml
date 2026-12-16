@@ -19,3 +19,4 @@ overrides:
 
 patchedDependencies:
   '@oxog/filekit@1.2.3': patches/@oxog__filekit@1.2.3.patch
+  '@oxog/strkit@1.1.1': patches/@oxog__strkit@1.1.1.patch

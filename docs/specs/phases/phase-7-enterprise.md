@@ -4679,6 +4679,15 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Dosyalar: iOS GitHub iş akışı ve yerel tarayıcı uçtan uca provası
 - Kabul kriterleri: Yalnız iPhone kabul provasının ilk gezinme veya alan hatasında, aynı Safari oturumundan ekran görüntüsü ve sınırlı yükleme özeti alınır. Tanı hatası özgün sonucu değiştirmez. CI dosyaları ayrı çıktı olarak yedi gün saklar.
 
+### P7-T16grj — StrKit alan modülünü Safari 16.0 ile uyumlu yükle
+
+- [x] Durum
+- Bağımlılık: P7-T16grh, P7-T16gra
+- Referans: `00 §6`, ADR 1297, ADR 1298, ADR 1319
+- Dosyalar: StrKit paket yaması ve çalışma alanı kilidi
+- Kabul kriterleri: Mevcut `sentenceCase` sözcük ayırma sonuçları ESM ve CommonJS dağıtımlarında korunur. WebKit 16.0 provası yayımlanmış formun alan modülünü ayrıştırır ve ilk alanı açar. Gerçek iOS Safari katılımcı kabulü P7-T16gr altında izlenir.
+- Doğrulama: Yamadan önce Playwright 1.27 WebKit 16.0, paketli alan modülünü düzenli ifade hatasıyla reddetti. Yama sonrası 4.681 örnekte ESM ve CommonJS sonuçları önceki sürümle eşleşti. Sabit kilit dosyasından oluşturulan imajda WebKit 16.0, 390 pikselde formu açtı, e-postayı doğruladı, PDF yükledi, açık rıza ve gönderimi geçti. Taze PostgreSQL kurulumunda bir yanıt kaydedildi.
+
 ### P7-T16gre — iOS simülatörü veri geçişi hatasında dur
 
 - [x] Durum
