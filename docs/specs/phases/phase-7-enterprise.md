@@ -4624,6 +4624,15 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Elle başlatılan prova, iki ayrı `macos-26-intel` koşucusunda SafariDriver'ın varsayılan başlangıcını ve Safari'nin `about:blank` ile önceden açılmasını karşılaştırır. Her koşu sürücü ve işletim sistemi sürümünü kaydeder. Başarılı oturum gerçek tarayıcı sürümünü kaydeder ve kapatılır. Oturum hatası ilgili koşuyu başarısız kılar. İki ana sürümün ürün akışı ile doğrulanması ayrı çıkış koşulu olarak kalır.
 - GitHub kanıtı: İki koşucu da macOS 26.7.3 ve SafariDriver 27.2 bildirdi. Varsayılan başlangıç ve Safari'yi önceden açma, uygulama kurulmadan önce aynı oturum zaman aşımıyla durdu. 26.6 kapsamı açık. [Prova](https://github.com/ersinkoc/WrongForm/actions/runs/49086935928) · [Koşucu imajı](https://github.com/actions/runner-images/releases/tag/macos-26%2F20261208.0923)
 
+### P7-T16gpb — Masaüstü Safari karakter hatasında alanı bir kez yeniden yaz
+
+- [ ] Durum
+- Bağımlılık: P7-T16go, P7-T16gp
+- Referans: `00 §6`, ADR 1304, ADR 1341
+- Dosyalar: `apps/admin/test/e2e/native-webdriver{.ts,.test.ts}`
+- Kabul kriterleri: Yalnız masaüstü Safari'nin ilk karakter girişindeki `unknown error` ve `Invalid character: '\0'` yanıtı toparlanmayı başlatır. Alan tekrar bulunup temizlenir, bütün metin bir yerel komutla gönderilir ve alanın tam değeri doğrulanır. İkinci deneme başarısızsa prova durur. iOS, Firefox, temizleme ve taşıma hataları bu yolu kullanmaz.
+- Yerel doğrulama: Düzeltmeden önce üç toparlanma senaryosu başarısızdı. Düzeltmeden sonra 55 WebDriver ve başlatıcı testi geçti. Tam değer, ikinci komut hatası, eksik değer, başka sürücü cevabı, yanıtsız istek ve iPhone ayrımı denetlendi.
+
 ### P7-T16gq — Safari 16'da imza ve çizim tarama beklemesini sürdür
 
 - [x] Durum

@@ -4,7 +4,7 @@ import { NativePage, withSafari } from './native-webdriver.js'
 
 function fixture(values: readonly unknown[] = [], iphone = false) {
   const command = vi.fn<ConstructorParameters<typeof NativePage>[0]>().mockResolvedValue(null)
-  const page = new NativePage(command, iphone)
+  const page = new NativePage(command, iphone ? 'iphone' : 'default')
   const locate = vi.spyOn(page, 'element').mockResolvedValueOnce('/element/first').mockResolvedValueOnce('/element/second')
   const read = vi.spyOn(page, 'script')
   for (const value of values) read.mockResolvedValueOnce(value)
@@ -340,6 +340,48 @@ test('propagates a WebDriver command failure without retrying', async () => {
 
   await expect(page.fillCharacters('input', 'ab', 'Email')).rejects.toBe(error)
   expect(locate).toHaveBeenCalledTimes(1)
+})
+
+const safariNullCharacter = String.raw`An unknown error occurred: A JavaScript exception occured: Invalid character: '\0'`
+
+test.each([
+  { outcome: 'valid value', device: undefined, first: safariNullCharacter, last: 'ab', retry: true, success: true },
+  { outcome: 'incomplete value', device: undefined, first: safariNullCharacter, last: 'a', retry: true, success: false },
+  { outcome: 'failed whole value', device: undefined, first: safariNullCharacter, last: undefined, retry: true, success: false },
+  { outcome: 'other driver error', device: undefined, first: 'Element command failed', last: undefined, retry: false, success: false },
+  { outcome: 'unanswered command', device: undefined, first: undefined, last: undefined, retry: false, success: false },
+  { outcome: 'iPhone driver error', device: 'fixture-device', first: safariNullCharacter, last: undefined, retry: false, success: false },
+])('uses a bounded native text fallback for $outcome', async ({ device, first, last, retry, success }) => {
+  const element = (id: string) => ({ 'element-6066-11e4-a52e-4f735466cecf': id })
+  const reply = (value: unknown) => Response.json({ value })
+  const refusal = (message: string) => Response.json({ value: { error: 'unknown error', message } }, { status: 500 })
+  const driver = vi.fn<typeof fetch>()
+    .mockResolvedValueOnce(reply({ sessionId: 'fixture', capabilities: {
+      browserName: 'safari', browserVersion: '27.2', platformName: device ? 'iOS' : 'macOS',
+    } }))
+    .mockResolvedValueOnce(reply(element('first')))
+    .mockResolvedValueOnce(reply(null))
+  if (first === undefined) driver.mockRejectedValueOnce(new Error('Connection reset'))
+  else driver.mockResolvedValueOnce(refusal(first))
+  if (retry) {
+    driver.mockResolvedValueOnce(reply(element('second'))).mockResolvedValueOnce(reply(null))
+    if (last === undefined) driver.mockResolvedValueOnce(refusal(safariNullCharacter))
+    else driver.mockResolvedValueOnce(reply(null)).mockResolvedValueOnce(reply(last))
+  }
+  driver.mockResolvedValueOnce(reply(null))
+  vi.stubGlobal('fetch', driver)
+  try {
+    const journey = withSafari('http://127.0.0.1:6105', page => page.fillCharacters('input', 'ab', 'Email'), device)
+    if (success) await expect(journey).resolves.toBeUndefined()
+    else await expect(journey).rejects.toThrow(last === 'a' ? 'did not enter the expected input for Email' : first ?? 'did not return a response')
+    const edits = driver.mock.calls.filter(([url]) => String(url).includes('/element/'))
+      .map(([url, request]) => [String(url).split('/element/')[1], JSON.parse(String(request?.body))])
+    expect(edits).toEqual([
+      ['first/clear', {}], ['first/value', { text: device ? 'ab' : 'a' }],
+      ...(retry ? [['second/clear', {}], ['second/value', { text: 'ab' }]] : []),
+    ])
+    expect(driver.mock.calls.at(-1)?.[1]?.method).toBe('DELETE')
+  } finally { vi.unstubAllGlobals() }
 })
 
 test('decodes the WebDriver session screenshot', async () => {

@@ -150,7 +150,8 @@ async function withSession<T>(origin: string, alwaysMatch: Readonly<Record<strin
   let result: T
   let cleanupFailure: { error: unknown } | undefined
   try {
-    const page = new NativePage((route, method, body) => command(origin, path + route, method, body), iphone)
+    const desktop = session.capabilities.browserName.toLowerCase() === 'safari' ? 'desktop-safari' : 'default'
+    const page = new NativePage((route, method, body) => command(origin, path + route, method, body), iphone ? 'iphone' : desktop)
     result = await work(page, session.capabilities)
   } finally {
     try { await command(origin, path, 'DELETE') }
@@ -161,6 +162,7 @@ async function withSession<T>(origin: string, alwaysMatch: Readonly<Record<strin
 }
 
 type SessionCommand = (route: string, method?: string, body?: Readonly<Record<string, unknown>>) => Promise<unknown>
+type NativeInput = 'default' | 'desktop-safari' | 'iphone'
 
 function referenceFor(target: string) {
   return { [elementKey]: decodeURIComponent(target.slice('/element/'.length)) }
@@ -168,11 +170,11 @@ function referenceFor(target: string) {
 
 export class NativePage {
   private readonly request: SessionCommand
-  private readonly iphone: boolean
+  private readonly input: NativeInput
   private touchUnavailable = false
-  constructor(request: SessionCommand, iphone = false) {
+  constructor(request: SessionCommand, input: NativeInput = 'default') {
     this.request = request
-    this.iphone = iphone
+    this.input = input
   }
 
   goto(url: URL) { return this.request('/url', 'POST', { url: url.href }) }
@@ -190,7 +192,7 @@ export class NativePage {
   }
 
   async tap(selector: string, text?: string) {
-    if (!this.iphone) {
+    if (this.input !== 'iphone') {
       await this.click(selector, text)
       return
     }
@@ -256,7 +258,8 @@ export class NativePage {
   }
 
   async fillCharacters(selector: string, text: string, label?: string,
-    { wholeTextFirst = this.iphone, focusBeforeInput = false }: { readonly wholeTextFirst?: boolean; readonly focusBeforeInput?: boolean } = {}) {
+    { wholeTextFirst = this.input === 'iphone', focusBeforeInput = false }: { readonly wholeTextFirst?: boolean; readonly focusBeforeInput?: boolean } = {}) {
+    let retryWholeText = false
     for (let attempt = 0; attempt < 2; attempt++) {
       const target = await this.element(selector, label, Boolean(label))
       const element = referenceFor(target)
@@ -264,8 +267,16 @@ export class NativePage {
       if (focusBeforeInput && await this.script('arguments[0].focus(); return document.activeElement === arguments[0]', [element]) !== true) {
         throw new Error(`WebDriver could not focus ${label ?? selector}`)
       }
-      const entries = wholeTextFirst && attempt === 0 && text.length > 0 ? [text] : text
-      for (const entry of entries) await this.request(target + '/value', 'POST', { text: entry })
+      const wholeText = retryWholeText || (wholeTextFirst && attempt === 0)
+      const entries = wholeText && text.length > 0 ? [text] : text
+      try {
+        for (const entry of entries) await this.request(target + '/value', 'POST', { text: entry })
+      } catch (error) {
+        if (attempt !== 0 || wholeText || this.input !== 'desktop-safari' || !(error instanceof WebDriverCommandError) ||
+          error.driverCode !== 'unknown error' || !error.message.includes(String.raw`Invalid character: '\0'`)) throw error
+        retryWholeText = true
+        continue
+      }
       if (await this.script('return arguments[0].value', [element]) === text) return
     }
     throw new Error(`WebDriver did not enter the expected input for ${label ?? selector}`)
