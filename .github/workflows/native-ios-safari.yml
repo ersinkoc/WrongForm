@@ -2,6 +2,11 @@ name: Native iOS Safari
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/native-ios-safari.yml
+      - tooling/browser-tests/run-native-ios-safari.sh
 
 permissions:
   contents: read

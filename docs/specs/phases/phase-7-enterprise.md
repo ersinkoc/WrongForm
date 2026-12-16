@@ -2916,7 +2916,7 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Dosyalar: paketlenmiş şirket başvuru provası, `docs/security/asvs.md`
 - Kabul kriterleri: Giriş belgesi, olağan yayımlanmış form ve anonim hesap hatası iki veritabanı düzeninde CSP, nosniff ve referrer politikalarını taşır. HTML önbelleğe alınmaz ve belge nonce değeri başlıktakiyle eşleşir. ASVS 5.0.0 kanıtları kapsadıkları yüzeyi ve HTTPS kurulum koşulunu belirtir.
 - Paketlenmiş tarayıcı provasında üç HTTP yüzeyi hem ortak hem atanmış hedefte doğrulandı. İlgili sekiz sunucu testi geçti.
-- Katılımcı belgesinin nonce değerli başlangıç betiği, uygulama girişini ve uyumluluk yükleyicisini belirtir. Paketlenmiş HTTP denetimi iki dosyanın içerik türünü, önbellek başlıklarını ve yayımlanan SHA-256 özetlerini doğrular. Derlenmiş dağıtım yerel denetimden geçti. Birim testleri, geçerli ve hatalı özet senaryolarını kapsadı. Bkz. [ADR 1297](../../adr/1297-load-respondent-modules-on-ios-16.md).
+- Katılımcı belgesinin nonce değerli başlangıç betiği, uygulama girişini ve uyumluluk yükleyicisini belirtir. Paketlenmiş HTTP denetimi iki dosyanın içerik türünü, önbellek başlıklarını ve yayımlanan SHA-256 özetlerini doğrular. Birim testleri geçerli ve hatalı özetleri kapsadı. Docker Compose provası ortak ve atanmış veritabanı akışlarında geçti. [ADR 1297](../../adr/1297-load-respondent-modules-on-ios-16.md) · [CI işi](https://github.com/ersinkoc/WrongForm/actions/runs/49774362317/job/153340952143)
 
 ### P7-T16c — Paketlenmiş kurulumda seçili kuruluş kapsamını doğrula
 - [x] Durum
@@ -4634,7 +4634,7 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 ### P7-T16gr — iOS Safari 16.0 katılımcı akışını doğrula
 
 - [ ] Durum
-- Bağımlılık: P7-T16gj, P7-T16gq, P7-T16gra, P7-T16gre
+- Bağımlılık: P7-T16gj, P7-T16gq, P7-T16gra, P7-T16gre, P7-T16grf
 - Referans: `00 §6`, ADR 1282, ADR 1291, ADR 1294, ADR 1296, ADR 1297
 - Dosyalar: `.github/workflows/native-ios-safari.yml`, `tooling/browser-tests/run-native-{ios-safari,safari}.sh`, `apps/admin/test/e2e/{company-editor.e2e,company-native-safari.e2e,native-webdriver}.ts`
 - Kabul kriterleri: SafariDriver iPhone simülatöründeki gerçek iOS 16.0 Safari oturumuna bağlanır. Yayımlanmış form mobil genişlikte taşmadan görünür. E-posta doğrulaması, PDF yüklemesi, açık rıza ve gönderimden sonra bir kalıcı yanıt doğrulanır.
@@ -4657,6 +4657,15 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Dosyalar: `tooling/browser-tests/run-native-ios-safari{.sh,.test.ts}`
 - Kabul kriterleri: `bootstatus` sıfır dönse de terminal veri geçişi hatası Safari ve tarayıcı provasını başlatmaz. Açılış çıktısı CI günlüğünde kalır. Başarı ve hata yolları yalnız koşunun açtığı aygıtı temizler.
 - Doğrulama: Üç yerel betik testi başarılı açılışı, komut hatasını ve sıfır çıkış koduyla bildirilen terminal veri geçişi hatasını sınadı. `bash -n` ve iş akışı doğrulaması geçti.
+
+### P7-T16grf — Aygıtı Simulator uygulamasıyla başlat
+
+- [x] Durum
+- Bağımlılık: P7-T16gre
+- Referans: `00 §6`, ADR 1294 ve ADR 1313
+- Dosyalar: iOS simülatör betiği, açılış testi ve GitHub iş akışı
+- Kabul kriterleri: Seçili Xcode'un Simulator uygulaması yalnız bu koşunun hedef aygıtıyla başlar. Uygulama `simctl boot` öncesinde açılır. Başlatıcının ana dal değişiklikleri gerçek iOS 16.0 provasını tetikler.
+- Doğrulama: Üç yerel senaryo, Simulator uygulamasının aygıt açılışından önce çağrıldığını ve Safari'nin başarısız açılışta durduğunu doğruladı. İş akışı söz dizimi denetimi geçti.
 
 ### P7-T16gra — iOS 16.0 katılımcı modüllerini yükle
 

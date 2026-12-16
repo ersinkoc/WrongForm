@@ -15,6 +15,9 @@ test.each([
   const directory = await mkdtemp(join(tmpdir(), 'wf-ios-boot-'))
   const invocations = join(directory, 'invocations')
   try {
+    await writeFile(join(directory, 'open'), `#!/bin/bash
+printf 'open %s\n' "$*" >> "$WF_IOS_INVOCATIONS"
+`, { mode: 0o700 })
     await writeFile(join(directory, 'xcrun'), `#!/bin/bash
 printf '%s\n' "$*" >> "$WF_IOS_INVOCATIONS"
 case "$2" in
@@ -29,11 +32,12 @@ printf 'journey %s %s\n' "$WRONGFORM_NATIVE_IOS_DEVICE" "$*" >> "$WF_IOS_INVOCAT
     const report = join(directory, 'report.json')
     const result = spawnSync('/bin/bash', [script, report], { encoding: 'utf8', env: { ...process.env,
       PATH: `${directory}:${process.env.PATH}`, WF_IOS_INVOCATIONS: invocations,
-      WF_IOS_STATUS: boot, WF_IOS_EXIT: bootExit,
+      WF_IOS_STATUS: boot, WF_IOS_EXIT: bootExit, DEVELOPER_DIR: '/Applications/Fixture Xcode.app/Contents/Developer',
     } })
     const calls = await readFile(invocations, 'utf8')
     expect(result.status).toBe(expected)
     expect(result.stdout).toContain(boot)
+    expect(calls).toContain('open -a /Applications/Fixture Xcode.app/Contents/Developer/Applications/Simulator.app --args -CurrentDeviceUDID fixture-device\nsimctl boot fixture-device\n')
     expect(calls).toContain('simctl shutdown fixture-device\nsimctl delete fixture-device\n')
     if (expected === 0) {
       expect(calls).toContain('simctl launch fixture-device com.apple.mobilesafari')
