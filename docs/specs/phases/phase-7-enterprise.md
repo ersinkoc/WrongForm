@@ -4649,6 +4649,15 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - ADR 1297 yükleyicisini içeren `320af35c` koşusunda simülatörün veri geçişi başarısız oldu. İş tarayıcı oturumu açılmadan iptal edildi. [Koşu](https://github.com/ersinkoc/WrongForm/actions/runs/49241209199) · [Yeniden deneme](https://github.com/ersinkoc/WrongForm/actions/runs/49252869299)
 - İkinci koşu da `MCCleanup.migrator` adımında veri geçişi hatası verdi ve iş SafariDriver oturumu açılmadan zaman sınırına ulaştı.
 - Sonraki koşuda simülatör açıldı ve MobileSafari başlatıldı. SafariDriver, `RWIApplication` görünmeden bağlantı zaman aşımına uğradı. [Koşu](https://github.com/ersinkoc/WrongForm/actions/runs/49554381955)
+- Simulator uygulaması açılışı tamamladı ve önceki 405 hatası tekrarlanmadı. MobileSafari süreç kimliği verdi. SafariDriver oturumu yine `RWIApplication` beklerken durdu. [Koşu](https://github.com/ersinkoc/WrongForm/actions/runs/49786799911)
+
+### P7-T16grg — Başarısız iOS oturumunun simülatör durumunu sakla
+
+- [ ] Durum
+- Bağımlılık: P7-T16grf
+- Referans: `00 §6`, ADR 1294, ADR 1314
+- Dosyalar: iOS simülatör betiği, açılış testi ve GitHub iş akışı
+- Kabul kriterleri: Yalnız oturum kurulmadan SafariDriver bağlantısı başarısız olduğunda koşunun kendi simülatöründen ekran görüntüsü ve Safari ile Web Inspector süreç kayıtları alınır. Kayıtlar aygıt kapatılmadan üretilir ve normal sürücü tanılarıyla birlikte yedi gün saklanır. Tanı komutu hataları özgün test çıkış kodunu değiştirmez.
 
 ### P7-T16gre — iOS simülatörü veri geçişi hatasında dur
 

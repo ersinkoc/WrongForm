@@ -25,6 +25,18 @@ wait_for_booted_device() {
   return 1
 }
 
+capture_simulator_state() {
+  local diagnostics_dir=$1
+  mkdir -p -- "$diagnostics_dir" || return
+  if ! xcrun simctl io "$device" screenshot "$diagnostics_dir/screen.png"; then
+    printf 'Could not capture the iOS Simulator screen.\n' >&2
+  fi
+  if ! xcrun simctl spawn "$device" launchctl list |
+    awk '$3 ~ /(^|:)com[.]apple[.](mobilesafari|webinspectord|WebKit)([.\[]|$)/' >"$diagnostics_dir/services.txt"; then
+    printf 'Could not read the iOS Simulator services.\n' >&2
+  fi
+}
+
 if [[ $report == --install-runtime ]]; then
   if ! has_runtime; then
     xcodebuild -downloadPlatform iOS -buildVersion 16.0
@@ -56,4 +68,15 @@ if grep -Eq '^[[:space:]]*Data Migration Failed[[:space:]]*$' "$boot_log"; then
   exit 1
 fi
 xcrun simctl launch "$device" com.apple.mobilesafari
-WRONGFORM_NATIVE_IOS_DEVICE="$device" bash tooling/browser-tests/run-native-safari.sh "$report"
+if WRONGFORM_NATIVE_IOS_DEVICE="$device" bash tooling/browser-tests/run-native-safari.sh "$report" 2>&1 | tee "$boot_log"; then
+  exit 0
+else
+  status=$?
+fi
+
+if [[ -n ${WRONGFORM_NATIVE_IOS_DIAGNOSTICS:-} ]] &&
+  grep -Fq 'Error: WebDriver POST /session failed:' "$boot_log" &&
+  ! grep -Fq 'Opened native Safari ' "$boot_log"; then
+  capture_simulator_state "$WRONGFORM_NATIVE_IOS_DIAGNOSTICS" || true
+fi
+exit "$status"
