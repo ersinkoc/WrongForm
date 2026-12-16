@@ -4933,6 +4933,15 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Açık ve şifreli doğrulama kanalları birlikte bulunabilen yanıt arşivlenebilir. Baskı kuralları mevcut açık kanal değerini alır. Şifreli kanal `null` olur ve baskı modeli anahtar okumaz. Paketlenmiş iş akışı doğrulanmış yanıttan özel PDF üretir.
 - Doğrulama: Regresyon testi önce şifreli e-posta kaydında ayrıştırma hatası verdi. Düzeltmeden sonra aynı test açık telefonun korunduğunu ve şifreli e-postanın `null` olduğunu doğruladı. Paketli provadaki on satın alma işinin PDF kayıtlarının tümü hazır duruma ulaştı ve özel indirme denetimleri geçti.
 
+### P7-T16gw — PostgreSQL imajını temiz Docker istemci yapılandırmasıyla çek
+
+- [ ] Durum
+- Bağımlılık: P7-T16cg
+- Referans: `02 §9`, ADR 1338
+- Dosyalar: `.github/workflows/ci.yml`, test konvansiyonları
+- Kabul kriterleri: Yalnız PostgreSQL HTTP gecikme işinin Compose başlangıcı boş bir geçici Docker istemci dizini kullanır. Aynı genel PostgreSQL imajı ve ölçümler korunur. İmaj çekme hatası işi durdurur.
+- Yerel doğrulama: Boş Docker yapılandırmasıyla `postgres:19-alpine` yeniden çekildi ve Compose sağlıklı PostgreSQL başlattı. Migration ve kiracı izolasyonu geçti. 100 alanlı gönderimin p95 süresi 61 ms, 1.000 formluk kütüphanenin en yavaş sayfası 32 ms ölçüldü. Her iki eşik 300 ms. GitHub koşucusunda doğrulama açık.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.

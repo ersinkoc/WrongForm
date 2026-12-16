@@ -188,6 +188,7 @@ Tercih sırası: (1) @oxog paketi, (2) kendi kodumuz / platform API'si, (3) aşa
 - GitHub CI, PostgreSQL ve Chromium entegrasyon dosyalarını iki Vitest parçasında çalıştırır. Tek dosyada toplanan editör senaryoları ayrı dört parçada çalışır ve genel parçalarda yinelenmez. Her parçanın ayrı PostgreSQL servisi ve en fazla iki worker'ı vardır. Birinci genel parça üretim runtime Lighthouse ölçümünü de yürütür. Birleşik CI, her parçanın tamamlanmasını ve geçmesini bekler.
 - Noto fontları ve Poppler, PDF bütünleşme testlerini çalıştıran iki genel PostgreSQL parçasına sabit `ubuntu-24.04` çalıştırıcısının imzalı Ubuntu arşivinden kurulur. Kaynak dosyası ve başarılı indeks yenilemesi kurulumun önkoşuludur. Dört editör parçası belge çıktısı fixture'larını kullanır. Bkz. [ADR 1172](../adr/1172-scope-ci-pdf-package-installation.md) ve [ADR 1176](../adr/1176-pin-postgres-ci-runner.md).
 - GitHub kaynak işi genel kapsam sınamalarını iki worker ile çalıştırır. Motor ve renderer süre ölçümleri ayrı tek worker çalıştırmalarında yapılır.
+- PostgreSQL HTTP gecikme işinin Compose başlangıcı, herkese açık PostgreSQL imajını çalıştırıcının geçici ve boş Docker istemci yapılandırmasıyla çeker. İmaj çekilemezse gecikme ölçümü başlamaz. [ADR 1338](../adr/1338-isolate-docker-config-for-the-postgres-latency-job.md)
 - Her eklenti `@wrongform/testing` plugin test kit'inden geçer (`06-plugin-sdk.md §10`).
 - Test dosyaları kaynakla yan yana: `foo.ts` → `foo.test.ts`.
 

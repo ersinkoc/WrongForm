@@ -190,7 +190,11 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup-workspace
-      - run: docker compose -f docker-compose.dev.yml up -d --wait postgres
+      - name: Start PostgreSQL with an isolated Docker client configuration
+        run: |
+          DOCKER_CONFIG="$(mktemp -d "$RUNNER_TEMP/wrongform-docker.XXXXXX")"
+          export DOCKER_CONFIG
+          docker compose -f docker-compose.dev.yml up -d --wait --pull always postgres
       - name: Prepare PostgreSQL and build the server
         run: |
           node tooling/db-tests/run.ts
