@@ -4783,10 +4783,12 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 
 - [ ] Durum
 - Bağımlılık: P7-T16gp, P7-T16grq
-- Referans: `00 §6`, ADR 1282, ADR 1304, ADR 1327, ADR 1330
+- Referans: `00 §6`, ADR 1282, ADR 1304, ADR 1327, ADR 1330, ADR 1331
 - Dosyalar: `apps/admin/test/e2e/{company-native-journeys,native-webdriver,native-webdriver.test}.ts`
-- Kabul kriterleri: Posta kodu ilk denemede başındaki sıfırla birlikte tek yerel WebDriver komutuyla girilir. Alanın tamamı eşleşmezse mevcut karakter girişi bir kez denenir. İkinci eşleşmeme veya WebDriver hatası formun gönderilmesini durdurur.
+- Kabul kriterleri: Her yazma denemesinden önce posta kodu alanının odakta olduğu doğrulanır. Posta kodu ilk denemede başındaki sıfırla birlikte tek yerel WebDriver komutuyla girilir. Alanın tamamı eşleşmezse mevcut karakter girişi bir kez denenir. Odak kurulamazsa, ikinci değer eşleşmezse veya WebDriver hata verirse prova durur.
 - Yerel doğrulama: WebDriver testi başındaki sıfır kaybolduğunda ikinci denemenin tam metni geri getirdiğini doğruladı. Paketlenmiş WebKit 16.0 provası posta kodunu `06550` olarak geri okudu ve form gönderiminden sonra veritabanında bir yanıt buldu. Masaüstü Safari CI koşusu bekleniyor.
+- Masaüstü Safari x64, toplu komut ve karakter denemesinden sonra da posta kodunda eşleşme bildirmedi. ADR 1331 yazmadan önce alan odağını denetler. [Koşu](https://github.com/ersinkoc/WrongForm/actions/runs/49851182641/job/153610576390)
+- Odak testi, ilk ve ikinci girişten önce aynı alanın etkin olduğunu denetledi. Odak sağlanamayan örnekte hiçbir tuş komutu gönderilmedi. Gerçek x64 tekrarı bekleniyor.
 
 ### P7-T16gre — iOS simülatörü veri geçişi hatasında dur
 

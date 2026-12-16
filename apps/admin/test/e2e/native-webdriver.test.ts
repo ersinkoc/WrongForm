@@ -190,9 +190,9 @@ test('retries incomplete whole iPhone input with native character entry', async 
 })
 
 test('preserves the leading zero when desktop postal entry uses the whole value first', async () => {
-  const { page, command, read } = fixture(['6550', '06550'])
+  const { page, command, read } = fixture([true, '6550', true, '06550'])
 
-  await page.fillCharacters('input', '06550', 'Posta kodu', { wholeTextFirst: true })
+  await page.fillCharacters('input', '06550', 'Posta kodu', { wholeTextFirst: true, focusBeforeInput: true })
 
   expect(command.mock.calls).toEqual([
     ['/element/first/clear', 'POST', {}],
@@ -200,7 +200,23 @@ test('preserves the leading zero when desktop postal entry uses the whole value 
     ['/element/second/clear', 'POST', {}],
     ...Array.from('06550', text => ['/element/second/value', 'POST', { text }]),
   ])
-  expect(read).toHaveBeenCalledTimes(2)
+  expect(read).toHaveBeenNthCalledWith(1, expect.stringContaining('document.activeElement'), [
+    { 'element-6066-11e4-a52e-4f735466cecf': 'first' },
+  ])
+  expect(read).toHaveBeenNthCalledWith(3, expect.stringContaining('document.activeElement'), [
+    { 'element-6066-11e4-a52e-4f735466cecf': 'second' },
+  ])
+  expect(read.mock.invocationCallOrder[0]).toBeLessThan(command.mock.invocationCallOrder[1] ?? 0)
+  expect(read.mock.invocationCallOrder[2]).toBeLessThan(command.mock.invocationCallOrder[3] ?? 0)
+})
+
+test('does not send postal keystrokes to a control that cannot receive focus', async () => {
+  const { page, command } = fixture([false])
+
+  await expect(page.fillCharacters('input', '06550', 'Posta kodu', { wholeTextFirst: true, focusBeforeInput: true }))
+    .rejects.toThrow('WebDriver could not focus Posta kodu')
+
+  expect(command).toHaveBeenCalledExactlyOnceWith('/element/first/clear', 'POST', {})
 })
 
 test('fails after two incomplete attempts without reporting the field value', async () => {

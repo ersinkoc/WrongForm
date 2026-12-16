@@ -210,13 +210,17 @@ export class NativePage {
   }
 
   async fillCharacters(selector: string, text: string, label?: string,
-    { wholeTextFirst = this.iphone }: { readonly wholeTextFirst?: boolean } = {}) {
+    { wholeTextFirst = this.iphone, focusBeforeInput = false }: { readonly wholeTextFirst?: boolean; readonly focusBeforeInput?: boolean } = {}) {
     for (let attempt = 0; attempt < 2; attempt++) {
       const target = await this.element(selector, label, Boolean(label))
+      const element = referenceFor(target)
       await this.request(target + '/clear', 'POST', {})
+      if (focusBeforeInput && await this.script('arguments[0].focus(); return document.activeElement === arguments[0]', [element]) !== true) {
+        throw new Error(`WebDriver could not focus ${label ?? selector}`)
+      }
       const entries = wholeTextFirst && attempt === 0 && text.length > 0 ? [text] : text
       for (const entry of entries) await this.request(target + '/value', 'POST', { text: entry })
-      if (await this.script('return arguments[0].value', [referenceFor(target)]) === text) return
+      if (await this.script('return arguments[0].value', [element]) === text) return
     }
     throw new Error(`WebDriver did not enter the expected input for ${label ?? selector}`)
   }

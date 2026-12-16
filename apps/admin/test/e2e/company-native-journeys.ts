@@ -112,7 +112,7 @@ export async function fillAddressAndSubmit(page: NativePage, pdfPath: string, dr
   await page.click('[role="option"]', 'Ankara')
   await page.fill('input[role="combobox"]', 'Çankaya', 'İlçe')
   await page.click('[role="option"]', 'Çankaya')
-  await page.fillCharacters(control, '06550', 'Posta kodu', { wholeTextFirst: true })
+  await page.fillCharacters(control, '06550', 'Posta kodu', { wholeTextFirst: true, focusBeforeInput: true })
   const fileInput = 'input[type="file"]'
   await page.script(`
     const input = document.querySelector(arguments[0])
