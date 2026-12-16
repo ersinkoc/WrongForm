@@ -6,7 +6,7 @@ import { v } from '@oxog/vld'
 const elementKey = 'element-6066-11e4-a52e-4f735466cecf'
 const elementReference = v.object({ [elementKey]: v.string() })
 const envelope = v.object({ value: v.unknown() })
-const driverError = v.object({ message: v.string() })
+const driverError = v.object({ message: v.string(), error: v.string().optional() })
 const sessionInfo = v.object({
   sessionId: v.string(),
   capabilities: v.object({
@@ -16,6 +16,14 @@ const sessionInfo = v.object({
 })
 const contexts = v.object({ contexts: v.array(v.object({ context: v.string() })) })
 const bidiResponse = v.object({ id: v.number(), type: v.string(), result: v.unknown(), message: v.string().optional() })
+
+class WebDriverCommandError extends Error {
+  readonly driverCode: string | undefined
+  constructor(message: string, driverCode?: string) {
+    super(message)
+    this.driverCode = driverCode
+  }
+}
 
 async function command(origin: string, route: string, method = 'GET', body?: Readonly<Record<string, unknown>>) {
   const timeout = route === '/session' && method === 'POST' ? 60_000 : 30_000
@@ -28,7 +36,8 @@ async function command(origin: string, route: string, method = 'GET', body?: Rea
   const { value } = envelope.parse(await response.json())
   if (!response.ok) {
     const failure = driverError.safeParse(value)
-    throw new Error(`WebDriver ${method} ${route} failed: ${failure.success ? failure.data.message : response.status}`)
+    const detail = failure.success ? failure.data : undefined
+    throw new WebDriverCommandError(`WebDriver ${method} ${route} failed: ${detail?.message ?? response.status}`, detail?.error)
   }
   return value
 }
@@ -107,13 +116,19 @@ export async function withSafari<T>(origin: string, work: (page: NativePage, ver
 }
 
 async function withSession<T>(origin: string, alwaysMatch: Readonly<Record<string, unknown>>,
-  work: (page: NativePage, capabilities: v.infer<typeof sessionInfo>['capabilities']) => Promise<T>, wholeTextFirst = false) {
-  const session = sessionInfo.parse(await command(origin, '/session', 'POST', { capabilities: { alwaysMatch } }))
+  work: (page: NativePage, capabilities: v.infer<typeof sessionInfo>['capabilities']) => Promise<T>, iphone = false) {
+  const request = { capabilities: { alwaysMatch } }
+  const session = sessionInfo.parse(await command(origin, '/session', 'POST', request).catch((error: unknown) => {
+    if (!iphone || !(error instanceof WebDriverCommandError) || error.driverCode !== 'session not created' ||
+      !error.message.includes('waiting for its RWIApplication to appear')) throw error
+    process.stderr.write('SafariDriver timed out waiting for the iPhone browsing target. Retrying session creation once.\n')
+    return command(origin, '/session', 'POST', request)
+  }))
   const path = '/session/' + encodeURIComponent(session.sessionId)
   let result: T
   let cleanupFailure: { error: unknown } | undefined
   try {
-    const page = new NativePage((route, method, body) => command(origin, path + route, method, body), wholeTextFirst)
+    const page = new NativePage((route, method, body) => command(origin, path + route, method, body), iphone)
     result = await work(page, session.capabilities)
   } finally {
     try { await command(origin, path, 'DELETE') }

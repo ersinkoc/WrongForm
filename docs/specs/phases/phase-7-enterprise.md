@@ -4714,13 +4714,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 
 ### P7-T16grm — iOS veri geçişi hatasından yeni simülatörle toparlan
 
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T16gre, P7-T16grf
 - Referans: `00 §6`, ADR 1312, ADR 1313, ADR 1322, ADR 1325
 - Dosyalar: `tooling/browser-tests/run-native-ios-safari{.sh,.test.ts}`
 - Kabul kriterleri: Yalnız `bootstatus` sıfır dönüp terminal veri geçişi hatası bildirdiğinde koşu kendi ilk aygıtını kaldırır ve aynı iOS sürümüyle ikinci bir geçici aygıt açar. İlk aygıtı Simulator uygulaması, ikinci aygıtı `simctl boot` başlatır. Safari yalnız başarılı aygıtta başlar. İkinci veri geçişi hatası, diğer açılış hataları ve tarayıcı hataları koşuyu başarısız bırakır. Her iki denemenin açılış kayıtları görünür.
-- Yerel doğrulama: Sekiz betik senaryosu ilk açılışı, ikinci aygıtta toparlanmayı, iki geçiş hatasını, açılış komutlarının hata kodlarını ve Safari oturumu ile form hatalarının sonucunu doğruladı. Gerçek simülatör koşusu bekleniyor.
+- Yerel doğrulama: Sekiz betik senaryosu ilk açılışı, ikinci aygıtta toparlanmayı, iki geçiş hatasını, açılış komutlarının hata kodlarını ve Safari oturumu ile form hatalarının sonucunu doğruladı.
 - GitHub'da ilk geçiş hatası ikinci bir aygıt oluşturdu. İkinci Simulator uygulaması örneği `Booted` durumuna ulaşamadı. ADR 1325 ikinci aygıtın doğrudan başlatılmasını tanımlar. [Koşu](https://github.com/ersinkoc/WrongForm/actions/runs/49821472579/job/153504729725)
+- Doğrudan başlatılan ikinci aygıt veri geçişinden geçti, HTTPS sertifikasını aldı ve başlangıç sayfasını açtı. SafariDriver, uzaktaki tarayıcı oturumunu oluşturamadı. [Koşu](https://github.com/ersinkoc/WrongForm/actions/runs/49833694602/job/153548241064)
 
 ### P7-T16grn — Yerel tarayıcı provasının HTTPS bağlantısını TCP üzerinden aç
 
@@ -4757,6 +4758,15 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Dosyalar: `apps/admin/test/e2e/native-webdriver{,.test}.ts`
 - Kabul kriterleri: Yalnız iPhone Safari oturumunda, değeri denetlenen metin girişinin ilk denemesi tek bir yerel WebDriver tuş gönderme komutu kullanır. Alanın tamamı eşleşmezse alan temizlenir ve bir kez karakter karakter girilir. İkinci eşleşmeme ve komut hatası provayı durdurur. Girilen değer hata metnine eklenmez.
 - Yerel doğrulama: WebDriver testleri ilk iPhone komutunda tam metni, eşleşmeme sonrasında tek karakter dizisini ve iki aşamadaki değer denetimini doğruladı. Oturum kapanışı hata verdiğinde özgün prova hatasının korunduğu da sınandı. Gerçek iPhone koşusu bekleniyor.
+
+### P7-T16grr — SafariDriver oturum oluşturmadan bağlantı hatası verirse yeniden bağlan
+
+- [ ] Durum
+- Bağımlılık: P7-T16grg, P7-T16grm
+- Referans: `00 §6`, ADR 1294, ADR 1328
+- Dosyalar: `apps/admin/test/e2e/native-webdriver{,.test}.ts`, `tooling/browser-tests/run-native-ios-safari{.sh,.test.ts}`, `.github/workflows/native-ios-safari.yml`
+- Kabul kriterleri: Yalnız iPhone Safari oturumunun ilk isteğinde SafariDriver `session not created` kodu ve `RWIApplication` bekleme hatasını birlikte bildirirse aynı aygıta bir kez daha bağlan. İkinci hata ve yanıtı belirsiz ağ hatası provayı durdurur. Başlamış tarayıcı işlemleri yeniden çalıştırılmaz.
+- Yerel doğrulama: WebDriver testleri aynı aygıta ikinci denemeyi, belirsiz ağ ya da başka sürücü hatasında durmayı ve ikinci hata sonrası prova başlatılmadığını denetledi. Betik testi son sürücü hatasında tanının korunduğunu doğruladı. Gerçek iPhone koşusu bekleniyor.
 
 ### P7-T16gre — iOS simülatörü veri geçişi hatasında dur
 

@@ -88,7 +88,7 @@ else
 fi
 
 if [[ -n ${WRONGFORM_NATIVE_IOS_DIAGNOSTICS:-} ]] &&
-  grep -Fq 'Error: WebDriver POST /session failed:' "$boot_log" &&
+  grep -Fq 'WebDriver POST /session failed:' "$boot_log" &&
   ! grep -Fq 'Opened native Safari ' "$boot_log"; then
   capture_simulator_state "$WRONGFORM_NATIVE_IOS_DIAGNOSTICS" || true
 fi

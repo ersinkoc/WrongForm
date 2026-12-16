@@ -57,7 +57,7 @@ esac
 printf 'journey %s %s\n' "$WRONGFORM_NATIVE_IOS_DEVICE" "$*" >> "$WF_IOS_INVOCATIONS"
 case "$WF_IOS_JOURNEY" in
   session-failure)
-    printf 'Error: WebDriver POST /session failed: connection timed out\n' >&2
+    printf 'WebDriverCommandError: WebDriver POST /session failed: connection timed out\n' >&2
     exit 9 ;;
   form-failure)
     printf 'Opened native Safari 16.0\nError: form field missing\n' >&2

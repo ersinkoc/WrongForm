@@ -49,7 +49,7 @@ jobs:
           report="$RUNNER_TEMP/wrongform-native-ios-safari.json"
           output="$RUNNER_TEMP/wrongform-native-ios-safari.log"
           if ! bash tooling/browser-tests/run-native-ios-safari.sh "$report" 2>&1 | tee "$output"; then
-            if grep -Fq 'Error: WebDriver POST /session failed:' "$output" && ! grep -Fq 'Opened native Safari ' "$output"; then
+            if grep -Fq 'WebDriver POST /session failed:' "$output" && ! grep -Fq 'Opened native Safari ' "$output"; then
               echo 'session-failed=true' >> "$GITHUB_OUTPUT"
             fi
             if [[ -f "$WRONGFORM_NATIVE_IOS_DIAGNOSTICS/form-startup.json" || -f "$WRONGFORM_NATIVE_IOS_DIAGNOSTICS/form-startup.png" ]]; then

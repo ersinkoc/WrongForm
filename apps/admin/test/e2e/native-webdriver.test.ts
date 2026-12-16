@@ -46,6 +46,43 @@ test.each([false, true])('preserves the native session result when cleanup also 
   } finally { vi.unstubAllGlobals() }
 })
 
+const iosAttachTimeout = 'The session timed out while connecting to a Safari instance and waiting for its RWIApplication to appear.'
+
+test.each([
+  { device: 'fixture-device', code: 'session not created', message: iosAttachTimeout, retries: true, retrySucceeds: true },
+  { device: 'fixture-device', code: 'session not created', message: iosAttachTimeout, retries: true, retrySucceeds: false },
+  { device: 'fixture-device', code: 'session not created', message: 'Simulator is unavailable', retries: false, retrySucceeds: false },
+  { device: 'fixture-device', code: 'unknown error', message: iosAttachTimeout, retries: false, retrySucceeds: false },
+  { device: undefined, code: 'session not created', message: iosAttachTimeout, retries: false, retrySucceeds: false },
+])('retries only an uncreated iPhone session after the attachment timeout ($device, $code, $retries, $retrySucceeds)',
+  async ({ device, code, message, retries, retrySucceeds }) => {
+    const failure = () => Response.json({ value: { error: code, message } }, { status: 500 })
+    const driver = vi.fn<typeof fetch>().mockResolvedValueOnce(failure()).mockResolvedValueOnce(retrySucceeds
+      ? Response.json({ value: { sessionId: 'fixture', capabilities: { browserName: 'safari', browserVersion: '16.0', platformName: 'iOS' } } })
+      : failure()).mockResolvedValueOnce(Response.json({ value: null }))
+    const work = vi.fn<() => Promise<void>>().mockResolvedValue(undefined)
+    vi.stubGlobal('fetch', driver)
+    try {
+      const session = withSafari('http://127.0.0.1:6105', work, device)
+      if (retrySucceeds) await expect(session).resolves.toBeUndefined()
+      else await expect(session).rejects.toThrow(`WebDriver POST /session failed: ${message}`)
+      expect(driver.mock.calls.filter(([, request]) => request?.method === 'POST')).toHaveLength(retries ? 2 : 1)
+      if (retries) expect(driver.mock.calls[0]?.[1]?.body).toBe(driver.mock.calls[1]?.[1]?.body)
+      expect(work).toHaveBeenCalledTimes(retrySucceeds ? 1 : 0)
+      if (retrySucceeds) expect(driver.mock.calls[2]?.[1]?.method).toBe('DELETE')
+    } finally { vi.unstubAllGlobals() }
+  })
+
+test('does not retry iPhone session creation after an ambiguous transport failure', async () => {
+  const driver = vi.fn<typeof fetch>().mockRejectedValue(new Error('Connection reset'))
+  vi.stubGlobal('fetch', driver)
+  try {
+    await expect(withSafari('http://127.0.0.1:6105', async () => {}, 'fixture-device'))
+      .rejects.toThrow('WebDriver POST /session did not return a response')
+    expect(driver).toHaveBeenCalledOnce()
+  } finally { vi.unstubAllGlobals() }
+})
+
 test('types once when the complete field value matches', async () => {
   const { page, locate, read } = fixture(['ab'])
 
