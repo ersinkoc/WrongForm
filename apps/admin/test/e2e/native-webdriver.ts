@@ -103,7 +103,8 @@ export async function withFirefox<T>(origin: string, binary: string, size: { wid
   })
 }
 
-export async function withSafari<T>(origin: string, work: (page: NativePage, version: string) => Promise<T>, deviceId?: string) {
+export async function withSafari<T>(origin: string, work: (page: NativePage, version: string) => Promise<T>, deviceId?: string,
+  reopen?: () => void) {
   const simulator = deviceId ? {
     platformName: 'iOS', 'safari:useSimulator': true, 'safari:deviceUDID': deviceId,
     'safari:platformVersion': '16.0',
@@ -113,18 +114,38 @@ export async function withSafari<T>(origin: string, work: (page: NativePage, ver
     if (deviceId && capabilities.platformName?.toLowerCase() !== 'ios') throw new Error('Expected an iOS Safari session')
     process.stdout.write(`Opened native Safari ${capabilities.browserVersion} on ${capabilities.platformName ?? 'macOS'}.\n`)
     return work(page, capabilities.browserVersion)
-  }, Boolean(deviceId))
+  }, Boolean(deviceId), reopen)
+}
+
+function isIPhoneAttachTimeout(error: unknown) {
+  return error instanceof WebDriverCommandError && error.driverCode === 'session not created' &&
+    error.message.includes('waiting for its RWIApplication to appear')
+}
+
+async function openSession(origin: string, alwaysMatch: Readonly<Record<string, unknown>>, iphone: boolean, reopen?: () => void) {
+  const request = { capabilities: { alwaysMatch } }
+  const open = () => command(origin, '/session', 'POST', request)
+  try { return await open() }
+  catch (error) {
+    if (!iphone || !isIPhoneAttachTimeout(error)) throw error
+  }
+  process.stderr.write('SafariDriver timed out waiting for the iPhone browsing target. Retrying session creation once.\n')
+  try { return await open() }
+  catch (error) {
+    if (!reopen || !isIPhoneAttachTimeout(error)) throw error
+    process.stderr.write('SafariDriver timed out again. Reopening MobileSafari before the final session request.\n')
+    try { reopen() }
+    catch {
+      process.stderr.write('Could not reopen the iPhone fixture.\n')
+      throw error
+    }
+  }
+  return open()
 }
 
 async function withSession<T>(origin: string, alwaysMatch: Readonly<Record<string, unknown>>,
-  work: (page: NativePage, capabilities: v.infer<typeof sessionInfo>['capabilities']) => Promise<T>, iphone = false) {
-  const request = { capabilities: { alwaysMatch } }
-  const session = sessionInfo.parse(await command(origin, '/session', 'POST', request).catch((error: unknown) => {
-    if (!iphone || !(error instanceof WebDriverCommandError) || error.driverCode !== 'session not created' ||
-      !error.message.includes('waiting for its RWIApplication to appear')) throw error
-    process.stderr.write('SafariDriver timed out waiting for the iPhone browsing target. Retrying session creation once.\n')
-    return command(origin, '/session', 'POST', request)
-  }))
+  work: (page: NativePage, capabilities: v.infer<typeof sessionInfo>['capabilities']) => Promise<T>, iphone = false, reopen?: () => void) {
+  const session = sessionInfo.parse(await openSession(origin, alwaysMatch, iphone, reopen))
   const path = '/session/' + encodeURIComponent(session.sessionId)
   let result: T
   let cleanupFailure: { error: unknown } | undefined

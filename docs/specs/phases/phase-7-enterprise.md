@@ -4833,6 +4833,15 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Şirket ve pozisyon alanlarının odağı ve tam değeri, `İleri` komutundan önce mevcut yerel metin yöntemiyle doğrulanır. Yazım veya geçiş başarısız olursa iPhone tanısı mevcut sayfa göstergelerini ve boş zorunlu veya geçersiz kontrol sayılarını kaydeder. Özgün hata geri döner ve tanı kaydı yanıt değerlerini içermez.
 - Yerel doğrulama: WebDriver testleri iki alanın tam değer denetimini ve eşleşme hatasından sonra `İleri` çağrısının yapılmadığını doğruladı. Paketlenmiş WebKit 16.0 provası odak ve değer kontrollerinden sonra adres adımına geçti, PDF'yi yükledi ve PostgreSQL'de bir yanıt buldu.
 
+### P7-T16gry — İki bağlantı zaman aşımından sonra MobileSafari’yi yeniden aç
+
+- [ ] Durum
+- Bağımlılık: P7-T16grr
+- Referans: `00 §6`, ADR 1315, ADR 1328, ADR 1337
+- Dosyalar: `apps/admin/test/e2e/{native-webdriver,native-webdriver.test,company-native-safari.e2e}.ts`, `tooling/browser-tests/run-native-safari.sh`
+- Kabul kriterleri: Yalnız iPhone oturumunun ilk iki isteği `session not created` ve `RWIApplication` zaman aşımıyla reddedilirse aynı geçici simülatörde MobileSafari yeniden açılır. Aynı döngü adresindeki sağlık sayfası açılınca bir son bağlantı isteği gönderilir. Yeniden açma hatası son bağlantıyı engeller. Diğer hatalarda, yanıtı belirsiz isteklerde ve başlamış form işlemlerinde yeniden açma uygulanmaz.
+- Yerel doğrulama: WebDriver testleri başarılı ve başarısız üçüncü istekleri, yeniden açma hatasında durmayı ve belirsiz taşıma ya da başka sürücü hatalarında yeniden açmama davranışını doğruladı. Başlatıcı testleri ile kabuk ve iş akışı denetimleri geçti.
+
 ### P7-T16gre — iOS simülatörü veri geçişi hatasında dur
 
 - [x] Durum

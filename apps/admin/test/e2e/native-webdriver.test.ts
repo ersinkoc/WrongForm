@@ -210,6 +210,40 @@ test('does not retry iPhone session creation after an ambiguous transport failur
   } finally { vi.unstubAllGlobals() }
 })
 
+test.each([
+  { secondFailure: 'attachment', restartFails: false, lastFails: false, sessionRequests: 3 },
+  { secondFailure: 'attachment', restartFails: false, lastFails: true, sessionRequests: 3 },
+  { secondFailure: 'attachment', restartFails: true, lastFails: false, sessionRequests: 2 },
+  { secondFailure: 'transport', restartFails: false, lastFails: false, sessionRequests: 2 },
+  { secondFailure: 'other', restartFails: false, lastFails: false, sessionRequests: 2 },
+])('reopens Safari only for two confirmed attachment timeouts ($secondFailure, $restartFails, $lastFails)',
+  async ({ secondFailure, restartFails, lastFails, sessionRequests }) => {
+    const refused = (message: string) => Response.json({ value: { error: 'session not created', message } }, { status: 500 })
+    const driver = vi.fn<typeof fetch>().mockResolvedValueOnce(refused(iosAttachTimeout))
+    if (secondFailure === 'transport') driver.mockRejectedValueOnce(new Error('Connection reset'))
+    else driver.mockResolvedValueOnce(refused(secondFailure === 'attachment' ? iosAttachTimeout : 'Simulator is unavailable'))
+    driver.mockResolvedValueOnce(lastFails ? refused(iosAttachTimeout) : Response.json({ value: {
+      sessionId: 'fixture', capabilities: { browserName: 'safari', browserVersion: '16.0', platformName: 'iOS' },
+    } })).mockResolvedValueOnce(Response.json({ value: null }))
+    const work = vi.fn<() => Promise<void>>().mockResolvedValue(undefined)
+    const reopen = vi.fn(() => {
+      expect(driver).toHaveBeenCalledTimes(2)
+      if (restartFails) throw new Error('MobileSafari relaunch failed')
+    })
+    vi.stubGlobal('fetch', driver)
+    try {
+      const session = withSafari('http://127.0.0.1:6105', work, 'fixture-device', reopen)
+      const succeeded = secondFailure === 'attachment' && !restartFails && !lastFails
+      if (succeeded) await expect(session).resolves.toBeUndefined()
+      else await expect(session).rejects.toThrow('WebDriver POST /session')
+      expect(reopen).toHaveBeenCalledTimes(secondFailure === 'attachment' ? 1 : 0)
+      expect(work).toHaveBeenCalledTimes(succeeded ? 1 : 0)
+      const requests = driver.mock.calls.filter(([, request]) => request?.method === 'POST')
+      expect(requests).toHaveLength(sessionRequests)
+      expect(new Set(requests.map(([, request]) => request?.body)).size).toBe(1)
+    } finally { vi.unstubAllGlobals() }
+  })
+
 test('types once when the complete field value matches', async () => {
   const { page, locate, read } = fixture(['ab'])
 

@@ -245,6 +245,15 @@ if (firefox && geckodriver) {
     verify(work => withFirefox(endpoint, firefox, { width: 1440, height: 900 }, work), 'firefox', report))
 } else {
   const deviceId = process.env.WRONGFORM_NATIVE_IOS_DEVICE
+  const startupPage = process.env.WRONGFORM_NATIVE_IOS_STARTUP_PAGE
+  const reopen = deviceId && startupPage ? () => {
+    const url = new URL(startupPage)
+    if (url.protocol !== 'http:' || url.hostname !== '127.0.0.1' || !url.port || url.pathname !== '/healthz' ||
+      url.username || url.password || url.search || url.hash) throw new Error('Expected the iPhone loopback health page')
+    const options = { timeout: 20_000, stdio: 'pipe' } as const
+    execFileSync('xcrun', ['simctl', 'launch', '--terminate-running-process', deviceId, 'com.apple.mobilesafari'], options)
+    execFileSync('xcrun', ['simctl', 'openurl', deviceId, url.href], options)
+  } : undefined
   await verify(work => withSafari(driver.origin, work), 'safari', report,
-    deviceId ? work => withSafari(driver.origin, work, deviceId) : undefined)
+    deviceId ? work => withSafari(driver.origin, work, deviceId, reopen) : undefined)
 }

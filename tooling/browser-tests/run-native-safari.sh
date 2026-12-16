@@ -126,5 +126,5 @@ if [[ -z ${WRONGFORM_NATIVE_PROOF_FIREFOX:-} ]]; then
   children+=("$!")
   wait_ready "$driver_url/status"
 fi
-NODE_EXTRA_CA_CERTS="$work/tls.crt" node apps/admin/test/e2e/company-native-safari.e2e.ts \
+WRONGFORM_NATIVE_IOS_STARTUP_PAGE="${startup_page:-}" NODE_EXTRA_CA_CERTS="$work/tls.crt" node apps/admin/test/e2e/company-native-safari.e2e.ts \
   "$report" "$work/browser-fixture.json" "$origin" "$mail_url" "$driver_url"
