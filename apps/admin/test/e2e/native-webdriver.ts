@@ -148,6 +148,7 @@ function referenceFor(target: string) {
 export class NativePage {
   private readonly request: SessionCommand
   private readonly iphone: boolean
+  private touchUnavailable = false
   constructor(request: SessionCommand, iphone = false) {
     this.request = request
     this.iphone = iphone
@@ -174,6 +175,24 @@ export class NativePage {
     }
     const target = await this.element(`:is(${selector}):not(:disabled):not([aria-disabled="true"])`, text)
     const element = referenceFor(target)
+    if (!this.touchUnavailable) {
+      if (await this.sendTouch(element, text ?? selector)) return
+      this.touchUnavailable = true
+      process.stderr.write('SafariDriver does not implement touch actions on this iPhone. Using native keyboard activation.\n')
+    }
+    const focused = await this.script(`
+      const target = arguments[0]
+      const control = target instanceof HTMLLabelElement ? target.control : target
+      if (!(control instanceof HTMLButtonElement) || control.disabled || control.getAttribute('aria-disabled') === 'true') return null
+      control.focus()
+      return document.activeElement === control ? control : null
+    `, [element])
+    if (focused === null) throw new Error(`WebDriver could not focus ${text ?? selector} for keyboard activation`)
+    const id = encodeURIComponent(elementReference.parse(focused)[elementKey])
+    await this.request(`/element/${id}/value`, 'POST', { text: '\uE00D' })
+  }
+
+  private async sendTouch(element: ReturnType<typeof referenceFor>, label: string) {
     let point: unknown = null
     for (let attempt = 0; attempt < 10 && point === null; attempt++) {
       if (attempt > 0) await pause(100)
@@ -191,16 +210,22 @@ export class NativePage {
         return element.contains(document.elementFromPoint(x, y)) ? { x, y } : null
       `, [element])
     }
-    if (point === null) throw new Error(`WebDriver could not tap ${text ?? selector}`)
+    if (point === null) throw new Error(`WebDriver could not tap ${label}`)
     const { x, y } = viewportPoint.parse(point)
-    await this.request('/actions', 'POST', { actions: [{
-      type: 'pointer', id: 'finger', parameters: { pointerType: 'touch' }, actions: [
-        { type: 'pointerMove', origin: 'viewport', duration: 0, x, y },
-        { type: 'pointerDown', button: 0 },
-        { type: 'pause', duration: 50 },
-        { type: 'pointerUp', button: 0 },
-      ],
-    }] })
+    try {
+      await this.request('/actions', 'POST', { actions: [{
+        type: 'pointer', id: 'finger', parameters: { pointerType: 'touch' }, actions: [
+          { type: 'pointerMove', origin: 'viewport', duration: 0, x, y },
+          { type: 'pointerDown', button: 0 },
+          { type: 'pause', duration: 50 },
+          { type: 'pointerUp', button: 0 },
+        ],
+      }] })
+      return true
+    } catch (error) {
+      if (!(error instanceof WebDriverCommandError) || error.driverCode !== 'not implemented') throw error
+      return false
+    }
   }
 
   async fill(selector: string, text: string, label?: string) {

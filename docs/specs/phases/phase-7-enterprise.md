@@ -4763,32 +4763,34 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 
 ### P7-T16grr — SafariDriver oturum oluşturmadan bağlantı hatası verirse yeniden bağlan
 
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T16grg, P7-T16grm
 - Referans: `00 §6`, ADR 1294, ADR 1328
 - Dosyalar: `apps/admin/test/e2e/native-webdriver{,.test}.ts`, `tooling/browser-tests/run-native-ios-safari{.sh,.test.ts}`, `.github/workflows/native-ios-safari.yml`
 - Kabul kriterleri: Yalnız iPhone Safari oturumunun ilk isteğinde SafariDriver `session not created` kodu ve `RWIApplication` bekleme hatasını birlikte bildirirse aynı aygıta bir kez daha bağlan. İkinci hata ve yanıtı belirsiz ağ hatası provayı durdurur. Başlamış tarayıcı işlemleri yeniden çalıştırılmaz.
-- Yerel doğrulama: WebDriver testleri aynı aygıta ikinci denemeyi, belirsiz ağ ya da başka sürücü hatasında durmayı ve ikinci hata sonrası prova başlatılmadığını denetledi. Betik testi son sürücü hatasında tanının korunduğunu doğruladı. Gerçek iPhone koşusu bekleniyor.
+- Yerel doğrulama: WebDriver testleri aynı aygıta ikinci denemeyi, belirsiz ağ ya da başka sürücü hatasında durmayı ve ikinci hata sonrası prova başlatılmadığını denetledi. Betik testi son sürücü hatasında tanının korunduğunu doğruladı.
+- Gerçek iPhone koşusunda ilk oturum isteği `RWIApplication` beklerken zaman aşımına uğradı. İkinci istek gerçek iOS 16.0 Safari oturumunu açtı ve form yüklendi. [Koşu](https://github.com/ersinkoc/WrongForm/actions/runs/49848386855/job/153600557533)
 
-### P7-T16grs — iPhone iletişim adımındaki kontrolleri yerel dokunmayla etkinleştir
+### P7-T16grs — iPhone iletişim adımındaki kontrolleri yerel girişle etkinleştir
 
 - [ ] Durum
 - Bağımlılık: P7-T16grp, P7-T16grq
-- Referans: `00 §6`, ADR 1282, ADR 1326, ADR 1329
+- Referans: `00 §6`, ADR 1282, ADR 1326, ADR 1329, ADR 1332
 - Dosyalar: `apps/admin/test/e2e/native-webdriver{,.test}.ts`, `apps/admin/test/e2e/company-native-journeys.ts`
-- Kabul kriterleri: Yalnız iPhone oturumunda iletişim adımındaki radyo seçimi ve e-posta doğrulama düğmeleri için WebDriver hedefi tuttuğu doğrulanan noktaya tek parmak dokunma dizisi gönderir. Hedef erişilebilir hale gelmezse dokunma gönderilmez. Diğer etkileşimler mevcut element tıklama komutunu kullanır. Formun tamamlanması P7-T16gr altında doğrulanır.
-- Yerel doğrulama: WebDriver testleri dokunma dizisini, örtülü hedefte durmayı ve masaüstü komutunu doğruladı. Paketlenmiş WebKit 16.0 provası radyo seçimi ve e-posta doğrulama adımlarında aynı görüş alanı hesabıyla dokundu, doğrulamayı tamamladı ve veritabanına bir yanıt kaydetti. Gerçek iPhone koşusu bekleniyor.
+- Kabul kriterleri: Yalnız iPhone oturumunda iletişim adımındaki radyo seçimi ve e-posta doğrulama düğmeleri için WebDriver hedefi tuttuğu doğrulanan noktaya tek parmak dokunma dizisi gönderir. Hedef erişilebilir hale gelmezse dokunma gönderilmez. Sürücü dokunmayı `not implemented` ile reddederse ilgili kontrol, yerel WebDriver tuş komutuyla etkinleştirilir. Diğer etkileşimler mevcut element tıklama komutunu kullanır. Formun tamamlanması P7-T16gr altında doğrulanır.
+- Yerel doğrulama: WebDriver testleri dokunma dizisini, örtülü hedefte durmayı, masaüstü komutunu ve aynı iPhone oturumunda yerel Boşluk tuşuna geçişi doğruladı. Paketlenmiş WebKit 16.0'da ayrı dokunma ve klavye provaları doğrulama penceresini açtı, e-posta kodunu ve form gönderimini tamamladı, her biri veritabanına bir yanıt kaydetti. Gerçek iPhone klavye koşusu bekleniyor.
+- Gerçek Safari iOS 16.0 sürücüsü `POST /actions` isteğine `not implemented` verdi. Yerel klavye yolu ADR 1332 altında tanımlanır. [Koşu](https://github.com/ersinkoc/WrongForm/actions/runs/49848386855/job/153600557533)
 
 ### P7-T16grt — Yerel tarayıcı provasının posta kodunu bütün olarak gir
 
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T16gp, P7-T16grq
 - Referans: `00 §6`, ADR 1282, ADR 1304, ADR 1327, ADR 1330, ADR 1331
 - Dosyalar: `apps/admin/test/e2e/{company-native-journeys,native-webdriver,native-webdriver.test}.ts`
 - Kabul kriterleri: Her yazma denemesinden önce posta kodu alanının odakta olduğu doğrulanır. Posta kodu ilk denemede başındaki sıfırla birlikte tek yerel WebDriver komutuyla girilir. Alanın tamamı eşleşmezse mevcut karakter girişi bir kez denenir. Odak kurulamazsa, ikinci değer eşleşmezse veya WebDriver hata verirse prova durur.
-- Yerel doğrulama: WebDriver testi başındaki sıfır kaybolduğunda ikinci denemenin tam metni geri getirdiğini doğruladı. Paketlenmiş WebKit 16.0 provası posta kodunu `06550` olarak geri okudu ve form gönderiminden sonra veritabanında bir yanıt buldu. Masaüstü Safari CI koşusu bekleniyor.
+- Yerel doğrulama: WebDriver testi başındaki sıfır kaybolduğunda ikinci denemenin tam metni geri getirdiğini doğruladı. Paketlenmiş WebKit 16.0 provası posta kodunu `06550` olarak geri okudu ve form gönderiminden sonra veritabanında bir yanıt buldu.
 - Masaüstü Safari x64, toplu komut ve karakter denemesinden sonra da posta kodunda eşleşme bildirmedi. ADR 1331 yazmadan önce alan odağını denetler. [Koşu](https://github.com/ersinkoc/WrongForm/actions/runs/49851182641/job/153610576390)
-- Odak testi, ilk ve ikinci girişten önce aynı alanın etkin olduğunu denetledi. Odak sağlanamayan örnekte hiçbir tuş komutu gönderilmedi. Gerçek x64 tekrarı bekleniyor.
+- Odak testi, ilk ve ikinci girişten önce aynı alanın etkin olduğunu denetledi. Odak sağlanamayan örnekte hiçbir tuş komutu gönderilmedi. Odak düzeltmesinden sonra Safari 27.2, macOS 15.8.3 ve x64 üzerinde posta kodu adımı geçti ve form bir kalıcı yanıt verdi. [Koşu](https://github.com/ersinkoc/WrongForm/actions/runs/49853663934/job/153619498720) · [Rapor](https://github.com/ersinkoc/WrongForm/actions/runs/49853663934/artifacts/17026024155)
 
 ### P7-T16gre — iOS simülatörü veri geçişi hatasında dur
 

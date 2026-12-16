@@ -65,6 +65,30 @@ test('waits for the iPhone target to become reachable before sending a single to
   expect(command).toHaveBeenCalledOnce()
 })
 
+test('uses native keyboard activation for the rest of the iPhone session when touch is unsupported', async () => {
+  const keyboardTarget = { 'element-6066-11e4-a52e-4f735466cecf': 'focusable' }
+  const driver = vi.fn<typeof fetch>()
+  const value = (payload: unknown) => Response.json({ value: payload })
+  driver.mockResolvedValueOnce(value({
+    sessionId: 'fixture', capabilities: { browserName: 'safari', browserVersion: '16.0', platformName: 'iOS' },
+  })).mockResolvedValueOnce(value(keyboardTarget)).mockResolvedValueOnce(value({ x: 118, y: 207 }))
+    .mockResolvedValueOnce(Response.json({ value: { error: 'not implemented', message: '' } }, { status: 501 }))
+    .mockResolvedValueOnce(value(keyboardTarget)).mockResolvedValueOnce(value(null))
+    .mockResolvedValueOnce(value(keyboardTarget)).mockResolvedValueOnce(value(keyboardTarget)).mockResolvedValueOnce(value(null))
+    .mockResolvedValueOnce(value(null))
+  vi.stubGlobal('fetch', driver)
+  try {
+    await withSafari('http://127.0.0.1:6105', async page => {
+      await page.tap('label,[role="radio"]', 'Var')
+      await page.tap('button', 'Verify email')
+    }, 'fixture-device')
+    expect(driver.mock.calls.filter(([url]) => String(url).endsWith('/actions'))).toHaveLength(1)
+    const keys = driver.mock.calls.filter(([url]) => String(url).endsWith('/element/focusable/value'))
+    expect(keys.map(([, request]) => JSON.parse(String(request?.body)))).toEqual([{ text: '\uE00D' }, { text: '\uE00D' }])
+    expect(driver.mock.calls.some(([, request]) => String(request?.body).includes('document.activeElement'))).toBe(true)
+  } finally { vi.unstubAllGlobals() }
+})
+
 test('uses element click for a desktop control', async () => {
   const { page, command, read } = fixture()
 
