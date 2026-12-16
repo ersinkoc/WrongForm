@@ -8,7 +8,7 @@ The December 15 job booted the iPhone and launched MobileSafari. SafariDriver st
 
 ## Decision
 
-Open the selected Xcode's Simulator application with the test device identifier before calling `simctl boot`. This follows WebKit's simulator startup order. Main branch changes to this runner or its workflow trigger the existing iOS 16.0 journey. [WebKit runner](https://github.com/WebKit/webkit/blob/main/Tools/Scripts/webkitdirs.pm)
+Open the selected Xcode's Simulator application with the test device identifier, following WebKit's startup order. Use `simctl bootstatus -b` to boot the device if needed and wait for readiness. In the first hosted trial Simulator had already booted the device when the separate `simctl boot` command ran and returned code 405. Main branch changes to this runner or its workflow trigger the existing iOS 16.0 journey. [WebKit runner](https://github.com/WebKit/webkit/blob/main/Tools/Scripts/webkitdirs.pm) · [Hosted trial](https://github.com/ersinkoc/WrongForm/actions/runs/49777192449)
 
 ## Consequences
 

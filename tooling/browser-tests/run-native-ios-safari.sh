@@ -35,7 +35,6 @@ trap cleanup EXIT
 boot_log=$(mktemp "${TMPDIR:-/tmp}/wrongform-ios-boot.XXXXXX")
 developer_dir=${DEVELOPER_DIR:-$(xcode-select -p)}
 open -a "$developer_dir/Applications/Simulator.app" --args -CurrentDeviceUDID "$device"
-xcrun simctl boot "$device"
 LC_ALL=C xcrun simctl bootstatus "$device" -b 2>&1 | tee "$boot_log"
 if grep -Eq '^[[:space:]]*Data Migration Failed[[:space:]]*$' "$boot_log"; then
   printf 'The iOS 16.0 Simulator failed data migration before Safari could start.\n' >&2

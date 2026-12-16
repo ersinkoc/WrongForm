@@ -4612,6 +4612,7 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: macOS Intel koşucusu SHA-256 doğrulanmış PostgreSQL 19, Caddy ve Mailpit paketlerini kullanır. Aynı SafariDriver akışı bir kalıcı yanıtı doğrular. iOS Safari 16+ için bağımsız kanıt gerekir.
 - GitHub kanıtı: Safari 26.6, macOS 15.7.9 ve x64 üzerinde kuruluş girişi, yeniden yükleme sonrası düzenleyici kaydı, e-posta doğrulaması ve PDF yüklemesi geçti. Sürükle-bırak alanından gönderilen PDF'li formun bir kalıcı yanıtı PostgreSQL’de doğrulandı. [Koşu](https://github.com/ersinkoc/WrongForm/actions/runs/48605898491/job/149364615474) · [Rapor](https://github.com/ersinkoc/WrongForm/actions/runs/48605898491/artifacts/16434660544)
 - Koşucu güncellemesi: macOS 15 Intel imajı Safari 27.2 verdiğinde ardışık sürüm kontrolü durdu. `macos-26-intel` provasında SafariDriver oturum açarken zaman aşımına uğradı. Çalışan Intel akışı macOS 15'e döndü. Sürüm denetimi gerçek tarayıcı raporlarını ve mimarileri günlüğe yazar. Güncel koşularda Safari 26 kapsamı açık. [ADR 1302](../../adr/1302-use-the-intel-safari-26-image.md)
+- Dağıtım, ayrı veritabanı ve OpenAPI yetki kanıtı geçti. ARM64 ve Intel akışları birer kalıcı yanıt verdi. Her iki rapor Safari 27.2 gösterdiği için genel CI, ardışık Safari sürümü denetiminde kaldı. [GitHub kanıtı](https://github.com/ersinkoc/WrongForm/actions/runs/49774362317)
 
 ### P7-T16gpa — Intel Safari oturumunu bağımsız doğrula
 
@@ -4664,8 +4665,8 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Bağımlılık: P7-T16gre
 - Referans: `00 §6`, ADR 1294 ve ADR 1313
 - Dosyalar: iOS simülatör betiği, açılış testi ve GitHub iş akışı
-- Kabul kriterleri: Seçili Xcode'un Simulator uygulaması yalnız bu koşunun hedef aygıtıyla başlar. Uygulama `simctl boot` öncesinde açılır. Başlatıcının ana dal değişiklikleri gerçek iOS 16.0 provasını tetikler.
-- Doğrulama: Üç yerel senaryo, Simulator uygulamasının aygıt açılışından önce çağrıldığını ve Safari'nin başarısız açılışta durduğunu doğruladı. İş akışı söz dizimi denetimi geçti.
+- Kabul kriterleri: Seçili Xcode'un Simulator uygulaması yalnız bu koşunun hedef aygıtıyla başlar. `simctl bootstatus -b` aygıt açılmışsa hazır olmasını bekler, açılmamışsa başlatır. Başlatıcının ana dal değişiklikleri gerçek iOS 16.0 provasını tetikler.
+- Doğrulama: İlk GitHub koşusu otomatik tetiklendi. Simulator aygıtı açtı ve ikinci `simctl boot` isteği 405 döndü. Üç yerel senaryo tek açılış denetiminin sırasını ve Safari'nin başarısız açılışta durduğunu doğruladı. [Koşu](https://github.com/ersinkoc/WrongForm/actions/runs/49777192449)
 
 ### P7-T16gra — iOS 16.0 katılımcı modüllerini yükle
 

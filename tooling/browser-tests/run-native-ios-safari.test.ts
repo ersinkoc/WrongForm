@@ -23,6 +23,7 @@ printf '%s\n' "$*" >> "$WF_IOS_INVOCATIONS"
 case "$2" in
   list) printf '%s\n' '{"runtimes":[{"identifier":"com.apple.CoreSimulator.SimRuntime.iOS-16-0","isAvailable":true}]}' ;;
   create) printf '%s\n' 'fixture-device' ;;
+  boot) printf '%s\n' 'Unable to boot device in current state: Booted' >&2; exit 149 ;;
   bootstatus) printf '\t%s\n' "$WF_IOS_STATUS"; exit "$WF_IOS_EXIT" ;;
 esac
 `, { mode: 0o700 })
@@ -37,7 +38,7 @@ printf 'journey %s %s\n' "$WRONGFORM_NATIVE_IOS_DEVICE" "$*" >> "$WF_IOS_INVOCAT
     const calls = await readFile(invocations, 'utf8')
     expect(result.status).toBe(expected)
     expect(result.stdout).toContain(boot)
-    expect(calls).toContain('open -a /Applications/Fixture Xcode.app/Contents/Developer/Applications/Simulator.app --args -CurrentDeviceUDID fixture-device\nsimctl boot fixture-device\n')
+    expect(calls).toContain('open -a /Applications/Fixture Xcode.app/Contents/Developer/Applications/Simulator.app --args -CurrentDeviceUDID fixture-device\nsimctl bootstatus fixture-device -b\n')
     expect(calls).toContain('simctl shutdown fixture-device\nsimctl delete fixture-device\n')
     if (expected === 0) {
       expect(calls).toContain('simctl launch fixture-device com.apple.mobilesafari')
