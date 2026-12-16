@@ -2,6 +2,14 @@ name: Native iOS Safari
 
 on:
   workflow_dispatch:
+    inputs:
+      runner:
+        description: macOS image for the iOS 16.0 proof
+        type: choice
+        default: macos-15-intel
+        options:
+          - macos-15-intel
+          - macos-15
   push:
     branches: [main]
     paths:
@@ -22,7 +30,7 @@ permissions:
 jobs:
   safari-ios-16:
     name: Safari on iOS 16.0
-    runs-on: macos-15-intel
+    runs-on: ${{ inputs.runner == 'macos-15' && 'macos-15' || 'macos-15-intel' }}
     timeout-minutes: 35
     env:
       DEVELOPER_DIR: /Applications/Xcode_16.4.app/Contents/Developer
@@ -32,10 +40,18 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup-workspace
       - run: pnpm exec playwright install chromium
-      - name: Install local test services
+      - name: Install local test services on Intel
+        if: runner.arch == 'X64'
+        run: bash tooling/browser-tests/install-native-safari-intel.sh
+      - name: Install local test services on ARM64
+        if: runner.arch == 'ARM64'
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: '1'
         run: |
-          bash tooling/browser-tests/install-native-safari-intel.sh
-          sudo /usr/bin/safaridriver --enable
+          brew install postgresql@19 caddy mailpit
+          printf '%s/bin\n' "$(brew --prefix postgresql@19)" >> "$GITHUB_PATH"
+      - name: Enable the bundled Safari driver
+        run: sudo /usr/bin/safaridriver --enable
       - name: Build the installation
         run: pnpm exec turbo run build --filter=@wrongform/deployment --filter=@wrongform/admin --filter=@wrongform/runtime --filter=@wrongform/sdk
       - name: Install the iOS 16.0 Simulator runtime
@@ -44,6 +60,7 @@ jobs:
         id: iphone-journey
         shell: bash
         env:
+          EXPECTED_ARCHITECTURE: ${{ inputs.runner == 'macos-15' && 'arm64' || 'x64' }}
           WRONGFORM_NATIVE_IOS_DIAGNOSTICS: ${{ runner.temp }}/wrongform-ios-simulator
         run: |
           report="$RUNNER_TEMP/wrongform-native-ios-safari.json"
@@ -57,8 +74,9 @@ jobs:
             fi
             exit 1
           fi
-          jq -e '
+          jq -e --arg architecture "$EXPECTED_ARCHITECTURE" '
             .browser == "safari" and .platform == "ios" and (.platformVersion | test("^16\\.0(\\.[0-9]+)?$")) and
+            .architecture == $architecture and
             .viewportWidth >= 320 and .viewportWidth <= 430 and .attachmentSelection == "browser-drop" and .publishedResponses == 1
           ' "$report"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

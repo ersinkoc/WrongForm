@@ -4792,6 +4792,15 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Masaüstü Safari x64, toplu komut ve karakter denemesinden sonra da posta kodunda eşleşme bildirmedi. ADR 1331 yazmadan önce alan odağını denetler. [Koşu](https://github.com/ersinkoc/WrongForm/actions/runs/49851182641/job/153610576390)
 - Odak testi, ilk ve ikinci girişten önce aynı alanın etkin olduğunu denetledi. Odak sağlanamayan örnekte hiçbir tuş komutu gönderilmedi. Odak düzeltmesinden sonra Safari 27.2, macOS 15.8.3 ve x64 üzerinde posta kodu adımı geçti ve form bir kalıcı yanıt verdi. [Koşu](https://github.com/ersinkoc/WrongForm/actions/runs/49853663934/job/153619498720) · [Rapor](https://github.com/ersinkoc/WrongForm/actions/runs/49853663934/artifacts/17026024155)
 
+### P7-T16gru — iOS Safari provasını ARM64 koşucusunda da çalıştır
+
+- [ ] Durum
+- Bağımlılık: P7-T16go, P7-T16grr
+- Referans: `00 §6`, ADR 1294, ADR 1333
+- Dosyalar: `.github/workflows/native-ios-safari.yml`
+- Kabul kriterleri: Ana dal push'u ve koşucu seçilmeden elle başlatılan prova macOS 15 Intel üzerinde çalışır. Elle seçilen macOS 15 ARM64 koşucusu, masaüstü ARM64 provasının servis kurulumunu kullanır. İki koşucu Xcode 16.4 ile aynı iOS 16.0 form provasını çalıştırır. Rapor istenen koşucu mimarisini, mobil görünüm genişliğini, PDF yükleme yöntemini ve bir kalıcı yanıtı doğrular.
+- Yerel doğrulama: İş akışı `actionlint` ile geçti. Rapor denetimi iki mimarinin uygun sonuçlarını kabul etti ve farklı mimari, farklı iOS sürümü, eksik yanıt ve farklı PDF yükleme yöntemi örneklerini reddetti.
+
 ### P7-T16gre — iOS simülatörü veri geçişi hatasında dur
 
 - [x] Durum
