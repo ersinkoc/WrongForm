@@ -73,6 +73,9 @@ cat >"$work/Caddyfile" <<EOF
 {
   admin off
   auto_https disable_redirects
+  servers {
+    protocols h1 h2
+  }
 }
 $origin {
   bind 127.0.0.1

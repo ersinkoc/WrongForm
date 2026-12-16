@@ -4670,6 +4670,7 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Dosyalar: `tooling/browser-tests/run-native-safari.sh`, `.github/workflows/native-ios-safari.yml`
 - Kabul kriterleri: Yalnız iOS provası, SafariDriver başlamadan önce seçili simülatörde aynı koşunun hazır `/healthz` sayfasını açar. SafariDriver bağlantısının ve HTTPS katılımcı akışının sonucu gerçek iOS 16.0 koşusunda kaydedilir.
 - Doğrulama: GitHub günlüğü seçili simülatöre açma isteğini ve kurulan gerçek iOS 16.0 Safari oturumunu kaydetti. Katılımcı testi `Ad ve soyad` alanını beklerken durdu. [Koşu](https://github.com/ersinkoc/WrongForm/actions/runs/49804556662/job/153445115324)
+- Bir sonraki tanıda MobileSafari ekranında `/healthz` yanıtı görüntülendi ve Web Inspector süreci çalışıyordu. SafariDriver, `RWIApplication` kaydını beklerken zaman aşımına uğradı. [Koşu](https://github.com/ersinkoc/WrongForm/actions/runs/49818049853/job/153492567648) · [Tanı dosyaları](https://github.com/ersinkoc/WrongForm/actions/runs/49818049853/artifacts/17012945801)
 
 ### P7-T16gri — iOS form açılışını Safari oturumu içinden kaydet
 
@@ -4707,6 +4708,7 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Dosyalar: `tooling/browser-tests/run-native-safari{.sh,.test.ts}`, `apps/admin/test/e2e/native-webdriver.ts`
 - Kabul kriterleri: Yalnız koşunun iPhone simülatörü, aynı koşuda üretilen ve IPv4 döngü adresiyle eşleşen HTTPS sertifikasına güvenir. Güven kurulamazsa SafariDriver başlamadan prova hata verir. iOS Safari oturumu normal sertifika doğrulamasını kullanır. Formun tamamlanması P7-T16gr altında doğrulanır.
 - Yerel doğrulama: Betik testleri üretilen sertifikayı, seçili aygıt kimliğini ve komut sırasını denetledi. Güven deposu komutu hata verdiğinde gezinme başlamadı. WebDriver testleri iOS oturumunun sertifika doğrulaması istediğini doğruladı. Gerçek simülatör koşusu bekleniyor.
+- İlk koşuda simülatör açıldı. Yerel Caddy UDP bağlantı noktası çakışmasıyla sertifika simülatöre kurulmadan durdu. Başlatıcının düzeltmesi P7-T16grn altında izlenir. [Koşu](https://github.com/ersinkoc/WrongForm/actions/runs/49819743654/job/153498561313)
 
 ### P7-T16grm — iOS veri geçişi hatasından yeni simülatörle toparlan
 
@@ -4716,6 +4718,15 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Dosyalar: `tooling/browser-tests/run-native-ios-safari{.sh,.test.ts}`
 - Kabul kriterleri: Yalnız `bootstatus` sıfır dönüp terminal veri geçişi hatası bildirdiğinde koşu kendi ilk aygıtını kaldırır ve aynı iOS sürümüyle ikinci bir geçici aygıt açar. Safari yalnız başarılı aygıtta başlar. İkinci veri geçişi hatası, diğer açılış hataları ve tarayıcı hataları koşuyu başarısız bırakır. Her iki denemenin açılış kayıtları görünür.
 - Yerel doğrulama: Yedi betik senaryosu ilk açılış başarısını, ikinci aygıtta toparlanmayı, iki geçiş hatasını, açılış komutunun hata kodunu ve Safari oturumu ile form hatalarının sonucunu doğruladı. Gerçek simülatör koşusu bekleniyor.
+
+### P7-T16grn — Yerel tarayıcı provasının HTTPS bağlantısını TCP üzerinden aç
+
+- [x] Durum
+- Bağımlılık: P7-T16go, P7-T16grk
+- Referans: `00 §6`, ADR 1282, ADR 1321, ADR 1323
+- Dosyalar: `tooling/browser-tests/run-native-safari{.sh,.test.ts}`
+- Kabul kriterleri: Provanın Caddy dinleyicisi HTTPS üzerinde HTTP/1.1 ve HTTP/2 sunar. Aynı numaradaki UDP portu dolu olduğunda HTTPS hazır olur. Safari, iPhone ve Firefox senaryoları mevcut yerel HTTPS adresini ve test sertifikasını kullanır.
+- Doğrulama: Caddy 2.11.9 ile aynı UDP portu tutulduğunda önceki yapılandırma açılmadı. Yeni yapılandırma sertifikası doğrulanan HTTP/1.1 ve HTTP/2 hazır olma isteklerine 200 verdi. Yerel tarayıcı başlatıcı testleri geçti.
 
 ### P7-T16gre — iOS simülatörü veri geçişi hatasında dur
 
