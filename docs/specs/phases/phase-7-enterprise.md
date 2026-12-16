@@ -4651,6 +4651,7 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - İkinci koşu da `MCCleanup.migrator` adımında veri geçişi hatası verdi ve iş SafariDriver oturumu açılmadan zaman sınırına ulaştı.
 - Sonraki koşuda simülatör açıldı ve MobileSafari başlatıldı. SafariDriver, `RWIApplication` görünmeden bağlantı zaman aşımına uğradı. [Koşu](https://github.com/ersinkoc/WrongForm/actions/runs/49554381955)
 - Simulator uygulaması açılışı tamamladı ve önceki 405 hatası tekrarlanmadı. MobileSafari süreç kimliği verdi. SafariDriver oturumu yine `RWIApplication` beklerken durdu. [Koşu](https://github.com/ersinkoc/WrongForm/actions/runs/49786799911)
+- Loopback sayfası açma isteğinden sonra SafariDriver gerçek iOS 16.0 oturumu kurdu. Yayımlanmış formun ilk alanı görünmedi. [Koşu](https://github.com/ersinkoc/WrongForm/actions/runs/49804556662/job/153445115324)
 
 ### P7-T16grg — Başarısız iOS oturumunun simülatör durumunu sakla
 
@@ -4663,11 +4664,12 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 
 ### P7-T16grh — SafariDriver öncesi simülatörde yerel web sayfasını aç
 
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T16grg
 - Referans: `00 §6`, ADR 1282, ADR 1315
 - Dosyalar: `tooling/browser-tests/run-native-safari.sh`, `.github/workflows/native-ios-safari.yml`
 - Kabul kriterleri: Yalnız iOS provası, SafariDriver başlamadan önce seçili simülatörde aynı koşunun hazır `/healthz` sayfasını açar. SafariDriver bağlantısının ve HTTPS katılımcı akışının sonucu gerçek iOS 16.0 koşusunda kaydedilir.
+- Doğrulama: GitHub günlüğü seçili simülatöre açma isteğini ve kurulan gerçek iOS 16.0 Safari oturumunu kaydetti. Katılımcı testi `Ad ve soyad` alanını beklerken durdu. [Koşu](https://github.com/ersinkoc/WrongForm/actions/runs/49804556662/job/153445115324)
 
 ### P7-T16gre — iOS simülatörü veri geçişi hatasında dur
 
