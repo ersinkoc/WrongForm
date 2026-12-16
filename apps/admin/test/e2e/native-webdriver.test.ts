@@ -305,3 +305,34 @@ test('records the verification interaction and preserves a missing dialog failur
   expect(click).toHaveBeenNthCalledWith(2, 'button,[role="button"]', 'E-postayı doğrula')
   expect(capture).toHaveBeenCalledExactlyOnceWith('email-dialog')
 })
+
+test.each([
+  { experienced: true, heading: 'İş deneyimi', blocked: true },
+  { experienced: false, heading: 'Adres ve CV', blocked: false },
+])('uses native activation and checks the expected contact-page branch ($heading)', async ({ experienced, heading, blocked }) => {
+  const { page, locate } = fixture([true, { sent: true }], true)
+  const recipient = 'respondent@example.test'
+  const error = new Error('Expected page is missing')
+  const capture = vi.fn<() => Promise<void>>().mockResolvedValue(undefined)
+  const mailpit = vi.fn<typeof fetch>()
+    .mockResolvedValueOnce(Response.json({ messages: [{ ID: 'code', Subject: 'Form doğrulama kodunuz', To: [{ Address: recipient }] }] }))
+    .mockResolvedValueOnce(Response.json({ Text: '123456' }))
+  vi.spyOn(page, 'fill').mockResolvedValue(undefined)
+  vi.spyOn(page, 'fillCharacters').mockResolvedValue(undefined)
+  const tap = vi.spyOn(page, 'tap').mockResolvedValue(undefined)
+  locate.mockReset().mockImplementation(async (_selector, label) => {
+    if (blocked && label === heading) throw error
+    return '/element/fixture'
+  })
+  vi.stubGlobal('fetch', mailpit)
+  try {
+    const journey = fillContact(page, new URL('https://127.0.0.1/f/demo/test'), new URL('http://127.0.0.1:8025'),
+      { name: 'Test respondent', email: recipient }, experienced, { recordEmailDialog: async () => {}, capture })
+    if (blocked) await expect(journey).rejects.toBe(error)
+    else await expect(journey).resolves.toBeUndefined()
+    expect(tap).toHaveBeenLastCalledWith('button,[role="button"]', 'İleri')
+    expect(locate).toHaveBeenLastCalledWith('h1,h2,h3', heading)
+    if (blocked) expect(capture).toHaveBeenCalledExactlyOnceWith('contact-next')
+    else expect(capture).not.toHaveBeenCalled()
+  } finally { vi.unstubAllGlobals() }
+})

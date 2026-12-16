@@ -140,6 +140,7 @@ async function captureFormStartup(page: NativePage, url: URL, directory: string,
       })
       const trace = window.__wrongformEmailDialogTrace
       const dialogs = [...document.querySelectorAll('[role="dialog"]')]
+      const headings = [...document.querySelectorAll('h1,h2,h3')].map(heading => heading.textContent.trim())
       return {
         stage,
         expectedLocation: location.origin === origin && location.pathname === pathname,
@@ -159,6 +160,13 @@ async function captureFormStartup(page: NativePage, url: URL, directory: string,
           dialogs: dialogs.length,
           visibleDialogs: dialogs.filter(dialog => dialog.getClientRects().length && getComputedStyle(dialog).visibility !== 'hidden').length,
           events: trace?.events ?? []
+        } } : {}),
+        ...(stage === 'contact-next' ? { transition: {
+          contact: headings.includes('İletişim'),
+          experience: headings.includes('İş deneyimi'),
+          address: headings.includes('Adres ve CV'),
+          checkedRadios: document.querySelectorAll('[role="radio"][aria-checked="true"]').length,
+          invalidFields: document.querySelectorAll('[aria-invalid="true"]').length
         } } : {})
       }
     `, [url.origin, url.pathname, stage])
@@ -195,7 +203,6 @@ async function verify(run: WithBrowser, browser: 'safari' | 'firefox', reportPat
           recordEmailDialog: () => recordEmailDialog(page),
           capture: stage => captureFormStartup(page, url, diagnostics, stage),
         } : undefined)
-      await page.element('h1,h2,h3', 'İş deneyimi')
       let ios: { platformVersion: string; viewportWidth: number } | undefined
       if (runOnIPhone) {
         const screen = mobileScreen.parse(await page.script(`

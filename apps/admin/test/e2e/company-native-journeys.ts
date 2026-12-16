@@ -53,7 +53,7 @@ export function applicant(): Applicant {
   return { name: 'Firefox adayı ' + marker, email: `firefox-${marker}@example.test` }
 }
 
-export type ContactStartStage = 'form-input' | 'email-dialog'
+export type ContactStartStage = 'form-input' | 'email-dialog' | 'contact-next'
 
 interface ContactStartDiagnostics {
   recordEmailDialog(): Promise<void>
@@ -75,34 +75,36 @@ export async function fillContact(page: NativePage, form: URL, mailpit: URL, per
     })
     await page.tap(button, 'E-postayı doğrula')
     await page.element('[role="dialog"]')
+    const displaysRecipient = await page.script(`
+      const dialog = document.querySelector('[role="dialog"]')
+      return dialog?.textContent.includes(arguments[0])
+    `, [person.email])
+    if (!displaysRecipient) throw new Error('The verification dialog did not display the test recipient')
+    await page.tap('[role="dialog"] button', 'Kod gönder')
+    await expect.poll(() => page.script(`
+      const dialog = document.querySelector('[role="dialog"]')
+      const request = performance.getEntriesByType('resource')
+        .findLast(entry => new URL(entry.name).pathname.endsWith('/verify/email/start'))
+      return {
+        sent: Boolean(dialog?.querySelector('input[autocomplete="one-time-code"]')),
+        alert: dialog?.querySelector('[role="alert"]')?.textContent,
+        responseStatus: request?.responseStatus
+      }
+    `), { timeout: 20_000, message: 'Verification did not reach the email code step' }).toMatchObject({ sent: true })
+    const code = (await receiveMessage(mailpit, person.email, 'Form doğrulama kodunuz')).match(/\b[0-9]{6}\b/u)?.[0]
+    if (!code) throw new Error('The verification message contained no six-digit code')
+    await page.fillCharacters('[role="dialog"] input', code, 'Doğrulama kodu')
+    await page.tap('[role="dialog"] button', 'Kodu doğrula')
+    await page.element(text, 'E-posta doğrulandı')
+    stage = 'contact-next'
+    await page.tap(button, 'İleri')
+    await page.element('h1,h2,h3', experienced ? 'İş deneyimi' : 'Adres ve CV')
   } catch (error) {
     await diagnostics?.capture(stage).catch(() => {
       process.stderr.write('Could not capture iOS form startup diagnostics.\n')
     })
     throw error
   }
-  const displaysRecipient = await page.script(`
-    const dialog = document.querySelector('[role="dialog"]')
-    return dialog?.textContent.includes(arguments[0])
-  `, [person.email])
-  if (!displaysRecipient) throw new Error('The verification dialog did not display the test recipient')
-  await page.tap('[role="dialog"] button', 'Kod gönder')
-  await expect.poll(() => page.script(`
-    const dialog = document.querySelector('[role="dialog"]')
-    const request = performance.getEntriesByType('resource')
-      .findLast(entry => new URL(entry.name).pathname.endsWith('/verify/email/start'))
-    return {
-      sent: Boolean(dialog?.querySelector('input[autocomplete="one-time-code"]')),
-      alert: dialog?.querySelector('[role="alert"]')?.textContent,
-      responseStatus: request?.responseStatus
-    }
-  `), { timeout: 20_000, message: 'Verification did not reach the email code step' }).toMatchObject({ sent: true })
-  const code = (await receiveMessage(mailpit, person.email, 'Form doğrulama kodunuz')).match(/\b[0-9]{6}\b/u)?.[0]
-  if (!code) throw new Error('The verification message contained no six-digit code')
-  await page.fillCharacters('[role="dialog"] input', code, 'Doğrulama kodu')
-  await page.tap('[role="dialog"] button', 'Kodu doğrula')
-  await page.element(text, 'E-posta doğrulandı')
-  await page.click(button, 'İleri')
 }
 
 export async function fillAddressAndSubmit(page: NativePage, pdfPath: string, droppedPdf?: Uint8Array) {

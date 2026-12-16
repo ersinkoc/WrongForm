@@ -4780,6 +4780,7 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Yalnız iPhone oturumunda iletişim adımındaki radyo seçimi ve e-posta doğrulama düğmeleri için WebDriver hedefi tuttuğu doğrulanan noktaya tek parmak dokunma dizisi gönderir. Hedef erişilebilir hale gelmezse dokunma gönderilmez. Sürücü dokunmayı `not implemented` ile reddederse ilgili kontrol, yerel WebDriver tuş komutuyla etkinleştirilir. Diğer etkileşimler mevcut element tıklama komutunu kullanır. Formun tamamlanması P7-T16gr altında doğrulanır.
 - Yerel doğrulama: WebDriver testleri dokunma dizisini, örtülü hedefte durmayı, masaüstü komutunu ve aynı iPhone oturumunda yerel Boşluk tuşuna geçişi doğruladı. Paketlenmiş WebKit 16.0'da ayrı dokunma ve klavye provaları doğrulama penceresini açtı, e-posta kodunu ve form gönderimini tamamladı, her biri veritabanına bir yanıt kaydetti. Gerçek iPhone klavye koşusu bekleniyor.
 - Gerçek Safari iOS 16.0 sürücüsü `POST /actions` isteğine `not implemented` verdi. Yerel klavye yolu ADR 1332 altında tanımlanır. [Koşu](https://github.com/ersinkoc/WrongForm/actions/runs/49848386855/job/153600557533)
+- Intel üzerindeki gerçek iOS 16.0 oturumu klavye yoluna geçti ve e-posta doğrulaması tamamlandı. Prova sonraki sayfayı beklerken durdu. [Koşu](https://github.com/ersinkoc/WrongForm/actions/runs/49869422682/job/153675306780)
 
 ### P7-T16grt — Yerel tarayıcı provasının posta kodunu bütün olarak gir
 
@@ -4800,6 +4801,16 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Dosyalar: `.github/workflows/native-ios-safari.yml`
 - Kabul kriterleri: Ana dal push'u ve koşucu seçilmeden elle başlatılan prova macOS 15 Intel üzerinde çalışır. Elle seçilen macOS 15 ARM64 koşucusu, masaüstü ARM64 provasının servis kurulumunu kullanır. İki koşucu Xcode 16.4 ile aynı iOS 16.0 form provasını çalıştırır. Rapor istenen koşucu mimarisini, mobil görünüm genişliğini, PDF yükleme yöntemini ve bir kalıcı yanıtı doğrular.
 - Yerel doğrulama: İş akışı `actionlint` ile geçti. Rapor denetimi iki mimarinin uygun sonuçlarını kabul etti ve farklı mimari, farklı iOS sürümü, eksik yanıt ve farklı PDF yükleme yöntemi örneklerini reddetti.
+- İlk ARM64 koşusu iOS 16.0 simülatörünü kurdu. SafariDriver, `RWIApplication` beklerken iki kez zaman aşımına uğradı. [Koşu](https://github.com/ersinkoc/WrongForm/actions/runs/49869440442/job/153675381039)
+
+### P7-T16grv — Yerel form provasının ilk sayfa geçişini doğrula
+
+- [ ] Durum
+- Bağımlılık: P7-T16grp, P7-T16grq
+- Referans: `00 §6`, Faz 3 §2, ADR 0319, ADR 1332, ADR 1334
+- Dosyalar: `apps/admin/test/e2e/{company-native-journeys,company-native-safari.e2e,company-native-firefox.e2e,native-webdriver.test}.ts`
+- Kabul kriterleri: E-posta doğrulaması tamamlandıktan sonra ilk `İleri` düğmesi iPhone'da mevcut yerel giriş yolunu, masaüstünde mevcut tıklamayı kullanır. `Var` için deneyim, `Yok` için adres başlığı görünür olmalıdır. Geçiş durursa iPhone tanısı sayfa göstergelerini, seçili radyo ve geçersiz kontrol sayılarını tutar. Yanıt değerleri rapora yazılmaz ve özgün hata korunur.
+- Yerel doğrulama: WebDriver testleri iki başlığı ve başarısız geçişin özgün hatasını denetledi. Paketlenmiş WebKit 16.0 provası `Var` yanıtıyla e-postayı doğruladı, Boşluk tuşuyla deneyim sayfasına geçti, PDF'yi yükledi ve PostgreSQL'de bir yanıt kaydetti.
 
 ### P7-T16gre — iOS simülatörü veri geçişi hatasında dur
 

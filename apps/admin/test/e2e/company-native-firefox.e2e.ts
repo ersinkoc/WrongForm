@@ -25,7 +25,6 @@ const writeReport = () => writeFile(report, JSON.stringify({ imageId, results },
 
 async function saveForLater(page: NativePage, form: URL, mailpit: URL, person: Applicant) {
   await fillContact(page, form, mailpit, person, false)
-  await page.element('h1,h2,h3', 'Adres ve CV')
   await page.fill(control, street, 'Cadde, sokak ve bina no')
   await page.click(button, 'Daha sonra devam et')
   await page.fill('[role="dialog"] input', person.email, 'E-posta adresi')
@@ -57,7 +56,6 @@ try {
       const publicForm = new URL(`/f/${fixture.tenant}/${form.slug}?lang=tr`, fixture.origin)
       await withFirefox(driver, binary, desktop, async page => {
         await fillContact(page, publicForm, fixture.mailpit, applicant(), true)
-        await page.element('h1,h2,h3', 'İş deneyimi')
         await page.fill(control, 'Örnek Şirket', 'Şirket')
         await page.fill(control, 'Tasarımcı', 'Pozisyon')
         await page.click(button, 'İleri')
