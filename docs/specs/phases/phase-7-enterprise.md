@@ -4742,6 +4742,24 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Depo üstverisi veya dosya akışı açılırken bağımlılık hatası alan yetkili indirme isteği, önbelleksiz `503` döndürür. Dosya, depo ve anahtar ayrıntıları yanıta eklenmez. Depo nesnesi bulunamadığında mevcut `404` davranışı uygulanır. Depo geri geldiğinde indirme ve bayt aralığı tekrar çalışır.
 - Doğrulama: Düzeltme öncesi üç kesinti senaryosu `500` döndürdü. Düzeltme sonrası 26 odaklı test ve üç PostgreSQL indirme senaryosu geçti. Korumalı akışta ham depoya geçmeden tekrar denenebildiği doğrulandı.
 
+### P7-T16gu — Birleşik SMTP ve PDF provasında renderer profilini kullan
+
+- [x] Durum
+- Bağımlılık: P7-T16gh
+- Referans: Faz 4 §2.2, ADR 0476, ADR 1316
+- Dosyalar: `deploy/smoke.sh`, birleşik tarayıcı provası
+- Kabul kriterleri: Operatörün belirttiği geçici seccomp profili yalnız SMTP ve PDF provasının renderer hizmetine uygulanır. Prova kendi kaynaklarını temizler. Paketli uygulama onay e-postası ve doğrulanabilir A4 PDF üretir.
+- Doğrulama: Varsayılan yerel Docker profili Chromium başlangıcında durdu. ADR 0476 profili yalnız geçici renderer hizmetine uygulandığında paketli SMTP ve PDF provası, yeniden başlatma ve giriş dahil, geçti. Renderer ayrıcalıksız kullanıcıyla, salt okunur kökle ve yayımlanmış port olmadan çalıştı. Örnek özel belge tek sayfalık A4 olarak okundu.
+
+### P7-T16gv — Korunan doğrulama kaydıyla PDF baskısını sürdür
+
+- [x] Durum
+- Bağımlılık: P7-T06, P7-T16gh
+- Referans: Faz 4 §2.3, `05 §2`, ADR 1317
+- Dosyalar: `apps/server/src/services/documents/print-model{.ts,.test.ts}`
+- Kabul kriterleri: Açık ve şifreli doğrulama kanalları birlikte bulunabilen yanıt arşivlenebilir. Baskı kuralları mevcut açık kanal değerini alır. Şifreli kanal `null` olur ve baskı modeli anahtar okumaz. Paketlenmiş iş akışı doğrulanmış yanıttan özel PDF üretir.
+- Doğrulama: Regresyon testi önce şifreli e-posta kaydında ayrıştırma hatası verdi. Düzeltmeden sonra aynı test açık telefonun korunduğunu ve şifreli e-postanın `null` olduğunu doğruladı. Paketli provadaki on satın alma işinin PDF kayıtlarının tümü hazır duruma ulaştı ve özel indirme denetimleri geçti.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.

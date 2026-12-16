@@ -31,12 +31,8 @@ if [ "$mode" = "--browser-passkey" ]; then
   export WRONGFORM_PORT WRONGFORM_PUBLIC_URL="http://localhost:$WRONGFORM_PORT"
 fi
 
-if [ "$mode" = "--browser-smtp-pdf" ]; then
-  export WRONGFORM_RENDERER_TOKEN_PATH="$state/renderer-token"
-  (umask 077; node -e 'process.stdout.write(require("node:crypto").randomBytes(32).toString("base64url"))' >"$WRONGFORM_RENDERER_TOKEN_PATH")
-fi
-
 compose() {
+  if [ -f "$state/renderer-sandbox.json" ]; then set -- -f "$state/renderer-sandbox.json" "$@"; fi
   if [ "$mode" = "--browser-smtp-pdf" ]; then
     set -- -f "$directory/docker-compose.pdf.yml" --profile pdf "$@"
   fi
@@ -53,6 +49,18 @@ cleanup() {
 }
 trap cleanup EXIT
 trap 'exit 1' INT TERM
+
+if [ "$mode" = "--browser-smtp-pdf" ]; then
+  export WRONGFORM_RENDERER_TOKEN_PATH="$state/renderer-token"
+  (umask 077; node -e 'process.stdout.write(require("node:crypto").randomBytes(32).toString("base64url"))' >"$WRONGFORM_RENDERER_TOKEN_PATH")
+  if [ -n "${WRONGFORM_RENDERER_SMOKE_SECCOMP_PROFILE:-}" ]; then
+    renderer_sandbox=$(node -e '
+      const profile = require("node:fs").realpathSync(process.argv[1])
+      process.stdout.write(JSON.stringify({ services: { renderer: { security_opt: ["seccomp=" + profile] } } }))
+    ' "$WRONGFORM_RENDERER_SMOKE_SECCOMP_PROFILE")
+    printf '%s\n' "$renderer_sandbox" >"$state/renderer-sandbox.json"
+  fi
+fi
 
 if [ "$mode" = --security-baseline ]; then
   report_dir=${WRONGFORM_ZAP_REPORT_DIR:?Set WRONGFORM_ZAP_REPORT_DIR to a report directory}

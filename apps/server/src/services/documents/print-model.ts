@@ -3,10 +3,11 @@ import type { FormSchema } from '@wrongform/builder-core'
 import { formValuesSchema, migrateSchema, resolveText, WfError } from '@wrongform/kernel'
 import type { PrintModel, SqlExecutor, WrongformKernel } from '@wrongform/kernel'
 import { formVersionDetailSchema } from '../../api/schemas/form-publication.js'
-import { respondentLinkContextSchema, respondentVerifiedSchema } from '../../api/schemas/respondent.js'
+import { respondentLinkContextSchema } from '../../api/schemas/respondent.js'
 import { submissionSummarySchema } from '../../api/schemas/submissions.js'
 import { storedTenantSettings } from '../../api/schemas/tenant-settings.js'
 import { enabledFields, enabledLocaleFieldData } from '../builder-catalog/contributions.js'
+import { publicVerifiedContacts, storedVerifiedContacts } from '../respondent/verified-contact.js'
 import { readPublishedTenantContributions } from '../scripts/published-functions.js'
 import { createSubmissionEngine, pinnedSubmissionPlugins, submissionFunctions } from '../submissions/submission-engine.js'
 
@@ -17,7 +18,7 @@ const printSource = v.strictObject({
   title: v.string(), tenantName: v.string(), tenantSettings: storedTenantSettings,
   schema: v.unknown(), pluginLock: formVersionDetailSchema.shape.pluginLock, scriptLock: v.record(v.string(), v.unknown()).exactOptional(),
   sessionId: v.string(), locale: v.string().nullable(), nowAnchor: v.date(),
-  linkContext: respondentLinkContextSchema, verified: respondentVerifiedSchema,
+  linkContext: respondentLinkContextSchema, verified: storedVerifiedContacts,
 })
 
 interface DocumentResponseScope {
@@ -61,7 +62,7 @@ export async function loadDocumentPrintSource(tx: SqlExecutor, kernel: Pick<Wron
   const submission = { number: String(row.number), status: row.status, tags: row.tags, createdAt }
   const pinned = await readPublishedTenantContributions(tx, tenantId, row.scriptLock)
   const tenantFunctions = pinned?.functions
-  const engine = createSubmissionEngine({ form, session, verified: row.verified, ...(pinned && { tenantScripts: pinned }) },
+  const engine = createSubmissionEngine({ form, session, verified: publicVerifiedContacts(row.verified), ...(pinned && { tenantScripts: pinned }) },
     kernel.registries, enabled, row.tenantSettings.timezone, row.values,
     submission, fieldData)
   const state = documentPrintState(engine, mode)

@@ -78,6 +78,26 @@ test('uses the creation time and publication language when the original session 
   expect(query.mock.calls[0]?.[0]).toContain('COALESCE(rs.now_anchor, s.created_at)')
 })
 
+test('replays public verification values while keeping protected contacts out of the print model', async () => {
+  const nodes = {
+    ...stored.schema.nodes,
+    nd_02: { ...stored.schema.nodes.nd_02, type: `${pluginId}/text`, logic: { value: '$session.verified.email' } },
+    nd_03: { ...stored.schema.nodes.nd_03, logic: { visible: 'true', value: '$session.verified.phone' } },
+  }
+  const { query, kernel } = fixture({
+    ...stored,
+    verified: { email: { keyVersion: 1, ciphertext: 'sealed-contact' }, phone: '+905550000000' },
+    schema: { ...stored.schema, nodes },
+  })
+
+  const model = await loadDocumentPrintModel({ query }, kernel, scope)
+
+  expect(model.state.nodes.get('nd_02')?.value).toBeNull()
+  expect(model.state.nodes.get('nd_03')?.value).toBe('+905550000000')
+  expect(model.values).toEqual(stored.values)
+  expect(query).toHaveBeenCalledTimes(2)
+})
+
 test('requires a printable response and its locked plugin version', async () => {
   const missing = fixture(null)
   await expect(loadDocumentPrintModel({ query: missing.query }, missing.kernel, scope)).rejects.toMatchObject({ code: 'submissions.not_found' })
