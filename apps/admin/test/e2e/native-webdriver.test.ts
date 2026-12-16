@@ -89,9 +89,30 @@ test('keeps the first field failure if the startup diagnostic also fails', async
 
   try {
     await expect(fillContact(page, new URL('https://127.0.0.1/f/demo/test'), new URL('http://127.0.0.1:8025'),
-      { name: 'Test respondent', email: 'respondent@example.test' }, true, capture)).rejects.toBe(error)
+      { name: 'Test respondent', email: 'respondent@example.test' }, true,
+      { recordEmailDialog: async () => {}, capture })).rejects.toBe(error)
     expect(fill).toHaveBeenCalledOnce()
-    expect(capture).toHaveBeenCalledOnce()
+    expect(capture).toHaveBeenCalledExactlyOnceWith('form-input')
     expect(output).toHaveBeenCalledWith('Could not capture iOS form startup diagnostics.\n')
   } finally { output.mockRestore() }
+})
+
+test('records the verification interaction and preserves a missing dialog failure', async () => {
+  const { page, locate } = fixture()
+  vi.spyOn(page, 'goto').mockResolvedValue(null)
+  vi.spyOn(page, 'fill').mockResolvedValue(undefined)
+  vi.spyOn(page, 'fillCharacters').mockResolvedValue(undefined)
+  const recordEmailDialog = vi.fn<() => Promise<void>>().mockResolvedValue(undefined)
+  const click = vi.spyOn(page, 'click').mockImplementation(async (_selector, text) => {
+    if (text === 'E-postayı doğrula') expect(recordEmailDialog).toHaveBeenCalledOnce()
+  })
+  const error = new Error('Verification dialog is missing')
+  locate.mockReset().mockRejectedValue(error)
+  const capture = vi.fn<() => Promise<void>>().mockResolvedValue(undefined)
+
+  await expect(fillContact(page, new URL('https://127.0.0.1/f/demo/test'), new URL('http://127.0.0.1:8025'),
+    { name: 'Test respondent', email: 'respondent@example.test' }, true,
+    { recordEmailDialog, capture })).rejects.toBe(error)
+  expect(click).toHaveBeenNthCalledWith(2, 'button,[role="button"]', 'E-postayı doğrula')
+  expect(capture).toHaveBeenCalledExactlyOnceWith('email-dialog')
 })

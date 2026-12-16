@@ -53,22 +53,34 @@ export function applicant(): Applicant {
   return { name: 'Firefox adayı ' + marker, email: `firefox-${marker}@example.test` }
 }
 
+export type ContactStartStage = 'form-input' | 'email-dialog'
+
+interface ContactStartDiagnostics {
+  recordEmailDialog(): Promise<void>
+  capture(stage: ContactStartStage): Promise<void>
+}
+
 export async function fillContact(page: NativePage, form: URL, mailpit: URL, person: Applicant, experienced: boolean,
-  onStartupFailure?: () => Promise<void>) {
+  diagnostics?: ContactStartDiagnostics) {
+  let stage: ContactStartStage = 'form-input'
   try {
     await page.goto(form)
     await page.fill(control, person.name, 'Ad ve soyad')
+    await page.fillCharacters(control, person.email, 'E-posta adresi')
+    await page.fill(control, '12345098710', 'T.C. kimlik numarası')
+    await page.click('label,[role="radio"]', experienced ? 'Var' : 'Yok')
+    stage = 'email-dialog'
+    await diagnostics?.recordEmailDialog().catch(() => {
+      process.stderr.write('Could not record iOS email dialog input.\n')
+    })
+    await page.click(button, 'E-postayı doğrula')
+    await page.element('[role="dialog"]')
   } catch (error) {
-    await onStartupFailure?.().catch(() => {
+    await diagnostics?.capture(stage).catch(() => {
       process.stderr.write('Could not capture iOS form startup diagnostics.\n')
     })
     throw error
   }
-  await page.fillCharacters(control, person.email, 'E-posta adresi')
-  await page.fill(control, '12345098710', 'T.C. kimlik numarası')
-  await page.click('label,[role="radio"]', experienced ? 'Var' : 'Yok')
-  await page.click(button, 'E-postayı doğrula')
-  await page.element('[role="dialog"]')
   const displaysRecipient = await page.script(`
     const dialog = document.querySelector('[role="dialog"]')
     return dialog?.textContent.includes(arguments[0])

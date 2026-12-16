@@ -4702,14 +4702,15 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 
 ### P7-T16grl — iPhone provasının yerel HTTPS sertifikasını doğrula
 
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T16gri, P7-T16grk
 - Referans: `00 §6`, ADR 1282, ADR 1315, ADR 1318, ADR 1321
 - Dosyalar: `tooling/browser-tests/run-native-safari{.sh,.test.ts}`, `apps/admin/test/e2e/native-webdriver.ts`
 - Kabul kriterleri: Yalnız koşunun iPhone simülatörü, aynı koşuda üretilen ve IPv4 döngü adresiyle eşleşen HTTPS sertifikasına güvenir. Güven kurulamazsa SafariDriver başlamadan prova hata verir. iOS Safari oturumu normal sertifika doğrulamasını kullanır. Formun tamamlanması P7-T16gr altında doğrulanır.
-- Yerel doğrulama: Betik testleri üretilen sertifikayı, seçili aygıt kimliğini ve komut sırasını denetledi. Güven deposu komutu hata verdiğinde gezinme başlamadı. WebDriver testleri iOS oturumunun sertifika doğrulaması istediğini doğruladı. Gerçek simülatör koşusu bekleniyor.
+- Yerel doğrulama: Betik testleri üretilen sertifikayı, seçili aygıt kimliğini ve komut sırasını denetledi. Güven deposu komutu hata verdiğinde gezinme başlamadı. WebDriver testleri iOS oturumunun sertifika doğrulaması istediğini doğruladı.
 - İlk koşuda simülatör açıldı. Yerel Caddy UDP bağlantı noktası çakışmasıyla sertifika simülatöre kurulmadan durdu. Başlatıcının düzeltmesi P7-T16grn altında izlenir. [Koşu](https://github.com/ersinkoc/WrongForm/actions/runs/49819743654/job/153498561313)
 - Caddy düzeltmesiyle HTTPS hazır oldu ve sertifika gerçek iOS 16.0 simülatörüne kuruldu. `simctl openurl` zaman aşımı, SafariDriver oturumundan önce oluştu. [Koşu](https://github.com/ersinkoc/WrongForm/actions/runs/49823537675/job/153512202168)
+- Sonraki koşuda sertifika kuruldu ve gerçek iOS 16.0 Safari oturumu HTTPS formunu açıp iletişim alanlarını doldurdu. Prova e-posta doğrulama penceresinde durdu. [Koşu](https://github.com/ersinkoc/WrongForm/actions/runs/49827217716/job/153525309376)
 
 ### P7-T16grm — iOS veri geçişi hatasından yeni simülatörle toparlan
 
@@ -4738,6 +4739,15 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Dosyalar: `tooling/browser-tests/run-native-safari{.sh,.test.ts}`
 - Kabul kriterleri: Yalnız iPhone provasının `/healthz` açma komutu `NSPOSIXErrorDomain` kod 60 verirse aynı aygıt ve adres için bir kez daha çalışır. İkinci hata ile diğer ilk hatalar SafariDriver başlamadan döner. Başlatma ve form kabulü başarılı bir tarayıcı oturumu gerektirir.
 - Yerel doğrulama: Dört betik senaryosu sertifika kurulum hatasını, yeniden denenmeyen açılış hatasını, ilk zaman aşımından sonra ikinci sonucu ve arka arkaya iki zaman aşımını doğruladı. Gerçek simülatör koşusu bekleniyor.
+
+### P7-T16grp — iPhone e-posta doğrulama düğmesinin etkileşimini kaydet
+
+- [ ] Durum
+- Bağımlılık: P7-T16gri, P7-T16grj
+- Referans: `00 §6`, Faz 3 §2, ADR 0323, ADR 1318, ADR 1326
+- Dosyalar: `apps/admin/test/e2e/{company-native-journeys,company-native-safari.e2e,native-webdriver.test}.ts`
+- Kabul kriterleri: Yalnız iPhone kabul provasının doğrulama penceresi açılamadığında, aynı oturum sınırlı olay türlerini, düğmeye ulaşıp ulaşmadıklarını ve pencere durumunu kaydeder. Alan değerleri ve istek içeriği özete girmez. Tanı hataları özgün prova hatasını değiştirmez.
+- Yerel doğrulama: Paketlenmiş WebKit 16.0 provası dokunmanın ve tıklamanın düğmeye ulaştığını, bir görünür pencere açıldığını ve veritabanında bir yanıt kaldığını gösterdi. WebDriver testleri tanının düğme komutundan önce başladığını ve özgün hata ile aşamanın korunduğunu doğruladı. Gerçek iPhone tanısı bekleniyor.
 
 ### P7-T16gre — iOS simülatörü veri geçişi hatasında dur
 

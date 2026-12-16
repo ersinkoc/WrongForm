@@ -11,6 +11,7 @@ import { withCompanyEditor } from './company-editor.e2e.ts'
 import { testPdf } from './company-form.e2e.ts'
 import { companyApplication, companyApplicationTitle } from './company-form.fixture.ts'
 import { applicant, button, checkEditor, control, fillAddressAndSubmit, fillContact } from './company-native-journeys.ts'
+import type { ContactStartStage } from './company-native-journeys.ts'
 import { withFirefox, withNativeDriver, withSafari } from './native-webdriver.ts'
 import type { NativePage } from './native-webdriver.ts'
 
@@ -105,17 +106,42 @@ async function checkStandaloneFile(page: NativePage, path: string, size: number)
   } finally { await page.script('document.querySelector(arguments[0])?.remove()', [selector]) }
 }
 
-async function captureFormStartup(page: NativePage, url: URL, directory: string) {
+async function recordEmailDialog(page: NativePage) {
+  await page.script(`
+    const trigger = [...document.querySelectorAll('button[aria-haspopup="dialog"]')]
+      .find(button => button.textContent.trim() === 'E-postayı doğrula')
+    if (!trigger) return
+    const trace = { trigger, events: [], expanded: trigger.getAttribute('aria-expanded') === 'true' }
+    window.__wrongformEmailDialogTrace = trace
+    for (const type of ['touchstart', 'touchend', 'pointerdown', 'pointerup', 'click']) {
+      document.addEventListener(type, event => {
+        if (trace.events.length < 20) trace.events.push({
+          type, trusted: event.isTrusted, hitTrigger: trigger.contains(event.target)
+        })
+      }, { capture: true, passive: true })
+    }
+    new MutationObserver(changes => {
+      if (changes.some(change => change.oldValue === 'true') || trigger.getAttribute('aria-expanded') === 'true') {
+        trace.expanded = true
+      }
+    }).observe(trigger, { attributes: true, attributeOldValue: true, attributeFilter: ['aria-expanded'] })
+  `)
+}
+
+async function captureFormStartup(page: NativePage, url: URL, directory: string, stage: ContactStartStage) {
   await mkdir(directory, { recursive: true })
   try {
     const snapshot = await page.script(`
-      const [origin, pathname] = arguments
+      const [origin, pathname, stage] = arguments
       const resources = performance.getEntriesByType('resource').flatMap(entry => {
         const resource = new URL(entry.name)
         if (resource.origin !== origin || !/^\\/_(runtime|modules|plugins)\\//.test(resource.pathname)) return []
         return [{ path: resource.pathname, status: entry.responseStatus ?? null }]
       })
+      const trace = window.__wrongformEmailDialogTrace
+      const dialogs = [...document.querySelectorAll('[role="dialog"]')]
       return {
+        stage,
         expectedLocation: location.origin === origin && location.pathname === pathname,
         documentState: document.readyState,
         fieldCount: document.querySelectorAll('input:not([type="hidden"]),textarea').length,
@@ -125,9 +151,17 @@ async function captureFormStartup(page: NativePage, url: URL, directory: string)
         importMapShim: Boolean(document.querySelector('script[type="importmap-shim"]')),
         importShimAvailable: typeof window.importShim === 'function',
         resourceCount: resources.length,
-        resources: resources.slice(0, 40)
+        resources: resources.slice(0, 40),
+        ...(stage === 'email-dialog' ? { verification: {
+          triggerPresent: Boolean(trace?.trigger.isConnected),
+          triggerExpanded: trace?.trigger.getAttribute('aria-expanded') === 'true',
+          triggerEverExpanded: Boolean(trace?.expanded),
+          dialogs: dialogs.length,
+          visibleDialogs: dialogs.filter(dialog => dialog.getClientRects().length && getComputedStyle(dialog).visibility !== 'hidden').length,
+          events: trace?.events ?? []
+        } } : {})
       }
-    `, [url.origin, url.pathname])
+    `, [url.origin, url.pathname, stage])
     await writeFile(join(directory, 'form-startup.json'), JSON.stringify(snapshot, null, 2) + '\n')
   } finally {
     await writeFile(join(directory, 'form-startup.png'), await page.screenshot())
@@ -157,7 +191,10 @@ async function verify(run: WithBrowser, browser: 'safari' | 'firefox', reportPat
       const url = new URL(`/f/${tenant}/${company.form.slug}?lang=tr`, origin)
       const diagnostics = runOnIPhone && process.env.WRONGFORM_NATIVE_IOS_DIAGNOSTICS
       await fillContact(page, url, mailpit, applicant(), true,
-        diagnostics ? () => captureFormStartup(page, url, diagnostics) : undefined)
+        diagnostics ? {
+          recordEmailDialog: () => recordEmailDialog(page),
+          capture: stage => captureFormStartup(page, url, diagnostics, stage),
+        } : undefined)
       await page.element('h1,h2,h3', 'İş deneyimi')
       let ios: { platformVersion: string; viewportWidth: number } | undefined
       if (runOnIPhone) {
