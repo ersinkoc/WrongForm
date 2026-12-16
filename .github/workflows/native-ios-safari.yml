@@ -20,6 +20,7 @@ on:
       - patches/**
       - tooling/browser-tests/run-native-ios-safari.sh
       - tooling/browser-tests/run-native-safari.sh
+      - apps/admin/test/e2e/company-editor.e2e.ts
       - apps/admin/test/e2e/company-native-journeys.ts
       - apps/admin/test/e2e/company-native-safari.e2e.ts
       - apps/admin/test/e2e/native-webdriver.ts
@@ -39,7 +40,6 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup-workspace
-      - run: pnpm exec playwright install chromium
       - name: Install local test services on Intel
         if: runner.arch == 'X64'
         run: bash tooling/browser-tests/install-native-safari-intel.sh

@@ -4,10 +4,10 @@ import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises
 import { release, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { v } from '@oxog/vld'
-import { chromium, expect } from '@playwright/test'
+import { expect } from '@playwright/test'
 import { createWrongformClient, createWrongformRequest } from '@wrongform/sdk'
 import type { WrongformClientOptions } from '@wrongform/sdk'
-import { withCompanyEditor } from './company-editor.e2e.ts'
+import { signInCompanyFixture } from './company-editor.e2e.ts'
 import { testPdf } from './company-form.e2e.ts'
 import { companyApplication, companyApplicationTitle } from './company-form.fixture.ts'
 import { applicant, checkEditor, fillAddressAndSubmit, fillContact, fillExperience } from './company-native-journeys.ts'
@@ -61,19 +61,9 @@ async function publishCompany({ client, request }: ReturnType<typeof authenticat
   return { client, form }
 }
 
-async function prepareMobileCompany(tenant: string) {
-  const browser = await chromium.launch()
-  try {
-    let company: Awaited<ReturnType<typeof publishCompany>> | undefined
-    await withCompanyEditor({ origin, tenant, tenantId, sampleFormId, editorSignIn: { email, password } }, browser, async page => {
-      const cookies = await page.context().cookies(origin.origin)
-      const session = cookie.parse(cookies.find(item => item.name === '__Host-wf_session')).value
-      const csrf = cookie.parse(cookies.find(item => item.name === '__Host-wf_csrf')).value
-      company = await publishCompany(authenticatedClient(session, csrf))
-    })
-    if (!company) throw new Error('Expected the published mobile fixture')
-    return { ...company, version: browser.version() }
-  } finally { await browser.close() }
+async function prepareMobileCompany() {
+  const { session, csrf } = await signInCompanyFixture({ origin, tenantId, editorSignIn: { email, password } })
+  return publishCompany(authenticatedClient(session, csrf))
 }
 
 async function checkStandaloneFile(page: NativePage, path: string, size: number) {
@@ -180,7 +170,7 @@ async function captureFormStartup(page: NativePage, url: URL, directory: string,
 
 async function verify(run: WithBrowser, browser: 'safari' | 'firefox', reportPath: string, runOnIPhone?: WithBrowser) {
   const tenant = 'wrongform-demo'
-  const company = runOnIPhone ? await prepareMobileCompany(tenant) : await run(async (page, version) => {
+  const company = runOnIPhone ? await prepareMobileCompany() : await run(async (page, version) => {
     await checkEditor({
       origin, tenant, sampleFormId, editorSignIn: { email, password },
       request: async (...args) => (await nativeClient(page)).request(...args),
@@ -197,7 +187,7 @@ async function verify(run: WithBrowser, browser: 'safari' | 'firefox', reportPat
       await chmod(pdfPath, 0o644)
     }
     const journey = await (runOnIPhone ?? run)(async (page, version) => {
-      if (!runOnIPhone) expect(version).toBe(company.version)
+      if ('version' in company) expect(version).toBe(company.version)
       const url = new URL(`/f/${tenant}/${company.form.slug}?lang=tr`, origin)
       const diagnostics = runOnIPhone && process.env.WRONGFORM_NATIVE_IOS_DIAGNOSTICS
       const capture = diagnostics ? (stage: FormJourneyStage) => captureFormStartup(page, url, diagnostics, stage) : undefined

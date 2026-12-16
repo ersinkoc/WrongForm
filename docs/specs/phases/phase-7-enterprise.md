@@ -4842,6 +4842,15 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Yalnız iPhone oturumunun ilk iki isteği `session not created` ve `RWIApplication` zaman aşımıyla reddedilirse aynı geçici simülatörde MobileSafari yeniden açılır. Aynı döngü adresindeki sağlık sayfası açılınca bir son bağlantı isteği gönderilir. Yeniden açma hatası son bağlantıyı engeller. Diğer hatalarda, yanıtı belirsiz isteklerde ve başlamış form işlemlerinde yeniden açma uygulanmaz.
 - Yerel doğrulama: WebDriver testleri başarılı ve başarısız üçüncü istekleri, yeniden açma hatasında durmayı ve belirsiz taşıma ya da başka sürücü hatalarında yeniden açmama davranışını doğruladı. Başlatıcı testleri ile kabuk ve iş akışı denetimleri geçti.
 
+### P7-T16grz — iPhone provasının formunu HTTPS API ile yayımla
+
+- [ ] Durum
+- Bağımlılık: P7-T16gj, P7-T16grl
+- Referans: `00 §6`, ADR 1282, ADR 1296, ADR 1340
+- Dosyalar: `.github/workflows/native-ios-safari.yml`, `apps/admin/test/e2e/{company-editor.e2e,company-native-safari.e2e}.ts`
+- Kabul kriterleri: Yalnız iPhone provasının hazırlığı mevcut parola ve kuruluş seçimi uçlarını kullanır. Test üyesinin güvenli oturum ve CSRF çerezleriyle mevcut form API'si üzerinden form yayımlanır. Başarısız giriş veya yanlış kuruluş hazırlığı durdurur. Masaüstü koşuları editörü tarayıcıyla doğrular. iPhone koşusu e-posta, PDF, rıza ve kalıcı yanıt ölçütlerini korur.
+- Yerel doğrulama: Paketlenmiş HTTPS kurulumunda paylaşılan ve atanmış veritabanı düzenleri yanlış parolayı reddetti. Doğru parolayla güvenli çerezler alındı, hedef kuruluş doğrulandı ve form yayımlandı. Gerçek iOS koşusu açık.
+
 ### P7-T16gre — iOS simülatörü veri geçişi hatasında dur
 
 - [x] Durum

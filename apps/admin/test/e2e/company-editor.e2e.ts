@@ -1,4 +1,4 @@
-import { expect as playwrightExpect } from '@playwright/test'
+import { expect as playwrightExpect, request } from '@playwright/test'
 import type { Browser, Page } from '@playwright/test'
 import type { withCompanyInstallation } from './company-installation.e2e.ts'
 
@@ -7,6 +7,29 @@ type Installation = Pick<Parameters<Parameters<typeof withCompanyInstallation>[0
 type EditorStage = 'sign-in' | 'organization-confirmation' | 'forms' | 'editor'
 const editorTimeoutMs = 20_000
 const expect = playwrightExpect.configure({ timeout: editorTimeoutMs })
+
+export async function signInCompanyFixture(fixture: Pick<Installation, 'origin' | 'tenantId' | 'editorSignIn'>) {
+  const credentials = fixture.editorSignIn
+  if (!credentials) throw new Error('Expected organization fixture credentials')
+  const context = await request.newContext({ baseURL: fixture.origin.origin, extraHTTPHeaders: { origin: fixture.origin.origin } })
+  try {
+    const login = await context.post('/api/v1/auth/login', { data: credentials })
+    expect(login.status()).toBe(200)
+    expect(await login.json()).toMatchObject({ mfaRequired: false })
+    const { cookies } = await context.storageState()
+    const session = cookies.find(cookie => cookie.name === '__Host-wf_session')
+    const csrf = cookies.find(cookie => cookie.name === '__Host-wf_csrf')
+    if (!session?.secure || !session.httpOnly || !csrf?.secure) throw new Error('Expected the secure organization session and CSRF cookies')
+    const selected = await context.post('/api/v1/session/switch-tenant', {
+      headers: { 'x-wf-csrf': csrf.value }, data: { tenantId: fixture.tenantId },
+    })
+    expect(selected.status()).toBe(204)
+    const profile = await context.get('/api/v1/me')
+    expect(profile.status()).toBe(200)
+    expect(await profile.json()).toMatchObject({ activeTenantId: fixture.tenantId })
+    return { session: session.value, csrf: csrf.value }
+  } finally { await context.dispose() }
+}
 
 export async function withCompanyEditor(fixture: Installation, browser: Browser, exercise?: (page: Page) => Promise<void>,
   observe?: (stage: EditorStage, page: Page) => Promise<void>) {
