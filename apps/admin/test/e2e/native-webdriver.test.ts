@@ -40,6 +40,33 @@ test('rejects a non-fixture address before restarting MobileSafari', () => {
 })
 
 test.each([
+  { exit: 60, retry: true, retryFails: false },
+  { exit: 60, retry: true, retryFails: true },
+  { exit: 1, retry: false, retryFails: false },
+  { exit: null, retry: false, retryFails: false },
+])('reopens the same health page only after an explicit simulator timeout ($exit, retry fails $retryFails)',
+  ({ exit, retry, retryFails }) => {
+    const health = 'http://127.0.0.1:6105/healthz'
+    const firstError = Object.assign(new Error('Could not open health page'), {
+      status: exit, stderr: Buffer.from(exit === 1 ? '(domain=NSPOSIXErrorDomain, code=1)' : '(domain=NSPOSIXErrorDomain, code=60)'),
+    })
+    const lastError = new Error('Second open failed')
+    const run = vi.fn<(args: readonly string[], timeout: number) => void>()
+      .mockImplementationOnce(() => {})
+      .mockImplementationOnce(() => { throw firstError })
+    if (retryFails) run.mockImplementationOnce(() => { throw lastError })
+    const reopen = () => reopenIPhoneSafari('fixture-device', health, run)
+
+    if (retry && !retryFails) expect(reopen).not.toThrow()
+    else expect(reopen).toThrow(retryFails ? lastError : firstError)
+    expect(run.mock.calls).toEqual([
+      [['simctl', 'launch', '--terminate-running-process', 'fixture-device', 'com.apple.mobilesafari'], 60_000],
+      [['simctl', 'openurl', 'fixture-device', health], 60_000],
+      ...(retry ? [[['simctl', 'openurl', 'fixture-device', health], 60_000]] : []),
+    ])
+  })
+
+test.each([
   { device: 'fixture-device', platform: 'iOS', acceptInsecureCerts: false },
   { device: undefined, platform: 'macOS', acceptInsecureCerts: true },
 ])('requests the expected TLS validation for a $platform Safari session', async ({ device, platform, acceptInsecureCerts }) => {
@@ -387,6 +414,21 @@ test('does not send postal keystrokes to a control that cannot receive focus', a
     .rejects.toThrow('WebDriver could not focus Posta kodu')
 
   expect(command).toHaveBeenCalledExactlyOnceWith('/element/first/clear', 'POST', {})
+})
+
+test.each([true, false])('requires full residual text selection before native iPhone input (%s)', async selected => {
+  const { page, command, read } = fixture([selected ? true : 'selection failed', 'Örnek Şirket'], true)
+  const input = page.fillCharacters('input', 'Örnek Şirket', 'Şirket', { focusBeforeInput: true })
+  if (selected) await expect(input).resolves.toBeUndefined()
+  else await expect(input).rejects.toThrow('WebDriver could not select existing input for Şirket')
+
+  expect(read).toHaveBeenNthCalledWith(1, expect.stringContaining('control.selectionEnd === control.value.length'), [
+    { 'element-6066-11e4-a52e-4f735466cecf': 'first' }, true,
+  ])
+  expect(command.mock.calls).toEqual([
+    ['/element/first/clear', 'POST', {}],
+    ...(selected ? [['/element/first/value', 'POST', { text: 'Örnek Şirket' }]] : []),
+  ])
 })
 
 test('fails after two incomplete attempts without reporting the field value', async () => {

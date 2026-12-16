@@ -124,7 +124,7 @@ function isIPhoneAttachTimeout(error: unknown) {
 
 export function reopenIPhoneSafari(deviceId: string, startupPage: string,
   run: (args: readonly string[], timeout: number) => void = (args, timeout) => {
-    execFileSync('xcrun', args, { timeout, stdio: 'pipe' })
+    execFileSync('xcrun', args, { timeout, stdio: 'pipe', env: { ...process.env, LC_ALL: 'C' } })
   }) {
   const url = new URL(startupPage)
   if (url.protocol !== 'http:' || url.hostname !== '127.0.0.1' || !url.port || url.pathname !== '/healthz' ||
@@ -133,7 +133,15 @@ export function reopenIPhoneSafari(deviceId: string, startupPage: string,
   process.stdout.write('Relaunching MobileSafari on the test simulator.\n')
   run(['simctl', 'launch', '--terminate-running-process', deviceId, 'com.apple.mobilesafari'], timeout)
   process.stdout.write('Opening the health page in restarted MobileSafari.\n')
-  run(['simctl', 'openurl', deviceId, url.href], timeout)
+  const open = ['simctl', 'openurl', deviceId, url.href]
+  try { run(open, timeout) }
+  catch (error) {
+    if (!(error instanceof Error) || !('status' in error) || typeof error.status !== 'number' || error.status === 0 ||
+      !('stderr' in error) || (typeof error.stderr !== 'string' && !Buffer.isBuffer(error.stderr)) ||
+      !error.stderr.toString().includes('(domain=NSPOSIXErrorDomain, code=60)')) throw error
+    process.stderr.write('Retrying the restarted MobileSafari health page after NSPOSIXErrorDomain code 60.\n')
+    run(open, timeout)
+  }
 }
 
 async function openSession(origin: string, alwaysMatch: Readonly<Record<string, unknown>>, iphone: boolean, reopen?: () => void) {
@@ -305,8 +313,17 @@ export class NativePage {
       const target = await this.element(selector, label, Boolean(label))
       const element = referenceFor(target)
       await this.request(target + '/clear', 'POST', {})
-      if (focusBeforeInput && await this.script('arguments[0].focus(); return document.activeElement === arguments[0]', [element]) !== true) {
-        throw new Error(`WebDriver could not focus ${label ?? selector}`)
+      if (focusBeforeInput) {
+        const prepared = await this.script(`
+          const [control, selectRemainingText] = arguments
+          control.focus()
+          if (document.activeElement !== control) return false
+          if (!selectRemainingText || !control.value) return true
+          control.select()
+          return control.selectionStart === 0 && control.selectionEnd === control.value.length ? true : 'selection failed'
+        `, this.input === 'iphone' ? [element, true] : [element])
+        if (prepared === 'selection failed') throw new Error(`WebDriver could not select existing input for ${label ?? selector}`)
+        if (prepared !== true) throw new Error(`WebDriver could not focus ${label ?? selector}`)
       }
       const wholeText = retryWholeText || (wholeTextFirst && attempt === 0)
       const entries = wholeText && text.length > 0 ? [text] : text
