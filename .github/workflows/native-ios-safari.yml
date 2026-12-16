@@ -6,6 +6,10 @@ on:
     branches: [main]
     paths:
       - .github/workflows/native-ios-safari.yml
+      - package.json
+      - pnpm-lock.yaml
+      - pnpm-workspace.yaml
+      - patches/**
       - tooling/browser-tests/run-native-ios-safari.sh
       - tooling/browser-tests/run-native-safari.sh
       - apps/admin/test/e2e/company-native-journeys.ts

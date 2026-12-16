@@ -4673,11 +4673,12 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 
 ### P7-T16gri — iOS form açılışını Safari oturumu içinden kaydet
 
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T16grh
 - Referans: `00 §6`, ADR 1297, ADR 1318
 - Dosyalar: iOS GitHub iş akışı ve yerel tarayıcı uçtan uca provası
 - Kabul kriterleri: Yalnız iPhone kabul provasının ilk gezinme veya alan hatasında, aynı Safari oturumundan ekran görüntüsü ve sınırlı yükleme özeti alınır. Tanı hatası özgün sonucu değiştirmez. CI dosyaları ayrı çıktı olarak yedi gün saklar.
+- Doğrulama: GitHub koşusunda gerçek iOS 16.0 Safari oturumu kuruldu ve ilk alan bulunamadı. Tanı adımı aynı oturumdan iki dosya yükledi. Ekran görüntüsü boş sayfayı, JSON ise beklenen form adresine ulaşılmadığını ve katılımcı kaynaklarının yüklenmediğini gösterdi. [Koşu](https://github.com/ersinkoc/WrongForm/actions/runs/49812153335/job/153471759533) · [Tanı dosyaları](https://github.com/ersinkoc/WrongForm/actions/runs/49812153335/artifacts/17008827279)
 
 ### P7-T16grj — StrKit alan modülünü Safari 16.0 ile uyumlu yükle
 
@@ -4687,6 +4688,15 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Dosyalar: StrKit paket yaması ve çalışma alanı kilidi
 - Kabul kriterleri: Mevcut `sentenceCase` sözcük ayırma sonuçları ESM ve CommonJS dağıtımlarında korunur. WebKit 16.0 provası yayımlanmış formun alan modülünü ayrıştırır ve ilk alanı açar. Gerçek iOS Safari katılımcı kabulü P7-T16gr altında izlenir.
 - Doğrulama: Yamadan önce Playwright 1.27 WebKit 16.0, paketli alan modülünü düzenli ifade hatasıyla reddetti. Yama sonrası 4.681 örnekte ESM ve CommonJS sonuçları önceki sürümle eşleşti. Sabit kilit dosyasından oluşturulan imajda WebKit 16.0, 390 pikselde formu açtı, e-postayı doğruladı, PDF yükledi, açık rıza ve gönderimi geçti. Taze PostgreSQL kurulumunda bir yanıt kaydedildi.
+
+### P7-T16grk — Paket girdisi değişikliklerinde iPhone provasını başlat
+
+- [x] Durum
+- Bağımlılık: P7-T16grj
+- Referans: `00 §6`, ADR 1297, ADR 1319, ADR 1320
+- Dosyalar: `.github/workflows/native-ios-safari.yml`
+- Kabul kriterleri: Ana dala gönderilen kök paket tanımı, bağımlılık kilidi, çalışma alanı ayarı veya paket yaması iOS 16.0 provasını otomatik başlatır. Mevcut prova dosyası tetikleyicileri ve elle başlatma korunur. Yalnız dokümantasyon değişikliği iPhone işini başlatmaz.
+- Doğrulama: `actionlint` geçti. StrKit düzeltmesinin gerçek değişiklik listesiyle eski ve yeni yol filtreleri karşılaştırıldı. Yeni filtre üç paket girdisini eşleştirdi. Prova betiği eşleşmeye devam etti ve tek başına faz belgesi eşleşmedi.
 
 ### P7-T16gre — iOS simülatörü veri geçişi hatasında dur
 
