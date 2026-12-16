@@ -34,7 +34,7 @@ test('activates the remaining iPhone form buttons and verifies consent before su
   vi.spyOn(page, 'fill').mockResolvedValue(undefined)
   vi.spyOn(page, 'fillCharacters').mockResolvedValue(undefined)
   vi.spyOn(page, 'upload').mockResolvedValue(undefined)
-  vi.spyOn(page, 'click').mockResolvedValue(undefined)
+  const choose = vi.spyOn(page, 'chooseCombobox').mockResolvedValue(undefined)
   const tap = vi.spyOn(page, 'tap').mockImplementation(async (_selector, label) => {
     if (label === 'Yanıtı gönder') {
       expect(locate).toHaveBeenLastCalledWith('button[role="checkbox"][aria-checked="true"]')
@@ -44,12 +44,47 @@ test('activates the remaining iPhone form buttons and verifies consent before su
 
   await fillAddressAndSubmit(page, '/fixture.pdf')
 
+  expect(choose.mock.calls).toEqual([['İl', 'Ankara'], ['İlçe', 'Çankaya']])
   expect(tap.mock.calls).toEqual([
     ['button,[role="button"]', 'İleri'],
     ['button[role="checkbox"]'],
     ['button,[role="button"]', 'Yanıtı gönder'],
   ])
   expect(locate).toHaveBeenLastCalledWith('h1,h2,h3', 'Başvurun alındı')
+})
+
+test.each([
+  { active: 'Ankara', committed: 'Ankara', error: undefined },
+  { active: 'İstanbul', committed: undefined, error: 'expected option' },
+  { active: 'Ankara', committed: '', error: 'commit the option' },
+])('uses native iPhone address keys and validates the selection ($error)', async ({ active, committed, error }) => {
+  const { page, command, locate, read } = fixture([active, committed], true)
+  const fill = vi.spyOn(page, 'fillCharacters').mockResolvedValue(undefined)
+  const selection = page.chooseCombobox('İl', 'Ankara')
+  if (error) await expect(selection).rejects.toThrow(error)
+  else await expect(selection).resolves.toBeUndefined()
+
+  expect(fill).toHaveBeenCalledExactlyOnceWith('input[role="combobox"]:enabled:not([readonly])', 'Ankara', 'İl', { focusBeforeInput: true })
+  expect(locate).toHaveBeenNthCalledWith(1, expect.stringContaining('[aria-expanded="true"]'), 'İl', true)
+  expect(read).toHaveBeenNthCalledWith(1, expect.stringContaining('aria-activedescendant'), [
+    { 'element-6066-11e4-a52e-4f735466cecf': 'first' },
+  ])
+  expect(command.mock.calls).toEqual([
+    ['/element/first/value', 'POST', { text: '\uE015' }],
+    ...(active === 'Ankara' ? [['/element/first/value', 'POST', { text: '\uE007' }]] : []),
+  ])
+  if (active === 'Ankara') expect(locate).toHaveBeenNthCalledWith(2, expect.stringContaining('[aria-expanded="false"]'), 'İl', true)
+})
+
+test('selects a desktop address option with the pointer', async () => {
+  const { page } = fixture()
+  const fill = vi.spyOn(page, 'fill').mockResolvedValue(undefined)
+  const click = vi.spyOn(page, 'click').mockResolvedValue(undefined)
+
+  await page.chooseCombobox('İl', 'Ankara')
+
+  expect(fill).toHaveBeenCalledExactlyOnceWith('input[role="combobox"]', 'Ankara', 'İl')
+  expect(click).toHaveBeenCalledExactlyOnceWith('[role="option"]', 'Ankara')
 })
 
 test.each([false, true])('requires verified experience values before advancing (mismatch %s)', async mismatch => {

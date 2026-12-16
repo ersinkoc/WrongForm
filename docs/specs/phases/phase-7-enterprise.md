@@ -4835,12 +4835,13 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 
 ### P7-T16grx — Yerel provada deneyim alanlarının yazıldığını doğrula
 
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T16grt, P7-T16grv
 - Referans: `00 §6`, Faz 3 §2, ADR 1304, ADR 1331, ADR 1336
 - Dosyalar: `apps/admin/test/e2e/{company-native-journeys,company-native-safari.e2e,native-webdriver.test}.ts`
 - Kabul kriterleri: Şirket ve pozisyon alanlarının odağı ve tam değeri, `İleri` komutundan önce mevcut yerel metin yöntemiyle doğrulanır. Yazım veya geçiş başarısız olursa iPhone tanısı mevcut sayfa göstergelerini ve boş zorunlu veya geçersiz kontrol sayılarını kaydeder. Özgün hata geri döner ve tanı kaydı yanıt değerlerini içermez.
 - Yerel doğrulama: WebDriver testleri iki alanın tam değer denetimini ve eşleşme hatasından sonra `İleri` çağrısının yapılmadığını doğruladı. Paketlenmiş WebKit 16.0 provası odak ve değer kontrollerinden sonra adres adımına geçti, PDF'yi yükledi ve PostgreSQL'de bir yanıt buldu.
+- Gerçek iOS 16.0 koşusunda odak ve değer denetimleri tamamlandı. Prova adres adımına geçip ilçe seçimine kadar ilerledi. [GitHub kanıtı](https://github.com/ersinkoc/WrongForm/actions/runs/49903059892/job/153795226765)
 
 ### P7-T16gry — İki bağlantı zaman aşımından sonra MobileSafari’yi yeniden aç
 
@@ -4853,12 +4854,22 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 
 ### P7-T16grz — iPhone provasının formunu HTTPS API ile yayımla
 
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T16gj, P7-T16grl
 - Referans: `00 §6`, ADR 1282, ADR 1296, ADR 1340
 - Dosyalar: `.github/workflows/native-ios-safari.yml`, `apps/admin/test/e2e/{company-editor.e2e,company-native-safari.e2e}.ts`
 - Kabul kriterleri: Yalnız iPhone provasının hazırlığı mevcut parola ve kuruluş seçimi uçlarını kullanır. Test üyesinin güvenli oturum ve CSRF çerezleriyle mevcut form API'si üzerinden form yayımlanır. Başarısız giriş veya yanlış kuruluş hazırlığı durdurur. Masaüstü koşuları editörü tarayıcıyla doğrular. iPhone koşusu e-posta, PDF, rıza ve kalıcı yanıt ölçütlerini korur.
-- Yerel doğrulama: Paketlenmiş HTTPS kurulumunda paylaşılan ve atanmış veritabanı düzenleri yanlış parolayı reddetti. Doğru parolayla güvenli çerezler alındı, hedef kuruluş doğrulandı ve form yayımlandı. Gerçek iOS koşusu açık.
+- Yerel doğrulama: Paketlenmiş HTTPS kurulumunda paylaşılan ve atanmış veritabanı düzenleri yanlış parolayı reddetti. Doğru parolayla güvenli çerezler alındı, hedef kuruluş doğrulandı ve form yayımlandı.
+- Gerçek iOS 16.0 koşusu API ile hazırlanmış formu açtı, e-postayı doğruladı ve adres adımına geçti. Katılımcı kabulü P7-T16gr altında izlenir. [GitHub kanıtı](https://github.com/ersinkoc/WrongForm/actions/runs/49903059892/job/153795226765)
+
+### P7-T16graa — iPhone provasındaki il ve ilçeyi yerel klavyeyle seç
+
+- [ ] Durum
+- Bağımlılık: P7-T16grx, P7-T16grz
+- Referans: `00 §6`, Faz 3 §2, ADR 1332, ADR 1342
+- Dosyalar: `apps/admin/test/e2e/{company-native-journeys,native-webdriver,native-webdriver.test}.ts`
+- Kabul kriterleri: iPhone provasının il ve ilçe alanları etkin hale gelince doğrulanmış metin girilir. Yerel Aşağı Ok komutundan sonra beklenen seçeneğin etkin olduğu doğrulanır ve yerel Enter seçimi kaydeder. Açılır liste kapanır ve alan seçili etiketi gösterir. Yanlış etkin seçenek veya kaydedilmemiş değer provayı durdurur. Masaüstü seçimi tıklamayla sürer.
+- Yerel doğrulama: 59 WebDriver ve başlatıcı testi geçti. Paketlenmiş WebKit 16.0 provası Ankara ve Çankaya'yı klavyeyle seçti, PDF'yi yükledi, rızayı doğruladı ve PostgreSQL'de bir yanıt kaydetti. Gerçek iOS koşusu açık.
 
 ### P7-T16gre — iOS simülatörü veri geçişi hatasında dur
 
@@ -4962,11 +4973,12 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 
 ### P7-T16gx — Genel imaj kullanan CI işlerinde temiz Docker yapılandırmasını kullan
 
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T16gw
 - Referans: `02 §9`, ADR 1339
 - Dosyalar: `.github/actions/setup-public-docker/action.yml`, `.github/workflows/ci.yml`, test konvansiyonları
 - Kabul kriterleri: Altı genel imaj işi Docker çalıştırmadan önce iş başına temiz bir istemci dizini oluşturur. Compose ile doğrudan Docker komutları aynı ayarı kullanır. İşler mevcut imajlarını çekip mevcut kabul kontrollerini tamamlar.
+- GitHub doğrulaması: Altı iş tanımından açılan 12 işin tamamı temiz Docker yapılandırmasını kullandı ve mevcut kabul kontrollerini geçti. İki PostgreSQL parçası, dört editör parçası, gecikme, Compose dağıtımı, atanmış veritabanı, iki Keycloak protokolü ve PDF görsel denetimi başarılı oldu. [CI](https://github.com/ersinkoc/WrongForm/actions/runs/49901985084)
 
 ## 4. Çıkış kapısı
 

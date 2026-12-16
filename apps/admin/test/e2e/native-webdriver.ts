@@ -257,6 +257,33 @@ export class NativePage {
     await this.request(target + '/value', 'POST', { text })
   }
 
+  async chooseCombobox(label: string, option: string) {
+    const combobox = 'input[role="combobox"]'
+    if (this.input !== 'iphone') {
+      await this.fill(combobox, option, label)
+      await this.click('[role="option"]', option)
+      return
+    }
+    const editable = `${combobox}:enabled:not([readonly])`
+    await this.fillCharacters(editable, option, label, { focusBeforeInput: true })
+    const open = await this.element(`${editable}[aria-expanded="true"]`, label, true)
+    await this.request(open + '/value', 'POST', { text: '\uE015' })
+    const active = await this.script(`
+      const input = arguments[0]
+      const list = document.getElementById(input.getAttribute('aria-controls') ?? '')
+      const option = document.getElementById(input.getAttribute('aria-activedescendant') ?? '')
+      if (document.activeElement !== input || !option || !list?.contains(option) ||
+        option.getAttribute('role') !== 'option' || option.getAttribute('aria-disabled') === 'true') return null
+      return option.textContent.trim()
+    `, [referenceFor(open)])
+    if (active !== option) throw new Error(`WebDriver did not activate the expected option for ${label}`)
+    await this.request(open + '/value', 'POST', { text: '\uE007' })
+    const committed = await this.element(`${editable}[aria-expanded="false"]`, label, true)
+    if (await this.script('return arguments[0].value', [referenceFor(committed)]) !== option) {
+      throw new Error(`WebDriver did not commit the option for ${label}`)
+    }
+  }
+
   async fillCharacters(selector: string, text: string, label?: string,
     { wholeTextFirst = this.input === 'iphone', focusBeforeInput = false }: { readonly wholeTextFirst?: boolean; readonly focusBeforeInput?: boolean } = {}) {
     let retryWholeText = false

@@ -128,10 +128,8 @@ export async function fillExperience(page: NativePage, capture?: CaptureFormFail
 export async function fillAddressAndSubmit(page: NativePage, pdfPath: string, droppedPdf?: Uint8Array) {
   await page.fill(control, 'Örnek Mahalle', 'Mahalle veya köy')
   await page.fill(control, street, 'Cadde, sokak ve bina no')
-  await page.fill('input[role="combobox"]', 'Ankara', 'İl')
-  await page.click('[role="option"]', 'Ankara')
-  await page.fill('input[role="combobox"]', 'Çankaya', 'İlçe')
-  await page.click('[role="option"]', 'Çankaya')
+  await page.chooseCombobox('İl', 'Ankara')
+  await page.chooseCombobox('İlçe', 'Çankaya')
   await page.fillCharacters(control, '06550', 'Posta kodu', { wholeTextFirst: true, focusBeforeInput: true })
   const fileInput = 'input[type="file"]'
   await page.script(`
