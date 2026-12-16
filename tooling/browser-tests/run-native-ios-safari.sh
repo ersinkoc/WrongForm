@@ -11,6 +11,20 @@ has_runtime() {
   ' >/dev/null
 }
 
+wait_for_booted_device() {
+  local device_id=$1 attempt
+  for ((attempt = 0; attempt < 60; attempt++)); do
+    if xcrun simctl list -j devices "$device_id" | jq -e --arg device "$device_id" '
+      any(.devices[][]; .udid == $device and .state == "Booted")
+    ' >/dev/null; then
+      return 0
+    fi
+    sleep 2
+  done
+  printf 'The iOS 16.0 Simulator did not reach Booted state.\n' >&2
+  return 1
+}
+
 if [[ $report == --install-runtime ]]; then
   if ! has_runtime; then
     xcodebuild -downloadPlatform iOS -buildVersion 16.0
@@ -35,7 +49,8 @@ trap cleanup EXIT
 boot_log=$(mktemp "${TMPDIR:-/tmp}/wrongform-ios-boot.XXXXXX")
 developer_dir=${DEVELOPER_DIR:-$(xcode-select -p)}
 open -a "$developer_dir/Applications/Simulator.app" --args -CurrentDeviceUDID "$device"
-LC_ALL=C xcrun simctl bootstatus "$device" -b 2>&1 | tee "$boot_log"
+wait_for_booted_device "$device"
+LC_ALL=C xcrun simctl bootstatus "$device" 2>&1 | tee "$boot_log"
 if grep -Eq '^[[:space:]]*Data Migration Failed[[:space:]]*$' "$boot_log"; then
   printf 'The iOS 16.0 Simulator failed data migration before Safari could start.\n' >&2
   exit 1

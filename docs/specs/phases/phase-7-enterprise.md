@@ -4665,8 +4665,8 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Bağımlılık: P7-T16gre
 - Referans: `00 §6`, ADR 1294 ve ADR 1313
 - Dosyalar: iOS simülatör betiği, açılış testi ve GitHub iş akışı
-- Kabul kriterleri: Seçili Xcode'un Simulator uygulaması yalnız bu koşunun hedef aygıtıyla başlar. `simctl bootstatus -b` aygıt açılmışsa hazır olmasını bekler, açılmamışsa başlatır. Başlatıcının ana dal değişiklikleri gerçek iOS 16.0 provasını tetikler.
-- Doğrulama: İlk GitHub koşusu otomatik tetiklendi. Simulator aygıtı açtı ve ikinci `simctl boot` isteği 405 döndü. Üç yerel senaryo tek açılış denetiminin sırasını ve Safari'nin başarısız açılışta durduğunu doğruladı. [Koşu](https://github.com/ersinkoc/WrongForm/actions/runs/49777192449)
+- Kabul kriterleri: Seçili Xcode'un Simulator uygulaması bu koşunun aygıtını başlatır. Betik aynı aygıtın `Booted` durumuna geçmesini bekler ve yeniden başlatma isteği vermeden hazır oluşunu denetler. Başlatıcının ana dal değişiklikleri gerçek iOS 16.0 provasını tetikler.
+- Doğrulama: GitHub'da hem ayrı `simctl boot` hem `bootstatus -b` Simulator ile yarışınca 405 döndü. Yerel testler `Booting` durumundan `Booted` durumuna geçişi ve başarısız veri geçişinde Safari'nin başlatılmadığını doğruladı. [İlk koşu](https://github.com/ersinkoc/WrongForm/actions/runs/49777192449) · [İkinci koşu](https://github.com/ersinkoc/WrongForm/actions/runs/49780133309)
 
 ### P7-T16gra — iOS 16.0 katılımcı modüllerini yükle
 
