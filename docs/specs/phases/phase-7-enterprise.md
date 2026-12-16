@@ -4614,7 +4614,7 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Koşucu güncellemesi: macOS 15 Intel imajı Safari 27.2 verdiğinde ardışık sürüm kontrolü durdu. `macos-26-intel` provasında SafariDriver oturum açarken zaman aşımına uğradı. Çalışan Intel akışı macOS 15'e döndü. Sürüm denetimi gerçek tarayıcı raporlarını ve mimarileri günlüğe yazar. Güncel koşularda Safari 26 kapsamı açık. [ADR 1302](../../adr/1302-use-the-intel-safari-26-image.md)
 - Dağıtım, ayrı veritabanı ve OpenAPI yetki kanıtı geçti. ARM64 ve Intel akışları birer kalıcı yanıt verdi. Her iki rapor Safari 27.2 gösterdiği için genel CI, ardışık Safari sürümü denetiminde kaldı. [GitHub kanıtı](https://github.com/ersinkoc/WrongForm/actions/runs/49774362317)
 - `ced4765c` koşusunda iki mimaride de Safari 27.2 birer yanıt kaydetti. ZAP raporunda orta ve yüksek bulgu yok ve yayımlanmış 445 OpenAPI işleminin tamamında yetki kanıtı var. CI yalnız ardışık Safari ana sürümleri adımında kaldı. [GitHub kanıtı](https://github.com/ersinkoc/WrongForm/actions/runs/49815936399/job/153501384898)
-- `11d63e5f` koşusunda 19 iş geçti. ARM64 ve Intel raporlarında Safari 27.2 birer yanıt kaydetti. Birleşik kontrol ardışık Safari ana sürümleri adımında durdu. Güncel uygulamanın gerçek Safari 26 doğrulaması için kullanılabilir bir koşucu bekleniyor. [GitHub kanıtı](https://github.com/ersinkoc/WrongForm/actions/runs/49915752559/job/153862153496)
+- `961ad867` koşusunda 19 iş geçti. ARM64 ve Intel raporlarında Safari 27.2 birer yanıt kaydetti. Birleşik kontrol ardışık Safari ana sürümleri adımında durdu. Güncel uygulamanın gerçek Safari 26 doğrulaması için kullanılabilir bir koşucu bekleniyor. [GitHub kanıtı](https://github.com/ersinkoc/WrongForm/actions/runs/49925606567/job/153894357283)
 
 ### P7-T16gpa — Intel Safari oturumunu bağımsız doğrula
 
@@ -4817,6 +4817,7 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Yerel doğrulama: İş akışı `actionlint` ile geçti. Rapor denetimi iki mimarinin uygun sonuçlarını kabul etti ve farklı mimari, farklı iOS sürümü, eksik yanıt ve farklı PDF yükleme yöntemi örneklerini reddetti.
 - İlk ARM64 koşusu iOS 16.0 simülatörünü kurdu. SafariDriver, `RWIApplication` beklerken iki kez zaman aşımına uğradı. [Koşu](https://github.com/ersinkoc/WrongForm/actions/runs/49869440442/job/153675381039)
 - `11d63e5f` üzerindeki ARM64 koşusunda MobileSafari yeniden başlatıldı. Sağlık sayfasını yeniden açma işlemi hata verdiği için son bağlantı isteği gönderilmedi. [Koşu](https://github.com/ersinkoc/WrongForm/actions/runs/49917787479/job/153848049388)
+- `961ad867` üzerindeki ARM64 koşusunda MobileSafari yeniden başladı. Yerel sağlık sayfası `NSPOSIXErrorDomain` kod 60'tan sonra tekrar açıldı. SafariDriver son bağlantı isteğinde de `RWIApplication` beklerken zaman aşımına uğradı. Form akışı başlayamadı. [Koşu](https://github.com/ersinkoc/WrongForm/actions/runs/49925628112/job/153875583932) · [SafariDriver tanısı](https://github.com/ersinkoc/WrongForm/actions/runs/49925628112/artifacts/17061696696)
 
 ### P7-T16grv — Yerel form provasının ilk sayfa geçişini doğrula
 
@@ -4851,12 +4852,13 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 
 ### P7-T16gry — İki bağlantı zaman aşımından sonra MobileSafari’yi yeniden aç
 
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T16grr
 - Referans: `00 §6`, ADR 1315, ADR 1328, ADR 1337
 - Dosyalar: `apps/admin/test/e2e/{native-webdriver,native-webdriver.test,company-native-safari.e2e}.ts`, `tooling/browser-tests/run-native-safari.sh`
 - Kabul kriterleri: Yalnız iPhone oturumunun ilk iki isteği `session not created` ve `RWIApplication` zaman aşımıyla reddedilirse aynı geçici simülatörde MobileSafari yeniden açılır. Aynı döngü adresindeki sağlık sayfası açılınca bir son bağlantı isteği gönderilir. Yeniden açma hatası son bağlantıyı engeller. Diğer hatalarda, yanıtı belirsiz isteklerde ve başlamış form işlemlerinde yeniden açma uygulanmaz.
 - Yerel doğrulama: WebDriver testleri başarılı ve başarısız üçüncü istekleri, yeniden açma hatasında durmayı ve belirsiz taşıma ya da başka sürücü hatalarında yeniden açmama davranışını doğruladı. Başlatıcı testleri ile kabuk ve iş akışı denetimleri geçti.
+- GitHub doğrulaması: İlk iki `RWIApplication` zaman aşımından sonra MobileSafari yeniden açıldı. SafariDriver aynı simülatöre son bir bağlantı isteği gönderdi ve üçüncü zaman aşımında prova durdu. [Koşu](https://github.com/ersinkoc/WrongForm/actions/runs/49925606554/job/153875498346) · [SafariDriver tanısı](https://github.com/ersinkoc/WrongForm/actions/runs/49925606554/artifacts/17061100982)
 
 ### P7-T16grz — iPhone provasının formunu HTTPS API ile yayımla
 
@@ -4880,13 +4882,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 
 ### P7-T16grab — iPhone Safari yeniden açma adımlarını ayrı sürelerle sınırla
 
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T16grf, P7-T16grr
 - Referans: `00 §6`, ADR 1294, ADR 1337, ADR 1343, ADR 1344
 - Dosyalar: `apps/admin/test/e2e/{company-native-safari.e2e,native-webdriver,native-webdriver.test}.ts`
 - Kabul kriterleri: Aynı geçici aygıtta uygulamanın başlatılması ve yerel sağlık sayfasının açılması ayrı ayrı 60 saniyeyle sınırlanır. Günlük iki adımı ayrı gösterir. Sağlık sayfasını açan komut `NSPOSIXErrorDomain` kod 60 ile çıkarsa aynı aygıt ve adres için bir kez daha çalışır. Başlatma hatası, yanıtsız komut, başka ilk hata veya ikinci hata SafariDriver'ın son bağlantısını engeller. Yalnız doğrulanan yerel sağlık adresi kullanılır.
 - Yerel doğrulama: 63 WebDriver ve başlatıcı testi geçti. İki komutun sırası, ayrı süre sınırları, her adımın günlük kaydı, komut başarısızlığında durma ve harici adresi reddetme doğrulandı.
 - Tekrar denemesi de dahil 69 hedefli test geçti. Kod 60 gelince aynı aygıt ve adres kullanıldı. Yanıtsız komut, başka bir hata ve ikinci hata ayrı senaryolarda doğrulandı.
+- GitHub doğrulaması: Intel koşusu MobileSafari'nin yeniden başlatılmasını ve yerel sağlık sayfasının açılmasını ayrı ayrı kaydetti. İki komut tamamlanınca SafariDriver son bağlantı isteğini gönderdi. [Koşu](https://github.com/ersinkoc/WrongForm/actions/runs/49925606554/job/153875498346)
 
 ### P7-T16grad — iPhone metin girişinde temizlemeden kalan içeriği seç
 
