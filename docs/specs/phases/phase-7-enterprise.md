@@ -4818,6 +4818,7 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - İlk ARM64 koşusu iOS 16.0 simülatörünü kurdu. SafariDriver, `RWIApplication` beklerken iki kez zaman aşımına uğradı. [Koşu](https://github.com/ersinkoc/WrongForm/actions/runs/49869440442/job/153675381039)
 - `11d63e5f` üzerindeki ARM64 koşusunda MobileSafari yeniden başlatıldı. Sağlık sayfasını yeniden açma işlemi hata verdiği için son bağlantı isteği gönderilmedi. [Koşu](https://github.com/ersinkoc/WrongForm/actions/runs/49917787479/job/153848049388)
 - `961ad867` üzerindeki ARM64 koşusunda MobileSafari yeniden başladı. Yerel sağlık sayfası `NSPOSIXErrorDomain` kod 60'tan sonra tekrar açıldı. SafariDriver son bağlantı isteğinde de `RWIApplication` beklerken zaman aşımına uğradı. Form akışı başlayamadı. [Koşu](https://github.com/ersinkoc/WrongForm/actions/runs/49925628112/job/153875583932) · [SafariDriver tanısı](https://github.com/ersinkoc/WrongForm/actions/runs/49925628112/artifacts/17061696696)
+- Aynı commit'in ARM64 tekrarında SafariDriver üçüncü bağlantı isteğinde yine form açılmadan zaman aşımına uğradı. [Tekrar koşusu](https://github.com/ersinkoc/WrongForm/actions/runs/49925628112/job/153898587939)
 
 ### P7-T16grv — Yerel form provasının ilk sayfa geçişini doğrula
 
@@ -4895,10 +4896,11 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 
 - [ ] Durum
 - Bağımlılık: P7-T16grx, P7-T16graa
-- Referans: `00 §6`, ADR 1304, ADR 1336, ADR 1345
+- Referans: `00 §6`, ADR 1304, ADR 1336, ADR 1345, ADR 1346
 - Dosyalar: `apps/admin/test/e2e/native-webdriver{.ts,.test.ts}`
-- Kabul kriterleri: Yalnız iPhone provasının odak denetimli metin alanlarında, WebDriver temizleme komutundan sonra içerik kalırsa tüm içerik seçilir ve seçim aralığı doğrulanır. Seçim sağlanamazsa tuş komutu gönderilmez. Değerin tamamı eskisi gibi doğrulanır ve mevcut iki deneme sınırı korunur.
-- Yerel doğrulama: 69 WebDriver ve başlatıcı testi geçti. WebKit 16.0, iki kez yazılmış metni tam seçimle değiştirdi ve alanın tek doğru değeri içerdiğini doğruladı.
+- Kabul kriterleri: Yalnız iPhone provasının odak denetimli metin alanlarında, WebDriver temizleme komutundan sonra içerik kalırsa tüm içerik seçilir ve seçim aralığı doğrulanır. Seçim sağlanamazsa tuş komutu gönderilmez. Değerin tamamı doğrulanır ve iki deneme sınırı korunur. İki deneme de başarısız olursa tanı, temizlemeden ve tuşlardan sonra kalan metin uzunluğunu, yazımdan sonraki odak ve belge bağlantısı durumunu ve tuş komutu sayısını kaydeder. Alan değeri ve beklenen metin günlüğe yazılmaz. Başarılı girişler ve diğer tarayıcılar bu tanıyı üretmez.
+- Yerel doğrulama: 70 WebDriver ve başlatıcı testi geçti. WebKit 16.0, kalan metnin tamamının seçildiğini, doğru metinle değiştirildiğini ve boş, odağını kaybetmiş alanın tanıda ayırt edildiğini doğruladı. Birim testi iki denemenin gözlemlerinin değerler yazılmadan kaydedildiğini doğruladı.
+- Intel tekrarında iOS 16.0 iş deneyimi adımına ulaştı. `Şirket` alanı iki denemeden sonra boş kaldı. [GitHub kanıtı](https://github.com/ersinkoc/WrongForm/actions/runs/49925606554/artifacts/17062825803)
 
 ### P7-T16gre — iOS simülatörü veri geçişi hatasında dur
 

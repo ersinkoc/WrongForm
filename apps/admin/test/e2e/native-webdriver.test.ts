@@ -417,18 +417,41 @@ test('does not send postal keystrokes to a control that cannot receive focus', a
 })
 
 test.each([true, false])('requires full residual text selection before native iPhone input (%s)', async selected => {
-  const { page, command, read } = fixture([selected ? true : 'selection failed', 'Örnek Şirket'], true)
+  const { page, command, read } = fixture([
+    selected ? 5 : 'selection failed',
+    { matches: true, length: 12, focused: true, connected: true },
+  ], true)
   const input = page.fillCharacters('input', 'Örnek Şirket', 'Şirket', { focusBeforeInput: true })
   if (selected) await expect(input).resolves.toBeUndefined()
   else await expect(input).rejects.toThrow('WebDriver could not select existing input for Şirket')
 
-  expect(read).toHaveBeenNthCalledWith(1, expect.stringContaining('control.selectionEnd === control.value.length'), [
+  expect(read).toHaveBeenNthCalledWith(1, expect.stringContaining('control.selectionEnd !== control.value.length'), [
     { 'element-6066-11e4-a52e-4f735466cecf': 'first' }, true,
   ])
   expect(command.mock.calls).toEqual([
     ['/element/first/clear', 'POST', {}],
     ...(selected ? [['/element/first/value', 'POST', { text: 'Örnek Şirket' }]] : []),
   ])
+})
+
+test('reports incomplete focused iPhone input without logging the typed or expected text', async () => {
+  const { page, read, locate } = fixture([
+    5, { matches: false, length: 4, focused: true, connected: true },
+    0, { matches: false, length: 0, focused: false, connected: false },
+  ], true)
+  const write = vi.spyOn(process.stderr, 'write').mockImplementation(() => true)
+  try {
+    await expect(page.fillCharacters('input', 'Örnek Şirket', 'Şirket', { focusBeforeInput: true }))
+      .rejects.toThrow(/^WebDriver did not enter the expected input for Şirket$/u)
+    expect(locate).toHaveBeenCalledTimes(2)
+    expect(read).toHaveBeenCalledTimes(4)
+    expect(write.mock.calls).toEqual([[
+      'Incomplete iPhone text entry: ' + JSON.stringify([
+        { afterClear: 5, afterTyping: 4, focused: true, connected: true, commands: 1 },
+        { afterClear: 0, afterTyping: 0, focused: false, connected: false, commands: 12 },
+      ]) + '\n',
+    ]])
+  } finally { write.mockRestore() }
 })
 
 test('fails after two incomplete attempts without reporting the field value', async () => {

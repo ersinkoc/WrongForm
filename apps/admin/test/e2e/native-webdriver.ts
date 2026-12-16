@@ -6,6 +6,7 @@ import { v } from '@oxog/vld'
 const elementKey = 'element-6066-11e4-a52e-4f735466cecf'
 const elementReference = v.object({ [elementKey]: v.string() })
 const viewportPoint = v.object({ x: v.number().int(), y: v.number().int() })
+const textEntryState = v.object({ matches: v.boolean(), length: v.number().int(), focused: v.boolean(), connected: v.boolean() })
 const envelope = v.object({ value: v.unknown() })
 const driverError = v.object({ message: v.string(), error: v.string().optional() })
 const sessionInfo = v.object({
@@ -308,25 +309,31 @@ export class NativePage {
 
   async fillCharacters(selector: string, text: string, label?: string,
     { wholeTextFirst = this.input === 'iphone', focusBeforeInput = false }: { readonly wholeTextFirst?: boolean; readonly focusBeforeInput?: boolean } = {}) {
+    const observed: { afterClear: number; afterTyping: number; focused: boolean; connected: boolean; commands: number }[] = []
     let retryWholeText = false
     for (let attempt = 0; attempt < 2; attempt++) {
       const target = await this.element(selector, label, Boolean(label))
       const element = referenceFor(target)
       await this.request(target + '/clear', 'POST', {})
+      let afterClear: number | undefined
       if (focusBeforeInput) {
         const prepared = await this.script(`
           const [control, selectRemainingText] = arguments
           control.focus()
           if (document.activeElement !== control) return false
-          if (!selectRemainingText || !control.value) return true
-          control.select()
-          return control.selectionStart === 0 && control.selectionEnd === control.value.length ? true : 'selection failed'
+          if (!selectRemainingText) return true
+          if (control.value) {
+            control.select()
+            if (control.selectionStart !== 0 || control.selectionEnd !== control.value.length) return 'selection failed'
+          }
+          return control.value.length
         `, this.input === 'iphone' ? [element, true] : [element])
         if (prepared === 'selection failed') throw new Error(`WebDriver could not select existing input for ${label ?? selector}`)
-        if (prepared !== true) throw new Error(`WebDriver could not focus ${label ?? selector}`)
+        if (typeof prepared === 'number' && this.input === 'iphone') afterClear = prepared
+        else if (prepared !== true) throw new Error(`WebDriver could not focus ${label ?? selector}`)
       }
       const wholeText = retryWholeText || (wholeTextFirst && attempt === 0)
-      const entries = wholeText && text.length > 0 ? [text] : text
+      const entries = wholeText && text.length > 0 ? [text] : [...text]
       try {
         for (const entry of entries) await this.request(target + '/value', 'POST', { text: entry })
       } catch (error) {
@@ -335,8 +342,19 @@ export class NativePage {
         retryWholeText = true
         continue
       }
-      if (await this.script('return arguments[0].value', [element]) === text) return
+      if (afterClear === undefined) {
+        if (await this.script('return arguments[0].value', [element]) === text) return
+        continue
+      }
+      const state = textEntryState.parse(await this.script(`
+        const [control, expected] = arguments
+        return { matches: control.value === expected, length: control.value.length,
+          focused: document.activeElement === control, connected: control.isConnected }
+      `, [element, text]))
+      if (state.matches) return
+      observed.push({ afterClear, afterTyping: state.length, focused: state.focused, connected: state.connected, commands: entries.length })
     }
+    if (observed.length > 0) process.stderr.write(`Incomplete iPhone text entry: ${JSON.stringify(observed)}\n`)
     throw new Error(`WebDriver did not enter the expected input for ${label ?? selector}`)
   }
 
