@@ -4966,14 +4966,15 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Yerel doğrulama: İş akışı ve kabuk denetimleri ile 78 hedefli test geçti. Tek komutun başarı sonucu, hata halinde pencere açılmadan çıkılması ve veri geçişi hatasından sonra yedek aygıtın aynı yöntemle hazırlanması doğrulandı.
 - `4c065099` üzerindeki macOS 26 ARM64 denemesinde `bootstatus -b` açılışı tamamladı ve MobileSafari çalıştı. Yerel sağlık sayfasını açan iki `openurl` isteği de kod 60 ile sona erdiğinden form akışı başlamadı. [GitHub kanıtı](https://github.com/ersinkoc/WrongForm/actions/runs/49961528529/job/153997730847)
 
-### P7-T16graj — iPhone provasındaki metnin yerleşmesini bekle
+### P7-T16graj — iPhone provasındaki metnin yerleşmesini ve tam değerini doğrula
 
 - [ ] Durum
 - Bağımlılık: P7-T16graa, P7-T16grad
-- Referans: `00 §6`, ADR 1345, ADR 1346, ADR 1353
+- Referans: `00 §6`, ADR 1345, ADR 1346, ADR 1353, ADR 1355
 - Dosyalar: `apps/admin/test/e2e/native-webdriver{.ts,.test.ts}`
-- Kabul kriterleri: Odak denetimli iPhone alanına ilk yerel tuş dizisi gönderildikten sonra değer hemen eşleşmezse, alan belgede ve odakta kaldığı sürece 1,5 saniyelik pencere içinde salt okunur kontroller yapılır. Tam değer eşleşirse ikinci tuş dizisi gönderilmez. İki deneme sınırı, il ve ilçenin yerel klavyeyle seçimi ve değerleri içermeyen tanı korunur.
-- Yerel doğrulama: 80 hedefli test geçti. Gecikerek eşleşen değer tek tuş dizisiyle kabul edildi. Alan boş kaldığında ikinci diziden sonra tam değer doğrulandı. [Önceki Intel koşusu](https://github.com/ersinkoc/WrongForm/actions/runs/49961512584/job/153997672281)
+- Kabul kriterleri: Odak denetimli iPhone alanına ilk yerel tuş dizisi gönderildikten sonra değer hemen eşleşmezse, alan belgede ve odakta kaldığı sürece 1,5 saniyelik pencere içinde salt okunur kontroller yapılır. Tam değer eşleşirse ikinci tuş dizisi gönderilmez. İkinci deneme beklenen metnin tam iki kopyasını bırakırsa yalnız ikinci kopyanın seçildiği doğrulanır ve bir yerel Backspace gönderilir. Başarı için tam değer yeniden doğrulanır. İki giriş denemesi sınırı, il ve ilçenin yerel klavyeyle seçimi ve değerleri içermeyen tanı korunur.
+- Yerel doğrulama: 85 hedefli test geçti. Gecikerek eşleşen değer tek tuş dizisiyle kabul edildi. Alan boş kaldığında ikinci diziden sonra tam değer doğrulandı. Yalnız doğrulanan ikinci kopya için bir Backspace gönderildi. [Önceki Intel koşusu](https://github.com/ersinkoc/WrongForm/actions/runs/49961512584/job/153997672281)
+- Gerçek iOS 16.0 koşusunda Şirket alanı beklenen değerin iki kopyasını içerdi. [Intel tanısı](https://github.com/ersinkoc/WrongForm/actions/runs/49966340394/artifacts/17077561130)
 
 ### P7-T16grak — macOS 26 provasının sağlık sayfasını SafariDriver ile aç
 
@@ -4983,6 +4984,7 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Dosyalar: `tooling/browser-tests/run-native-{ios-safari,safari}.sh`, `tooling/browser-tests/run-native-ios-safari.test.ts`, `apps/admin/test/e2e/{company-native-safari.e2e,native-webdriver,native-webdriver.test}.ts`
 - Kabul kriterleri: macOS 26 koşusu ilk oturum isteğinden önce uygulamanın yerel sağlık yanıtını denetler ve iPhone'a test sertifikasını kurar. SafariDriver, Safari'yi açarak aynı `127.0.0.1` sağlık sayfasına gider. Adres ve `status: ok` doğrulanınca HTTPS form akışı başlar. İlk oturum isteğinden önce `simctl launch` ve `simctl openurl` çalışmaz. macOS 15 ilk sağlık sayfasını `simctl openurl` ile açar.
 - Yerel doğrulama: 83 hedefli test geçti. Sağlık sayfasının doğru yanıtı kabul edildi, yanlış yanıt ve harici adres reddedildi. macOS 26 başlatıcısının Safari açma işini sürücüye bıraktığı doğrulandı. [Önceki ARM64 koşusu](https://github.com/ersinkoc/WrongForm/actions/runs/49961528529/job/153997730847)
+- `ed9b7b42` üzerindeki macOS 26 ARM64 denemesinde iOS 16.0 açıldı ve test sertifikası kuruldu. SafariDriver, Safari'nin uzaktan denetim hedefini beklerken oturum isteklerinin süre sınırına ulaştı. Sağlık sayfası ve form akışı başlamadı. [ARM64 oturum tanısı](https://github.com/ersinkoc/WrongForm/actions/runs/49966353877/artifacts/17076983123)
 
 ### P7-T16grf — Aygıtı Simulator uygulamasıyla başlat
 

@@ -368,13 +368,30 @@ export class NativePage {
         return { matches: control.value === expected, length: control.value.length,
           focused: document.activeElement === control, connected: control.isConnected }
       `, [element, text]))
-      const deadline = performance.now() + 1500
-      let state = await readState()
-      while (!state.matches && state.focused && state.connected) {
-        const remaining = deadline - performance.now()
-        if (remaining <= 0) break
-        await pause(Math.min(remaining, 200))
-        state = await readState()
+      const waitForValue = async () => {
+        const deadline = performance.now() + 1500
+        let state = await readState()
+        while (!state.matches && state.focused && state.connected) {
+          const remaining = deadline - performance.now()
+          if (remaining <= 0) break
+          await pause(Math.min(remaining, 200))
+          state = await readState()
+        }
+        return state
+      }
+      let state = await waitForValue()
+      if (attempt === 1 && text.length > 0 && state.length === text.length * 2 && state.focused && state.connected) {
+        const selected = await this.script(`
+          const [control, expected] = arguments
+          if (!control.isConnected || document.activeElement !== control ||
+            control.value !== expected + expected || control.selectionStart === null) return false
+          control.setSelectionRange(expected.length, control.value.length)
+          return control.selectionStart === expected.length && control.selectionEnd === control.value.length
+        `, [element, text])
+        if (selected === true) {
+          await this.request(target + '/value', 'POST', { text: '\uE003' })
+          state = await waitForValue()
+        }
       }
       if (state.matches) return
       observed.push({ afterClear, afterTyping: state.length, focused: state.focused, connected: state.connected, commands: entries.length })

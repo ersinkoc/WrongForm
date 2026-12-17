@@ -488,6 +488,43 @@ test('makes one character retry when a focused iPhone value stays empty', async 
   ])
 })
 
+test.each([true, false])('uses one native Backspace only for a verified second copy (%s)', async selected => {
+  const { page, command, read } = fixture([], true)
+  const backspace = { text: '\uE003' }
+  read.mockImplementation((script, args) => {
+    if (args?.[1] === true) return Promise.resolve(0)
+    if (script.includes('setSelectionRange')) return Promise.resolve(selected)
+    const retried = command.mock.calls.some(([route]) => route === '/element/second/value')
+    const corrected = command.mock.calls.some(([, , body]) =>
+      typeof body === 'object' && body !== null && 'text' in body && body.text === backspace.text)
+    return Promise.resolve({
+      matches: corrected,
+      length: corrected ? 2 : retried ? 4 : 0,
+      focused: retried,
+      connected: true,
+    })
+  })
+  const write = vi.spyOn(process.stderr, 'write').mockImplementation(() => true)
+  try {
+    const filled = page.fillCharacters('input', 'ab', 'Şirket', { focusBeforeInput: true })
+    if (selected) await expect(filled).resolves.toBeUndefined()
+    else await expect(filled).rejects.toThrow(/^WebDriver did not enter the expected input for Şirket$/u)
+
+    expect(read).toHaveBeenCalledWith(
+      expect.stringContaining('control.value !== expected + expected'),
+      [expect.any(Object), 'ab'],
+    )
+    expect(command.mock.calls).toEqual([
+      ['/element/first/clear', 'POST', {}],
+      ['/element/first/value', 'POST', { text: 'ab' }],
+      ['/element/second/clear', 'POST', {}],
+      ['/element/second/value', 'POST', { text: 'a' }],
+      ['/element/second/value', 'POST', { text: 'b' }],
+      ...(selected ? [['/element/second/value', 'POST', backspace]] : []),
+    ])
+  } finally { write.mockRestore() }
+})
+
 test('reports incomplete focused iPhone input without logging the typed or expected text', async () => {
   const { page, read, locate } = fixture([
     5, { matches: false, length: 4, focused: false, connected: true },
