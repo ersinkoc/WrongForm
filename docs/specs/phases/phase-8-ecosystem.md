@@ -21,6 +21,7 @@
 - **Gizlilik:** Olaylarda form değerleri, IP veya ham tarayıcı başlığı saklanmaz. Olay meta verileri, yayımlanmış node/sayfa kimlikleri, süre ve izin verilen doğrulama kategorisi ile sınırlıdır. Sunucu kısıtsız isteklerde oturum dilini ve kaba cihaz kategorisini ekler. `settings.analytics.enabled = false` veya node `analytics.exclude` ise ilgili olay gönderilmez. Tarayıcı `Global Privacy Control` / `DNT` sinyalinde sadece `view` ve `submit` toplanır. Ortak şema 1–64 olay kabul eder. Süreler 0–86.400.000 milisaniye arasında tamsayıdır. Hata kodları `core.required` ve `invalid` ile sınırlıdır. Yayımlanmış şema filtresi bilinmeyen sayfaları ve bilinmeyen, hassas veya hariç tutulan alanları eler (ADR 1367).
 - **Olay ucu:** 16 KiB üst sınırı ve IP başına dakikada 120 istek sınırı. Sunucu oturumun sabitlenmiş yayınına göre filtreler, `Sec-GPC: 1` veya `DNT: 1` başlığını uygular ve `submit` için aynı oturumun kalıcı yanıtını arar. Olay alımı oturum süresini uzatmaz. Kurulumda `analytics` eklentisi hazır olduğunda uç etkindir.
 - **Depolama:** eklenti schema'sında `plugin_analytics.events` (aylık partition, 90 gün ham saklama) ve günlük toplamlar (`daily_form`, `daily_page`, `daily_field`), 03.10 UTC gece işi ile. Form hunisi bir UTC gününde oturum başına her adımı bir kez sayar ve günün ilk uygun olayındaki kaba cihaz/dil kırılımını kullanır. Sayfa ve alan süreleri toplam ve örnek sayısı olarak saklanır. Aynı gün tamamlanan oturum terk olarak sayılmaz (ADR 1371).
+- **Ay hazırlığı:** 02.23 UTC işi ortak ve etkin atanmış veritabanlarında sonraki üç ayı hazırlar. Varsayılan bölümde ilgili aya ait kayıt varsa o ay atlanır ve iş kaydı atlanan ay sayısını bildirir. Yeni bölümlerde tenant RLS zorunludur (ADR 1375).
 - **Metrikler:** görüntüleme → başlama → tamamlama hunisi; sayfa bazında terk; alan bazında ortalama süre, hata oranı, terk edilen son alan; cihaz ve dil kırılımı; versiyon karşılaştırması; seçimli alanlar için yanıt dağılımları (submissions'tan, toplu ve küçük grup maskeli); zaman serisi.
 - **Workflow analitiği:** adım başına ortalama/medyan süre, SLA ihlal oranı, onay/red oranları, darboğaz adımları (bekleyen görev yaşı dağılımı).
 - **Okuma:** analitik sorguları Faz 7 §2.7'deki replika havuzunu kullanabilir. İzin denetimleri ve yazımlar birincilde yapılır. Yanıt verisi kullanılan sorgular güncel anlık görüntü koşulunu uygular.
@@ -167,9 +168,22 @@ Bölümler: Başlarken, Form oluşturma, Kurallar (ifade dili referansı, `05`'t
 - Dosyalar: analitik migration'ı, gece işçisi, atanmış veritabanı kopyası ve PostgreSQL testi
 - Kabul kriterleri: UTC günü, yayın ve form boyutlarında form, sayfa ve alan toplamları ham olaylardan doğrulanır. Geç eklenen olaylar tekrar hesaplanır. Aynı çalıştırma toplamları şişirmez. Başka kuruluşun olayları veya form değerleri kapsam dışındadır.
 
+### P8-T01e — Gelecek analitik olay bölümlerini hazırla
+- [x] Durum
+- Bağımlılık: P8-T01d
+- Referans: §2.1, ADR 1375
+- Dosyalar: analitik migration'ı, sunucu işçisi ve PostgreSQL testi
+- Kabul kriterleri: Tekrarlanan gece işi sonraki üç UTC ayını hazırlar. Uygulama rolü DDL işlevini çağıramaz, yeni bölümlerde RLS uygulanır. Varsayılan bölümde çakışan kayıtlar dururken sonraki ay hazırlanır.
+
+### P8-T01f — Ham analitik olaylarını saklama süresi sonunda temizle
+- [?] Durum
+- Bağımlılık: P8-T01e
+- Referans: §2.1, ADR 1376
+- Kabul kriterleri: Kurulumda etkinleştirilirse, yalnız 90 günü aşmış ve toplamları hesaplanmış uygun UTC günlerinin ham olayları kaldırılır. Etkin oturumların olayları ve sonraki bir bekleyen günün hesabı için gereken olaylar saklanır. Günlük toplamlar korunur.
+
 ### P8-T01 — Analitik toplama ve toplamlar
 - [ ] Durum
-- Bağımlılık: P8-T01d
+- Bağımlılık: P8-T01f
 - Referans: §2.1
 - Dosyalar: `plugins/analytics/src/{ingest,rollup,schema}.ts`, `apps/runtime/src/analytics.ts`, eklenti migration'ları
 - İş: olay ucu, istemci toplayıcı, gizlilik kuralları, partition ve saklama, gece toplamları.

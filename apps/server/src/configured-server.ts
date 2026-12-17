@@ -124,6 +124,7 @@ import { createRuntimeResumeRoutes } from './services/respondent/runtime-resume-
 import { createRespondentDataSourceRoute } from './services/respondent/session-data-source-route.js'
 import { createRespondentDatasetRoute } from './services/respondent/session-dataset-route.js'
 import { startAnalyticsRollupWorker } from './services/respondent/analytics-rollup.js'
+import { startAnalyticsPartitionWorker } from './services/respondent/analytics-partitions.js'
 import { createRespondentAnalyticsRoute } from './services/respondent/session-analytics-route.js'
 import { createRespondentDraftRoute } from './services/respondent/session-draft-route.js'
 import { createRespondentEditRoutes } from './services/submissions/respondent-edit.js'
@@ -492,6 +493,8 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
       }), database),
       startNightlyAudit: () => startNightlyAuditWorker(queue, database),
       startAnalyticsRollup: () => startAnalyticsRollupWorker(queue, database, analyticsAvailable, options.tenantContent),
+      startAnalyticsPartitions: () => startAnalyticsPartitionWorker(queue, database, analyticsAvailable,
+        skipped => hookLogger.warn({ skipped }, 'Analytics partition creation skipped occupied months')),
       startPartitionMaintenance: () => startMonthlyPartitionMaintenance(queue, database,
         table => hookLogger.error({ table }, 'Monthly partition maintenance failed')),
       startResponseKeyMaintenance: () => startResponseKeyMaintenance(queue, database, responseKeys,
@@ -523,6 +526,8 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
               if (failures.length) throw new AggregateError(failures, 'Assigned tenant worker shutdown failed')
             }
             try {
+              if (analyticsAvailable) workers.push(await startAnalyticsPartitionWorker(targetQueue, target, true,
+                skipped => hookLogger.warn({ skipped }, 'Assigned analytics partition creation skipped occupied months')))
               workers.push(await startWebhookDeliveryWorker(new WebhookDeliveries(target, kernel, targetQueue, undefined, placement),
                 targetQueue, targetSubscribe, stage => hookLogger.error({ stage }, 'Assigned webhook worker operation failed')))
               const render = createDocumentRenderJob({
