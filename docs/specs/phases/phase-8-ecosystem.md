@@ -852,9 +852,17 @@ WFX referansı, `05`'teki grameri, standart işlev imzalarını, operatör önce
 - İş: tüm bölümler, iki dil, referansların üretimi, arama.
 - Kabul kriterleri: Kırık link sıfır (link denetleyicisi); her API ucu ve her SDK tipi referansta.
 
+### P8-T16a — Sürüm adayının mevcut kanıtlarını denetle
+- [x] Durum
+- Bağımlılık: P8-T00
+- Referans: §4, `00 §6`, ADR 1365, ADR 1446
+- Dosyalar: `docs/release/1.0-checklist.md`, `.github/workflows/release.yml`, `tooling/release/*`
+- Kabul kriterleri: Denetim seçilen main commit’inin Faz 7 çıkış durumunu, Faz 8 üst görevlerini ve aynı commit’e ait en son main push CI koşusunu açıkça raporlar. Önceki commit’e ait, eksik, tamamlanmamış veya başarısız koşu geçerli aday kanıtı değildir. JSON ve okunabilir özet engelleri gösterir. Yayın öncesi ve sonrası kanıt listesi korunur.
+- Doğrulama: GitHub’dan okunan tamamlanmamış ve başarısız koşular farklı engeller olarak raporlandı. Yedi hedefli test, typecheck, lint ve actionlint geçti. Genel test koşusunda ana makinenin izleyici kotasına takılan CLI testi, aynı Node sürümündeki ayrı konteynerde geçti.
+
 ### P8-T16 — 1.0 sürüm kontrol listesi
 - [ ] Durum
-- Bağımlılık: Faz 7 çıkış kapısı, P8-T01…P8-T15
+- Bağımlılık: Faz 7 çıkış kapısı, P8-T01…P8-T15, P8-T16a
 - Referans: §4, `00 §6`
 - Dosyalar: `docs/release/1.0-checklist.md`, `.github/workflows/release.yml`
 - İş: tüm fazların E2E paketlerinin birlikte koşusu, `00 §6` performans ölçümleri, 0.x → 1.0 yükseltme testi, güvenlik paketi tekrar koşusu, sürüm notları, imzalı imajlar ve npm yayınları.

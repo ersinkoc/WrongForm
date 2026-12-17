@@ -1,0 +1,39 @@
+name: Release candidate evidence
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  readiness:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-workspace
+      - name: Find the candidate CI run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api --method GET "repos/${GITHUB_REPOSITORY}/actions/workflows/ci.yml/runs" \
+            -f branch=main -f event=push -f "head_sha=$GITHUB_SHA" -F per_page=1 \
+            > "$RUNNER_TEMP/ci-runs.json"
+      - name: Check candidate evidence
+        id: readiness
+        shell: bash
+        run: |
+          node tooling/release/readiness.ts "$GITHUB_SHA" "$GITHUB_REPOSITORY" \
+            "$RUNNER_TEMP/ci-runs.json" "$RUNNER_TEMP/wrongform-release-candidate.json" \
+            | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always() && steps.readiness.outcome != 'skipped'
+        with:
+          name: wrongform-release-candidate
+          path: ${{ runner.temp }}/wrongform-release-candidate.json
+          if-no-files-found: error

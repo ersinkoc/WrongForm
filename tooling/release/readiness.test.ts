@@ -1,0 +1,81 @@
+import { describe, expect, it } from 'vitest'
+import { inspectReadiness, markdownReport } from './readiness.ts'
+
+const candidate = 'a'.repeat(40)
+const repository = 'ersinkoc/WrongForm'
+const phase7 = '### P7-T16 — Security suite\n- [x] Durum\n\n## 4. Çıkış kapısı\n\n- [x] Security suite\n- [x] Browser evidence\n'
+const phase8 = Array.from({ length: 15 }, (_, index) => {
+  const id = 'P8-T' + String(index + 1).padStart(2, '0')
+  return '### ' + id + ' — Feature\n- [x] Durum'
+}).join('\n\n')
+const run = {
+  id: 101, head_sha: candidate, head_branch: 'main', event: 'push', path: '.github/workflows/ci.yml',
+  status: 'completed', conclusion: 'success',
+}
+
+const audit = (workflow_runs: unknown[] = [run], security = phase7, features = phase8) =>
+  inspectReadiness({ candidate, repository, phase7: security, phase8: features, response: { workflow_runs } })
+
+describe('release candidate readiness', () => {
+  it('uses the exact candidate CI run and the completed phase markers', () => {
+    const report = audit()
+    expect(report.sourceAndCiPassed).toBe(true)
+    expect(report.ci).toMatchObject({ url: 'https://github.com/ersinkoc/WrongForm/actions/runs/101' })
+    expect(report.phase7Exit).toEqual({ passed: true, open: [] })
+    expect(report.features).toHaveLength(15)
+    expect(markdownReport(report)).toContain('[CI run 101](https://github.com/ersinkoc/WrongForm/actions/runs/101)')
+  })
+
+  it('reports unfinished phase tasks and phase exit requirements', () => {
+    const report = audit([run],
+      phase7.replace('[x] Browser evidence', '[ ] Browser evidence'),
+      phase8.replace('P8-T06 — Feature\n- [x]', 'P8-T06 — Feature\n- [ ]')
+        .replace('P8-T10 — Feature\n- [x]', 'P8-T10 — Feature\n- [?]'))
+    expect(report.sourceAndCiPassed).toBe(false)
+    expect(report.phase7Exit.open).toEqual(['Browser evidence'])
+    expect(report.features.filter(task => task.state !== 'passed')).toEqual([
+      { id: 'P8-T06', state: 'open' }, { id: 'P8-T10', state: 'approval' },
+    ])
+    expect(markdownReport(report)).toContain('P8-T10')
+  })
+
+  it('fails closed for missing or duplicate task markers and a missing exit section', () => {
+    const report = audit([run], '### P7-T16 — Security suite\n- [x] Durum\n', phase8 + '\n' + phase8)
+    expect(report.sourceAndCiPassed).toBe(false)
+    expect(report.features.every(task => task.state === 'invalid')).toBe(true)
+    expect(report.phase7Exit.passed).toBe(false)
+    const missing = audit([run], phase7, phase8.replace('P8-T11 —', 'P8-T11a —'))
+    expect(missing.features.find(task => task.id === 'P8-T11')?.state).toBe('invalid')
+  })
+
+  it('does not drop malformed checkboxes or ambiguous sections', () => {
+    const badCheck = audit([run], phase7 + '- [?x] Invalid marker\n')
+    expect(badCheck.phase7Exit).toEqual({ passed: false, open: ['Invalid Phase 7 exit check'] })
+    expect(audit([run], phase7 + '\n## 4. Çıkış kapısı\n- [x] Another section\n').phase7Exit.passed).toBe(false)
+    const ambiguous = audit([run], phase7, phase8 + '\n### P8-T11 — Duplicate\nnot a checkbox\n')
+    expect(ambiguous.features.find(task => task.id === 'P8-T11')?.state).toBe('invalid')
+  })
+
+  it('rejects a completed CI run from a different SHA, branch, event, or workflow', () => {
+    for (const patch of [
+      { head_sha: 'b'.repeat(40) }, { head_branch: 'other' }, { event: 'pull_request' }, { path: '.github/workflows/other.yml' },
+    ]) {
+      const report = audit([{ ...run, ...patch }])
+      expect(report.ci.state).toBe('mismatch')
+      expect(report.sourceAndCiPassed).toBe(false)
+    }
+  })
+
+  it('fails when CI is missing, pending or failed even if an older run passed', () => {
+    expect(audit([]).ci.state).toBe('missing')
+    expect(audit([{ ...run, status: 'in_progress', conclusion: null }, run]).ci.state).toBe('pending')
+    const report = audit([{ ...run, id: 102, conclusion: 'failure' }, run])
+    expect(report.sourceAndCiPassed).toBe(false)
+    expect(report.ci).toMatchObject({ state: 'failed', id: 102, conclusion: 'failure' })
+  })
+
+  it('rejects malformed candidate metadata and CI evidence', () => {
+    expect(() => audit([{ ...run, id: '101' }])).toThrow()
+    expect(() => inspectReadiness({ candidate: 'main', repository, phase7, phase8, response: { workflow_runs: [] } })).toThrow()
+  })
+})

@@ -1,0 +1,110 @@
+import { execFileSync } from 'node:child_process'
+import { readFileSync, writeFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import { v } from '@oxog/vld'
+
+const commit = v.string().regex(/^[0-9a-f]{40}$/u)
+const repositoryName = v.string().regex(/^[A-Za-z0-9-]+\/[A-Za-z0-9_.-]+$/u)
+const runs = v.object({
+  workflow_runs: v.array(v.object({
+    id: v.number().int().positive(),
+    head_sha: commit,
+    head_branch: v.string(),
+    event: v.string(),
+    path: v.string(),
+    status: v.string(),
+    conclusion: v.string().nullable(),
+  })),
+})
+
+type TaskState = 'passed' | 'open' | 'approval' | 'invalid'
+
+function tasks(text: string, ids: readonly string[]) {
+  const matches = Array.from(text.matchAll(/^### (P[78]-T\d{2}) — [^\r\n]+(?=\r?\n(?:[\t ]*\r?\n)*([^\r\n]*))/gmu))
+  return ids.map(id => {
+    const found = matches.filter(match => match[1] === id)
+    const line = found.length === 1 ? found[0]?.[2] : undefined
+    const marker = line?.match(/^- \[([ x?])\] Durum[\t ]*$/u)?.[1]
+    const state: TaskState = marker === 'x' ? 'passed' : marker === ' ' ? 'open' : marker === '?' ? 'approval' : 'invalid'
+    return { id, state }
+  })
+}
+
+function securityExit(text: string) {
+  const [, body, duplicate] = text.split(/^## 4\. Çıkış kapısı[\t ]*\r?$/mu)
+  if (body === undefined || duplicate !== undefined) return { passed: false, open: ['Missing or duplicate Phase 7 exit checklist'] }
+  const section = body.split(/^## /mu)[0] ?? ''
+  const checks = section.split(/\r?\n/u).filter(line => line.startsWith('- ['))
+  const open = checks.flatMap(line => {
+    const check = line.match(/^- \[([ x?])\] (.+)$/u)
+    if (!check?.[2]) return ['Invalid Phase 7 exit check']
+    return check[1] === 'x' ? [] : [check[2]]
+  })
+  if (checks.length === 0) open.push('Missing Phase 7 exit checks')
+  return { passed: open.length === 0, open }
+}
+
+interface ReadinessInput {
+  readonly candidate: string
+  readonly repository: string
+  readonly phase7: string
+  readonly phase8: string
+  readonly response: unknown
+}
+
+function ciCheck(candidate: string, repository: string, response: unknown) {
+  const [run] = runs.parse(response).workflow_runs
+  if (!run) return { state: 'missing' as const }
+  if (run.head_sha !== candidate || run.head_branch !== 'main' ||
+      run.event !== 'push' || run.path !== '.github/workflows/ci.yml') return { state: 'mismatch' as const }
+  const state = run.status !== 'completed' ? 'pending' : run.conclusion === 'success' ? 'passed' : 'failed'
+  return { state, id: run.id, url: `https://github.com/${repository}/actions/runs/${run.id}`, conclusion: run.conclusion }
+}
+
+export function inspectReadiness(input: ReadinessInput) {
+  const candidate = commit.parse(input.candidate)
+  const ci = ciCheck(candidate, repositoryName.parse(input.repository), input.response)
+  const [security] = tasks(input.phase7, ['P7-T16'])
+  const phase7Exit = securityExit(input.phase7)
+  const features = tasks(input.phase8, Array.from({ length: 15 }, (_, index) => 'P8-T' + String(index + 1).padStart(2, '0')))
+  const sourceAndCiPassed = ci.state === 'passed' && security?.state === 'passed' && phase7Exit.passed && features.every(task => task.state === 'passed')
+  return { candidate, sourceAndCiPassed, ci, security, phase7Exit, features }
+}
+
+type ReadinessReport = ReturnType<typeof inspectReadiness>
+
+export function markdownReport(report: ReadinessReport): string {
+  const ci = 'id' in report.ci ? `[CI run ${report.ci.id}](${report.ci.url})` : 'Main CI'
+  const openFeatures = report.features.filter(task => task.state !== 'passed')
+  return [
+    '# WrongForm 1.0 candidate checks', '',
+    `Candidate \`${report.candidate}\``, '',
+    `- ${ci} · ${report.ci.state}`,
+    `- Phase 7 security suite · ${report.security?.state ?? 'invalid'}`,
+    `- Phase 7 exit checklist · ${report.phase7Exit.passed ? 'passed' : 'open'}`,
+    ...report.phase7Exit.open.map(label => `  - ${label}`),
+    `- Phase 8 feature tasks · ${report.features.length - openFeatures.length}/${report.features.length} passed`,
+    ...openFeatures.map(task => `  - ${task.id} · ${task.state}`),
+    '',
+    report.sourceAndCiPassed ? 'Source and CI gates passed.' : 'Source or CI gates are open.',
+    'See the release checklist for the other acceptance and publication evidence.', '',
+  ].join('\n')
+}
+
+function main(args: readonly string[]) {
+  const [sha, repository, runsPath, reportPath, extra] = args
+  if (!sha || !repository || !runsPath || extra !== undefined) {
+    throw new Error('Usage: node tooling/release/readiness.ts COMMIT OWNER/REPO CI_RUNS_JSON [REPORT_JSON]')
+  }
+  const candidate = commit.parse(sha)
+  const spec = (file: string) => execFileSync('git', ['show', `${candidate}:docs/specs/phases/${file}`], { encoding: 'utf8' })
+  const report = inspectReadiness({
+    candidate, repository, response: JSON.parse(readFileSync(runsPath, 'utf8')),
+    phase7: spec('phase-7-enterprise.md'), phase8: spec('phase-8-ecosystem.md'),
+  })
+  if (reportPath) writeFileSync(reportPath, JSON.stringify(report, null, 2) + '\n')
+  process.stdout.write(markdownReport(report))
+  if (!report.sourceAndCiPassed) process.exitCode = 1
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) main(process.argv.slice(2))
