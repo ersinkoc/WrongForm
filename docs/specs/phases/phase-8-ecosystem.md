@@ -374,11 +374,18 @@ Bölümler: Başlarken, Form oluşturma, Kurallar (ifade dili referansı, `05`'t
 
 ### P8-T05 — Ödeme çekirdeği ve `payment-stripe`
 - [ ] Durum
-- Bağımlılık: P8-T05h
+- Bağımlılık: P8-T05i
 - Referans: §2.4
 - Dosyalar: `packages/plugin-sdk/src/payments.ts`, `apps/server/src/services/payments/*`, `plugins/payment-stripe/*`
 - İş: registry, intent ucu, submit doğrulaması, webhook'lar, iade aksiyonu, CSP genişletmesi.
 - Kabul kriterleri: Stripe test modunda E2E; istemcinin değiştirdiği tutarla gönderim reddedilir (402).
+
+### P8-T05i — Stripe kabul provasını çalıştırılabilir hale getir
+- [x] Durum
+- Bağımlılık: P8-T05h
+- Referans: §2.4, ADR 1402
+- Dosyalar: Stripe PostgreSQL kabul testi ve test hesabı çalıştırma kılavuzu
+- Kabul kriterleri: Aynı senaryo, Stripe bağdaştırıcısı ve gerçek PostgreSQL üzerinden varsayılan yerel protokolle veya açıkça etkinleştirilmiş Stripe test hesabıyla çalışır. İstemcinin değiştirdiği tutar 402 ile reddedilir. Doğrulanan yanıt bir kez kaydedilir. İki iade sonunda toplam tahsil edilen tutara eşittir.
 
 ### P8-T06 — `payment-iyzico`
 - [ ] Durum

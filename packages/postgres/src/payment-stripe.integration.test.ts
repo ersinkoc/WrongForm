@@ -1,0 +1,165 @@
+import { randomBytes, randomUUID } from 'node:crypto'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { v } from '@oxog/vld'
+import { standardFunctions } from '@wrongform/engine'
+import { createIdentitySessions, createRateLimiter, createServerContext, createWrongformKernel, emptySchema, newId, parsePluginManifest,
+  runCoreMigrations, SecretKeyRing } from '@wrongform/kernel'
+import { createHttpApp, createPaymentRefundRefreshRoute, createPaymentRefundRoute, createRespondentPaymentIntentRoute,
+  createRespondentPaymentQuoteRoute, createRespondentSubmitRoute, createSessionAuthenticator, createSubmissionDetailRoute,
+  identifyAccessLink, respondentCheckoutReturnRoute, startRespondentSession } from '@wrongform/server'
+import { expect, test } from 'vitest'
+import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
+import { recordedStripeCheckout } from './stripe-checkout-test-fixture.js'
+import { withTestDatabase } from './test-database.js'
+
+const origin = new URL('https://checkout-fixture.example.test')
+const returnPath = '/payments/checkout/return'
+const pluginId = 'payment-stripe'
+const versions = { 'core-fields': '1.0.0', 'core-functions': '1.0.0', [pluginId]: '0.1.0' }
+const databasesEnabled = process.env.WRONGFORM_DATABASE_TESTS === '1'
+const checkoutSchema = v.object({ paymentIntentId: v.string(), client: v.object({ kind: v.literal('redirect'), url: v.string() }) })
+const refundSchema = v.object({ refundId: v.string(), amountMinor: v.number(), currency: v.string(), status: v.string() })
+
+async function stripeAcceptance(apiKey: string, sandbox: boolean) {
+  const recorded = recordedStripeCheckout()
+  const directory = new URL('../../../plugins/payment-stripe/dist/', import.meta.url)
+  const manifest = parsePluginManifest(JSON.parse(await readFile(new URL('plugin.json', directory), 'utf8')))
+  const bundle: unknown = await import(/* @vite-ignore */ new URL('server.js', directory).href)
+  const { default: setup } = v.object({ default: v.custom<(context: object) => void | Promise<void>>(value => typeof value === 'function') }).parse(bundle)
+  await withTestDatabase(async ({ pool }) => {
+    await runCoreMigrations(pool)
+    const masterKey = randomBytes(32)
+    const { database, tenantId, formId, roleId, cookie, csrfToken } = await seedRealtimeForm(pool, masterKey)
+    await pool.query("UPDATE core.roles SET permissions = ARRAY['submissions:read','tenant:manage'] WHERE tenant_id = $1 AND id = $2", [tenantId, roleId])
+    for (const [id, version] of Object.entries(versions)) {
+      await pool.query("INSERT INTO core.plugin_installations (plugin_id,version,trust,manifest,status) VALUES ($1,$2,'core','{}','installed')", [id, version])
+      await pool.query('INSERT INTO core.tenant_plugins (tenant_id,plugin_id,enabled) VALUES ($1,$2,true)', [tenantId, id])
+    }
+    const versionId = newId('fv')
+    const pageId = newId('pg')
+    const quantityId = newId('nd')
+    const paymentId = newId('nd')
+    const publication = { ...emptySchema('en'), pages: [{ id: pageId, children: [quantityId, paymentId] }], nodes: {
+      [quantityId]: { id: quantityId, kind: 'field', type: 'core-fields/number', typeVersion: 1, key: 'quantity', props: {}, layout: { span: 12 } },
+      [paymentId]: { id: paymentId, kind: 'field', type: pluginId + '/payment', typeVersion: 1, key: 'fee', layout: { span: 12 },
+        props: { amount: 'money(quantity * 2.5, "EUR")', mode: 'capture', description: { en: 'WrongForm Stripe acceptance' } } },
+    } }
+    await pool.query(`
+      INSERT INTO core.form_versions (id,tenant_id,form_id,version,schema,schema_hash,plugin_lock,draft_rev,published_by)
+      VALUES ($1,$2,$3,1,$4,'stripe-fixture',$5,0,'fixture')
+    `, [versionId, tenantId, formId, publication, versions])
+    await pool.query("UPDATE core.forms SET current_version_id = $3, status = 'published' WHERE tenant_id = $1 AND id = $2", [tenantId, formId, versionId])
+    const location = await identifyAccessLink(database, { tenantSlug: 'realtime-test', slug: 'realtime-form' })
+      ?? expect.unreachable('Expected the published checkout form')
+    const started = await startRespondentSession({ database, location, expectedVersionId: versionId, now: new Date(), requestedLocale: null, acceptLanguage: null })
+    if (started.kind !== 'started') return expect.unreachable('Could not start the checkout form session')
+    const secretKeys = new SecretKeyRing(1, [{ version: 1, key: masterKey }])
+    const kernel = await createWrongformKernel({ directory: process.cwd(), database, secretKeys, plugins: [], hookLogger: { warn() {}, error() {} } })
+    try {
+      const secrets = kernel.secrets ?? expect.unreachable('Expected the tenant secret store')
+      await secrets.put({ tenantId, owner: pluginId, name: 'api-key' }, apiKey)
+      const stripe = createServerContext(manifest, kernel.registries, kernel.services, {
+        reloading: true, events: kernel.events, secrets, requests: kernel.requests, approvedPermissions: new Set(manifest.permissions),
+      })
+      const context = stripe.context
+      await setup(sandbox ? context : { fields: context.fields, paymentProviders: context.paymentProviders,
+        events: context.events, secrets: context.secrets, net: { fetch: recorded.fetch } })
+      stripe.seal()
+      const number = { name: 'number', kind: 'field', version: 1, exprType: 'number',
+        propsSchema: v.strictObject({}), valueSchema: () => v.number() }
+      kernel.registries.fields.registerForReload('core-fields', number)
+      for (const definition of standardFunctions) {
+        const contribution = { ...definition, callName: definition.name }
+        kernel.registries.functions.registerForReload('core-functions', contribution)
+      }
+      const { resolvePermissions } = kernel.authorization ?? expect.unreachable('Expected management authorization')
+      const sessions = createIdentitySessions(database, { masterKey })
+      const core = { ...kernel, configurations: { forTenant: async () => ({ mode: 'test' }) }, isCurrentPlugin: (id: string) => Object.hasOwn(versions, id) }
+      const app = createHttpApp({
+        version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
+        security: { requests: kernel.requests, authenticate: createSessionAuthenticator({ sessions, resolvePermissions }) },
+        rateLimiter: createRateLimiter(database, { secret: masterKey }),
+        routes: [createRespondentPaymentQuoteRoute({ database, kernel: core }),
+          createRespondentPaymentIntentRoute({ database, kernel: core, secretKeys, publicUrl: origin }),
+          createRespondentSubmitRoute({ database, kernel: core, masterKey, paymentKeys: secretKeys, publicUrl: origin, guard: () => 'allow' }),
+          respondentCheckoutReturnRoute, createPaymentRefundRoute(core), createPaymentRefundRefreshRoute(core), createSubmissionDetailRoute(core)],
+      })
+      const post = (path: string, body: object, headers: Readonly<Record<string, string>>, key?: string) =>
+        app.fetch(new Request(new URL(path, origin), { method: 'POST', body: JSON.stringify(body), headers: {
+          ...headers, 'Content-Type': 'application/json', ...(key && { 'Idempotency-Key': key }),
+        } }))
+      const respondent = { Authorization: 'Bearer ' + started.token }
+      const sessionPath = '/api/public/v1/sessions/' + started.session.id
+      const values = { quantity: 2 }
+      const quote = await post(sessionPath + '/payments/quote', { values }, respondent)
+      expect(quote.status).toBe(200)
+      expect(await quote.json()).toMatchObject({ amountMinor: 500, currency: 'EUR', mode: 'capture' })
+      const opened = await post(sessionPath + '/payments/intent', { values }, respondent)
+      expect(opened.status).toBe(200)
+      const checkout = checkoutSchema.parse(await opened.json())
+      expect(checkoutSchema.parse(await (await post(sessionPath + '/payments/intent', { values }, respondent)).json())).toEqual(checkout)
+      const payload = { values, visitedPages: [pageId], clientDurationMs: 200, paymentIntentId: checkout.paymentIntentId }
+      const postResponse = (body: typeof payload, key?: string) => post(sessionPath + '/submit', body, respondent, key)
+      expect((await app.fetch(new Request(new URL(returnPath + '?status=paid', origin)))).status).toBe(200)
+      expect((await postResponse(payload)).status).toBe(402)
+      if (sandbox) {
+        const provider = kernel.registries.paymentProviders.get(pluginId + '/checkout') ?? expect.unreachable('Expected the Stripe contribution')
+        const account = await kernel.requests.run({ tenantId, requestId: randomUUID(), locale: 'en', now: new Date(),
+          actor: { kind: 'respondent', id: started.session.id }, permissions: { tenant: new Set(), workspaces: new Map() } },
+        () => provider.checkoutAccount({ mode: 'test' }, AbortSignal.timeout(10_000)))
+        await waitForSandboxPayment(checkout.client.url, async id => (await account.getIntent(id, AbortSignal.timeout(10_000))).status)
+      }
+      else recorded.complete()
+      expect((await postResponse({ ...payload, values: { quantity: 1 } })).status).toBe(402)
+      expect(await pool.query('SELECT id FROM core.submissions WHERE tenant_id = $1', [tenantId])).toEqual([])
+      const submitKey = randomUUID()
+      const submitted = await postResponse(payload, submitKey)
+      expect(submitted.status).toBe(200)
+      const reply: unknown = await submitted.json()
+      const { submissionId } = v.object({ submissionId: v.string() }).parse(reply)
+      expect(await (await postResponse(payload, submitKey)).json()).toEqual(reply)
+      expect(await pool.query('SELECT id FROM core.submissions WHERE tenant_id = $1', [tenantId])).toEqual([{ id: submissionId }])
+      const responsePath = '/api/v1/submissions/' + submissionId
+      const refundPath = responsePath + '/payment/refunds'
+      const manager = { Cookie: cookie, 'X-WF-CSRF': csrfToken }
+      for (const [requested, expected] of [[125, 125], [null, 375]] as const) {
+        const key = randomUUID()
+        const issued = await post(refundPath, { amountMinor: requested }, manager, key)
+        expect(issued.status).toBe(200)
+        const result = refundSchema.parse(await issued.json())
+        expect(result).toMatchObject({ amountMinor: expected, currency: 'EUR' })
+        if (result.status === 'pending') {
+          await expect.poll(async () => refundSchema.parse(await (await post(refundPath + '/' + result.refundId + '/refresh', {}, manager)).json()).status,
+            { timeout: 45_000, interval: 2_000 }).toBe('succeeded')
+        } else expect(result.status).toBe('succeeded')
+        expect(await (await post(refundPath, { amountMinor: requested }, manager, key)).json()).toEqual({ ...result, status: 'succeeded' })
+      }
+      const detail = await app.fetch(new Request(new URL(responsePath, origin), { headers: { Cookie: cookie } }))
+      expect(detail.status).toBe(200)
+      expect(await detail.json()).toMatchObject({ payment: { amountMinor: 500, currency: 'EUR', refundedMinor: 500, status: 'refunded' } })
+    } finally { await kernel.stop() }
+  })
+}
+
+async function waitForSandboxPayment(url: string, status: (id: string) => Promise<string>) {
+  const directory = await mkdtemp(join(tmpdir(), 'wrongform-stripe-sandbox-'))
+  const file = join(directory, 'checkout-url')
+  try {
+    await writeFile(file, url + '\n', { mode: 0o600, flag: 'wx' })
+    process.stdout.write(`Complete Stripe test Checkout using the URL in ${file}\n`)
+    const id = new URL(url).pathname.split('/').at(-1) ?? ''
+    await expect.poll(() => status(id), { timeout: 180_000, interval: 2_000 }).toBe('captured')
+  } finally { await rm(directory, { recursive: true, force: true }) }
+}
+
+test.runIf(databasesEnabled)('checks out through the Stripe adapter and refunds the recorded response balance',
+  { timeout: 35_000 }, () => stripeAcceptance('sk_test_recordedWrongformCheckout', false))
+
+test.runIf(databasesEnabled && process.env.WRONGFORM_STRIPE_SANDBOX === '1')('accepts a real Stripe test Checkout and refunds it',
+  { timeout: 300_000 }, async () => {
+    const key = process.env.WRONGFORM_STRIPE_TEST_KEY
+    if (!key || !/^(?:sk|rk)_test_[A-Za-z0-9]+$/u.test(key)) throw new Error('Provide a Stripe test-mode key in WRONGFORM_STRIPE_TEST_KEY')
+    await stripeAcceptance(key, true)
+  })
