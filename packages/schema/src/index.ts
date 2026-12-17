@@ -53,6 +53,8 @@ export { analyticsDaySchema, analyticsDeviceSchema, analyticsVersionSchema, form
 export type { FormAnalyticsFields, FormAnalyticsFunnel, FormAnalyticsResponses, RespondentAnalyticsEvent } from './analytics.js'
 export { workflowAnalyticsListSchema, workflowAnalyticsSchema } from './workflow-analytics.js'
 export type { WorkflowAnalytics, WorkflowAnalyticsList } from './workflow-analytics.js'
+export { dashboardDefinitionSchema, dashboardWidgetSizeSchema } from './dashboards.js'
+export type { DashboardDefinition } from './dashboards.js'
 
 export { normalizeJsonSchema } from './json-schema.js'
 

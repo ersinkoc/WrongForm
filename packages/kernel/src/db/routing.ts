@@ -246,6 +246,7 @@ export async function copyTenantEvents(primary: DatabasePools, tenantId: string,
       ['daily_form', ['day', 'form_id', 'form_version_id', 'locale', 'device']],
       ['daily_page', ['day', 'form_id', 'form_version_id', 'page_id']],
       ['daily_field', ['day', 'form_id', 'form_version_id', 'node_id']],
+      ['dashboards', ['id']],
     ] as const
     if (inventory.some(({ schema, name }) => schema === 'plugin_analytics' && name === 'events')) {
       await targetAuthority.query('SELECT plugin_analytics.lock_tenant_copy()')

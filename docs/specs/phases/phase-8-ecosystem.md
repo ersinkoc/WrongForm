@@ -48,8 +48,10 @@ interface DashboardWidgetDef<C> {
 Çekirdek widget'lar: KPI sayısı, zaman serisi, alan dağılımı (bar/pasta), huni, kayıtlı görünüm tablosu, `data.ask` sonucu (sabitlenmiş soru), workflow metrikleri. Grafikler Faz 5'teki `packages/ui/src/charts/*`. Zamanlanmış rapor: dashboard renderer sidecar ile PDF'e basılıp e-postalanır.
 
 ```sql
-plugin_analytics.dashboards (id text PK, tenant_id text NOT NULL, definition jsonb NOT NULL, created_by text NOT NULL, created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now())
+plugin_analytics.dashboards (id text PK, tenant_id text NOT NULL, definition jsonb NOT NULL, created_by text NOT NULL, revision bigint NOT NULL DEFAULT 1, created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now())
 ```
+
+Her widget 12 kolonlu, en çok 256 satırlı gridde bir konum taşır. En fazla 48 widget saklanır. Kimlikler ve paylaşım rol anahtarları benzersizdir. Kutular grid dışına taşamaz ve çakışamaz. Pano kayıtları kuruluşla birlikte atanmış veritabanına taşınır (ADR 1411).
 
 ### 2.3 MCP server (`mcp` eklentisi)
 
@@ -234,11 +236,18 @@ Bölümler: Başlarken, Form oluşturma, Kurallar (ifade dili referansı, `05`'t
 
 ### P8-T03 — Dashboard'lar
 - [ ] Durum
-- Bağımlılık: P8-T02
+- Bağımlılık: P8-T02, P8-T03a
 - Referans: §2.2
 - Dosyalar: `plugins/analytics/src/dashboards/*`
 - İş: `dashboardWidgets` registry'si, çekirdek widget'lar, grid editör (dragkit), paylaşım, zamanlanmış PDF rapor.
 - Kabul kriterleri: Paylaşım ayarları izinlere uyar; zamanlanmış rapor PDF'i e-postayla gelir.
+
+### P8-T03a — Analitik panolarının depolama ve widget sözleşmesini kur
+- [x] Durum
+- Bağımlılık: P8-T02a
+- Referans: §2.2, `06`, ADR 1411
+- Dosyalar: pano şeması, `dashboardWidgets` registry, analitik migration ve kuruluş taşıması
+- Kabul kriterleri: Paylaşım ve gridi doğrulayan şema hatalı yerleşimleri reddeder. Eklenti yalnız geçerli ve bildirilmiş widget'ları kaydeder. RLS pano kayıtlarını kuruluşla sınırlar. Atanmış veritabanına taşımada kayıtlar korunur.
 
 ### P8-T04a — MCP taşıması ve form listesi
 - [x] Durum

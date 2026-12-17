@@ -13,6 +13,33 @@ const plugin = { id: 'analytics', version: '0.1.0', dependsOn: {} } as const
 const pluginRoot = fileURLToPath(new URL('../../../plugins/analytics', import.meta.url))
 const testDay = '2020-03-10'
 
+test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('stores dashboard definitions under tenant RLS and locks them for assignment', async () => {
+  await withTestDatabase(async ({ pool }) => {
+    await runMigrations(pool, { plugins: [{ manifest: plugin, packageDirectory: pluginRoot }] })
+    const { database, tenantId } = await seedRealtimeForm(pool, Buffer.alloc(32, 127))
+    const other = newId('tnt')
+    const id = 'dsh_01M96AJ50E0RPA5YPNEPKYMAKG'
+    const owner = newId('usr')
+    const definition = { name: 'Operations', visibility: { kind: 'private' }, widgets: [], layout: [] }
+    const insert = (activeTenant: string, storedTenant: string, dashboardId: string) => database.withTenant(activeTenant, tx => tx.query(`
+      INSERT INTO plugin_analytics.dashboards (id, tenant_id, definition, created_by)
+      VALUES ($1,$2,$3,$4) RETURNING definition,revision::int,created_by
+    `, [dashboardId, storedTenant, definition, owner]))
+    expect(await insert(tenantId, tenantId, id)).toEqual([{ definition, revision: 1, created_by: owner }])
+    await expect(insert(other, tenantId, 'dsh_01M96AJ50E0RPA5YPNEPKYMAKH')).rejects.toMatchObject({ code: '42501' })
+    expect(await database.withTenant(other, tx => tx.query('SELECT id FROM plugin_analytics.dashboards'))).toEqual([])
+    expect(await database.withTenant(other, tx => tx.query(`
+      UPDATE plugin_analytics.dashboards SET revision = 2 WHERE id = $1 RETURNING id
+    `, [id]))).toEqual([])
+    await database.withPlatform('tenancy', async tx => {
+      await tx.query('SELECT plugin_analytics.lock_tenant_copy()')
+      const locks = await tx.query(`SELECT granted FROM pg_catalog.pg_locks WHERE pid = pg_catalog.pg_backend_pid()
+        AND relation = 'plugin_analytics.dashboards'::regclass AND mode = 'ShareRowExclusiveLock'`)
+      expect(locks).toEqual([{ granted: true }])
+    })
+  })
+}, 25_000)
+
 test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('recalculates isolated daily analytics after upgrades, duplicate events and late completions', { timeout: 45_000 }, async () => {
   await withTestDatabase(async ({ pool }) => {
     const prior = await mkdtemp(join(tmpdir(), 'wrongform-analytics-migration-'))

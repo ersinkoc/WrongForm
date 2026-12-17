@@ -1,4 +1,4 @@
-import type { AiToolDef, PdfElementRenderModel, PdfLayoutRenderSource, PdfRenderInput, PdfRendererDef, ServerContext } from '@wrongform/plugin-sdk'
+import type { AiToolDef, PdfElementRenderModel, PdfLayoutRenderSource, PdfRenderInput, PdfRendererDef, ServerContext, WidgetQueryContext } from '@wrongform/plugin-sdk'
 import { expect, test, vi } from 'vitest'
 import { v } from '@oxog/vld'
 import { RequestContextStore } from '../context/request-context.js'
@@ -56,6 +56,47 @@ test('validates AI provider registration within the declared plugin lifecycle', 
   expect(await registries.aiProviders.forTenant('disabled')).toEqual([])
   seal()
   expect(() => context.aiProviders?.register(provider)).toThrow(expect.objectContaining({ code: 'plugin.registration_closed' }))
+})
+
+test('validates dashboard widget setup and queries only from the active tenant', async () => {
+  const registries = createRegistryCatalog(tenant => tenant === 'enabled' ? new Set([manifest.id]) : new Set())
+  const requests = new RequestContextStore()
+  const services = new ServiceRegistry()
+  expect(() => createServerContext(manifest, registries, services).context.dashboardWidgets).toThrow(denied)
+  const registration = createServerContext({ ...manifest, contributes: ['dashboardWidgets'] }, registries, services, { requests })
+  const widgets = registration.context.dashboardWidgets ?? expect.unreachable('Expected the widget registry')
+  const configSchema = v.strictObject({ label: v.string().trim().min(1) })
+  const query = vi.fn(async ({ label }: { label: string }) => ({ label, value: 42 }))
+  const contribution = { name: 'total', label: { en: 'Total' }, icon: 'chart', configSchema, defaultSize: { w: 4, h: 2 }, query }
+  const invalid = expect.objectContaining({ code: 'plugin.invalid_contribution' })
+  expect(() => widgets.register({ ...contribution, name: '../other' })).toThrow(invalid)
+  expect(() => widgets.register({ ...contribution, label: {} })).toThrow(invalid)
+  expect(() => widgets.register({ ...contribution, defaultSize: { w: 13, h: 2 } })).toThrow(invalid)
+  widgets.register(contribution)
+  registration.seal()
+  expect(() => widgets.register({ ...contribution, name: 'late' })).toThrow(expect.objectContaining({ code: 'plugin.registration_closed' }))
+  const widget = registries.dashboardWidgets.get(manifest.id + '/total') ?? expect.unreachable('Expected the widget')
+  const scope = {
+    tenantId: 'enabled', requestId: 'request', actor: { kind: 'system' as const }, locale: 'en', now: new Date(),
+    permissions: { tenant: new Set<string>(), workspaces: new Map() },
+  }
+  const queryContext: WidgetQueryContext = {
+    tenantId: 'enabled', locale: 'en', signal: new AbortController().signal,
+    forms: { get: vi.fn(), list: vi.fn(), getVersion: vi.fn() },
+    submissions: { get: vi.fn(), list: vi.fn(), update: vi.fn(), addNote: vi.fn() },
+  }
+  const run = (input: unknown, tenantId = scope.tenantId, context = queryContext) =>
+    requests.run({ ...scope, tenantId }, () => widget.query(input, context))
+  const input = { label: '  Resolved total  ' }
+  await expect(widget.query(input, queryContext)).rejects.toMatchObject({ code: 'plugin.permission_denied' })
+  await expect(run(input, 'disabled', { ...queryContext, tenantId: 'disabled' })).rejects.toMatchObject({ code: 'plugin.permission_denied' })
+  await expect(run(input, 'enabled', { ...queryContext, tenantId: 'other' })).rejects.toMatchObject({ code: 'plugin.permission_denied' })
+  await expect(run({ label: '' })).rejects.toMatchObject({ code: 'validation.dashboard_widget' })
+  await expect(run(input, 'enabled', { ...queryContext, signal: AbortSignal.abort() })).rejects.toMatchObject({ name: 'AbortError' })
+  await expect(run(input)).resolves.toEqual({ label: 'Resolved total', value: 42 })
+  expect(query).toHaveBeenCalledExactlyOnceWith({ label: 'Resolved total' }, queryContext)
+  registration.revoke()
+  await expect(run(input)).rejects.toMatchObject({ code: 'plugin.permission_denied' })
 })
 
 test('registers validated AI tools under the enabled plugin and seals the registration', async () => {

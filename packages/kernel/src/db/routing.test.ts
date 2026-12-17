@@ -38,7 +38,7 @@ function fixture(row: { db_target: unknown } | null = { db_target: 'dedicated:te
       if (statement.includes('FROM core.schema_migrations')) return database === 'primary' ? ledgers.primary : ledgers.dedicated
       if (statement.includes('FROM pg_catalog.pg_class AS relation')) {
         if (pluginStorage === 'analytics') {
-          return ['events', 'rollup_state', 'rollup_days', 'daily_form', 'daily_page', 'daily_field']
+          return ['events', 'rollup_state', 'rollup_days', 'daily_form', 'daily_page', 'daily_field', 'dashboards']
             .map(name => ({ schema: 'plugin_analytics', name, tenantPolicy: true, foreignKeys: [] }))
         }
         if (pluginStorage) return [{ schema: 'plugin_antiabuse', name: 'kv', tenantPolicy: true, foreignKeys: [] }]
@@ -302,11 +302,13 @@ test.each([false, 'analytics'] as const)('copies scoped analytics events when in
     tenantId, reference: 'tenant-a', tables: {
       outbox: 0, event_deliveries: 0, event_consumptions: 0,
       ...(analytics && { 'plugin_analytics.events': 0, 'plugin_analytics.rollup_state': 0, 'plugin_analytics.rollup_days': 0,
-        'plugin_analytics.daily_form': 0, 'plugin_analytics.daily_page': 0, 'plugin_analytics.daily_field': 0 }),
+        'plugin_analytics.daily_form': 0, 'plugin_analytics.daily_page': 0, 'plugin_analytics.daily_field': 0, 'plugin_analytics.dashboards': 0 }),
     },
   })
   const read = statements.find(({ database, statement }) => database === 'primary'
     && statement.includes('FROM plugin_analytics.events AS row'))
   if (analytics) expect(read?.statement).toContain('WHERE tenant_id = $1 ORDER BY occurred_at, id')
   else expect(read).toBeUndefined()
+  expect(statements.some(({ database, statement }) => database === 'primary' &&
+    statement.includes('FROM plugin_analytics.dashboards AS row WHERE tenant_id = $1 ORDER BY id'))).toBe(Boolean(analytics))
 })

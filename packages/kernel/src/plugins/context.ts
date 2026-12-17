@@ -2,9 +2,9 @@ import type {
   AiProviderDef, AiToolDef, AuthProviderDef, ClamAvScan, ExportDeflate, ExportFormatDef, HookHandler, HookName, HookOptions, MagicLinkIdentity, NotifyChannelDef, NotifyFacade, OllamaTransport, PasswordVerifier, PluginConfigContext, PluginEventContext, PluginHttpContext,
   PdfElementDef, PdfLayoutDef, PdfOverlayDef, PdfRendererDef, PdfRendererTransport, PluginAuditContext, PluginJobContext, PluginKvContext, PluginLogger, PluginNetContext, PluginSecretContext, PluginWebhookTransport, StorageDriver, TotpProvider,
 } from '@wrongform/plugin-sdk'
-import type { InboxActionDef, ServerContext as PluginServerContext } from '@wrongform/plugin-sdk'
+import type { DashboardWidgetDef, InboxActionDef, ServerContext as PluginServerContext } from '@wrongform/plugin-sdk'
 import { v } from '@oxog/vld'
-import { aiFeatureSchema, aiFeatures } from '@wrongform/schema'
+import { aiFeatureSchema, aiFeatures, dashboardWidgetSizeSchema, textSchema } from '@wrongform/schema'
 import type { RequestContextStore } from '../context/request-context.js'
 import { WfError } from '../errors.js'
 import type { PluginEvents } from '../events/plugin-events.js'
@@ -29,13 +29,19 @@ import type { PluginKvStorage } from './kv.js'
 import type { PluginManifest, PluginSecretDeclaration } from './manifest.js'
 import { createPermissionCheck } from './permissions.js'
 
-const specializedOrClientOnly = ['locales', 'adminPages', 'httpRoutes', 'jobs', 'builderPanels', 'builderLints', 'authProviders', 'notifyChannels', 'aiProviders', 'aiTools', 'inboxActions', 'exports', 'pdfRenderers', 'pdfLayouts', 'pdfOverlays', 'pdfElements'] as const
+const specializedOrClientOnly = ['locales', 'adminPages', 'httpRoutes', 'jobs', 'builderPanels', 'builderLints', 'authProviders', 'notifyChannels', 'aiProviders', 'aiTools', 'inboxActions', 'exports', 'pdfRenderers', 'pdfLayouts', 'pdfOverlays', 'pdfElements', 'dashboardWidgets'] as const
 type StandardRegistryName = Exclude<RegistryName, (typeof specializedOrClientOnly)[number]>
 const nonstandard: ReadonlySet<RegistryName> = new Set(specializedOrClientOnly)
 const aiToolMetadata = v.object({
   name: v.string().regex(/^[a-z][a-z0-9-]{0,62}$/u),
   description: v.string().trim().min(1).max(1024),
   features: v.array(aiFeatureSchema).min(1).max(aiFeatures.length).refine(values => new Set(values).size === values.length),
+})
+const dashboardWidgetMetadata = v.object({
+  name: v.string().regex(/^[a-z][a-z0-9-]{0,62}$/u),
+  label: textSchema.refine(labels => Object.values(labels).some(label => label.trim().length > 0)),
+  icon: v.string().trim().min(1).max(64),
+  defaultSize: dashboardWidgetSizeSchema,
 })
 
 type LifecycleHandler = () => void | Promise<void>
@@ -50,6 +56,7 @@ interface ServerContext extends Readonly<Partial<Record<StandardRegistryName, Re
   readonly plugin: Readonly<Pick<PluginManifest, 'id' | 'version'>>
   readonly antivirus?: RegistryFacade & { readonly scanClamAv?: ClamAvScan }
   readonly exports?: { register(definition: ExportFormatDef): void; readonly deflateRaw: ExportDeflate }
+  readonly dashboardWidgets?: { register<Config, Result>(definition: DashboardWidgetDef<Config, Result>): void }
   readonly pdfLayouts?: { register<Definition>(definition: PdfLayoutDef<Definition>): void }
   readonly pdfOverlays?: { register<Definition>(definition: PdfOverlayDef<Definition>): void }
   readonly pdfElements?: { register<Props>(definition: PdfElementDef<Props>): void }
@@ -418,6 +425,38 @@ export function createServerContext(
       },
     }) }),
     ...contributions,
+    ...(manifest.contributes.includes('dashboardWidgets') ? { dashboardWidgets: Object.freeze({
+      register<Config, Result>(definition: DashboardWidgetDef<Config, Result>) {
+        requireSetup()
+        const metadata = dashboardWidgetMetadata.safeParse(definition)
+        if (!metadata.success || typeof definition.configSchema?.safeParse !== 'function' ||
+            typeof definition.configSchema.toJSONSchema !== 'function' || typeof definition.query !== 'function') {
+          throw new WfError('plugin.invalid_contribution', 'Expected dashboard widget metadata, configuration schema and query')
+        }
+        const { configSchema, query } = definition
+        const widget: DashboardWidgetDef = {
+          ...metadata.data, label: Object.freeze(metadata.data.label), defaultSize: Object.freeze(metadata.data.defaultSize), configSchema,
+          async query(input, queryContext) {
+            requireActive()
+            const { tenantId, signal } = queryContext
+            signal.throwIfAborted()
+            if (!tenantId || tenantId !== requests?.current()?.tenantId ||
+                !(await registries.dashboardWidgets.forTenant(tenantId)).some(item => item.pluginId === id)) {
+              throw new WfError('plugin.permission_denied', 'Dashboard queries require the current tenant and an enabled widget plugin')
+            }
+            requireActive()
+            signal.throwIfAborted()
+            const config = configSchema.safeParse(input)
+            if (!config.success) throw new WfError('validation.dashboard_widget', 'The widget configuration is invalid')
+            const result = await query(config.data, queryContext)
+            requireActive()
+            signal.throwIfAborted()
+            return result
+          },
+        }
+        register('dashboardWidgets', widget)
+      },
+    }) } : {}),
     ...(manifest.contributes.includes('exports') ? { exports: Object.freeze({
       register(definition: ExportFormatDef) { register('exports', definition) },
       deflateRaw(source: AsyncIterable<Uint8Array>) {
