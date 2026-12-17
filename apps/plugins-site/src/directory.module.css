@@ -1,0 +1,102 @@
+:global(body) {
+  margin: 0;
+  background: #f6f8fc;
+}
+
+.shell {
+  min-block-size: 100dvh;
+  background: var(--wf-color-background);
+  color: var(--wf-color-text);
+  font: 1rem/1.5 var(--wf-font-family);
+}
+
+.wrap {
+  inline-size: min(76rem, calc(100% - 3rem));
+  margin-inline: auto;
+}
+
+.brand {
+  background: var(--wf-color-surface);
+  border-block-end: 1px solid color-mix(in srgb, var(--wf-color-border) 26%, transparent);
+}
+
+.brand > div { display: flex; align-items: center; gap: .7rem; min-block-size: 4.25rem; }
+.brand svg { color: var(--wf-color-primary); }
+
+.hero {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 1.5rem;
+  padding-block: clamp(2.5rem, 6vw, 5rem) 2rem;
+}
+
+.hero h1 {
+  margin: 0;
+  font-size: clamp(2.25rem, 5.2vw, 4.25rem);
+  line-height: 1;
+  letter-spacing: -.055em;
+}
+
+.hero p { max-inline-size: 34rem; margin-block: 1rem 0; color: var(--wf-color-muted); }
+.snapshot { display: grid; justify-items: start; gap: .3rem; font-size: .875rem; color: var(--wf-color-muted); }
+.snapshot > :first-child { margin-block-end: .15rem; }
+
+.filters {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) repeat(2, minmax(11rem, .45fr));
+  align-items: start;
+  gap: 1rem;
+  background: var(--wf-color-surface);
+  border: 1px solid color-mix(in srgb, var(--wf-color-border) 37%, transparent);
+  border-radius: 1rem;
+  padding: clamp(1rem, 2vw, 1.35rem);
+}
+
+.search { position: relative; }
+.search svg { position: absolute; inset-inline-start: .7rem; inset-block-start: 50%; transform: translateY(-50%); pointer-events: none; color: var(--wf-color-muted); }
+.search input { padding-inline-start: 2.3rem; }
+
+.count { margin-block: 1.1rem .75rem; color: var(--wf-color-muted); font-size: .875rem; }
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+  gap: 1rem;
+  padding-block-end: 3rem;
+}
+
+.card { box-sizing: border-box; display: flex; flex-direction: column; min-inline-size: 0; gap: .8rem; padding: 1.3rem; }
+.cardHeader { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .75rem; }
+.icon { display: grid; place-items: center; inline-size: 2.5rem; block-size: 2.5rem; border-radius: .75rem; background: var(--wf-color-background); color: var(--wf-color-primary); }
+.card h2 { margin: 0; font-size: 1.2rem; line-height: 1.25; letter-spacing: -.025em; }
+.packageName { margin: .25rem 0 0; font-family: var(--wf-font-family-mono); color: var(--wf-color-muted); font-size: .79rem; overflow-wrap: anywhere; }
+.description { margin: 0; color: var(--wf-color-muted); }
+.chips { display: flex; list-style: none; flex-wrap: wrap; gap: .4rem; margin: 0; padding: 0; }
+.chips li { padding: .18rem .55rem; border-radius: .45rem; color: var(--wf-color-text); background: var(--wf-color-background); font-size: .78rem; }
+.permissions { font-size: .85rem; overflow-wrap: anywhere; }
+.permissions summary { cursor: pointer; min-block-size: 1.65rem; }
+.permissions summary span { color: var(--wf-color-muted); margin-inline-start: .25rem; }
+.permissions li, .permissions p { color: var(--wf-color-muted); }
+.permissions ul { padding-inline-start: 1.25rem; }
+.cardFooter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .45rem .75rem;
+  margin-block-start: auto;
+  padding-block-start: .8rem;
+  border-block-start: 1px solid color-mix(in srgb, var(--wf-color-border) 27%, transparent);
+  font-size: .8rem;
+  color: var(--wf-color-muted);
+}
+.cardFooter a { display: inline-flex; align-items: center; min-block-size: 1.6rem; gap: .18rem; color: var(--wf-color-primary); font-weight: 650; }
+.cardFooter a:focus-visible, .permissions summary:focus-visible { outline: 2px solid var(--wf-color-focus); outline-offset: 3px; }
+.empty { padding-block: 1rem 2rem; }
+
+@media (max-width: 720px) {
+  .filters { grid-template-columns: minmax(0, 1fr); gap: .75rem; }
+  .wrap { inline-size: calc(100% - 2rem); }
+}

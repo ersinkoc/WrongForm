@@ -168,6 +168,7 @@ interface SigningProviderDef {
 - **Genişletme noktalarının son hali:** `adminPages` (tenant ayarlarına ve ana gezinmeye sayfa), `inboxActions`, `dashboardWidgets`, `builderPanels`; her biri için örnek eklenti `plugins/examples/*`. Gelen kutusu örneği seçilen yanıt sayısını inceleme sınırıyla karşılaştırır ve yerelleştirilmiş sonucu döndürür (ADR 1427).
 - Yönetim sayfası örneği, kuruluş düzeyinde form düzenleme izni olan üyeye yerelleştirilmiş yayın kontrol listesi sunar. Yönetim kabuğu etkin eklentinin doğrulanmış bileşenini kendi URL alanında açar (ADR 1431).
 - **Dizin sitesi** (`apps/plugins-site`): npm'de `wrongform-plugin` anahtar kelimeli paketlerin listesi, manifest bilgileri (izinler, katkılar), uyumluluk matrisi (gece CI işi: listedeki her eklenti en güncel kernel'e karşı conformance'tan geçiriliyor), npm provenance rozeti.
+- Çalışma alanı dizini, birinci parti dağıtımların gerçek conformance sonuçlarını kernel sürümü ve kontrol zamanı ile statik çıktıya ekler. Gece koşusu başarısız paketleri sonuçta görünür tutar ve çıktı GitHub Actions artifact'ı olarak saklanır (ADR 1433).
 - **SDK 1.0:** public API incelemesi (`packages/plugin-sdk/api.md` üzerinden), `@deprecated` öğelerin kaldırılması, semver ve deprecation politikası dokümanı (`docs/plugin-sdk/versioning.md`), 1.x boyunca kırıcı değişiklik yok.
 
 ### 2.9 Dokümantasyon sitesi (`apps/docs`)
@@ -710,9 +711,17 @@ Bölümler: Başlarken, Form oluşturma, Kurallar (ifade dili referansı, `05`'t
 - Kabul kriterleri: Pano sahibi etkin bir eklentinin bileşenini seçer, ayarlarını kaydeder ve boyutuna göre yerleştirir. Diğer üyeler mevcut paylaşım kurallarıyla okur. Etkin olmayan eklenti yeni bileşen sunmaz ve kayıtlı sorgusu çalışmaz. PDF düz metin özetini gösterir. Örnek paket üretim ve Vite ortamında çalışır ve uyumluluk denetiminden geçer.
 - Doğrulama: PostgreSQL ve Chromium ile üretim ve Vite ortamında seçim, yapılandırma, varsayılan yerleşim, yeniden açma, bileşen hatasında özet ve kapatma senaryoları geçti. A4 metni, sonuç boyutu, pano paylaşım izinleri, örnek paket uyumluluğu, SDK API raporu ve `pnpm verify` geçti.
 
+### P8-T13a — Yerel eklenti dizinini ve gece uyumluluk çıktısını üret
+- [x] Durum
+- Bağımlılık: P8-T12a, P8-T12b, P8-T12c, P8-T12d
+- Referans: §2.8, `06 §10`, ADR 1433
+- Dosyalar: `apps/plugins-site/*`, `.github/workflows/plugin-compat.yml`, paket komutu ve TOTP conformance fixture'ı
+- Kabul kriterleri: Derlenmiş birinci parti paketlerin ve örneklerin her biri için manifest izinleri, katkıları ve gerçek conformance sonucu yayımlanabilir statik katalogda görünür. Arama ve filtreler klavye ve dar ekranda kullanılabilir. Gece işi başarısız paketi katalogda işaretler ve başarısız olur. npm keşfi, provenance ve sitenin yayını ana görevin kapsamındadır.
+- Doğrulama: 46 dağıtımın tamamı güncel kernel üzerinde conformance'tan geçti. Chromium, 390 pikselde aramayı, filtreyi, klavye erişimini, izin görünümünü ve başarısız durum etiketini doğruladı. Erişilebilirlik denetimi ve `pnpm verify` geçti.
+
 ### P8-T13 — Eklenti dizini ve uyumluluk matrisi
 - [ ] Durum
-- Bağımlılık: P8-T12
+- Bağımlılık: P8-T12, P8-T13a
 - Referans: §2.8
 - Dosyalar: `apps/plugins-site/*`, `.github/workflows/plugin-compat.yml`
 - İş: statik site üretimi, npm taraması, gece uyumluluk koşusu, rozetler.

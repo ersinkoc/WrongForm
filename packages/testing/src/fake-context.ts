@@ -64,8 +64,12 @@ export async function recordPlugin(plugin: PluginManifest, options: FixtureOptio
   const hooks = new HookPipeline(enabled, { warn() {}, error() {} })
   const configurations = new PluginConfigurations(options.platformConfig === undefined ? {} : { [id]: options.platformConfig })
   configurations.register(manifest, configSchema)
+  async function totpUnavailable(): Promise<never> {
+    throw new WfError('testing.fixture_invoked', 'Conformance checks can register TOTP providers without exercising live authentication')
+  }
   const session = createServerContext(manifest, registries, new ServiceRegistry(), {
     configurations, requests, events, jobs, hooks, approvedPermissions: approved,
+    totp: { setup: totpUnavailable, confirm: totpUnavailable, verify: totpUnavailable, remove: totpUnavailable },
   })
   let recording = true
   function requireRecording() {

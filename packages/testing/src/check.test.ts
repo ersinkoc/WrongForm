@@ -77,3 +77,21 @@ test('checks workflow step schemas, defaults, outcomes and callbacks', async () 
     { code: 'workflow.outcomes', name: 'test-step' },
   ])
 })
+
+test('records TOTP registration using a fixture without granting operational access', async () => {
+  const core = { ...plugin, trust: 'core' as const, contributes: ['authProviders'] as const, permissions: ['identity:totp'] as const }
+  const register: NonNullable<FixtureEntries['server']> = ctx => {
+    const { totp } = ctx
+    ctx.authProviders.register({
+      name: 'totp', kind: 'mfa', totp: {
+        setup: totp.setup.bind(totp), confirm: totp.confirm.bind(totp), verify: totp.verify.bind(totp),
+      },
+    })
+  }
+  expect(await checkPlugin(core, { entries: { server: register } })).toEqual([])
+  expect(await checkPlugin(core, { entries: { server: register }, approvedPermissions: new Set() }))
+    .toMatchObject([{ code: 'plugin.permission_denied' }])
+  expect(await checkPlugin(core, { entries: { async server(ctx) {
+    await ctx.totp.setup({ token: 'fixture', csrfToken: 'fixture' })
+  } } })).toMatchObject([{ code: 'testing.fixture_invoked' }])
+})

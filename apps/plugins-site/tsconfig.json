@@ -1,0 +1,5 @@
+{
+  "extends": "../../tooling/tsconfig/browser.json",
+  "compilerOptions": { "types": ["vite/client", "node"], "allowImportingTsExtensions": true },
+  "include": ["src", "scripts", "vite.config.ts"]
+}
