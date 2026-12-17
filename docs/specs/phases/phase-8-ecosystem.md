@@ -87,8 +87,8 @@ interface PaymentProviderDef {
   configSchema: VldSchema<unknown>
   currencies: string[]
   checkoutAccount(cfg: unknown, signal: AbortSignal): Promise<PaymentCheckoutAccount>
-  handleWebhook(req: Request, cfg: unknown): Promise<{ intentId: string; status: string } | null>
-  refund(intentId: string, amountMinor: number | null, cfg: unknown): Promise<{ refundId: string }>
+  handleWebhook?(req: Request, cfg: unknown): Promise<{ intentId: string; status: string } | null>
+  refund?(intentId: string, amountMinor: number | null, cfg: unknown): Promise<{ refundId: string }>
   runtimeComponent: string                   // runtime entry'de kayıtlı ödeme bileşeni adı
 }
 ```
@@ -96,9 +96,10 @@ interface PaymentProviderDef {
 - Alan tipi `payment-<sağlayıcı>/payment`: props `amount: Expr` (sonuç `money`), `description: Text`, `mode: 'capture' | 'authorize'`.
 - Akış: dolduran ödeme alanına geldiğinde runtime `POST /sessions/:id/payments/intent` çağırır → sunucu tutarı **engine ile kendisi hesaplar** (istemci tutarı kullanılmaz) → sağlayıcı intent'i → runtime sağlayıcı bileşeniyle ödemeyi alır → submit isteği `paymentIntentId` taşır → sunucu `getIntent` ile durum ve tutarı doğrular (tutar, gönderilen değerlerle yeniden hesaplanan tutarla eşit olmalı) → submission'a ödeme kaydı.
 - Checkout hesabı sağlayıcı kimliği ve yapılandırma nesline bağlıdır. Tahsilat yalnız tahsil edilmiş tutarı, ön provizyon yalnız kullanılabilir provizyon tutarını kabul eder. Doğrulanan niyet, yanıt ve makbuzla aynı işlemde tüketilir (ADR 1394).
+- Stripe kendi ödeme sayfasında kart alır. WrongForm kayıtlarında Stripe istemci sırrı yerine doğrulanmış Checkout bağlantısı ve özel oturum kimliği bulunur. Katılımcı kurulumun sabit dönüş sayfasına gider. Stripe betiği ve iframe'i form belgesine eklenmez (ADR 1395).
 - Sağlayıcı webhook'ları geç gelen durum değişikliklerini işler; event'ler: `payment-<ad>.payment.captured|failed|refunded`.
 - Inbox aksiyonu: iade (kısmi/tam), ödeme durumu sütunu ve filtresi.
-- CSP: sağlayıcı script ve frame origin'leri `http.csp` hook'uyla sadece ödeme alanı olan formlarda eklenir.
+- Gömülü ödeme kullanan sağlayıcılar için script ve frame origin'leri `http.csp` hook'uyla yalnız ödeme alanı olan formlarda eklenir.
 
 ### 2.5 E-imza
 
@@ -322,9 +323,23 @@ Bölümler: Başlarken, Form oluşturma, Kurallar (ifade dili referansı, `05`'t
 - Dosyalar: ödeme ve yanıt servisleri, respondent API şemaları, eklenti SDK ve PostgreSQL entegrasyonu
 - Kabul kriterleri: Geçerli oturumun fiyatı sağlayıcıyı çağırmadan önce rezerve edilir. Ödeme gerektiren gönderim, sağlayıcıdan doğrulanmış tutar ve durumla kabul edilir ve ödeme kaydını aynı işlemde kullanır. Aynı başarılı gönderimin tekrarı mevcut makbuzu döndürür.
 
+### P8-T05d — Stripe Checkout sağlayıcısını kaydet
+- [x] Durum
+- Bağımlılık: P8-T05c
+- Referans: §2.4, `06`, ADR 1395
+- Dosyalar: `plugins/payment-stripe/*`, ödeme sağlayıcısı SDK sözleşmesi
+- Kabul kriterleri: Eklenti ağ ve sır izinleriyle yüklenir. Sabit Stripe API adresinde yerel idempotency anahtarı ve tam fiyatla tek seferlik checkout başlatır. Yalnız aynı Stripe oturumundaki doğrulanmış tahsilat veya provizyon tutarını bildirir. Yanlış hesap modu, ödeme durumu, dönüş adresi ve checkout origin'i reddedilir.
+
+### P8-T05e — Formu Stripe Checkout'a bağla
+- [ ] Durum
+- Bağımlılık: P8-T05d
+- Referans: §2.4, `06`, `07`, ADR 1395
+- Dosyalar: Stripe form alanı, katılımcı SDK ve arayüzü, kurulum dönüş sayfası ve dağıtım kataloğu
+- Kabul kriterleri: Editör ödeme tutarını yapılandırır. Açık formda katılımcı sunucunun fiyatını görür, Stripe'ı ayrı sekmede açar ve aynı form oturumundan yanıtı gönderir. Dönüş sayfası kendi başına tahsilat kanıtı oluşturmaz. Ödeme bilgisi veya oturum kanıtı dönüş URL'sine yazılmaz.
+
 ### P8-T05 — Ödeme çekirdeği ve `payment-stripe`
 - [ ] Durum
-- Bağımlılık: P8-T05c
+- Bağımlılık: P8-T05e
 - Referans: §2.4
 - Dosyalar: `packages/plugin-sdk/src/payments.ts`, `apps/server/src/services/payments/*`, `plugins/payment-stripe/*`
 - İş: registry, intent ucu, submit doğrulaması, webhook'lar, iade aksiyonu, CSP genişletmesi.

@@ -1,0 +1,161 @@
+import { v } from '@oxog/vld'
+import { defineServer } from '@wrongform/plugin-sdk'
+import type { PaymentProviderDef, PluginNetContext, PluginSecretContext } from '@wrongform/plugin-sdk'
+import { stripeConfig } from './config.js'
+import type { StripeConfig } from './config.js'
+
+const stripeApi = 'https://api.stripe.com/v1/checkout/sessions'
+const stripeVersion = '2026-11-18.endive'
+const currencies = [
+  'AED', 'AUD', 'BGN', 'BRL', 'CAD', 'CHF', 'CZK', 'DKK', 'EUR', 'GBP', 'HKD', 'HUF', 'ILS', 'INR', 'JPY', 'KRW',
+  'MXN', 'MYR', 'NOK', 'NZD', 'PLN', 'RON', 'SEK', 'SGD', 'THB', 'TRY', 'USD', 'ZAR',
+] as const
+const stableId = v.string().regex(/^pmt_[0-9A-HJKMNP-TV-Z]{26}$/u)
+const presentmentCurrency = v.enum(currencies)
+const stripeKey = v.string().max(512).regex(/^(?:sk|rk)_(?:test|live)_[A-Za-z0-9_]+$/u)
+const sessionId = v.string().max(256).regex(/^cs_(?:test|live)_[A-Za-z0-9]+$/u)
+const amount = v.number().int().min(0).max(999_999_999_999)
+const currency = v.string().regex(/^[a-z]{3}$/u)
+const stripeSession = v.object({
+  id: sessionId,
+  object: v.literal('checkout.session'),
+  mode: v.literal('payment'),
+  livemode: v.boolean(),
+  currency,
+  amount_total: amount,
+  status: v.enum(['open', 'complete', 'expired']),
+})
+const newSession = stripeSession.extend({
+  url: v.string().max(4096),
+  expires_at: v.number().int().positive().max(253_402_300_799),
+  client_reference_id: stableId,
+})
+const expandedPayment = stripeSession.extend({
+  payment_status: v.enum(['paid', 'unpaid', 'no_payment_required']),
+  payment_intent: v.object({
+    id: v.string().max(256).regex(/^pi_[A-Za-z0-9]+$/u),
+    object: v.literal('payment_intent'),
+    status: v.enum(['requires_payment_method', 'requires_confirmation', 'requires_action', 'processing', 'requires_capture', 'canceled', 'succeeded']),
+    livemode: v.boolean(),
+    currency,
+    amount_received: amount,
+    amount_capturable: amount,
+    latest_charge: v.object({
+      object: v.literal('charge'),
+      currency,
+      livemode: v.boolean(),
+      paid: v.boolean(),
+      captured: v.boolean(),
+      amount_captured: amount,
+      amount_refunded: amount,
+      disputed: v.boolean(),
+    }).nullable(),
+  }).nullable(),
+})
+
+const installationReturn = v.string().max(512).refine(value => {
+  const url = URL.parse(value)
+  return url?.protocol === 'https:' && url.username === '' && url.password === ''
+    && url.pathname === '/payments/checkout/return' && url.search === '' && url.hash === ''
+}, 'Expected the installation checkout return address')
+
+function providerFailure(): never {
+  throw new Error('Stripe Checkout could not complete the request')
+}
+
+export function createStripeProvider(net: PluginNetContext, secrets: PluginSecretContext): PaymentProviderDef<StripeConfig> {
+  return {
+    name: 'checkout',
+    configSchema: stripeConfig,
+    currencies,
+    runtimeComponent: 'hosted-checkout',
+    async checkoutAccount({ mode }, signal) {
+      signal.throwIfAborted()
+      const key = stripeKey.safeParse(await secrets.get('api-key'))
+      if (!key.success || key.data.split('_')[1] !== mode) return providerFailure()
+      const live = mode === 'live'
+      const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(key.data)))
+      const binding = Array.from(digest, byte => byte.toString(16).padStart(2, '0')).join('')
+      const credentials = { Authorization: 'Bearer ' + key.data, 'Stripe-Version': stripeVersion }
+
+      async function send(url: string, init: RequestInit) {
+        try {
+          const response = await net.fetch(url, { ...init, redirect: 'error' })
+          if (!response.ok) {
+            await response.body?.cancel()
+            return providerFailure()
+          }
+          return await response.json()
+        } catch {
+          init.signal?.throwIfAborted()
+          return providerFailure()
+        }
+      }
+
+      return {
+        binding,
+        async createIntent(input, requestSignal) {
+          const reference = stableId.safeParse(input.reference)
+          const returnUrl = installationReturn.safeParse(input.returnUrl)
+          const units = amount.positive().safeParse(input.amountMinor)
+          const requestedCurrency = presentmentCurrency.safeParse(input.currency)
+          if (!reference.success || !returnUrl.success || !units.success || !requestedCurrency.success) return providerFailure()
+          const currency = requestedCurrency.data.toLowerCase()
+          const parameters = new URLSearchParams({
+            mode: 'payment', client_reference_id: reference.data, success_url: returnUrl.data, cancel_url: returnUrl.data,
+            'payment_method_types[0]': 'card', 'adaptive_pricing[enabled]': 'false',
+            'payment_intent_data[capture_method]': input.mode === 'authorize' ? 'manual' : 'automatic',
+            'line_items[0][price_data][currency]': currency,
+            'line_items[0][price_data][unit_amount]': String(units.data),
+            'line_items[0][price_data][product_data][name]': input.description.trim().slice(0, 120) || 'Form payment',
+            'line_items[0][quantity]': '1',
+          })
+          const result = newSession.safeParse(await send(stripeApi, {
+            method: 'POST', signal: requestSignal,
+            headers: { ...credentials, 'Content-Type': 'application/x-www-form-urlencoded', 'Idempotency-Key': reference.data },
+            body: parameters,
+          }))
+          if (!result.success) return providerFailure()
+          const session = result.data
+          const url = URL.parse(session.url)
+          if (session.status !== 'open' || session.livemode !== live || !session.id.startsWith(`cs_${mode}_`)
+              || session.client_reference_id !== reference.data || session.amount_total !== units.data || session.currency !== currency
+              || url?.origin !== 'https://checkout.stripe.com' || url.username !== '' || url.password !== ''
+              || url.pathname !== '/c/pay/' + session.id || url.search !== '') return providerFailure()
+          return { intentId: session.id, client: { kind: 'redirect', url: url.href }, expiresAt: new Date(session.expires_at * 1000).toISOString() }
+        },
+        async getIntent(id, requestSignal) {
+          if (!sessionId.safeParse(id).success || !id.startsWith(`cs_${mode}_`)) return providerFailure()
+          const result = expandedPayment.safeParse(await send(`${stripeApi}/${id}?expand%5B%5D=payment_intent.latest_charge`, {
+            headers: credentials, signal: requestSignal,
+          }))
+          if (!result.success || result.data.id !== id || result.data.livemode !== live) return providerFailure()
+          const { status, currency, amount_total, payment_status, payment_intent } = result.data
+          const pending = { status: 'pending', amountMinor: 0, currency: currency.toUpperCase() } as const
+          if (status === 'expired' || payment_intent?.status === 'canceled') return { ...pending, status: 'cancelled' }
+          if (status !== 'complete' || !payment_intent) return pending
+          if (payment_intent.currency !== currency || payment_intent.livemode !== live) return providerFailure()
+          const charge = payment_intent.latest_charge
+          if (!charge?.paid || charge.disputed || charge.amount_refunded > 0) return pending
+          if (charge.currency !== currency || charge.livemode !== live) return providerFailure()
+          if (payment_intent.status === 'succeeded' && payment_status === 'paid' && charge.captured
+              && charge.amount_captured === amount_total && payment_intent.amount_received === amount_total) {
+            return { ...pending, status: 'captured', amountMinor: payment_intent.amount_received }
+          }
+          if (payment_intent.status === 'requires_capture' && !charge.captured && payment_intent.amount_capturable === amount_total) {
+            return { ...pending, status: 'authorized', amountMinor: payment_intent.amount_capturable }
+          }
+          return pending
+        },
+      }
+    },
+  }
+}
+
+export default defineServer(ctx => {
+  ctx.paymentProviders.register(createStripeProvider({
+    fetch: (url, init) => ctx.net.fetch(url, init),
+  }, {
+    get: name => ctx.secrets.get(name),
+  }))
+})

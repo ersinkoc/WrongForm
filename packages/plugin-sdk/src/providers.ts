@@ -261,6 +261,7 @@ export interface PaymentIntentInput {
   readonly description: string
   readonly reference: string
   readonly mode: 'capture' | 'authorize'
+  readonly returnUrl?: string
   readonly customer?: { readonly email?: string; readonly name?: string }
 }
 
@@ -289,8 +290,8 @@ export interface PaymentProviderDef<Config = unknown> {
   readonly currencies: readonly string[]
   /** Bind operations to the same local configuration and credential snapshot before upstream I/O. */
   checkoutAccount(config: NoInfer<Config>, signal: AbortSignal): Promise<PaymentCheckoutAccount>
-  handleWebhook(request: Request, config: NoInfer<Config>): Promise<{ readonly intentId: string; readonly status: string } | null>
-  refund(intentId: string, amountMinor: number | null, config: NoInfer<Config>): Promise<{ readonly refundId: string }>
+  handleWebhook?(request: Request, config: NoInfer<Config>): Promise<{ readonly intentId: string; readonly status: string } | null>
+  refund?(intentId: string, amountMinor: number | null, config: NoInfer<Config>): Promise<{ readonly refundId: string }>
   readonly runtimeComponent: string
 }
 
