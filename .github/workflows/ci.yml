@@ -34,7 +34,7 @@ jobs:
       - uses: ./.github/actions/setup-pdf-test-tools
       - run: pnpm verify --maxWorkers=2
       - run: pnpm build
-      - run: pnpm sdk:api:check
+      - run: pnpm sdk:release:check 1.0.0
       - run: pnpm size:engine
 
   workbook-compatibility:

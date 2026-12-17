@@ -173,6 +173,7 @@ interface SigningProviderDef {
 - Gece koşusu doğrulanmış npm arşivlerinin dağıtım girişlerini ağsız, salt okunur ve kaynakları sınırlandırılmış konteynerde denetler. Dizinde bu sonuç provenance rozetinden ayrı görünür (ADR 1435).
 - **SDK 1.0:** public API incelemesi (`packages/plugin-sdk/api.md` üzerinden), `@deprecated` öğelerin kaldırılması, semver ve deprecation politikası dokümanı (`docs/plugin-sdk/versioning.md`), 1.x boyunca kırıcı değişiklik yok.
 - SDK denetimi dağıtılan deklarasyonlardan katkı tablosunu üretir ve hook kataloğundaki adları denetler. Rehberler tam imzalar için API raporuna bağlanır (ADR 1436).
+- SDK yayın provası `schema`, `engine` ve `plugin-sdk` paketlerini aynı sürümde hazırlar ve npm arşivlerini bağımsız Node.js ve TypeScript tüketicisinde sınar. Sürüm ve kaldırma kuralları [SDK sürüm politikasında](../../plugin-sdk/versioning.md) açıklanır (ADR 1437).
 
 ### 2.9 Dokümantasyon sitesi (`apps/docs`)
 
@@ -762,9 +763,17 @@ Bölümler: Başlarken, Form oluşturma, Kurallar (ifade dili referansı, `05`'t
 - Kabul kriterleri: Paket deklarasyonlarından katkı adı, giriş ve kayıt yöntemleri üretilir. `pnpm sdk:api:check` eskimiş tabloyu ve eksik, fazla veya yinelenen hook adını reddeder. API raporu değişmeden de belge kayması algılanır. Rapor, girişlerce paylaşılan paket içi deklarasyonları da içerir.
 - Doğrulama: 31 katkı ve 20 hook adı derlenen SDK ile doğrulandı. Ayrı dizine kurulan paket arşivlerinden iki giriş ve dört bağlam Node.js ile çalıştırıldı ve strict TypeScript denetiminden geçti. `pnpm sdk:api:check` ve `pnpm verify` geçti.
 
+### P8-T14b — SDK sürüm politikasını ve paketleme provasını hazırla
+- [x] Durum
+- Bağımlılık: P8-T14a
+- Referans: §2.8, `02 §10`, `06`, ADR 1437
+- Dosyalar: `tooling/sdk-api/*`, `docs/plugin-sdk/versioning.md`, `package.json`, `.github/workflows/ci.yml`
+- Kabul kriterleri: 1.0.0 adayı paket arşivlerinde üç paket aynı sürümdedir. Çalışma alanı referansları tam sürümlere çözülür. Arşivlerden izole tüketiciye kurulum, iki SDK girişi ve dört setup bağlamı doğrulanır. Mevcut kaynak manifestleri üzerinde değişiklik veya npm yayını gerekmez. SemVer ve deprecation politikası belgelenir.
+- Doğrulama: Temiz checkout'ta üç 1.0.0 arşivi üretildi. Bağımsız npm tüketicisi yalnız SDK'yı doğrudan istedi ve iki WrongForm bağımlılığını yerel arşivlerden çözdü. İki giriş ve dört bağlam Node.js ve strict TypeScript ile geçti. `pnpm verify` ve `actionlint` geçti.
+
 ### P8-T14 — SDK 1.0 incelemesi
 - [ ] Durum
-- Bağımlılık: P8-T12, P8-T14a
+- Bağımlılık: P8-T12, P8-T14a, P8-T14b
 - Referans: §2.8, `06`
 - Dosyalar: `packages/plugin-sdk/*`, `docs/plugin-sdk/versioning.md`
 - İş: API incelemesi, isim tutarlılığı, deprecation temizliği, `06-plugin-sdk.md`'nin koda göre son güncellemesi.

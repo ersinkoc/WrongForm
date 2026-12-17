@@ -2,6 +2,8 @@
 
 `@wrongform/plugin-sdk` eklenti yazarlarının kullandığı **tek** public API'dir. Birinci parti eklentiler de sadece bunu kullanır. 1.0'a kadar sürüm `0.x`'tir; 1.0'dan sonra semver sıkıdır (Faz 8 çıkış kapısı).
 
+SDK, `@wrongform/schema` ve `@wrongform/engine` ile eş sürümde paketlenir. `pnpm sdk:release:check 1.0.0`, üç arşivi bağımsız bir tüketicide kurup denetler. [SDK sürüm politikası](../plugin-sdk/versioning.md)
+
 `packages/plugin-sdk/api.md`, paket manifestindeki public entry'lerin derlenmiş TypeScript deklarasyonlarından üretilir. `pnpm sdk:api` raporu günceller. CI, `pnpm sdk:api:check` ile raporun, §4 katkı tablosunun ve §5.2 hook adlarının derlenen deklarasyonlarla eşleştiğini denetler. [ADR 1436](../adr/1436-check-the-sdk-spec-against-public-declarations.md)
 
 `@wrongform/plugin-sdk/client` para alanları için `Money`, `moneySchema` ve üç harfli kodun ECMA-402 hassasiyetini veren `currencyFractionDigits` işlevini sunar.
