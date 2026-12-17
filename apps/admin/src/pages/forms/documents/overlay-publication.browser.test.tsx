@@ -33,7 +33,7 @@ function Fixture() {
   return <>
     <OverlayPublication formId={formId} fileId={fileId} sourceName="Application.pdf" pages={pages}
       placements={placements} mappings={mappings} locale="en" serialize={draft => ({ placements: draft.placements })}
-      draft={draft} changeDraft={update => setDraft(current => update(current ?? {}))} creationKey={creationKey} />
+      draft={draft} changeDraft={update => setDraft(current => update(current ?? {}))} creationKey={creationKey} canManage />
     <button type="button" onClick={() => setPosition(30)}>Move preview box</button>
     <p>{overlayHasUnsavedChanges(placements, mappings, draft) ? 'Edits pending' : 'Edits published'}</p>
   </>
@@ -86,5 +86,50 @@ test('retries the first publication and keeps edits made while the version was s
     await expect.element(page.getByText('Edits published', { exact: true })).toBeVisible()
     await expect.element(page.getByRole('status')).toHaveTextContent('Version published · v2')
     await expect.element(page.getByRole('button', { name: 'Download PDF preview' })).toBeEnabled()
+  } finally { root.unmount(); host.remove(); vi.unstubAllGlobals() }
+})
+
+test('publishes the visible signature with the layout, preserves it on edits and can remove it', async () => {
+  const provider = 'signing-pades/pades-local'
+  const sign = { provider, reason: 'Reviewed for release', visible: { page: 1, rect: { xPt: 24, yPt: 24, wPt: 144, hPt: 36 } } }
+  const signatureWrites: unknown[] = []
+  const request = vi.fn<typeof fetch>(async (input, init) => {
+    const path = new URL(String(input), location.origin).pathname
+    if (path === '/api/v1/forms/' + formId + '/draft/signing-providers') return Response.json({ items: [provider] })
+    expect([templatePath, templatePath + '/' + templateId]).toContain(path)
+    const body = JSON.parse(String(init?.body))
+    signatureWrites.push(body.sign)
+    const version = signatureWrites.length
+    return Response.json({ id: templateId, formId, kind: 'overlay', name: body.name, definition: body.definition,
+      version, ...(version < 3 && { sign }) }, { status: version === 1 ? 201 : 200, headers: { ETag: `"version-${version}"` } })
+  })
+  const host = document.createElement('main')
+  document.body.append(host)
+  const root = createRoot(host)
+  vi.stubGlobal('fetch', request)
+  try {
+    flushSync(() => root.render(<I18nProvider i18n={createAdminI18n('en')}><TenantScope profile={profile}><Fixture /></TenantScope></I18nProvider>))
+    await page.getByRole('button', { name: 'PDF signature · Unsigned PDF' }).click()
+    const dialog = page.getByRole('dialog', { name: 'PDF signature' })
+    await dialog.getByRole('combobox', { name: 'Signing provider' }).click()
+    await page.getByRole('option', { name: 'Organization certificate' }).click()
+    await dialog.getByRole('textbox', { name: 'Reason for signing' }).fill(sign.reason)
+    await dialog.getByRole('checkbox', { name: 'Show the signature on the page' }).click()
+    await dialog.getByRole('button', { name: 'Apply signature settings' }).click()
+    expect(signatureWrites).toEqual([])
+    await page.getByRole('button', { name: 'Publish template', exact: true }).click()
+    await expect.element(page.getByText('Version published · v1')).toBeVisible()
+    await page.getByRole('button', { name: 'Move preview box' }).click()
+    const update = page.getByRole('button', { name: 'Publish new version' })
+    await update.click()
+    await expect.element(page.getByText('Version published · v2')).toBeVisible()
+    await page.getByRole('button', { name: 'PDF signature · Organization certificate' }).click()
+    await expect.element(dialog.getByRole('textbox', { name: 'Reason for signing' })).toHaveValue(sign.reason)
+    await dialog.getByRole('combobox', { name: 'Signing provider' }).click()
+    await page.getByRole('option', { name: 'Unsigned PDF' }).click()
+    await dialog.getByRole('button', { name: 'Apply signature settings' }).click()
+    await update.click()
+    await expect.element(page.getByText('Version published · v3')).toBeVisible()
+    expect(signatureWrites).toEqual([sign, undefined, null])
   } finally { root.unmount(); host.remove(); vi.unstubAllGlobals() }
 })

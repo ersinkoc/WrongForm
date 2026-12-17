@@ -87,7 +87,7 @@ function restoreWorkspace(restored: Restored | undefined): {
   if (!restored) return { frames: [], mappings: new Map(), publications: new Map() }
   const { baseFileId: fileId, placements, mappings, font } = restored.definition
   const frames = placements.map(frame => ({ ...frame, fileId }))
-  const draft = { name: restored.record.value.name, font }
+  const draft = { name: restored.record.value.name, font, sign: restored.record.value.sign ?? null }
   const saved = { record: restored.record, signature: overlayDraftSignature(frames, mappings, draft) }
   return { frames, mappings: new Map([[fileId, mappings]]), publications: new Map([[fileId, { ...draft, saved }]]), fileId }
 }
@@ -329,7 +329,7 @@ function SourcePicker({ formId, workspaceId, sources, setSources, fileId, select
     </section>
     {fileId
       ? <SourceDetailsView key={fileId} formId={formId} fileId={fileId} copy={copy} locale={locale}
-        frames={frames} mappings={mappings} publications={publications}
+        frames={frames} mappings={mappings} publications={publications} canManage={canManage}
         {...(editor.kind === 'ready' && {
           Canvas: editor.value.canvas as Canvas, Inspector: editor.value.inspector as Inspector, AcroForm: editor.value.acroForm as AcroForm,
           serialize: editor.value.serialize,
@@ -363,12 +363,13 @@ function FieldsList({ fields, copy }: { readonly fields: NonNullable<SourceDetai
   </details>
 }
 
-function SourceDetailsView({ formId, fileId, copy, locale, frames, mappings, publications,
+function SourceDetailsView({ formId, fileId, copy, locale, frames, mappings, publications, canManage,
   Canvas, Inspector, AcroForm, serialize, proof, retryCanvas, retryDraft }: {
   readonly formId: string; readonly fileId: string; readonly copy: Copy; readonly locale: string; readonly frames: Frames; readonly mappings: Mappings
   readonly publications: Publications; readonly Canvas?: Canvas; readonly Inspector?: Inspector; readonly AcroForm?: AcroForm
   readonly serialize?: PdfOverlayTemplateSerializer; readonly proof?: ProofDraft
   readonly retryCanvas?: () => void; readonly retryDraft?: () => void
+  readonly canManage: boolean
 }) {
   const [state, retry] = useSourceDetails(formId, fileId)
   const [pickedPage, setPage] = useState(0)
@@ -430,7 +431,7 @@ function SourceDetailsView({ formId, fileId, copy, locale, frames, mappings, pub
         {source && serialize && <OverlayPublication formId={formId} fileId={fileId} sourceName={source.name}
           pages={inspection.pages} placements={sourceFrames} mappings={bindings} locale={locale} serialize={serialize}
           draft={publications.items.get(fileId)} changeDraft={changePublication} creationKey={publications.creationKey}
-          onPublished={publications.onPublished} {...(proof && { proof })} />}
+          onPublished={publications.onPublished} canManage={canManage} {...(proof && { proof })} />}
         {retryCanvas && <div className="flex flex-wrap items-center justify-between gap-2">
           <p role="alert" className="m-0 text-sm text-(--wf-color-muted)">{copy.editorError}</p>
           <Button variant="secondary" onClick={retryCanvas}>{copy.retry}</Button>

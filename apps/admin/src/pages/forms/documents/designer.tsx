@@ -2,6 +2,7 @@ import { createWebSocketBuilderTransport, languageName, previewScenarioScope, pr
 import type { PreviewScenario } from '@wrongform/builder-react'
 import type { PdfLayoutEditorProps, PdfLayoutElementEditor } from '@wrongform/plugin-sdk/client'
 import { WrongformApiError } from '@wrongform/sdk'
+import type { DocumentSigningPolicy } from '@wrongform/sdk'
 import { AlertDialog, Button, Field, FileIcon, Input, LocalImagePreview, Select, Skeleton } from '@wrongform/ui'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { ComponentType, ReactNode } from 'react'
@@ -14,6 +15,7 @@ import { ResponsePreviewPicker } from './response-preview.js'
 import { OverlayWorkspace } from './overlay-workspace.js'
 import { downloadPdfBlob } from './pdf-download.js'
 import { TemplateArchive } from './template-archive.js'
+import { signingPolicyChanged, TemplateSigning } from './template-signing.js'
 import type { PreviewResponse } from './response-preview.js'
 
 type Client = ReturnType<typeof useApi>
@@ -22,6 +24,7 @@ type Preview = Awaited<ReturnType<Client['draftPrintPreview']>>
 interface TemplateValues {
   readonly definition: Record<string, unknown>
   readonly name: string
+  readonly sign: DocumentSigningPolicy | null
 }
 interface Template extends TemplateValues {
   readonly original: TemplateValues
@@ -151,11 +154,11 @@ function Designer({ formId, data, copy, locale, scope }: {
   const canPickResponse = canReadResponses && canReadDocuments
   const scenario = scenarios.find(entry => 'scenario:' + entry.name === sample)
   function starter(): Template {
-    const original = { name: data.title, definition: data.editor.create(form) }
+    const original = { name: data.title, definition: data.editor.create(form), sign: null }
     return { ...original, original }
   }
   function from(revision: TemplateRevision): Template {
-    const original = { name: revision.value.name, definition: revision.value.definition }
+    const original = { name: revision.value.name, definition: revision.value.definition, sign: revision.value.sign ?? null }
     return { ...original, original, previous: revision }
   }
   const [template, change] = useState<Template>(() => data.previous ? from(data.previous) : starter())
@@ -166,7 +169,8 @@ function Designer({ formId, data, copy, locale, scope }: {
   const creationKey = useCreationKey()
   const [switchTo, setSwitchTo] = useState<{ readonly id: string | null } | { readonly layout: 'overlay' | 'ai' } | null>(null)
   const [aiOpen, setAiOpen] = useState(false)
-  const changed = template.name !== template.original.name || template.definition !== template.original.definition
+  const signatureChanged = signingPolicyChanged(template.sign, template.original.sign)
+  const changed = template.name !== template.original.name || template.definition !== template.original.definition || signatureChanged
   const archived = template.previous?.value.archivedAt !== undefined
   const canPublish = !archived && (template.previous === undefined || changed)
   const stale = error instanceof WrongformApiError && error.code === 'conflict.stale'
@@ -194,7 +198,7 @@ function Designer({ formId, data, copy, locale, scope }: {
   function publish() {
     const name = template.name.trim()
     if (busy || !name || !canPublish) return
-    const input = { name, definition: template.definition }
+    const input = { name, definition: template.definition, ...(signatureChanged && { sign: template.sign }) }
     setPublished(false)
     void run(async () => {
       const current = template.previous
@@ -273,6 +277,10 @@ function Designer({ formId, data, copy, locale, scope }: {
         </div>
         <div className="flex flex-wrap items-center justify-between gap-1 border-t border-(--wf-color-border)/40 pt-1.5">
           <TemplateArchive formId={formId} locale={locale} disabled={busy} restored={restored} />
+          {canManageDocuments && <TemplateSigning formId={formId} value={template.sign} disabled={busy || archived} change={sign => {
+            change(previous => ({ ...previous, sign }))
+            setPublished(false)
+          }} />}
           {canManageDocuments && <Button variant="secondary" disabled={busy} onClick={() => {
             if (changed) setSwitchTo({ layout: 'overlay' })
             else openOverlay()

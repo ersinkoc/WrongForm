@@ -11,6 +11,7 @@ import { pluginFields } from './plugin-config.js'
 import { PluginConfigEditor } from './plugin-config-editor.js'
 import type { PluginEditorMode } from './plugin-config-editor.js'
 import { RecordDetails, SettingsDialog, SettingsForm, TextField } from './settings-form.js'
+import { pdfSigningIdentityLabel, PdfSigningIdentity } from './pdf-signing-identity.js'
 
 const writeSecretSchema = v.strictObject({ value: v.string().min(1) })
 
@@ -33,8 +34,11 @@ function PluginDetail({ record, manage, done }: { readonly record: Revision<Tena
   const plugin = record.value
   const secret = plugin.secrets.find(entry => entry.name === secretName)
   const installed = plugin.status === 'installed'
+  const localSigning = plugin.id === 'signing-pades'
+  const signingCopy = pdfSigningIdentityLabel(locale)
 
   if (mode) return <PluginConfigEditor record={record} mode={mode} done={done} />
+  if (localSigning && secret?.name === 'identity') return <PdfSigningIdentity done={done} />
   if (secret) return <>
     <p>{localText(secret.label, locale, secret.name)}</p>
     <p>{t('plugins.secretHelp')}</p>
@@ -50,21 +54,24 @@ function PluginDetail({ record, manage, done }: { readonly record: Revision<Tena
       <div><dt>{t('plugins.requirements')}</dt><dd>{plugin.dependsOn.join(', ') || t('app.none')}</dd></div>
     </dl>
     {manage && (installed || plugin.configuredEnabled) && <div className={settings.rowActions}>
-      {(!installed || !plugin.configSchema || pluginFields(plugin.configSchema, plugin.config).length > 0) &&
+      {localSigning ? <Button onClick={() => setMode('activation')}>{signingCopy.activate}</Button> :
+        (!installed || !plugin.configSchema || pluginFields(plugin.configSchema, plugin.config).length > 0) &&
         <Button onClick={() => setMode(installed && plugin.configSchema ? 'fields' : 'activation')}>{t('plugins.configure')}</Button>}
-      {installed && plugin.configSchema && <Button variant="secondary" onClick={() => setMode('json')}>{t('plugins.editJson')}</Button>}
+      {!localSigning && installed && plugin.configSchema && <Button variant="secondary" onClick={() => setMode('json')}>{t('plugins.editJson')}</Button>}
     </div>}
-    {plugin.configSchema && <section className={settings.pluginSection}>
+    {!localSigning && plugin.configSchema && <section className={settings.pluginSection}>
       <h2>{t('plugins.config')}</h2>
       <pre className={settings.jsonEditor}>{JSON.stringify(plugin.config, null, 2)}</pre>
     </section>}
     {plugin.secrets.length > 0 && <section className={settings.pluginSection}>
       <h2>{t('plugins.secrets')}</h2>
       {plugin.secrets.map(entry => <div key={entry.name} className={settings.workspaceNode}>
-        <span>{localText(entry.label, locale, entry.name)}</span>
+        <span>{localSigning && entry.name === 'identity' ? signingCopy.file : localText(entry.label, locale, entry.name)}</span>
         <Badge>{t(entry.configured ? 'plugins.secretPresent' : 'plugins.secretMissing')}</Badge>
-        {manage && installed && <Button variant="secondary" onClick={() => selectSecret(entry.name)}
-          aria-label={`${t('plugins.writeSecret')} · ${localText(entry.label, locale, entry.name)}`}>{t('plugins.writeSecret')}</Button>}
+        {manage && installed && (localSigning && entry.name === 'identity'
+          ? <Button variant="secondary" onClick={() => selectSecret(entry.name)}>{entry.configured ? signingCopy.replace : signingCopy.upload}</Button>
+          : <Button variant="secondary" onClick={() => selectSecret(entry.name)}
+            aria-label={`${t('plugins.writeSecret')} · ${localText(entry.label, locale, entry.name)}`}>{t('plugins.writeSecret')}</Button>)}
       </div>)}
     </section>}
   </>

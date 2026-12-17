@@ -76,7 +76,7 @@ export type { AccountProfile, AuditEntry, JsonValue, LoginResult, OidcProviderIn
 export type { TenantSmtpSettings } from './schemas.js'
 export { webhookEventTypes } from '@wrongform/schema'
 export type { WebhookEventType } from '@wrongform/schema'
-export type { DocumentRevocationInput, InboxPaymentStatus, PaymentRefundReceipt, RespondentReceiptDocument, ResponseDocument, SubmissionPayment, WorkflowInboxFilter } from '@wrongform/schema/inbox'
+export type { DocumentRevocationInput, DocumentSigningPolicy, InboxPaymentStatus, PaymentRefundReceipt, RespondentReceiptDocument, ResponseDocument, SubmissionPayment, WorkflowInboxFilter } from '@wrongform/schema/inbox'
 export type { WebhookAttempt, WebhookDelivery, WebhookDeliveryDetail, WebhookInput, WebhookSettings, WebhookUpdate } from './webhook-settings.js'
 export type { TenantApiKey, TenantMember, TenantRole, Workspace, WorkspaceGrant, WrongformFieldIssue } from './schemas.js'
 export type { ReadableFormWorkspace } from './schemas.js'
@@ -86,7 +86,7 @@ export { aiFeatures, aiTranslationGlossarySchema } from '@wrongform/schema'
 export type { AiFeature, AiUsageGroup, AiUsageReport, PlatformAiUsageReport } from '@wrongform/schema'
 export type { AiFormReview, AiFormReviewRequest, AiFormReviewSuggestion } from '@wrongform/schema'
 export { digitizeJobId, digitizeJobProgress } from '@wrongform/schema'
-export { digitizeDocxMaxBytes, digitizeImageMaxPages, documentPdfSourceMaxBytes, privateImageMaxBytes } from '@wrongform/schema/inbox'
+export { digitizeDocxMaxBytes, digitizeImageMaxPages, documentPdfSourceMaxBytes, documentSigningPolicySchema, privateImageMaxBytes } from '@wrongform/schema/inbox'
 export type { DigitizeJobProgress, DigitizeJobStatus } from '@wrongform/schema'
 export type { AiTemplateProposal, AiTemplateRequest } from '@wrongform/schema'
 export type { AiTranslationGlossary, AiTranslationProposal, AiTranslationRequest } from '@wrongform/schema'
@@ -953,6 +953,10 @@ function createManagementClient(options: WrongformClientOptions, send: ReturnTyp
     async documentPdfElements(formId: string, signal?: AbortSignal) {
       const { documentPdfElementsSchema } = await import('@wrongform/schema/inbox')
       return json(send(`${resource('/forms', formId)}/draft/pdf-elements`, 'GET', undefined, signal), documentPdfElementsSchema)
+    },
+    async documentSigningProviders(formId: string, signal?: AbortSignal) {
+      const { documentSigningProvidersSchema } = await import('@wrongform/schema/inbox')
+      return json(send(`${resource('/forms', formId)}/draft/signing-providers`, 'GET', undefined, signal), documentSigningProvidersSchema)
     },
     async digitizedOverlayAvailability(formId: string, signal?: AbortSignal) {
       const { digitizedOverlayAvailability } = await import('@wrongform/schema/inbox')

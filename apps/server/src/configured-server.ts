@@ -42,6 +42,7 @@ import { createRespondentReceiptDocumentRoutes } from './services/documents/rece
 import { createDocumentRenderJob, registerDocumentRenderRequests, startDocumentRenderWorker } from './services/documents/render-jobs.js'
 import { createDocumentTemplateRoutes } from './services/documents/document-template-routes.js'
 import { createDocumentPdfElementsRoute } from './services/documents/document-elements.js'
+import { createDocumentSigningProvidersRoute } from './services/documents/signing.js'
 import { createDocumentRenderRoutes } from './services/documents/render-routes.js'
 import { createDocumentBatchRoutes } from './services/documents/bulk.js'
 import { createDocumentBatchJob, registerDocumentBatchRequests, startDocumentBatchWorker } from './services/documents/bulk-worker.js'
@@ -792,6 +793,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
           ...createDocumentReadRoutes({ kernel, storage, masterKey, publicUrl: config.publicUrl,
             ...(options.tenantContent && { content: options.tenantContent }) }),
           ...createDocumentTemplateRoutes(kernel, storage, options.tenantContent), createPublishedTemplatePreviewRoute(kernel, storage, options.tenantContent), createDocumentPdfElementsRoute(kernel, options.tenantContent),
+          createDocumentSigningProvidersRoute(kernel, options.tenantContent),
           ...createDocumentRenderRoutes({ kernel, storageAvailable: storage !== undefined,
             ...(options.tenantContent && { content: options.tenantContent }) }),
           ...createDocumentBatchRoutes({ kernel, storage, masterKey, publicUrl: config.publicUrl,

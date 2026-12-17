@@ -945,6 +945,7 @@ Yönetilen şablon oluşturma ve sürüm yayımlama girdileri isteğe bağlı `s
 | `POST /api/v1/document-templates/:id/preview` | `documents:manage` ve `forms:read` — `{ formId?, locale?, submissionId? \| sampleValues? }` → özel `application/pdf`. Ortak şablonda form bağlamı gerekir. Yanıt seçeneği ayrıca `submissions:read` ve `documents:read` ister. |
 | `POST /api/v1/forms/:id/draft/print-preview` | `forms:read` — `{ rev, locale?, sampleValues?, definition?, layout?, submissionId? }` → `{ rev, pages }`. Çalışma kopyası için ayrıca `documents:manage`. `submissionId` yalnız `definition` ile ve `sampleValues` olmadan, aynı formda `submissions:read` ile `documents:read` izinleriyle kullanılır. |
 | `GET /api/v1/forms/:id/draft/pdf-elements` | `forms:read` ve `documents:manage` — etkin PDF öğeleri ve JSON varsayılanları |
+| `GET /api/v1/forms/:id/draft/signing-providers` | `forms:read` ve `documents:manage` — kuruluşta etkin ve kurulumda güncel imza sağlayıcısı adları |
 | `GET /api/v1/forms/:id/draft/digitized-overlay` | `forms:read` — aynı kaynağın güncel kimlik ve belge izinleriyle açılıp açılamadığı |
 | `POST /api/v1/forms/:id/draft/digitized-overlay` | İş sahibi, `ai:use`, `forms:create`, `forms:read` ve `documents:manage` — `{ rev }` ile özel kaynak ve yerleşim adayları |
 | `GET /api/v1/forms/:id/draft/pdf-sources` | `forms:read` ve `documents:manage` — formun özel PDF kaynakları, sayfalı |

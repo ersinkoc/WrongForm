@@ -237,8 +237,10 @@ export const documentTemplateSummarySchema = v.strictObject({
   id: documentTemplateIdSchema, name: documentTemplateName, kind: documentTemplateKindSchema,
   formId: formIdSchema.nullable(), version: documentTemplateVersion, archivedAt: v.iso.datetime().exactOptional(),
 })
+const documentSigningProvider = v.string().max(129).regex(/^[a-z][a-z0-9-]*\/[a-z][a-z0-9-]*$/u)
+export const documentSigningProvidersSchema = v.strictObject({ items: v.array(documentSigningProvider) })
 export const documentSigningPolicySchema = v.strictObject({
-  provider: v.string().max(129).regex(/^[a-z][a-z0-9-]*\/[a-z][a-z0-9-]*$/u),
+  provider: documentSigningProvider,
   reason: v.string().trim().min(1).max(240).regex(/^[^\p{Cc}]+$/u),
   visible: v.strictObject({
     page: v.number().int().min(1).max(10_000),

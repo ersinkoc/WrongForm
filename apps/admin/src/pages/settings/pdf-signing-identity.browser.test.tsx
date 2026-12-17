@@ -1,0 +1,53 @@
+import { I18nProvider } from '@oxog/i18n-react'
+import type { AccountProfile } from '@wrongform/sdk'
+import { flushSync } from 'react-dom'
+import { createRoot } from 'react-dom/client'
+import { expect, test, vi } from 'vitest'
+import { page } from 'vitest/browser'
+import { TenantScope } from '../../api.js'
+import { createAdminI18n } from '../../i18n.js'
+import Plugins from './plugins.js'
+
+test('uploads a file and password through the write-only plugin secret form', async () => {
+  const profile: AccountProfile = {
+    user: { id: 'manager', email: 'manager@example.test', name: 'Manager', locale: 'en', isPlatformAdmin: false },
+    activeTenantId: 'tenant', memberships: [], permissions: { tenant: ['plugins:read', 'plugins:manage'], workspaces: {} },
+  }
+  const plugin = {
+    id: 'signing-pades', version: '0.1.0', status: 'installed', configuredEnabled: false, enabled: false,
+    displayName: { en: 'Local PDF Signing' }, description: { en: 'Sign generated PDFs.' }, dependsOn: [],
+    configSchema: { type: 'object', properties: {} }, config: {},
+    secrets: [{ name: 'identity', label: { en: 'PKCS#12 identity' }, configured: false }],
+  }
+  const secretWrites: unknown[] = []
+  const request = vi.fn<typeof fetch>(async (input, init) => {
+    const path = new URL(String(input), location.origin).pathname
+    if (path === '/api/v1/plugins') return Response.json({ items: [plugin], nextCursor: null })
+    if (path === '/api/v1/plugins/signing-pades') return Response.json(plugin, { headers: { ETag: '"plugin"' } })
+    expect(path).toBe('/api/v1/plugins/signing-pades/secrets/identity')
+    expect(init?.method).toBe('PUT')
+    secretWrites.push(JSON.parse(String(init?.body)))
+    return new Response(null, { status: 204 })
+  })
+  const host = document.createElement('div')
+  document.body.append(host)
+  const root = createRoot(host)
+  vi.stubGlobal('fetch', request)
+  try {
+    flushSync(() => root.render(<I18nProvider i18n={createAdminI18n('en')}><TenantScope profile={profile}><Plugins /></TenantScope></I18nProvider>))
+    await page.getByRole('button', { name: 'Details · Local PDF Signing' }).click()
+    await expect.element(page.getByRole('button', { name: 'Manage activation' })).toBeVisible()
+    await page.getByRole('button', { name: 'Upload certificate' }).click()
+    const certificate = page.getByLabelText(/^PKCS#12 certificate/u).element()
+    if (!(certificate instanceof HTMLInputElement)) expect.unreachable('Expected the certificate file field')
+    const files = new DataTransfer()
+    files.items.add(new File([new Uint8Array([0x30, 0x82, 0x12, 0x34])], 'test.p12'))
+    certificate.files = files.files
+    certificate.dispatchEvent(new Event('change', { bubbles: true }))
+    await page.getByLabelText(/^Certificate password/u).fill('Test credential')
+    await page.getByRole('button', { name: 'Save signing certificate' }).click()
+    await expect.element(page.getByRole('dialog')).not.toBeInTheDocument()
+    expect(secretWrites).toEqual([{ value: JSON.stringify({ pkcs12: 'MIISNA==', password: 'Test credential' }) }])
+    await expect.element(page.getByLabelText(/^Certificate password/u)).not.toBeInTheDocument()
+  } finally { root.unmount(); host.remove(); vi.unstubAllGlobals() }
+})

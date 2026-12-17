@@ -1,10 +1,12 @@
 import type { PdfOverlayDraft, PdfOverlayTemplateSerializer } from '@wrongform/plugin-sdk/client'
+import type { DocumentSigningPolicy } from '@wrongform/sdk'
 import { Button, Field, Input, Select } from '@wrongform/ui'
 import { useMemo } from 'react'
 import { RequestError, useAction, useApi } from '../../../api.js'
 import { OverlayDraftProof } from './overlay-draft-proof.js'
 import type { ProofDraft } from './overlay-draft-proof.js'
 import { downloadPdfBlob } from './pdf-download.js'
+import { signingPolicyChanged, TemplateSigning } from './template-signing.js'
 
 type Revision = Awaited<ReturnType<ReturnType<typeof useApi>['documentTemplate']>>
 type Font = PdfOverlayDraft['font']
@@ -14,6 +16,7 @@ type Mappings = PdfOverlayDraft['mappings']
 export interface OverlayPublicationDraft {
   readonly name?: string
   readonly font?: Font
+  readonly sign?: DocumentSigningPolicy | null
   readonly saved?: { readonly record: Revision; readonly signature: string }
 }
 
@@ -35,15 +38,17 @@ const text = {
 } as const
 
 export function overlayDraftSignature(placements: Placements, mappings: Mappings, draft?: OverlayPublicationDraft): string {
-  return JSON.stringify([placements, [...mappings].sort(([left], [right]) => left.localeCompare(right)), draft?.name ?? '', draft?.font ?? defaultFont])
+  return JSON.stringify([placements, [...mappings].sort(([left], [right]) => left.localeCompare(right)), draft?.name ?? '', draft?.font ?? defaultFont,
+    draft?.sign ?? null])
 }
 
 export function overlayHasUnsavedChanges(placements: Placements, mappings: Mappings, draft?: OverlayPublicationDraft): boolean {
   if (draft?.saved) return overlayDraftSignature(placements, mappings, draft) !== draft.saved.signature
-  return placements.length > 0 || mappings.size > 0 || draft?.name !== undefined || draft?.font !== undefined
+  return placements.length > 0 || mappings.size > 0 || draft?.name !== undefined || draft?.font !== undefined || draft?.sign != null
 }
 
-export function OverlayPublication({ formId, fileId, sourceName, pages, placements, mappings, locale, serialize, draft, changeDraft, creationKey, onPublished, proof }: {
+export function OverlayPublication({ formId, fileId, sourceName, pages, placements, mappings, locale, serialize, draft, changeDraft, creationKey, onPublished, proof,
+  canManage }: {
   readonly formId: string
   readonly fileId: string
   readonly sourceName: string
@@ -57,6 +62,7 @@ export function OverlayPublication({ formId, fileId, sourceName, pages, placemen
   readonly proof?: ProofDraft
   readonly onPublished?: (record: Revision) => void
   readonly creationKey: (input: unknown, scope: string) => string
+  readonly canManage: boolean
 }) {
   const copy = locale.startsWith('tr') ? text.tr : text.en
   const client = useApi()
@@ -72,7 +78,8 @@ export function OverlayPublication({ formId, fileId, sourceName, pages, placemen
 
   function publishTemplate() {
     if (!definition || !name.trim() || isPublished || publish.busy) return
-    const input = { name: name.trim(), definition }
+    const sign = draft?.sign ?? null
+    const input = { name: name.trim(), definition, ...(signingPolicyChanged(sign, saved?.record.value.sign ?? null) && { sign }) }
     void publish.run(async () => {
       const record = saved
         ? await client.publishDocumentTemplate(saved.record.value.id, input, saved.record.etag)
@@ -95,6 +102,8 @@ export function OverlayPublication({ formId, fileId, sourceName, pages, placemen
       <Button type="submit" disabled={!definition || !name.trim() || isPublished || publish.busy}>
         {publish.busy ? copy.busy : saved ? copy.update : copy.publish}
       </Button>
+      {canManage && <TemplateSigning formId={formId} value={draft?.sign ?? null} disabled={publish.busy} change={sign =>
+        changeDraft(current => ({ ...current, sign }))} />}
       {proof && <OverlayDraftProof formId={formId} draft={proof} locale={locale} definition={definition} />}
       {saved && isPublished && <Button variant="secondary" disabled={preview.busy} onClick={() => {
         void preview.run(async () => {

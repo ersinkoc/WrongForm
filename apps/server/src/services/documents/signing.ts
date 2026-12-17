@@ -1,11 +1,41 @@
+import { documentSigningProvidersSchema } from '@wrongform/builder-core/query'
 import type { DocumentSigningPolicy } from '@wrongform/builder-core/query'
 import { WfError } from '@wrongform/kernel'
-import type { SqlExecutor, WrongformKernel } from '@wrongform/kernel'
+import type { SqlExecutor, TenantContentReader, WrongformKernel } from '@wrongform/kernel'
+import { formIdSchema } from '../../api/schemas/forms.js'
+import { jsonResponse } from '../../http/json.js'
+import type { HttpRoute } from '../../http/route.js'
+import { loadDraft } from '../drafts/draft-history.js'
+import { privateFileHeaders } from '../files/private-file-links.js'
+import { requireFormPermission, requireFormWorkspace, withFormReadScope } from '../forms/form-access.js'
 import { effectivePluginInstallations } from '../plugins/effective-installations.js'
 import { runPublishedContribution } from '../respondent/published-contributions.js'
 import { isDocumentPdf } from './pdf-bytes.js'
 
 type SigningCatalog = Pick<WrongformKernel, 'registries' | 'isCurrentPlugin'>
+
+export function createDocumentSigningProvidersRoute(kernel: SigningCatalog & Pick<WrongformKernel, 'events' | 'requests'>,
+  content?: Pick<TenantContentReader, 'read'>): HttpRoute {
+  const withScope = withFormReadScope(kernel, content)
+  return {
+    path: '/api/v1/forms/{id}/draft/signing-providers', method: 'get', operationId: 'listDocumentSigningProviders',
+    summary: 'List enabled document signing providers', authentication: 'required',
+    parameters: [{ in: 'path', name: 'id', required: true, schema: formIdSchema }],
+    responses: { 200: { description: 'Document signing providers', schema: documentSigningProvidersSchema } },
+    async handler({ params }) {
+      const formId = formIdSchema.parse(params.id)
+      const items = await withScope(async (tx, scope, authority) => {
+        const draft = await loadDraft(tx, scope, formId)
+        requireFormPermission(scope, 'documents:manage', draft.workspaceId)
+        if (tx !== authority) await requireFormWorkspace(authority, scope, 'forms:read', draft.workspaceId)
+        const enabled = await effectivePluginInstallations(authority, scope.tenantId)
+        const current = [...enabled.values()].filter(item => kernel.isCurrentPlugin?.(item.id, item.candidate)).map(item => item.id)
+        return kernel.registries.signingProviders.list({ pluginIds: current }).map(provider => provider.fullName).sort()
+      })
+      return jsonResponse({ items }, 200, privateFileHeaders)
+    },
+  }
+}
 
 export async function resolveDocumentSigner(tx: SqlExecutor, kernel: SigningCatalog, tenantId: string, policy: DocumentSigningPolicy) {
   const provider = kernel.registries.signingProviders.get(policy.provider)

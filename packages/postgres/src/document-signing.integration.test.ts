@@ -7,7 +7,7 @@ import { promisify } from 'node:util'
 import { v } from '@oxog/vld'
 import { createIdentitySessions, createRateLimiter, createServerContext, createWrongformKernel, emptySchema, newId, parsePluginManifest,
   runCoreMigrations, runtimeConfigSchema, SecretKeyRing } from '@wrongform/kernel'
-import { createDocumentRenderJob, createDocumentRenderRoutes, createDocumentTemplateRoutes, createHttpApp, createLocalStorage,
+import { createDocumentRenderJob, createDocumentRenderRoutes, createDocumentSigningProvidersRoute, createDocumentTemplateRoutes, createHttpApp, createLocalStorage,
   createTenantAuthenticator, createTenantPluginRoutes } from '@wrongform/server'
 import { expect, test, vi } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
@@ -66,7 +66,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('pins the signing polic
         return { bytes: finalizedBytes }
       })
       await pool.query(`UPDATE core.roles SET permissions =
-        ARRAY['submissions:read','documents:read','documents:generate','documents:manage','plugins:read','plugins:manage']
+        ARRAY['forms:read','submissions:read','documents:read','documents:generate','documents:manage','plugins:read','plugins:manage']
         WHERE tenant_id = $1 AND id = $2`, [tenantId, roleId])
       const versionId = newId('fv')
       const submissionId = newId('sub')
@@ -83,7 +83,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('pins the signing polic
           resolvePermissions: authorization.resolvePermissions }) },
         rateLimiter: createRateLimiter(database, { secret: masterKey }),
         routes: [...createDocumentRenderRoutes({ kernel, storageAvailable: true }), ...createDocumentTemplateRoutes(kernel, storage),
-          ...createTenantPluginRoutes({ ...kernel, configurations: core.configurations })],
+          createDocumentSigningProvidersRoute(kernel), ...createTenantPluginRoutes({ ...kernel, configurations: core.configurations })],
       })
       const write = (path: string, body: object, etag?: string) => app.fetch(new Request(publicUrl + path, {
         method: etag ? 'PATCH' : 'POST', body: JSON.stringify(body), headers: { cookie, origin: publicUrl, 'x-wf-csrf': csrfToken,
@@ -150,12 +150,17 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('pins the signing polic
       const localTemplate = { name: 'Local signature', definition: {}, sign: { ...policy, provider: localSignerId + '/pades-local' } }
       const previousRevision = cleared.headers.get('etag') ?? expect.unreachable()
       expect((await write(templateItem, localTemplate, previousRevision)).status).toBe(503)
+      const providers = () => app.fetch(new Request(publicUrl + `/api/v1/forms/${formId}/draft/signing-providers`, { headers: { cookie } }))
+      const priorProviders = await providers()
+      expect(priorProviders.status).toBe(200)
+      expect(await priorProviders.json()).toEqual({ items: [policy.provider] })
       const pluginPath = '/api/v1/plugins/' + localSignerId
       const pluginDetails = await app.fetch(new Request(publicUrl + pluginPath, { headers: { cookie } }))
       expect(await pluginDetails.json()).toMatchObject({ enabled: false })
       const enabled = await write(pluginPath, { enabled: true }, pluginDetails.headers.get('etag') ?? expect.unreachable())
       expect(await enabled.json()).toMatchObject({ enabled: true })
       expect(enabled.status).toBe(200)
+      expect(await (await providers()).json()).toEqual({ items: [policy.provider, localTemplate.sign.provider].sort() })
       const local = await write(templateItem, localTemplate, previousRevision)
       expect(local.status).toBe(200)
       const missingIdentity = await queue()
@@ -188,6 +193,9 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('pins the signing polic
       const verification = await run('pdfsig', ['-nocert', '-no-ocsp', 'signed.pdf'])
       expect(verification.stdout).toMatch(/WrongForm worker fixture/u)
       expect(verification.stdout).toMatch(/Signature is Valid/u)
+      await pool.query("UPDATE core.roles SET permissions = array_remove(permissions, 'documents:manage') WHERE tenant_id = $1 AND id = $2",
+        [tenantId, roleId])
+      expect((await providers()).status).toBe(403)
     } finally { await core.stop(); await rm(directory, { recursive: true, force: true }) }
   })
 })
