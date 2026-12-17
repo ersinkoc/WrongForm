@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { v } from '@oxog/vld'
 import { createIdentitySessions, createRateLimiter, createWrongformKernel, emptySchema, newId, runCoreMigrations, SecretKeyRing } from '@wrongform/kernel'
-import { createHttpApp, createPaymentIntentStore, createPaymentRefundRoute, createSessionAuthenticator } from '@wrongform/server'
+import { createHttpApp, createPaymentIntentStore, createPaymentRefundRoute, createSessionAuthenticator, createSubmissionDetailRoute } from '@wrongform/server'
 import { expect, test } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
@@ -89,9 +89,15 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('authorizes and records
           version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
           security: { requests: kernel.requests, authenticate: createSessionAuthenticator({ sessions, resolvePermissions }) },
           rateLimiter: createRateLimiter(database, { secret: masterKey }),
-          routes: [createPaymentRefundRoute({ ...kernel, configurations: { forTenant: async () => ({}) }, isCurrentPlugin: id => id === plugin })],
+          routes: [createSubmissionDetailRoute(kernel), createPaymentRefundRoute({ ...kernel, configurations: { forTenant: async () => ({}) }, isCurrentPlugin: id => id === plugin })],
         })
         const path = `https://forms.example.test/api/v1/submissions/${responseId}/payment/refunds`
+        const view = async () => {
+          const result = await app.fetch(new Request(path.replace('/payment/refunds', ''), { headers: { Cookie: cookie } }))
+          const body: unknown = await result.json()
+          expect(result.status, JSON.stringify(body)).toBe(200)
+          return v.object({ payment: v.unknown() }).parse(body).payment
+        }
         const send = (amountMinor: number | null, key: string, csrf = csrfToken) => app.fetch(new Request(path, {
           method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': key, 'X-WF-CSRF': csrf, Cookie: cookie },
           body: JSON.stringify({ amountMinor }),
@@ -100,6 +106,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('authorizes and records
         const full = 'fixture-full-refund-key'
         await pool.query("UPDATE core.roles SET permissions = ARRAY['submissions:read','submissions:edit'] WHERE tenant_id = $1 AND id = $2", [tenantId, roleId])
         expect((await send(500, partial)).status).toBe(403)
+        expect(await view()).toEqual({ amountMinor: 1200, currency: 'EUR', status: 'captured', refundedMinor: 0, refunds: [] })
         await pool.query("UPDATE core.roles SET permissions = ARRAY['submissions:read','tenant:manage'] WHERE tenant_id = $1 AND id = $2", [tenantId, roleId])
         expect((await send(500, partial, '')).status).toBe(403)
         expect((await send(1201, partial)).status).toBe(409)
@@ -117,8 +124,15 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('authorizes and records
         expect(pending.status, JSON.stringify(pendingReceipt)).toBe(200)
         const { refundId } = v.object({ refundId: v.string() }).parse(pendingReceipt)
         expect(pendingReceipt).toEqual({ refundId, amountMinor: 500, currency: 'EUR', status: 'pending' })
+        expect(await view()).toEqual({ amountMinor: 1200, currency: 'EUR', status: 'captured', refundedMinor: 0,
+          refunds: [{ refundId, amountMinor: 500, status: 'pending', createdAt: expect.any(String) }] })
         expect(await (await send(500, partial)).json()).toEqual({ refundId, amountMinor: 500, currency: 'EUR', status: 'succeeded' })
         expect(providerReads).toEqual(['external-partial'])
+        await pool.query(`INSERT INTO core.payment_provider_events (tenant_id, provider, delivery_id, payment_id, status, amount_minor, currency)
+          SELECT tenant_id, provider, 'fixture-partial-delivery', id, 'refunded', 500, currency FROM core.payment_intents
+          WHERE tenant_id = $1 AND consumed_by = $2`, [tenantId, responseId])
+        expect(await view()).toEqual({ amountMinor: 1200, currency: 'EUR', status: 'partially_refunded', refundedMinor: 500,
+          refunds: [{ refundId, amountMinor: 500, status: 'succeeded', createdAt: expect.any(String) }] })
 
         failOnce = true
         expect((await send(null, full)).status).toBe(503)
@@ -129,6 +143,10 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('authorizes and records
           [tenantId, original.reference])
         expect((await send(null, full)).status).toBe(409)
         expect(providerCalls).toHaveLength(2)
+        expect(await view()).toEqual({ amountMinor: 1200, currency: 'EUR', status: 'partially_refunded', refundedMinor: 500, refunds: [
+          { refundId: original.reference, amountMinor: 700, status: 'reserved', createdAt: expect.any(String) },
+          { refundId, amountMinor: 500, status: 'succeeded', createdAt: expect.any(String) },
+        ] })
         await pool.query("UPDATE core.payment_refunds SET created_at = now() - interval '2 minutes' WHERE tenant_id = $1 AND id = $2",
           [tenantId, original.reference])
         const completed = await send(null, full)
@@ -138,6 +156,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('authorizes and records
         expect((await send(700, full)).status).toBe(409)
         expect((await send(1, 'fixture-extra-refund-key')).status).toBe(409)
         expect(providerCalls).toHaveLength(3)
+        expect(await view()).toMatchObject({ amountMinor: 1200, status: 'refunded', refundedMinor: 1200 })
         expect(await pool.query("SELECT action FROM core.audit_log WHERE tenant_id = $1 AND action = 'payment.refund_requested' ORDER BY seq", [tenantId]))
           .toEqual([{ action: 'payment.refund_requested' }, { action: 'payment.refund_requested' }])
         expect(await pool.query('SELECT amount_minor::int AS amount, status FROM core.payment_refunds WHERE tenant_id = $1 ORDER BY amount', [tenantId]))

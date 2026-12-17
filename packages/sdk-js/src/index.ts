@@ -76,7 +76,7 @@ export type { AccountProfile, AuditEntry, JsonValue, LoginResult, OidcProviderIn
 export type { TenantSmtpSettings } from './schemas.js'
 export { webhookEventTypes } from '@wrongform/schema'
 export type { WebhookEventType } from '@wrongform/schema'
-export type { DocumentRevocationInput, RespondentReceiptDocument, ResponseDocument, WorkflowInboxFilter } from '@wrongform/schema/inbox'
+export type { DocumentRevocationInput, RespondentReceiptDocument, ResponseDocument, SubmissionPayment, WorkflowInboxFilter } from '@wrongform/schema/inbox'
 export type { WebhookAttempt, WebhookDelivery, WebhookDeliveryDetail, WebhookInput, WebhookSettings, WebhookUpdate } from './webhook-settings.js'
 export type { TenantApiKey, TenantMember, TenantRole, Workspace, WorkspaceGrant, WrongformFieldIssue } from './schemas.js'
 export type { ReadableFormWorkspace } from './schemas.js'

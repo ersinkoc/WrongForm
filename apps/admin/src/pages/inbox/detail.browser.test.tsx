@@ -75,6 +75,7 @@ test('reads stored values, files and history and restores keyboard focus after c
     await expect.element(dialog.getByText('Replace team laptop', { exact: true })).toBeVisible()
     await expect.element(dialog.getByRole('button', { name: 'Hide response', exact: true })).not.toBeInTheDocument()
     await expect.element(dialog.getByRole('tab', { name: 'Documents' })).not.toBeInTheDocument()
+    await expect.element(dialog.getByRole('tab', { name: 'Payment' })).not.toBeInTheDocument()
     await dialog.getByRole('tab', { name: 'Files' }).click()
     await expect.element(dialog.getByText('Invoice.pdf')).toBeVisible()
     await expect.element(dialog.getByText('File rejected')).toBeVisible()
@@ -84,6 +85,42 @@ test('reads stored values, files and history and restores keyboard focus after c
     await expect.element(dialog).not.toBeInTheDocument()
     await expect.element(trigger).toHaveFocus()
     expect(fetch.mock.calls[0]?.[0]).toBe('/api/v1/submissions/' + id)
+  } finally {
+    root.unmount()
+    host.remove()
+    vi.unstubAllGlobals()
+  }
+})
+
+test('shows the recorded payment and refund history when opening a paid response', async () => {
+  const fetch = vi.fn<typeof globalThis.fetch>(async () => Response.json({
+    ...record, meta, values: {}, events: [], files: [], nextEventCursor: null,
+    publication: { id: versionId, version: 1, schema: snapshot, pluginLock: {} },
+    payment: { amountMinor: 1200, currency: 'EUR', status: 'partially_refunded', refundedMinor: 500,
+      refunds: [{ refundId: 'prf_' + '1'.repeat(26), amountMinor: 100, status: 'pending', createdAt: at },
+        { refundId: 'prf_' + '2'.repeat(26), amountMinor: 500, status: 'succeeded', createdAt: at }] },
+  }))
+  vi.stubGlobal('fetch', fetch)
+  const host = document.createElement('main')
+  document.body.append(host)
+  const root = createRoot(host)
+  try {
+    flushSync(() => root.render(<I18nProvider i18n={createAdminI18n('en')}><TenantScope profile={profile}>
+      <TestInbox />
+    </TenantScope></I18nProvider>))
+    const dialog = page.getByRole('dialog', { name: 'Response 2' })
+    for (const opening of [1, 2]) {
+      await page.getByRole('button', { name: 'Open response' }).click()
+      await dialog.getByRole('tab', { name: 'Payment' }).click()
+      const panel = dialog.getByRole('tabpanel', { name: 'Payment' })
+      await expect.element(panel.getByText('Partially refunded', { exact: true })).toBeVisible()
+      await expect.element(panel.getByText(/EUR\s+12\.00/)).toBeVisible()
+      await expect.element(panel.getByText('Pending with provider')).toBeVisible()
+      await expect.element(panel.getByText('Completed', { exact: true })).toBeVisible()
+      expect(fetch).toHaveBeenCalledTimes(opening)
+      await dialog.getByRole('button', { name: 'Close', exact: true }).click()
+      await expect.element(dialog).not.toBeInTheDocument()
+    }
   } finally {
     root.unmount()
     host.remove()

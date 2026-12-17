@@ -23,6 +23,10 @@ test('validates inbox columns, publication and paginated event data', () => {
     files: [{ fileId: newId('fil'), name: 'Report.pdf', mime: 'application/pdf', status: 'quarantined', size: 56 }] }
   expect(submissionDetailSchema.parse(detail)).toEqual(detail)
   expect(submissionDetailSchema.safeParse({ ...detail, files: [{ ...detail.files[0], status: 'uploading' }] }).success).toBe(false)
+  const payment = { amountMinor: 1200, currency: 'EUR', status: 'partially_refunded', refundedMinor: 500,
+    refunds: [{ refundId: newId('prf'), status: 'succeeded', amountMinor: 500, createdAt: at }] }
+  expect(submissionDetailSchema.parse({ ...detail, payment }).payment).toEqual(payment)
+  expect(submissionDetailSchema.safeParse({ ...detail, payment: { ...payment, providerId: 'private' } }).success).toBe(false)
 })
 
 test('validates saved view revisions and permits explicit empty column selection', () => {

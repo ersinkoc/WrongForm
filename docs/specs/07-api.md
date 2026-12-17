@@ -765,6 +765,8 @@ Caddy izin sorgusu `GET /api/internal/tls/allowed?domain=<hostname>` yalnız öz
 
 ### 4.6 Submission'lar (Faz 3)
 
+`GET /api/v1/submissions/:id`, doğrulanmış ödeme bağlıysa `payment` alanı döndürür. Alan tahsilat veya provizyon durumunu, tutar ve para birimini, toplam onaylanmış iadeyi ve açık kayıt öncelikli en son 20 iade isteğini içerir. Okuma, yanıtın çalışma alanı yetkisiyle atanmış veritabanında yapılır. Sağlayıcı çağrısı yapmaz. ETag yanıt düzenleme revizyonunu temsil eder. Bkz. [ADR 1399](../adr/1399-show-recorded-response-payments.md).
+
 Yanıt düzenleyicisi atanmış özgün yayımı, yanıt değerlerini ve sabit veri seçeneklerini kullanır. Durum, atama, etiket, değer ve zaman çizelgesi aynı hedef işleminde yazılır. Atanacak üyeler, etkin eklentiler, şifreleme ve hassas okuma denetimi birincilden çözülür. Bkz. [ADR 1017](../adr/1017-route-managed-response-edits.md).
 
 Atama ve notta söz etme seçimleri atanmış form veya yanıtın çalışma alanını bulur. Birincil, etkin çalışma alanı ile okuyabilen üye adlarını doğrular. Bkz. [ADR 1022](../adr/1022-route-inbox-member-pickers.md).

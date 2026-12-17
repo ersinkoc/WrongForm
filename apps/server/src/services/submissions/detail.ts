@@ -10,6 +10,7 @@ import { jsonResponse } from '../../http/json.js'
 import type { HttpRoute } from '../../http/route.js'
 import { allowedFormWorkspaces, requireFormWorkspace, withFormReadScope } from '../forms/form-access.js'
 import type { FormScope } from '../forms/form-access.js'
+import { readPaymentSnapshot } from '../payments/payment-snapshot.js'
 import { page, pagination, paging } from '../tenancy/pagination.js'
 import { etagHeader } from '../tenancy/record-revision.js'
 import { submissionRevisionSchema, submissionTag } from './metadata.js'
@@ -115,13 +116,14 @@ export function createSubmissionDetailRoute(kernel: Pick<WrongformKernel, 'event
         const attachments = files.map(file => submissionAttachmentSchema.parse(file))
           .filter(file => allowedFiles === undefined || allowedFiles.has(file.fileId))
         const events = await listEvents(tx, scope.tenantId, id, collection, limit, after, allowedFiles)
+        const payment = await readPaymentSnapshot(tx, scope.tenantId, summary.formId, id)
         return {
           ...serializeSubmissionSummary(summary), revision, meta: storedMeta, files: attachments,
           values: sensitiveAllowed || !partition ? visibleValues : redactResponseValues(schema.data, partition.plain, values, protectedStorage),
           sensitiveValuesHidden: !sensitiveAllowed && sensitiveFields.length > 0,
           respondentEmail: sensitiveEmail && !sensitiveAllowed ? null : summary.respondentEmail,
           publication: { id: summary.versionId, version: summary.version, schema: schema.data, pluginLock },
-          events: events.items, nextEventCursor: events.nextCursor,
+          events: events.items, nextEventCursor: events.nextCursor, ...(payment && { payment }),
         }
       })
       const { revision, ...representation } = response

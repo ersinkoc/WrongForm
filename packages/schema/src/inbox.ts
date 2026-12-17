@@ -66,9 +66,21 @@ export const submissionAttachmentSchema = v.strictObject({
 const publication = v.strictObject({
   id: versionIdSchema, version: v.number().int().positive(), schema: formSchema, pluginLock: v.record(pluginIdSchema, v.string().min(1)),
 })
+const paymentAmount = v.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER)
+export const submissionPaymentSchema = v.strictObject({
+  amountMinor: paymentAmount.positive(), currency: v.string().regex(/^[A-Z]{3}$/u),
+  status: v.enum(['authorized', 'captured', 'partially_refunded', 'refunded']),
+  refundedMinor: paymentAmount,
+  refunds: v.array(v.strictObject({
+    refundId: v.string().regex(/^prf_[0-9A-HJKMNP-TV-Z]{26}$/u), amountMinor: paymentAmount.positive(),
+    status: v.enum(['reserved', 'pending', 'succeeded', 'failed']), createdAt: v.iso.datetime(),
+  })).max(20),
+})
+export type SubmissionPayment = v.infer<typeof submissionPaymentSchema>
+
 export const submissionDetailSchema = submissionSummarySchema.extend({
   values: responseRecord, meta: responseRecord, publication, files: v.array(submissionAttachmentSchema),
-  sensitiveValuesHidden: v.boolean().exactOptional(),
+  sensitiveValuesHidden: v.boolean().exactOptional(), payment: submissionPaymentSchema.exactOptional(),
   events: v.array(submissionEventSchema), nextEventCursor: v.string().nullable(),
 })
 

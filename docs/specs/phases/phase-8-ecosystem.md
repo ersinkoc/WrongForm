@@ -98,6 +98,7 @@ interface PaymentProviderDef {
 - Stripe kendi ödeme sayfasında kart alır. WrongForm kayıtlarında Stripe istemci sırrı yerine doğrulanmış Checkout bağlantısı ve özel oturum kimliği bulunur. Katılımcı kurulumun sabit dönüş sayfasına gider. Stripe betiği ve iframe'i form belgesine eklenmez (ADR 1395).
 - Sağlayıcı webhook'ları geç gelen durum değişikliklerini işler; event'ler: `payment-<ad>.payment.captured|failed|refunded`.
 - Inbox aksiyonu: iade (kısmi/tam), ödeme durumu sütunu ve filtresi.
+- Yanıtın ödeme sekmesi, kayıtlı ödeme durumunu ve iade geçmişini sağlayıcıya bağlanmadan gösterir (ADR 1399).
 - Gömülü ödeme kullanan sağlayıcılar için script ve frame origin'leri `http.csp` hook'uyla yalnız ödeme alanı olan formlarda eklenir.
 
 ### 2.5 E-imza
@@ -350,9 +351,16 @@ Bölümler: Başlarken, Form oluşturma, Kurallar (ifade dili referansı, `05`'t
 - Dosyalar: ödeme iade servisi, Stripe hesap sözleşmesi, PostgreSQL kaydı ve API entegrasyonu
 - Kabul kriterleri: Yalnız kuruluş yönetimi ile yanıt okuma yetkisine sahip kişi iade isteyebilir. Doğrulanan bakiye üzerinden tutar sabitlenir ve kaydedilir. Eşzamanlı veya tekrar edilen istekler ikinci iade oluşturmaz. Sağlayıcıdaki bekleyen iade yeniden oluşturulmadan okunur. Hesap değişikliği ve uyumsuz tutar reddedilir.
 
-### P8-T05h — Gelen kutusunda ödeme ve iade durumunu göster
-- [ ] Durum
+### P8-T05ha — Yanıt detayında kayıtlı ödeme ve iadeleri göster
+- [x] Durum
 - Bağımlılık: P8-T05g
+- Referans: §2.4, `07 §4.6`, ADR 1399
+- Dosyalar: yanıt detay sözleşmesi ve hizmeti, gelen kutusu ödeme sekmesi ve testleri
+- Kabul kriterleri: Yanıtı okuyabilen üye kayıtlı ödeme durumunu, para birimini ve son iadeleri görür. Toplam aynı işlemi iki defa saymaz. Sağlayıcı referansları yanıta girmez. Ödeme yoksa sekme gösterilmez.
+
+### P8-T05h — Gelen kutusunda ödeme durumunu filtrele ve iade işlemini yönet
+- [ ] Durum
+- Bağımlılık: P8-T05ha
 - Referans: §2.4, `07`, ADR 1398
 - Dosyalar: gelen kutusu liste ve detay ekranı, ödeme görünümü, iade onayı ve istemci SDK'sı
 - Kabul kriterleri: Ödeme durumu listede görünür ve filtrelenebilir. Yetkili kullanıcı tutarı ve para birimini görerek tam veya kısmi iadeyi onaylar. Bekleyen iadenin durumu yeni mali işlem oluşturmadan kontrol edilebilir. Sayfa yeniden açıldığında kayıtlı iade durumu görünür.

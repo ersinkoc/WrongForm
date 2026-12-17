@@ -15,6 +15,7 @@ import { AiPanel } from './ai-panel.js'
 import { DeliverySummary } from './delivery-summary.js'
 import { DocumentsTab } from './documents-tab.js'
 import styles from './detail.module.css'
+import { PaymentPanel } from './payment-panel.js'
 import { PluginActions } from './plugin-actions.js'
 import { RemovalButton } from './removal-confirmation.js'
 import { ResponseCorrection } from './response-correction.js'
@@ -145,7 +146,8 @@ function SubmissionContent({ id, linkedNote, linkedTask, editableStatuses, canCo
   const canEditValues = editableStatuses !== undefined && !detail.sensitiveValuesHidden
   const notifications = detail.publication.schema.settings.notifications
   const showNotifications = notifications?.respondentReceipt?.enabled === true || (notifications?.team?.recipients.length ?? 0) > 0
-  const activeTab = (tab === 'analysis' && !showAnalysis) || (tab === 'edit-values' && !canEditValues) ? 'answers' : tab
+  const activeTab = (tab === 'analysis' && !showAnalysis) || (tab === 'edit-values' && !canEditValues) ||
+    (tab === 'payment' && !detail.payment) ? 'answers' : tab
   return <Tabs.Root value={activeTab} onValueChange={next => {
     if (next !== 'edit-values') setReview(undefined)
     setTab(next)
@@ -154,6 +156,7 @@ function SubmissionContent({ id, linkedNote, linkedTask, editableStatuses, canCo
       <Tabs.List aria-label={t('inbox.detailTabs')}>
         <Tabs.Trigger value="answers">{t('inbox.answers')}</Tabs.Trigger>
         <Tabs.Trigger value="files">{t('inbox.files')}</Tabs.Trigger>
+        {detail.payment && <Tabs.Trigger value="payment">{t('inbox.paymentTab')}</Tabs.Trigger>}
         {showAnalysis && <Tabs.Trigger value="analysis">{t('inbox.analysis')}</Tabs.Trigger>}
         {canReadDocuments && <Tabs.Trigger value="documents">{t('inbox.documents')}</Tabs.Trigger>}
         {canManageWorkflows && <Tabs.Trigger value="workflows">{t('workflows.responseWorkflows')}</Tabs.Trigger>}
@@ -169,6 +172,7 @@ function SubmissionContent({ id, linkedNote, linkedTask, editableStatuses, canCo
     </div>
     <Tabs.Content value="answers"><SnapshotAnswers detail={detail} /></Tabs.Content>
     <Tabs.Content value="files"><Attachments files={detail.files} /></Tabs.Content>
+    {detail.payment && <Tabs.Content value="payment"><PaymentPanel payment={detail.payment} /></Tabs.Content>}
     {showAnalysis && etag && <Tabs.Content value="analysis"><AiPanel key={etag} detail={detail} etag={etag} onReload={reload}
       {...(canEditValues && { onReview: (selection: ExtractionReview) => {
         setReview(selection)
