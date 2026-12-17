@@ -177,13 +177,15 @@ interface SigningProviderDef {
 
 ### 2.9 Dokümantasyon sitesi (`apps/docs`)
 
-Faz 1'deki bileşen galerisi bu uygulamanın ilk sayfasıdır. Bileşen örnekleri `@wrongform/ui` public girişlerini kullanır.
+Dokümantasyonun ana sayfası erişilebilir rehber dizinidir. Faz 1 bileşen galerisi kendi sayfasından açılır. Bileşen örnekleri `@wrongform/ui` public girişlerini kullanır.
 
 Bölümler: Başlarken, Form oluşturma, Kurallar (ifade dili referansı, `05`'ten üretilir), Belgeler, Workflow, AI, Yönetim, Güvenlik, Kurulum (Compose, Helm, custom domain, yedekleme), API referansı (OpenAPI'den), Eklenti geliştirme (rehberler + SDK referansı tiplerden üretilir), Ülke paketleri. Diller: `tr`, `en`.
 
 API referansı, paketli sunucunun aynı CI koşusunda ürettiği OpenAPI belgesinden beslenir. Arama yöntem, yol, açıklama ve işlem kimliğini kapsar. İşlem kimliği doğrudan bölüm bağlantısıdır. Arayüz İngilizce ve Türkçedir. Dışa aktarılan belge indirilebilir (ADR 1438).
 
 SDK referansı, yayımlanan SDK girişlerinin TypeScript deklarasyonlarından üretilir. Dışa aktarılan ad, erişilebilir girişler ve ilgili deklarasyon birlikte gösterilir. Referans arama, giriş filtresi ve doğrudan bağlantı sunar (ADR 1439).
+
+İngilizce ve Türkçe rehberler aynı kimlik ve bölüm bağlantılarını paylaşır. Rehber dizini seçili dilde içerik arar. Derleme, rehber bağlantılarını ve işaret edilen depo dosyalarını doğrular (ADR 1440).
 
 ## 3. Görevler
 
@@ -799,9 +801,17 @@ SDK referansı, yayımlanan SDK girişlerinin TypeScript deklarasyonlarından ü
 - Kabul kriterleri: Ana SDK ve `/client` girişlerinin dışa aktardığı her ad referansta yer alır. Paylaşılan tanımlar bir kez görünür ve erişilebilir tüm girişleri gösterir. Takma adlar aranabilir ve doğrudan bağlanabilir. Derleme ürünü TypeScript deklarasyonlarını gösterir. Sayfa İngilizce ve Türkçe gezinme sunar.
 - Doğrulama: Katalog, ana girişte 382 ve istemci girişinde 124 dışa aktarım adı için derlenen deklarasyonlarla birebir eşleşti. 11 takma ad dahil 382 benzersiz giriş doğrulandı. Mobil Chromium, gezinme, giriş filtresi, arama ve doğrudan bağlantıyı sınadı. Axe, `pnpm verify` ve `actionlint` geçti.
 
+### P8-T15c — İki dilli rehber dizinini ve başlangıç yollarını yayıma hazırla
+- [x] Durum
+- Bağımlılık: P8-T15a, P8-T15b
+- Referans: §2.9, `00 §3`, `02 §6`, ADR 1440
+- Dosyalar: `apps/docs/*`, `.github/workflows/ci.yml`
+- Kabul kriterleri: Ana sayfadan tüm ürün başlıkları, HTTP ve SDK referansları ve bileşen galerisi açılır. Başlangıç, form, kurallar, belge, akış, AI, yönetim, güvenlik, kurulum ve ülke paketleri için iki dilde uygulanabilir rehberler vardır. Rehber araması, dil değişimi ve bölüm bağlantıları tarayıcıda doğrulanır. Derleme ölü rehber bağlantılarını reddeder.
+- Doğrulama: 12 rehberin 16 bölümü, 27 bağlantısı ve 16 depo kaynağı doğrulandı. Mobil Chromium rehber aramasını, klavye seçimini, Türkçe bölüm bağlantısını ve eski galeri yönlendirmesini sınadı. Axe, `pnpm verify` ve `actionlint` geçti.
+
 ### P8-T15 — Dokümantasyon sitesi
 - [ ] Durum
-- Bağımlılık: P8-T14, P8-T15a, P8-T15b
+- Bağımlılık: P8-T14, P8-T15a, P8-T15b, P8-T15c
 - Referans: §2.9
 - Dosyalar: `apps/docs/*`
 - İş: tüm bölümler, iki dil, referansların üretimi, arama.

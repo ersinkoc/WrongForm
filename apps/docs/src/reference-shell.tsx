@@ -7,8 +7,8 @@ import styles from './http-reference.module.css'
 
 type Locale = 'en' | 'tr'
 const navigation = {
-  en: { gallery: 'Component gallery', http: 'HTTP API', sdk: 'Plugin SDK', navigation: 'Documentation', skip: 'Skip to reference' },
-  tr: { gallery: 'Bileşen galerisi', http: 'HTTP API', sdk: 'Eklenti SDK’sı', navigation: 'Dokümantasyon', skip: 'Referansa geç' },
+  en: { guides: 'Guides', gallery: 'Components', http: 'HTTP API', sdk: 'Plugin SDK', navigation: 'Documentation', skip: 'Skip to content' },
+  tr: { guides: 'Rehberler', gallery: 'Bileşenler', http: 'HTTP API', sdk: 'Eklenti SDK’sı', navigation: 'Dokümantasyon', skip: 'İçeriğe geç' },
 } as const
 
 export function useReferenceLocation(messages: Readonly<Record<Locale, { readonly title: string }>>) {
@@ -52,7 +52,7 @@ export function useReferenceAnchor(hash: string, selectedId?: string) {
 }
 
 export function ReferenceShell({ locale, section, title, subtitle, download, anchor, children }: {
-  readonly locale: Locale; readonly section: 'http' | 'sdk'; readonly title: string;
+  readonly locale: Locale; readonly section: 'guides' | 'http' | 'sdk'; readonly title: string;
   readonly subtitle?: string | undefined; readonly download?: { readonly label: string; readonly href: string } | undefined;
   readonly anchor?: string | undefined; readonly children: ReactNode;
 }) {
@@ -66,11 +66,12 @@ export function ReferenceShell({ locale, section, title, subtitle, download, anc
       }}>{t.skip}</a>
       <header className={styles.topbar}>
         <div className={styles.topbarInner}>
-          <a className={styles.brand} href="./">WrongForm</a>
+          <a className={styles.brand} href={`./?lang=${locale}`}>WrongForm</a>
           <nav className={styles.topLinks} aria-label={t.navigation}>
-            <a href="./">{t.gallery}</a>
+            <a href={`./?lang=${locale}`} aria-current={section === 'guides' ? 'page' : undefined}>{t.guides}</a>
             <a href={`./api.html?lang=${locale}`} aria-current={section === 'http' ? 'page' : undefined}>{t.http}</a>
             <a href={`./sdk.html?lang=${locale}`} aria-current={section === 'sdk' ? 'page' : undefined}>{t.sdk}</a>
+            <a href="./components.html">{t.gallery}</a>
             <div className={styles.languages}>
               <a href={`?lang=en${suffix}`} lang="en" aria-current={locale === 'en' ? 'true' : undefined}>EN</a>
               <a href={`?lang=tr${suffix}`} lang="tr" aria-current={locale === 'tr' ? 'true' : undefined}>TR</a>

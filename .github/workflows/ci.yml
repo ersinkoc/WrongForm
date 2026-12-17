@@ -291,13 +291,13 @@ jobs:
           name: wrongform-authorization-input-openapi
           path: ${{ runner.temp }}/wrongform-openapi.json
           if-no-files-found: error
-      - name: Build the HTTP and SDK references
+      - name: Build and verify the handbook and references
         env:
           WRONGFORM_DOCS_OPENAPI: ${{ runner.temp }}/wrongform-openapi.json
         run: |
           pnpm exec turbo run build --filter=@wrongform/ui --filter=@wrongform/plugin-sdk
           pnpm --filter @wrongform/docs build
-          pnpm exec vitest run --project node --maxWorkers=1 apps/docs/src/http-reference-production.test.ts
+          pnpm exec vitest run --project node --maxWorkers=1 apps/docs/src/gallery-production.test.ts apps/docs/src/http-reference-production.test.ts
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: wrongform-api-reference

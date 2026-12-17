@@ -31,6 +31,7 @@ export function Gallery() {
           <div className={styles.headerInner}>
             <a className={styles.wordmark} href="#gallery-main">WrongForm</a>
             <div className={styles.toolbar}>
+              <a href="./?lang=tr">Rehberler</a>
               <a href="./api.html?lang=tr">HTTP API</a>
               <a href="./sdk.html?lang=tr">Eklenti SDK’sı</a>
               <div className={styles.mode}>

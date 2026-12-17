@@ -69,8 +69,11 @@
 .schema { max-block-size: 24rem; max-inline-size: 100%; margin: 0; overflow: auto; padding: 0.75rem; background: var(--wf-color-background); font-size: 0.8rem; }
 
 @media (max-width: 46rem) {
+  .topbarInner { position: relative; display: grid; gap: 0.35rem; padding-block: 0.55rem; }
+  .brand { justify-self: start; }
   .topLinks { gap: 0.55rem; }
   .topLinks > a { font-size: 0.8125rem; }
+  .languages { position: absolute; inset-block-start: 0.55rem; inset-inline-end: clamp(1rem, 3.5vw, 3rem); }
   .layout { grid-template-columns: minmax(0, 1fr); }
   .sidebar { position: static; }
   .endpointList { max-block-size: 12.5rem; }

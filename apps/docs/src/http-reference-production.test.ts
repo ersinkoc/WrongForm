@@ -61,7 +61,7 @@ test('builds HTTP and SDK references with searchable entries and direct links', 
     const page = await browser.newPage({ viewport: { width: 390, height: 844 } })
     const errors: string[] = []
     page.on('pageerror', error => { errors.push(error.message) })
-    await page.goto(url)
+    await page.goto(`${url}?lang=tr`)
     await page.getByRole('link', { name: 'HTTP API' }).click()
     await browserExpect(page.getByRole('heading', { name: 'HTTP API referansı' })).toBeVisible()
     await page.getByRole('link', { name: 'EN', exact: true }).click()

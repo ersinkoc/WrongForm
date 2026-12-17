@@ -1,9 +1,11 @@
 import { existsSync } from 'node:fs'
-import { readFile } from 'node:fs/promises'
+import { access, readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vite'
 import type { Plugin } from 'vite'
 import { buildSdkReference } from './scripts/sdk-reference.js'
+import { guides } from './src/guide-content.js'
+import { validateGuideLinks } from './src/guide-index.js'
 import { parseHttpReference } from './src/http-reference-data.js'
 import { parseSdkReference } from './src/sdk-reference-data.js'
 
@@ -26,10 +28,18 @@ function referenceAsset(fileName: string, load: () => Promise<string | undefined
 }
 
 const sdk = new URL('../../packages/plugin-sdk/', import.meta.url)
+const repository = new URL('../../', import.meta.url)
 
 export default defineConfig(({ command }) => ({
   base: './',
   plugins: [
+    {
+      name: 'wrongform-guide-links',
+      async buildStart() {
+        const files = validateGuideLinks(guides)
+        await Promise.all(files.map(path => access(new URL(path, repository))))
+      },
+    },
     referenceAsset('openapi.json', async () => {
       const source = process.env.WRONGFORM_DOCS_OPENAPI
       if (!source) return undefined
@@ -45,7 +55,8 @@ export default defineConfig(({ command }) => ({
   build: {
     rolldownOptions: {
       input: {
-        gallery: fileURLToPath(new URL('index.html', import.meta.url)),
+        home: fileURLToPath(new URL('index.html', import.meta.url)),
+        gallery: fileURLToPath(new URL('components.html', import.meta.url)),
         api: fileURLToPath(new URL('api.html', import.meta.url)),
         sdk: fileURLToPath(new URL('sdk.html', import.meta.url)),
       },

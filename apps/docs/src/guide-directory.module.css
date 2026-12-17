@@ -1,0 +1,12 @@
+.article { min-block-size: 34rem; }
+.article > header > h2 { margin-block-start: 0; }
+.article > header > p { max-inline-size: 66ch; margin-block: 0.65rem; color: var(--wf-color-muted); }
+.section { scroll-margin-block-start: 9rem; }
+.section :where(p, ol) { max-inline-size: 72ch; margin: 0; }
+.section ol { padding-inline-start: 1.35rem; }
+.section li + li { margin-block-start: 0.5rem; }
+.guideList a { display: block; padding-inline: 0.65rem; }
+.contents { display: flex; flex-wrap: wrap; gap: 0.35rem 1rem; margin-block-start: 1rem; }
+.contents a { font-size: 0.875rem; }
+.links { display: flex; flex-wrap: wrap; gap: 0.45rem 1rem; margin: 0.5rem 0 0; padding: 0; list-style: none; }
+.links li + li { margin-block-start: 0; }

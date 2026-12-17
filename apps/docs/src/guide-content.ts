@@ -1,0 +1,211 @@
+export type GuideLocale = 'en' | 'tr'
+type Localized<Value> = Readonly<Record<GuideLocale, Value>>
+export type GuideTarget = `#${string}` | './api.html' | './sdk.html' | './components.html' | `repo:${string}`
+
+export interface GuideSection {
+  readonly id: string
+  readonly title: Localized<string>
+  readonly paragraphs?: Localized<readonly string[]>
+  readonly steps?: Localized<readonly string[]>
+  readonly code?: string
+  readonly links?: readonly { readonly target: GuideTarget; readonly label: Localized<string> }[]
+}
+
+export interface Guide {
+  readonly id: string
+  readonly title: Localized<string>
+  readonly summary: Localized<string>
+  readonly sections: readonly GuideSection[]
+}
+
+function text<Value>(en: Value, tr: Value): Localized<Value> { return { en, tr } }
+function link(target: GuideTarget, en: string, tr: string) { return { target, label: text(en, tr) } }
+
+export const guides: readonly Guide[] = [
+  {
+    id: 'getting-started', title: text('Getting started', 'Başlangıç'),
+    summary: text('Set up your installation, sign in, and publish your first form.', 'Kurulumu tamamlayın, oturum açın ve ilk formunuzu yayımlayın.'),
+    sections: [
+      {
+        id: 'install', title: text('Start the installation', 'Kurulumu başlatın'),
+        paragraphs: text(
+          ['Install Docker with the Compose plugin. Run the following commands from the repository root, then open http://localhost:3000/admin/ to enter the setup key.'],
+          ['Docker ve Compose eklentisini kurun. Aşağıdaki komutları depo kökünde çalıştırın. Ardından http://localhost:3000/admin/ adresinde kurulum anahtarını girin.'],
+        ),
+        code: 'docker compose -f deploy/docker-compose.yml up -d --build --wait\ndocker compose -f deploy/docker-compose.yml exec -T app cat /var/lib/wrongform/setup-key',
+        links: [link('#deployment', 'Deployment guide', 'Dağıtım rehberi')],
+      },
+      {
+        id: 'sign-in', title: text('Sign in and open your workspace', 'Oturum açın ve çalışma alanınızı seçin'),
+        steps: text(
+          ['Create the platform administrator in the setup wizard. When prompted, scan the authenticator QR code, enter the current six-digit code, and store the recovery codes securely.', 'Use Platform administration to manage the installation. For form work, sign in through Organization sign-in and choose an organization where you have a membership.', 'Open Forms and create a draft in a workspace where you have permission to edit.'],
+          ['Kurulum sihirbazında platform yöneticisini oluşturun. İstendiğinde doğrulama uygulamasıyla QR kodu tarayın, güncel altı haneli kodu girin ve kurtarma kodlarını güvenli bir yerde saklayın.', 'Kurulumu Platform yönetimi üzerinden yönetin. Formlarla çalışmak için Kuruluş girişi üzerinden oturum açın ve üyesi olduğunuz bir kuruluşu seçin.', 'Formlar ekranından düzenleme yetkiniz olan çalışma alanında bir taslak oluşturun.'],
+        ),
+        links: [link('#forms/create', 'Create your first form', 'İlk formunuzu oluşturun'), link('repo:README.md', 'Demo organization and sample data', 'Demo kuruluşu ve örnek veriler')],
+      },
+    ],
+  },
+  {
+    id: 'forms', title: text('Build and publish forms', 'Form oluşturma ve yayımlama'),
+    summary: text('Design a draft, preview the experience, and share a respondent link.', 'Taslağı tasarlayın, doldurma deneyimini önizleyin ve katılımcı bağlantısını paylaşın.'),
+    sections: [
+      {
+        id: 'create', title: text('Create a draft', 'Taslak oluşturun'),
+        steps: text(
+          ['Create a form in your workspace and open its editor.', 'Add pages and fields. Set labels, required fields and stable data keys. Use repeating sections for lists of related items.', 'Preview editable fields, conditional branches and the mobile layout before publishing.'],
+          ['Çalışma alanında bir form oluşturup düzenleyicisini açın.', 'Sayfaları ve alanları ekleyin. Etiketleri, zorunlu alanları ve veri anahtarlarını belirleyin. İlişkili öğe listeleri için tekrarlanan bölümler kullanın.', 'Yayımlamadan önce alanları, koşullu dalları ve mobil yerleşimi önizleyin.'],
+        ),
+      },
+      {
+        id: 'publish', title: text('Publish and share', 'Yayımlayın ve paylaşın'),
+        paragraphs: text(
+          ['Publishing creates an immutable form version. Copy the respondent link from the published form and test it in a separate browser session. Choose any access restrictions or verification the form requires.', 'Send a test response and check that it appears in the organization inbox. Change a draft and publish a new version when you need to update the form.'],
+          ['Yayımlama, değiştirilemeyen bir form sürümü oluşturur. Yayımlanan formdan katılımcı bağlantısını kopyalayıp ayrı bir tarayıcı oturumunda deneyin. Formun gerektirdiği erişim kısıtlarını veya doğrulama adımlarını seçin.', 'Bir deneme yanıtı gönderip kuruluşun gelen kutusunda göründüğünü kontrol edin. Formu güncellemek için taslağı düzenleyip yeni bir sürüm yayımlayın.'],
+        ),
+        links: [link('#rules', 'Expression rules', 'İfade kuralları'), link('repo:apps/docs/content/form-embedding.md', 'Embed a published form', 'Yayımlanan formu gömün')],
+      },
+    ],
+  },
+  {
+    id: 'rules', title: text('Rules and expressions', 'Kurallar ve ifadeler'),
+    summary: text('Use the form’s data keys to control visibility, validation and calculations.', 'Görünürlüğü, doğrulamayı ve hesaplamaları formun veri anahtarlarıyla yönetin.'),
+    sections: [
+      {
+        id: 'visibility', title: text('Add a visibility condition', 'Görünürlük koşulu ekleyin'),
+        paragraphs: text(
+          ['Reference a field by its data key in a rule. The example makes a condition true when the delivery option is set to the stored value pickup. Test both outcomes and a missing field value in preview.'],
+          ['Bir kuralda alana veri anahtarıyla başvurun. Örnekte teslimat seçeneğinin kayıtlı değeri pickup olduğunda koşul doğrudur. Önizlemede iki sonucu ve alanın boş olduğu durumu deneyin.'],
+        ),
+        code: 'delivery_method == "pickup"',
+      },
+      {
+        id: 'evaluation', title: text('Understand evaluation scope', 'Değerlendirme kapsamını anlayın'),
+        paragraphs: text(
+          ['Rules use effective values from the current form scope. In a repeating section, $item and $index identify the current row. The server evaluates the rules again at submission and removes values from hidden or disabled fields.'],
+          ['Kurallar, geçerli form kapsamındaki etkin değerleri kullanır. Tekrarlanan bölümlerde $item ve $index geçerli satırı belirtir. Sunucu, gönderim sırasında kuralları yeniden değerlendirir ve gizli veya devre dışı alan değerlerini çıkarır.'],
+        ),
+        links: [link('repo:docs/specs/05-expression-language.md', 'Expression syntax, operators and standard functions', 'İfade sözdizimi, operatörler ve standart işlevler')],
+      },
+    ],
+  },
+  {
+    id: 'documents', title: text('Documents and PDF', 'Belgeler ve PDF'),
+    summary: text('Design the printable layout and verify the resulting A4 document.', 'Baskı yerleşimini tasarlayın ve oluşan A4 belgeyi doğrulayın.'),
+    sections: [{
+      id: 'templates', title: text('Publish a document template', 'Belge şablonu yayımlayın'),
+      steps: text(
+        ['Open the form’s PDF designer and choose a layout. Place the fields required in the archive and group related values on the page.', 'Preview the layout before publishing the template. Use a representative response with long labels and repeating rows to check page breaks.', 'Generate a document from a test response or through a workflow step. Open the private download from an authorized account and verify the output.'],
+        ['Formun PDF tasarımcısını açıp yerleşimi seçin. Arşivde bulunması gereken alanları yerleştirin ve ilişkili değerleri sayfada gruplayın.', 'Şablonu yayımlamadan önce önizleyin. Sayfa geçişlerini uzun etiketler ve tekrarlanan satırlar içeren temsili bir yanıtla sınayın.', 'Deneme yanıtından veya bir iş akışı adımından belge üretin. Yetkili bir hesapla özel indirme bağlantısını açıp çıktıyı doğrulayın.'],
+      ),
+      links: [link('repo:docs/specs/phases/phase-4-documents-pdf.md', 'PDF layouts and overlay templates', 'PDF yerleşimleri ve üst katman şablonları'), link('#deployment', 'Set up the PDF renderer', 'PDF işleyicisini kurun')],
+    }],
+  },
+  {
+    id: 'workflows', title: text('Approval workflows', 'Onay iş akışları'),
+    summary: text('Assign reviews and test each outcome before activating a workflow.', 'İnceleme görevlerini atayın ve akışı etkinleştirmeden her sonucu sınayın.'),
+    sections: [{
+      id: 'approvals', title: text('Set up an approval flow', 'Onay akışı kurun'),
+      steps: text(
+        ['Create a workflow for the form and choose when new responses start it.', 'Add a review task, choose the responsible role or member, and connect the approve and reject outcomes. Add a notification or document step where the process requires it.', 'Simulate the branches, publish the workflow, and submit a test response. Verify that the assigned reviewer sees the task and that the recorded decision runs the expected branch.'],
+        ['Form için bir iş akışı oluşturun ve yeni yanıtların akışı ne zaman başlatacağını seçin.', 'İnceleme görevi ekleyin, sorumlu rolü veya üyeyi seçin ve onay ile ret sonuçlarını bağlayın. İşlem gerektiriyorsa bildirim veya belge adımı ekleyin.', 'Dalları simüle edin, iş akışını yayımlayın ve deneme yanıtı gönderin. Atanan üyenin görevi gördüğünü ve kaydedilen kararın beklenen dalı çalıştırdığını doğrulayın.'],
+      ),
+      links: [link('repo:docs/specs/phases/phase-6-workflow.md', 'Workflow steps, assignments and outcomes', 'İş akışı adımları, atamalar ve sonuçlar')],
+    }],
+  },
+  {
+    id: 'ai', title: text('AI tools', 'Yapay zekâ araçları'),
+    summary: text('Configure an approved model and review suggested form changes.', 'Onaylı bir model yapılandırın ve önerilen form değişikliklerini inceleyin.'),
+    sections: [{
+      id: 'builder', title: text('Use AI in the form builder', 'Form düzenleyicisinde yapay zekâyı kullanın'),
+      steps: text(
+        ['Enable an available AI provider in the organization and select the allowed model for the builder. Keep provider credentials in the organization secret settings.', 'Describe the form’s purpose and ask for the fields and rules you need. Review the proposed changes, then apply the accepted changes to the draft.', 'Check data keys, required fields, conditional branches and the form in preview before publishing.'],
+        ['Kuruluşta kullanılabilir bir yapay zekâ sağlayıcısını etkinleştirip düzenleyici için izinli modeli seçin. Sağlayıcı kimlik bilgilerini kuruluşun sır ayarlarında saklayın.', 'Formun amacını açıklayın ve gereken alanları ve kuralları isteyin. Önerilen değişiklikleri inceleyip kabul ettiklerinizi taslağa uygulayın.', 'Yayımlamadan önce veri anahtarlarını, zorunlu alanları, koşullu dalları ve form önizlemesini kontrol edin.'],
+      ),
+      links: [link('repo:docs/operations/self-hosting.md', 'Provider configuration and local models', 'Sağlayıcı yapılandırması ve yerel modeller'), link('repo:docs/specs/phases/phase-5-ai.md', 'Builder AI and response processing', 'Form yapay zekâsı ve yanıt işleme')],
+    }],
+  },
+  {
+    id: 'administration', title: text('Organization administration', 'Kuruluş yönetimi'),
+    summary: text('Manage members, roles, workspaces and organization plugins.', 'Üyeleri, rolleri, çalışma alanlarını ve kuruluş eklentilerini yönetin.'),
+    sections: [{
+      id: 'access', title: text('Set up organization access', 'Kuruluş erişimini yapılandırın'),
+      paragraphs: text(
+        ['Use the organization switcher to confirm which organization you are managing. Create workspaces for the teams or projects you need to isolate. Invite members and assign roles that grant the required workspace or organization permissions.', 'Enable installed plugins in the organization when their capabilities are needed. Check provider settings with an authorized member before making the feature available to forms.'],
+        ['Yönettiğiniz kuruluşu kuruluş seçicisinden doğrulayın. Ayrı erişim gerektiren ekip veya projeler için çalışma alanları oluşturun. Üyeleri davet edip gereken çalışma alanı veya kuruluş yetkilerini veren rolleri atayın.', 'Gerektiğinde kurulu eklentileri kuruluşta etkinleştirin. Özelliği formlara açmadan önce sağlayıcı ayarlarını yetkili bir üyeyle doğrulayın.'],
+      ),
+      links: [link('#security', 'Account and organization security', 'Hesap ve kuruluş güvenliği'), link('repo:docs/specs/01-architecture.md', 'Organization and workspace boundaries', 'Kuruluş ve çalışma alanı sınırları')],
+    }],
+  },
+  {
+    id: 'security', title: text('Security and privacy', 'Güvenlik ve gizlilik'),
+    summary: text('Protect sign-in, respondent access and private records.', 'Oturum açmayı, katılımcı erişimini ve özel kayıtları koruyun.'),
+    sections: [{
+      id: 'review', title: text('Review a form before sharing it', 'Formu paylaşmadan önce erişimi inceleyin'),
+      steps: text(
+        ['Use HTTPS and verify the configured public URL before issuing links. Check organization sign-in and MFA policy with a test member.', 'Check the respondent link expiry and required verification. Run the flow as a respondent and confirm what information the link reveals.', 'Review who can read responses, sensitive values, exported files and uploaded attachments. Keep backups and exported audit records in restricted storage.'],
+        ['Bağlantı oluşturmadan önce HTTPS kullanın ve ayarlanan genel URL’yi doğrulayın. Kuruluş girişini ve MFA politikasını bir deneme üyesiyle kontrol edin.', 'Katılımcı bağlantısının süresini ve doğrulama gereksinimlerini inceleyin. Akışı katılımcı olarak deneyip bağlantının hangi bilgileri gösterdiğini doğrulayın.', 'Yanıtları, hassas değerleri, dışa aktarımları ve yüklenen ekleri kimin okuyabildiğini inceleyin. Yedekleri ve dışa aktarılan denetim kayıtlarını sınırlı erişimli depoda saklayın.'],
+      ),
+      links: [link('repo:docs/security/data-protection.md', 'Data protection inventory', 'Veri koruma envanteri'), link('repo:docs/operations/network-connections.md', 'Network connections inventory', 'Ağ bağlantıları envanteri')],
+    }],
+  },
+  {
+    id: 'deployment', title: text('Deployment and operations', 'Dağıtım ve işletim'),
+    summary: text('Operate Compose or Helm, configure domains, and recover from backups.', 'Compose veya Helm kurulumunu işletin, alan adlarını ayarlayın ve yedekten geri yükleyin.'),
+    sections: [
+      {
+        id: 'hosting', title: text('Choose how to deploy', 'Dağıtım yöntemini seçin'),
+        paragraphs: text(
+          ['Use the bundled Compose deployment on a single host. For Kubernetes, use the Helm chart with your PostgreSQL connection, installation secret, persistent storage and ingress configuration.', 'Configure the public URL and TLS before exposing the service. Keep PostgreSQL and private object storage within their intended network boundaries. Use the renderer instructions when documents require a separate renderer service.'],
+          ['Tek sunucuda depoyla gelen Compose dağıtımını kullanın. Kubernetes için Helm şemasını PostgreSQL bağlantınız, kurulum sırrınız, kalıcı deponuz ve ingress ayarınızla uygulayın.', 'Servisi dış erişime açmadan önce genel URL’yi ve TLS’i yapılandırın. PostgreSQL’i ve özel nesne deposunu kendi ağ sınırlarında tutun. Belgeler ayrı işleyici gerektiriyorsa PDF işleyici kılavuzunu kullanın.'],
+        ),
+        links: [link('#getting-started/install', 'Compose quickstart', 'Compose hızlı başlangıç'), link('repo:deploy/helm/wrongform/README.md', 'Helm chart guide', 'Helm şeması rehberi'), link('repo:apps/docs/content/deploy/custom-domains.md', 'Custom domains', 'Özel alan adları'), link('repo:docs/operations/self-hosting.md', 'Self-hosting and renderer settings', 'Kendi sunucunda barındırma ve PDF ayarları')],
+      },
+      {
+        id: 'backup', title: text('Verify a backup before relying on it', 'Yedeğe güvenmeden önce doğrulayın'),
+        paragraphs: text(
+          ['Create a database archive and private-object inventory with the WrongForm backup command. Store the object bytes, installation keys and database role definitions separately.', 'Run backup verification against a maintenance PostgreSQL connection. Use a separate, empty database with the required roles for a restore rehearsal. Confirm database rows, migrations, audit chains and access to the recovered objects before attaching the app.'],
+          ['WrongForm yedekleme komutuyla bir veritabanı arşivi ve özel nesne envanteri oluşturun. Nesne dosyalarını, kurulum anahtarlarını ve veritabanı rol tanımlarını ayrı saklayın.', 'Bakımı yapmaya ayrılmış bir PostgreSQL bağlantısıyla yedeği doğrulayın. Geri yükleme provasında gerekli rollere sahip ayrı ve boş bir veritabanı kullanın. Uygulamayı bağlamadan önce satırları, migration kayıtlarını, denetim zincirlerini ve kurtarılan dosyalara erişimi doğrulayın.'],
+        ),
+        links: [link('repo:docs/operations/self-hosting.md', 'Backup, restore and verification commands', 'Yedekleme, geri yükleme ve doğrulama komutları')],
+      },
+    ],
+  },
+  {
+    id: 'integrations', title: text('HTTP integrations', 'HTTP entegrasyonları'),
+    summary: text('Find HTTP operations, generate TypeScript types and receive webhook events.', 'HTTP işlemlerini bulun, TypeScript tipleri üretin ve webhook olaylarını alın.'),
+    sections: [{
+      id: 'clients', title: text('Integrate with your installation', 'Kurulumunuzla entegrasyon kurun'),
+      paragraphs: text(
+        ['Download /api/v1/openapi.json from your installation. Use its operation IDs and declared authentication gates to choose the right credentials for management, respondent and platform calls.', 'Configure a webhook for the events your receiver needs. Verify the delivery signature and use the delivery identifier to handle retries without repeating side effects.'],
+        ['Kurulumunuzdan /api/v1/openapi.json belgesini indirin. Yönetim, katılımcı ve platform isteklerinde doğru kimlik bilgilerini seçmek için işlem kimliklerine ve belirtilen doğrulama kapılarına bakın.', 'Alıcınızın gerektirdiği olaylar için webhook yapılandırın. Teslimat imzasını doğrulayın ve yeniden denemelerde aynı işlemi tekrar etmemek için teslimat kimliğini kullanın.'],
+      ),
+      links: [link('./api.html', 'HTTP API reference', 'HTTP API referansı'), link('repo:apps/docs/content/api/openapi.md', 'Generate TypeScript types', 'TypeScript tipleri üretin'), link('repo:apps/docs/content/api/webhooks.md', 'Consume webhooks', 'Webhook olaylarını alın')],
+    }],
+  },
+  {
+    id: 'plugins', title: text('Plugin development', 'Eklenti geliştirme'),
+    summary: text('Create a plugin with the public SDK and run its conformance checks.', 'Public SDK ile bir eklenti oluşturup uyumluluk denetimlerini çalıştırın.'),
+    sections: [{
+      id: 'create', title: text('Start from a template', 'Şablondan başlayın'),
+      paragraphs: text(
+        ['Generate a starter in the WrongForm workspace. Keep shared field and validation definitions isomorphic. Declare each contribution and permission in the manifest, then register it through the public SDK.'],
+        ['WrongForm çalışma alanında bir başlangıç paketi üretin. Ortak alan ve doğrulama tanımlarının sunucu ve tarayıcıda çalışmasını sağlayın. Her katkıyı ve izni bildirgeye ekleyip public SDK üzerinden kaydedin.'],
+      ),
+      code: 'pnpm plugin:new my-field --template field\npnpm install\npnpm --filter wrongform-plugin-my-field build\npnpm --filter wrongform-plugin-my-field check',
+      links: [link('./sdk.html', 'Plugin SDK reference', 'Eklenti SDK referansı'), link('repo:docs/specs/06-plugin-sdk.md', 'Manifest and plugin lifecycle', 'Bildirge ve eklenti yaşam döngüsü')],
+    }],
+  },
+  {
+    id: 'country-packs', title: text('Country packs', 'Ülke paketleri'),
+    summary: text('Add local identifiers, address formats, messages and consent blocks.', 'Yerel kimlik numarası, adres biçimi, mesaj ve onay blokları ekleyin.'),
+    sections: [{
+      id: 'locale', title: text('Build a country plugin', 'Ülke eklentisi geliştirin'),
+      paragraphs: text(
+        ['Start from the locale template. Replace xx with the lowercase country code. Implement identifier validation and enter verified address and phone metadata. Add localized messages and review each consent block before enabling the plugin.'],
+        ['Locale şablonuyla başlayın. xx yerine küçük harfle ülke kodunu yazın. Kimlik doğrulama kuralını, doğrulanmış adres biçimini ve telefon bilgilerini ekleyin. Eklentiyi etkinleştirmeden önce yerelleştirilmiş mesajları ve onay bloklarını gözden geçirin.'],
+      ),
+      code: 'pnpm plugin:new locale-xx --template locale\npnpm install\npnpm --filter wrongform-plugin-locale-xx build\npnpm --filter wrongform-plugin-locale-xx check',
+      links: [link('#plugins', 'Plugin development guide', 'Eklenti geliştirme rehberi'), link('repo:docs/specs/phases/phase-8-ecosystem.md', 'Country package conventions', 'Ülke paketi kuralları')],
+    }],
+  },
+]
