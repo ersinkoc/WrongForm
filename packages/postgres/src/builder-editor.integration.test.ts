@@ -1303,10 +1303,19 @@ async function checkAiToolbarLayout(page: Page) {
   const pages = canvas.getByRole('navigation', { name: 'Form pages', exact: true })
   const actions = canvas.getByRole('group', { name: 'Editor tools', exact: true })
   async function checkCanvasTools() {
-    const [pageRow, toolRow] = await Promise.all([pages.boundingBox(), actions.boundingBox()])
-    if (!pageRow || !toolRow) throw new Error('Expected separate page navigation and form tools')
-    expect(toolRow.y).toBeGreaterThanOrEqual(pageRow.y + pageRow.height)
-    expect(await actions.evaluate(element => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1)
+    await expect.poll(() => pages.or(actions).evaluateAll(elements => {
+      const strip = elements.find(element => element.matches('nav'))
+      const tools = elements.find(element => element.getAttribute('role') === 'group')
+      if (!strip || !tools) return null
+      const pageRow = strip.getBoundingClientRect()
+      const toolRow = tools.getBoundingClientRect()
+      return {
+        navigationVisible: pageRow.height > 0,
+        toolsVisible: toolRow.height > 0,
+        toolsBelowNavigation: toolRow.top >= pageRow.bottom,
+        toolsFit: tools.scrollWidth - tools.clientWidth <= 1,
+      }
+    })).toEqual({ navigationVisible: true, toolsVisible: true, toolsBelowNavigation: true, toolsFit: true })
     await browserExpect(actions.getByRole('button', { name: 'Check form', exact: true })).toBeVisible()
   }
   for (const width of [1440, 1120]) {

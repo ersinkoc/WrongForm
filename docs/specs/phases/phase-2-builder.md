@@ -1205,7 +1205,7 @@ Düzenleme yetkisi olan kullanıcı doldurma ayarlarında otomatik kayıt, e-pos
 - Bağımlılık: P2-T08ad, P2-T08az1
 - Referans: §2.6, ADR 0693 ve ADR 1284
 - Dosyalar: `packages/builder-react/src/builder.tsx`, `packages/builder-react/src/builder.module.css`, `packages/postgres/src/builder-editor.integration.test.ts`
-- Kabul kriterleri: Sayfa şeridi form araçlarının üzerinde ayrı gruptur. 1.440, 1.120 ve 390 pikselde araçlar taşmaz. Form adı ve görünüm sekmeleri ADR 0693 yerleşimini korur.
+- Kabul kriterleri: Sayfa şeridi form araçlarının üzerinde ayrı gruptur. 1.440, 1.120 ve 390 pikselde araçlar taşmaz. Form adı ve görünüm sekmeleri ADR 0693 yerleşimini korur. Tarayıcı provası, genişlik değişiminden sonra sayfa şeridi ve araçların konumunu aynı DOM ölçümünde karşılaştırır.
 - Doğrulama: Dört PostgreSQL destekli üretim ve Vite senaryosu geçti. Türkçe önizlemede üç genişlikte yatay taşma ve axe ihlali gözlenmedi. Genel doğrulamada 3.025 test geçti.
 
 ### P2-T08ba — Dar ekrana geçişte ilk alan seçimi
