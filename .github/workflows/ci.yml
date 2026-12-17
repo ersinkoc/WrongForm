@@ -72,7 +72,61 @@ jobs:
           browsers: chromium firefox webkit
       - run: pnpm test:isomorphic
 
+  postgres-image:
+    name: Prepare PostgreSQL image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    outputs:
+      artifact-id: ${{ steps.upload.outputs.artifact-id }}
+      cache-key: ${{ steps.image-cache.outputs.cache-primary-key }}
+      archive-sha256: ${{ steps.prepare.outputs.archive-sha256 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-public-docker
+      - name: Select today's image cache
+        id: day
+        run: printf 'utc=%s\n' "$(date -u +%F)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: image-cache
+        continue-on-error: true
+        with:
+          path: ${{ runner.temp }}/wrongform-postgres
+          key: postgres-image-v1-linux-amd64-${{ hashFiles('docker-compose.dev.yml') }}-${{ steps.day.outputs.utc }}
+      - name: Prepare the PostgreSQL archive
+        id: prepare
+        run: |
+          directory="$RUNNER_TEMP/wrongform-postgres"
+          archive="$directory/image.tar.gz"
+          mkdir -p "$directory"
+          if [[ -s "$archive" && -s "$directory/archive-sha256" ]] &&
+            archive_sha256=$(bash tooling/ci/postgres-image.sh load "$archive" "$(cat "$directory/archive-sha256")"); then
+            echo "Reused today's PostgreSQL image"
+            echo "reused=true" >> "$GITHUB_OUTPUT"
+          else
+            archive_sha256=$(bash tooling/ci/postgres-image.sh save "$archive")
+            printf '%s\n' "$archive_sha256" > "$directory/archive-sha256"
+          fi
+          printf 'archive-sha256=%s\n' "$archive_sha256" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.image-cache.outcome == 'success' && steps.image-cache.outputs.cache-hit != 'true'
+        continue-on-error: true
+        with:
+          path: ${{ runner.temp }}/wrongform-postgres
+          key: ${{ steps.image-cache.outputs.cache-primary-key }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: upload
+        if: steps.prepare.outputs.reused != 'true'
+        with:
+          name: wrongform-postgres-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/wrongform-postgres/image.tar.gz
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
   postgres:
+    needs: postgres-image
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.shard && 'ubuntu-24.04' || 'ubuntu-latest' }}
     timeout-minutes: 15
@@ -93,7 +147,12 @@ jobs:
       - uses: ./.github/actions/setup-workspace
       - uses: ./.github/actions/setup-playwright
       - uses: ./.github/actions/setup-public-docker
-      - run: docker compose -f docker-compose.dev.yml up -d --wait postgres
+      - uses: ./.github/actions/load-ci-postgres
+        with:
+          artifact-id: ${{ needs.postgres-image.outputs.artifact-id }}
+          cache-key: ${{ needs.postgres-image.outputs.cache-key }}
+          archive-sha256: ${{ needs.postgres-image.outputs.archive-sha256 }}
+      - run: docker compose -f docker-compose.dev.yml up -d --wait --pull never postgres
       - name: Install PDF worker fonts and inspection tools
         if: matrix.shard
         run: |
@@ -184,6 +243,7 @@ jobs:
           pnpm exec vitest run --project node --maxWorkers=1 packages/postgres/src/builder-editor.integration.test.ts
 
   http-latency:
+    needs: postgres-image
     name: PostgreSQL HTTP latency
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -195,7 +255,12 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup-workspace
       - uses: ./.github/actions/setup-public-docker
-      - run: docker compose -f docker-compose.dev.yml up -d --wait --pull always postgres
+      - uses: ./.github/actions/load-ci-postgres
+        with:
+          artifact-id: ${{ needs.postgres-image.outputs.artifact-id }}
+          cache-key: ${{ needs.postgres-image.outputs.cache-key }}
+          archive-sha256: ${{ needs.postgres-image.outputs.archive-sha256 }}
+      - run: docker compose -f docker-compose.dev.yml up -d --wait --pull never postgres
       - name: Prepare PostgreSQL and build the server
         run: |
           node tooling/db-tests/run.ts
@@ -206,6 +271,7 @@ jobs:
         run: pnpm exec vitest run --project node --maxWorkers=1 --tagsFilter form-library-timing packages/postgres/src/form-library-budget.integration.test.ts
 
   deployment:
+    needs: postgres-image
     name: Docker Compose deployment
     runs-on: ubuntu-24.04
     timeout-minutes: 32
@@ -220,6 +286,11 @@ jobs:
         with:
           browsers: chromium firefox webkit
       - uses: ./.github/actions/setup-public-docker
+      - uses: ./.github/actions/load-ci-postgres
+        with:
+          artifact-id: ${{ needs.postgres-image.outputs.artifact-id }}
+          cache-key: ${{ needs.postgres-image.outputs.cache-key }}
+          archive-sha256: ${{ needs.postgres-image.outputs.archive-sha256 }}
       - run: sh deploy/helm/check-egress.sh
       - run: deploy/smoke.sh --browser
         env:
@@ -352,6 +423,7 @@ jobs:
           if-no-files-found: warn
 
   dedicated-database:
+    needs: postgres-image
     name: Dedicated tenant database
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -361,6 +433,11 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup-workspace
       - uses: ./.github/actions/setup-public-docker
+      - uses: ./.github/actions/load-ci-postgres
+        with:
+          artifact-id: ${{ needs.postgres-image.outputs.artifact-id }}
+          cache-key: ${{ needs.postgres-image.outputs.cache-key }}
+          archive-sha256: ${{ needs.postgres-image.outputs.archive-sha256 }}
       - run: |
           deploy/smoke-database-targets.sh --reporter=default --reporter=json --outputFile.json="$RUNNER_TEMP/wrongform-dedicated-tests.json"
           node tooling/security/authorization-evidence.ts collect "$RUNNER_TEMP/wrongform-dedicated-tests.json" \
@@ -373,6 +450,7 @@ jobs:
           if-no-files-found: error
 
   saml-keycloak:
+    needs: postgres-image
     name: ${{ matrix.check }} federation with Keycloak
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -391,7 +469,12 @@ jobs:
       - uses: ./.github/actions/setup-workspace
       - uses: ./.github/actions/setup-playwright
       - uses: ./.github/actions/setup-public-docker
-      - run: docker compose -f docker-compose.dev.yml up -d --wait postgres
+      - uses: ./.github/actions/load-ci-postgres
+        with:
+          artifact-id: ${{ needs.postgres-image.outputs.artifact-id }}
+          cache-key: ${{ needs.postgres-image.outputs.cache-key }}
+          archive-sha256: ${{ needs.postgres-image.outputs.archive-sha256 }}
+      - run: docker compose -f docker-compose.dev.yml up -d --wait --pull never postgres
       - env:
           WRONGFORM_KEYCLOAK_PROTOCOL: ${{ matrix.protocol }}
         run: |

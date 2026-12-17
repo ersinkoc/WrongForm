@@ -189,6 +189,7 @@ Tercih sırası: (1) @oxog paketi, (2) kendi kodumuz / platform API'si, (3) aşa
 - Noto fontları ve Poppler, PDF bütünleşme testlerini çalıştıran iki genel PostgreSQL parçasına sabit `ubuntu-24.04` çalıştırıcısının imzalı Ubuntu arşivinden kurulur. Kaynak dosyası ve başarılı indeks yenilemesi kurulumun önkoşuludur. Dört editör parçası belge çıktısı fixture'larını kullanır. Bkz. [ADR 1172](../adr/1172-scope-ci-pdf-package-installation.md) ve [ADR 1176](../adr/1176-pin-postgres-ci-runner.md).
 - GitHub kaynak işi genel kapsam sınamalarını iki worker ile çalıştırır. Motor ve renderer süre ölçümleri ayrı tek worker çalıştırmalarında yapılır.
 - Genel imaj kullanan Linux CI işleri, iş başına yeni ve boş bir Docker istemci yapılandırmasıyla başlar. Bu ayar PostgreSQL ve editör parçalarını, HTTP gecikmesini, Compose dağıtımını, atanmış veritabanını, Keycloak'u ve PDF görsel denetimini kapsar. İmaj çekme hatası ilgili işi durdurur. [ADR 1339](../adr/1339-use-isolated-docker-configuration-in-ci.md)
+- CI PostgreSQL imajını mevcut Compose etiketinden Linux x64 için bir kez hazırlar. Günlük GitHub Actions önbelleği arşivi yeniden kullanır. Aynı çalışmadaki PostgreSQL, HTTP gecikmesi, dağıtım, atanmış veritabanı ve Keycloak işleri yeni arşivi artifact kimliğiyle, önbellekteki arşivi tam anahtarla alır ve yüklemeden önce arşiv özetini doğrular. [ADR 1428](../adr/1428-share-the-ci-postgres-image.md)
 - Her eklenti `@wrongform/testing` plugin test kit'inden geçer (`06-plugin-sdk.md §10`).
 - Test dosyaları kaynakla yan yana: `foo.ts` → `foo.test.ts`.
 

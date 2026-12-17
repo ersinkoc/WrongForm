@@ -1648,6 +1648,14 @@ Sayaçlar aynı milisaniyede kabul edilen istekleri aynı satırda birleştirir.
 - Kabul kriterleri: API ve Vite, geçici portu kendi dinleyicisine ayırır. Tarayıcı, bildirim soketi ve yayımlanan bağlantılar gerçek dinleyici adreslerini kullanır. Vite ve üretim senaryoları mevcut süre eşikleriyle geçer.
 - Doğrulama: GitHub ile aynı editör test dilimindeki 24 tarayıcı senaryosu geçti. Bütünleşik yerel doğrulamada 2.900 test geçti.
 
+### P1-T25g — CI PostgreSQL imajını işlere dağıt
+- [x] Durum
+- Bağımlılık: P1-T25d, P1-T25e
+- Referans: `02 §9`, ADR 1339, ADR 1428
+- Dosyalar: CI iş akışı, ortak imaj yükleme eylemi ve imaj arşivi komutu
+- Kabul kriterleri: PostgreSQL kullanan Linux işleri tek üreticinin arşivini alır. Arşiv özeti yüklemeden önce, imaj etiketi ve mimarisi yüklemeden sonra doğrulanır. Compose yerel imajla açılır. Günlük önbellek yalnız ana dal gönderiminde yazılır.
+- Doğrulama: Gerçek Docker arşivi yüklendi, PostgreSQL 19.0 `--pull never` ile açıldı ve SQL sorgusu geçti. Sıcak önbellek provası çekme çağrısı yapmadı. Bozuk arşiv ve yanlış mimari reddedildi. `actionlint` ve `pnpm verify` geçti.
+
 ## 4. Çıkış kapısı
 
 - [x] `pnpm verify` ve tüm E2E testleri yeşil; kapsam eşikleri sağlanıyor (`22e79dc` yerel provası, P1-T25).
