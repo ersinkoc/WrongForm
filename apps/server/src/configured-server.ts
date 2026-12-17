@@ -686,6 +686,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
           if (typeof handler === 'function') return handler as McpTransport
         }, resolveInstallationOrigin, options.tenantContent, {
           gateway: tenantAi, draftReviewKey: masterKey, documentStorageAvailable: storage !== undefined,
+          workflow: { authenticateMember: createSessionAuthenticator({ sessions, resolvePermissions, tenantSso }), invoke: invokeWorkflowStep },
           ...(responseRetentionMaxDays !== undefined && { maximumNewRuleDays: responseRetentionMaxDays }),
         }) : []
       const app = createHttpApp({

@@ -1,4 +1,4 @@
-import type { AggregateQuery, FormSchema, FormSchemaDiff, FormValues } from '@wrongform/schema'
+import type { AggregateQuery, FormSchema, FormSchemaDiff, FormValues, WorkflowTaskDecision, WorkflowTaskFilters } from '@wrongform/schema'
 import type { PatchSubmissionMetadata, SubmissionListItem, SubmissionMetadata, SubmissionNoteReceipt, SubmissionSummary, SubmissionsPage } from '@wrongform/schema/inbox'
 import type { Query } from '@wrongform/schema/query'
 
@@ -50,6 +50,8 @@ export interface McpRequestServices {
   readonly querySubmissions?: (input: McpSubmissionQueryInput) => Promise<McpToolOutcome<McpSubmissionPage>>
   readonly updateSubmission?: (input: McpSubmissionUpdateInput) => Promise<McpToolOutcome<McpSubmissionUpdateResult>>
   readonly getSubmission?: (id: string) => Promise<McpToolOutcome<McpSubmissionRecord>>
+  readonly listMyTasks?: (input: WorkflowTaskFilters) => Promise<McpToolOutcome<McpWorkflowTaskList>>
+  readonly completeTask?: (input: McpWorkflowTaskDecision) => Promise<McpToolOutcome<McpWorkflowTaskCompleted>>
   readonly generateDocument?: (input: McpDocumentGenerationInput) => Promise<McpToolOutcome<McpDocumentQueued>>
   readonly aggregateSubmissions?: (input: McpSubmissionAggregateInput) => Promise<McpToolOutcome<McpSubmissionAggregate>>
 }
@@ -175,4 +177,29 @@ export interface McpDocumentGenerationInput {
 export interface McpDocumentQueued {
   readonly id: string
   readonly status: 'queued'
+}
+
+export type McpWorkflowTaskDecision = Omit<WorkflowTaskDecision, 'values'> & { readonly taskId: string }
+
+export interface McpWorkflowTaskCompleted {
+  readonly taskId: string
+  readonly status: 'completed'
+}
+
+export interface McpWorkflowTaskList {
+  readonly items: readonly {
+    readonly id: string
+    readonly runId: string
+    readonly submissionId: string
+    readonly formId: string
+    readonly name: string
+    readonly formTitle?: string
+    readonly title: Readonly<Record<string, string>>
+    readonly responseNumber?: number
+    readonly allowedDecisions: readonly WorkflowTaskDecision['decision'][]
+    readonly requireComment: 'never' | 'onReject' | 'always'
+    readonly createdAt: string
+    readonly dueAt?: string | null
+    readonly completion?: { readonly decision: WorkflowTaskDecision['decision']; readonly at: string }
+  }[]
 }

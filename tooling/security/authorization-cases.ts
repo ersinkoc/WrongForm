@@ -85,6 +85,13 @@ export const authorizationCases = [
     operations: ['callMcp'],
   },
   {
+    id: 'mcp-workflow-member-contract',
+    file: 'packages/postgres/src/mcp.integration.test.ts',
+    title: 'requires the MCP key creator’s member session to decide an assigned workflow task',
+    scenario: 'Live session owner and CSRF proof, scoped assignments, member attribution, and an assigned workflow transaction.',
+    operations: ['callMcp'],
+  },
+  {
     id: 'tenant-key-contract',
     file: 'packages/postgres/src/tenant-api-keys.integration.test.ts',
     title: 'issues tenant keys, protects their replay and resolves the current effective scopes',

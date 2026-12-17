@@ -23,6 +23,8 @@ export type * from './form-proof.js'
 export { readStorageParts } from './storage-parts.js'
 export { selectPublishedAnalyticsEvents } from '@wrongform/schema'
 export type * from './mcp.js'
+export { workflowTaskDecisionSchema as mcpTaskDecisionSchema, workflowTaskFiltersSchema as mcpTaskFiltersSchema,
+  workflowTaskIdSchema as mcpTaskIdSchema } from '@wrongform/schema'
 export { querySchema as mcpSubmissionQuerySchema } from '@wrongform/schema/query'
 export { aggregateQuerySchema as mcpSubmissionAggregateSchema } from '@wrongform/schema'
 export { createSubmissionNoteSchema as mcpSubmissionNoteSchema, documentTemplateIdSchema as mcpDocumentTemplateIdSchema, patchSubmissionMetadataSchema as mcpSubmissionMetadataSchema } from '@wrongform/schema/inbox'

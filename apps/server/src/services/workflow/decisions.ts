@@ -1,7 +1,7 @@
 import { v } from '@oxog/vld'
 import { WfError } from '@wrongform/kernel'
 import type { DatabasePools, OutboxTransaction, SqlExecutor, TenantContentRouter, WrongformKernel } from '@wrongform/kernel'
-import type { StepResult } from '@wrongform/workflow-engine'
+import type { StepResult, WorkflowTaskDecision } from '@wrongform/workflow-engine'
 import { workflowBatchApprovalSchema, workflowTaskDecisionSchema, workflowTaskIdSchema } from '@wrongform/workflow-engine'
 import { maxRespondentSubmissionBytes } from '../../api/schemas/respondent.js'
 import { jsonBodyRoute } from '../../http/json.js'
@@ -100,6 +100,13 @@ async function saveDecision(tx: OutboxTransaction, { actor, now, runScope, run, 
   await tx.emit('workflow.task.completed', { runId, stepId: step.id, decision }, { subject: { type: 'workflow_task', id: task.id } })
 }
 
+export async function completeWorkflowMemberTask(tx: OutboxTransaction, scope: FormScope, authority: SqlExecutor, id: string,
+  { decision, comment }: Omit<WorkflowTaskDecision, 'values'>, invoke: Invoke, signal: AbortSignal) {
+  const loaded = await loadDecision(tx, scope, id, true, authority)
+  checkDecision(loaded.task, decision, comment)
+  await saveDecision(tx, loaded, loaded.response, decision, comment, invoke, signal, authority)
+}
+
 export function createWorkflowTaskDecisionRoute(kernel: Pick<WrongformKernel, 'requests' | 'events' | 'registries' | 'hooks' | 'isCurrentPlugin'>,
   invoke: Invoke, database?: Pick<DatabasePools, 'withTenant'>, protection?: ReturnType<typeof createProtectedResponseValues>,
   content?: Pick<TenantContentRouter, 'read' | 'write'>): HttpRoute {
@@ -121,10 +128,11 @@ export function createWorkflowTaskDecisionRoute(kernel: Pick<WrongformKernel, 'r
     }) : undefined
     const edit = prepared && values ? await edits.validate(prepared, values, request.signal) : undefined
     await withScope(async (tx, scope, authority) => {
+      if (!prepared) return completeWorkflowMemberTask(tx, scope, authority, id, input, invoke, request.signal)
       const loaded = await loadDecision(tx, scope, id, true, authority)
       const { response, task } = loaded
       checkDecision(task, decision, comment)
-      const responseForStep = prepared ? await edits.apply(tx, scope, response, prepared, edit, request, authority) : response
+      const responseForStep = await edits.apply(tx, scope, response, prepared, edit, request, authority)
       await saveDecision(tx, loaded, responseForStep, decision, comment, invoke, request.signal, authority)
     })
     return new Response(null, { status: 204, headers: { 'Cache-Control': 'no-store' } })

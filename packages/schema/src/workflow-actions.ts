@@ -25,3 +25,24 @@ export const workflowActionContextSchema = v.strictObject({
 
 export type WorkflowActionContext = v.infer<typeof workflowActionContextSchema>
 export type WorkflowActionInput = v.infer<typeof workflowActionInputSchema>
+
+export const workflowTaskIdSchema = v.string().regex(/^wft_[0-9A-HJKMNP-TV-Z]{26}$/u)
+
+const taskDecisions = v.enum(['approved', 'rejected', 'changes_requested', 'done', 'resubmitted'])
+export const workflowTaskDecisionSchema = v.strictObject({
+  decision: taskDecisions, comment: v.string().trim().max(4_000).exactOptional(),
+  values: v.record(v.json<unknown>()).exactOptional(),
+})
+export const workflowTaskFilterFields = {
+  status: v.enum(['open', 'completed']),
+  formId: v.string().regex(/^frm_[0-9A-HJKMNP-TV-Z]{26}$/u),
+  deadline: v.enum(['soon', 'none']),
+} as const
+export const workflowTaskFiltersSchema = v.strictObject({
+  status: workflowTaskFilterFields.status.exactOptional(),
+  formId: workflowTaskFilterFields.formId.exactOptional(),
+  deadline: workflowTaskFilterFields.deadline.exactOptional(),
+})
+export type WorkflowTaskFilters = v.infer<typeof workflowTaskFiltersSchema>
+
+export type WorkflowTaskDecision = v.infer<typeof workflowTaskDecisionSchema>

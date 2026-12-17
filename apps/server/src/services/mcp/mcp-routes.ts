@@ -10,6 +10,8 @@ import type { McpAuthoringOptions } from './form-authoring.js'
 import { createMcpFormEdits } from './form-edits.js'
 import { createMcpFormSnapshots } from './form-snapshots.js'
 import { createMcpSubmissions, createMcpSubmissionUpdater } from './submissions.js'
+import { createMcpWorkflowTasks, isMcpWorkflowMember, readMcpWorkflowMember } from './workflow-tasks.js'
+import type { McpWorkflowOptions } from './workflow-tasks.js'
 
 const path = '/api/v1/plugins/mcp/mcp' as const
 const headers = { 'Cache-Control': 'no-store' }
@@ -26,13 +28,14 @@ function pageRequest(request: Request, { limit, cursor }: McpFormListInput) {
 
 export function createMcpRoutes(kernel: McpHost, transport: () => McpTransport | undefined,
   resolveOrigin: () => Promise<URL>, content?: Pick<TenantContentRouter, 'read'> & Partial<Pick<TenantContentRouter, 'write'>>,
-  options: McpAuthoringOptions & { readonly documentStorageAvailable?: boolean } = {}): readonly HttpRoute[] {
+  options: McpAuthoringOptions & { readonly documentStorageAvailable?: boolean; readonly workflow?: McpWorkflowOptions } = {}): readonly HttpRoute[] {
   const withScope = withFormScope(kernel)
   const list = createFormList(kernel, content)
   const getForm = createMcpFormSnapshots(kernel, content)
   const submissions = createMcpSubmissions(kernel, content)
   const listWorkspaces = createFormWorkspaceList(kernel)
   const writable = content?.write ? { read: content.read, write: content.write } : undefined
+  const workflow = options.workflow && createMcpWorkflowTasks(kernel, options.workflow.invoke, content, writable)
   const updateSubmission = !content || writable ? createMcpSubmissionUpdater(kernel, writable) : undefined
   const queueDocument = options.documentStorageAvailable && (!content || writable)
     ? createDocumentRenderRequest({ kernel, storageAvailable: true, ...(writable && { content: writable }) }) : undefined
@@ -47,7 +50,9 @@ export function createMcpRoutes(kernel: McpHost, transport: () => McpTransport |
     }
     const handle = transport()
     if (!handle) throw new WfError('http.not_found', 'The requested route was not found')
-    const permissions = await withScope(async (tx, scope) => {
+    const member = request.method === 'POST' && options.workflow
+      ? await readMcpWorkflowMember(request, options.workflow.authenticateMember) : undefined
+    const authorized = await withScope(async (tx, scope) => {
       if (!(await kernel.enabledTenantPlugins(scope.tenantId, tx)).has('mcp')) {
         throw new WfError('http.not_found', 'The requested route was not found')
       }
@@ -55,9 +60,9 @@ export function createMcpRoutes(kernel: McpHost, transport: () => McpTransport |
         tenantId: scope.tenantId, actor: { type: 'apiKey', id: scope.actor.id }, action: 'mcp.request',
         subject: { type: 'tenant', id: scope.tenantId }, data: { via: 'mcp' }, occurredAt: scope.now.toISOString(),
       })
-      return scope.permissions
+      return { permissions: scope.permissions, ...(member && await isMcpWorkflowMember(tx, scope, member) && { member }) }
     })
-    return { handle, permissions }
+    return { handle, ...authorized }
   }
 
   return [{
@@ -70,7 +75,7 @@ export function createMcpRoutes(kernel: McpHost, transport: () => McpTransport |
     },
     async handler(event) {
       const { request } = event
-      const { handle, permissions } = await authorize(event)
+      const { handle, permissions, member } = await authorize(event)
       const protocolHeaders = new Headers()
       for (const name of ['accept', 'mcp-protocol-version', 'mcp-method', 'mcp-name']) {
         const value = request.headers.get(name)
@@ -105,6 +110,7 @@ export function createMcpRoutes(kernel: McpHost, transport: () => McpTransport |
         ...(authoring && can(permissions, 'forms:publish') && { publishForm: authoring.publishForm }),
         ...(edits && can(permissions, 'forms:edit') && edits),
         ...(can(permissions, 'submissions:read') && submissions),
+        ...(workflow && member && workflow(member, request.signal)),
         ...(updateSubmission && can(permissions, 'submissions:edit') && { updateSubmission }),
         ...(queueDocument && can(permissions, 'submissions:read') && can(permissions, 'documents:read')
           && can(permissions, 'documents:generate') && {

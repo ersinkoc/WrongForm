@@ -1,11 +1,13 @@
 import { v } from '@oxog/vld'
 import { can, dataKeySchema, WfError, workflowActionSummaryKeysSchema } from '@wrongform/kernel'
-import type { TenantContentReader, WorkflowTaskRecord, WrongformKernel } from '@wrongform/kernel'
+import type { SqlExecutor, TenantContentReader, WorkflowTaskRecord, WrongformKernel } from '@wrongform/kernel'
 import { workflowTaskFilterFields, workflowTaskFiltersSchema, workflowTaskIdSchema, workflowTaskListSchema } from '@wrongform/workflow-engine'
+import type { WorkflowTaskFilters } from '@wrongform/workflow-engine'
 import { submissionIdSchema } from '../../api/schemas/submissions.js'
 import { jsonResponse } from '../../http/json.js'
 import type { HttpRoute } from '../../http/route.js'
 import { allowedFormWorkspaces, withFormReadScope } from '../forms/form-access.js'
+import type { FormScope } from '../forms/form-access.js'
 import { resolveWorkflowAssignees } from './assignees.js'
 import type { Assign } from './effects.js'
 import { workflowSlaAt, workflowTaskDueAt } from './sla.js'
@@ -79,6 +81,45 @@ const eligibleTasks = `
     OR ($5 = 'completed' AND task.status = 'completed' AND task.completed_by = $2))
 `
 
+export async function readWorkflowTasks(tx: SqlExecutor, scope: FormScope, authority: SqlExecutor,
+  { status = 'open', formId, deadline }: WorkflowTaskFilters, id: string | null, includeForms: boolean) {
+  if (scope.actor.kind !== 'user') return { items: [] }
+  const allowed = allowedFormWorkspaces(scope, 'submissions:read')
+  const [member] = await authority.query(`
+    SELECT member.role_id AS "roleId", CASE WHEN $4::boolean THEN ARRAY(
+      SELECT id FROM core.workspaces WHERE tenant_id = $1 AND archived_at IS NULL
+        AND ($3::text[] IS NULL OR id = ANY($3))
+    ) ELSE $3::text[] END AS workspaces
+    FROM core.tenant_member_directory member
+    WHERE member.tenant_id = $1 AND member.user_id = $2 AND member.status = 'active' AND member.user_active
+  `, [scope.tenantId, scope.actor.id, allowed, authority !== tx])
+  if (!member) return { items: [], ...(includeForms && { forms: [] }) }
+  const { roleId, workspaces } = eligibility.parse(member)
+  const bindings = [scope.tenantId, scope.actor.id, workspaces, id, status, roleId]
+  const rows = await tx.query(`SELECT * FROM (${eligibleTasks}) eligible
+    WHERE ($7::text IS NULL OR "formId" = $7)
+      AND ($8::text IS NULL OR ($8 = 'none' AND "dueAt" IS NULL)
+        OR ($8 = 'soon' AND "dueAt" > now() AND "dueAt" <= now() + interval '24 hours'))
+    ORDER BY COALESCE("completedAt", "createdAt") DESC, id DESC LIMIT 50`, [...bindings, formId ?? null, deadline ?? null])
+  const forms = includeForms ? await tx.query(`
+    SELECT DISTINCT "formId" AS id, "formTitle" AS title FROM (${eligibleTasks}) eligible
+    ORDER BY title, id LIMIT 200
+  `, bindings) : undefined
+  const items = rows.map(raw => {
+    const { spec, createdAt, dueAt, remindedAt, completedAt, decision, kind, delegable, workspaceId, ...row } = listRow.parse(raw)
+    const isOpen = status === 'open'
+    const editableKeys = isOpen && can(scope.permissions, 'submissions:edit', { workspaceId })
+      ? spec.form?.editableKeys?.filter(key => dataKeySchema.safeParse(key).success) : undefined
+    return { ...row, title: spec.title, allowedDecisions: spec.allowedDecisions, createdAt: createdAt.toISOString(), dueAt: dueAt?.toISOString() ?? null,
+      remindedAt: remindedAt?.toISOString() ?? null,
+      ...(completedAt && decision && { completion: { decision, at: completedAt.toISOString() } }),
+      ...(editableKeys?.length && { editableKeys }),
+      ...(isOpen && canApproveInBatch(kind, spec) && { canApproveInBatch: true as const }),
+      canDelegate: isOpen && delegable && spec.allowDelegate === true, requireComment: spec.form?.requireComment ?? 'never' }
+  })
+  return { items, ...(forms && { forms }) }
+}
+
 export function createWorkflowTaskListRoute(kernel: Pick<WrongformKernel, 'requests' | 'events'>,
   content?: Pick<TenantContentReader, 'read'>): HttpRoute {
   const read = withFormReadScope(kernel, content)
@@ -100,44 +141,7 @@ export function createWorkflowTaskListRoute(kernel: Pick<WrongformKernel, 'reque
         [...params].filter(([key]) => key === 'status' || key === 'formId' || key === 'deadline'),
       ))
       if (!parsed.success) throw new WfError('validation.workflow_task_filters', 'The task filters are invalid')
-      const { status = 'open', formId, deadline } = parsed.data
-      const result = await read(async (tx, scope, authority) => {
-        if (scope.actor.kind !== 'user') return { items: [] }
-        const allowed = allowedFormWorkspaces(scope, 'submissions:read')
-        const [member] = await authority.query(`
-          SELECT member.role_id AS "roleId", CASE WHEN $4::boolean THEN ARRAY(
-            SELECT id FROM core.workspaces WHERE tenant_id = $1 AND archived_at IS NULL
-              AND ($3::text[] IS NULL OR id = ANY($3))
-          ) ELSE $3::text[] END AS workspaces
-          FROM core.tenant_member_directory member
-          WHERE member.tenant_id = $1 AND member.user_id = $2 AND member.status = 'active' AND member.user_active
-        `, [scope.tenantId, scope.actor.id, allowed, authority !== tx])
-        if (!member) return { items: [], ...(id === null && { forms: [] }) }
-        const { roleId, workspaces } = eligibility.parse(member)
-        const bindings = [scope.tenantId, scope.actor.id, workspaces, id, status, roleId]
-        const rows = await tx.query(`SELECT * FROM (${eligibleTasks}) eligible
-          WHERE ($7::text IS NULL OR "formId" = $7)
-            AND ($8::text IS NULL OR ($8 = 'none' AND "dueAt" IS NULL)
-              OR ($8 = 'soon' AND "dueAt" > now() AND "dueAt" <= now() + interval '24 hours'))
-          ORDER BY COALESCE("completedAt", "createdAt") DESC, id DESC LIMIT 50`, [...bindings, formId ?? null, deadline ?? null])
-        const forms = id === null ? await tx.query(`
-          SELECT DISTINCT "formId" AS id, "formTitle" AS title FROM (${eligibleTasks}) eligible
-          ORDER BY title, id LIMIT 200
-        `, bindings) : undefined
-        const items = rows.map(raw => {
-          const { spec, createdAt, dueAt, remindedAt, completedAt, decision, kind, delegable, workspaceId, ...row } = listRow.parse(raw)
-          const isOpen = status === 'open'
-          const editableKeys = isOpen && can(scope.permissions, 'submissions:edit', { workspaceId })
-            ? spec.form?.editableKeys?.filter(key => dataKeySchema.safeParse(key).success) : undefined
-          return { ...row, title: spec.title, allowedDecisions: spec.allowedDecisions, createdAt: createdAt.toISOString(), dueAt: dueAt?.toISOString() ?? null,
-            remindedAt: remindedAt?.toISOString() ?? null,
-            ...(completedAt && decision && { completion: { decision, at: completedAt.toISOString() } }),
-            ...(editableKeys?.length && { editableKeys }),
-            ...(isOpen && canApproveInBatch(kind, spec) && { canApproveInBatch: true as const }),
-            canDelegate: isOpen && delegable && spec.allowDelegate === true, requireComment: spec.form?.requireComment ?? 'never' }
-        })
-        return { items, ...(forms && { forms }) }
-      })
+      const result = await read((tx, scope, authority) => readWorkflowTasks(tx, scope, authority, parsed.data, id, id === null))
       return jsonResponse(workflowTaskListSchema.parse(result), 200, { 'Cache-Control': 'no-store' })
     },
   }

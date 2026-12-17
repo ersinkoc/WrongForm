@@ -34,6 +34,8 @@ OIDC oturumunda `/api/v1/me` yalnız giriş yapılan kuruluşun üyeliğini dön
 
 `generate_document` bir `submissionId`, isteğe bağlı `templateId` ve `idempotencyKey` alır. `submissions:read`, `documents:read` ve `documents:generate` gerekir. REST ile ortak hız sınırı ve tekrar kaydı kullanılır. Sonuç `{ id, status: "queued" }` olur ve iş durumu mevcut `GET /api/v1/document-jobs/:id` ucundan izlenir. Bkz. [ADR 1389](../adr/1389-mcp-response-pdf-jobs.md).
 
+`list_my_tasks` isteğe bağlı `status`, `formId` ve `deadline` filtreleri alır. `complete_task`, `taskId`, `decision` ve isteğe bağlı `comment` ile bir üye görevini tamamlar. İki araç da güncel `submissions:read`, anahtarı oluşturan üyenin aynı kuruluştaki etkin oturum çerezleri ve `X-WF-CSRF` ister. Bkz. [ADR 1390](../adr/1390-mcp-member-workflow-tasks.md).
+
 ## 2. Ortak kurallar
 
 Sabit biçimli özel görsel, PDF ve DOCX yüklemelerinde `X-WF-Filename` uzantısı, `Content-Type` ve içerikten saptanan tür aynı biçimi göstermelidir. Uzantı büyük/küçük harfe duyarsızdır. PNG için `.png`, JPEG için `.jpg`, `.jpeg`, `.jpe` ve `.jfif`, WebP için `.webp`, PDF için `.pdf`, DOCX için `.docx` kabul edilir. Desteklenmeyen `Content-Type` için 415 döner. Uzantı veya içerik uyuşmazlığı özel depoya yazımdan önce `422 validation.upload_type` olarak döner. [Yükleme politikası](../security/file-uploads.md) · [ADR 1151](../adr/1151-validate-typed-upload-extensions.md)

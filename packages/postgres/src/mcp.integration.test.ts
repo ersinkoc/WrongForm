@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createApiKeyToken, createIdentitySessions, createRateLimiter, createWrongformKernel, emptySchema, newId, runCoreMigrations } from '@wrongform/kernel'
 import type { DatabasePool, TenantContentRouter } from '@wrongform/kernel'
-import { createDocumentRenderRoutes, createHttpApp, createMcpRoutes, createTenantAuthenticator, sessionCookies } from '@wrongform/server'
+import { createDocumentRenderRoutes, createHttpApp, createMcpRoutes, createSessionAuthenticator, createTenantAuthenticator, sessionCookies } from '@wrongform/server'
 import { expect, test, vi } from 'vitest'
 import { seedRealtimeFormRows } from './draft-realtime-test-fixture.js'
 import { identityDatabase } from './identity-test-fixture.js'
@@ -598,6 +598,120 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('queues authorized MCP 
     }))
   })
 
+test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('requires the MCP key creator’s member session to decide an assigned workflow task',
+  { timeout: 45_000 }, async () => {
+    await withTestDatabase(async ({ pool: source }) => withTestDatabase(async ({ pool: assigned }) => {
+      await Promise.all([runCoreMigrations(source), runCoreMigrations(assigned)])
+      const { tenantId, formId, roleId, userId } = await seedRealtimeFormRows(source)
+      const [form] = await source.query('SELECT workspace_id FROM core.forms WHERE tenant_id = $1 AND id = $2', [tenantId, formId])
+      const workspaceId = v.string().parse(form?.workspace_id)
+      await source.query("UPDATE core.tenants SET db_target = 'dedicated:mcp-fixture' WHERE id = $1", [tenantId])
+      await assigned.query("INSERT INTO core.plans (id,name,limits) VALUES ('realtime-test','Assigned','{}')")
+      await assigned.query("INSERT INTO core.tenants (id,slug,name,plan_id,status) VALUES ($1,'assigned','Assigned','realtime-test','active')", [tenantId])
+      await assigned.query("INSERT INTO core.workspaces (id,tenant_id,name) VALUES ($1,$2,'Assigned')", [workspaceId, tenantId])
+      await assigned.query(`INSERT INTO core.forms (id,tenant_id,workspace_id,slug,title,status,draft_schema,created_by)
+        VALUES ($1,$2,$3,'assigned-form','Assigned form','draft',$4,$5)`, [formId, tenantId, workspaceId, emptySchema('en'), userId])
+      await seedSnapshots(assigned, tenantId, formId, userId)
+      const submissionId = await seedSubmission(assigned, tenantId, formId)
+      const other = newId('usr')
+      await source.query("INSERT INTO core.users (id,email,name) VALUES ($1,'other@example.test','Other')", [other])
+      await source.query("INSERT INTO core.memberships (id,tenant_id,user_id,role_id,status) VALUES ($1,$2,$3,$4,'active')",
+        [newId('mem'), tenantId, other, roleId])
+      const scopes = ['submissions:read', 'submissions:edit', 'forms:read']
+      await source.query('UPDATE core.roles SET permissions = $3 WHERE tenant_id = $1 AND id = $2', [tenantId, roleId, scopes])
+      const key = await issueKey(source, tenantId, userId, scopes)
+      const limited = await issueKey(source, tenantId, userId, ['forms:read'])
+      const stepId = 'st_approval'
+      const tokenId = 'tok_1'
+      const workflowId = newId('wfl')
+      const definition = { version: 1, start: stepId, trigger: { kind: 'manual' },
+        steps: { [stepId]: { id: stepId, type: 'workflow-core-steps/approval', name: { en: 'Review' },
+          config: { mode: 'any', assignees: [{ kind: 'user', userId }], requireComment: 'always' },
+          transitions: [{ on: '*', to: '$end' }] } }, settings: { allowCancel: true, tracking: { enabled: false, showSteps: 'none' } },
+      }
+      await assigned.query(`INSERT INTO core.workflows (id,tenant_id,form_id,name,draft)
+        VALUES ($1,$2,$3,'Review',$4)`, [workflowId, tenantId, formId, definition])
+      await assigned.query(`INSERT INTO core.workflow_versions (tenant_id,workflow_id,version,definition,published_by)
+        VALUES ($1,$2,1,$3,$4)`, [tenantId, workflowId, definition, userId])
+      await assigned.query("UPDATE core.workflows SET status = 'published', current_version = 1 WHERE tenant_id = $1 AND id = $2",
+        [tenantId, workflowId])
+      async function seedTask(assigneeId: string) {
+        const runId = newId('wfr')
+        const id = newId('wft')
+        const state = { tokens: [{ id: tokenId, stepId, status: 'waiting', enteredAt: '2026-01-01T00:00:00.000Z' }],
+          forks: [], vars: {}, entries: 1, history: [] }
+        await assigned.query(`INSERT INTO core.workflow_runs (id,tenant_id,workflow_id,workflow_version,submission_id,trigger_key,status,state)
+          VALUES ($1,$2,$3,1,$4,$1,'waiting',$5)`, [runId, tenantId, workflowId, submissionId, state])
+        // The workflow may permit member corrections in REST. MCP should hide these keys.
+        const spec = { title: { en: 'Review' }, allowedDecisions: ['approved', 'rejected'],
+          form: { requireComment: 'always', editableKeys: ['private_field'] } }
+        await assigned.query(`INSERT INTO core.workflow_tasks (id,tenant_id,run_id,token_id,step_id,kind,assignee_type,assignee_id,spec)
+          VALUES ($1,$2,$3,$4,$5,'approval','user',$6,$7)`, [id, tenantId, runId, tokenId, stepId, assigneeId, spec])
+        return { id, runId }
+      }
+      const own = await seedTask(userId)
+      const peer = await seedTask(other)
+      const database = identityDatabase(assigned)
+      const content: Pick<TenantContentRouter, 'read' | 'write'> = {
+        read: (id, _, run) => database.withTenant(id, run, { snapshot: true }),
+        write: (id, _, run) => database.withTenant(id, run),
+      }
+      const invoke = async () => ({ complete: { outcome: 'approved' } })
+      await withMcpApp(source, key.token, async ({ post, sessions }) => {
+        await source.query("INSERT INTO core.tenant_plugins (tenant_id,plugin_id,enabled) VALUES ($1,'mcp',true)", [tenantId])
+        async function signIn(id: string, selectTenant = true) {
+          const session = await sessions.issue(id, { mfaSatisfied: false })
+          if (selectTenant) await sessions.switchTenant(session, tenantId)
+          const cookie = sessionCookies(session).map(value => value.split(';', 1)[0]).join('; ')
+          return { cookie, 'x-wf-csrf': session.csrfToken, origin: origin.origin }
+        }
+        const member = await signIn(userId)
+        const otherMember = await signIn(other)
+        const outsideTenant = await signIn(userId, false)
+        const list = (input = {}) => submissionTool('list_my_tasks', input)
+        const complete = (input: object) => submissionTool('complete_task', input)
+        const call = async (rpc: object, headers?: Record<string, string>, token?: string) => (await post(rpc, token, headers)).json()
+        const action = { taskId: own.id, decision: 'approved', comment: 'Private decision note' }
+        for (const [headers, token] of [[undefined, key.token], [member, limited.token], [otherMember, key.token], [outsideTenant, key.token],
+          [{ ...member, 'x-wf-csrf': 'invalid' }, key.token]] as const) {
+          expect(await call(list(), headers, token)).toMatchObject({ error: { code: -32602 } })
+          expect(await call(complete(action), headers, token)).toMatchObject({ error: { code: -32602 } })
+        }
+        const listed = await call(list({ formId }), member)
+        expect(listed).toMatchObject({ result: { structuredContent: { items: [{ id: own.id, runId: own.runId, formId, submissionId,
+          allowedDecisions: ['approved', 'rejected'], requireComment: 'always',
+        }] } } })
+        expect(JSON.stringify(listed)).not.toMatch(/private_field|fixture-answer/u)
+        expect(await call(complete({ ...action, taskId: peer.id }), member)).toMatchObject({
+          result: { isError: true, structuredContent: { error: 'workflow.task.not_found' } },
+        })
+        expect(await call(complete({ ...action, values: { public_field: 'cannot edit' } }), member)).toMatchObject({ error: { code: -32602 } })
+        expect(await call(complete({ ...action, comment: '' }), member)).toMatchObject({
+          result: { isError: true, structuredContent: { error: 'validation.workflow_task_decision' } },
+        })
+        const completed = await call(complete(action), member)
+        expect(completed).toMatchObject({ result: { structuredContent: { taskId: own.id, status: 'completed' } } })
+        expect(JSON.stringify(completed)).not.toContain(action.comment)
+        expect(await call(complete(action), member)).toMatchObject({
+          result: { isError: true, structuredContent: { error: 'conflict.workflow_task_closed' } },
+        })
+        expect(await call(list({ status: 'completed' }), member)).toMatchObject({
+          result: { structuredContent: { items: [{ id: own.id, completion: { decision: 'approved' } }] } },
+        })
+        const stored = 'SELECT completed_by, status FROM core.workflow_tasks WHERE tenant_id = $1 AND id = $2'
+        expect(await assigned.query(stored, [tenantId, own.id])).toEqual([{ completed_by: userId, status: 'completed' }])
+        expect(await source.query(stored, [tenantId, own.id])).toEqual([])
+        expect(await assigned.query(`SELECT payload->'actor' AS actor FROM core.outbox
+          WHERE tenant_id = $1 AND type = 'workflow.task.completed'`, [tenantId])).toEqual([{ actor: { type: 'user', id: userId } }])
+        expect(await assigned.query("SELECT input_key FROM core.workflow_run_inputs WHERE tenant_id = $1 AND run_id = $2",
+          [tenantId, own.runId])).toEqual([{ input_key: 'task:' + tokenId }])
+        await source.query("UPDATE core.roles SET permissions = array_remove(permissions,'submissions:read') WHERE tenant_id = $1 AND id = $2",
+          [tenantId, roleId])
+        expect(await call(list(), member)).toMatchObject({ error: { code: -32602 } })
+      }, content, { workflowInvoke: invoke })
+    }))
+  })
+
 function submissionTool(name: string, input: object) {
   return { id: 8, method: 'tools/call', params: { name, arguments: input } }
 }
@@ -660,11 +774,13 @@ async function withMcpApp(pool: DatabasePool, key: string, run: (fixture: {
   app: ReturnType<typeof createHttpApp>
   sessions: ReturnType<typeof createIdentitySessions>
 }) => Promise<void>, content?: Pick<TenantContentRouter, 'read'> & Partial<Pick<TenantContentRouter, 'write'>>,
-  authoring?: Parameters<typeof createMcpRoutes>[4], fields = false) {
+  options?: Omit<NonNullable<Parameters<typeof createMcpRoutes>[4]>, 'workflow'> & {
+    readonly workflowInvoke?: NonNullable<NonNullable<Parameters<typeof createMcpRoutes>[4]>['workflow']>['invoke']
+  }, fields = false) {
   const directory = await mkdtemp(join(tmpdir(), 'wrongform-mcp-'))
   try {
     await mkdir(join(directory, 'node_modules', '@wrongform'), { recursive: true })
-    const documents = authoring?.documentStorageAvailable === true
+    const documents = options?.documentStorageAvailable === true
     const plugins = [plugin,
       ...(fields ? [{ id: 'core-fields', package: '@wrongform/plugin-core-fields', version: '0.33.0', trust: 'core' as const }] : []),
       ...(documents ? [{ id: 'pdf-chromium', package: '@wrongform/plugin-pdf-chromium', version: '0.1.0', trust: 'core' as const }] : []),
@@ -695,7 +811,9 @@ async function withMcpApp(pool: DatabasePool, key: string, run: (fixture: {
           ...createMcpRoutes(kernel, () => {
             const transport = kernel.services.use('mcp.streamable-http')
             return typeof transport === 'function' ? transport as ReturnType<Parameters<typeof createMcpRoutes>[1]> : undefined
-          }, async () => origin, content, authoring),
+          }, async () => origin, content, { ...options, ...(options?.workflowInvoke && {
+            workflow: { invoke: options.workflowInvoke, authenticateMember: createSessionAuthenticator({ sessions, resolvePermissions }) },
+          }) }),
           ...(documents && (!content || documentContent)
             ? createDocumentRenderRoutes({ kernel, storageAvailable: true, ...(documentContent && { content: documentContent }) }) : []),
         ],

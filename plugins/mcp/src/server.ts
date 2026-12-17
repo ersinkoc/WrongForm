@@ -1,5 +1,5 @@
 import { v } from '@oxog/vld'
-import { defineServer, mcpDocumentTemplateIdSchema, mcpSubmissionAggregateSchema, mcpSubmissionMetadataSchema, mcpSubmissionNoteSchema, mcpSubmissionQuerySchema } from '@wrongform/plugin-sdk'
+import { defineServer, mcpDocumentTemplateIdSchema, mcpSubmissionAggregateSchema, mcpSubmissionMetadataSchema, mcpSubmissionNoteSchema, mcpSubmissionQuerySchema, mcpTaskDecisionSchema, mcpTaskFiltersSchema, mcpTaskIdSchema } from '@wrongform/plugin-sdk'
 import type { McpRequestServices, McpTransport } from '@wrongform/plugin-sdk'
 
 const current = '2026-07-28'
@@ -64,6 +64,15 @@ const submissionQueryArguments = v.strictObject({
   limit: v.number().int().min(1).max(50).exactOptional(), cursor: cursorSchema.exactOptional(),
 })
 const submissionId = v.string().regex(/^sub_[0-9A-HJKMNP-TV-Z]{1,26}$/u)
+const completeTaskArguments = mcpTaskDecisionSchema.omit({ values: true }).extend({ taskId: mcpTaskIdSchema })
+const listMyTasksTool = {
+  name: 'list_my_tasks', description: 'List the authenticated member’s workflow tasks for the current organization.',
+  inputSchema: mcpTaskFiltersSchema.toJSONSchema(), annotations: { readOnlyHint: true },
+}
+const completeTaskTool = {
+  name: 'complete_task', description: 'Submit a decision for an open task assigned to the authenticated member.',
+  inputSchema: completeTaskArguments.toJSONSchema(), annotations: { idempotentHint: true },
+}
 const generateDocumentArguments = v.strictObject({
   submissionId, templateId: mcpDocumentTemplateIdSchema.exactOptional(), idempotencyKey,
 })
@@ -177,6 +186,17 @@ async function callTool(params: v.infer<typeof paramsSchema> | undefined, servic
     const { formId, query, limit, cursor } = parsed.data
     return toolOutcome(id, { ...await services.querySubmissions({ formId, ...(query !== undefined && { query }),
       ...(limit !== undefined && { limit }), ...(cursor !== undefined && { cursor }) }) }, modern)
+  }
+  if (params?.name === listMyTasksTool.name && services.listMyTasks) {
+    const parsed = mcpTaskFiltersSchema.safeParse(params.arguments === undefined ? {} : params.arguments)
+    if (!parsed.success) return fault(id, -32602, 'Invalid list_my_tasks arguments', 200)
+    return toolOutcome(id, { ...await services.listMyTasks(parsed.data) }, modern)
+  }
+  if (params?.name === completeTaskTool.name && services.completeTask) {
+    const parsed = completeTaskArguments.safeParse(params.arguments)
+    if (!parsed.success) return fault(id, -32602, 'Invalid complete_task arguments', 200)
+    const { comment, ...input } = parsed.data
+    return toolOutcome(id, { ...await services.completeTask({ ...input, ...(comment !== undefined && { comment }) }) }, modern)
   }
   if (params?.name === generateDocumentTool.name && services.generateDocument) {
     const parsed = generateDocumentArguments.safeParse(params.arguments)
@@ -339,12 +359,14 @@ export const handleMcp: McpTransport = async (headers, services) => {
       return resolveResult(id, { tools: [
         ...(services.aggregateSubmissions ? [aggregateSubmissionsTool] : []),
         ...(services.applyFormChanges ? [applyFormChangesTool] : []),
+        ...(services.completeTask ? [completeTaskTool] : []),
         ...(services.createForm ? [createFormTool] : []),
         ...(services.generateDocument ? [generateDocumentTool] : []),
         ...(services.getForm ? [getFormTool] : []),
         ...(services.getSubmission ? [getSubmissionTool] : []),
         ...(services.listFormWorkspaces ? [listWorkspacesTool] : []),
         ...(services.listForms ? [listFormsTool] : []),
+        ...(services.listMyTasks ? [listMyTasksTool] : []),
         ...(services.proposeFormChanges ? [proposeFormChangesTool] : []),
         ...(services.publishForm ? [publishFormTool] : []),
         ...(services.querySubmissions ? [querySubmissionsTool] : []),

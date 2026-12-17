@@ -497,6 +497,8 @@ Yerleşik MCP eklentisinin `mcp.streamable-http` servisi `McpTransport` tipini u
 
 `McpRequestServices.generateDocument` varsa yetkili API anahtarı PDF işini sıraya alabilir. SDK yayımlanmış şablon kimliği şemasını sağlar. İş sonucunda yalnız kimlik ve sıra durumu bulunur.
 
+`McpRequestServices.listMyTasks` ve `completeTask` varsa API anahtarı aynı kuruluşta kendi etkin üye oturumuyla eşleşmiştir. Karar işlemi üye kimliğine yazılır. Görev sonuçları yanıt değerlerini ve karar yorumlarını içermez.
+
 `listFormWorkspaces`, `createForm` ve `publishForm` yalnız ilgili API anahtarı izinlerine göre sağlanır. Yazma işlemleri başarılıysa taslak veya yayın üstverisi döndürür. Beklenen izin, doğrulama ve çakışma hataları sabit hata koduyla döner. Bkz. [ADR 1385](../adr/1385-mcp-form-creation-and-publication.md).
 
 `proposeFormChanges` kaydedilmiş taslak revizyonunda op listesini doğrular ve hassas alanları içermeyen fark ile imzalı onayı döndürür. `applyFormChanges` aynı op listesi ve onay ile tam revizyonu uygular. Sonuçta sadece form kimliği, revizyon ve kaydedilen işlem sayısı vardır. Bkz. [ADR 1386](../adr/1386-confirm-mcp-form-edits.md).

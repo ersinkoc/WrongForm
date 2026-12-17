@@ -69,7 +69,7 @@ plugin_analytics.dashboards (id text PK, tenant_id text NOT NULL, definition jso
 | `get_submission` | `submissions:read` | Yanıtın özgün yayımına göre yalnız görünür alan değerleri |
 | `update_submission` | `submissions:edit`; not için ayrıca `submissions:comment` | Durum, etiket ve atama için revizyonlu üstveri işlemi. Ekip notu için tekrarlanabilir ayrı işlem. |
 | `aggregate_submissions` | `submissions:read` | `AggregateQuery`, yayımlanmış alanlar ve küçük grup gizleme |
-| `list_my_tasks`, `complete_task` | oturum sahibi kullanıcı (API anahtarını oluşturan) | |
+| `list_my_tasks`, `complete_task` | `submissions:read` ve API anahtarının yaratıcısına ait aynı kuruluş oturumu | Görev bilgisi ve yetkili üye kararı. İstek geçerli CSRF kanıtını kullanır. |
 | `generate_document` | `submissions:read`, `documents:read`, `documents:generate` | Özel PDF işini sıralar, iş kimliği ve durumu döndürür. |
 
 - Kaynaklar (resources): `wrongform://forms/{id}/schema`, `wrongform://forms/{id}/versions/{v}`.
@@ -286,9 +286,16 @@ Bölümler: Başlarken, Form oluşturma, Kurallar (ifade dili referansı, `05`'t
 - Dosyalar: MCP servisi ve eklentisi, SDK sözleşmesi, ortak PDF isteği, dağıtılan sunucu ve PostgreSQL entegrasyonu
 - Kabul kriterleri: Yalnız yetkili API anahtarı etkin depolamayla yanıt PDF işini doğru veritabanına kaydeder. REST ile aynı girdi tekrar kaydını ve hız sınırını kullanır. Sonuçta yalnız iş kimliği ve durum vardır.
 
+### P8-T04h — MCP üye görevlerini listele ve tamamla
+- [x] Durum
+- Bağımlılık: P8-T04e
+- Referans: §2.3, `06`, `07` üye görevleri, Faz 6, ADR 0747, ADR 1390
+- Dosyalar: MCP servisi ve eklentisi, SDK sözleşmesi, ortak görev şemaları, liste ve karar servisleri, dağıtılan sunucu ve PostgreSQL entegrasyonu
+- Kabul kriterleri: Anahtarın sahibi geçerli kuruluş oturumu ve CSRF ile kendi görevlerini görür. Aynı işlem güncel atama ve karar kurallarını uygular ve üye kimliğine yazılır. Diğer üyeler ile oturumsuz veya geçersiz istekler görev işlemlerine erişemez. Atanmış hedefte karar ve olay bir kez kaydedilir.
+
 ### P8-T04 — MCP server
 - [ ] Durum
-- Bağımlılık: P8-T04f, P8-T04g
+- Bağımlılık: P8-T04f, P8-T04g, P8-T04h
 - Referans: §2.3
 - Dosyalar: `plugins/mcp/*`, `docs/adr/*-mcp-transport.md`
 - İş: taşıma, kimlik, araçlar, kaynaklar, audit.

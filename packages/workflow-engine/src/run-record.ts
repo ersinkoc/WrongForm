@@ -1,5 +1,7 @@
 import { v } from '@oxog/vld'
-import { dataKeySchema, textSchema, workflowStepIdSchema } from '@wrongform/schema'
+import { dataKeySchema, textSchema, workflowStepIdSchema, workflowTaskDecisionSchema, workflowTaskIdSchema } from '@wrongform/schema'
+export { workflowTaskDecisionSchema, workflowTaskFilterFields, workflowTaskFiltersSchema, workflowTaskIdSchema } from '@wrongform/schema'
+export type { WorkflowTaskDecision, WorkflowTaskFilters } from '@wrongform/schema'
 import { workflowIdSchema, workflowNameSchema } from './draft-record.js'
 
 export const workflowRunIdSchema = v.string().regex(/^wfr_[0-9A-HJKMNP-TV-Z]{26}$/u)
@@ -25,28 +27,12 @@ export const workflowRunTimelineSchema = v.strictObject({
 })
 export type WorkflowRunTimeline = v.infer<typeof workflowRunTimelineSchema>
 
-export const workflowTaskIdSchema = v.string().regex(/^wft_[0-9A-HJKMNP-TV-Z]{26}$/u)
 export const workflowBatchApprovalSchema = v.strictObject({
   taskIds: v.array(workflowTaskIdSchema).min(1).max(50).refine(ids => new Set(ids).size === ids.length, 'Choose distinct tasks.'),
 })
 export type WorkflowBatchApproval = v.infer<typeof workflowBatchApprovalSchema>
 
-const taskDecisions = v.enum(['approved', 'rejected', 'changes_requested', 'done', 'resubmitted'])
-export const workflowTaskDecisionSchema = v.strictObject({
-  decision: taskDecisions, comment: v.string().trim().max(4_000).exactOptional(),
-  values: v.record(v.json<unknown>()).exactOptional(),
-})
-export const workflowTaskFilterFields = {
-  status: v.enum(['open', 'completed']),
-  formId: v.string().regex(/^frm_[0-9A-HJKMNP-TV-Z]{26}$/u),
-  deadline: v.enum(['soon', 'none']),
-} as const
-export const workflowTaskFiltersSchema = v.strictObject({
-  status: workflowTaskFilterFields.status.exactOptional(),
-  formId: workflowTaskFilterFields.formId.exactOptional(),
-  deadline: workflowTaskFilterFields.deadline.exactOptional(),
-})
-export type WorkflowTaskFilters = v.infer<typeof workflowTaskFiltersSchema>
+const taskDecisions = workflowTaskDecisionSchema.shape.decision
 
 export const workflowTaskListSchema = v.strictObject({
   items: v.array(v.strictObject({
@@ -64,4 +50,3 @@ export const workflowTaskListSchema = v.strictObject({
   forms: v.array(v.strictObject({ id: v.string(), title: v.string() })).max(200).exactOptional(),
 })
 export type WorkflowTaskList = v.infer<typeof workflowTaskListSchema>
-export type WorkflowTaskDecision = v.infer<typeof workflowTaskDecisionSchema>
