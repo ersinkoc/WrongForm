@@ -1,4 +1,5 @@
-import { dashboardDistributionConfigSchema, dashboardFormConfigSchema, dashboardMetricConfigSchema, dashboardWorkflowConfigSchema } from '@wrongform/plugin-sdk'
+import { dashboardDistributionConfigSchema, dashboardFormConfigSchema, dashboardMetricConfigSchema,
+  dashboardSavedViewConfigSchema, dashboardWorkflowConfigSchema } from '@wrongform/plugin-sdk'
 import type { ServerContext } from '@wrongform/plugin-sdk'
 
 export function registerChartWidgets(widgets: ServerContext['dashboardWidgets']) {
@@ -32,5 +33,10 @@ export function registerChartWidgets(widgets: ServerContext['dashboardWidgets'])
     async query({ formId, workflowId, version, days }, { workflowMetrics }) {
       return { kind: 'workflow', ...await workflowMetrics(formId, workflowId, version, days) }
     },
+  })
+  widgets.register({
+    name: 'saved-view', label: { en: 'Saved response view', tr: 'Kayıtlı yanıt görünümü' }, icon: 'table', defaultSize: { w: 8, h: 5 },
+    configSchema: dashboardSavedViewConfigSchema,
+    async query(source) { return source },
   })
 }

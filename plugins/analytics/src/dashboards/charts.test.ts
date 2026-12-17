@@ -5,6 +5,7 @@ test('registers form charts and aggregates for the selected workflow publication
   const formId = 'frm_00000000000000000000000001'
   const fieldId = 'nd_01'
   const workflowId = 'wfl_00000000000000000000000001'
+  const viewId = 'svw_00000000000000000000000001'
   const formMetrics = vi.fn(async () => ({
     title: 'Help requests', from: '2026-09-01', to: '2026-09-30',
     totals: { views: 160, starts: 110, submissions: 95 },
@@ -19,9 +20,10 @@ test('registers form charts and aggregates for the selected workflow publication
   const results: Promise<unknown>[] = []
   registerChartWidgets({
     register(definition) {
-      expect(definition.defaultSize).toEqual(definition.name === 'workflow' ? { w: 8, h: 5 } : { w: 6, h: 4 })
+      expect(definition.defaultSize).toEqual(definition.name === 'workflow' || definition.name === 'saved-view' ? { w: 8, h: 5 } : { w: 6, h: 4 })
       const inputs = definition.name === 'distribution' ? { formId, version: 3, fieldId, chart: 'pie' }
         : definition.name === 'workflow' ? { formId, workflowId, version: 2, days: 7 }
+        : definition.name === 'saved-view' ? { formId, viewId }
         : definition.name === 'trend' ? { formId, metric: 'submissions' } : { formId }
       const config = definition.configSchema.safeParse(inputs)
       if (!config.success) expect.unreachable('Expected valid widget configuration')
@@ -39,5 +41,6 @@ test('registers form charts and aggregates for the selected workflow publication
     { kind: 'distribution', title: 'Help requests', version: 3, fieldId, fieldLabel: 'Priority', multiple: false,
       chart: 'pie', choices: [{ label: 'Normal', count: 8 }, { label: 'Critical', count: null }] },
     { kind: 'workflow', ...workflow },
+    { formId, viewId },
   ])
 })

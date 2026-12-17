@@ -8,6 +8,7 @@ import { WorkflowMetrics } from '../forms/analytics/workflows.js'
 import { DistributionWidget, FunnelWidget, metricLabels, SeriesWidget } from './charts.js'
 import { firstFreeCell } from './grid.js'
 import type { DashboardCell } from './grid.js'
+import { SavedViewWidget } from './saved-view.js'
 
 interface GridPosition extends CSSProperties {
   readonly '--dashboard-column': string
@@ -20,6 +21,7 @@ const widgetTypes = {
   funnel: { label: 'dashboards.funnel', description: 'dashboards.metricPeriod', w: 6, h: 4 },
   distribution: { label: 'dashboards.distribution', description: 'dashboards.distributionDescription', w: 6, h: 4 },
   workflow: { label: 'dashboards.workflow', description: 'dashboards.workflowDescription', w: 8, h: 5 },
+  'saved-view': { label: 'dashboards.savedView', description: 'dashboards.savedViewDescription', w: 8, h: 5 },
 } as const
 
 function WidgetValue({ data, locale }: { readonly data: DashboardWidgetResult; readonly locale: string }) {
@@ -29,6 +31,7 @@ function WidgetValue({ data, locale }: { readonly data: DashboardWidgetResult; r
     case 'funnel': return <FunnelWidget data={data} />
     case 'distribution': return <DistributionWidget data={data} />
     case 'metric': return <MetricValue metric={data} locale={locale} />
+    case 'saved-view': return <SavedViewWidget data={data} />
     case 'workflow': return <div className="grid min-w-0 gap-4">
       <header className="grid gap-1">
         <h2 className="m-0 wrap-anywhere text-base font-semibold">{data.name}</h2>
@@ -80,6 +83,7 @@ function WidgetDialog({ record, onChange, onSaved }: Settings & { readonly onSav
   const [field, setField] = useState('')
   const [chart, setChart] = useState<DashboardDistribution['chart']>('bar')
   const [workflowId, setWorkflowId] = useState('')
+  const [savedViewId, setSavedViewId] = useState('')
   const [days, setDays] = useState('30')
   const { busy, error, run } = useAction()
   const load = useCallback((signal: AbortSignal) => collectPages((cursor, request) =>
@@ -89,6 +93,7 @@ function WidgetDialog({ record, onChange, onSaved }: Settings & { readonly onSav
     if (!formId) return null
     if (kind === 'distribution') return { kind, formId, report: await client.formAnalyticsResponses(formId, {}, signal) }
     if (kind === 'workflow') return { kind, formId, report: await client.formAnalyticsWorkflows(formId, signal) }
+    if (kind === 'saved-view') return { kind, formId, views: await collectPages((cursor, request) => client.savedViews(formId, cursor, request), signal) }
     return null
   }, [client, kind, formId])
   const [sources, reloadSources] = useResource(loadSources)
@@ -96,6 +101,8 @@ function WidgetDialog({ record, onChange, onSaved }: Settings & { readonly onSav
   const report = source?.kind === 'distribution' ? source.report : null
   const workflows = source?.kind === 'workflow' ? source.report.items : null
   const workflow = workflows?.find(item => item.id === workflowId) ?? workflows?.[0]
+  const savedViews = source?.kind === 'saved-view' ? source.views : null
+  const savedView = savedViews?.find(item => item.id === savedViewId) ?? savedViews?.[0]
   const fieldId = field || report?.fields[0]?.id
   const distribution = report?.version && fieldId && report.fields.some(item => item.id === fieldId)
     ? { version: report.version, fieldId, chart } : undefined
@@ -105,6 +112,7 @@ function WidgetDialog({ record, onChange, onSaved }: Settings & { readonly onSav
     switch (kind) {
       case 'distribution': return distribution ? { formId, ...distribution } : null
       case 'workflow': return workflow ? { formId, workflowId: workflow.id, version: workflow.version, days: Number(days) } : null
+      case 'saved-view': return savedView ? { formId, viewId: savedView.id } : null
       case 'funnel': return { formId }
       default: return { formId, metric }
     }
@@ -129,18 +137,18 @@ function WidgetDialog({ record, onChange, onSaved }: Settings & { readonly onSav
       {forms.kind === 'error' && <div><RequestError error={forms.error} /><Button variant="secondary" onClick={reload}>{t('app.retry')}</Button></div>}
       {forms.kind === 'ready' && (forms.value.length > 0
         ? <Field label={t('dashboards.sourceForm')}>{control => <Select triggerProps={control} disabled={busy} value={formId}
-          placeholder={t('dashboards.chooseForm')} onValueChange={value => { setFormId(value); setField(''); setWorkflowId('') }}
+          placeholder={t('dashboards.chooseForm')} onValueChange={value => { setFormId(value); setField(''); setWorkflowId(''); setSavedViewId('') }}
           options={forms.value.map(form => ({ value: form.id, label: form.title }))} />}</Field>
         : <p className="m-0 text-sm text-(--wf-color-muted)">{t('dashboards.noSourceForms')}</p>)}
       <Field label={t('dashboards.widgetType')}>{control => <Select triggerProps={control} disabled={busy} value={kind}
         onValueChange={value => {
-          if (value === 'count' || value === 'trend' || value === 'funnel' || value === 'distribution' || value === 'workflow') setKind(value)
+          if (Object.hasOwn(widgetTypes, value)) setKind(value as keyof typeof widgetTypes)
         }} options={Object.entries(widgetTypes).map(([value, option]) => ({ value, label: t(option.label) }))} />}</Field>
       {(kind === 'count' || kind === 'trend') && <Field label={t('dashboards.metric')}>{control => <Select triggerProps={control} disabled={busy} value={metric}
         onValueChange={value => {
           if (value === 'views' || value === 'starts' || value === 'submissions') setMetric(value)
         }} options={Object.entries(metricLabels).map(([value, key]) => ({ value, label: t(key) }))} />}</Field>}
-      {(kind === 'distribution' || kind === 'workflow') && formId && <>
+      {(kind === 'distribution' || kind === 'workflow' || kind === 'saved-view') && formId && <>
         {sources.kind === 'error' ? <div><RequestError error={sources.error} />
           <Button type="button" variant="secondary" onClick={reloadSources}>{t('app.retry')}</Button></div>
           : !source ? <p role="status">{t('app.loading')}</p>
@@ -159,6 +167,10 @@ function WidgetDialog({ record, onChange, onSaved }: Settings & { readonly onSav
           <Field label={t('analytics.period')}>{control => <Select triggerProps={control} disabled={busy} value={days}
             onValueChange={setDays} options={['7', '30', '90'].map(days => ({ value: days, label: t('analytics.days', { days }) }))} />}</Field>
         </> : <p className="m-0 text-sm text-(--wf-color-muted)">{t('analytics.workflowsEmpty')}</p>)}
+        {savedViews && (savedView ? <Field label={t('dashboards.savedView')}>{control => <Select triggerProps={control} disabled={busy}
+          value={savedView.id} onValueChange={setSavedViewId} options={savedViews.map(item => ({
+            value: item.id, label: `${item.name} · ${t(item.visibility === 'personal' ? 'dashboards.personalView' : 'dashboards.sharedView')}`,
+          }))} />}</Field> : <p className="m-0 text-sm text-(--wf-color-muted)">{t('dashboards.noSavedViews')}</p>)}
       </>}
       {!cell && <p className="m-0 text-sm text-(--wf-color-muted)">{t('dashboards.noRoom')}</p>}
       <RequestError error={error} />

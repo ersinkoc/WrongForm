@@ -1,7 +1,7 @@
 import { v } from '@oxog/vld'
-import { inboxPaymentStatusSchema, querySchema } from '@wrongform/builder-core/query'
-import type { InboxPaymentStatus, Query, QueryField } from '@wrongform/builder-core/query'
-import { can, WfError } from '@wrongform/kernel'
+import { defaultSubmissionColumns, inboxPaymentStatusSchema, querySchema } from '@wrongform/builder-core/query'
+import type { InboxPaymentStatus, Query, QueryField, SubmissionListItem } from '@wrongform/builder-core/query'
+import { can, dashboardSavedViewLimit, WfError } from '@wrongform/kernel'
 import type { DatabasePools, SqlExecutor, SqlParameter, TenantContentReader, WrongformKernel } from '@wrongform/kernel'
 import { formIdSchema } from '../../api/schemas/forms.js'
 import { inboxWorkflowStatusSchema, inboxWorkflowStepSchema, submissionIdSchema, submissionListItemSchema, submissionsPageSchema } from '../../api/schemas/submissions.js'
@@ -10,6 +10,7 @@ import { jsonResponse } from '../../http/json.js'
 import type { HttpParameter, HttpRoute } from '../../http/route.js'
 import { canonicalJsonHash } from '../canonical-json.js'
 import { readFormData, requireFormPermission, requireFormWorkspace, withFormReadScope } from '../forms/form-access.js'
+import type { FormScope } from '../forms/form-access.js'
 import { loadForm } from '../forms/form-records.js'
 import { formHasPayments, paymentStateSql, paymentTotalsSql } from '../payments/payment-snapshot.js'
 import { page, pagination, paging } from '../tenancy/pagination.js'
@@ -178,6 +179,50 @@ async function workflowOptions(tx: SqlExecutor, tenantId: string, formId: string
     ORDER BY w.id, token ->> 'stepId', r.workflow_version DESC
     LIMIT 200
   `, [tenantId, formId])
+}
+
+function selectedCell(row: SubmissionListItem, field: QueryField) {
+  switch (field) {
+    case 'assignee': return row.assigneeId
+    case 'meta.locale': return row.meta.locale
+    case 'meta.country': return row.meta.country
+    case 'meta.device': return row.meta.device
+    case 'meta.source': return row.meta.source
+    case 'number':
+    case 'status':
+    case 'createdAt':
+    case 'updatedAt':
+    case 'respondentEmail':
+    case 'tags':
+    case 'version': return row[field]
+    default: return row.cells[field] ?? null
+  }
+}
+
+export async function readDashboardSavedView(tx: SqlExecutor, authority: SqlExecutor, kernel: InboxKernel, scope: FormScope,
+  form: Awaited<ReturnType<typeof loadForm>>, viewId: string) {
+  await requireFormWorkspace(authority, scope, 'submissions:read', form.workspaceId)
+  await setSubmissionQueryTimeout(tx)
+  const view = await readSavedView(tx, scope, form.id, viewId)
+  const { catalog, statuses, protectedFields } = await currentSubmissionQueryCatalog(tx, kernel, scope.tenantId, form.id, form.currentVersionId, authority)
+  const query = omitProtectedColumns({ ...view.query, columns: [...new Set<QueryField>(['number', ...(view.query.columns ?? defaultSubmissionColumns)])] }, protectedFields)
+  const columns = (query.columns ?? []).flatMap(field => {
+    const column = catalog.get(field)
+    return column ? [{ field, kind: column.kind, ...(column.storage !== 'column' && { label: column.label }) }] : []
+  })
+  const pageScope = { tenantId: scope.tenantId, formId: form.id, workspaceId: form.workspaceId }
+  const latestNumber = await readLatestSubmissionNumber(tx, pageScope)
+  const rows = await readPage(tx, { ...pageScope, latestNumber }, {
+    query, catalog, after: null, limit: dashboardSavedViewLimit, workflow: {}, includeRespondentEmail: !protectedFields.has('respondentEmail'),
+    paymentStatus: undefined, hasPayments: undefined,
+  })
+  return {
+    name: view.name, columns, statuses, hasMore: rows.length > dashboardSavedViewLimit,
+    rows: rows.slice(0, dashboardSavedViewLimit).map(row => ({
+      id: row.id, number: row.number, truncatedColumns: row.truncatedColumns,
+      cells: Object.fromEntries(columns.map(({ field }) => [field, selectedCell(row, field)])),
+    })),
+  }
 }
 
 export function createSubmissionListReader(kernel: InboxKernel, database?: Pick<DatabasePools, 'withTenantReplica'>,

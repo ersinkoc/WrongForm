@@ -1,0 +1,37 @@
+import type { QueryField, SubmissionQueryField, SubmissionsPage } from '@wrongform/sdk'
+import { Badge } from '@wrongform/ui'
+import { useMessages } from '../../i18n.js'
+import type { Message } from '../../i18n.js'
+import styles from './list.module.css'
+
+const fieldLabels = {
+  number: 'inbox.number', status: 'inbox.status', createdAt: 'inbox.receivedAt', updatedAt: 'inbox.updatedAt',
+  respondentEmail: 'inbox.email', assignee: 'inbox.assignee', tags: 'inbox.tags', version: 'inbox.version',
+  'meta.locale': 'inbox.locale', 'meta.country': 'inbox.country', 'meta.device': 'inbox.device', 'meta.source': 'inbox.source',
+} as const satisfies Record<string, Message>
+
+export function useFieldLabel() {
+  const { t, locale } = useMessages()
+  return (field: QueryField, def?: SubmissionQueryField) => {
+    if (Object.hasOwn(fieldLabels, field)) return t(fieldLabels[field as keyof typeof fieldLabels])
+    if (def?.label) return def.label[locale] || Object.values(def.label)[0] || field
+    return field
+  }
+}
+
+export function ResponseStatus({ status, statuses }: { readonly status: string; readonly statuses: SubmissionsPage['form']['statuses'] }) {
+  const { t, locale } = useMessages()
+  const definition = statuses.find(item => item.key === status)
+  return <Badge className={status === 'new' ? styles.newStatus : undefined} tone={definition?.final ? 'success' : 'neutral'}>
+    {definition?.label[locale] || Object.values(definition?.label ?? {})[0] || (status === 'new' ? t('inbox.new') : status)}
+  </Badge>
+}
+
+export function shortValue(value: unknown): string {
+  if (value === undefined || value === null || value === '') return '—'
+  if (typeof value === 'string') return value
+  if (typeof value === 'number' || typeof value === 'boolean') return String(value)
+  if (Array.isArray(value)) return value.map(shortValue).join(', ') || '—'
+  if (typeof value === 'object' && 'name' in value && typeof value.name === 'string') return value.name
+  return JSON.stringify(value)
+}

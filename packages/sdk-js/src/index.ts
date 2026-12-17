@@ -81,7 +81,7 @@ export type { WebhookEventType } from '@wrongform/schema'
 export type { DocumentRevocationInput, DocumentSigningPolicy, InboxPaymentStatus, PaymentRefundReceipt, RespondentReceiptDocument, ResponseDocument, SubmissionPayment, WorkflowInboxFilter } from '@wrongform/schema/inbox'
 export type { Dashboard, DashboardDefinition, DashboardsPage } from '@wrongform/schema'
 export type { DashboardScopeKind, DashboardScopeOptions } from '@wrongform/schema'
-export type { DashboardDistribution, DashboardFunnel, DashboardMetric, DashboardSeries, DashboardWidgetResult, DashboardWorkflow } from '@wrongform/schema'
+export type { DashboardDistribution, DashboardFunnel, DashboardMetric, DashboardSavedView, DashboardSeries, DashboardWidgetResult, DashboardWorkflow } from '@wrongform/schema'
 export type { WebhookAttempt, WebhookDelivery, WebhookDeliveryDetail, WebhookInput, WebhookSettings, WebhookUpdate } from './webhook-settings.js'
 export type { TenantApiKey, TenantMember, TenantRole, Workspace, WorkspaceGrant, WrongformFieldIssue } from './schemas.js'
 export type { ReadableFormWorkspace } from './schemas.js'
@@ -115,6 +115,7 @@ export type { DatasetColumn, DatasetCreate, DatasetImportFormat, DatasetImportMo
 
 export type { CreatePrivacyRequest, PrivacyErasureScope, PrivacyRequest, PrivacyRequestPage } from '@wrongform/schema'
 export type { Query, QueryField, Cond } from '@wrongform/schema/query'
+export { defaultSubmissionColumns } from '@wrongform/schema/inbox'
 export type { AskAggregateInput, AskAggregateResponse, SubmissionAnalysisPreview, SubmissionAnalysisPreviewRequest, SubmissionDocumentInsight, SubmissionTextInsights } from '@wrongform/schema'
 export type {
   CreateSavedView, PatchSavedView, SavedView, SavedViewVisibility, QueryKind, SubmissionAttachment, SubmissionDetail, SubmissionEvent, SubmissionListItem, SubmissionQueryField, SubmissionSummary, SubmissionsPage,

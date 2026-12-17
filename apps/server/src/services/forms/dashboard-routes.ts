@@ -1,13 +1,14 @@
 import { v } from '@oxog/vld'
 import { dashboardDefinitionSchema, dashboardIdSchema, dashboardSchema, dashboardSummarySchema, dashboardsPageSchema, newId, WfError } from '@wrongform/kernel'
 import type { Dashboard, DashboardDefinition, SqlExecutor, TenantContentRouter, WrongformKernel } from '@wrongform/kernel'
-import { analyticsVersionSchema, dashboardScopeKindSchema, dashboardScopeOptionSchema, dashboardScopeOptionsSchema, dashboardWidgetIdSchema,
+import { analyticsVersionSchema, dashboardSavedViewConfigSchema, dashboardScopeKindSchema, dashboardScopeOptionSchema, dashboardScopeOptionsSchema, dashboardWidgetIdSchema,
   dashboardWidgetResultSchema, nodeIdSchema, readTenantPermissions } from '@wrongform/kernel'
 import { formIdSchema } from '../../api/schemas/forms.js'
 import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
 import type { HttpParameter, HttpRoute } from '../../http/route.js'
 import { canonicalJsonHash } from '../canonical-json.js'
 import { effectivePluginInstallations } from '../plugins/effective-installations.js'
+import { readDashboardSavedView } from '../submissions/list.js'
 import { idempotencyKey, replayCreation } from '../tenancy/creation-requests.js'
 import { page, pagination, paging } from '../tenancy/pagination.js'
 import { checkRevision, etagHeader, ifMatch, recordTag } from '../tenancy/record-revision.js'
@@ -139,11 +140,22 @@ async function queryDashboardWidget(kernel: DashboardKernel, tx: SqlExecutor, au
         return { title: form.title, name, version, from, asOf, steps }
       },
     })
+    if (widget.type === 'analytics/saved-view') {
+      const source = dashboardSavedViewConfigSchema.safeParse(result)
+      if (!source.success) throw unavailableWidget()
+      const { formId, viewId } = source.data
+      const form = await loadSourceForm(formId)
+      const preview = await readDashboardSavedView(tx, authority, kernel, formScope, form, viewId)
+      signal.throwIfAborted()
+      return dashboardWidgetResultSchema.parse({ kind: 'saved-view', formId, viewId, title: form.title, ...preview })
+    }
     const parsed = dashboardWidgetResultSchema.safeParse(result)
-    if (!parsed.success) throw unavailableWidget()
+    if (!parsed.success || parsed.data.kind === 'saved-view') throw unavailableWidget()
     return parsed.data
   } catch (error) {
-    if (error instanceof WfError && ['forms.not_found', 'workflow.not_found', 'workspace.not_found', 'auth.forbidden', 'plugin.permission_denied'].includes(error.code)) {
+    if (error instanceof WfError && (['forms.not_found', 'workflow.not_found', 'workspace.not_found', 'saved_views.not_found',
+      'auth.forbidden', 'plugin.permission_denied'].includes(error.code) ||
+      (widget.type === 'analytics/saved-view' && error.code === 'validation.submission_query'))) {
       throw unavailableWidget()
     }
     throw error

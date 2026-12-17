@@ -209,6 +209,8 @@ Pano sorgu bağlamındaki `formMetrics(formId)`, görüntüleyen üyenin güncel
 
 `workflowMetrics(formId, workflowId, version, days)` formun analitik okuma yetkisini, pano çalışma alanını ve iş akışının forma ait olduğunu doğrular. Form adını ve sabit yayının toplu raporunu döndürür. Dönem 7, 30 veya 90 gündür (ADR 1419).
 
+Yerleşik kayıtlı görünüm katkısı yapılandırmadaki form ve görünüm kimliklerini döndürür. Pano ucu mevcut gelen kutusu izinleriyle tabloyu uygulamada hazırlar (ADR 1420).
+
 Ödeme eklentisi kendi `payment-<sağlayıcı>/payment` alanında `paymentFieldPropsSchema` ve `expressions: { amount: 'money' }` kullanır. Form tutarı motor tarafından hesaplanır. Sunucu aktif alanı sahibi olan eklentinin kayıtlı ödeme sağlayıcısına bağlar. Bkz. [ADR 1392](../adr/1392-bind-form-payment-quotes.md).
 
 `checkoutAccount(config, signal)` yerel yapılandırma ve yetki anlık görüntüsünden `PaymentCheckoutAccount` döndürür. Özel `binding` değeri aynı hesabın aynı yapılandırma neslinde sabittir. `createIntent` yerel `reference` değerini en az 24 saat sağlayıcı idempotency anahtarı olarak kullanır. `getIntent` tahsilatta elde edilen, provizyonda tahsil edilebilir küçük birim tutarını döndürür. Her iki çağrı da `AbortSignal` alır. Bkz. [ADR 1394](../adr/1394-verify-respondent-payments.md).

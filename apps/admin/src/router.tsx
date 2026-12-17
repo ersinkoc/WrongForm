@@ -34,6 +34,9 @@ export function formDetailsPath(formId: string) { return `${formsPath}/${encodeU
 export function formSharePath(formId: string) { return `${formDetailsPath(formId)}?share=1` }
 export function formAnalyticsPath(formId: string) { return `${formDetailsPath(formId)}/analytics` }
 export function formInboxPath(formId: string) { return `${formDetailsPath(formId)}/submissions` }
+export function formSavedViewPath(formId: string, viewId: string, responseId?: string) {
+  return formInboxPath(formId) + '?' + new URLSearchParams({ view: viewId, ...(responseId && { response: responseId }) })
+}
 export function formResponseEditPath(formId: string, responseId: string) { return `${formInboxPath(formId)}/${encodeURIComponent(responseId)}/edit` }
 export function formResponsePath(formId: string, responseId: string, target?: { readonly note?: string; readonly task?: string }) {
   return formInboxPath(formId) + '?' + new URLSearchParams({ response: responseId, ...target })

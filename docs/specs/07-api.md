@@ -1276,6 +1276,8 @@ Pano bileşeni ucu yalnız kayıtlı yapılandırmayı çalıştırır. İlk yan
 
 `workflow` yanıtı form adını `title` alanında, iş akışı adını `name` alanında ve sabit yayın için dönem ile adım metriklerini iş akışı raporuyla aynı biçimde döndürür. Kaynak iş akışı kayıtlı forma ait olmalıdır (ADR 1419).
 
+`saved-view` yanıtı kayıtlı görünümün adını, kullanılabilir kolonları ve en çok on yanıt önizlemesini döndürür. Pano kapsamı, görünüm sahipliği, form çalışma alanında güncel analitik ve yanıt okuma izinleri uygulanır. Sonuçta fazladan eşleşme olup olmadığı `hasMore` ile bildirilir (ADR 1420).
+
 Form hunisi ve alan raporu varsayılan olarak dün biten son 30 UTC gününü okur. `from` ve `to` birlikte verilirse iki sınır da dahildir ve en fazla 366 tamamlanmış günü kapsar. `version` pozitif yayın numarasıdır. Huni sayı, günlük seri, yayın, dil ve cihaz kırılımlarını içerir. Alan ucu sayfa ve alan sayaçlarıyla toplam süreleri döndürür. Her iki uç formun çalışma alanında `analytics:read` ister (ADR 1372).
 
 Seçimli yanıt raporu tek yayımlanmış sürümü okur. `version` verilmezse güncel yayın, `field` verilmezse ilk uygun seçimli alan kullanılır. Yanıt `{ version, fields, distribution }` biçimindedir. Yalnız tanımlı seçenek etiketleri ve maskelenmiş sayılar gönderilir. Kaydedilmiş yanıt bir seçeneğe en fazla bir kez katkı verir. Bu rapora tarih ya da yanıt koşulu uygulanmaz (ADR 1373).

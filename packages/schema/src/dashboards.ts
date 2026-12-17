@@ -1,6 +1,7 @@
 import { v } from '@oxog/vld'
 import { analyticsDaySchema, analyticsVersionSchema, formAnalyticsTotalsSchema, formChoiceDistributionSchema } from './analytics.js'
-import { nodeIdSchema } from './validators.js'
+import { savedViewIdSchema, submissionListItemSchema, submissionQueryFieldSchema } from './inbox.js'
+import { formSettingsSchema, nodeIdSchema } from './validators.js'
 import { workflowAnalyticsSchema } from './workflow-analytics.js'
 import { workflowIdSchema } from './workflow-primitives.js'
 
@@ -101,7 +102,15 @@ export const dashboardWorkflowConfigSchema = dashboardFormConfigSchema.extend({
   workflowId: workflowIdSchema, version: analyticsVersionSchema, days: v.union([v.literal(7), v.literal(30), v.literal(90)]),
 })
 const workflow = workflowAnalyticsSchema.omit({ availableVersions: true }).extend({ kind: v.literal('workflow'), title: v.string() })
-export const dashboardWidgetResultSchema = v.discriminatedUnion('kind', [dashboardMetricSchema, series, funnel, distribution, workflow])
+export const dashboardSavedViewConfigSchema = dashboardFormConfigSchema.extend({ viewId: savedViewIdSchema })
+export const dashboardSavedViewLimit = 10
+const savedView = dashboardSavedViewConfigSchema.extend({
+  kind: v.literal('saved-view'), title: v.string(), name: v.string(), hasMore: v.boolean(),
+  columns: v.array(submissionQueryFieldSchema).min(1).max(501),
+  statuses: formSettingsSchema.shape.statuses,
+  rows: v.array(submissionListItemSchema.pick({ id: true, number: true, cells: true, truncatedColumns: true })).max(dashboardSavedViewLimit),
+})
+export const dashboardWidgetResultSchema = v.discriminatedUnion('kind', [dashboardMetricSchema, series, funnel, distribution, workflow, savedView])
   .refine(result => result.kind !== 'series' || (result.points[0]?.day === result.from && result.points.at(-1)?.day === result.to &&
     result.points.every(({ day }, index) => Date.parse(day) === Date.parse(result.from) + index * 86_400_000)), 'Expected consecutive dates for the chart period.')
 export type DashboardMetric = v.infer<typeof dashboardMetricSchema>
@@ -109,4 +118,5 @@ export type DashboardSeries = v.infer<typeof series>
 export type DashboardFunnel = v.infer<typeof funnel>
 export type DashboardDistribution = v.infer<typeof distribution>
 export type DashboardWorkflow = v.infer<typeof workflow>
-export type DashboardWidgetResult = DashboardMetric | DashboardSeries | DashboardFunnel | DashboardDistribution | DashboardWorkflow
+export type DashboardSavedView = v.infer<typeof savedView>
+export type DashboardWidgetResult = DashboardMetric | DashboardSeries | DashboardFunnel | DashboardDistribution | DashboardWorkflow | DashboardSavedView

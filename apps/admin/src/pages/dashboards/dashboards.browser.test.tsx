@@ -7,6 +7,7 @@ import { page } from 'vitest/browser'
 import '@wrongform/ui/tokens.css'
 import { TenantScope } from '../../api.js'
 import { createAdminI18n } from '../../i18n.js'
+import FormInbox from '../inbox/list.js'
 import Dashboards from './index.js'
 
 const userId = 'usr_00000000000000000000000001'
@@ -16,6 +17,8 @@ const workspaceId = 'ws_00000000000000000000000001'
 const formId = 'frm_00000000000000000000000001'
 const fieldId = 'nd_01'
 const workflowId = 'wfl_00000000000000000000000001'
+const viewId = 'svw_00000000000000000000000001'
+const responseId = 'sub_00000000000000000000000031'
 const choiceCounts = [{ label: 'Normal', count: 29 }, { label: 'High', count: 8 }, { label: 'Critical', count: null }, { label: 'Other', count: null }]
 const base = '/api/v1/dashboards'
 const createdAt = '2026-12-03T08:30:00Z'
@@ -31,13 +34,17 @@ test('creates dashboard widgets, saves role sharing and preserves edits when a w
   document.body.append(host)
   const root = createRoot(host)
   const i18n = createAdminI18n('en')
-  const render = (manager: AccountProfile) => flushSync(() =>
-    root.render(<I18nProvider i18n={i18n}><TenantScope profile={manager}><Dashboards /></TenantScope></I18nProvider>))
+  const render = (manager: AccountProfile, Page = Dashboards) => flushSync(() =>
+    root.render(<I18nProvider i18n={i18n}><TenantScope profile={manager}><Page /></TenantScope></I18nProvider>))
   const initial = { name: 'Support overview', widgets: [], layout: [], visibility: { kind: 'private' } } as const
   let saved: Dashboard | undefined
   let tag = '"initial"'
   let stale = false
   const widgetApi = base + '/' + dashboardId + '/widgets/'
+  const formApi = '/api/v1/forms/' + formId
+  const view = { id: viewId, formId, name: 'Pending reviews', visibility: 'shared',
+    query: { columns: ['status'], filter: { field: 'status', op: 'eq', value: 'new' } }, revision: 1, createdAt, updatedAt: createdAt }
+  const inboxRequests: URL[] = []
   vi.stubGlobal('fetch', vi.fn<typeof fetch>(async (input, init) => {
     const url = new URL(String(input), location.origin)
     const headers = new Headers(init?.headers)
@@ -54,6 +61,17 @@ test('creates dashboard widgets, saves role sharing and preserves edits when a w
     if (url.pathname === '/api/v1/forms/' + formId + '/analytics/workflows') {
       return Response.json({ items: [{ id: 'wfl_00000000000000000000000002', name: 'Triage', version: 1 },
         { id: workflowId, name: 'Escalation review', version: 2 }] })
+    }
+    if (url.pathname === formApi + '/views') return Response.json({ items: [view], nextCursor: null })
+    if (url.pathname === formApi + '/views/' + viewId) return Response.json(view, { headers: { ETag: '"view"' } })
+    if (url.pathname === formApi + '/inbox-actions') return Response.json({ items: [] })
+    if (url.pathname === formApi + '/submissions') {
+      inboxRequests.push(url)
+      return Response.json({ form: { id: formId, title: 'Help requests', workspaceId, statuses: [] }, latestNumber: 31,
+        nextCursor: null, fields: [{ field: 'number', kind: 'number' }, { field: 'status', kind: 'text' }],
+        items: [{ id: responseId, formId, number: 31, status: 'new', version: 1, versionId: 'fv_00000000000000000000000001',
+          createdAt, updatedAt: createdAt, assigneeId: null, tags: [], respondentEmail: null, cells: {}, truncatedColumns: [],
+          meta: { locale: null, country: null, device: null, source: null } }] })
     }
     if (url.pathname === base + '/options') {
       return Response.json({ items: url.searchParams.get('kind') === 'roles' ? [{ id: 'admin', name: 'Administrator' }]
@@ -92,6 +110,11 @@ test('creates dashboard widgets, saves role sharing and preserves edits when a w
               approved: 5, rejected: 3, deadlines: 9, breaches: 2, waiting: 1, waitingUnderHour: 1, waitingUnderDay: 0, waitingDayOrMore: 0 },
           ] })
       }
+      if (widget?.type === 'analytics/saved-view') {
+        return Response.json({ kind: 'saved-view', title: 'Help requests', name: 'Pending reviews', formId, viewId, statuses: [], hasMore: false,
+          columns: [{ field: 'number', kind: 'number' }, { field: 'status', kind: 'text' }],
+          rows: [{ id: responseId, number: 31, cells: { number: 31, status: 'new' }, truncatedColumns: [] }] })
+      }
       return Response.json({ code: 'dashboard.widget.not_found' }, { status: 404 })
     }
     expect(url.pathname).toBe(base + '/' + dashboardId)
@@ -107,13 +130,14 @@ test('creates dashboard widgets, saves role sharing and preserves edits when a w
       const updated = body as Dashboard['definition']
       if (updated.widgets.length > saved.definition.widgets.length) {
         const added = saved.definition.widgets.length
-        const type = ['count', 'trend', 'funnel', 'distribution', 'workflow'][added] ?? expect.unreachable('Unexpected widget')
+        const type = ['count', 'trend', 'funnel', 'distribution', 'workflow', 'saved-view'][added] ?? expect.unreachable('Unexpected widget')
         const widget = updated.widgets.at(-1) ?? expect.unreachable('Expected the new widget')
         const config = type === 'distribution' ? { formId, fieldId, version: 3, chart: 'pie' }
           : type === 'workflow' ? { formId, workflowId, version: 2, days: 7 }
+          : type === 'saved-view' ? { formId, viewId }
           : type === 'funnel' ? { formId } : { formId, metric: 'submissions' }
         expect(widget).toEqual({ id: expect.any(String), type: 'analytics/' + type, config })
-        const size = type === 'count' ? { w: 4, h: 2 } : type === 'workflow' ? { w: 8, h: 5 } : { w: 6, h: 4 }
+        const size = type === 'count' ? { w: 4, h: 2 } : type === 'workflow' || type === 'saved-view' ? { w: 8, h: 5 } : { w: 6, h: 4 }
         expect(updated.layout.at(-1)).toMatchObject({ widgetId: widget.id, ...size })
         expect(updated.widgets.slice(0, -1)).toEqual(saved.definition.widgets)
         const revision = String(Number(saved.revision) + 1)
@@ -155,6 +179,10 @@ test('creates dashboard widgets, saves role sharing and preserves edits when a w
         await widget.getByRole('combobox', { name: 'Period' }).click()
         await page.getByRole('option', { name: 'Last 7 days' }).click()
       }
+      if (type === 'Saved response view') {
+        await widget.getByRole('combobox', { name: 'Saved response view' }).click()
+        await page.getByRole('option', { name: 'Pending reviews · Shared' }).click()
+      }
       await widget.getByRole('button', { name: 'Add widget' }).click()
       await expect.element(widget).not.toBeInTheDocument()
     }
@@ -178,6 +206,11 @@ test('creates dashboard widgets, saves role sharing and preserves edits when a w
     await addWidget('Workflow metrics')
     await expect.element(page.getByRole('heading', { name: 'Escalation review' })).toBeVisible()
     await expect.element(page.getByRole('table', { name: 'Workflow steps' }).getByRole('rowheader', { name: 'Review escalation' })).toBeVisible()
+    await addWidget('Saved response view')
+    const savedView = page.getByRole('table', { name: 'Pending reviews' })
+    await expect.element(savedView.getByRole('link', { name: 'Response 31' })).toHaveAttribute('href', `/admin/forms/${formId}/submissions?view=${viewId}&response=${responseId}`)
+    await expect.element(savedView.getByRole('cell', { name: 'New' })).toBeVisible()
+    await expect.element(page.getByRole('link', { name: 'Open inbox view' })).toHaveAttribute('href', `/admin/forms/${formId}/submissions?view=${viewId}`)
     await page.getByRole('button', { name: 'Dashboard settings' }).click()
     await page.getByRole('textbox', { name: 'Dashboard name' }).fill('Support metrics')
     await page.getByRole('combobox', { name: 'Workspace' }).click()
@@ -201,5 +234,10 @@ test('creates dashboard widgets, saves role sharing and preserves edits when a w
     await expect.element(page.getByRole('heading', { name: 'Support metrics' })).toBeVisible()
     await expect.element(page.getByRole('button', { name: 'Dashboard settings' })).not.toBeInTheDocument()
     await expect.element(page.getByRole('button', { name: 'Edit layout' })).not.toBeInTheDocument()
+    await page.getByRole('link', { name: 'Open inbox view' }).click()
+    render(profile, FormInbox)
+    await expect.element(page.getByRole('button', { name: 'Response 31' }).first()).toBeVisible()
+    expect(inboxRequests.map(url => [url.searchParams.get('view'), JSON.parse(url.searchParams.get('filter') ?? 'null')]))
+      .toEqual([[viewId, view.query.filter]])
   } finally { root.unmount(); host.remove(); vi.unstubAllGlobals(); history.replaceState(null, '', previous) }
 })

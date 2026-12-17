@@ -1,10 +1,10 @@
 import type { Cond, InboxActionDescriptor, InboxPaymentStatus, Query, QueryField, Revision, SavedView, SubmissionBulkResult, SubmissionListItem, SubmissionQueryField, SubmissionsPage } from '@wrongform/sdk'
-import { Badge, Button, Checkbox, EmptyState, Field, Popover, Select, Skeleton, Table } from '@wrongform/ui'
+import { defaultSubmissionColumns } from '@wrongform/sdk'
+import { Button, Checkbox, EmptyState, Field, Popover, Select, Skeleton, Table } from '@wrongform/ui'
 import type { TableColumn } from '@wrongform/ui'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { collectPages, RequestError, useAction, useActiveTenantId, useApi, useResource, useTenantPermissions, useWorkspacePermission } from '../../api.js'
 import { useMessages } from '../../i18n.js'
-import type { Message } from '../../i18n.js'
 import type { WorkflowInboxFilter } from '@wrongform/sdk'
 import { PageHeading } from '../../page-heading.js'
 import { formDetailsPath, formInboxPattern, formsPath, Link, matchPath, navigate, useRoute } from '../../router.js'
@@ -18,22 +18,31 @@ import { FilterDialog } from './filter.js'
 import { NewResponses, useResponseNotices } from './live-responses.js'
 import { PaymentStatusBadge, paymentLabels } from './payment-panel.js'
 import { PluginActions } from './plugin-actions.js'
+import { ResponseStatus, shortValue, useFieldLabel } from './response-display.js'
 import { SavedViewControls } from './views.js'
 import styles from './list.module.css'
 
-const defaultColumns: QueryField[] = ['number', 'status', 'createdAt', 'respondentEmail']
+const defaultColumns: QueryField[] = [...defaultSubmissionColumns]
 const allStatuses = '$all'
 const paymentStatuses = Object.keys(paymentLabels) as InboxPaymentStatus[]
-const fieldLabels = {
-  number: 'inbox.number', status: 'inbox.status', createdAt: 'inbox.receivedAt', updatedAt: 'inbox.updatedAt',
-  respondentEmail: 'inbox.email', assignee: 'inbox.assignee', tags: 'inbox.tags', version: 'inbox.version',
-  'meta.locale': 'inbox.locale', 'meta.country': 'inbox.country', 'meta.device': 'inbox.device', 'meta.source': 'inbox.source',
-} as const satisfies Record<string, Message>
 
 export default function FormInbox() {
+  const client = useApi()
+  const { t } = useMessages()
   const { pathname, searchParams } = useRoute()
   const tenant = useActiveTenantId()
   const id = matchPath(formInboxPattern, pathname)?.formId ?? ''
+  const viewCandidate = searchParams.get('view')
+  const linkedViewId = viewCandidate && /^svw_[0-9A-HJKMNP-TV-Z]{26}$/u.test(viewCandidate) ? viewCandidate : undefined
+  const loadLinkedView = useCallback(async (signal: AbortSignal) => {
+    if (!linkedViewId) return
+    const view = await client.savedView(id, linkedViewId, signal)
+    if (view.value.id !== linkedViewId || view.value.formId !== id) throw new Error('Saved view did not match the requested form')
+    return view
+  }, [client, id, linkedViewId])
+  const [linkedView, retryView] = useResource(loadLinkedView)
+  const initialView = linkedView.kind === 'ready' && linkedView.value?.value.id === linkedViewId && linkedView.value?.value.formId === id
+    ? linkedView.value : undefined
   const candidate = searchParams.get('export')
   const selectedExport = candidate && /^exp_[0-9A-HJKMNP-TV-Z]{26}$/u.test(candidate) ? candidate : undefined
   const responseCandidate = searchParams.get('response')
@@ -61,7 +70,12 @@ export default function FormInbox() {
     query.delete('export')
     navigate(pathname + (query.size ? '?' + query : ''), true)
   }
-  return <Inbox key={`${tenant}/${id}`} id={id} linkedResponseId={linkedResponseId} closeLinkedResponse={closeLinkedResponse} selectedExport={selectedExport} closeExport={closeExport}
+  if (linkedViewId && !initialView) return linkedView.kind === 'error'
+    ? <div className="grid justify-items-start gap-3"><RequestError error={linkedView.error} />
+      <Button variant="secondary" onClick={retryView}>{t('app.retry')}</Button></div>
+    : <p role="status">{t('app.loading')}</p>
+  return <Inbox key={`${tenant}/${id}/${linkedViewId ?? ''}`} id={id} initialView={initialView}
+    linkedResponseId={linkedResponseId} closeLinkedResponse={closeLinkedResponse} selectedExport={selectedExport} closeExport={closeExport}
     documentBatch={documentBatch} selectBatch={selectBatch} />
 }
 
@@ -71,8 +85,9 @@ const workflowStatuses = {
 } as const
 const workflowStatusKeys = Object.keys(workflowStatuses) as (keyof typeof workflowStatuses)[]
 
-function Inbox({ id, linkedResponseId, closeLinkedResponse, selectedExport, closeExport, documentBatch, selectBatch }: {
+function Inbox({ id, initialView, linkedResponseId, closeLinkedResponse, selectedExport, closeExport, documentBatch, selectBatch }: {
   readonly id: string
+  readonly initialView: Revision<SavedView> | undefined
   readonly linkedResponseId: string | undefined
   readonly closeLinkedResponse: () => void
   readonly selectedExport: string | undefined
@@ -89,7 +104,7 @@ function Inbox({ id, linkedResponseId, closeLinkedResponse, selectedExport, clos
   const [paymentStatus, setPaymentStatus] = useState<InboxPaymentStatus>()
   const [workflowStatus, setWorkflowStatus] = useState<WorkflowInboxFilter['status']>()
   const [workflowStep, setWorkflowStep] = useState<{ value: string; label: string }>()
-  const [columns, setColumns] = useState<QueryField[]>(defaultColumns)
+  const [columns, setColumns] = useState<QueryField[]>(initialView?.value.query.columns ?? defaultColumns)
   const [cursors, setCursors] = useState<(string | null)[]>([null])
   const [catalog, setCatalog] = useState<Pick<SubmissionsPage, 'fields' | 'form' | 'workflowSteps' | 'hasPayments'>>()
   const canEditResponses = useWorkspacePermission('submissions:edit', catalog?.form.workspaceId)
@@ -106,9 +121,9 @@ function Inbox({ id, linkedResponseId, closeLinkedResponse, selectedExport, clos
   const [linked, retryLinked] = useResource(readLinked)
   const linkedResponse = linkedResponseId && linked.kind === 'ready' && linked.value?.id === linkedResponseId ? linked.value : undefined
   const selected = picked ?? linkedResponse
-  const [advanced, setAdvanced] = useState<Cond>()
-  const [sort, setSort] = useState<Query['sort']>()
-  const [preset, setPreset] = useState<Revision<SavedView>>()
+  const [advanced, setAdvanced] = useState<Cond | undefined>(initialView?.value.query.filter)
+  const [sort, setSort] = useState<Query['sort']>(initialView?.value.query.sort)
+  const [preset, setPreset] = useState<Revision<SavedView> | undefined>(initialView)
   const [modified, setModified] = useState(false)
   const [baseline, setBaseline] = useState<number>()
   const [refreshVersion, setRefreshVersion] = useState(0)
@@ -310,15 +325,6 @@ function Inbox({ id, linkedResponseId, closeLinkedResponse, selectedExport, clos
   </section>
 }
 
-function useFieldLabel() {
-  const { t, locale } = useMessages()
-  return (field: QueryField, def?: SubmissionQueryField) => {
-    if (Object.hasOwn(fieldLabels, field)) return t(fieldLabels[field as keyof typeof fieldLabels])
-    if (def?.label) return def.label[locale] || Object.values(def.label)[0] || field
-    return field
-  }
-}
-
 function SortMenu({ fields, sort, onChange }: {
   readonly fields: readonly SubmissionQueryField[]
   readonly sort: Query['sort']
@@ -404,7 +410,7 @@ function ResponsePage({ id, query, workflow, paymentStatus, cursor, columns, sav
   function cell(row: SubmissionListItem, field: QueryField) {
     switch (field) {
       case 'number': return <RowLink row={row} open={onOpen} />
-      case 'status': return <Status status={row.status} statuses={page?.form.statuses ?? []} />
+      case 'status': return <ResponseStatus status={row.status} statuses={page?.form.statuses ?? []} />
       case 'createdAt':
       case 'updatedAt': return <time dateTime={row[field]}>{date.format(new Date(row[field]))}</time>
       case 'assignee': return row.assigneeId ?? '—'
@@ -503,7 +509,7 @@ function ResponsePage({ id, query, workflow, paymentStatus, cursor, columns, sav
           className="grid gap-2 rounded-xl border border-(--wf-color-border)/70 p-3 data-[selected=true]:border-(--wf-color-primary)/30 data-[selected=true]:bg-(--wf-color-primary)/5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">{canSelect && rowCheckbox(row)}<RowLink row={row} open={onOpen} /></div>
-            <Status status={row.status} statuses={state.value.form.statuses} />
+            <ResponseStatus status={row.status} statuses={state.value.form.statuses} />
           </div>
           <dl className="m-0 grid gap-1 text-sm">
             {state.value.hasPayments && <div className="flex min-w-0 flex-wrap justify-between gap-x-3">
@@ -541,21 +547,4 @@ function BulkOutcome({ result }: { readonly result: SubmissionBulkResult }) {
 function RowLink({ row, open }: { readonly row: SubmissionListItem; readonly open: OpenRow }) {
   const { t } = useMessages()
   return <Button variant="ghost" className="font-semibold" onClick={event => open(row, event.currentTarget)}>{t('inbox.row', { number: row.number })}</Button>
-}
-
-function Status({ status, statuses }: { readonly status: string; readonly statuses: SubmissionsPage['form']['statuses'] }) {
-  const { t, locale } = useMessages()
-  const definition = statuses.find(item => item.key === status)
-  return <Badge className={status === 'new' ? styles.newStatus : undefined} tone={definition?.final ? 'success' : 'neutral'}>
-    {definition?.label[locale] || Object.values(definition?.label ?? {})[0] || (status === 'new' ? t('inbox.new') : status)}
-  </Badge>
-}
-
-function shortValue(value: unknown): string {
-  if (value === undefined || value === null || value === '') return '—'
-  if (typeof value === 'string') return value
-  if (typeof value === 'number' || typeof value === 'boolean') return String(value)
-  if (Array.isArray(value)) return value.map(shortValue).join(', ') || '—'
-  if (typeof value === 'object' && 'name' in value && typeof value.name === 'string') return value.name
-  return JSON.stringify(value)
 }

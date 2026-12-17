@@ -65,6 +65,8 @@ Zaman serisi aynı UTC dönemi için seçilen metriğin 30 günlük değerini, e
 
 Alan dağılımı, seçildiği andaki yayın numarasına sabitlenmiş uygun bir seçim alanının dağılımını çubuk veya pasta olarak gösterir. Kaynak form için hem `analytics:read` hem `submissions:read` gerekir. Form raporundaki küçük grup maskelemesi aynen uygulanır. Pasta grafik yalnız görünen seçenek sayılarını kullanır ve bu kapsam başlıkta belirtilir (ADR 1417).
 
+Kayıtlı görünüm kartı, seçilen görünümün güncel sorgusundan gelen ilk on yanıtı gösterir. Görünen kolonlar ve satır önizlemeleri gelen kutusunun kurallarını kullanır. Karttan aynı kayıtlı sorguyla gelen kutusu açılabilir (ADR 1420).
+
 ### 2.3 MCP server (`mcp` eklentisi)
 
 - Taşıma: `/api/v1/plugins/mcp/mcp` üzerinde durumsuz Streamable HTTP ve vld doğrulamalı JSON-RPC. Her istek etkin kuruluş eklentisi ve geçerli tenant API anahtarı gerektirir. İlk `list_forms` aracı mevcut REST sorgusunu ve sayfalamayı kullanır. Bkz. ADR 1383.
@@ -255,7 +257,7 @@ Bölümler: Başlarken, Form oluşturma, Kurallar (ifade dili referansı, `05`'t
 
 ### P8-T03 — Dashboard'lar
 - [ ] Durum
-- Bağımlılık: P8-T02, P8-T03h
+- Bağımlılık: P8-T02, P8-T03i
 - Referans: §2.2
 - Dosyalar: `plugins/analytics/src/dashboards/*`
 - İş: `dashboardWidgets` registry'si, çekirdek widget'lar, grid editör (dragkit), paylaşım, zamanlanmış PDF rapor.
@@ -316,6 +318,13 @@ Bölümler: Başlarken, Form oluşturma, Kurallar (ifade dili referansı, `05`'t
 - Referans: §2.2, `06`, `07 §4.10`, ADR 1374, ADR 1419
 - Dosyalar: iş akışı analitiği, pano API ve şemaları, SDK bağlamı, analitik eklentisi ve yönetim kartı
 - Kabul kriterleri: Pano sahibi bir formun yayımlanmış iş akışını ve rapor dönemini seçer. Kart seçilen yayının adım sürelerini, kararlarını, SLA ve güncel bekleme metriklerini gösterir. Formla eşleşmeyen, yayımlanmamış veya güncel kaynak yetkisi bulunmayan bileşenler 404 döner.
+
+### P8-T03i — Kayıtlı yanıt görünümünü panoda göster
+- [x] Durum
+- Bağımlılık: P8-T03h, P3-T08e2a
+- Referans: §2.2, Faz 3 §2.7, `06`, `07 §4.10`, ADR 1420
+- Dosyalar: pano ve yanıt listesi sorguları, pano şemaları, analitik eklentisi, yönetim panosu ve gelen kutusu
+- Kabul kriterleri: Pano sahibi bir formun kayıtlı görünümünü ekler. Kart en çok on satırda seçili kolonları, güncel filtreyi ve sıralamayı uygular. Bağlantı aynı görünümü gelen kutusunda açar. Pano paylaşımı kişisel görünümü veya yanıt izinlerini genişletmez. Korunan alanlar yanıt önizlemesine girmez.
 
 ### P8-T04a — MCP taşıması ve form listesi
 - [x] Durum
