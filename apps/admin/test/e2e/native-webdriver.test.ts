@@ -616,7 +616,7 @@ test('keeps the first field failure if the startup diagnostic also fails', async
   const { page } = fixture()
   vi.spyOn(page, 'goto').mockResolvedValue(null)
   const error = new Error('First field is unavailable')
-  const fill = vi.spyOn(page, 'fill').mockRejectedValueOnce(error)
+  const fill = vi.spyOn(page, 'fillCharacters').mockRejectedValueOnce(error)
   const capture = vi.fn<() => Promise<void>>().mockRejectedValue(new Error('Screenshot unavailable'))
   const output = vi.spyOn(process.stderr, 'write').mockImplementation(() => true)
 
@@ -624,7 +624,8 @@ test('keeps the first field failure if the startup diagnostic also fails', async
     await expect(fillContact(page, new URL('https://127.0.0.1/f/demo/test'), new URL('http://127.0.0.1:8025'),
       { name: 'Test respondent', email: 'respondent@example.test' }, true,
       { recordEmailDialog: async () => {}, capture })).rejects.toBe(error)
-    expect(fill).toHaveBeenCalledOnce()
+    expect(fill).toHaveBeenCalledExactlyOnceWith('input,textarea', 'Test respondent', 'Ad ve soyad',
+      { wholeTextFirst: true, focusBeforeInput: true })
     expect(capture).toHaveBeenCalledExactlyOnceWith('form-input')
     expect(output).toHaveBeenCalledWith('Could not capture iOS form diagnostics.\n')
   } finally { output.mockRestore() }
@@ -662,7 +663,7 @@ test.each([
     .mockResolvedValueOnce(Response.json({ messages: [{ ID: 'code', Subject: 'Form doğrulama kodunuz', To: [{ Address: recipient }] }] }))
     .mockResolvedValueOnce(Response.json({ Text: '123456' }))
   vi.spyOn(page, 'fill').mockResolvedValue(undefined)
-  vi.spyOn(page, 'fillCharacters').mockResolvedValue(undefined)
+  const fillCharacters = vi.spyOn(page, 'fillCharacters').mockResolvedValue(undefined)
   const tap = vi.spyOn(page, 'tap').mockResolvedValue(undefined)
   locate.mockReset().mockImplementation(async (_selector, label) => {
     if (blocked && label === heading) throw error
@@ -674,6 +675,10 @@ test.each([
       { name: 'Test respondent', email: recipient }, experienced, { recordEmailDialog: async () => {}, capture })
     if (blocked) await expect(journey).rejects.toBe(error)
     else await expect(journey).resolves.toBeUndefined()
+    expect(fillCharacters).toHaveBeenNthCalledWith(1, 'input,textarea', 'Test respondent', 'Ad ve soyad',
+      { wholeTextFirst: true, focusBeforeInput: true })
+    expect(fillCharacters).toHaveBeenNthCalledWith(2, 'input,textarea', recipient, 'E-posta adresi',
+      { focusBeforeInput: true })
     expect(tap).toHaveBeenLastCalledWith('button,[role="button"]', 'İleri')
     expect(locate).toHaveBeenLastCalledWith('h1,h2,h3', heading)
     if (blocked) expect(capture).toHaveBeenCalledExactlyOnceWith('contact-next')

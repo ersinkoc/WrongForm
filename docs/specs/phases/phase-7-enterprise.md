@@ -4970,11 +4970,13 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 
 - [ ] Durum
 - Bağımlılık: P7-T16graa, P7-T16grad
-- Referans: `00 §6`, ADR 1345, ADR 1346, ADR 1353, ADR 1355
-- Dosyalar: `apps/admin/test/e2e/native-webdriver{.ts,.test.ts}`
+- Referans: `00 §6`, ADR 1345, ADR 1346, ADR 1353, ADR 1355, ADR 1356
+- Dosyalar: `apps/admin/test/e2e/native-webdriver{.ts,.test.ts}`, `apps/admin/test/e2e/company-native-journeys.ts`
 - Kabul kriterleri: Odak denetimli iPhone alanına ilk yerel tuş dizisi gönderildikten sonra değer hemen eşleşmezse, alan belgede ve odakta kaldığı sürece 1,5 saniyelik pencere içinde salt okunur kontroller yapılır. Tam değer eşleşirse ikinci tuş dizisi gönderilmez. İkinci deneme beklenen metnin tam iki kopyasını bırakırsa yalnız ikinci kopyanın seçildiği doğrulanır ve bir yerel Backspace gönderilir. Başarı için tam değer yeniden doğrulanır. İki giriş denemesi sınırı, il ve ilçenin yerel klavyeyle seçimi ve değerleri içermeyen tanı korunur.
 - Yerel doğrulama: 85 hedefli test geçti. Gecikerek eşleşen değer tek tuş dizisiyle kabul edildi. Alan boş kaldığında ikinci diziden sonra tam değer doğrulandı. Yalnız doğrulanan ikinci kopya için bir Backspace gönderildi. [Önceki Intel koşusu](https://github.com/ersinkoc/WrongForm/actions/runs/49961512584/job/153997672281)
 - Gerçek iOS 16.0 koşusunda Şirket alanı beklenen değerin iki kopyasını içerdi. [Intel tanısı](https://github.com/ersinkoc/WrongForm/actions/runs/49966340394/artifacts/17077561130)
+- İletişim provası Ad ve soyad ile E-posta adresi alanlarında odak ve tam değer doğrulamasını tamamladıktan sonra ilerler. Ad alanında ilk komutta tam metin, e-postada tarayıcıya göre mevcut giriş sırası kullanılır. iPhone tanıları yalnız uzunlukları ve alan durumunu kaydeder. [iOS 16.0 iletişim tanısı](https://github.com/ersinkoc/WrongForm/actions/runs/49970107736/artifacts/17079429678)
+- Yerel Firefox 161.0.1 ve 162.0.1 oturumlarında metin ve e-posta kontrolleri WebDriver ile dolduruldu ve iki tam değer okundu. Bu kontrol, iletişim alanlarının girişini kapsar.
 
 ### P7-T16grak — macOS 26 provasının sağlık sayfasını SafariDriver ile aç
 

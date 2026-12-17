@@ -72,8 +72,8 @@ export async function fillContact(page: NativePage, form: URL, mailpit: URL, per
   let stage: FormJourneyStage = 'form-input'
   try {
     await page.goto(form)
-    await page.fill(control, person.name, 'Ad ve soyad')
-    await page.fillCharacters(control, person.email, 'E-posta adresi')
+    await page.fillCharacters(control, person.name, 'Ad ve soyad', { wholeTextFirst: true, focusBeforeInput: true })
+    await page.fillCharacters(control, person.email, 'E-posta adresi', { focusBeforeInput: true })
     await page.fill(control, '12345098710', 'T.C. kimlik numarası')
     await page.tap('label,[role="radio"]', experienced ? 'Var' : 'Yok')
     stage = 'email-dialog'
