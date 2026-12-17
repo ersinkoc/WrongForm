@@ -211,6 +211,12 @@
       "trust": "core",
       "permissions": []
     },
+    "signing-pades": {
+      "package": "@wrongform/plugin-signing-pades",
+      "version": "0.1.0",
+      "trust": "core",
+      "permissions": ["secrets"]
+    },
     "storage-azure": {
       "package": "@wrongform/plugin-storage-azure",
       "version": "0.1.0",

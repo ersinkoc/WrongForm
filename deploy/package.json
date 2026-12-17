@@ -42,6 +42,7 @@
     "@wrongform/plugin-pdf-chromium": "workspace:*",
     "@wrongform/plugin-pdf-designer": "workspace:*",
     "@wrongform/plugin-pdf-overlay": "workspace:*",
+    "@wrongform/plugin-signing-pades": "workspace:*",
     "@wrongform/plugin-storage-azure": "workspace:*",
     "@wrongform/plugin-storage-local": "workspace:*",
     "@wrongform/plugin-storage-s3": "workspace:*",

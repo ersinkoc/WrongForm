@@ -2,6 +2,8 @@ import type { SigningIdentity } from './cades.js'
 import { concatenate, oid, readCertificate, readElement } from './der.js'
 import type { Element } from './der.js'
 
+export const maxPkcs12Bytes = 44 * 1024
+
 const data = '1.2.840.113549.1.7.1'
 const encryptedData = '1.2.840.113549.1.7.6'
 const shroudedKeyBag = '1.2.840.113549.1.12.10.1.2'
@@ -196,7 +198,7 @@ async function importPrivateKey(payload: Element, passwordKey: CryptoKey, signal
 
 export async function readPkcs12Identity(archive: Uint8Array, password: string, signal: AbortSignal): Promise<SigningIdentity> {
   signal.throwIfAborted()
-  if (archive.length > 64 * 1024 || password.length < 1 || password.length > 256) return invalid()
+  if (archive.length > maxPkcs12Bytes || password.length < 1 || password.length > 256) return invalid()
   const [version, authSafe, macData] = children(single(concatenate([archive])), 0x30, 2, 3)
   if (integer(version) !== 3) return invalid()
   if (!macData) throw new Error('PKCS#12 requires an integrity MAC')

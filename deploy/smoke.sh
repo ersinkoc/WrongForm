@@ -165,6 +165,7 @@ compose exec -T app wrongform plugins list --database-url-file "$installation" |
     ["pdf-chromium", []],
     ["pdf-designer", []],
     ["pdf-overlay", []],
+    ["signing-pades", ["secrets"]],
     ["storage-azure", []],
     ["storage-local", []],
     ["storage-s3", []],

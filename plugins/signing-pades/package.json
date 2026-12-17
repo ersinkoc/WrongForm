@@ -6,12 +6,17 @@
   "license": "MIT",
   "files": ["dist"],
   "scripts": {
-    "build": "tsup src/pdf-signature.ts src/cades.ts src/pkcs12.ts --format esm --dts --clean",
+    "build": "tsup src/pdf-signature.ts src/cades.ts src/pkcs12.ts --format esm --dts --clean && wrongform-plugin build",
+    "check": "wrongform-plugin check",
     "typecheck": "node ../../node_modules/typescript-native/bin/tsc --noEmit",
-    "lint": "eslint src"
+    "lint": "eslint src wrongform.plugin.ts"
   },
   "dependencies": {
+    "@oxog/vld": "3.3.3",
     "@wrongform/plugin-sdk": "workspace:*",
     "pdf-lib": "1.17.1"
+  },
+  "devDependencies": {
+    "@wrongform/create-wrongform-plugin": "workspace:*"
   }
 }

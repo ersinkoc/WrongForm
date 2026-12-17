@@ -107,12 +107,13 @@ interface PaymentProviderDef {
 interface SigningProviderDef {
   name: string                               // 'pades-local', 'remote-qtsp'
   configSchema: VldSchema<unknown>
-  sign(pdf: Uint8Array, input: { reason: string; location?: string; signerName?: string; visible?: { page: number; rect: Rect } }, cfg: unknown): Promise<Uint8Array>
+  sign(pdf: Uint8Array, input: { reason: string; location?: string; signerName?: string; visible?: { page: number; rect: PdfRect } }, cfg: unknown, signal: AbortSignal): Promise<Uint8Array>
 }
 ```
 
 - `signing-pades`: tenant'ın PKCS#12 sertifikası (sır olarak), PAdES-B-B imza; isteğe bağlı RFC 3161 zaman damgası sunucusu (PAdES-B-T). Yerel imza Web Crypto ve kendi CMS kodlayıcımızı kullanır. PKCS#12 v3 arşivinde SHA-256 MAC, PBES2 AES-CBC/PBKDF2 ile şifrelenmiş tek özel anahtar ve anahtarla aynı yerel kimliği taşıyan X.509 sertifikası gerekir (ADR 1405–1406).
 - Yönetilen belge şablonunun sürümü `sign: { provider, reason, visible? }` ayarını taşır. İmzalama, olağan `document.afterRender` hook'ları tamamlandıktan sonra ve dosya özeti hesaplanmadan önce yapılır (ADR 1403). Doğrulama sayfasında imza bilgisinin gösterilmesi ayrıca ele alınır.
+- Standart dağıtımdaki `signing-pades/pades-local` sağlayıcısı, kuruluş etkinleştirdiğinde kullanılabilir. Belge işçisi kuruluşun `identity` sırrından `{ pkcs12, password }` kaydını okur. `pkcs12` standart base64 kodlu arşivdir. Geçersiz veya eksik kimlik imzalı belge işini durdurur (ADR 1407).
 - Uzaktan imza sağlayıcıları (nitelikli e-imza servisleri) için yönlendirmeli akış arayüzü tanımlanır, somut entegrasyonlar topluluk/ülke paketlerine bırakılır.
 
 ### 2.6 Ülke paketleri
@@ -397,9 +398,9 @@ Bölümler: Başlarken, Form oluşturma, Kurallar (ifade dili referansı, `05`'t
 
 ### P8-T07 — E-imza
 - [ ] Durum
-- Bağımlılık: P8-T07d
+- Bağımlılık: P8-T07e
 - Referans: §2.5
-- Dosyalar: `packages/plugin-sdk/src/signing.ts`, `plugins/signing-pades/*`, belge şablonu ayarı, doğrulama sayfası genişletmesi
+- Dosyalar: `packages/plugin-sdk/src/providers.ts`, `plugins/signing-pades/*`, belge şablonu ayarı, doğrulama sayfası genişletmesi
 - İş: registry, PAdES-B-B ve B-T, görünür imza alanı, doğrulama sayfasında imza bilgisi.
 - Kabul kriterleri: İmzalı PDF Adobe Acrobat Reader ve `pdfsig` (poppler) ile geçerli görünür (CI'da `pdfsig`).
 
@@ -430,6 +431,13 @@ Bölümler: Başlarken, Form oluşturma, Kurallar (ifade dili referansı, `05`'t
 - Referans: §2.5, ADR 1406
 - Dosyalar: `plugins/signing-pades/src/pkcs12.ts`, DER ve imza yardımcıları, `tooling/signing-pades/smoke.mjs`
 - Kabul kriterleri: OpenSSL 3 ile dışa aktarılan RSA ve ECDSA kimlikleri imzalı PDF üretir. Yanlış parola, değişmiş arşiv, eksik MAC ve sertifika ile uyuşmayan anahtar reddedilir.
+
+### P8-T07e — Yerel imzalayıcıyı belge işçisine bağla
+- [x] Durum
+- Bağımlılık: P8-T07d
+- Referans: §2.5, `06`, ADR 1407
+- Dosyalar: `plugins/signing-pades/*`, yerleşik eklenti kataloğu, dağıtım, belge işçisi provası
+- Kabul kriterleri: Standart dağıtım sağlayıcıyı yükler. Belge işçisi yalnız etkin kuruluşun sır kasasındaki kimlikle imzalar. Poppler saklanan PDF'nin imzasını doğrular. Kimlik eksikse indirilebilir belge oluşmaz.
 
 ### P8-T08 — `locale-ee`
 - [x] Durum

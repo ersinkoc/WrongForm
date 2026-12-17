@@ -637,6 +637,9 @@ importers:
       '@wrongform/plugin-pdf-overlay':
         specifier: workspace:*
         version: link:../plugins/pdf-overlay
+      '@wrongform/plugin-signing-pades':
+        specifier: workspace:*
+        version: link:../plugins/signing-pades
       '@wrongform/plugin-storage-azure':
         specifier: workspace:*
         version: link:../plugins/storage-azure
@@ -1641,12 +1644,19 @@ importers:
 
   plugins/signing-pades:
     dependencies:
+      '@oxog/vld':
+        specifier: 3.3.3
+        version: 3.3.3
       '@wrongform/plugin-sdk':
         specifier: workspace:*
         version: link:../../packages/plugin-sdk
       pdf-lib:
         specifier: 1.17.1
         version: 1.17.1
+    devDependencies:
+      '@wrongform/create-wrongform-plugin':
+        specifier: workspace:*
+        version: link:../../tooling/create-wrongform-plugin
 
   plugins/storage-azure:
     dependencies:

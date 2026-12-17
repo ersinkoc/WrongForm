@@ -1,0 +1,44 @@
+import { v } from '@oxog/vld'
+import { defineServer } from '@wrongform/plugin-sdk'
+import { createDetachedCadesSignature } from './cades.js'
+import { localSigningConfig } from './config.js'
+import { signPdf } from './pdf-signature.js'
+import { maxPkcs12Bytes, readPkcs12Identity } from './pkcs12.js'
+
+const maxBase64Length = 4 * Math.ceil(maxPkcs12Bytes / 3)
+const identitySchema = v.strictObject({
+  pkcs12: v.string().min(4).max(maxBase64Length),
+  password: v.string().min(1).max(256),
+})
+
+async function openIdentity(secret: string | null, signal: AbortSignal) {
+  if (secret === null) throw new Error('Signing identity is not configured')
+  try {
+    if (secret.length > maxBase64Length + 1600) throw new Error()
+    const { pkcs12, password } = identitySchema.parse(JSON.parse(secret))
+    const binary = atob(pkcs12)
+    if (btoa(binary) !== pkcs12) throw new Error()
+    const bytes = Uint8Array.from(binary, byte => byte.charCodeAt(0))
+    try {
+      return await readPkcs12Identity(bytes, password, signal)
+    } finally {
+      bytes.fill(0)
+    }
+  } catch {
+    signal.throwIfAborted()
+    throw new Error('Signing identity could not be opened')
+  }
+}
+
+export default defineServer(ctx => {
+  ctx.signingProviders.register({
+    name: 'pades-local',
+    configSchema: localSigningConfig,
+    async sign(pdf, input, _config, signal) {
+      signal.throwIfAborted()
+      const identity = await openIdentity(await ctx.secrets.get('identity'), signal)
+      return signPdf(pdf, { reason: input.reason, ...(input.visible && { visible: input.visible }), signedAt: new Date() },
+        ranges => createDetachedCadesSignature(ranges, identity, signal))
+    },
+  })
+})

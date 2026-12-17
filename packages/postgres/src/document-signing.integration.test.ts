@@ -1,20 +1,29 @@
+import { execFile } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { promisify } from 'node:util'
 import { v } from '@oxog/vld'
-import { createIdentitySessions, createRateLimiter, createWrongformKernel, emptySchema, newId, runCoreMigrations } from '@wrongform/kernel'
+import { createIdentitySessions, createRateLimiter, createServerContext, createWrongformKernel, emptySchema, newId, parsePluginManifest,
+  runCoreMigrations, runtimeConfigSchema, SecretKeyRing } from '@wrongform/kernel'
 import { createDocumentRenderJob, createDocumentRenderRoutes, createDocumentTemplateRoutes, createHttpApp, createLocalStorage,
-  createTenantAuthenticator } from '@wrongform/server'
+  createTenantAuthenticator, createTenantPluginRoutes } from '@wrongform/server'
 import { expect, test, vi } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
 
 const publicUrl = 'https://signing.example.test'
 const rendererBytes = Buffer.from('%PDF-1.7\nRenderer fixture\n%%EOF\n')
-const finalizedBytes = Buffer.from('%PDF-1.7\nFinalized fixture\n%%EOF\n')
+const finalizedBytes = Buffer.from('%PDF-1.7\n' +
+  '1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n' +
+  '2 0 obj\n<< /Type /Pages /Count 1 /Kids [3 0 R] >>\nendobj\n' +
+  '3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] >>\nendobj\n' +
+  'trailer\n<< /Root 1 0 R /Size 4 >>\n%%EOF\n')
 const signerBytes = Buffer.from('%PDF-1.7\nSigning-provider fixture output\n%%EOF\n')
 const signerId = 'signing-fixture'
+const localSignerId = 'signing-pades'
+const command = promisify(execFile)
 const policy = { provider: signerId + '/pdf', reason: 'Publication approved',
   visible: { page: 1, rect: { xPt: 10, yPt: 20, wPt: 80, hPt: 26 } } }
 
@@ -24,12 +33,14 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('pins the signing polic
     const masterKey = Buffer.alloc(32, 63)
     const { database, tenantId, formId, roleId, cookie, csrfToken } = await seedRealtimeForm(pool, masterKey)
     const directory = await mkdtemp(join(tmpdir(), 'wf-signing-fixture-'))
-    const core = await createWrongformKernel({ directory, database, plugins: [], hookLogger: { warn() {}, error() {} } })
+    const secretKeys = new SecretKeyRing(1, [{ version: 1, key: masterKey }])
+    const core = await createWrongformKernel({ directory, database, installationPool: pool, secretKeys, plugins: [],
+      hookLogger: { warn() {}, error() {} } })
     try {
       const kernel = { ...core, isCurrentPlugin: (id: string, candidate: string | null) => candidate === id + '-active',
         configurations: { forTenant: async (id: string, tenant: string) => {
-          expect([id, tenant]).toEqual([signerId, tenantId])
-          return { profile: 'fixture' }
+          expect(tenant).toBe(tenantId)
+          return id === signerId ? { profile: 'fixture' } : core.configurations.forTenant(id, tenant)
         } } }
       for (const id of ['pdf-chromium', 'pdf-designer', signerId]) {
         await pool.query(`INSERT INTO core.plugin_installations (plugin_id,version,trust,manifest,status,candidate_digest)
@@ -54,7 +65,9 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('pins the signing polic
         expect(Buffer.from(bytes)).toEqual(rendererBytes)
         return { bytes: finalizedBytes }
       })
-      await pool.query("UPDATE core.roles SET permissions = ARRAY['submissions:read','documents:read','documents:generate','documents:manage'] WHERE tenant_id = $1 AND id = $2", [tenantId, roleId])
+      await pool.query(`UPDATE core.roles SET permissions =
+        ARRAY['submissions:read','documents:read','documents:generate','documents:manage','plugins:read','plugins:manage']
+        WHERE tenant_id = $1 AND id = $2`, [tenantId, roleId])
       const versionId = newId('fv')
       const submissionId = newId('sub')
       await pool.query(`INSERT INTO core.form_versions (id,tenant_id,form_id,version,schema,schema_hash,plugin_lock,draft_rev,published_by)
@@ -69,7 +82,8 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('pins the signing polic
         security: { requests: kernel.requests, publicUrl, authenticate: createTenantAuthenticator({ database, sessions,
           resolvePermissions: authorization.resolvePermissions }) },
         rateLimiter: createRateLimiter(database, { secret: masterKey }),
-        routes: [...createDocumentRenderRoutes({ kernel, storageAvailable: true }), ...createDocumentTemplateRoutes(kernel, storage)],
+        routes: [...createDocumentRenderRoutes({ kernel, storageAvailable: true }), ...createDocumentTemplateRoutes(kernel, storage),
+          ...createTenantPluginRoutes({ ...kernel, configurations: core.configurations })],
       })
       const write = (path: string, body: object, etag?: string) => app.fetch(new Request(publicUrl + path, {
         method: etag ? 'PATCH' : 'POST', body: JSON.stringify(body), headers: { cookie, origin: publicUrl, 'x-wf-csrf': csrfToken,
@@ -116,6 +130,64 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('pins the signing polic
       ])
       const key = v.string().parse(records[0]?.storageKey)
       expect(Buffer.from(await new Response(await storage.driver.get(key)).arrayBuffer())).toEqual(signerBytes)
+
+      const distribution = new URL('../../../plugins/signing-pades/dist/', import.meta.url)
+      const manifest = parsePluginManifest(JSON.parse(await readFile(new URL('plugin.json', distribution), 'utf8')))
+      const signerBundle: unknown = await import(/* @vite-ignore */ new URL('server.js', distribution).href)
+      const { default: setup, configSchema } = v.object({
+        default: v.custom<(context: object) => void | Promise<void>>(candidate => typeof candidate === 'function'),
+        configSchema: runtimeConfigSchema,
+      }).parse(signerBundle)
+      const secrets = kernel.secrets ?? expect.unreachable('Expected the tenant vault')
+      const signerContext = createServerContext(manifest, kernel.registries, kernel.services, {
+        reloading: true, requests: kernel.requests, secrets, approvedPermissions: new Set(manifest.permissions),
+      })
+      await pool.query(`INSERT INTO core.plugin_installations (plugin_id,version,trust,manifest,status,candidate_digest,approved_permissions)
+        VALUES ($1,'0.1.0','core',$2,'installed',$3,$4)`, [localSignerId, manifest, localSignerId + '-active', manifest.permissions])
+      core.configurations.register(manifest, configSchema)
+      await setup(signerContext.context)
+      signerContext.seal()
+      const localTemplate = { name: 'Local signature', definition: {}, sign: { ...policy, provider: localSignerId + '/pades-local' } }
+      const previousRevision = cleared.headers.get('etag') ?? expect.unreachable()
+      expect((await write(templateItem, localTemplate, previousRevision)).status).toBe(503)
+      const pluginPath = '/api/v1/plugins/' + localSignerId
+      const pluginDetails = await app.fetch(new Request(publicUrl + pluginPath, { headers: { cookie } }))
+      expect(await pluginDetails.json()).toMatchObject({ enabled: false })
+      const enabled = await write(pluginPath, { enabled: true }, pluginDetails.headers.get('etag') ?? expect.unreachable())
+      expect(await enabled.json()).toMatchObject({ enabled: true })
+      expect(enabled.status).toBe(200)
+      const local = await write(templateItem, localTemplate, previousRevision)
+      expect(local.status).toBe(200)
+      const missingIdentity = await queue()
+      const signedLocally = await queue()
+      const password = 'Synthetic signing test'
+      const run = (binary: string, args: string[]) => command(binary, args, { cwd: directory, timeout: 5000, env: { ...process.env, LC_ALL: 'C' } })
+      await run('openssl', ['req', '-new', '-x509', '-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:prime256v1', '-noenc', '-days', '1',
+        '-subj', '/CN=WrongForm worker fixture', '-keyout', 'key.pem', '-out', 'certificate.pem'])
+      await run('openssl', ['pkcs12', '-export', '-inkey', 'key.pem', '-in', 'certificate.pem', '-out', 'identity.p12', '-passout', 'pass:' + password])
+      const pkcs12 = (await readFile(join(directory, 'identity.p12'))).toString('base64')
+      const value = JSON.stringify({ pkcs12, password })
+      await secrets.put({ tenantId: null, owner: localSignerId, name: 'identity' }, value)
+      await expect(worker.handle({ tenantId, documentId: missingIdentity }, signal)).rejects.toThrow('Signing identity is not configured')
+      const saved = await app.fetch(new Request(publicUrl + pluginPath + '/secrets/identity', {
+        method: 'PUT', body: JSON.stringify({ value }), headers: { cookie, origin: publicUrl, 'x-wf-csrf': csrfToken,
+          'content-type': 'application/json', 'idempotency-key': randomUUID() },
+      }))
+      expect(saved.status).toBe(204)
+      const configured = await app.fetch(new Request(publicUrl + pluginPath, { headers: { cookie } }))
+      expect(await configured.json()).toMatchObject({ enabled: true, secrets: [{ name: 'identity', configured: true }] })
+      await worker.handle({ tenantId, documentId: signedLocally }, signal)
+      const localFiles = await pool.query(`SELECT d.id,d.sha256,f.storage_key AS "storageKey"
+        FROM core.documents d JOIN core.files f ON f.tenant_id = d.tenant_id AND f.id = d.file_id
+        WHERE d.tenant_id = $1 AND d.id IN ($2,$3)`, [tenantId, missingIdentity, signedLocally])
+      expect(localFiles).toEqual([{ id: signedLocally, sha256: expect.any(String), storageKey: expect.any(String) }])
+      const stored = await storage.driver.get(v.string().parse(localFiles[0]?.storageKey))
+      const pdf = Buffer.from(await new Response(stored).arrayBuffer())
+      expect(localFiles[0]?.sha256).toBe(createHash('sha256').update(pdf).digest('hex'))
+      await writeFile(join(directory, 'signed.pdf'), pdf)
+      const verification = await run('pdfsig', ['-nocert', '-no-ocsp', 'signed.pdf'])
+      expect(verification.stdout).toMatch(/WrongForm worker fixture/u)
+      expect(verification.stdout).toMatch(/Signature is Valid/u)
     } finally { await core.stop(); await rm(directory, { recursive: true, force: true }) }
   })
 })
