@@ -16,7 +16,7 @@ const profile: AccountProfile = {
 const date = '2026-03-05'
 const totals = { views: 6, starts: 4, submissions: 3 }
 const funnel: FormAnalyticsFunnel = {
-  from: date, to: date, title: 'Customer feedback', totals, days: [{ day: date, ...totals }],
+  from: date, to: date, title: 'Customer feedback', responsesAvailable: true, totals, days: [{ day: date, ...totals }],
   devices: [{ device: 'mobile', ...totals }], locales: [{ locale: 'en', ...totals }],
   versions: [{ version: 2, ...totals }], availableVersions: [2, 1],
 }
@@ -31,9 +31,20 @@ test('loads form analytics, filters the publication and displays field timings',
   document.body.append(host)
   const root = createRoot(host)
   const urls: URL[] = []
+  const distributions = {
+    version: 2,
+    fields: [{ id: 'nd_1', label: 'Feedback' }, { id: 'nd_2', label: 'Category' }],
+    distribution: { fieldId: 'nd_1', multiple: false, choices: [{ label: 'Happy', count: 4 }, { label: 'Unhappy', count: null }] },
+  }
   vi.stubGlobal('fetch', vi.fn<typeof fetch>(async input => {
     const url = new URL(String(input), window.location.origin)
     urls.push(url)
+    if (url.pathname.endsWith('/responses')) {
+      const fieldId = url.searchParams.get('field')
+      return Response.json(fieldId === 'nd_2' ? {
+        ...distributions, distribution: { fieldId, multiple: true, choices: [{ label: 'Support', count: 5 }] },
+      } : distributions)
+    }
     return Response.json(url.pathname.endsWith('/fields') ? fields : funnel)
   }))
   flushSync(() => root.render(<I18nProvider i18n={createAdminI18n('en')}><TenantScope profile={profile}>
@@ -50,5 +61,13 @@ test('loads form analytics, filters the publication and displays field timings',
     const field = page.getByRole('table', { name: 'Field' }).getByRole('row', { name: /Feedback/ })
     await expect.element(field.getByRole('cell', { name: '2.5 sec' })).toBeVisible()
     await expect.element(field.getByRole('cell', { name: '50%' })).toBeVisible()
+    await page.getByRole('tab', { name: 'Response distributions' }).click()
+    await expect.element(page.getByRole('combobox', { name: 'Period' })).not.toBeInTheDocument()
+    await expect.element(page.getByText('Happy', { exact: true })).toBeVisible()
+    await expect.element(page.getByText('Masked', { exact: true })).toBeVisible()
+    await page.getByRole('combobox', { name: 'Field', exact: true }).click()
+    await page.getByRole('option', { name: 'Category' }).click()
+    await expect.element(page.getByText('Support', { exact: true })).toBeVisible()
+    expect(urls.filter(url => url.pathname.endsWith('/responses')).at(-1)?.search).toBe('?version=2&field=nd_2')
   } finally { root.unmount(); host.remove(); vi.unstubAllGlobals() }
 })

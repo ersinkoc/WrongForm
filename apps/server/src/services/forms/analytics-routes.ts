@@ -1,5 +1,5 @@
 import { v } from '@oxog/vld'
-import { analyticsDaySchema, analyticsDeviceSchema, analyticsVersionSchema, formAnalyticsFieldsSchema, formAnalyticsFunnelSchema, formAnalyticsTotalsSchema, localeSchema, resolveText, textSchema, WfError } from '@wrongform/kernel'
+import { analyticsDaySchema, analyticsDeviceSchema, analyticsVersionSchema, can, formAnalyticsFieldsSchema, formAnalyticsFunnelSchema, formAnalyticsTotalsSchema, localeSchema, resolveText, textSchema, WfError } from '@wrongform/kernel'
 import type { FormAnalyticsFunnel, SqlExecutor, TenantContentReader } from '@wrongform/kernel'
 import { formIdSchema } from '../../api/schemas/forms.js'
 import { jsonResponse } from '../../http/json.js'
@@ -43,7 +43,7 @@ const funnelRow = v.strictObject({
   ...formAnalyticsTotalsSchema.shape,
 })
 
-async function funnelReport(tx: SqlExecutor, tenantId: string, formId: string, filter: ReturnType<typeof reportFilter>, { title }: { readonly title: string }) {
+async function funnelReport(tx: SqlExecutor, tenantId: string, formId: string, filter: ReturnType<typeof reportFilter>, { title, responsesAvailable }: { readonly title: string; readonly responsesAvailable: boolean }) {
   const raw = await tx.query(`
     SELECT d.day::text AS day, v.version, d.device, d.locale,
       COALESCE(sum(d.views), 0)::float8 AS views, COALESCE(sum(d.starts), 0)::float8 AS starts,
@@ -71,7 +71,7 @@ async function funnelReport(tx: SqlExecutor, tenantId: string, formId: string, f
     else totals = counts
   }
   return formAnalyticsFunnelSchema.parse({
-    from: filter.from, to: filter.to, title, totals, days, versions, devices, locales,
+    from: filter.from, to: filter.to, title, responsesAvailable, totals, days, versions, devices, locales,
     availableVersions: publications.map(row => analyticsVersionSchema.parse(row.version)),
   })
 }
@@ -134,7 +134,9 @@ export function createFormAnalyticsRoutes(kernel: TenantManagementKernel, conten
       const formId = formIdSchema.parse(params.id)
       const result = await read(async (tx, scope, authority) => {
         const form = await loadForm(tx, scope, formId, 'analytics:read', false, authority)
-        return report(tx, scope.tenantId, formId, reportFilter(request.url, scope.now), { title: form.title, locale: scope.locale })
+        return report(tx, scope.tenantId, formId, reportFilter(request.url, scope.now), {
+          title: form.title, locale: scope.locale, responsesAvailable: can(scope.permissions, 'submissions:read', { workspaceId: form.workspaceId }),
+        })
       })
       return jsonResponse(result, 200, { 'Cache-Control': 'no-store' })
     },

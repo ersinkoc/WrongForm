@@ -182,9 +182,16 @@ Bölümler: Başlarken, Form oluşturma, Kurallar (ifade dili referansı, `05`'t
 - Dosyalar: analitik istek ve yanıt şemaları, API, SDK, form analitiği ekranı ve testler
 - Kabul kriterleri: Yetkili kullanıcı tamamlanmış UTC günlerini ve yayınları filtreleyebilir. Huni, eğilim, cihaz/dil ve sayfa/alan tabloları günlük toplamlarla eşleşir. Kuruluş ve çalışma alanı kapsamı sunucuda doğrulanır.
 
+### P8-T02b — Seçimli yanıt dağılımlarını göster
+- [x] Durum
+- Bağımlılık: P8-T02a
+- Referans: §2.1, `07 §4.10`, ADR 1373
+- Dosyalar: seçimli yanıt raporu API'si, SDK, yönetim ekranı ve testler
+- Kabul kriterleri: Yalnız yetkili kullanıcı, tek yayının tanımlı seçenekleri için toplu sayıları görür. Tekrarlanan seçimler yanıt başına bir kez sayılır. Küçük gruplar maskelenir. Silinmiş, anonimleştirilmiş ve korunan yanıt değerleri rapora girmez.
+
 ### P8-T02 — Form ve workflow analitiği arayüzü
 - [ ] Durum
-- Bağımlılık: P8-T01, P8-T02a
+- Bağımlılık: P8-T01, P8-T02b
 - Referans: §2.1, `07 §4.10`
 - Dosyalar: `plugins/analytics/src/builder/*`, `apps/admin/src/pages/forms/analytics/*`
 - İş: huni, alan tablosu, dağılımlar, versiyon karşılaştırması, workflow metrikleri.

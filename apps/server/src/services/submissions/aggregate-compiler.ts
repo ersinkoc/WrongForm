@@ -5,7 +5,7 @@ import type { SqlExecutor, SqlParameter } from '@wrongform/kernel'
 import type { SubmissionAggregateCatalog, SubmissionAggregateScope } from './aggregate-catalog.js'
 import { createSubmissionQueryCompiler } from './query-compiler.js'
 
-const minimumGroupSize = 3
+export const minimumGroupSize = 3
 const dates = new Set(['date', 'timestamp'])
 const aggregateFunction = { sum: 'sum', avg: 'avg', min: 'min', max: 'max' } as const
 const cell = v.union([v.string(), v.custom<number>(value => typeof value === 'number'), v.boolean(), v.null()])

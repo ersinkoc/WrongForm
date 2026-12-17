@@ -65,6 +65,7 @@ export { registerTeamNotificationDelivery } from './services/notify/team-deliver
 export { createSubmissionNotificationsRoute } from './services/notify/delivery-summary.js'
 export { createTenantSettingsRoutes } from './services/tenancy/tenant-settings.js'
 export { createFormCommentRoutes } from './services/comments/comment-routes.js'
+export { createFormResponseDistributionsRoute } from './services/forms/response-distributions.js'
 export { createFormAnalyticsRoutes } from './services/forms/analytics-routes.js'
 export { createFormRoutes } from './services/forms/form-routes.js'
 export { createSubmissionBulkRoute } from './services/submissions/bulk.js'

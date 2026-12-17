@@ -62,6 +62,7 @@ import { startExpiredExportCleanupWorker } from './services/exports/retention.js
 import { startOrphanUploadCleanupWorker } from './services/files/upload-retention.js'
 import { createUploadStagingCleanup, startUploadStagingCleanupWorker } from './services/files/upload-staging-cleanup.js'
 import { createFormCommentRoutes } from './services/comments/comment-routes.js'
+import { createFormResponseDistributionsRoute } from './services/forms/response-distributions.js'
 import { createFormAnalyticsRoutes } from './services/forms/analytics-routes.js'
 import { createFormRoutes } from './services/forms/form-routes.js'
 import { createWorkflowDelegationRoutes } from './services/workflow/delegation.js'
@@ -787,7 +788,9 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
           ...createTenantDomainRoutes(kernel, new URL(config.publicUrl)), ...createDatasetRoutes(kernel, options.tenantContent),
           ...createDatasetRowRoutes(kernel, options.tenantContent), createAuditRoute(kernel), createAuditVerificationRoute(kernel), createAuditChecksRoute(database),
           ...createFormRoutes(kernel, options.tenantContent),
-          ...(analyticsAvailable ? createFormAnalyticsRoutes(kernel, options.tenantContent) : []), ...createWorkflowDefinitionRoutes(kernel, options.tenantContent),
+          ...(analyticsAvailable ? [
+            ...createFormAnalyticsRoutes(kernel, options.tenantContent), createFormResponseDistributionsRoute(kernel, options.tenantContent),
+          ] : []), ...createWorkflowDefinitionRoutes(kernel, options.tenantContent),
           createWorkflowSimulationRoute(kernel, options.tenantContent), createWorkflowCatalogueRoute(kernel, options.tenantContent),
           createWorkflowMemberRoute(kernel, options.tenantContent), ...createResponseWorkflowRoutes(kernel, options.tenantContent),
           ...createWorkflowNotificationRoutes(kernel, options.tenantContent), ...createWorkflowNotificationPreferencesRoutes(database, kernel.requests), createWorkflowTaskListRoute(kernel, options.tenantContent), createWorkflowTaskDecisionRoute(kernel, invokeWorkflowStep, database, responseValues, options.tenantContent), createWorkflowBatchApprovalRoute(kernel, invokeWorkflowStep, options.tenantContent), ...createWorkflowDelegationRoutes(kernel, options.tenantContent), createSubmissionListRoute(kernel, database, options.tenantContent),

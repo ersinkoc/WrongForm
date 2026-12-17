@@ -52,6 +52,7 @@ const reportPeriod = { from: analyticsDaySchema, to: analyticsDaySchema }
 export const formAnalyticsFunnelSchema = v.strictObject({
   ...reportPeriod,
   title: v.string(),
+  responsesAvailable: v.boolean().default(false),
   totals: formAnalyticsTotalsSchema,
   days: v.array(v.strictObject({ day: analyticsDaySchema, ...funnelCounts })),
   versions: v.array(v.strictObject({ version: analyticsVersionSchema, ...funnelCounts })),
@@ -70,3 +71,15 @@ export const formAnalyticsFieldsSchema = v.strictObject({
 
 export type FormAnalyticsFunnel = v.infer<typeof formAnalyticsFunnelSchema>
 export type FormAnalyticsFields = v.infer<typeof formAnalyticsFieldsSchema>
+
+export const formAnalyticsResponsesSchema = v.strictObject({
+  version: analyticsVersionSchema.nullable(),
+  fields: v.array(v.strictObject({ id: nodeIdSchema, label: v.string() })),
+  distribution: v.strictObject({
+    fieldId: nodeIdSchema,
+    multiple: v.boolean(),
+    choices: v.array(v.strictObject({ label: v.string(), count: count.nullable() })),
+  }).nullable(),
+})
+
+export type FormAnalyticsResponses = v.infer<typeof formAnalyticsResponsesSchema>
