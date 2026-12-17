@@ -19,11 +19,12 @@ test.each([
   { boot: 'Waiting on System App', bootExit: '0', timeoutStage: 'boot status', journey: 'success', diagnostics: false, expected: 124 },
   { boot: 'Finished', bootExit: '0', timeoutStage: 'device state query', journey: 'success', diagnostics: false, expected: 0 },
   { boot: 'Finished', bootExit: '0', directBoot: true, journey: 'success', diagnostics: false, expected: 0 },
-  { boot: 'Direct boot failed', bootExit: '0', directBoot: true, directBootExit: '76', journey: 'success', diagnostics: false, expected: 76 },
+  { boot: 'Data Migration Failed', bootExit: '0', directBoot: true, replacement: 'Finished', journey: 'success', diagnostics: false, expected: 0 },
+  { boot: 'Monitored boot failed', bootExit: '76', directBoot: true, journey: 'success', diagnostics: false, expected: 76 },
   { boot: 'Finished', bootExit: '0', journey: 'success', diagnostics: false, expected: 0 },
   { boot: 'Finished', bootExit: '0', journey: 'session-failure', diagnostics: true, expected: 9 },
   { boot: 'Finished', bootExit: '0', journey: 'form-failure', diagnostics: false, expected: 9 },
-])('starts the journey and collects scoped diagnostics ($boot, $timeoutStage, $journey, direct boot $directBoot)', async ({ boot, bootExit, directBoot, directBootExit, timeoutStage, replacement, replacementExit, journey, diagnostics, expected }) => {
+])('starts the journey and collects scoped diagnostics ($boot, $timeoutStage, $journey, direct boot $directBoot)', async ({ boot, bootExit, directBoot, timeoutStage, replacement, replacementExit, journey, diagnostics, expected }) => {
   const directory = await mkdtemp(join(tmpdir(), 'wf-ios-boot-'))
   const invocations = join(directory, 'invocations')
   try {
@@ -49,10 +50,6 @@ case "$2" in
       printf '%s\n' 'fixture-device'
     fi ;;
   boot)
-    if [[ "$3" == fixture-device && "$WRONGFORM_NATIVE_IOS_BOOT_WITH_SIMCTL" == 1 ]]; then
-      if [[ "$WF_IOS_DIRECT_BOOT_EXIT" != 0 ]]; then printf '%s\n' "$WF_IOS_STATUS" >&2; fi
-      exit "$WF_IOS_DIRECT_BOOT_EXIT"
-    fi
     if [[ "$3" != replacement-device ]]; then exit 149; fi
     if [[ "$WF_IOS_REPLACEMENT_EXIT" != 0 || "$WF_IOS_HANG" == 'replacement boot' ]]; then
       printf '%s\n' "$WF_IOS_REPLACEMENT" >&2
@@ -60,7 +57,9 @@ case "$2" in
     if [[ "$WF_IOS_HANG" == 'replacement boot' ]]; then /bin/sleep 10; fi
     exit "$WF_IOS_REPLACEMENT_EXIT" ;;
   bootstatus)
-    if [[ "$4" == -b ]]; then exit 149; fi
+    if [[ "$WRONGFORM_NATIVE_IOS_BOOT_WITH_SIMCTL" == 1 ]]; then
+      if [[ "$4" != -b ]]; then exit 149; fi
+    elif [[ "$4" == -b ]]; then exit 149; fi
     if [[ "$3" == replacement-device ]]; then printf '\t%s\n' "$WF_IOS_REPLACEMENT"; exit 0; fi
     printf '\t%s\n' "$WF_IOS_STATUS"
     if [[ "$WF_IOS_HANG" == 'boot status' ]]; then /bin/sleep 10; fi
@@ -107,37 +106,42 @@ exec "$WF_IOS_NODE" "$@"
       WF_IOS_STATUS: boot, WF_IOS_EXIT: bootExit, WF_IOS_REPLACEMENT: replacement ?? '', WF_IOS_JOURNEY: journey,
       WF_IOS_REPLACEMENT_EXIT: replacementExit ?? '0',
       WF_IOS_HANG: timeoutStage ?? '', WF_IOS_NODE: process.execPath,
-      WRONGFORM_NATIVE_IOS_BOOT_WITH_SIMCTL: directBoot ? '1' : '0', WF_IOS_DIRECT_BOOT_EXIT: directBootExit ?? '0',
+      WRONGFORM_NATIVE_IOS_BOOT_WITH_SIMCTL: directBoot ? '1' : '0',
       DEVELOPER_DIR: '/Applications/Fixture Xcode.app/Contents/Developer',
       WRONGFORM_NATIVE_IOS_DIAGNOSTICS: diagnosticsPath,
     } })
     const calls = await readFile(invocations, 'utf8')
     expect(result.status).toBe(expected)
-    expect(directBootExit ? result.stderr : result.stdout).toContain(boot)
+    expect(result.stdout).toContain(boot)
     if (timeoutStage) expect(result.stdout + result.stderr).toContain(`The iOS 16.0 Simulator ${timeoutStage} exceeded its deadline.`)
-    const open = 'open -a /Applications/Fixture Xcode.app/Contents/Developer/Applications/Simulator.app --args -CurrentDeviceUDID fixture-device\n'
+    const journeyDevice = replacement ? 'replacement-device' : 'fixture-device'
+    const open = 'open -a /Applications/Fixture Xcode.app/Contents/Developer/Applications/Simulator.app --args -CurrentDeviceUDID '
     const ready = 'simctl list -j devices fixture-device\nsimctl list -j devices fixture-device\nsimctl bootstatus fixture-device\n'
-    if (directBootExit) {
-      expect(calls).toContain('simctl boot fixture-device\nsimctl shutdown fixture-device\n')
+    if (directBoot) {
+      expect(calls).toContain('simctl bootstatus fixture-device -b\n')
       expect(calls).not.toContain('simctl list -j devices')
-      expect(calls).not.toContain(open)
-    } else if (directBoot) {
-      expect(calls).toContain(`simctl boot fixture-device\n${ready}${open}simctl launch fixture-device com.apple.mobilesafari\n`)
+      expect(calls).not.toMatch(/^simctl boot /mu)
+      if (bootExit === '0') {
+        expect(calls).toContain(`simctl bootstatus ${journeyDevice} -b\n${open}${journeyDevice}\nsimctl launch ${journeyDevice} com.apple.mobilesafari\n`)
+      } else {
+        expect(calls).not.toContain(open)
+      }
     } else {
-      expect(calls).toContain(open + ready)
+      expect(calls).toContain(open + 'fixture-device\n' + ready)
     }
     expect(calls).toContain('simctl shutdown fixture-device\nsimctl delete fixture-device\n')
     expect(calls.match(/^simctl create /gmu)).toHaveLength(replacement ? 2 : 1)
-    const journeyDevice = replacement ? 'replacement-device' : 'fixture-device'
     if (replacement) {
       expect(calls).toContain('simctl delete fixture-device\nsimctl create ')
-      expect(calls).not.toContain('CurrentDeviceUDID replacement-device')
       if (replacementExit || timeoutStage === 'replacement boot') {
         expect(result.stderr).toContain(replacement)
         expect(calls).toContain('simctl boot replacement-device\nsimctl shutdown replacement-device\n')
       } else {
         expect(result.stdout).toContain(replacement)
-        expect(calls).toContain('simctl boot replacement-device\nsimctl list -j devices replacement-device\nsimctl list -j devices replacement-device\nsimctl bootstatus replacement-device\n')
+        if (!directBoot) {
+          expect(calls).not.toContain('CurrentDeviceUDID replacement-device')
+          expect(calls).toContain('simctl boot replacement-device\nsimctl list -j devices replacement-device\nsimctl list -j devices replacement-device\nsimctl bootstatus replacement-device\n')
+        }
       }
       expect(calls).toContain('simctl shutdown replacement-device\nsimctl delete replacement-device\n')
       expect(calls).not.toContain('simctl launch fixture-device')

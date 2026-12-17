@@ -105,16 +105,19 @@ open_simulator_window() {
 }
 for attempt in 1 2; do
   device=$(xcrun simctl create 'WrongForm Safari iOS 16.0' "$device_type" "$runtime")
-  if [[ $attempt == 2 ]]; then
-    run_simulator_command 'replacement boot' 60000 xcrun simctl boot "$device"
-  elif [[ $boot_with_simctl == 1 ]]; then
-    printf 'Booting the test iPhone with simctl before opening Simulator.\n'
-    run_simulator_command 'initial boot' 60000 xcrun simctl boot "$device"
+  boot_status_args=("$device")
+  if [[ $boot_with_simctl == 1 ]]; then
+    printf 'Starting and monitoring the test iPhone with simctl bootstatus.\n'
+    boot_status_args+=(-b)
   else
-    open_simulator_window
+    if [[ $attempt == 2 ]]; then
+      run_simulator_command 'replacement boot' 60000 xcrun simctl boot "$device"
+    else
+      open_simulator_window
+    fi
+    wait_for_booted_device "$device"
   fi
-  wait_for_booted_device "$device"
-  run_simulator_command 'boot status' 480000 xcrun simctl bootstatus "$device" 2>&1 | tee "$boot_log"
+  run_simulator_command 'boot status' 480000 xcrun simctl bootstatus "${boot_status_args[@]}" 2>&1 | tee "$boot_log"
   if ! grep -Eq '^[[:space:]]*Data Migration Failed[[:space:]]*$' "$boot_log"; then break; fi
   printf 'The iOS 16.0 Simulator failed data migration before Safari could start.\n' >&2
   if [[ $attempt == 2 ]]; then exit 1; fi

@@ -1,6 +1,6 @@
 # ADR 1351 — Boot the Tahoe iOS fixture with simctl
 
-Status: Accepted
+Status: Trial completed and superseded by ADR 1352
 
 ## Context
 
@@ -13,3 +13,5 @@ Use one explicit `simctl boot` request for the manually selected macOS 26 trial.
 ## Consequences
 
 The macOS 26 run separates the boot command from foregrounding the simulator. The iOS version, SafariDriver session, HTTPS form and persisted-response assertions remain the same.
+
+The [ARM64 trial](https://github.com/ersinkoc/WrongForm/actions/runs/49958554504/job/153987780668) returned from the boot command, but state queries never reported `Booted` before their deadline.
