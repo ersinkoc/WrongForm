@@ -55,6 +55,8 @@ Her widget 12 kolonlu, en çok 256 satırlı gridde bir konum taşır. En fazla 
 
 Pano yönetimi etkin kuruluş oturumu ve `analytics:manage` gerektirir. Oluşturan üye panoyu düzenler. Diğer yöneticiler kuruluşla veya güncel rolleriyle paylaşılan panoları okur. Yeni veya değişen widget yapılandırmaları etkin kayıtlı eklenti katkısına göre doğrulanır (ADR 1412).
 
+Yönetim arayüzü görünür panoları listeler. Yeni pano özel başlar. Sahip ad, çalışma alanı ve paylaşımı düzenlerken grid ve widget tanımları korunur. Çakışan kayıtta kullanıcı açıkça yeniden yükleyene kadar forma yazdığı değerler kalır (ADR 1413).
+
 ### 2.3 MCP server (`mcp` eklentisi)
 
 - Taşıma: `/api/v1/plugins/mcp/mcp` üzerinde durumsuz Streamable HTTP ve vld doğrulamalı JSON-RPC. Her istek etkin kuruluş eklentisi ve geçerli tenant API anahtarı gerektirir. İlk `list_forms` aracı mevcut REST sorgusunu ve sayfalamayı kullanır. Bkz. ADR 1383.
@@ -238,7 +240,7 @@ Bölümler: Başlarken, Form oluşturma, Kurallar (ifade dili referansı, `05`'t
 
 ### P8-T03 — Dashboard'lar
 - [ ] Durum
-- Bağımlılık: P8-T02, P8-T03b
+- Bağımlılık: P8-T02, P8-T03c
 - Referans: §2.2
 - Dosyalar: `plugins/analytics/src/dashboards/*`
 - İş: `dashboardWidgets` registry'si, çekirdek widget'lar, grid editör (dragkit), paylaşım, zamanlanmış PDF rapor.
@@ -257,6 +259,13 @@ Bölümler: Başlarken, Form oluşturma, Kurallar (ifade dili referansı, `05`'t
 - Referans: §2.2, `07 §4.10`, ADR 1412
 - Dosyalar: pano yönetim API'si, ortak şemalar ve JS istemcisi
 - Kabul kriterleri: Özel, rol ve kuruluş paylaşımları güncel üyeliğe uyar. Arşivlenmiş çalışma alanındaki pano okunamaz. Oluşturma tekrarları tek kayıt üretir. Eski ETag ile güncelleme reddedilir. Tanımsız widget yapılandırmaları kaydedilmez.
+
+### P8-T03c — Pano dizinini ve paylaşım ayarlarını yönetim arayüzüne ekle
+- [x] Durum
+- Bağımlılık: P8-T03b
+- Referans: §2.2, `07 §4.10`, ADR 1413
+- Dosyalar: yönetim pano sayfaları ve çevirileri, pano paylaşım hedefleri API'si ve JS istemcisi
+- Kabul kriterleri: Yönetici pano oluşturup dizinden açar. Pano sahibi etkin çalışma alanı ve rol seçer, paylaşım ayarlarını kaydeder. Paylaşılan panoyu diğer yönetici salt okunur açar. Eski ETag ile yapılan düzenlemede bekleyen girdi korunur.
 
 ### P8-T04a — MCP taşıması ve form listesi
 - [x] Durum

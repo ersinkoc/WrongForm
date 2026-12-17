@@ -1,6 +1,6 @@
 import { workflowAnalyticsListSchema, workflowAnalyticsSchema } from '@wrongform/schema'
-import { dashboardSchema, dashboardsPageSchema } from '@wrongform/schema'
-import type { Dashboard, DashboardDefinition, DashboardsPage } from '@wrongform/schema'
+import { dashboardSchema, dashboardScopeOptionsSchema, dashboardsPageSchema } from '@wrongform/schema'
+import type { Dashboard, DashboardDefinition, DashboardScopeKind, DashboardScopeOptions, DashboardsPage } from '@wrongform/schema'
 import type { WorkflowAnalytics, WorkflowAnalyticsList } from '@wrongform/schema'
 export type { WorkflowAnalytics, WorkflowAnalyticsList } from '@wrongform/schema'
 import type { RespondentAnalyticsEvent } from '@wrongform/schema'
@@ -80,6 +80,7 @@ export { webhookEventTypes } from '@wrongform/schema'
 export type { WebhookEventType } from '@wrongform/schema'
 export type { DocumentRevocationInput, DocumentSigningPolicy, InboxPaymentStatus, PaymentRefundReceipt, RespondentReceiptDocument, ResponseDocument, SubmissionPayment, WorkflowInboxFilter } from '@wrongform/schema/inbox'
 export type { Dashboard, DashboardDefinition, DashboardsPage } from '@wrongform/schema'
+export type { DashboardScopeKind, DashboardScopeOptions } from '@wrongform/schema'
 export type { WebhookAttempt, WebhookDelivery, WebhookDeliveryDetail, WebhookInput, WebhookSettings, WebhookUpdate } from './webhook-settings.js'
 export type { TenantApiKey, TenantMember, TenantRole, Workspace, WorkspaceGrant, WrongformFieldIssue } from './schemas.js'
 export type { ReadableFormWorkspace } from './schemas.js'
@@ -289,7 +290,7 @@ export function createWrongformRequest(options: WrongformClientOptions = {}) {
     const csrf = method !== 'GET' && !respondent && !apiKey ? options.csrfToken?.() : undefined
     if (csrf) headers.set('X-WF-CSRF', csrf)
     if (input) headers.set('Content-Type', 'application/json')
-    if (options.tenantId && /^\/(?:tenant|members|roles|workspaces|api-keys|plugins|audit|forms|submissions|tasks|workflows|workflow-runs|documents|document-batches|exports|files|registry|ai|themes|webhooks|domains|datasets|gdpr-requests)(?:[/?]|$)/u.test(path)) headers.set('X-WF-Tenant', options.tenantId)
+    if (options.tenantId && /^\/(?:tenant|members|roles|workspaces|api-keys|plugins|audit|forms|submissions|tasks|workflows|workflow-runs|documents|document-batches|exports|files|registry|ai|themes|webhooks|domains|datasets|gdpr-requests|dashboards)(?:[/?]|$)/u.test(path)) headers.set('X-WF-Tenant', options.tenantId)
     for (const [name, value] of Object.entries(extra ?? {})) headers.set(name, value)
     const request = options.fetch ?? globalThis.fetch
     const target = respondent || platform ? path : `/api/v1${path}`
@@ -759,6 +760,8 @@ function createWorkflowDesignClient(send: ReturnType<typeof createWrongformReque
 
 function createDashboardClient(send: ReturnType<typeof createWrongformRequest>) {
   return {
+    dashboardScopeOptions: (kind: DashboardScopeKind, cursor?: string | null, signal?: AbortSignal): Promise<DashboardScopeOptions> =>
+      json(send(withCursor('/dashboards/options?' + new URLSearchParams({ kind }), cursor), 'GET', undefined, signal), dashboardScopeOptionsSchema),
     dashboards: (cursor?: string | null, signal?: AbortSignal): Promise<DashboardsPage> =>
       json(send(withCursor('/dashboards', cursor), 'GET', undefined, signal), dashboardsPageSchema),
     dashboard: (id: string, signal?: AbortSignal): Promise<Revision<Dashboard>> =>

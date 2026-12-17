@@ -14,6 +14,9 @@ export function webhookDeliveryPath(endpoint: string, delivery: string) {
 }
 export const myTasksPath = '/admin/tasks'
 export const formsPath = '/admin/forms'
+export const dashboardsPath = '/admin/dashboards'
+export const dashboardDetailPattern = `${dashboardsPath}/:dashboardId`
+export function dashboardPath(id: string) { return `${dashboardsPath}/${encodeURIComponent(id)}` }
 export const themesPath = '/admin/settings/themes'
 export const domainsPath = '/admin/settings/domains'
 export const datasetsPath = '/admin/settings/datasets'

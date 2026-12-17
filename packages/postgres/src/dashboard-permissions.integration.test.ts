@@ -71,6 +71,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('enforces dashboard man
       const getId = async (response: Response) => identity.parse(await response.json()).id
       const getTag = (response: Response) => response.headers.get('etag') ?? expect.unreachable('Expected the dashboard ETag')
       expect((await app.fetch(new Request(origin + route))).status).toBe(401)
+      const options = route + '/options?kind='
       const created = new Map<string, string>()
       for (const [current, foreign] of [[first, second], [second, first]] as const) {
         const owner = current.members.get('owner') ?? expect.unreachable()
@@ -85,6 +86,16 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('enforces dashboard man
         for (const [role, member] of current.members) {
           const manages = role === 'owner' || role === 'admin'
           expect((await member()).status).toBe(manages ? 200 : 403)
+          const workspaces = await member(options + 'workspaces')
+          expect(workspaces.status).toBe(manages ? 200 : 403)
+          if (manages) {
+            expect(page.parse(await workspaces.json()).items).toEqual([{ id: current.workspaceId }])
+            const roles = page.parse(await (await member(options + 'roles&limit=2')).json())
+            expect(roles.items.map(item => item.id)).toEqual(['admin', 'editor'])
+            expect(roles.nextCursor).toBeTruthy()
+            const next = page.parse(await (await member(options + 'roles&cursor=' + roles.nextCursor)).json())
+            expect(next.items.map(item => item.id)).toEqual(['owner', 'reviewer', 'viewer'])
+          }
           expect((await member(path)).status).toBe(manages ? 200 : 403)
           expect((await member(route, 'POST', definition)).status).toBe(manages ? 201 : 403)
           expect((await member(path, 'PATCH', shared, { 'If-Match': getTag(updated) })).status).toBe(role === 'owner' ? 200 : 403)
@@ -122,6 +133,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('enforces dashboard man
       expect((await owner(route, 'POST', { ...definition, workspaceId: second.workspaceId })).status).toBe(422)
       expect((await owner(route, 'POST', { ...definition, visibility: { kind: 'roles', roleKeys: ['missing'] } })).status).toBe(422)
       await pool.query('UPDATE core.workspaces SET archived_at = clock_timestamp() WHERE tenant_id = $1 AND id = $2', [first.tenantId, first.workspaceId])
+      expect(page.parse(await (await owner(options + 'workspaces')).json()).items).toEqual([])
       expect((await owner(roleRestricted)).status).toBe(404)
       expect(page.parse(await (await owner()).json()).items.map(item => item.id)).not.toContain(created.get(first.tenantId))
     } finally { await kernel.stop() }

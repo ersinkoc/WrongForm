@@ -109,6 +109,7 @@ export { analyticsDaySchema, analyticsDeviceSchema, analyticsVersionSchema, form
 export type { FormAnalyticsFunnel } from '@wrongform/schema'
 export { dashboardDefinitionSchema, dashboardIdSchema, dashboardSchema, dashboardSummarySchema, dashboardsPageSchema } from '@wrongform/schema'
 export type { Dashboard, DashboardDefinition } from '@wrongform/schema'
+export { dashboardScopeKindSchema, dashboardScopeOptionSchema, dashboardScopeOptionsSchema } from '@wrongform/schema'
 export { themeImageIdSchema, themeTokensSchema } from '@wrongform/schema'
 export { displayPrintBlockSchema, fieldPrintTableSchema, fieldPrintValueSchema } from '@wrongform/schema'
 export { webhookEventSchema } from '@wrongform/schema'

@@ -14,6 +14,7 @@ import { AppShell, FullscreenFrame, PublicFrame } from './app-shell.js'
 import type { NavigationPage } from './app-shell.js'
 import { createAdminI18n, languageOf, storedLanguage, useMessages } from './i18n.js'
 import { accountSecurityPath, afterLogin, datasetsPath, domainsPath, formAnalyticsPattern, formBuilderPattern, formBuilderPreviewPattern, formDetailsPattern, formDocumentsPattern, formInboxPattern, formResponseEditPattern, formsPath, formWorkflowsPattern, homePath, Link, localSignInDestination, loginPath, matchPath, myTasksPath, navigate, organizationSlug, platformHomePath, renewalSignIn, scriptsPath, setupPath, themesPath, useRoute, verificationSignIn, webhooksPath, workAccountTenant } from './router.js'
+import { dashboardDetailPattern, dashboardsPath } from './router.js'
 import { PageHeading } from './page-heading.js'
 import { EditorLoading } from './pages/forms/editor-loading.js'
 import { EditorBoundary, editorStep } from './pages/forms/editor-recovery.js'
@@ -24,6 +25,7 @@ const InstallationHome = lazy(() => import('./pages/auth/installation-home.js'))
 const Login = lazy(() => import('./pages/auth/login.js'))
 const FormList = lazy(() => import('./pages/forms/list.js'))
 const FormAnalytics = lazy(() => import('./pages/forms/analytics/index.js'))
+const Dashboards = lazy(() => import('./pages/dashboards/index.js'))
 const FormDetails = lazy(() => import('./pages/forms/details.js'))
 const FormWorkflows = lazy(() => import('./pages/forms/workflows/index.js'))
 const FormDocuments = lazy(() => import('./pages/forms/documents/designer.js'))
@@ -70,6 +72,8 @@ const pages: readonly ProtectedPage[] = [
   { path: homePath, label: 'navigation.home', icon: GridIcon },
   { path: myTasksPath, label: 'workflows.myTasks', icon: CheckIcon, component: MyTasks, permission: 'submissions:read', allowWorkspace: true },
   { path: formsPath, label: 'navigation.forms', icon: FileIcon, component: FormList, permission: ['forms:read', 'forms:create'], allowWorkspace: true, activeFor: formDetailsPattern },
+  { path: dashboardsPath, label: 'dashboards.title', icon: PulseIcon, component: Dashboards, permission: 'analytics:manage', activeFor: dashboardDetailPattern },
+  { path: dashboardDetailPattern, label: 'dashboards.title', icon: PulseIcon, component: Dashboards, permission: 'analytics:manage', navigation: false },
   { path: formDetailsPattern, label: 'navigation.forms', icon: FileIcon, component: FormDetails, permission: 'forms:read', allowWorkspace: true, navigation: false },
   { path: formResponseEditPattern, label: 'inbox.editResponseValues', icon: FileIcon, component: FormResponseEdit,
     permission: 'submissions:edit', allowWorkspace: true, navigation: false, fullscreen: true },

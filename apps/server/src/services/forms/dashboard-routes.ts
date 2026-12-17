@@ -1,6 +1,7 @@
 import { v } from '@oxog/vld'
 import { dashboardDefinitionSchema, dashboardIdSchema, dashboardSchema, dashboardSummarySchema, dashboardsPageSchema, newId, WfError } from '@wrongform/kernel'
 import type { Dashboard, DashboardDefinition, SqlExecutor, TenantContentRouter, WrongformKernel } from '@wrongform/kernel'
+import { dashboardScopeKindSchema, dashboardScopeOptionSchema, dashboardScopeOptionsSchema } from '@wrongform/kernel'
 import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
 import type { HttpParameter, HttpRoute } from '../../http/route.js'
 import { canonicalJsonHash } from '../canonical-json.js'
@@ -82,8 +83,25 @@ async function validateWidgets(kernel: DashboardKernel, authority: SqlExecutor, 
 }
 
 export function createDashboardRoutes(kernel: DashboardKernel, content?: Pick<TenantContentRouter, 'read' | 'write'>): readonly HttpRoute[] {
+  const authority = tenantManagement(kernel, 'analytics:manage', 'session')
   const { read, mutate } = tenantManagement(kernel, 'analytics:manage', 'session', content)
   return [{
+    path: `${path}/options`, method: 'get', operationId: 'listDashboardScopeOptions', summary: 'List active dashboard sharing targets',
+    authentication: 'required', parameters: [...paging, { name: 'kind', in: 'query', required: true, schema: dashboardScopeKindSchema }],
+    responses: { 200: { description: 'Dashboard sharing targets', schema: dashboardScopeOptionsSchema } },
+    async handler({ request }) {
+      const kind = dashboardScopeKindSchema.parse(new URL(request.url).searchParams.get('kind'))
+      const collection = `dashboard-options-${kind}`
+      const { limit, after } = pagination(request, collection, dashboardScopeOptionSchema.shape.id)
+      const entries = await authority.read(async (tx, scope) => {
+        const sql = kind === 'roles'
+          ? 'SELECT key AS id, name FROM core.roles WHERE tenant_id = $1 AND archived_at IS NULL AND ($2::text IS NULL OR key > $2) ORDER BY key LIMIT $3'
+          : 'SELECT id, name FROM core.workspaces WHERE tenant_id = $1 AND archived_at IS NULL AND ($2::text IS NULL OR id > $2) ORDER BY id LIMIT $3'
+        return (await tx.query(sql, [scope.tenantId, after, limit + 1])).map(result => dashboardScopeOptionSchema.parse(result))
+      })
+      return jsonResponse(dashboardScopeOptionsSchema.parse(page(collection, entries, limit)), 200, noStore)
+    },
+  }, {
     path, method: 'get', operationId: 'listDashboards', summary: 'List visible analytics dashboards',
     authentication: 'required', parameters: paging, responses: { 200: { description: 'Dashboard summaries', schema: dashboardsPageSchema } },
     async handler({ request }) {

@@ -63,3 +63,12 @@ export const dashboardSummarySchema = dashboardSchema.omit({ definition: true })
 export const dashboardsPageSchema = v.strictObject({ items: v.array(dashboardSummarySchema), nextCursor: v.string().nullable() })
 export type Dashboard = v.infer<typeof dashboardSchema>
 export type DashboardsPage = v.infer<typeof dashboardsPageSchema>
+
+export const dashboardScopeKindSchema = v.enum(['roles', 'workspaces'])
+export const dashboardScopeOptionSchema = v.strictObject({ id: v.union([workspaceId, roleKey]), name: v.string() })
+export const dashboardScopeOptionsSchema = v.strictObject({
+  items: v.array(dashboardScopeOptionSchema),
+  nextCursor: v.string().nullable(),
+})
+export type DashboardScopeKind = v.infer<typeof dashboardScopeKindSchema>
+export type DashboardScopeOptions = v.infer<typeof dashboardScopeOptionsSchema>

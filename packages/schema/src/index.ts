@@ -55,6 +55,8 @@ export { workflowAnalyticsListSchema, workflowAnalyticsSchema } from './workflow
 export type { WorkflowAnalytics, WorkflowAnalyticsList } from './workflow-analytics.js'
 export { dashboardDefinitionSchema, dashboardIdSchema, dashboardSchema, dashboardSummarySchema, dashboardsPageSchema, dashboardWidgetSizeSchema } from './dashboards.js'
 export type { Dashboard, DashboardDefinition, DashboardsPage } from './dashboards.js'
+export { dashboardScopeKindSchema, dashboardScopeOptionSchema, dashboardScopeOptionsSchema } from './dashboards.js'
+export type { DashboardScopeKind, DashboardScopeOptions } from './dashboards.js'
 
 export { normalizeJsonSchema } from './json-schema.js'
 
