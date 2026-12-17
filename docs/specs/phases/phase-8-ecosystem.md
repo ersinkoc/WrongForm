@@ -111,7 +111,7 @@ interface SigningProviderDef {
 }
 ```
 
-- `signing-pades`: tenant'ın PKCS#12 sertifikası (sır olarak), PAdES-B-B imza; isteğe bağlı RFC 3161 zaman damgası sunucusu (PAdES-B-T). Uygulama `@signpdf/*` paketleriyle (izinli bağımlılık, ADR ile) veya Node `crypto` + kendi CMS kodlayıcımızla — P8-T07'de karar.
+- `signing-pades`: tenant'ın PKCS#12 sertifikası (sır olarak), PAdES-B-B imza; isteğe bağlı RFC 3161 zaman damgası sunucusu (PAdES-B-T). Yerel imza Web Crypto ve kendi CMS kodlayıcımızı kullanır. PKCS#12 v3 arşivinde SHA-256 MAC, PBES2 AES-CBC/PBKDF2 ile şifrelenmiş tek özel anahtar ve anahtarla aynı yerel kimliği taşıyan X.509 sertifikası gerekir (ADR 1405–1406).
 - Yönetilen belge şablonunun sürümü `sign: { provider, reason, visible? }` ayarını taşır. İmzalama, olağan `document.afterRender` hook'ları tamamlandıktan sonra ve dosya özeti hesaplanmadan önce yapılır (ADR 1403). Doğrulama sayfasında imza bilgisinin gösterilmesi ayrıca ele alınır.
 - Uzaktan imza sağlayıcıları (nitelikli e-imza servisleri) için yönlendirmeli akış arayüzü tanımlanır, somut entegrasyonlar topluluk/ülke paketlerine bırakılır.
 
@@ -397,7 +397,7 @@ Bölümler: Başlarken, Form oluşturma, Kurallar (ifade dili referansı, `05`'t
 
 ### P8-T07 — E-imza
 - [ ] Durum
-- Bağımlılık: P8-T07c
+- Bağımlılık: P8-T07d
 - Referans: §2.5
 - Dosyalar: `packages/plugin-sdk/src/signing.ts`, `plugins/signing-pades/*`, belge şablonu ayarı, doğrulama sayfası genişletmesi
 - İş: registry, PAdES-B-B ve B-T, görünür imza alanı, doğrulama sayfasında imza bilgisi.
@@ -423,6 +423,13 @@ Bölümler: Başlarken, Form oluşturma, Kurallar (ifade dili referansı, `05`'t
 - Referans: §2.5, ADR 1405
 - Dosyalar: `plugins/signing-pades/src/cades.ts`, DER yardımcıları ve `tooling/signing-pades/smoke.mjs`
 - Kabul kriterleri: RSA ve ECDSA imzaları belge özeti ile imzalayan sertifika özetini kapsar. Uyuşmayan özel anahtar reddedilir. OpenSSL ayrık CAdES imzasını, Poppler imzalı PDF'yi doğrular.
+
+### P8-T07d — PKCS#12 imza kimliğini aç
+- [x] Durum
+- Bağımlılık: P8-T07c
+- Referans: §2.5, ADR 1406
+- Dosyalar: `plugins/signing-pades/src/pkcs12.ts`, DER ve imza yardımcıları, `tooling/signing-pades/smoke.mjs`
+- Kabul kriterleri: OpenSSL 3 ile dışa aktarılan RSA ve ECDSA kimlikleri imzalı PDF üretir. Yanlış parola, değişmiş arşiv, eksik MAC ve sertifika ile uyuşmayan anahtar reddedilir.
 
 ### P8-T08 — `locale-ee`
 - [x] Durum

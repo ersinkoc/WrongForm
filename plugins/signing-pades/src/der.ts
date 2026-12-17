@@ -45,26 +45,26 @@ export function oid(dotted: string) {
   return der(0x06, Uint8Array.from(arcs))
 }
 
-interface Element {
+export interface Element {
   readonly tag: number
   readonly value: Uint8Array
   readonly encoded: Uint8Array
   readonly end: number
 }
 
-function readElement(bytes: Uint8Array, offset: number): Element {
+export function readElement(bytes: Uint8Array, offset: number): Element {
   const tag = bytes[offset]
   const length = bytes[offset + 1]
-  if (tag === undefined || length === undefined || (tag & 0x1f) === 0x1f) throw new Error('Invalid certificate DER')
+  if (tag === undefined || length === undefined || (tag & 0x1f) === 0x1f) throw new Error('Invalid DER')
   const trailing = length < 128 ? 0 : length & 0x7f
   const start = offset + 2 + trailing
   if (length === 0x80 || trailing > 3 || start > bytes.length || (trailing > 0 && bytes[offset + 2] === 0)) {
-    throw new Error('Invalid certificate DER length')
+    throw new Error('Invalid DER length')
   }
   let size = trailing ? 0 : length
   for (let index = offset + 2; index < start; index++) size = 256 * size + (bytes[index] ?? 0)
   const end = start + size
-  if (end > bytes.length || (trailing && size < 128)) throw new Error('Invalid certificate DER length')
+  if (end > bytes.length || (trailing && size < 128)) throw new Error('Invalid DER length')
   return { tag, value: bytes.subarray(start, end), encoded: bytes.subarray(offset, end), end }
 }
 
