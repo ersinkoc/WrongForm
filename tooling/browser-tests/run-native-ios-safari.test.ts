@@ -24,11 +24,13 @@ test.each([
   { boot: 'Finished', bootExit: '0', directBoot: true, journey: 'success', diagnostics: false, expected: 0 },
   { boot: 'Finished', bootExit: '0', directBoot: true, timeoutStage: 'MobileSafari launch', journey: 'success', diagnostics: false, expected: 124 },
   { boot: 'Data Migration Failed', bootExit: '0', directBoot: true, replacement: 'Finished', journey: 'success', diagnostics: false, expected: 0 },
+  { boot: 'Finished', bootExit: '0', intelDirect: true, journey: 'success', diagnostics: false, expected: 0 },
+  { boot: 'Data Migration Failed', bootExit: '0', intelDirect: true, replacement: 'Finished', journey: 'success', diagnostics: false, expected: 0 },
   { boot: 'Monitored boot failed', bootExit: '76', directBoot: true, journey: 'success', diagnostics: false, expected: 76 },
   { boot: 'Finished', bootExit: '0', journey: 'success', diagnostics: false, expected: 0 },
   { boot: 'Finished', bootExit: '0', journey: 'session-failure', diagnostics: true, expected: 9 },
   { boot: 'Finished', bootExit: '0', journey: 'form-failure', diagnostics: false, expected: 9 },
-])('starts the journey and collects scoped diagnostics ($boot, $timeoutStage, $journey, direct boot $directBoot)', async ({ boot, bootExit, directBoot, stateUnavailable, timeoutStage, replacement, replacementExit, journey, diagnostics, expected }) => {
+])('starts the journey and collects scoped diagnostics ($boot, $timeoutStage, $journey, direct boot $directBoot, Intel direct $intelDirect)', async ({ boot, bootExit, directBoot, intelDirect, stateUnavailable, timeoutStage, replacement, replacementExit, journey, diagnostics, expected }) => {
   const directory = await mkdtemp(join(tmpdir(), 'wf-ios-boot-'))
   const invocations = join(directory, 'invocations')
   try {
@@ -61,7 +63,8 @@ case "$2" in
     if [[ "$WF_IOS_HANG" == 'replacement boot' ]]; then /bin/sleep 10; fi
     exit "$WF_IOS_REPLACEMENT_EXIT" ;;
   bootstatus)
-    if [[ "$WRONGFORM_NATIVE_IOS_BOOT_WITH_SIMCTL" == 1 || ( "$WF_IOS_UNCONFIRMED" == 1 && "$3" == replacement-device ) ]]; then
+    if [[ "$WRONGFORM_NATIVE_IOS_BOOT_WITH_SIMCTL" == 1 || "$WRONGFORM_NATIVE_IOS_INTEL_DIRECT_BOOT" == 1 ||
+          ( "$WF_IOS_UNCONFIRMED" == 1 && "$3" == replacement-device ) ]]; then
       if [[ "$4" != -b ]]; then exit 149; fi
     elif [[ "$4" == -b ]]; then exit 149; fi
     if [[ "$3" == replacement-device ]]; then printf '\t%s\n' "$WF_IOS_REPLACEMENT"; exit 0; fi
@@ -117,6 +120,7 @@ exec "$WF_IOS_NODE" "$@"
       WF_IOS_UNCONFIRMED: stateUnavailable ? '1' : '0',
       WF_IOS_HANG: timeoutStage ?? '', WF_IOS_NODE: process.execPath,
       WRONGFORM_NATIVE_IOS_BOOT_WITH_SIMCTL: directBoot ? '1' : '0',
+      WRONGFORM_NATIVE_IOS_INTEL_DIRECT_BOOT: intelDirect ? '1' : '0',
       DEVELOPER_DIR: '/Applications/Fixture Xcode.app/Contents/Developer',
       WRONGFORM_NATIVE_IOS_DIAGNOSTICS: diagnosticsPath,
     } })
@@ -140,7 +144,7 @@ exec "$WF_IOS_NODE" "$@"
         expect(calls).not.toContain(`${open}replacement-device`)
         expect(calls).not.toContain('journey replacement-device')
       }
-    } else if (directBoot) {
+    } else if (directBoot || intelDirect) {
       expect(calls).toContain('simctl bootstatus fixture-device -b\n')
       expect(calls).not.toContain('simctl list -j devices')
       expect(calls).not.toMatch(/^simctl boot /mu)
@@ -161,7 +165,7 @@ exec "$WF_IOS_NODE" "$@"
         expect(calls).toContain('simctl boot replacement-device\nsimctl shutdown replacement-device\n')
       } else {
         expect(result.stdout).toContain(replacement)
-        if (!directBoot && !stateUnavailable) {
+        if (!directBoot && !intelDirect && !stateUnavailable) {
           expect(calls).not.toContain('CurrentDeviceUDID replacement-device')
           expect(calls).toContain('simctl boot replacement-device\nsimctl list -j devices replacement-device\nsimctl list -j devices replacement-device\nsimctl bootstatus replacement-device\n')
         }

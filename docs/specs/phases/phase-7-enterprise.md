@@ -4998,6 +4998,7 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Simulator penceresinden açılan ilk aygıtın `Booted` durumu üç dakikada doğrulanamazsa yalnız o aygıt kapatılıp silinir. Silme başarılıysa tek bir yeni aygıt `simctl bootstatus -b` ile sekiz dakika içinde açılır. Başarıdan sonra yeni aygıtın Simulator penceresi açılır ve koşucunun Safari başlatma düzeni kullanılır. Silme, yedek açılış veya yedek veri geçişi başarısız olursa form provası başlamaz. Açılış ve Safari koşullarını karşılayan normal yol ile terminal veri geçişi için mevcut deneme davranışı korunur.
 - Yerel doğrulama: 88 hedefli test geçti. İlk aygıtın silinmesinden sonra yedek açılış ve Safari sırası doğrulandı. Silme zaman aşımında ikinci aygıt oluşturulmadı. Yedek veri geçişi hatasında Safari başlatılmadı.
 - `c493176d` gerçek iOS 16.0 Intel koşusu ilk aygıtta form provasını tamamladı. Yedek açılış yolu bu koşuda devreye girmedi. [Intel koşusu](https://github.com/ersinkoc/WrongForm/actions/runs/49980459777/job/154060038389)
+- `34047200` üzerindeki Intel koşusunda ilk aygıtın durumu doğrulanamadı. Kapatma ve silme komutları süre sınırına ulaştı. Bu koşuda yedek aygıt oluşturulmadı. [GitHub kanıtı](https://github.com/ersinkoc/WrongForm/actions/runs/49991756251/job/154096841381)
 
 ### P7-T16gram — macOS 26 simülatöründe oturum isteğinden önce Safari'yi başlat
 
@@ -5027,6 +5028,16 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Dosyalar: `apps/admin/test/e2e/{company-native-safari.e2e,native-webdriver,native-webdriver.test}.ts`
 - Kabul kriterleri: macOS 26 oturumunda iki doğrulanmış tarayıcı bağlantı zaman aşımından sonra çalışan MobileSafari kapatılmaz. Aynı aygıtta yerel sağlık URL'si en fazla 60 saniye süren tek komutla açılmaya çalışılır. Komut sonucu günlüğe kaydedilir ve tek bir son SafariDriver isteği gönderilir. Oturumda adres ve `status: ok` yeniden doğrulanır. macOS 15 kurtarma yolu korunur.
 - Yerel doğrulama: 92 hedefli test geçti. Sağlık URL'si komutu başarıyla döndüğünde de hata verdiğinde de üçüncü oturum isteği gönderildi. Her iki durumda yalnız `simctl openurl` çağrıldı ve çalışan Safari yeniden başlatılmadı.
+- `34047200` üzerindeki ARM64 koşusunda MobileSafari süreç kimliğini korudu. Yerel sayfayı açma komutundan sonra üçüncü oturum isteği gönderildi ve SafariDriver yine tarayıcı bağlantısında zaman aşımına uğradı. Oturum içi sağlık ve form doğrulaması açık. [SafariDriver tanısı](https://github.com/ersinkoc/WrongForm/actions/runs/49991767872/artifacts/17089561014)
+
+### P7-T16grap — Intel iPhone provasını temiz aygıtta doğrudan başlat
+
+- [ ] Durum
+- Bağımlılık: P7-T16grai, P7-T16grag
+- Referans: `00 §6`, ADR 1313, ADR 1352, ADR 1362
+- Dosyalar: `.github/workflows/native-ios-safari.yml`, `tooling/browser-tests/run-native-ios-safari{.sh,.test.ts}`
+- Kabul kriterleri: Yalnız elle seçilen Intel koşusunda ilk temiz aygıt sekiz dakikalık `simctl bootstatus -b` ile başlar. Başarıdan sonra Simulator aynı aygıtla açılır ve macOS 15 için yerel MobileSafari ve sağlık sayfası sırası izlenir. Olası yedek aygıt da tek doğrudan komutla açılır. Varsayılan koşuların açılış sırası ve gerçek iOS 16.0 form kanıtı korunur.
+- Yerel doğrulama: 94 hedefli test geçti. İlk ve yedek Intel aygıtları Simulator penceresi açılmadan önce doğrudan başlatıldı. Aygıt hazır olduktan sonra Intel MobileSafari komutu çalıştı.
 
 ### P7-T16grf — Aygıtı Simulator uygulamasıyla başlat
 

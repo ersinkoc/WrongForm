@@ -11,6 +11,10 @@ on:
           - macos-15-intel
           - macos-15
           - macos-26
+      direct_intel_boot:
+        description: Start the Intel simulator directly before opening its window
+        type: boolean
+        default: false
   push:
     branches: [main]
     paths:
@@ -38,6 +42,7 @@ jobs:
       DEVELOPER_DIR: ${{ inputs.runner == 'macos-26' && '/Applications/Xcode_26.6.app/Contents/Developer' || '/Applications/Xcode_16.4.app/Contents/Developer' }}
       EXPECTED_ARCHITECTURE: ${{ (inputs.runner == 'macos-15' || inputs.runner == 'macos-26') && 'arm64' || 'x64' }}
       WRONGFORM_NATIVE_IOS_BOOT_WITH_SIMCTL: ${{ inputs.runner == 'macos-26' && '1' || '0' }}
+      WRONGFORM_NATIVE_IOS_INTEL_DIRECT_BOOT: ${{ inputs.runner == 'macos-15-intel' && inputs.direct_intel_boot && '1' || '0' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
