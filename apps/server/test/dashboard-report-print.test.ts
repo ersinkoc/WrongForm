@@ -1,5 +1,6 @@
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
+import { dashboardWidgetResultSchema } from '@wrongform/kernel'
 import { chromium } from '@playwright/test'
 import { PDFDocument } from 'pdf-lib'
 import { expect, test } from 'vitest'
@@ -23,9 +24,11 @@ test('renders all dashboard widgets as an A4 report with masked values and wide 
     { title: 'Volume by region', kind: 'ask', question: 'Where do requests come from?', chart: 'table', formTitle: 'Support overview',
       columns: Array.from({ length: 7 }, (_, index) => ({ key: String(index), label: 'Region ' + (index + 1), role: 'metric' })),
       rows: [{ '0': 844, '6': 455, secret: 'private value' }], suppressed: true },
+    { kind: 'extension', title: 'Team <note>', summary: 'Review on Friday', data: { detail: 'browser-only value' } },
     null,
   ])
   expect(input.html).toContain('Operations &lt;Weekly&gt;')
+  expect(input.html).toContain('Team &lt;note&gt;')
   const browser = await chromium.launch()
   let bytes: Buffer
   try {
@@ -45,6 +48,14 @@ test('renders all dashboard widgets as an A4 report with masked values and wide 
   output.child.stdin?.end(bytes)
   const { stdout } = await output
   for (const value of ['Operations <Weekly>', 'Support overview', '311', '113', 'Urgency', 'Hidden for privacy', 'Finance review',
-    'Open requests', 'In progress', 'Volume by region', 'Region 7', '455', 'Widget unavailable']) expect(stdout).toContain(value)
+    'Open requests', 'In progress', 'Volume by region', 'Region 7', '455', 'Review on Friday', 'Widget unavailable']) expect(stdout).toContain(value)
   expect(stdout).not.toContain('private value')
+  expect(stdout).not.toContain('browser-only value')
 }, 15_000)
+
+test('accepts JSON dashboard extensions and bounds their encoded size', () => {
+  const result = { kind: 'extension', title: 'Team note', summary: 'Weekly review' }
+  expect(dashboardWidgetResultSchema.safeParse({ ...result, data: { rows: ['Review', 5] } }).success).toBe(true)
+  expect(dashboardWidgetResultSchema.safeParse(result).success).toBe(false)
+  expect(dashboardWidgetResultSchema.safeParse({ ...result, data: 'ü'.repeat(16_384) }).success).toBe(false)
+})

@@ -1,5 +1,5 @@
 import type { FormContributionRegistries } from './define.js'
-import type { AdminPageProps, BuilderLintDef, BuilderPanelDef, BuilderPanelProps, NamedComponentRegistry } from './extensions.js'
+import type { AdminPageProps, DashboardWidgetInspectorProps, DashboardWidgetProps, BuilderLintDef, BuilderPanelDef, BuilderPanelProps, NamedComponentRegistry } from './extensions.js'
 import type { FieldNode, FormSchema, Text } from '@wrongform/schema'
 import type { PdfElementMetadata, PdfOverlayFontFamily, PdfOverlayInfo } from './providers.js'
 import type { ClientComponent, LocaleRegistry, PluginSetup } from './types.js'
@@ -178,8 +178,8 @@ export interface BuilderContext {
   readonly dashboardWidgets: {
     register<Config, Result>(definition: {
       readonly name: string
-      readonly component: ClientComponent<{ readonly config: Config; readonly data: Result }>
-      readonly inspector?: ClientComponent<{ readonly config: Config; readonly onChange: (config: Config) => void }>
+      readonly component: ClientComponent<DashboardWidgetProps<Config, Result>>
+      readonly inspector?: ClientComponent<DashboardWidgetInspectorProps<Config>>
     }): void
   }
   readonly locales: LocaleRegistry

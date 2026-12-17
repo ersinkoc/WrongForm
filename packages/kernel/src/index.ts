@@ -111,7 +111,7 @@ export { dashboardDefinitionSchema, dashboardIdSchema, dashboardSchema, dashboar
 export type { Dashboard, DashboardDefinition, DashboardWidgetResult } from '@wrongform/schema'
 export { dashboardScopeKindSchema, dashboardScopeOptionSchema, dashboardScopeOptionsSchema } from '@wrongform/schema'
 export { dashboardAskConfigSchema, dashboardMetricSchema, dashboardSavedViewConfigSchema, dashboardSavedViewLimit,
-  dashboardWidgetIdSchema, dashboardWidgetResultSchema, sealedAggregatePlanSchema } from '@wrongform/schema'
+  dashboardWidgetIdSchema, dashboardWidgetResultSchema, dashboardWidgetTypesSchema, sealedAggregatePlanSchema } from '@wrongform/schema'
 export type { SealedAggregatePlan } from '@wrongform/schema'
 export { dashboardReportRecipientIdSchema, dashboardReportRecipientKindSchema, dashboardReportRecipientsSchema,
   dashboardReportScheduleSchema, dashboardReportScheduleStateSchema } from '@wrongform/schema'

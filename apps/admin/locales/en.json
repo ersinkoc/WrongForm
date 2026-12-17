@@ -1964,6 +1964,7 @@
   "dashboards.readOnly": "Read only",
   "dashboards.noWidgets": "No widgets yet",
   "dashboards.addWidget": "Add widget",
+  "dashboards.extensionDescription": "Configure this widget before adding it to your dashboard.",
   "dashboards.widgetType": "Widget type",
   "dashboards.metric": "Metric",
   "dashboards.metricPeriod": "Use the last 30 completed days (UTC).",

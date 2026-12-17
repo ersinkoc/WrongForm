@@ -201,6 +201,8 @@ Tekrar içindeki doğrulamada `FieldValidationContext.siblingValues?.()` aynı g
 
 `dashboardWidgets.register` yerelleştirilmiş etiketi, 12 kolonlu grid için varsayılan boyutu, vld yapılandırma şemasını ve sorgu işlevini doğrular. Sorgu doğrulanmış yapılandırmayı alır ve yalnız eklentinin etkin olduğu güncel kuruluş isteğinde çalışır. İptal edilen istek veya kaldırılan eklenti yeni sonuç yayımlayamaz. Bkz. [ADR 1411](../adr/1411-store-analytics-dashboard-layouts.md).
 
+Builder girişindeki `dashboardWidgets.register` aynı yerel adı kullanır. İsteğe bağlı yapılandırma bileşeni `config, locale, disabled, onChange` alır. Görünüm bileşeni `config, data, locale` alır. Özel sorgu `DashboardWidgetReport<Data>` döndürebilir. `title` ve `summary` yönetim görünümünün yedeğinde ve düz metin olarak PDF'te kullanılır. Bkz. [pano bileşeni rehberi](../plugin-sdk/dashboard-widgets.md) ve ADR 1432.
+
 Bir `adminPages` katkısı server ve builder girişlerinde aynı yerel kimliği kullanır. Sunucu kaydı yerelleştirilmiş başlığı, kuruluş düzeyinde gerekli yetkiyi ve isteğe bağlı gezinme etiketini belirler. Yerel yol `/<ad>` veya `/settings/<ad>` biçimindedir. Yönetim kabuğu URL'yi `/admin/extensions/<pluginId>` altında açar ve bileşene `AdminPageProps` ile arayüz dilini verir. Ayar yollarının menü girdisi kuruluş ayarlarında görünür. Bkz. [yönetim sayfası rehberi](../plugin-sdk/admin-pages.md) ve ADR 1431.
 
 Bir `builderPanels` katkısı, `BuilderPanelProps` ile etkin sayfayı, seçili düğümleri, düzenleyici dilini ve taslaktan ayrılmış şema kopyasını okur. Etkin paketin bildirilen `builder` girişi mevcut editör import map'inden yüklenir. Bkz. [panel rehberi](../plugin-sdk/builder-panels.md) ve ADR 1429.

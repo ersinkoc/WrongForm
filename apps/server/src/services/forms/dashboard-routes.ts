@@ -2,7 +2,8 @@ import { v } from '@oxog/vld'
 import { can, dashboardDefinitionSchema, dashboardIdSchema, dashboardSchema, dashboardSummarySchema, dashboardsPageSchema, newId, WfError } from '@wrongform/kernel'
 import type { Dashboard, DashboardDefinition, DashboardWidgetResult, SqlExecutor, TenantContentRouter, WrongformKernel } from '@wrongform/kernel'
 import { analyticsVersionSchema, dashboardAskConfigSchema, dashboardSavedViewConfigSchema, dashboardScopeKindSchema, dashboardScopeOptionSchema, dashboardScopeOptionsSchema, dashboardWidgetIdSchema,
-  dashboardWidgetResultSchema, nodeIdSchema, readTenantPermissions } from '@wrongform/kernel'
+  dashboardWidgetResultSchema, dashboardWidgetTypesSchema, nodeIdSchema, readTenantPermissions } from '@wrongform/kernel'
+import { pluginBundleUrl } from '../../http/import-map.js'
 import { formIdSchema } from '../../api/schemas/forms.js'
 import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
 import type { HttpParameter, HttpRoute } from '../../http/route.js'
@@ -192,8 +193,12 @@ export async function readDashboardWidget(kernel: DashboardKernel, tx: SqlExecut
       signal.throwIfAborted()
       return dashboardWidgetResultSchema.parse({ kind: 'ask', formTitle: form.title, question, title, chart, ...report })
     }
+    signal.throwIfAborted()
     const parsed = dashboardWidgetResultSchema.safeParse(result)
     if (!parsed.success || parsed.data.kind === 'saved-view' || parsed.data.kind === 'ask') throw unavailableWidget()
+    if (parsed.data.kind === 'extension' &&
+        currentWidget(kernel, await effectivePluginInstallations(authority, scope.tenantId), widget.type) !== provider) throw unavailableWidget()
+    signal.throwIfAborted()
     return parsed.data
   } catch (error) {
     if (error instanceof WfError && (['forms.not_found', 'workflow.not_found', 'workspace.not_found', 'saved_views.not_found',
@@ -206,7 +211,7 @@ export async function readDashboardWidget(kernel: DashboardKernel, tx: SqlExecut
   } finally { lifetime.abort() }
 }
 
-export function createDashboardRoutes(kernel: DashboardKernel, content?: Pick<TenantContentRouter, 'read' | 'write'>,
+export function createDashboardRoutes(kernel: DashboardKernel & Pick<WrongformKernel, 'listClientBundles'>, content?: Pick<TenantContentRouter, 'read' | 'write'>,
   pinKeys?: AggregatePinKeys, scheduling?: DashboardReportScheduling): readonly HttpRoute[] {
   const authority = tenantManagement(kernel, 'analytics:manage', 'session')
   const { read, mutate } = tenantManagement(kernel, 'analytics:manage', 'session', content)
@@ -216,6 +221,22 @@ export function createDashboardRoutes(kernel: DashboardKernel, content?: Pick<Te
     return dashboard
   }, content) : []
   return [...scheduleRoutes, {
+    path: `${path}/widget-types`, method: 'get', operationId: 'listDashboardWidgetTypes', summary: 'List installed dashboard extensions',
+    authentication: 'required', responses: { 200: { description: 'Active dashboard extensions', schema: dashboardWidgetTypesSchema } },
+    async handler() {
+      const { tenantId, enabled } = await authority.read(async (tx, scope) => ({
+        tenantId: scope.tenantId, enabled: await effectivePluginInstallations(tx, scope.tenantId),
+      }))
+      const bundles = (await kernel.listClientBundles(tenantId)).filter(bundle => bundle.entry === 'builder' && bundle.pluginId !== 'analytics')
+      const urls = new Map(bundles.map(bundle => [bundle.pluginId, pluginBundleUrl(bundle)]))
+      const types = kernel.registries.dashboardWidgets.list({ pluginIds: [...urls.keys()] }).flatMap(widget => {
+        const moduleUrl = urls.get(widget.pluginId)
+        if (!moduleUrl || !currentWidget(kernel, enabled, widget.fullName)) return []
+        return [{ type: widget.fullName, pluginId: widget.pluginId, label: widget.label, defaultSize: widget.defaultSize, moduleUrl }]
+      }).sort((left, right) => left.type.localeCompare(right.type, 'en'))
+      return jsonResponse(dashboardWidgetTypesSchema.parse(types), 200, noStore)
+    },
+  }, {
     path: `${path}/options`, method: 'get', operationId: 'listDashboardScopeOptions', summary: 'List active dashboard sharing targets',
     authentication: 'required', parameters: [...paging, { name: 'kind', in: 'query', required: true, schema: dashboardScopeKindSchema }],
     responses: { 200: { description: 'Dashboard sharing targets', schema: dashboardScopeOptionsSchema } },

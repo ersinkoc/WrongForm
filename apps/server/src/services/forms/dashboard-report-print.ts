@@ -71,6 +71,7 @@ function widget(result: DashboardWidgetResult, locale: string, copy: typeof engl
   const format = (value: number) => number.format(value)
   const period = (from: string, to: string) => `<p class="period">${text(from.slice(0, 10))} – ${text(to.slice(0, 10))}</p>`
   switch (result.kind) {
+    case 'extension': return `<h2>${text(result.title)}</h2><p>${text(result.summary)}</p>`
     case 'metric':
       return `<h2>${text(result.title)} · ${text(copy[result.metric])}</h2>${period(result.from, result.to)}<p class="metric">${text(format(result.value))}</p>`
     case 'series':

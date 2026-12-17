@@ -1259,8 +1259,9 @@ Yayımlanmış akışın takip ayarındaki isteğe bağlı durum e-postası, as�
 | `GET /api/v1/forms/:id/analytics/responses?version&field` | Formun çalışma alanında `analytics:read` ve `submissions:read` |
 | `GET/POST /api/v1/dashboards` | Kuruluş oturumu ve `analytics:manage` |
 | `GET /api/v1/dashboards/options?kind=roles\|workspaces` | Kuruluş oturumu ve `analytics:manage` |
+| `GET /api/v1/dashboards/widget-types` | Kuruluş oturumu ve `analytics:manage`. Etkin ve doğrulanmış builder girişi olan bileşen türlerini listeler. |
 | `GET/PATCH /api/v1/dashboards/:id` | Kuruluş oturumu ve `analytics:manage`. Yazma için pano sahibi ve `If-Match` |
-| `GET /api/v1/dashboards/:id/widgets/:widgetId` | Etkin kuruluş oturumu, görünür pano ve kaynakta `analytics:read` |
+| `GET /api/v1/dashboards/:id/widgets/:widgetId` | Etkin kuruluş oturumu, görünür pano ve `analytics:manage`. Sorgu form kaynağı kullanıyorsa kaynakta `analytics:read` |
 | `DELETE /api/v1/dashboards/:id` (planlanan) | `analytics:manage` |
 | `GET /api/v1/forms/:id/analytics/workflows` | Formun çalışma alanında `analytics:read` |
 | `GET /api/v1/workflows/:id/analytics?version&days` | İş akışının form çalışma alanında `analytics:read` |
@@ -1270,6 +1271,8 @@ Pano listesi görünür özetleri sayfalar. Oluşturma ve güncelleme girdisi ta
 Pano hedef seçicisi etkin rol anahtarlarını veya etkin çalışma alanı kimliklerini görünen adlarıyla birincilden sayfalar. Kayıtlar `{ id, name }` biçimindedir (ADR 1413).
 
 Pano bileşeni ucu yalnız kayıtlı yapılandırmayı çalıştırır. İlk yanıt türü `{ kind: 'metric', metric, title, value, from, to }` ile son 30 tamamlanmış UTC gününün sayacıdır. Okunamayan kaynak veya bileşen 404 döner (ADR 1414).
+
+Özel `extension` sonucu `title, summary, data` taşır. Başlık 160, özet 1.000 karakterle sınırlıdır. Tüm sonuç 32 KiB JSON ile sınırlıdır. Pano türü kataloğu `type, pluginId, label, defaultSize, moduleUrl` taşır. Kaynağa erişim mevcut sorgu yetkileriyle kontrol edilir (ADR 1432).
 
 `series` yanıtı aynı dönem için `metric` ve tarih sıralı `points: [{ day, value }]` döndürür. `funnel` yanıtı `totals: { views, starts, submissions }` döndürür. İki yanıt da `title`, `from` ve `to` alanlarını taşır (ADR 1416).
 

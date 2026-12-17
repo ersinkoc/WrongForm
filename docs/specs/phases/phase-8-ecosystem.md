@@ -59,6 +59,8 @@ Yönetim arayüzü görünür panoları listeler. Yeni pano özel başlar. Sahip
 
 İlk bileşen, bir formun tamamlanmış son 30 UTC günündeki görüntüleme, başlatma veya gönderim sayısını gösterir. Pano paylaşımı kaynak formun analitik izinlerini genişletmez. Çalışma alanına bağlı panolarda kaynak aynı çalışma alanında olmalıdır. Yönetim arayüzü yeni sayacı ilk boş grid konumuna yerleştirir (ADR 1414).
 
+Etkin eklentilerin doğrulanmış builder bileşenleri aynı seçicide görünür ve varsayılan boyutlarıyla yerleştirilir. Kullanıcı eklentinin ayar bileşeninde yapılandırmayı girer. Yönetim kabuğu özel sonuçları eklentinin bileşeniyle gösterir ve gerekirse düz metin özetine döner. A4 raporu bu özeti kullanır (ADR 1432).
+
 Pano sahibi kartları tam hücrelere sürükleyebilir veya odaklanan kartı ok tuşlarıyla taşıyabilir. Boyut kontrolleri aynı sınır ve çakışma kurallarını kullanır. Düzen kaydedilene kadar yalnız düzenleyicide görünür ve kayıt güncel ETag'i gerektirir (ADR 1415).
 
 Zaman serisi aynı UTC dönemi için seçilen metriğin 30 günlük değerini, etkinliksiz günlerde sıfırla gösterir. Huni aynı kaynağın görüntüleme, başlatma ve gönderim toplamlarını sırasıyla gösterir. Bir önceki aşamanın sayısı sıfırsa oran gösterilmez (ADR 1416).
@@ -670,7 +672,7 @@ Bölümler: Başlarken, Form oluşturma, Kurallar (ifade dili referansı, `05`'t
 
 ### P8-T12 — Genişletme noktalarının son hali ve örnek eklentiler
 - [ ] Durum
-- Bağımlılık: P8-T03, P8-T12a, P8-T12b, P8-T12c
+- Bağımlılık: P8-T03, P8-T12a, P8-T12b, P8-T12c, P8-T12d
 - Referans: §2.8, `06 §4`
 - Dosyalar: `plugins/examples/{admin-page,inbox-action,dashboard-widget,builder-panel}/*`
 - İş: dört örnek, her registry için dokümantasyon sayfası.
@@ -699,6 +701,14 @@ Bölümler: Başlarken, Form oluşturma, Kurallar (ifade dili referansı, `05`'t
 - Dosyalar: yönetim eklenti kataloğu, SDK sayfa sözleşmesi, yönetim kabuğu, `plugins/examples/admin-page/*` ve yönetim tarayıcı testi
 - Kabul kriterleri: Etkin eklentinin yetkili kuruluş üyesi sayfayı menüden ve doğrudan bağlantıdan açar. Yetkisiz veya etkinleştirmemiş kuruluşta menü ve sayfa görünmez. Kayıt veya render hatasında yönetim kabuğu kullanılabilir kalır. Örnek paket üretim ve Vite ortamında doğrulanır ve uyumluluk denetiminden geçer.
 - Doğrulama: PostgreSQL ve Chromium ile üretim ve Vite ortamında menü, doğrudan URL, kuruluş yetkisi, devre dışı bırakma, modül yükleme ve bileşen hatası senaryoları geçti. Düzenleyici paneli testleri, örnek paket uyumluluk denetimi, SDK API raporu ve `pnpm verify` geçti.
+
+### P8-T12d — Panoda eklenti bileşeni ekle
+- [x] Durum
+- Bağımlılık: P8-T03a, P8-T03b, P8-T03e, P8-T03la, P2-T08aa
+- Referans: §2.2, §2.8, `06 §4`, `07 §4.10`, ADR 1432
+- Dosyalar: pano kataloğu, SDK bileşen tipleri, pano düzenleyicisi ve PDF çıktısı, `plugins/examples/dashboard-widget/*` ve tarayıcı testi
+- Kabul kriterleri: Pano sahibi etkin bir eklentinin bileşenini seçer, ayarlarını kaydeder ve boyutuna göre yerleştirir. Diğer üyeler mevcut paylaşım kurallarıyla okur. Etkin olmayan eklenti yeni bileşen sunmaz ve kayıtlı sorgusu çalışmaz. PDF düz metin özetini gösterir. Örnek paket üretim ve Vite ortamında çalışır ve uyumluluk denetiminden geçer.
+- Doğrulama: PostgreSQL ve Chromium ile üretim ve Vite ortamında seçim, yapılandırma, varsayılan yerleşim, yeniden açma, bileşen hatasında özet ve kapatma senaryoları geçti. A4 metni, sonuç boyutu, pano paylaşım izinleri, örnek paket uyumluluğu, SDK API raporu ve `pnpm verify` geçti.
 
 ### P8-T13 — Eklenti dizini ve uyumluluk matrisi
 - [ ] Durum

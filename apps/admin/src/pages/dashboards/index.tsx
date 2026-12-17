@@ -98,6 +98,10 @@ function DashboardDirectory() {
 
 function DashboardView({ initial }: { readonly initial: Revision<Dashboard> }) {
   const { t } = useMessages()
+  const client = useApi()
+  const [widgetTypes] = useResource(client.dashboardWidgetTypes)
+  const plugins = widgetTypes.kind === 'ready' ? widgetTypes.value : []
+
   const user = useCurrentUserId()
   const [record, setRecord] = useState(initial)
   const { definition, createdBy } = record.value
@@ -115,10 +119,10 @@ function DashboardView({ initial }: { readonly initial: Revision<Dashboard> }) {
         <DashboardSettings record={record} onChange={setRecord} />
         <DashboardReportScheduleControl dashboardId={record.value.id} />
         <EditDashboardLayout record={record} onChange={setRecord} />
-        <AddWidget record={record} onChange={setRecord} />
+        <AddWidget record={record} onChange={setRecord} plugins={plugins} />
       </div>}
     </header>
-    <DashboardMetrics key={record.etag} dashboard={record.value} />
+    <DashboardMetrics key={record.etag} dashboard={record.value} plugins={plugins} />
   </div>
 }
 

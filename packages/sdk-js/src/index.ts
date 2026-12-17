@@ -1,7 +1,7 @@
 import { adminPageCatalog } from './schemas.js'
 export type { AdminPage } from './schemas.js'
 import { workflowAnalyticsListSchema, workflowAnalyticsSchema } from '@wrongform/schema'
-import { dashboardSchema, dashboardScopeOptionsSchema, dashboardsPageSchema, dashboardWidgetResultSchema } from '@wrongform/schema'
+import { dashboardSchema, dashboardScopeOptionsSchema, dashboardsPageSchema, dashboardWidgetResultSchema, dashboardWidgetTypesSchema } from '@wrongform/schema'
 import { dashboardReportRecipientsSchema, dashboardReportScheduleStateSchema } from '@wrongform/schema'
 import type { Dashboard, DashboardDefinition, DashboardScopeKind, DashboardScopeOptions, DashboardsPage, DashboardWidgetResult } from '@wrongform/schema'
 import type { DashboardReportRecipientKind, DashboardReportSchedule, DashboardReportScheduleState } from '@wrongform/schema'
@@ -86,7 +86,7 @@ export type { DocumentRevocationInput, DocumentSigningPolicy, InboxPaymentStatus
 export type { Dashboard, DashboardDefinition, DashboardsPage } from '@wrongform/schema'
 export type { DashboardScopeKind, DashboardScopeOptions } from '@wrongform/schema'
 export type { DashboardReportRecipientKind, DashboardReportSchedule, DashboardReportScheduleState } from '@wrongform/schema'
-export type { DashboardAsk, DashboardDistribution, DashboardFunnel, DashboardMetric, DashboardSavedView, DashboardSeries, DashboardWidgetResult, DashboardWorkflow } from '@wrongform/schema'
+export type { DashboardAsk, DashboardDistribution, DashboardExtension, DashboardPluginWidget, DashboardFunnel, DashboardMetric, DashboardSavedView, DashboardSeries, DashboardWidgetResult, DashboardWorkflow } from '@wrongform/schema'
 export type { WebhookAttempt, WebhookDelivery, WebhookDeliveryDetail, WebhookInput, WebhookSettings, WebhookUpdate } from './webhook-settings.js'
 export type { TenantApiKey, TenantMember, TenantRole, Workspace, WorkspaceGrant, WrongformFieldIssue } from './schemas.js'
 export type { ReadableFormWorkspace } from './schemas.js'
@@ -777,6 +777,8 @@ function createDashboardClient(send: ReturnType<typeof createWrongformRequest>) 
     dashboardReportRecipients: (id: string, kind: DashboardReportRecipientKind, q = '', cursor?: string | null, signal?: AbortSignal) =>
       json(send(withCursor(schedule(id) + '/recipients?' + new URLSearchParams({ kind, ...(q && { q }) }), cursor), 'GET', undefined, signal),
         dashboardReportRecipientsSchema),
+    dashboardWidgetTypes: (signal?: AbortSignal) =>
+      json(send('/dashboards/widget-types', 'GET', undefined, signal), dashboardWidgetTypesSchema),
     dashboardWidget: (id: string, widgetId: string, signal?: AbortSignal): Promise<DashboardWidgetResult> =>
       json(send(resource(resource('/dashboards', id) + '/widgets', widgetId), 'GET', undefined, signal), dashboardWidgetResultSchema),
     dashboardScopeOptions: (kind: DashboardScopeKind, cursor?: string | null, signal?: AbortSignal): Promise<DashboardScopeOptions> =>

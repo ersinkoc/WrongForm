@@ -50,6 +50,26 @@ export interface WidgetQueryContext {
   workflowMetrics(formId: string, workflowId: string, version: number, days: 7 | 30 | 90): Promise<Omit<DashboardWorkflow, 'kind'>>
 }
 
+export interface DashboardWidgetReport<Data = unknown> {
+  readonly kind: 'extension'
+  readonly title: string
+  readonly summary: string
+  readonly data: Data
+}
+
+export interface DashboardWidgetProps<Config = unknown, Data = unknown> {
+  readonly config: Config
+  readonly data: Data
+  readonly locale: string
+}
+
+export interface DashboardWidgetInspectorProps<Config = unknown> {
+  readonly config: Config
+  readonly locale: string
+  readonly disabled: boolean
+  onChange(config: Config): void
+}
+
 export interface DashboardWidgetDef<Config = unknown, Result = unknown> {
   readonly name: string
   readonly label: Text

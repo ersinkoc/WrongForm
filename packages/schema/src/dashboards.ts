@@ -2,7 +2,7 @@ import { v } from '@oxog/vld'
 import { aggregateReportSchema, askAggregateInputSchema, sealedAggregatePlanSchema } from './aggregate-ask.js'
 import { analyticsDaySchema, analyticsVersionSchema, formAnalyticsTotalsSchema, formChoiceDistributionSchema } from './analytics.js'
 import { savedViewIdSchema, scheduleCronSchema, scheduleZoneSchema, submissionAssigneeIdSchema, submissionListItemSchema, submissionQueryFieldSchema } from './inbox.js'
-import { formSettingsSchema, nodeIdSchema } from './validators.js'
+import { formSettingsSchema, nodeIdSchema, pluginIdSchema, textSchema } from './validators.js'
 import { workflowAnalyticsSchema } from './workflow-analytics.js'
 import { workflowIdSchema } from './workflow-primitives.js'
 
@@ -19,6 +19,11 @@ export const dashboardWidgetSizeSchema = v.strictObject({
   w: v.number().int().min(1).max(columns),
   h: v.number().int().min(1).max(rows),
 })
+
+export const dashboardWidgetTypesSchema = v.array(v.strictObject({
+  type: widgetType, pluginId: pluginIdSchema, label: textSchema, defaultSize: dashboardWidgetSizeSchema, moduleUrl: v.string(),
+}))
+export type DashboardPluginWidget = v.infer<typeof dashboardWidgetTypesSchema>[number]
 
 const box = dashboardWidgetSizeSchema.extend({
   widgetId: dashboardWidgetIdSchema,
@@ -134,7 +139,25 @@ const savedView = dashboardSavedViewConfigSchema.extend({
   statuses: formSettingsSchema.shape.statuses,
   rows: v.array(submissionListItemSchema.pick({ id: true, number: true, cells: true, truncatedColumns: true })).max(dashboardSavedViewLimit),
 })
-export const dashboardWidgetResultSchema = v.discriminatedUnion('kind', [dashboardMetricSchema, series, funnel, distribution, workflow, savedView, ask])
+type WidgetData = string | number | boolean | null | WidgetData[] | { [key: string]: WidgetData }
+const extension = v.strictObject({
+  kind: v.literal('extension'), title: v.string().min(1).max(160), summary: v.string().min(1).max(1_000), data: v.json<WidgetData>(),
+})
+export type DashboardExtension = v.infer<typeof extension>
+
+function fitsExtensionPayload(result: DashboardExtension): boolean {
+  let remainingBytes = 32_768
+  for (const character of JSON.stringify(result)) {
+    const point = character.codePointAt(0) ?? 0
+    remainingBytes -= point <= 0x7f ? 1 : point <= 0x7ff ? 2 : point <= 0xffff ? 3 : 4
+    if (remainingBytes < 0) return false
+  }
+  return true
+}
+
+export const dashboardWidgetResultSchema: v.Schema<DashboardWidgetResult, unknown, unknown> =
+  v.discriminatedUnion('kind', [dashboardMetricSchema, series, funnel, distribution, workflow, savedView, ask, extension])
+  .refine(result => result.kind !== 'extension' || fitsExtensionPayload(result), 'Widget result exceeds the size limit.')
   .refine(result => result.kind !== 'series' || (result.points[0]?.day === result.from && result.points.at(-1)?.day === result.to &&
     result.points.every(({ day }, index) => Date.parse(day) === Date.parse(result.from) + index * 86_400_000)), 'Expected consecutive dates for the chart period.')
 export type DashboardMetric = v.infer<typeof dashboardMetricSchema>
@@ -144,4 +167,4 @@ export type DashboardDistribution = v.infer<typeof distribution>
 export type DashboardWorkflow = v.infer<typeof workflow>
 export type DashboardSavedView = v.infer<typeof savedView>
 export type DashboardAsk = v.infer<typeof ask>
-export type DashboardWidgetResult = DashboardMetric | DashboardSeries | DashboardFunnel | DashboardDistribution | DashboardWorkflow | DashboardSavedView | DashboardAsk
+export type DashboardWidgetResult = DashboardMetric | DashboardSeries | DashboardFunnel | DashboardDistribution | DashboardWorkflow | DashboardSavedView | DashboardAsk | DashboardExtension

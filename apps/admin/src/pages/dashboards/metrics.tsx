@@ -1,14 +1,17 @@
-import type { Dashboard, DashboardDistribution, DashboardMetric, DashboardWidgetResult, Revision } from '@wrongform/sdk'
+import { resolveText } from '@wrongform/plugin-sdk/client'
+import type { Dashboard, DashboardDistribution, DashboardMetric, DashboardPluginWidget, DashboardWidgetResult, Revision } from '@wrongform/sdk'
 import { AddIcon, Button, Card, Dialog, EmptyState, Field, Select, Skeleton } from '@wrongform/ui'
 import { useCallback, useState } from 'react'
 import type { CSSProperties } from 'react'
 import { collectPages, RequestError, useAction, useApi, useResource, useWorkspacePermission } from '../../api.js'
+import { ExtensionBoundary } from '../../extension-boundary.js'
 import { useMessages } from '../../i18n.js'
 import { WorkflowMetrics } from '../forms/analytics/workflows.js'
 import { AskResult } from '../inbox/ask-panel.js'
 import { DistributionWidget, FunnelWidget, metricLabels, SeriesWidget } from './charts.js'
 import { firstFreeCell } from './grid.js'
 import type { DashboardCell } from './grid.js'
+import { PluginWidgetView, usePluginWidget } from './plugin-widget.js'
 import { SavedViewWidget } from './saved-view.js'
 
 interface GridPosition extends CSSProperties {
@@ -25,7 +28,7 @@ const widgetTypes = {
   'saved-view': { label: 'dashboards.savedView', description: 'dashboards.savedViewDescription', w: 8, h: 5 },
 } as const
 
-function WidgetValue({ data, locale }: { readonly data: DashboardWidgetResult; readonly locale: string }) {
+function WidgetValue({ data, locale }: { readonly data: Exclude<DashboardWidgetResult, { kind: 'extension' }>; readonly locale: string }) {
   const { t } = useMessages()
   switch (data.kind) {
     case 'series': return <SeriesWidget data={data} />
@@ -50,7 +53,12 @@ function WidgetValue({ data, locale }: { readonly data: DashboardWidgetResult; r
   }
 }
 
-function WidgetCard({ dashboardId, cell }: { readonly dashboardId: string; readonly cell: DashboardCell }) {
+function WidgetCard({ dashboardId, cell, widget, config }: {
+  readonly dashboardId: string
+  readonly cell: DashboardCell
+  readonly widget: DashboardPluginWidget | undefined
+  readonly config: unknown
+}) {
   const { t, locale } = useMessages()
   const client = useApi()
   const load = useCallback((signal: AbortSignal) => client.dashboardWidget(dashboardId, cell.widgetId, signal), [client, dashboardId, cell.widgetId])
@@ -64,7 +72,9 @@ function WidgetCard({ dashboardId, cell }: { readonly dashboardId: string; reado
       <p className="m-0 text-sm text-(--wf-color-muted)">{t('dashboards.widgetUnavailable')}</p>
       <Button variant="ghost" onClick={reload}>{t('app.retry')}</Button>
     </div>}
-    {result.kind === 'ready' && <WidgetValue data={result.value} locale={locale} />}
+    {result.kind === 'ready' && (result.value.kind === 'extension'
+      ? <PluginWidgetView widget={widget} config={config} result={result.value} />
+      : <WidgetValue data={result.value} locale={locale} />)}
   </Card>
 }
 
@@ -79,14 +89,31 @@ function MetricValue({ metric, locale }: { readonly metric: DashboardMetric; rea
   </div>
 }
 
-type Settings = { readonly record: Revision<Dashboard>; readonly onChange: (record: Revision<Dashboard>) => void }
+type Settings = {
+  readonly record: Revision<Dashboard>
+  readonly onChange: (record: Revision<Dashboard>) => void
+  readonly plugins: readonly DashboardPluginWidget[]
+}
 
-function WidgetDialog({ record, onChange, onSaved }: Settings & { readonly onSaved: () => void }) {
-  const { t } = useMessages()
+function builtInWidget(type: string): type is keyof typeof widgetTypes { return Object.hasOwn(widgetTypes, type) }
+
+function WidgetDialog({ record, onChange, onSaved, plugins, showBuiltIns }: Settings & {
+  readonly onSaved: () => void
+  readonly showBuiltIns: boolean
+}) {
+  const { t, locale } = useMessages()
   const client = useApi()
   const { definition } = record.value
   const [formId, setFormId] = useState('')
-  const [kind, setKind] = useState<keyof typeof widgetTypes>('count')
+  const pluginOptions = plugins.filter(({ defaultSize: { w, h } }) => firstFreeCell(definition.layout, w, h))
+  const [type, setType] = useState(showBuiltIns ? 'count' : pluginOptions[0]?.type ?? '')
+  const kind = builtInWidget(type) ? type : null
+  const plugin = pluginOptions.find(item => item.type === type)
+  const registration = usePluginWidget(plugin)
+  const custom = registration.kind === 'ready' && registration.value?.type === type ? registration.value : undefined
+  const Inspector = custom?.inspector
+  const [customConfig, setCustomConfig] = useState<unknown>({})
+  const pluginError = <p role="alert">{t('dashboards.widgetUnavailable')}</p>
   const [metric, setMetric] = useState<DashboardMetric['metric']>('submissions')
   const [field, setField] = useState('')
   const [chart, setChart] = useState<DashboardDistribution['chart']>('bar')
@@ -94,8 +121,11 @@ function WidgetDialog({ record, onChange, onSaved }: Settings & { readonly onSav
   const [savedViewId, setSavedViewId] = useState('')
   const [days, setDays] = useState('30')
   const { busy, error, run } = useAction()
-  const load = useCallback((signal: AbortSignal) => collectPages((cursor, request) =>
-    client.forms(cursor, request, { status: 'published', ...(definition.workspaceId && { workspaceId: definition.workspaceId }) }), signal), [client, definition.workspaceId])
+  const usingBuiltIn = kind !== null
+  const load = useCallback((signal: AbortSignal) => usingBuiltIn
+    ? collectPages((cursor, request) => client.forms(cursor, request, {
+      status: 'published', ...(definition.workspaceId && { workspaceId: definition.workspaceId }),
+    }), signal) : Promise.resolve([]), [client, definition.workspaceId, usingBuiltIn])
   const [forms, reload] = useResource(load)
   const loadSources = useCallback(async (signal: AbortSignal) => {
     if (!formId) return null
@@ -114,9 +144,9 @@ function WidgetDialog({ record, onChange, onSaved }: Settings & { readonly onSav
   const fieldId = field || report?.fields[0]?.id
   const distribution = report?.version && fieldId && report.fields.some(item => item.id === fieldId)
     ? { version: report.version, fieldId, chart } : undefined
-  const { w, h } = widgetTypes[kind]
-  const cell = firstFreeCell(definition.layout, w, h)
-  const config = !formId ? null : (() => {
+  const size = kind ? widgetTypes[kind] : plugin?.defaultSize
+  const cell = size && firstFreeCell(definition.layout, size.w, size.h)
+  const builtInConfig = !kind || !formId ? null : (() => {
     switch (kind) {
       case 'distribution': return distribution ? { formId, ...distribution } : null
       case 'workflow': return workflow ? { formId, workflowId: workflow.id, version: workflow.version, days: Number(days) } : null
@@ -125,10 +155,12 @@ function WidgetDialog({ record, onChange, onSaved }: Settings & { readonly onSav
       default: return { formId, metric }
     }
   })()
+  const config = kind ? builtInConfig && { value: builtInConfig }
+    : custom && customConfig !== undefined ? { value: customConfig } : null
   return <Dialog.Content className="grid gap-4" onEscapeKeyDown={event => { if (busy) event.preventDefault() }}
     onPointerDownOutside={event => { if (busy) event.preventDefault() }}>
     <Dialog.Title>{t('dashboards.addWidget')}</Dialog.Title>
-    <Dialog.Description>{t(widgetTypes[kind].description)}</Dialog.Description>
+    <Dialog.Description>{t(kind ? widgetTypes[kind].description : 'dashboards.extensionDescription')}</Dialog.Description>
     <form className="grid gap-4" onSubmit={event => {
       event.preventDefault()
       if (!cell || !config) return
@@ -136,11 +168,17 @@ function WidgetDialog({ record, onChange, onSaved }: Settings & { readonly onSav
         const id = crypto.randomUUID()
         onChange(await client.updateDashboard(record.value.id, { ...definition,
           layout: [...definition.layout, { ...cell, widgetId: id }],
-          widgets: [...definition.widgets, { id, type: 'analytics/' + kind, config }],
+          widgets: [...definition.widgets, { id, type: kind ? 'analytics/' + kind : type, config: config.value }],
         }, record.etag))
         onSaved()
       })
     }}>
+      <Field label={t('dashboards.widgetType')}>{control => <Select triggerProps={control} disabled={busy} value={type}
+        onValueChange={value => { setType(value); setCustomConfig({}) }} options={[
+          ...(showBuiltIns ? Object.entries(widgetTypes).map(([value, option]) => ({ value, label: t(option.label) })) : []),
+          ...pluginOptions.map(({ type: value, label }) => ({ value, label: resolveText(label, locale, 'en') || Object.values(label)[0] || value })),
+        ]} />}</Field>
+      {kind && <>
       {forms.kind === 'loading' && <p role="status">{t('app.loading')}</p>}
       {forms.kind === 'error' && <div><RequestError error={forms.error} /><Button variant="secondary" onClick={reload}>{t('app.retry')}</Button></div>}
       {forms.kind === 'ready' && (forms.value.length > 0
@@ -148,10 +186,12 @@ function WidgetDialog({ record, onChange, onSaved }: Settings & { readonly onSav
           placeholder={t('dashboards.chooseForm')} onValueChange={value => { setFormId(value); setField(''); setWorkflowId(''); setSavedViewId('') }}
           options={forms.value.map(form => ({ value: form.id, label: form.title }))} />}</Field>
         : <p className="m-0 text-sm text-(--wf-color-muted)">{t('dashboards.noSourceForms')}</p>)}
-      <Field label={t('dashboards.widgetType')}>{control => <Select triggerProps={control} disabled={busy} value={kind}
-        onValueChange={value => {
-          if (Object.hasOwn(widgetTypes, value)) setKind(value as keyof typeof widgetTypes)
-        }} options={Object.entries(widgetTypes).map(([value, option]) => ({ value, label: t(option.label) }))} />}</Field>
+      </>}
+      {plugin && (registration.kind === 'error' ? pluginError : !custom
+        ? <p role="status">{t('app.loading')}</p>
+        : Inspector && <ExtensionBoundary key={type} fallback={pluginError}>
+          <Inspector config={customConfig} locale={locale} disabled={busy} onChange={value => setCustomConfig(() => value)} />
+        </ExtensionBoundary>)}
       {(kind === 'count' || kind === 'trend') && <Field label={t('dashboards.metric')}>{control => <Select triggerProps={control} disabled={busy} value={metric}
         onValueChange={value => {
           if (value === 'views' || value === 'starts' || value === 'submissions') setMetric(value)
@@ -197,19 +237,27 @@ export function AddWidget(props: Settings) {
   const [open, setOpen] = useState(false)
   const { workspaceId, layout } = props.record.value.definition
   const canList = useWorkspacePermission('forms:read', workspaceId)
-  if (!canList || !firstFreeCell(layout, widgetTypes.count.w, widgetTypes.count.h)) return null
+  const showBuiltIns = canList && Boolean(firstFreeCell(layout, widgetTypes.count.w, widgetTypes.count.h))
+  const canAddPlugin = props.plugins.some(({ defaultSize: { w, h } }) => firstFreeCell(layout, w, h))
+  if (!showBuiltIns && !canAddPlugin) return null
   return <Dialog.Root open={open} onOpenChange={setOpen}>
     <Dialog.Trigger asChild><Button><AddIcon width={16} height={16} />{t('dashboards.addWidget')}</Button></Dialog.Trigger>
-    {open && <WidgetDialog {...props} onSaved={() => setOpen(false)} />}
+    {open && <WidgetDialog {...props} showBuiltIns={showBuiltIns} onSaved={() => setOpen(false)} />}
   </Dialog.Root>
 }
 
-export function DashboardMetrics({ dashboard }: { readonly dashboard: Dashboard }) {
+export function DashboardMetrics({ dashboard, plugins }: {
+  readonly dashboard: Dashboard
+  readonly plugins: readonly DashboardPluginWidget[]
+}) {
   const { t } = useMessages()
   const cells: readonly DashboardCell[] = dashboard.definition.layout
   if (!cells.length) return <Card><EmptyState title={t('dashboards.noWidgets')} /></Card>
   return <div className="grid auto-rows-[minmax(4.5rem,auto)] gap-3 md:grid-cols-2 xl:grid-cols-12">
-    {[...cells].sort((a, b) => a.y - b.y || a.x - b.x).map(cell =>
-      <WidgetCard key={cell.widgetId} dashboardId={dashboard.id} cell={cell} />)}
+    {[...cells].sort((a, b) => a.y - b.y || a.x - b.x).map(cell => {
+      const definition = dashboard.definition.widgets.find(widget => widget.id === cell.widgetId)
+      return <WidgetCard key={cell.widgetId} dashboardId={dashboard.id} cell={cell}
+        widget={plugins.find(widget => widget.type === definition?.type)} config={definition?.config} />
+    })}
   </div>
 }

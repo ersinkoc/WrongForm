@@ -24,6 +24,8 @@ import { withTestDatabase } from './test-database.js'
 const fields = { id: 'core-fields', package: '@wrongform/plugin-core-fields', version: '0.33.0', trust: 'core' } as const
 const display = { id: 'core-display', package: '@wrongform/plugin-core-display', version: '0.3.0', trust: 'core' } as const
 const adminPageExample = { id: 'example-admin-page', package: '@wrongform/plugin-example-admin-page', version: '0.1.0', trust: 'platform' } as const
+const analytics = { id: 'analytics', package: '@wrongform/plugin-analytics', version: '0.1.0', trust: 'core' } as const
+const widgetExample = { id: 'example-dashboard-widget', package: '@wrongform/plugin-example-dashboard-widget', version: '0.1.0', trust: 'platform' } as const
 const panelExample = { id: 'example-builder-panel', package: '@wrongform/plugin-example-builder-panel', version: '0.1.0', trust: 'platform' } as const
 const coreLints = { id: 'core-lints', package: '@wrongform/plugin-core-lints', version: '0.1.0', trust: 'core' } as const
 const validators = { id: 'core-validators', package: '@wrongform/plugin-core-validators', version: '0.5.0', trust: 'core' } as const
@@ -3612,6 +3614,7 @@ const editorCases = [
   ['production', 'scripted response'], ['vite', 'scripted response'],
   ['production', 'builder panels'], ['vite', 'builder panels'],
   ['production', 'extension administration page'], ['vite', 'extension administration page'],
+  ['production', 'dashboard extension widget'], ['vite', 'dashboard extension widget'],
 ] as const
 
 const partition = process.env.WRONGFORM_DB_EDITOR_PARTITION
@@ -3625,11 +3628,12 @@ const editorTest = test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each
 editorTest('opens, edits and reloads a real form in the %s builder (%s)', async (mode, scenario) => {
   const directory = await mkdtemp(join(tmpdir(), 'wrongform-builder-editor-'))
   try {
+    const dashboardWidget = scenario === 'dashboard extension widget'
     const digitizes = scenario === 'pdf digitization' || scenario === 'scan digitization' || scenario === 'docx digitization'
     const needsMedia = scenario === 'inspector coverage' || scenario === 'content blocks' || digitizes
     const plugins = [...(mode === 'production' ? [fields, functions, localeDefaults, display, validators] : [fields, localeDefaults, display, validators]),
       ...(needsMedia ? [storageLocal] : []), ...(scenario === 'suggestions' ? [coreLints] : []), ...(scenario === 'builder panels' ? [panelExample] : []),
-      ...(scenario === 'extension administration page' ? [adminPageExample] : [])]
+      ...(scenario === 'extension administration page' ? [adminPageExample] : []), ...(dashboardWidget ? [analytics, widgetExample] : [])]
     await mkdir(join(directory, 'node_modules', '@wrongform'), { recursive: true })
     await Promise.all(plugins.map(plugin => {
       const packageDirectory = plugin.id.startsWith('example-') ? 'examples/' + plugin.id.slice('example-'.length) : plugin.id
@@ -3684,14 +3688,14 @@ editorTest('opens, edits and reloads a real form in the %s builder (%s)', async 
           SELECT $1, id, true FROM unnest($2::text[]) AS plugin(id)
         `, [tenantId, plugins.map(plugin => plugin.id)])
         await pool.query('UPDATE core.roles SET permissions = $3 WHERE tenant_id = $1 AND id = $2',
-          [tenantId, roleId, scenario === 'reusable blocks' || scenario === 'block updates' ? ['blocks:manage'] :
+          [tenantId, roleId, dashboardWidget ? ['analytics:manage'] : scenario === 'reusable blocks' || scenario === 'block updates' ? ['blocks:manage'] :
             scenario === 'ai generation' || scenario === 'ai command' || scenario === 'ai chat' || scenario === 'ai rule' || (scenario === 'ai translate' || scenario === 'ai review' || digitizes) ? ['ai:use'] : []])
         const grantId = newId('wsg')
         const permissions = ['forms:read', 'forms:edit', 'forms:publish', 'forms:comment']
         if (scenario === 'template gallery' || scenario === 'ai generation' || digitizes) permissions.push('forms:create')
         if (scenario === 'form sharing' || scenario === 'bulk sharing') permissions.push('links:manage')
         if (scenario === 'scripted response') permissions.push('submissions:read', 'submissions:edit')
-        await pool.query(`INSERT INTO core.workspace_grants (id, tenant_id, workspace_id, principal_type, principal_id, permissions)
+        if (!dashboardWidget) await pool.query(`INSERT INTO core.workspace_grants (id, tenant_id, workspace_id, principal_type, principal_id, permissions)
           SELECT $3, tenant_id, workspace_id, 'role', $4, $5 FROM core.forms WHERE tenant_id = $1 AND id = $2`,
         [tenantId, formId, grantId, roleId, permissions])
         const browser = await chromium.launch()
@@ -3714,6 +3718,59 @@ editorTest('opens, edits and reloads a real form in the %s builder (%s)', async 
             })
           })
           await page.context().addCookies(browserSessionCookies(origin, cookie))
+          if (dashboardWidget) {
+            await page.goto(origin + '/admin/dashboards')
+            await page.getByRole('button', { name: 'New dashboard', exact: true }).click()
+            const create = page.getByRole('dialog')
+            await create.getByRole('textbox', { name: 'Dashboard name' }).fill('Weekly operations')
+            await create.getByRole('button', { name: 'Create dashboard', exact: true }).click()
+            await browserExpect(page.getByRole('heading', { name: 'Weekly operations' })).toBeVisible()
+            await page.getByRole('button', { name: 'Add widget', exact: true }).click()
+            const add = page.getByRole('dialog', { name: 'Add widget' })
+            await browserExpect(add.getByRole('combobox', { name: 'Widget type' })).toHaveText('Team note')
+            await add.getByRole('textbox', { name: 'Dashboard note' }).fill('Review new forms.\nPublish on Friday.')
+            await add.getByRole('button', { name: 'Add widget', exact: true }).click()
+            await browserExpect(page.getByRole('heading', { name: 'Team note' })).toBeVisible()
+            await browserExpect(page.getByText('Publish on Friday.', { exact: true })).toBeVisible()
+            const id = new URL(page.url()).pathname.split('/').at(-1)
+            const endpoint = origin + '/api/v1/dashboards/' + id
+            const snapshot = await page.request.get(endpoint)
+            const { definition } = v.object({ definition: v.object({ name: v.string(), visibility: v.json(), layout: v.array(v.json()),
+              widgets: v.array(v.object({ id: v.string(), type: v.string(), config: v.json() })) }) }).parse(await snapshot.json())
+            expect(definition.widgets[0]).toMatchObject({ type: widgetExample.id + '/team-note', config: { note: 'Review new forms.\nPublish on Friday.' } })
+            expect(definition.layout[0]).toMatchObject({ x: 0, y: 0, w: 6, h: 2 })
+            const widget = definition.widgets[0] ?? expect.unreachable('Expected the saved widget')
+            const invalid = await page.request.patch(endpoint, {
+              headers: { 'If-Match': snapshot.headers().etag ?? '', 'X-WF-CSRF': csrfToken, Origin: origin },
+              data: { ...definition, widgets: [{ ...widget, config: { note: '  ' } }] },
+            })
+            expect(invalid.status()).toBe(422)
+
+            await page.reload()
+            await browserExpect(page.getByText('Review new forms.', { exact: true })).toBeVisible()
+            const module = /\/_plugins\/example-dashboard-widget\/.*\/builder\.js/u
+            const failingWidget = (route: Route) => route.request().method() === 'GET'
+              ? route.fulfill({ contentType: 'text/javascript', body: `
+                  export default ({ dashboardWidgets }) => dashboardWidgets.register({
+                    name: 'team-note',
+                    component: () => { throw new Error('Example widget render failure') },
+                  });
+                ` }) : route.continue()
+            await page.route(module, failingWidget)
+            await page.reload()
+            await browserExpect(page.getByText('Review new forms. Publish on Friday.', { exact: true })).toBeVisible()
+            await browserExpect(page.getByRole('heading', { name: 'Weekly operations' })).toBeVisible()
+            await page.unroute(module, failingWidget)
+            await pool.query('UPDATE core.tenant_plugins SET enabled = false WHERE tenant_id = $1 AND plugin_id = $2', [tenantId, widgetExample.id])
+            await page.reload()
+            await browserExpect(page.getByText('This widget is unavailable.', { exact: true })).toBeVisible()
+            await browserExpect(page.getByRole('button', { name: 'Add widget', exact: true })).toHaveCount(0)
+            expect(await (await page.request.get(origin + '/api/v1/dashboards/widget-types')).json()).toEqual([])
+            await pool.query("UPDATE core.roles SET permissions = ARRAY[]::text[] WHERE tenant_id = $1 AND id = $2", [tenantId, roleId])
+            expect((await page.request.get(origin + '/api/v1/dashboards/widget-types')).status()).toBe(403)
+            expect(errors).toEqual([])
+            return
+          }
           await page.goto(`${origin}/admin/forms`)
           const formRow = page.getByRole('row').filter({ hasText: 'Realtime form' })
           const waitForLibrary = () => browserExpect(formRow.getByRole('link', { name: 'Realtime form', exact: true }))

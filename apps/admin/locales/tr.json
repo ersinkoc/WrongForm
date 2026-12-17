@@ -1964,6 +1964,7 @@
   "dashboards.readOnly": "Salt okunur",
   "dashboards.noWidgets": "Henüz bileşen yok",
   "dashboards.addWidget": "Bileşen ekle",
+  "dashboards.extensionDescription": "Bu bileşeni panoya eklemeden önce ayarlarını düzenleyin.",
   "dashboards.widgetType": "Bileşen türü",
   "dashboards.metric": "Metrik",
   "dashboards.metricPeriod": "Tamamlanmış son 30 günü kullanır (UTC).",
