@@ -1656,6 +1656,14 @@ Sayaçlar aynı milisaniyede kabul edilen istekleri aynı satırda birleştirir.
 - Kabul kriterleri: PostgreSQL kullanan Linux işleri tek üreticinin arşivini alır. Arşiv özeti yüklemeden önce, imaj etiketi ve mimarisi yüklemeden sonra doğrulanır. Compose yerel imajla açılır. Günlük önbellek yalnız ana dal gönderiminde yazılır.
 - Doğrulama: Gerçek Docker arşivi yüklendi, PostgreSQL 19.0 `--pull never` ile açıldı ve SQL sorgusu geçti. Sıcak önbellek provası çekme çağrısı yapmadı. Bozuk arşiv ve yanlış mimari reddedildi. `actionlint` ve `pnpm verify` geçti.
 
+### P1-T25h — Kaynak CI PDF metin denetimini hazırla
+- [x] Durum
+- Bağımlılık: P1-T25e
+- Referans: `02 §9`, ADR 1172, ADR 1430
+- Dosyalar: CI iş akışı ve ortak PDF test aracı kurulum eylemi
+- Kabul kriterleri: Kaynak doğrulaması ve genel PostgreSQL parçaları testlerden önce imzalı arşivden PDF inceleme araçlarını kurar. Editör parçaları mevcut kurulumuyla çalışır.
+- Doğrulama: GitHub kaynak işi `pdftotext` eksikliğini gösterdi. Ortak eylemin çağrıları `actionlint` ile denetlendi. Pano PDF metin testi mevcut Poppler ile geçti.
+
 ## 4. Çıkış kapısı
 
 - [x] `pnpm verify` ve tüm E2E testleri yeşil; kapsam eşikleri sağlanıyor (`22e79dc` yerel provası, P1-T25).

@@ -1,0 +1,17 @@
+name: Prepare PDF test tools
+description: Install PDF inspection tools and test fonts from the runner's Ubuntu archive
+runs:
+  using: composite
+  steps:
+    - name: Install Poppler and Noto fonts
+      shell: bash
+      run: |
+        ubuntu_sources=/etc/apt/sources.list.d/ubuntu.sources
+        test -s "$ubuntu_sources"
+        apt_options=(
+          -o "Dir::Etc::sourcelist=$ubuntu_sources"
+          -o Dir::Etc::sourceparts=-
+          -o Acquire::Retries=3
+        )
+        sudo apt-get "${apt_options[@]}" -o APT::Update::Error-Mode=any update
+        sudo apt-get "${apt_options[@]}" install -y --no-install-recommends fonts-noto-core fonts-noto-mono poppler-utils
