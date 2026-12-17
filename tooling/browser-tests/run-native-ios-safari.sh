@@ -100,7 +100,7 @@ boot_log=$(mktemp "${TMPDIR:-/tmp}/wrongform-ios-boot.XXXXXX")
 developer_dir=${DEVELOPER_DIR:-$(xcode-select -p)}
 boot_with_simctl=${WRONGFORM_NATIVE_IOS_BOOT_WITH_SIMCTL:-0}
 boot_directly=$boot_with_simctl
-if [[ ${WRONGFORM_NATIVE_IOS_INTEL_DIRECT_BOOT:-0} == 1 ]]; then boot_directly=1; fi
+if [[ ${WRONGFORM_NATIVE_IOS_SEQUOIA_DIRECT_BOOT:-0} == 1 ]]; then boot_directly=1; fi
 open_simulator_window() {
   run_simulator_command 'window launch' 30000 \
     open -a "$developer_dir/Applications/Simulator.app" --args -CurrentDeviceUDID "$device"

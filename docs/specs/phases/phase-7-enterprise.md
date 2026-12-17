@@ -4961,7 +4961,7 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Bağımlılık: P7-T16grag
 - Referans: `00 §6`, ADR 1313, ADR 1351, ADR 1352
 - Dosyalar: `.github/workflows/native-ios-safari.yml`, `tooling/browser-tests/run-native-ios-safari{.sh,.test.ts}`
-- Kabul kriterleri: Elle seçilen macOS 26 denemesinde `simctl bootstatus -b`, ilk aygıtı başlatır ve açılış aşamalarını sekiz dakikalık süre sınırıyla günlüğe yazar. Başarılı açılışın ardından Simulator penceresi en fazla 30 saniyede aynı aygıtla açılır ve MobileSafari başlar. Başlangıç hatasında form provası çalışmaz. Veri geçişi hatasından sonra yedek aygıt aynı tek komutla hazırlanır. macOS 15 koşuları ilk aygıtı Simulator penceresinden açar.
+- Kabul kriterleri: Elle seçilen macOS 26 denemesinde `simctl bootstatus -b`, ilk aygıtı başlatır ve açılış aşamalarını sekiz dakikalık süre sınırıyla günlüğe yazar. Başarılı açılışın ardından Simulator penceresi en fazla 30 saniyede aynı aygıtla açılır ve MobileSafari başlar. Başlangıç hatasında form provası çalışmaz. Veri geçişi hatasından sonra yedek aygıt aynı tek komutla hazırlanır. Elle seçilen macOS 15 koşularında pencere üzerinden açılış kullanılabilir.
 - İlk doğrudan açılış denemesinde `simctl boot` döndü. Durum sorguları süre sınırına ulaştı ve `Booted` durumunu doğrulayamadı. Safari başlamadı. [GitHub kanıtı](https://github.com/ersinkoc/WrongForm/actions/runs/49958554504/job/153987780668)
 - Yerel doğrulama: İş akışı ve kabuk denetimleri ile 78 hedefli test geçti. Tek komutun başarı sonucu, hata halinde pencere açılmadan çıkılması ve veri geçişi hatasından sonra yedek aygıtın aynı yöntemle hazırlanması doğrulandı.
 - `4c065099` üzerindeki macOS 26 ARM64 denemesinde `bootstatus -b` açılışı tamamladı ve MobileSafari çalıştı. Yerel sağlık sayfasını açan iki `openurl` isteği de kod 60 ile sona erdiğinden form akışı başlamadı. [GitHub kanıtı](https://github.com/ersinkoc/WrongForm/actions/runs/49961528529/job/153997730847)
@@ -5013,12 +5013,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 
 ### P7-T16gran — Düz iPhone metin girişlerinin tam değerini doğrula
 
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T16graj
 - Referans: `00 §6`, ADR 1353, ADR 1355, ADR 1359
 - Dosyalar: `apps/admin/test/e2e/native-webdriver{.ts,.test.ts}`
 - Kabul kriterleri: iPhone provasındaki düz metin girişleri odak ve tam değer doğrulamasından geçer. Kimlik numarası ve adres alanları önce tam metin alır. Kısmi değer kalırsa mevcut süre sınırı ve tek karakter dizisi tekrarı kullanılır. Düz masaüstü girişinin komut sırası korunur. [iPhone alan tanısı](https://github.com/ersinkoc/WrongForm/actions/runs/49984019116/artifacts/17083954816)
 - Yerel doğrulama: 90 hedefli test geçti. İlk girişin yalnız bir karakter bıraktığı senaryoda tam değer, karakter tekrarı sonrasında doğrulandı. ARM64 başlatıcı testi 18 dakikalık süre sınırını denetledi.
+- `7420d581` üzerindeki gerçek iOS 16.0 Intel koşusu kimlik ve adres alanlarından geçerek PDF'li formu gönderdi ve bir kalıcı yanıt doğruladı. [Intel form raporu](https://github.com/ersinkoc/WrongForm/actions/runs/49995647055/artifacts/17090241174)
+- Aynı commit'in pencereyle açılan Intel koşusu da gerçek iOS 16.0 Safari ile PDF'li bir kalıcı yanıt doğruladı. [Varsayılan Intel koşusunun raporu](https://github.com/ersinkoc/WrongForm/actions/runs/49995637507/artifacts/17090585455)
 
 ### P7-T16grao — macOS 26 oturum tekrarında çalışan Safari'yi koru
 
@@ -5032,12 +5034,22 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 
 ### P7-T16grap — Intel iPhone provasını temiz aygıtta doğrudan başlat
 
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T16grai, P7-T16grag
 - Referans: `00 §6`, ADR 1313, ADR 1352, ADR 1362
 - Dosyalar: `.github/workflows/native-ios-safari.yml`, `tooling/browser-tests/run-native-ios-safari{.sh,.test.ts}`
 - Kabul kriterleri: Yalnız elle seçilen Intel koşusunda ilk temiz aygıt sekiz dakikalık `simctl bootstatus -b` ile başlar. Başarıdan sonra Simulator aynı aygıtla açılır ve macOS 15 için yerel MobileSafari ve sağlık sayfası sırası izlenir. Olası yedek aygıt da tek doğrudan komutla açılır. Varsayılan koşuların açılış sırası ve gerçek iOS 16.0 form kanıtı korunur.
 - Yerel doğrulama: 94 hedefli test geçti. İlk ve yedek Intel aygıtları Simulator penceresi açılmadan önce doğrudan başlatıldı. Aygıt hazır olduktan sonra Intel MobileSafari komutu çalıştı.
+- `7420d581` üzerindeki elle seçilen Intel koşusunda ilk aygıt yaklaşık üç buçuk dakikada doğrudan açıldı. Safari 16.0 formu tamamladı ve 390 piksel görünümde PDF'li bir kalıcı yanıt doğrulandı. [Intel kanıtı](https://github.com/ersinkoc/WrongForm/actions/runs/49995647055/artifacts/17090241174)
+
+### P7-T16graq — Doğrulanan Intel açılışını varsayılan yap ve macOS 15 ARM64'te dene
+
+- [ ] Durum
+- Bağımlılık: P7-T16grap, P7-T16grai
+- Referans: `00 §6`, ADR 1333, ADR 1362, ADR 1363
+- Dosyalar: `.github/workflows/native-ios-safari.yml`, `tooling/browser-tests/run-native-ios-safari{.sh,.test.ts}`
+- Kabul kriterleri: Intel ana dal koşusu ve varsayılan elle seçilen Intel koşusu aygıtı `simctl bootstatus -b` ile başlatır. Elle seçilen Intel koşusunda önceki pencere açılışı seçilebilir. Elle seçilen macOS 15 ARM64 koşusu aynı doğrudan açılış seçeneğini Xcode 16.4 ve macOS 15 Safari hazırlığıyla çalıştırabilir. Her mimarinin gerçek iOS 16.0 raporu tarayıcıdan PDF bırakmayı ve bir kalıcı yanıtı doğrular.
+- Yerel doğrulama: 95 hedefli test geçti. macOS 15 doğrudan açılışında başarılı ilk ve yedek aygıtlar Safari provasına geçti. Açılış zaman aşımında Simulator penceresi ve Safari açılmadı.
 
 ### P7-T16grf — Aygıtı Simulator uygulamasıyla başlat
 
