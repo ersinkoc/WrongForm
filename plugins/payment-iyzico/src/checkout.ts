@@ -18,14 +18,14 @@ const credentialsSchema = v.strictObject({
 const reference = v.string().regex(/^pmt_[0-9A-HJKMNP-TV-Z]{26}$/u)
 const refundReference = v.string().regex(/^prf_[0-9A-HJKMNP-TV-Z]{26}$/u)
 const paymentId = v.string().regex(/^\d{1,64}$/u)
-const tokenValue = v.string().min(1).max(128).regex(/^[A-Za-z0-9_-]+$/u)
+export const checkoutTokenSchema = v.string().min(1).max(128).regex(/^[A-Za-z0-9_-]+$/u)
 const currency = v.enum(['TRY', 'USD', 'EUR', 'GBP', 'NOK', 'CHF'])
 const label = v.string().min(1).max(250)
 const address = v.string().min(1).max(1024)
-const quote = v.strictObject({
+export const checkoutQuoteSchema = v.strictObject({
   reference, currency, amountMinor: v.number().int().min(1).max(maximumMinor), locale: v.enum(['tr', 'en']),
 })
-const initializeInputSchema = quote.extend({
+const initializeInputSchema = checkoutQuoteSchema.extend({
   description: label,
   callbackUrl: v.string().max(512).url(),
   buyer: v.strictObject({
@@ -38,16 +38,16 @@ const initializeInputSchema = quote.extend({
     contactName: label, address, city: label, country: label, zipCode: v.string().min(1).max(32).optional(),
   }),
 })
-const retrieveInputSchema = quote.extend({ token: tokenValue })
-const refundInputSchema = quote.extend({ reference: refundReference, paymentId })
+const retrieveInputSchema = checkoutQuoteSchema.extend({ token: checkoutTokenSchema })
+const refundInputSchema = checkoutQuoteSchema.extend({ reference: refundReference, paymentId })
 const signatureHex = v.string().regex(/^[a-f0-9]{64}$/iu)
 const initializeResponse = v.object({
-  status: v.literal('success'), conversationId: reference, token: tokenValue, signature: signatureHex,
+  status: v.literal('success'), conversationId: reference, token: checkoutTokenSchema, signature: signatureHex,
   paymentPageUrl: v.string().max(2048).url(), tokenExpireTime: v.number().int().min(1).max(86_400),
 })
 const decimal = v.string().regex(/^(?:0|[1-9]\d{0,9})(?:\.\d{1,2}0{0,14})?$/u)
 const retrieveResponse = v.object({
-  status: v.literal('success'), conversationId: reference, basketId: reference, token: tokenValue, signature: signatureHex,
+  status: v.literal('success'), conversationId: reference, basketId: reference, token: checkoutTokenSchema, signature: signatureHex,
   paymentStatus: v.enum(['SUCCESS', 'FAILURE']), paymentId,
   currency, fraudStatus: v.union([v.literal(-1), v.literal(0), v.literal(1)]), price: decimal, paidPrice: decimal,
 })

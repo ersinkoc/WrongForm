@@ -61,7 +61,7 @@ export function calculatePaymentQuote({ fields, values }: ActiveSubmission,
       const requested = checkoutKeysSchema.safeParse(provider.checkoutDataKeys)
       if (!requested.success || !mapping || new Set(requested.data).size !== requested.data.length ||
           Object.keys(mapping).length !== requested.data.length) return checkoutDataUnavailable()
-      return Object.fromEntries(requested.data.map(key => {
+      const data = Object.fromEntries(requested.data.map(key => {
         const source = Object.hasOwn(mapping, key) && fields.find(field =>
           field.node.id === mapping[key] && field.node.sensitive && field.context.path.length === 1)
         if (!source || !Object.hasOwn(values, source.node.key)) return checkoutDataUnavailable()
@@ -69,6 +69,8 @@ export function calculatePaymentQuote({ fields, values }: ActiveSubmission,
         if (!value.success) return checkoutDataUnavailable()
         return [key, value.data] as const
       }))
+      if (provider.checkoutDataSchema && !provider.checkoutDataSchema.safeParse(data).success) return checkoutDataUnavailable()
+      return data
     },
   }
 }

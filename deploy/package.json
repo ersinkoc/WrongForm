@@ -38,6 +38,7 @@
     "@wrongform/plugin-notify-sms-netgsm": "workspace:*",
     "@wrongform/plugin-notify-sms-twilio": "workspace:*",
     "@wrongform/plugin-notify-smtp": "workspace:*",
+    "@wrongform/plugin-payment-iyzico": "workspace:*",
     "@wrongform/plugin-payment-stripe": "workspace:*",
     "@wrongform/plugin-pdf-chromium": "workspace:*",
     "@wrongform/plugin-pdf-designer": "workspace:*",

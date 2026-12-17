@@ -4,20 +4,20 @@
   "private": true,
   "type": "module",
   "license": "MIT",
-  "exports": {
-    ".": {
-      "types": "./dist/checkout.d.ts",
-      "import": "./dist/checkout.js"
-    }
-  },
   "files": ["dist"],
   "scripts": {
-    "build": "tsup src/checkout.ts --format esm --dts --clean",
+    "build": "wrongform-plugin build",
+    "check": "wrongform-plugin check",
     "typecheck": "node ../../node_modules/typescript-native/bin/tsc --noEmit",
-    "lint": "eslint src"
+    "lint": "eslint src wrongform.plugin.ts"
   },
   "dependencies": {
     "@oxog/vld": "3.3.3",
-    "@wrongform/plugin-sdk": "workspace:*"
+    "@wrongform/plugin-sdk": "workspace:*",
+    "react": "19.3.1"
+  },
+  "devDependencies": {
+    "@wrongform/create-wrongform-plugin": "workspace:*",
+    "@types/react": "19.3.3"
   }
 }

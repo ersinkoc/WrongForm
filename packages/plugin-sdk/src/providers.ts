@@ -335,6 +335,8 @@ export interface PaymentProviderDef<Config = unknown> {
   readonly currencies: readonly string[]
   /** Required checkout data keys. Forms map each key to a sensitive field ID. */
   readonly checkoutDataKeys?: readonly string[]
+  /** Validate projected checkout data before the host reserves a payment. */
+  readonly checkoutDataSchema?: VldSchema<unknown>
   /** Bind operations to the same local configuration and credential snapshot before upstream I/O. */
   checkoutAccount(config: NoInfer<Config>, signal: AbortSignal): Promise<PaymentCheckoutAccount>
   handleWebhook?(request: Request, config: NoInfer<Config>, now: Date): Promise<PaymentProviderWebhookResult>
