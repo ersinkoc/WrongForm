@@ -5003,10 +5003,20 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 
 - [ ] Durum
 - Bağımlılık: P7-T16grai, P7-T16grag
-- Referans: `00 §6`, ADR 1352, ADR 1354, ADR 1358
-- Dosyalar: `tooling/browser-tests/run-native-ios-safari{.sh,.test.ts}`
-- Kabul kriterleri: Doğrudan açılış ve Simulator penceresi sonrasında `simctl launch` aynı aygıtta MobileSafari'yi en fazla üç dakika içinde başlatır. Komut hatası veya zaman aşımında SafariDriver provasına geçilmez. Sağlık sayfası oturum içinden açılır. macOS 15 açılış ve sağlık sırası korunur.
+- Referans: `00 §6`, ADR 1352, ADR 1354, ADR 1358, ADR 1360
+- Dosyalar: `tooling/browser-tests/run-native-ios-safari{.sh,.test.ts}`, `.github/workflows/native-ios-safari.yml`
+- Kabul kriterleri: Doğrudan açılış ve Simulator penceresi sonrasında `simctl launch` aynı aygıtta MobileSafari'yi en fazla 18 dakika içinde başlatır. Yalnız elle seçilen macOS 26 işi 50 dakikaya kadar çalışır. Komut hatası veya zaman aşımında SafariDriver provasına geçilmez. Sağlık sayfası oturum içinden açılır. macOS 15 için 35 dakikalık iş sınırı, açılış ve sağlık sırası korunur.
 - Yerel doğrulama: 89 hedefli test geçti. İlk ve yedek doğrudan açılışlarda Safari komutu tarayıcı provasından önce çalıştı. MobileSafari zaman aşımında tarayıcı provası başlamadı.
+- `276eea89` üzerindeki ARM64 koşusunda simülatör açıldı. Safari başlatma komutu üç dakikalık önceki sınırda durdu ve SafariDriver aşamasına geçilmedi. [ARM64 koşusu](https://github.com/ersinkoc/WrongForm/actions/runs/49984027522/job/154071722499)
+
+### P7-T16gran — Düz iPhone metin girişlerinin tam değerini doğrula
+
+- [ ] Durum
+- Bağımlılık: P7-T16graj
+- Referans: `00 §6`, ADR 1353, ADR 1355, ADR 1359
+- Dosyalar: `apps/admin/test/e2e/native-webdriver{.ts,.test.ts}`
+- Kabul kriterleri: iPhone provasındaki düz metin girişleri odak ve tam değer doğrulamasından geçer. Kimlik numarası ve adres alanları önce tam metin alır. Kısmi değer kalırsa mevcut süre sınırı ve tek karakter dizisi tekrarı kullanılır. Düz masaüstü girişinin komut sırası korunur. [iPhone alan tanısı](https://github.com/ersinkoc/WrongForm/actions/runs/49984019116/artifacts/17083954816)
+- Yerel doğrulama: 90 hedefli test geçti. İlk girişin yalnız bir karakter bıraktığı senaryoda tam değer, karakter tekrarı sonrasında doğrulandı. ARM64 başlatıcı testi 18 dakikalık süre sınırını denetledi.
 
 ### P7-T16grf — Aygıtı Simulator uygulamasıyla başlat
 

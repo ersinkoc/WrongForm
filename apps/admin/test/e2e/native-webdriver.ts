@@ -292,6 +292,9 @@ export class NativePage {
   }
 
   async fill(selector: string, text: string, label?: string) {
+    if (this.input === 'iphone') {
+      return this.fillCharacters(selector, text, label, { focusBeforeInput: true })
+    }
     const target = await this.element(selector, label, Boolean(label))
     await this.request(target + '/clear', 'POST', {})
     await this.request(target + '/value', 'POST', { text })

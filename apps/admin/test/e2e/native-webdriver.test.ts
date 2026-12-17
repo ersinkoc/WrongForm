@@ -450,6 +450,25 @@ test.each([true, false])('requires full residual text selection before native iP
   ])
 })
 
+test('verifies a plain iPhone field and retries partial native input', async () => {
+  const { page, command, read } = fixture([], true)
+  read.mockImplementation((_script, args) => {
+    if (args?.[1] === true) return Promise.resolve(0)
+    const retried = command.mock.calls.some(([route]) => route === '/element/second/value')
+    return Promise.resolve({ matches: retried, length: retried ? 3 : 1, focused: true, connected: true })
+  })
+
+  await expect(page.fill('input', '123', 'T.C. kimlik numarası')).resolves.toBeUndefined()
+  expect(command.mock.calls).toEqual([
+    ['/element/first/clear', 'POST', {}],
+    ['/element/first/value', 'POST', { text: '123' }],
+    ['/element/second/clear', 'POST', {}],
+    ['/element/second/value', 'POST', { text: '1' }],
+    ['/element/second/value', 'POST', { text: '2' }],
+    ['/element/second/value', 'POST', { text: '3' }],
+  ])
+})
+
 test('waits for acknowledged iPhone text before issuing more keys', async () => {
   const { page, command, read, locate } = fixture([
     0,

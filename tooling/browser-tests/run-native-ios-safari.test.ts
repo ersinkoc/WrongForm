@@ -98,7 +98,7 @@ if [[ "$WF_IOS_UNCONFIRMED" == 1 && "$3" == 'device state query' && "$*" == *'de
 fi
 if [[ "$3" == "$WF_IOS_HANG" ]]; then
   case "$3:$4" in
-    'boot status:480000'|'device state query:10000'|'shutdown:30000'|'deletion:30000'|'replacement boot:60000'|'MobileSafari launch:180000') ;;
+    'boot status:480000'|'device state query:10000'|'shutdown:30000'|'deletion:30000'|'replacement boot:60000'|'MobileSafari launch:1080000') ;;
     *) exit 149 ;;
   esac
   mode=$1 input=$2 action=$3

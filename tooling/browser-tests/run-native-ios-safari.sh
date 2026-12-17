@@ -135,7 +135,7 @@ if [[ $boot_directly == 1 ]]; then
   open_simulator_window
 fi
 if [[ $boot_with_simctl == 1 ]]; then
-  run_simulator_command 'MobileSafari launch' 180000 xcrun simctl launch "$device" com.apple.mobilesafari
+  run_simulator_command 'MobileSafari launch' 1080000 xcrun simctl launch "$device" com.apple.mobilesafari
 else
   xcrun simctl launch "$device" com.apple.mobilesafari
 fi
