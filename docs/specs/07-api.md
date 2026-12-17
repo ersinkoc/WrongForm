@@ -759,6 +759,8 @@ Caddy izin sorgusu `GET /api/internal/tls/allowed?domain=<hostname>` yalnız öz
 
 `POST /api/public/v1/sessions/:id/payments/intent` aynı kanıt ve değerleri alır. Başarıda `{ paymentIntentId, client, expiresAt, quote }` döndürür ve önbelleğe alınmaz. Sunucu fiyatı doğrulanmış yanıtlardan hesaplar. Eşzamanlı işlem veya uzlaştırma gerektiren kayıt 409 döndürür. `POST /api/public/v1/sessions/:id/submit` etkin ödeme alanı için `paymentIntentId` ister. Yanıt, yalnız aynı oturum ve fiyat için tam tutar doğrulandığında kaydedilir. Eksik ya da uyuşmayan kanıt 402 döndürür. `GET /payments/checkout/return` katılımcıyı özgün form sekmesine yönlendiren sabit bilgi sayfasıdır. Bkz. [ADR 1396](../adr/1396-keep-respondent-checkout-in-the-form-session.md).
 
+`POST /api/public/v1/payments/:tenantId/:provider/webhook` etkin sağlayıcının imzalı JSON isteğini kabul eder. Geçersiz doğrulama 401, başarılı işlem, tekrar veya yok sayılan bildirim 204 döndürür. Sağlayıcı geçici olarak okunamıyorsa 503 döner. Bildirim sonucu, eşleşen kuruluş ve ödeme kaydının atanmış veritabanında kaydedilir. Bkz. [ADR 1397](../adr/1397-verify-stripe-payment-notifications.md).
+
 ### 4.6 Submission'lar (Faz 3)
 
 Yanıt düzenleyicisi atanmış özgün yayımı, yanıt değerlerini ve sabit veri seçeneklerini kullanır. Durum, atama, etiket, değer ve zaman çizelgesi aynı hedef işleminde yazılır. Atanacak üyeler, etkin eklentiler, şifreleme ve hassas okuma denetimi birincilden çözülür. Bkz. [ADR 1017](../adr/1017-route-managed-response-edits.md).

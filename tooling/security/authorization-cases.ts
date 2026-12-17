@@ -598,6 +598,13 @@ export const authorizationCases = [
     operations: ['quoteRespondentPayment', 'createRespondentPaymentIntent', 'submitRespondentForm', 'returnFromRespondentCheckout'],
   },
   {
+    id: 'payment-provider-webhook-authority-matrix-contract',
+    file: 'packages/postgres/src/payment-webhook.integration.test.ts',
+    title: 'records matching signed payment events once in the issuing organization',
+    scenario: 'An enabled provider verifies its organization proof and records matching payment transitions once with the outbox.',
+    operations: ['receivePaymentProviderWebhook'],
+  },
+  {
     id: 'respondent-analytics-authority-matrix-contract',
     file: 'packages/postgres/src/respondent-analytics.integration.test.ts',
     title: 'stores authorized analytics metadata for the pinned publication',

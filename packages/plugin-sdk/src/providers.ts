@@ -284,13 +284,27 @@ export interface PaymentCheckoutAccount {
   }>
 }
 
+export type PaymentProviderWebhookResult =
+  | { readonly kind: 'invalid' | 'ignored' }
+  | {
+    readonly kind: 'verified'
+    readonly binding: string
+    readonly deliveryId: string
+    readonly paymentId: string
+    readonly providerIntentId: string
+    readonly status: 'captured' | 'failed' | 'refunded'
+    readonly amountMinor: number
+    readonly originalAmountMinor: number
+    readonly currency: string
+  }
+
 export interface PaymentProviderDef<Config = unknown> {
   readonly name: string
   readonly configSchema: VldSchema<Config>
   readonly currencies: readonly string[]
   /** Bind operations to the same local configuration and credential snapshot before upstream I/O. */
   checkoutAccount(config: NoInfer<Config>, signal: AbortSignal): Promise<PaymentCheckoutAccount>
-  handleWebhook?(request: Request, config: NoInfer<Config>): Promise<{ readonly intentId: string; readonly status: string } | null>
+  handleWebhook?(request: Request, config: NoInfer<Config>, now: Date): Promise<PaymentProviderWebhookResult>
   refund?(intentId: string, amountMinor: number | null, config: NoInfer<Config>): Promise<{ readonly refundId: string }>
   readonly runtimeComponent: string
 }

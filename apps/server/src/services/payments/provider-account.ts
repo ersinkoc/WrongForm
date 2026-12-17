@@ -25,6 +25,10 @@ export function paymentRequired(): never {
   throw new WfError('payment.required', 'The submitted form requires a matching, confirmed payment')
 }
 
+export function paymentProviderBinding(tenantId: string, provider: string, version: string | undefined, binding: string): string {
+  return canonicalJsonHash([tenantId, provider, version, binding])
+}
+
 export function createPaymentAccountResolver(kernel: PaymentAccountKernel) {
   return async ({ link, form, session }: StoredRespondent, quote: RespondentPaymentQuote, parent: AbortSignal) => {
     const provider = kernel.registries.paymentProviders.get(quote.provider)
@@ -48,7 +52,7 @@ export function createPaymentAccountResolver(kernel: PaymentAccountKernel) {
     })
     const scope = {
       tenantId: link.tenantId, sessionId: session.id, formId: form.id, formVersionId: form.versionId,
-      providerBinding: canonicalJsonHash([link.tenantId, quote.provider, form.pluginLock[provider.pluginId], binding]),
+      providerBinding: paymentProviderBinding(link.tenantId, quote.provider, form.pluginLock[provider.pluginId], binding),
     }
     return {
       scope,

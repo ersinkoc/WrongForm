@@ -52,8 +52,9 @@ test.runIf(process.env.WRONGFORM_DEDICATED_DATABASE_TEST === '1')('activates onl
       const claim = await intents.claim(tx, paymentScope, quote)
       if (claim.kind !== 'claimed') expect.unreachable('Expected a new reservation')
       return intents.complete(tx, paymentScope, quote, claim, checkout)
-    })
-    expect(intent).not.toBeNull()
+    }) ?? expect.unreachable('Expected a ready payment intent')
+    await primary.query(`INSERT INTO core.payment_provider_events (tenant_id,provider,delivery_id,payment_id,status,amount_minor,currency)
+      VALUES ($1,$2,'evt_move_fixture',$3,'captured',$4,$5)`, [tenantId, quote.provider, intent.id, quote.amountMinor, quote.currency])
     const command = (name: string, ...args: string[]) => runInstallationCli([
       'tenant-database', name, '--config-file', settings, '--tenant', tenantId, '--target', reference, ...args,
     ])
@@ -86,6 +87,8 @@ test.runIf(process.env.WRONGFORM_DEDICATED_DATABASE_TEST === '1')('activates onl
     expect(await status()).toEqual([{ status: 'active' }])
     expect(await audit()).toEqual([{ data: { reference } }])
     await expect(target.transaction(tx => intents.claim(tx, paymentScope, quote))).resolves.toEqual(intent)
+    expect(await target.query('SELECT delivery_id, status FROM core.payment_provider_events WHERE tenant_id = $1 AND payment_id = $2', [tenantId, intent.id]))
+      .toEqual([{ delivery_id: 'evt_move_fixture', status: 'captured' }])
     await target.query("UPDATE core.forms SET title = 'Live target change' WHERE tenant_id = $1 AND id = $2", [tenantId, formId])
     const repeated = await activate()
     expect(repeated.code, repeated.stderr).toBe(0)

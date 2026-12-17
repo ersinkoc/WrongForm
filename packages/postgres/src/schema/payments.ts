@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm'
-import { bigint, check, integer, text, unique, uuid } from 'drizzle-orm/pg-core'
+import { bigint, check, foreignKey, index, integer, primaryKey, text, unique, uuid } from 'drizzle-orm/pg-core'
 import { bytea, core, tenantPolicy, timestamptz } from './common.js'
 
 export const paymentIntents = core.table('payment_intents', {
@@ -23,6 +23,7 @@ export const paymentIntents = core.table('payment_intents', {
   expiresAt: timestamptz('expires_at'),
   consumedBy: text('consumed_by'),
 }, table => [
+  unique('payment_intents_tenant_id_id_key').on(table.tenantId, table.id),
   unique('payment_intents_tenant_id_session_id_quote_hash_key').on(table.tenantId, table.sessionId, table.quoteHash),
   unique('payment_intents_tenant_id_provider_provider_intent_id_key').on(table.tenantId, table.provider, table.providerIntentId),
   unique('payment_intents_tenant_id_consumed_by_key').on(table.tenantId, table.consumedBy),
@@ -42,5 +43,26 @@ export const paymentIntents = core.table('payment_intents', {
     (${table.claimToken} IS NULL AND ${table.claimUntil} IS NULL AND ${table.providerIntentId} IS NOT NULL
       AND ${table.clientCiphertext} IS NOT NULL AND ${table.clientKeyVersion} IS NOT NULL AND ${table.expiresAt} IS NOT NULL)
   `),
+  tenantPolicy(table.tenantId),
+]).enableRLS()
+
+export const paymentProviderEvents = core.table('payment_provider_events', {
+  tenantId: text('tenant_id').notNull(),
+  provider: text('provider').notNull(),
+  deliveryId: text('delivery_id').notNull(),
+  paymentId: text('payment_id').notNull(),
+  status: text('status', { enum: ['captured', 'failed', 'refunded'] }).notNull(),
+  amountMinor: bigint('amount_minor', { mode: 'number' }).notNull(),
+  currency: text('currency').notNull(),
+  receivedAt: timestamptz('received_at').notNull().default(sql`statement_timestamp()`),
+}, table => [
+  primaryKey({ name: 'payment_provider_events_pkey', columns: [table.tenantId, table.provider, table.deliveryId] }),
+  foreignKey({ name: 'payment_provider_events_payment_fkey', columns: [table.tenantId, table.paymentId],
+    foreignColumns: [paymentIntents.tenantId, paymentIntents.id] }),
+  index('payment_provider_events_payment_idx').on(table.tenantId, table.paymentId),
+  check('payment_provider_events_delivery_id_check', sql`char_length(${table.deliveryId}) BETWEEN 1 AND 256`),
+  check('payment_provider_events_status_check', sql`${table.status} IN ('captured', 'failed', 'refunded')`),
+  check('payment_provider_events_amount_minor_check', sql`${table.amountMinor} BETWEEN 1 AND 9007199254740991`),
+  check('payment_provider_events_currency_check', sql`${table.currency} ~ '^[A-Z]{3}$'`),
   tenantPolicy(table.tenantId),
 ]).enableRLS()

@@ -3087,7 +3087,8 @@ test.runIf(process.env.WRONGFORM_DEDICATED_DATABASE_TEST === '1')('checks the co
       const responses = await copyResponses()
       expect(responses.code, responses.stderr).toBe(0)
       const responseTables = { respondent_sessions: 1, respondent_drafts: 1, respondent_verifications: 1,
-        form_submission_counters: 1, submissions: 102, submission_events: 1, submission_insights: 1, submission_monthly_usage: 1, payment_intents: 0 }
+        form_submission_counters: 1, submissions: 102, submission_events: 1, submission_insights: 1, submission_monthly_usage: 1,
+        payment_intents: 0, payment_provider_events: 0 }
       expect(JSON.parse(responses.stdout)).toEqual({ tenantId: winner, reference: 'tenant-a', tables: responseTables })
       const retriedResponses = await copyResponses()
       expect(retriedResponses.code, retriedResponses.stderr).toBe(0)

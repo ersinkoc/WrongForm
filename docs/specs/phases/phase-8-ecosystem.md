@@ -87,7 +87,7 @@ interface PaymentProviderDef {
   configSchema: VldSchema<unknown>
   currencies: string[]
   checkoutAccount(cfg: unknown, signal: AbortSignal): Promise<PaymentCheckoutAccount>
-  handleWebhook?(req: Request, cfg: unknown): Promise<{ intentId: string; status: string } | null>
+  handleWebhook?(req: Request, cfg: unknown, now: Date): Promise<PaymentProviderWebhookResult>
   refund?(intentId: string, amountMinor: number | null, cfg: unknown): Promise<{ refundId: string }>
   runtimeComponent: string                   // runtime entry'de kayıtlı ödeme bileşeni adı
 }
@@ -337,9 +337,16 @@ Bölümler: Başlarken, Form oluşturma, Kurallar (ifade dili referansı, `05`'t
 - Dosyalar: Stripe form alanı, katılımcı SDK ve arayüzü, kurulum dönüş sayfası ve dağıtım kataloğu
 - Kabul kriterleri: Editör ödeme tutarını yapılandırır. Açık formda katılımcı sunucunun fiyatını görür, Stripe'ı ayrı sekmede açar ve aynı form oturumundan yanıtı gönderir. Dönüş sayfası kendi başına tahsilat kanıtı oluşturmaz. Ödeme bilgisi veya oturum kanıtı dönüş URL'sine yazılmaz.
 
+### P8-T05f — Stripe ödeme bildirimlerini doğrula ve işle
+- [x] Durum
+- Bağımlılık: P8-T05e
+- Referans: §2.4, `07`, ADR 1397
+- Dosyalar: Stripe imza doğrulaması, katılımcı ödeme bildirimi API'si, ödeme olayları ve tenant kopyalama
+- Kabul kriterleri: Yalnız etkin kuruluş ve sağlayıcının imzalı, süreli isteği işlenir. Ödeme referansı ve güncel sağlayıcı durumu uyuşur. Tekrarlanan veya sırası değişen bildirimler aynı olayın yeniden yayımlanmasına ya da durumun gerilemesine yol açmaz. Kayıt ve outbox aynı işlemdedir.
+
 ### P8-T05 — Ödeme çekirdeği ve `payment-stripe`
 - [ ] Durum
-- Bağımlılık: P8-T05e
+- Bağımlılık: P8-T05f
 - Referans: §2.4
 - Dosyalar: `packages/plugin-sdk/src/payments.ts`, `apps/server/src/services/payments/*`, `plugins/payment-stripe/*`
 - İş: registry, intent ucu, submit doğrulaması, webhook'lar, iade aksiyonu, CSP genişletmesi.

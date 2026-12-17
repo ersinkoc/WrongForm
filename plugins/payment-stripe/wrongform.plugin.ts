@@ -8,6 +8,9 @@ export default definePlugin({
     tr: 'Stripe ödeme sayfasında kartla tahsilat ve provizyon alın.' },
   contributes: ['fields', 'paymentProviders'], permissions: ['network:api.stripe.com', 'secrets'],
   configScope: 'tenant', config: stripeConfig,
-  secrets: [{ name: 'api-key', scope: 'tenant', label: { en: 'Stripe API key', tr: 'Stripe API anahtarı' } }],
+  secrets: [
+    { name: 'api-key', scope: 'tenant', label: { en: 'Stripe API key', tr: 'Stripe API anahtarı' } },
+    { name: 'webhook-secret', scope: 'tenant', label: { en: 'Stripe webhook signing secret', tr: 'Stripe webhook imza anahtarı' } },
+  ],
   entries: { server: './src/server.ts', builder: './src/builder.ts', runtime: './src/runtime.tsx' },
 })

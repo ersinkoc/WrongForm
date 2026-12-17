@@ -6,6 +6,7 @@ import { createStripeProvider } from './server.js'
 
 const signal = new AbortController().signal
 const id = 'cs_test_fixtureOne'
+const webhookSecret = 'whsec_fixtureSigning'
 const reference = 'pmt_' + '1'.repeat(26)
 const stripeApi = 'https://api.stripe.com/v1/checkout/sessions'
 const url = `https://checkout.stripe.com/c/pay/${id}#checkout-proof`
@@ -23,7 +24,7 @@ const input = { amountMinor: 2500, currency: 'EUR', description: 'Application fe
 function fixture(initialKey = 'sk_test_fixtureCredential') {
   let credential = initialKey
   const fetch = vi.fn<PluginNetContext['fetch']>()
-  const get = vi.fn(async () => credential)
+  const get = vi.fn(async (name: string) => name === 'webhook-secret' ? webhookSecret : credential)
   const provider = createStripeProvider({ fetch }, { get })
   return { fetch, get, provider, rotate(value: string) { credential = value }, account: () => provider.checkoutAccount({ mode: 'test' }, signal) }
 }
@@ -131,4 +132,63 @@ test('binds operations to the resolved API credential across secret rotation', a
     expect.objectContaining({ Authorization: 'Bearer sk_test_fixtureCredential' }),
     expect.objectContaining({ Authorization: 'Bearer rk_test_rotated' }),
   ])
+})
+
+const now = new Date('2026-12-17T12:00:00Z')
+const deliveryId = 'evt_fixtureOne'
+const webhook = {
+  object: 'event', id: deliveryId, type: 'payment_intent.succeeded', livemode: false,
+  data: { object: { object: 'payment_intent', id: payment.id } },
+}
+
+async function signedRequest(body: string, timestamp = now.getTime() / 1000, signedBody = body) {
+  const encoder = new TextEncoder()
+  const key = await crypto.subtle.importKey('raw', encoder.encode(webhookSecret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'])
+  const bytes = new Uint8Array(await crypto.subtle.sign('HMAC', key, encoder.encode(`${timestamp}.${signedBody}`)))
+  const digest = Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('')
+  return new Request('https://forms.example.test/stripe', {
+    method: 'POST', headers: { 'Stripe-Signature': `t=${timestamp},v1=${'0'.repeat(64)},v1=${digest}` }, body,
+  })
+}
+
+test('requires a current signature on the exact bytes and checks the account mode before provider requests', async () => {
+  const { provider, fetch } = fixture()
+  const raw = JSON.stringify(webhook, null, 2)
+  const timestamp = now.getTime() / 1000
+  await expect(provider.handleWebhook?.(await signedRequest(raw + '\n', timestamp, raw), { mode: 'test' }, now)).resolves.toEqual({ kind: 'invalid' })
+  await expect(provider.handleWebhook?.(await signedRequest(raw, timestamp - 301), { mode: 'test' }, now)).resolves.toEqual({ kind: 'invalid' })
+  await expect(provider.handleWebhook?.(await signedRequest(raw, timestamp + 301), { mode: 'test' }, now)).resolves.toEqual({ kind: 'invalid' })
+  await expect(provider.handleWebhook?.(await signedRequest(raw), { mode: 'live' }, now)).resolves.toEqual({ kind: 'invalid' })
+  await expect(provider.handleWebhook?.(await signedRequest(JSON.stringify({ ...webhook, type: 'customer.created' })), { mode: 'test' }, now))
+    .resolves.toEqual({ kind: 'ignored' })
+  expect(fetch).not.toHaveBeenCalled()
+})
+
+test('resolves signed notifications to the original hosted checkout and re-reads current funds', async () => {
+  const { provider, fetch, account } = fixture()
+  const binding = (await account()).binding
+  const list = { object: 'list', has_more: false, data: [{ id, payment_intent: payment.id }] }
+  fetch.mockResolvedValueOnce(Response.json(list)).mockResolvedValueOnce(Response.json(completed))
+  const result = await provider.handleWebhook?.(await signedRequest(JSON.stringify(webhook)), { mode: 'test' }, now)
+  expect(result).toEqual({ kind: 'verified', status: 'captured', binding, deliveryId, paymentId: reference, providerIntentId: id,
+    amountMinor: 2500, originalAmountMinor: 2500, currency: 'EUR' })
+  expect(fetch.mock.calls.map(([url]) => url)).toEqual([
+    `${stripeApi}?payment_intent=${payment.id}&limit=2`, `${stripeApi}/${id}?expand%5B%5D=payment_intent.latest_charge`,
+  ])
+  const failureWebhook = { ...webhook, type: 'payment_intent.payment_failed' }
+  fetch.mockResolvedValueOnce(Response.json(list)).mockResolvedValueOnce(Response.json(completed))
+  await expect(provider.handleWebhook?.(await signedRequest(JSON.stringify(failureWebhook)), { mode: 'test' }, now))
+    .resolves.toEqual({ kind: 'ignored' })
+  fetch.mockResolvedValueOnce(Response.json(list)).mockResolvedValueOnce(Response.json({ ...completed, status: 'open', payment_status: 'unpaid',
+    payment_intent: { ...payment, status: 'requires_payment_method', amount_received: 0, latest_charge: null } }))
+  await expect(provider.handleWebhook?.(await signedRequest(JSON.stringify(failureWebhook)), { mode: 'test' }, now))
+    .resolves.toMatchObject({ kind: 'verified', status: 'failed', amountMinor: 2500 })
+  const refunded = { ...completed, payment_intent: { ...payment, latest_charge: { ...charge, amount_refunded: 400 } } }
+  const refund = { ...webhook, type: 'charge.refunded', data: { object: { object: 'charge', payment_intent: payment.id } } }
+  fetch.mockResolvedValueOnce(Response.json(list)).mockResolvedValueOnce(Response.json(refunded))
+  await expect(provider.handleWebhook?.(await signedRequest(JSON.stringify(refund)), { mode: 'test' }, now))
+    .resolves.toMatchObject({ kind: 'verified', status: 'refunded', amountMinor: 400 })
+  fetch.mockResolvedValueOnce(Response.json(list)).mockResolvedValueOnce(Response.json({ ...refunded,
+    payment_intent: { ...refunded.payment_intent, id: 'pi_different' } }))
+  await expect(provider.handleWebhook?.(await signedRequest(JSON.stringify(refund)), { mode: 'test' }, now)).resolves.toEqual({ kind: 'ignored' })
 })

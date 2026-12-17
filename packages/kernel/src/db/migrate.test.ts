@@ -263,6 +263,7 @@ const coreFiles = [
   '0195_password_recovery_challenges.sql',
   '0196_workflow_step_timing.sql',
   '0197_payment_intents.sql',
+  '0198_payment_provider_events.sql',
 ]
 
 test('uses the installed core baseline and records exact file checksums', async () => {
