@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm'
-import { bigint, check, foreignKey, index, integer, primaryKey, text, unique, uuid } from 'drizzle-orm/pg-core'
+import { bigint, check, foreignKey, index, integer, primaryKey, text, unique, uniqueIndex, uuid } from 'drizzle-orm/pg-core'
 import { bytea, core, tenantPolicy, timestamptz } from './common.js'
 
 export const paymentIntents = core.table('payment_intents', {
@@ -64,5 +64,37 @@ export const paymentProviderEvents = core.table('payment_provider_events', {
   check('payment_provider_events_status_check', sql`${table.status} IN ('captured', 'failed', 'refunded')`),
   check('payment_provider_events_amount_minor_check', sql`${table.amountMinor} BETWEEN 1 AND 9007199254740991`),
   check('payment_provider_events_currency_check', sql`${table.currency} ~ '^[A-Z]{3}$'`),
+  tenantPolicy(table.tenantId),
+]).enableRLS()
+
+export const paymentRefunds = core.table('payment_refunds', {
+  id: text('id').primaryKey(),
+  tenantId: text('tenant_id').notNull(),
+  paymentId: text('payment_id').notNull(),
+  requestKeyHash: text('request_key_hash').notNull(),
+  requestedMinor: bigint('requested_minor', { mode: 'number' }),
+  amountMinor: bigint('amount_minor', { mode: 'number' }).notNull(),
+  currency: text('currency').notNull(),
+  status: text('status', { enum: ['reserved', 'pending', 'succeeded', 'failed'] }).notNull(),
+  createdAt: timestamptz('created_at').notNull().default(sql`statement_timestamp()`),
+  claimToken: uuid('claim_token'),
+  claimUntil: timestamptz('claim_until'),
+  providerRefundId: text('provider_refund_id'),
+}, table => [
+  unique('payment_refunds_tenant_id_payment_id_request_key_hash_key').on(table.tenantId, table.paymentId, table.requestKeyHash),
+  unique('payment_refunds_tenant_id_payment_id_provider_refund_id_key').on(table.tenantId, table.paymentId, table.providerRefundId),
+  uniqueIndex('payment_refunds_unresolved_idx').on(table.tenantId, table.paymentId).where(sql`${table.status} IN ('reserved', 'pending')`),
+  foreignKey({ name: 'payment_refunds_payment_fkey', columns: [table.tenantId, table.paymentId], foreignColumns: [paymentIntents.tenantId, paymentIntents.id] }),
+  check('payment_refunds_id_check', sql`${table.id} ~ '^prf_[0-9A-HJKMNP-TV-Z]{26}$'`),
+  check('payment_refunds_request_key_hash_check', sql`${table.requestKeyHash} ~ '^[0-9a-f]{64}$'`),
+  check('payment_refunds_requested_minor_check', sql`${table.requestedMinor} BETWEEN 1 AND 9007199254740991`),
+  check('payment_refunds_amount_minor_check', sql`${table.amountMinor} BETWEEN 1 AND 9007199254740991`),
+  check('payment_refunds_currency_check', sql`${table.currency} ~ '^[A-Z]{3}$'`),
+  check('payment_refunds_status_check', sql`${table.status} IN ('reserved', 'pending', 'succeeded', 'failed')`),
+  check('payment_refunds_provider_refund_id_check', sql`char_length(${table.providerRefundId}) BETWEEN 1 AND 256`),
+  check('payment_refunds_state_check', sql`
+    (${table.status} = 'reserved' AND ${table.claimToken} IS NOT NULL AND ${table.claimUntil} IS NOT NULL AND ${table.providerRefundId} IS NULL)
+    OR (${table.status} <> 'reserved' AND ${table.claimToken} IS NULL AND ${table.claimUntil} IS NULL AND ${table.providerRefundId} IS NOT NULL)
+  `),
   tenantPolicy(table.tenantId),
 ]).enableRLS()

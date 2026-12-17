@@ -88,7 +88,6 @@ interface PaymentProviderDef {
   currencies: string[]
   checkoutAccount(cfg: unknown, signal: AbortSignal): Promise<PaymentCheckoutAccount>
   handleWebhook?(req: Request, cfg: unknown, now: Date): Promise<PaymentProviderWebhookResult>
-  refund?(intentId: string, amountMinor: number | null, cfg: unknown): Promise<{ refundId: string }>
   runtimeComponent: string                   // runtime entry'de kayıtlı ödeme bileşeni adı
 }
 ```
@@ -344,9 +343,23 @@ Bölümler: Başlarken, Form oluşturma, Kurallar (ifade dili referansı, `05`'t
 - Dosyalar: Stripe imza doğrulaması, katılımcı ödeme bildirimi API'si, ödeme olayları ve tenant kopyalama
 - Kabul kriterleri: Yalnız etkin kuruluş ve sağlayıcının imzalı, süreli isteği işlenir. Ödeme referansı ve güncel sağlayıcı durumu uyuşur. Tekrarlanan veya sırası değişen bildirimler aynı olayın yeniden yayımlanmasına ya da durumun gerilemesine yol açmaz. Kayıt ve outbox aynı işlemdedir.
 
+### P8-T05g — Yönetim API'sinden tam ve kısmi iade başlat
+- [x] Durum
+- Bağımlılık: P8-T05f
+- Referans: §2.4, `06`, `07`, ADR 1398
+- Dosyalar: ödeme iade servisi, Stripe hesap sözleşmesi, PostgreSQL kaydı ve API entegrasyonu
+- Kabul kriterleri: Yalnız kuruluş yönetimi ile yanıt okuma yetkisine sahip kişi iade isteyebilir. Doğrulanan bakiye üzerinden tutar sabitlenir ve kaydedilir. Eşzamanlı veya tekrar edilen istekler ikinci iade oluşturmaz. Sağlayıcıdaki bekleyen iade yeniden oluşturulmadan okunur. Hesap değişikliği ve uyumsuz tutar reddedilir.
+
+### P8-T05h — Gelen kutusunda ödeme ve iade durumunu göster
+- [ ] Durum
+- Bağımlılık: P8-T05g
+- Referans: §2.4, `07`, ADR 1398
+- Dosyalar: gelen kutusu liste ve detay ekranı, ödeme görünümü, iade onayı ve istemci SDK'sı
+- Kabul kriterleri: Ödeme durumu listede görünür ve filtrelenebilir. Yetkili kullanıcı tutarı ve para birimini görerek tam veya kısmi iadeyi onaylar. Bekleyen iadenin durumu yeni mali işlem oluşturmadan kontrol edilebilir. Sayfa yeniden açıldığında kayıtlı iade durumu görünür.
+
 ### P8-T05 — Ödeme çekirdeği ve `payment-stripe`
 - [ ] Durum
-- Bağımlılık: P8-T05f
+- Bağımlılık: P8-T05h
 - Referans: §2.4
 - Dosyalar: `packages/plugin-sdk/src/payments.ts`, `apps/server/src/services/payments/*`, `plugins/payment-stripe/*`
 - İş: registry, intent ucu, submit doğrulaması, webhook'lar, iade aksiyonu, CSP genişletmesi.

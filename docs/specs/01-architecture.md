@@ -68,7 +68,7 @@ Kurulum binarisi `tooling/wrongform-cli` içinden sunucu komutlarını Postgres 
 
 `wrongform tenant-database copy-forms --offline --config-file <yol> --tenant <kimlik> --target <ref>` çalışma alanlarını, temaları, blokları, form sürümlerini, düzenleme geçmişini ve erişim bağlantılarını ayrılmış hedefe kopyalar. Sonuçta tablo başına doğrulanan satır sayısı bulunur. Bkz. [ADR 0978](../adr/0978-copy-dedicated-form-content.md).
 
-`wrongform tenant-database copy-responses --offline --config-file <yol> --tenant <kimlik> --target <ref>` hazırlanmış formlara bağlı katılımcı oturumlarını, taslakları, doğrulamaları, ödeme niyetlerini, ödeme olaylarını, yanıtları ve geçmişini kopyalar. Hedefin yanıt ve yanıt olayı kimlik dizinleri kopyalanan içerikle denetlenir. Bkz. [ADR 0979](../adr/0979-copy-dedicated-response-content.md) ve [ADR 1397](../adr/1397-verify-stripe-payment-notifications.md).
+`wrongform tenant-database copy-responses --offline --config-file <yol> --tenant <kimlik> --target <ref>` hazırlanmış formlara bağlı katılımcı oturumlarını, taslakları, doğrulamaları, ödeme niyetlerini, ödeme olaylarını, iadeleri, yanıtları ve geçmişini kopyalar. Hedefin yanıt ve yanıt olayı kimlik dizinleri kopyalanan içerikle denetlenir. Bkz. [ADR 0979](../adr/0979-copy-dedicated-response-content.md) ve [ADR 1398](../adr/1398-reserve-administrator-refunds.md).
 
 `wrongform tenant-database copy-workflows --offline --config-file <yol> --tenant <kimlik> --target <ref>` hazırlanmış form ve yanıtların iş akışlarını, çalışma durumlarını, görevlerini, bekleyen girdilerini ve bağlı isteklerini ayrılmış hedefe kopyalar. Bkz. [ADR 0980](../adr/0980-copy-dedicated-workflow-content.md).
 

@@ -7,6 +7,7 @@ import { paymentField } from './field.js'
 import { signingSecret, verifyStripeEvent } from './webhook.js'
 
 const stripeApi = 'https://api.stripe.com/v1/checkout/sessions'
+const stripeRefunds = 'https://api.stripe.com/v1/refunds'
 const stripeVersion = '2026-11-18.endive'
 const currencies = [
   'AED', 'AUD', 'BGN', 'BRL', 'CAD', 'CHF', 'CZK', 'DKK', 'EUR', 'GBP', 'HKD', 'HUF', 'ILS', 'INR', 'JPY', 'KRW',
@@ -19,6 +20,16 @@ const sessionId = v.string().max(256).regex(/^cs_(?:test|live)_[A-Za-z0-9]+$/u)
 const amount = v.number().int().min(0).max(999_999_999_999)
 const currency = v.string().regex(/^[a-z]{3}$/u)
 const paymentIntentId = v.string().max(256).regex(/^pi_[A-Za-z0-9]+$/u)
+const refundId = v.string().max(256).regex(/^re_[A-Za-z0-9]+$/u)
+const refundReference = v.string().regex(/^prf_[0-9A-HJKMNP-TV-Z]{26}$/u)
+const refundReceipt = v.object({
+  id: refundId,
+  object: v.literal('refund'),
+  payment_intent: paymentIntentId,
+  amount: amount.positive(),
+  currency,
+  status: v.enum(['pending', 'requires_action', 'succeeded', 'failed', 'canceled']),
+})
 const stripeSession = v.object({
   id: sessionId,
   object: v.literal('checkout.session'),
@@ -116,8 +127,57 @@ export function createStripeProvider(net: PluginNetContext, secrets: PluginSecre
       return result.data
     }
 
+    async function capturedPayment(id: string, requestSignal: AbortSignal) {
+      const session = await readSession(id, requestSignal)
+      const payment = session.payment_intent
+      const charge = payment?.latest_charge
+      if (session.status !== 'complete' || session.payment_status !== 'paid' || payment?.status !== 'succeeded'
+          || !charge?.paid || !charge.captured || charge.disputed || payment.amount_received !== session.amount_total
+          || charge.amount_captured !== session.amount_total || charge.amount_refunded > charge.amount_captured) return null
+      return { paymentIntentId: payment.id, currency: session.currency.toUpperCase(),
+        capturedMinor: charge.amount_captured, refundedMinor: charge.amount_refunded }
+    }
+
+    function refundResult(raw: unknown, payment: NonNullable<Awaited<ReturnType<typeof capturedPayment>>>) {
+      const result = refundReceipt.safeParse(raw)
+      if (!result.success || result.data.payment_intent !== payment.paymentIntentId
+          || result.data.currency.toUpperCase() !== payment.currency || result.data.amount > payment.capturedMinor) return providerFailure()
+      const { id, amount, status } = result.data
+      return { refundId: id, amountMinor: amount, currency: payment.currency,
+        status: status === 'succeeded' ? 'succeeded' as const
+          : status === 'failed' || status === 'canceled' ? 'failed' as const : 'pending' as const }
+    }
+
     const account = {
       binding,
+      refunds: {
+        async refundable(id, requestSignal) {
+          const payment = await capturedPayment(id, requestSignal)
+          if (!payment) return null
+          return { capturedMinor: payment.capturedMinor, refundedMinor: payment.refundedMinor, currency: payment.currency }
+        },
+        async create(id, input, requestSignal) {
+          if (!refundReference.safeParse(input.reference).success || !amount.positive().safeParse(input.amountMinor).success) return providerFailure()
+          const payment = await capturedPayment(id, requestSignal)
+          if (!payment || input.currency !== payment.currency || input.amountMinor > payment.capturedMinor) return providerFailure()
+          const result = refundResult(await send(stripeRefunds, {
+            method: 'POST', signal: requestSignal,
+            headers: { ...credentials, 'Content-Type': 'application/x-www-form-urlencoded', 'Idempotency-Key': input.reference },
+            body: new URLSearchParams({ payment_intent: payment.paymentIntentId, amount: String(input.amountMinor),
+              'metadata[wrongform_refund_id]': input.reference }),
+          }), payment)
+          if (result.amountMinor !== input.amountMinor) return providerFailure()
+          return result
+        },
+        async read(id, selectedRefund, requestSignal) {
+          if (!refundId.safeParse(selectedRefund).success) return providerFailure()
+          const payment = await capturedPayment(id, requestSignal)
+          if (!payment) return providerFailure()
+          const result = refundResult(await send(`${stripeRefunds}/${selectedRefund}`, { headers: credentials, signal: requestSignal }), payment)
+          if (result.refundId !== selectedRefund) return providerFailure()
+          return result
+        },
+      },
       async createIntent(input, requestSignal) {
         const reference = stableId.safeParse(input.reference)
         const returnUrl = installationReturn.safeParse(input.returnUrl)

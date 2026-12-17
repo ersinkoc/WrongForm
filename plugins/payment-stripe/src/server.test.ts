@@ -134,6 +134,36 @@ test('binds operations to the resolved API credential across secret rotation', a
   ])
 })
 
+test('uses a stable Stripe refund reference and checks pending refunds without creating another', async () => {
+  const { account, fetch } = fixture()
+  const stripe = await account()
+  const refunds = stripe.refunds ?? expect.unreachable('Expected Stripe refunds')
+  const providerRefund = { id: 're_fixtureOne', object: 'refund', amount: 1000, payment_intent: payment.id, currency: 'eur', status: 'pending' }
+  const input = { reference: 'prf_' + '1'.repeat(26), amountMinor: 1000, currency: 'EUR' }
+  fetch.mockResolvedValueOnce(Response.json(completed))
+  await expect(refunds.refundable(id, signal)).resolves.toEqual({ capturedMinor: 2500, refundedMinor: 0, currency: 'EUR' })
+  const nowPartiallyRefunded = { ...completed, payment_intent: { ...payment, latest_charge: { ...charge, amount_refunded: 2000 } } }
+  fetch.mockResolvedValueOnce(Response.json(completed)).mockResolvedValueOnce(Response.json(providerRefund))
+  fetch.mockResolvedValueOnce(Response.json(nowPartiallyRefunded)).mockResolvedValueOnce(Response.json(providerRefund))
+  const pending = { status: 'pending', refundId: providerRefund.id, amountMinor: 1000, currency: 'EUR' }
+  await expect(refunds.create(id, input, signal)).resolves.toEqual(pending)
+  await expect(refunds.create(id, input, signal)).resolves.toEqual(pending)
+  const creates = fetch.mock.calls.filter(([url]) => url === 'https://api.stripe.com/v1/refunds')
+  expect(creates).toHaveLength(2)
+  expect(creates[0]).toEqual(creates[1])
+  const request = creates[0]?.[1]
+  expect(request).toMatchObject({ method: 'POST', redirect: 'error', headers: { 'Idempotency-Key': input.reference } })
+  expect(Object.fromEntries(request?.body instanceof URLSearchParams ? request.body : [])).toEqual({
+    payment_intent: payment.id, amount: '1000', 'metadata[wrongform_refund_id]': input.reference,
+  })
+  fetch.mockResolvedValueOnce(Response.json(nowPartiallyRefunded)).mockResolvedValueOnce(Response.json({ ...providerRefund, status: 'succeeded' }))
+  await expect(refunds.read(id, providerRefund.id, signal)).resolves.toEqual({ ...pending, status: 'succeeded' })
+  expect(fetch.mock.lastCall?.[0]).toBe('https://api.stripe.com/v1/refunds/re_fixtureOne')
+  expect(fetch.mock.lastCall?.[1]?.method).toBeUndefined()
+  fetch.mockResolvedValueOnce(Response.json(completed)).mockResolvedValueOnce(Response.json({ ...providerRefund, payment_intent: 'pi_other' }))
+  await expect(refunds.read(id, providerRefund.id, signal)).rejects.toThrow('Stripe Checkout')
+})
+
 const now = new Date('2026-12-17T12:00:00Z')
 const deliveryId = 'evt_fixtureOne'
 const webhook = {

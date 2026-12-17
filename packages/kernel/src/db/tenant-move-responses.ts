@@ -7,6 +7,7 @@ const tables = [
   ['submission_monthly_usage', ['period']],
   ['payment_intents', ['id']],
   ['payment_provider_events', ['tenant_id', 'provider', 'delivery_id']],
+  ['payment_refunds', ['id']],
 ] as const
 const indexes = [
   ['submissions', 'submission_keys', 'id, form_id, number, created_at, edit_token_hash, tracking_token_hash'],

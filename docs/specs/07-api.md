@@ -761,6 +761,8 @@ Caddy izin sorgusu `GET /api/internal/tls/allowed?domain=<hostname>` yalnız öz
 
 `POST /api/public/v1/payments/:tenantId/:provider/webhook` etkin sağlayıcının imzalı JSON isteğini kabul eder. Geçersiz doğrulama 401, başarılı işlem, tekrar veya yok sayılan bildirim 204 döndürür. Sağlayıcı geçici olarak okunamıyorsa 503 döner. Bildirim sonucu, eşleşen kuruluş ve ödeme kaydının atanmış veritabanında kaydedilir. Bkz. [ADR 1397](../adr/1397-verify-stripe-payment-notifications.md).
 
+`POST /api/v1/submissions/:id/payment/refunds` etkin yönetim oturumu, kuruluş düzeyinde `tenant:manage` ve çalışma alanında `submissions:read` ister. `Idempotency-Key` zorunludur. `{ amountMinor: null }` doğrulanmış kalan tutarı, pozitif bir tam sayı kısmi tutarı iade eder. Yanıt `{ refundId, amountMinor, currency, status }` döndürür. `pending` durumunda aynı anahtar ve gövdeyle tekrar çağrı güncel sonucu alır. Uyuşmayan anahtar, tutar veya tamamlanmamış başka işlem 409 döndürür. Bkz. [ADR 1398](../adr/1398-reserve-administrator-refunds.md).
+
 ### 4.6 Submission'lar (Faz 3)
 
 Yanıt düzenleyicisi atanmış özgün yayımı, yanıt değerlerini ve sabit veri seçeneklerini kullanır. Durum, atama, etiket, değer ve zaman çizelgesi aynı hedef işleminde yazılır. Atanacak üyeler, etkin eklentiler, şifreleme ve hassas okuma denetimi birincilden çözülür. Bkz. [ADR 1017](../adr/1017-route-managed-response-edits.md).

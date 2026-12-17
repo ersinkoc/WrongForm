@@ -264,6 +264,7 @@ const coreFiles = [
   '0196_workflow_step_timing.sql',
   '0197_payment_intents.sql',
   '0198_payment_provider_events.sql',
+  '0199_payment_refunds.sql',
 ]
 
 test('uses the installed core baseline and records exact file checksums', async () => {

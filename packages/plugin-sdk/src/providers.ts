@@ -271,6 +271,30 @@ export interface PaymentIntent {
   readonly expiresAt: string
 }
 
+export interface PaymentRefundInput {
+  readonly reference: string
+  readonly amountMinor: number
+  readonly currency: string
+}
+
+export interface PaymentRefundResult {
+  readonly refundId: string
+  readonly amountMinor: number
+  readonly currency: string
+  readonly status: 'pending' | 'succeeded' | 'failed'
+}
+
+export interface PaymentRefunds {
+  refundable(intentId: string, signal: AbortSignal): Promise<{
+    readonly capturedMinor: number
+    readonly refundedMinor: number
+    readonly currency: string
+  } | null>
+  /** Use input.reference as a provider idempotency key for at least 24 hours. */
+  create(intentId: string, input: PaymentRefundInput, signal: AbortSignal): Promise<PaymentRefundResult>
+  read(intentId: string, refundId: string, signal: AbortSignal): Promise<PaymentRefundResult>
+}
+
 export interface PaymentCheckoutAccount {
   /** Private, stable account and configuration generation identifier. */
   readonly binding: string
@@ -282,6 +306,7 @@ export interface PaymentCheckoutAccount {
     readonly amountMinor: number
     readonly currency: string
   }>
+  readonly refunds?: PaymentRefunds
 }
 
 export type PaymentProviderWebhookResult =
@@ -305,7 +330,6 @@ export interface PaymentProviderDef<Config = unknown> {
   /** Bind operations to the same local configuration and credential snapshot before upstream I/O. */
   checkoutAccount(config: NoInfer<Config>, signal: AbortSignal): Promise<PaymentCheckoutAccount>
   handleWebhook?(request: Request, config: NoInfer<Config>, now: Date): Promise<PaymentProviderWebhookResult>
-  refund?(intentId: string, amountMinor: number | null, config: NoInfer<Config>): Promise<{ readonly refundId: string }>
   readonly runtimeComponent: string
 }
 
