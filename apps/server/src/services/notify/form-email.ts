@@ -27,7 +27,7 @@ const input = v.discriminatedUnion('template', [
   v.strictObject({ ...numberedFields, template: v.literal('form-team'), inboxUrl: publicUrl }),
   v.strictObject({ ...commonFields, template: v.enum(['workflow-respondent-status', 'workflow-tracking']), number: numberedFields.number, trackingUrl: publicUrl }),
   v.strictObject({ ...commonFields, template: v.literal('form-correction'), number: numberedFields.number, editUrl: publicUrl }),
-  v.strictObject({ ...commonFields, template: v.literal('export-ready'), inboxUrl: publicUrl }),
+  v.strictObject({ ...commonFields, template: v.enum(['export-ready', 'dashboard-report']), inboxUrl: publicUrl }),
   v.strictObject({ ...commonFields, template: v.literal('workflow-digest'), inboxUrl: publicUrl, count: v.number().int().positive() }),
   v.strictObject({ ...commonFields, template: v.literal('workflow-member'), inboxUrl: publicUrl,
     notice: v.enum(['task_assigned', 'task_reminded', 'task_reassigned', 'task_escalated', 'run_failed', 'workflow_notice']) }),
@@ -36,7 +36,7 @@ const input = v.discriminatedUnion('template', [
 ])
 
 type FormEmailInput = v.infer<typeof input>
-const kinds = ['form-receipt', 'form-team', 'form-correction', 'export-ready', 'workflow-approval', 'workflow-member', 'workflow-digest', 'workflow-respondent-status', 'workflow-tracking'] as const
+const kinds = ['form-receipt', 'form-team', 'form-correction', 'export-ready', 'dashboard-report', 'workflow-approval', 'workflow-member', 'workflow-digest', 'workflow-respondent-status', 'workflow-tracking'] as const
 const languages = ['en', 'tr'] as const
 const approvalLabels = {
   en: { approved: 'Approve', rejected: 'Reject', changes_requested: 'Request changes' },

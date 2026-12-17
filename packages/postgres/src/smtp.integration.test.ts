@@ -7,21 +7,24 @@ import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import { v } from '@oxog/vld'
 import { chromium, expect as browserExpect, type APIRequestContext } from '@playwright/test'
-import { createIdentitySessions, loadWrongformConfig, newId } from '@wrongform/kernel'
+import { createIdentitySessions, EventCatalog, loadWrongformConfig, newId, Outbox } from '@wrongform/kernel'
 import { sessionCookies, startConfiguredServer } from '@wrongform/server'
 import { expect, test, vi } from 'vitest'
 import { identityDatabase, installAuthPlugins, magicInstallation } from './identity-test-fixture.js'
 import { PostgresJobQueue, postgresOutboxSubscriber } from './pg-boss.js'
-import { writeNotificationFixture } from './plugin-test-fixture.js'
+import { writeDashboardPdfFixture, writeNotificationFixture } from './plugin-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
 
 const execute = promisify(execFile)
 const smtp = { id: 'notify-smtp', package: '@wrongform/plugin-notify-smtp', version: '0.7.0', trust: 'core' } as const
 const fields = { id: 'core-fields', package: '@wrongform/plugin-core-fields', version: '0.33.0', trust: 'core' } as const
+const analytics = { id: 'analytics', package: '@wrongform/plugin-analytics', version: '0.1.0', trust: 'core' } as const
 const mailList = v.object({ messages: v.array(v.object({
   ID: v.string(), Subject: v.string(), To: v.array(v.object({ Address: v.string() })),
 })) })
-const message = v.object({ Text: v.string(), HTML: v.string(), From: v.object({ Address: v.string() }) })
+const message = v.object({ Text: v.string(), HTML: v.string(), From: v.object({ Address: v.string() }),
+  Attachments: v.array(v.object({ FileName: v.string(), ContentType: v.string() })).nullish(),
+})
 const identifier = v.object({ id: v.string() })
 const limits = { members: 4, forms: null, submissionsPerMonth: null, storageBytes: null, aiTokensPerMonth: null, customDomains: null }
 const dbTest = test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')
@@ -81,26 +84,30 @@ dbTest.each(['deployment', 'setup'] as const)('delivers SMTP and configured phon
     const mailbox = 'http://' + await docker(['port', id, '8025/tcp'])
     await installAuthPlugins(directory, [magicInstallation])
     await symlink(fileURLToPath(new URL('../../../plugins/notify-smtp/', import.meta.url)), join(directory, 'node_modules', smtp.package), 'junction')
+    if (source === 'deployment') await symlink(fileURLToPath(new URL('../../../plugins/analytics/', import.meta.url)),
+      join(directory, 'node_modules', analytics.package), 'junction')
     await symlink(fileURLToPath(new URL('../../../plugins/core-fields/', import.meta.url)), join(directory, 'node_modules', fields.package), 'junction')
     await writeFile(join(directory, 'wrongform.plugins.lock.json'), JSON.stringify({ version: 1, plugins: {
       [smtp.id]: { package: smtp.package, version: smtp.version, trust: smtp.trust, permissions: [] },
       [fields.id]: { package: fields.package, version: fields.version, trust: fields.trust, permissions: [] },
+      ...(source === 'deployment' && { [analytics.id]: { package: analytics.package, version: analytics.version, trust: analytics.trust, permissions: [] } }),
       [magicInstallation.id]: { package: magicInstallation.package, version: magicInstallation.version,
         trust: magicInstallation.trust, permissions: ['identity:magic-links', 'jobs', 'notify:send'] },
     } }))
     const { installation: sms, trace } = await writeNotificationFixture(directory, 'sms')
-    const plugins = [smtp, magicInstallation, fields, sms]
+    const pdf = source === 'deployment' ? await writeDashboardPdfFixture(directory) : undefined
+    const plugins = [smtp, magicInstallation, fields, sms, ...(pdf ? [analytics, pdf] : [])]
     const smsSettings = { channel: sms.id + '/sms', config: { sender: 'WRONGFORM' } }
     const deliveredSms = async () => smsTrace.parse(JSON.parse((await readFile(trace, 'utf8')).trim().split('\n').at(-1) ?? 'null'))
 
-    await withTestDatabase(async ({ pool, url }) => {
+    await withTestDatabase(async ({ pool, url: databaseUrl }) => {
       const database = identityDatabase(pool, ['migrations', 'outbox', 'jobs', 'tenancy', 'plugins'])
       const masterKey = Buffer.alloc(32, 73)
       const setupKey = Buffer.alloc(32, 19).toString('base64url')
       const smtpSettings = { url: 'smtp://' + smtpAddress, from: 'wrongform@example.test' }
       const deployment = source === 'deployment'
       await writeFile(join(directory, 'wrongform.config.ts'), `const config: object = ${JSON.stringify({
-        publicUrl: 'http://127.0.0.1', database: { url, platformUrl: url }, masterKey: masterKey.toString('base64'),
+        publicUrl: 'http://127.0.0.1', database: { url: databaseUrl, platformUrl: databaseUrl }, masterKey: masterKey.toString('base64'),
         storage: { default: 'local' }, plugins, security: { tenantSmtpRelays: [authenticatedRelay] },
         ...(deployment && { smtp: { from: smtpSettings.from } }),
       })}\nexport default config\n`)
@@ -108,9 +115,9 @@ dbTest.each(['deployment', 'setup'] as const)('delivers SMTP and configured phon
         WRONGFORM_SMS: JSON.stringify(smsSettings), ...(deployment && { WRONGFORM_SMTP_URL: smtpSettings.url }),
       } })
       function start(mode: 'api' | 'worker', port = 0) {
-        const queue = new PostgresJobQueue(url, () => {})
+        const queue = new PostgresJobQueue(databaseUrl, () => {})
         return startConfiguredServer({
-          directory, database, installationPool: pool, queue, subscribe: postgresOutboxSubscriber(url),
+          directory, database, installationPool: pool, queue, subscribe: postgresOutboxSubscriber(databaseUrl),
           closeInfrastructure: () => queue.close(), hookLogger: { warn() {}, error() {} },
           corePackages: new Map(plugins.map(plugin => [plugin.id, plugin.package])),
           config: { ...config, mode },
@@ -187,6 +194,93 @@ dbTest.each(['deployment', 'setup'] as const)('delivers SMTP and configured phon
             await verifyTenantSettings(page.request, base, csrf, smtpSettings.url)
             const options = v.object({ items: v.array(identifier) }).parse(await (await page.request.get(base + '/api/v1/forms/workspace-options')).json())
             const workspace = options.items[0] ?? expect.unreachable('Missing tenant workspace')
+            if (pdf && phase === 'before') {
+              await pool.query(`INSERT INTO core.tenant_plugins (tenant_id, plugin_id, enabled)
+                VALUES ($1,$2,true),($1,$3,false) ON CONFLICT (tenant_id, plugin_id) DO UPDATE SET enabled = EXCLUDED.enabled`, [tenantId, analytics.id, pdf.id])
+              const [identity] = await pool.query('SELECT id FROM core.users WHERE email = $1', [owner])
+              const ownerId = identifier.parse(identity).id
+              const tickQueue = new PostgresJobQueue(databaseUrl, () => {})
+              await tickQueue.start()
+              const created = new Map<string, { id: string; path: string }>()
+              try {
+                for (const format of ['link', 'pdf'] as const) {
+                  const name = format === 'link' ? 'Dashboard link fixture' : 'Dashboard PDF fixture'
+                  const response = await page.request.post(base + '/api/v1/dashboards', {
+                    headers: { 'X-WF-CSRF': csrf }, data: { name, workspaceId: workspace.id, visibility: { kind: 'private' }, widgets: [], layout: [] },
+                  })
+                  expect(response.status(), await response.text()).toBe(201)
+                  const { id } = identifier.parse(await response.json())
+                  const path = base + '/api/v1/dashboards/' + id + '/schedule'
+                  created.set(format, { id, path })
+                  const previous = await page.request.get(path)
+                  expect(await previous.json()).toMatchObject({ available: true })
+                  const save = () => page.request.put(path, {
+                    headers: { 'X-WF-CSRF': csrf, 'If-Match': previous.headers().etag ?? '' },
+                    data: { format, enabled: true, cron: '0 9 * * 1', timeZone: 'UTC', recipients: [{ kind: 'user', userId: ownerId }] },
+                  })
+                  if (format === 'pdf') {
+                    const unavailable = await save()
+                    expect(unavailable.status(), await unavailable.text()).toBe(409)
+                    expect(await unavailable.json()).toMatchObject({ code: 'conflict.dashboard_report_pdf_unavailable' })
+                    await pool.query('UPDATE core.tenant_plugins SET enabled = true WHERE tenant_id = $1 AND plugin_id = $2', [tenantId, pdf.id])
+                  }
+                  const saved = await save()
+                  expect(saved.status(), await saved.text()).toBe(200)
+                  await pool.query(`UPDATE plugin_analytics.dashboards SET next_report_at = date_trunc('minute', clock_timestamp()) - interval '1 minute'
+                    WHERE tenant_id = $1 AND id = $2`, [tenantId, id])
+                }
+                expect(await tickQueue.send('core.dashboards.dispatchReports', { kind: 'cron' }, { singletonKey: tenantId })).toBeTruthy()
+                const link = created.get('link') ?? expect.unreachable()
+                const pdfReport = await delivered(owner, 'Dashboard PDF fixture · Dashboard report')
+                const attachment = pdfReport.Attachments?.[0] ?? expect.unreachable('The dashboard PDF is missing')
+                expect(attachment.ContentType).toBe('application/pdf')
+                expect(attachment.FileName).toMatch(/^dashboard-report-\d{4}-\d{2}-\d{2}\.pdf$/u)
+                expect(pdfReport.Attachments).toHaveLength(1)
+                const linkReport = await delivered(owner, 'Dashboard link fixture · Dashboard report')
+                expect(linkReport.Attachments ?? []).toEqual([])
+                const dashboardUrl = base + '/admin/dashboards/' + link.id + '?organization=' + tenantId
+                expect(linkReport.Text).toContain(dashboardUrl)
+                await page.goto(dashboardUrl)
+                await browserExpect(page.getByRole('heading', { name: 'Dashboard link fixture' })).toBeVisible()
+                expect((await fetch(base + '/api/v1/dashboards/' + link.id)).status).toBe(401)
+                const pending = new Outbox(database, new EventCatalog())
+                const fakeRecipient = newId('usr')
+                const [role] = await pool.query("SELECT id FROM core.roles WHERE tenant_id = $1 AND key = 'admin'", [tenantId])
+                await pool.query("INSERT INTO core.users (id,name,email) VALUES ($1,'Former recipient','revoked-report@example.test')", [fakeRecipient])
+                await pool.query(`INSERT INTO core.memberships (id,tenant_id,user_id,role_id,status) VALUES ($1,$2,$3,$4,'active')`,
+                  [newId('mem'), tenantId, fakeRecipient, identifier.parse(role).id])
+                const visible = await page.request.get(base + '/api/v1/dashboards/' + link.id)
+                const shared = await page.request.patch(base + '/api/v1/dashboards/' + link.id, {
+                  headers: { 'X-WF-CSRF': csrf, 'If-Match': visible.headers().etag ?? '' },
+                  data: { name: 'Dashboard link fixture', workspaceId: workspace.id, visibility: { kind: 'tenant' }, widgets: [], layout: [] },
+                })
+                expect(shared.status(), await shared.text()).toBe(200)
+                const prior = await page.request.get(link.path)
+                const revised = await page.request.put(link.path, {
+                  headers: { 'X-WF-CSRF': csrf, 'If-Match': prior.headers().etag ?? '' },
+                  data: { format: 'link', enabled: true, cron: '0 9 * * 1', timeZone: 'UTC', recipients: [{ kind: 'user', userId: fakeRecipient }] },
+                })
+                expect(revised.status(), await revised.text()).toBe(200)
+                await pool.transaction(async sql => {
+                  const [schedule] = await sql.query(`SELECT report_schedule_revision::text AS revision
+                    FROM plugin_analytics.dashboards WHERE tenant_id = $1 AND id = $2`, [tenantId, link.id])
+                  const { revision } = v.strictObject({ revision: v.string() }).parse(schedule)
+                  const now = new Date()
+                  const deliveryAt = new Date(now.getTime() - 3_600_000)
+                  const tx = pending.bind(sql, { tenantId, actor: { kind: 'system' }, now, requestId: 'stale-dashboard-report' })
+                  await tx.emit('core.dashboard_report_requested', { userId: fakeRecipient, scheduleRevision: revision, dueAt: deliveryAt.toISOString() },
+                    { subject: { type: 'dashboard', id: link.id } })
+                  await tx.query("UPDATE core.users SET status = 'suspended' WHERE id = $1", [fakeRecipient])
+                })
+                await vi.waitFor(async () => {
+                  expect(await pool.query(`SELECT 1 AS handled FROM core.event_consumptions c JOIN core.outbox o ON o.id = c.event_id
+                    WHERE c.tenant_id = $1 AND c.consumer = 'core.deliver-dashboard-report' AND o.payload->>'correlationId' = 'stale-dashboard-report'`,
+                  [tenantId])).toEqual([{ handled: 1 }])
+                }, { timeout: 12_000, interval: 100 })
+                const inbox = mailList.parse(await (await fetch(mailbox + '/api/v1/messages')).json())
+                expect(inbox.messages.some(item => item.To.some(target => target.Address === 'revoked-report@example.test'))).toBe(false)
+              } finally { await tickQueue.close() }
+            }
             const formResponse = await page.request.post(base + '/api/v1/forms', {
               headers: { 'X-WF-CSRF': csrf }, data: { title: 'Equipment request', workspaceId: workspace.id, from: { templateId: 'tpl_system_leave-request_en' } },
             })

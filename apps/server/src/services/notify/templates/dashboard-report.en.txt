@@ -1,0 +1,5 @@
+{{ brand }}
+
+Your scheduled report for {{ formTitle }} is ready.
+
+Open dashboard: {{ inboxUrl }}

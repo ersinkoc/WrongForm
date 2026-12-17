@@ -29,17 +29,22 @@ const preparedEmail = v.strictObject({
 })
 
 const pdfPrefix = [0x25, 0x50, 0x44, 0x46, 0x2d]
-const receiptPdf = v.strictObject({
+const preparedPdfSchema = v.strictObject({
   filename: v.string().max(160).regex(/^[a-z0-9][a-z0-9._-]*\.pdf$/iu),
   bytes: v.custom<Uint8Array>(value => value instanceof Uint8Array && value.length <= maxEmailPdfBytes
     && pdfPrefix.every((byte, index) => byte === value[index])),
 })
 
-function preparedReceiptAttachment(message: NotifyMessage<string>) {
-  const available = message.attachments?.flatMap(attachment => attachment.pdf ? [attachment.pdf] : []) ?? []
-  if (available.length === 0) return
-  if (message.template !== 'form-receipt' || available.length !== 1) throw new Error('Invalid receipt attachment')
-  const { filename, bytes } = receiptPdf.parse(available[0])
+function preparedAttachment(message: NotifyMessage<string>) {
+  const receipts = message.attachments?.flatMap(attachment => attachment.pdf ? [attachment.pdf] : []) ?? []
+  const dashboard = message.preparedPdf
+  if (dashboard !== undefined && (message.template !== 'dashboard-report' || receipts.length > 0) ||
+      receipts.length > 0 && (message.template !== 'form-receipt' || receipts.length !== 1)) {
+    throw new Error('Invalid prepared PDF attachment')
+  }
+  const attachment = dashboard ?? receipts[0]
+  if (attachment === undefined) return
+  const { filename, bytes } = preparedPdfSchema.parse(attachment)
   return [{ filename, content: Buffer.from(bytes), contentType: 'application/pdf', contentDisposition: 'attachment' as const }]
 }
 
@@ -58,7 +63,7 @@ function emailContent(subject: string, intro: string, action: string, url: strin
 
 function render(message: NotifyMessage<string>) {
   if (message.template === 'form-receipt' || message.template === 'form-team'
-      || message.template === 'export-ready' || message.template === 'form-correction' || message.template === 'workflow-approval' || message.template === 'workflow-member' || message.template === 'workflow-digest' || message.template === 'workflow-respondent-status') {
+      || message.template === 'export-ready' || message.template === 'dashboard-report' || message.template === 'form-correction' || message.template === 'workflow-approval' || message.template === 'workflow-member' || message.template === 'workflow-digest' || message.template === 'workflow-respondent-status') {
     return preparedEmail.parse(message.content)
   }
   const turkish = message.locale.toLowerCase().split('-')[0] === 'tr'
@@ -135,7 +140,7 @@ export const smtpChannel: NotifyChannelDef<v.infer<typeof configSchema>, string>
     signal.throwIfAborted()
     try {
       const content = render(message)
-      const attachments = preparedReceiptAttachment(message)
+      const attachments = preparedAttachment(message)
       const endpoint = new URL(config.url)
       const secure = endpoint.protocol === 'smtps:'
       const mailer = new Mailer({

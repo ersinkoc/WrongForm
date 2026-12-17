@@ -6,11 +6,12 @@ import { smtpChannelName, smtpPluginId } from '../identity/installation-smtp.js'
 type Notify = NonNullable<WrongformKernelOptions['platformNotify']>
 type Provider = NonNullable<ReturnType<WrongformKernel['registries']['notifyChannels']['get']>>
 type Message = Parameters<Notify['send']>[0]
-export type FormEmailSender = (scope: {
+type FormEmailScope = {
   readonly transaction: SqlExecutor
   readonly tenantId: string
   readonly signal: AbortSignal
-}, message: Message) => Promise<void>
+}
+export type FormEmailSender = (scope: FormEmailScope, message: Message) => Promise<void>
 
 export const smtpOverrideSchema = v.strictObject({
   relay: tenantSmtpRelaySchema,
@@ -53,15 +54,16 @@ export function storeSmtpPassword(tx: SqlExecutor, tenantId: string, smtp: SmtpO
   return secrets.putWithin(tx, passwordAddress(tenantId), JSON.stringify({ relay: relayKey(smtp.relay), username: smtp.username, password }))
 }
 
-export function createFormEmailSender({ provider, secrets, platform, requireRelay }: {
+export function createFormEmailSender({ provider, secrets, platform, platformAvailable, requireRelay }: {
   readonly provider: () => Provider | undefined
   readonly secrets?: Pick<SecretStore, 'getWithin'>
   readonly platform?: Notify
+  readonly platformAvailable?: () => Promise<boolean>
   readonly requireRelay: ReturnType<typeof createSmtpRelayPolicy>
-}): FormEmailSender {
+}) {
   const unavailable = () => new WfError('plugin.unavailable', 'Form email delivery is not configured')
 
-  return async ({ transaction, tenantId, signal }, message) => {
+  async function resolveTenantSmtp(transaction: SqlExecutor, tenantId: string) {
     const [row] = await transaction.query(`
       SELECT preference.config FROM core.tenant_plugins preference
       JOIN core.effective_tenant_plugins($1) enabled ON enabled.plugin_id = preference.plugin_id
@@ -70,12 +72,7 @@ export function createFormEmailSender({ provider, secrets, platform, requireRela
     const current = smtpChoiceSchema.safeParse(row?.config ?? {})
     if (!current.success) throw new WfError('validation.notification', 'Invalid tenant SMTP settings')
     const smtp = current.data.smtp
-    if (!smtp) {
-      if (!platform) throw unavailable()
-      signal.throwIfAborted()
-      await platform.send(message)
-      return
-    }
+    if (!smtp) return
 
     const endpoint = new URL(smtp.relay)
     await requireRelay(smtp.relay)
@@ -89,11 +86,34 @@ export function createFormEmailSender({ provider, secrets, platform, requireRela
       endpoint.password = encodeURIComponent(password)
     }
     const config = channel.configSchema.safeParse({ url: endpoint.href, from: smtp.from })
-    const recipient = channel.recipientSchema.safeParse(message.to)
-    if (!config.success || !recipient.success) throw new WfError('validation.notification', 'Invalid SMTP delivery configuration')
+    if (!config.success) throw new WfError('validation.notification', 'Invalid SMTP delivery configuration')
+    return { channel, config: config.data }
+  }
+
+  const send: FormEmailSender = async ({ transaction, tenantId, signal }, message) => {
+    const smtp = await resolveTenantSmtp(transaction, tenantId)
+    signal.throwIfAborted()
+    if (!smtp) {
+      if (!platform) throw unavailable()
+      await platform.send(message)
+      return
+    }
+    const { channel, config } = smtp
     const { channel: requestedChannel = smtpChannelName, locale = 'en', ...content } = message
     if (requestedChannel !== smtpChannelName) throw unavailable()
-    signal.throwIfAborted()
-    await channel.send({ ...content, locale, to: recipient.data }, config.data, { tenantId, signal })
+    const recipient = channel.recipientSchema.safeParse(message.to)
+    if (!recipient.success) throw new WfError('validation.notification', 'Invalid SMTP recipient')
+    await channel.send({ ...content, locale, to: recipient.data }, config, { tenantId, signal })
   }
+
+  return Object.assign(send, {
+    async available(transaction: SqlExecutor, tenantId: string) {
+      try {
+        return !!await resolveTenantSmtp(transaction, tenantId) || (!!platform && (await platformAvailable?.() ?? true))
+      } catch (error) {
+        if (error instanceof WfError && ['plugin.unavailable', 'validation.notification', 'validation.notification_relay'].includes(error.code)) return false
+        throw error
+      }
+    },
+  })
 }

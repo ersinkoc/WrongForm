@@ -1,0 +1,5 @@
+{{ brand }}
+
+{{ formTitle }} için zamanlanmış raporunuz hazır.
+
+Panoyu aç: {{ inboxUrl }}

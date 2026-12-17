@@ -39,7 +39,7 @@ import { createDocumentDraftTemplateOptionsRoute } from './services/documents/dr
 import { createPdfOverlaySourceRoutes } from './services/documents/overlay-source-routes.js'
 import { createDocumentReadRoutes } from './services/documents/read-routes.js'
 import { createRespondentReceiptDocumentRoutes } from './services/documents/receipt-routes.js'
-import { createDocumentRenderJob, registerDocumentRenderRequests, startDocumentRenderWorker } from './services/documents/render-jobs.js'
+import { resolveDocumentProvider, createDocumentRenderJob, registerDocumentRenderRequests, startDocumentRenderWorker } from './services/documents/render-jobs.js'
 import { createDocumentTemplateRoutes } from './services/documents/document-template-routes.js'
 import { createDocumentPdfElementsRoute } from './services/documents/document-elements.js'
 import { createDocumentSigningProvidersRoute } from './services/documents/signing.js'
@@ -66,6 +66,8 @@ import { createFormCommentRoutes } from './services/comments/comment-routes.js'
 import { createFormResponseDistributionsRoute } from './services/forms/response-distributions.js'
 import { createWorkflowAnalyticsRoutes } from './services/workflow/analytics.js'
 import { createFormAnalyticsRoutes } from './services/forms/analytics-routes.js'
+import { dashboardReportDeliveryConsumer, registerDashboardReportDelivery } from './services/forms/dashboard-report-delivery.js'
+import { createDashboardReportDispatcher, startDashboardReportDispatcher } from './services/forms/dashboard-report-dispatcher.js'
 import { createDashboardRoutes } from './services/forms/dashboard-routes.js'
 import { createMcpRoutes } from './services/mcp/mcp-routes.js'
 import { createFormRoutes } from './services/forms/form-routes.js'
@@ -278,7 +280,7 @@ export interface ConfiguredServerOptions {
 
 const readinessTenant = 'tnt_00000000000000000000000000'
 const assignedConsumerIds: readonly string[] = [
-  ...slackDeliveryConsumers, workflowSlackConsumer,
+  ...slackDeliveryConsumers, workflowSlackConsumer, dashboardReportDeliveryConsumer,
   'audit.audit-core-events', 'core.queue-workflow-advance', 'core.queue-workflow-step', 'core.queue-workflow-timer',
   'core.workflow-created', 'core.workflow-status', 'core.notify-task-assigned', 'core.notify-task-reminded',
   'core.notify-task-reassigned', 'core.notify-run-failed', 'core.send-workflow-member-email', 'core.send-workflow-digest', 'core.queue-team-notifications', 'core.send-team-notification',
@@ -428,6 +430,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
     })
     const sendFormEmail = createFormEmailSender({
       requireRelay: requireSmtpRelay,
+      platformAvailable: platformNotificationsAvailable,
       provider: () => kernel.registries.notifyChannels.get(smtpChannelName),
       ...(secrets && { secrets }),
       ...(platformNotify && { platform: platformNotify }),
@@ -470,6 +473,8 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
     registerDocumentBatchRequests(consumers, queue)
     registerPrivacyExportRequests(consumers, queue)
     registerPrivacyErasureRequests(consumers, queue)
+    if (analyticsAvailable) registerDashboardReportDelivery({ kernel, send: sendFormEmail, smtpAvailable: sendFormEmail.available,
+      render: renderFormEmail, publicUrl: config.publicUrl, pinKeys: secretKeys })
     registerResponseExportNotice({ consumers, database, send: sendFormEmail, render: renderFormEmail, publicUrl: config.publicUrl })
     registerWebhookPlanning(consumers)
     registerWebhookOwnerNotices({ consumers, publicUrl: config.publicUrl, ...(platformNotify && { notify: platformNotify }) })
@@ -508,6 +513,10 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
         database, kernel, clock: queue, storageAvailable: storage !== undefined,
         report: () => hookLogger.error({}, 'Export schedule transaction failed'),
       }), database),
+      ...(analyticsAvailable && { startDashboardReports: () => startDashboardReportDispatcher(queue,
+        createDashboardReportDispatcher({ database, kernel, clock: queue,
+          report: () => hookLogger.error({}, 'Dashboard report schedule transaction failed'),
+        }), database) }),
       startNightlyAudit: () => startNightlyAuditWorker(queue, database),
       startAnalyticsRollup: () => startAnalyticsRollupWorker(queue, database, analyticsAvailable, options.tenantContent),
       startAnalyticsPartitions: () => startAnalyticsPartitionWorker(queue, database, analyticsAvailable,
@@ -566,6 +575,10 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
                 database: target, kernel, clock: queue, storageAvailable: storage !== undefined, assignment: placement,
                 report: () => hookLogger.error({}, 'Assigned export schedule transaction failed'),
               }), target))
+              if (analyticsAvailable) workers.push(await startDashboardReportDispatcher(targetQueue,
+                createDashboardReportDispatcher({ database: target, kernel, clock: queue, assignment: placement,
+                  report: () => hookLogger.error({}, 'Assigned dashboard report schedule transaction failed'),
+                }), target))
               workers.push(await startSubmissionTextAnalysisWorker(targetQueue, createSubmissionTextAnalysisJob({
                 database: target, kernel, gateway: tenantAi, ...(storage && { storage }), assignment: placement,
               }), () => hookLogger.error({}, 'Assigned submission text analysis worker operation failed')))
@@ -831,7 +844,8 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
           ...(analyticsAvailable ? [
             ...createFormAnalyticsRoutes(kernel, options.tenantContent), createFormResponseDistributionsRoute(kernel, options.tenantContent),
             ...createWorkflowAnalyticsRoutes(kernel, options.tenantContent),
-            ...createDashboardRoutes(kernel, options.tenantContent, secretKeys, { clock: queue, available: false }),
+            ...createDashboardRoutes(kernel, options.tenantContent, secretKeys, { clock: queue, available: sendFormEmail.available,
+              pdfAvailable: async (authority, tenantId) => !!await resolveDocumentProvider(authority, kernel, tenantId) }),
           ] : []), ...createWorkflowDefinitionRoutes(kernel, options.tenantContent, slack),
           createWorkflowSimulationRoute(kernel, options.tenantContent), createWorkflowCatalogueRoute(kernel, options.tenantContent, slack),
           createWorkflowMemberRoute(kernel, options.tenantContent), ...createResponseWorkflowRoutes(kernel, options.tenantContent),

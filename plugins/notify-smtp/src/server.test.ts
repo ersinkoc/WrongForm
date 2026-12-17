@@ -147,3 +147,20 @@ test('adds a prepared PDF to the receipt MIME payload and rejects unsafe names',
     config, context)).rejects.toThrow()
   expect(failure.send).not.toHaveBeenCalled()
 })
+
+test('accepts one bounded prepared PDF for a dashboard report and rejects it on other templates', async () => {
+  vi.clearAllMocks()
+  const config = { url: 'smtp://mail.example.test', from: 'sender@example.test' }
+  const context = { tenantId: 'tnt_fixture', signal: new AbortController().signal }
+  const content = { subject: 'Dashboard report', text: 'Open the dashboard', html: '<p>Open the dashboard</p>' }
+  const preparedPdf = { filename: 'dashboard-report-2026-03-16.pdf', bytes: new TextEncoder().encode('%PDF-1.7\n%%EOF') }
+  const message = { template: 'dashboard-report', locale: 'en', data: {}, to: 'recipient@example.test', content, preparedPdf }
+  await expect(smtpChannel.send({ ...message, template: 'export-ready' }, config, context)).rejects.toThrow()
+  await expect(smtpChannel.send({ ...message, preparedPdf: { ...preparedPdf, bytes: Uint8Array.of(0) } }, config, context)).rejects.toThrow()
+  expect(failure.send).not.toHaveBeenCalled()
+  await expect(smtpChannel.send(message, config, context)).rejects.toThrow()
+  expect(failure.send).toHaveBeenCalledExactlyOnceWith({ from: config.from, to: message.to, ...content,
+    attachments: [{ filename: preparedPdf.filename, content: Buffer.from(preparedPdf.bytes),
+      contentType: 'application/pdf', contentDisposition: 'attachment' }],
+  })
+})

@@ -118,3 +118,35 @@ export async function writeApprovalRelease(directory: string, version: string, u
     [id, { ...installation, permissions: id === approvalPluginId ? permissions : [] }])))
   return { directory, plugins, trace }
 }
+
+export async function writeDashboardPdfFixture(directory: string) {
+  const installation = { id: 'pdf-chromium', package: '@fixture/dashboard-pdf', version: '1.0.0', trust: 'core' } as const
+  const root = join(directory, 'node_modules', installation.package)
+  const dist = join(root, 'dist')
+  const code = `import { v } from ${JSON.stringify(import.meta.resolve('@oxog/vld'))};
+    import { chromium } from ${JSON.stringify(import.meta.resolve('@playwright/test'))};
+    export default ctx => ctx.pdfRenderers.register({
+      name: 'chromium', configSchema: v.strictObject({}),
+      async render(input) {
+        const browser = await chromium.launch();
+        try {
+          const page = await browser.newPage({ javaScriptEnabled: false, offline: true });
+          await page.setContent(input.html);
+          return await page.pdf({ format: input.paper, landscape: input.orientation === 'landscape' });
+        } finally { await browser.close(); }
+      }
+    });`
+  await mkdir(dist, { recursive: true })
+  await Promise.all([
+    writeFile(join(root, 'package.json'), JSON.stringify({ name: installation.package, version: installation.version, type: 'module' })),
+    writeFile(join(dist, 'server.js'), code),
+    writeFile(join(dist, 'plugin.json'), JSON.stringify({
+      id: installation.id, version: installation.version, trust: installation.trust, engine: '*', license: 'MIT', author: 'Fixture',
+      displayName: { en: 'Dashboard PDF fixture' }, description: { en: 'Local Chromium PDF for the SMTP fixture' },
+      permissions: [], contributes: ['pdfRenderers'], entries: { server: './server.js' },
+      integrity: { server: `sha256-${createHash('sha256').update(code).digest('base64')}` },
+    })),
+  ])
+  await mergeLock(directory, { [installation.id]: { package: installation.package, version: installation.version, trust: installation.trust, permissions: [] } })
+  return installation
+}

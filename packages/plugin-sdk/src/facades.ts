@@ -136,6 +136,7 @@ export interface NotifyMessage<Recipient = unknown> {
     readonly fileId: string
     readonly pdf?: { readonly filename: string; readonly bytes: Uint8Array }
   }[]
+  readonly preparedPdf?: { readonly filename: string; readonly bytes: Uint8Array }
   readonly content?: { readonly subject: string; readonly text: string; readonly html: string }
 }
 

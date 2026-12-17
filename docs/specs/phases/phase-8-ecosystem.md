@@ -75,6 +75,8 @@ Rapor alıcının güncel pano ve kaynak izinleriyle hazırlanır. Kartlar pano 
 
 Dakikalık planlama etkin kuruluş atamasında süresi gelen programı kilitler. Güncel sahibi, çalışma alanını ve alıcıları birincilden doğrular. Aynı işlemde alıcı başına bir iç outbox isteği yazar ve sonraki zamanı ilerletir. Rol ve doğrudan üye eşleşmeleri birleşir. Kesintiden sonra gecikmiş program bir kez çalışır (ADR 1425).
 
+Teslim işçisi güncel programı, alıcıyı ve yapılandırılmış SMTP'yi doğrular. PDF için çizim sonrasında yetkili baskı içeriğini tekrar karşılaştırır. Bağlantı oturumlu pano yolunu kuruluş seçimiyle açar. PDF ek baytları işlemin belleğinde oluşturulur (ADR 1426).
+
 ### 2.3 MCP server (`mcp` eklentisi)
 
 - Taşıma: `/api/v1/plugins/mcp/mcp` üzerinde durumsuz Streamable HTTP ve vld doğrulamalı JSON-RPC. Her istek etkin kuruluş eklentisi ve geçerli tenant API anahtarı gerektirir. İlk `list_forms` aracı mevcut REST sorgusunu ve sayfalamayı kullanır. Bkz. ADR 1383.
@@ -349,7 +351,7 @@ Bölümler: Başlarken, Form oluşturma, Kurallar (ifade dili referansı, `05`'t
 - Kabul kriterleri: Yalnız pano sahibi programı okur, kaydeder ve duraklatır. Üye ve rol seçimi güncel pano görünürlüğüne uyar. Geçersiz cron, saat dilimi, alıcı ve eski ETag reddedilir. Etkinleştirilen program sunucu saatinden sonraki zamanı alır.
 
 ### P8-T03l — Zamanlanmış pano raporunu PDF ve e-postayla teslim et
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P8-T03la, P8-T03lb
 - Referans: §2.2, `06`, `07 §4.10`, ADR 1423, ADR 1424
 - Kabul kriterleri: Süresi gelen program aynı çalışma için alıcı başına tek teslim planlar. Pano ve kaynak izinleri güncel üyelikle doğrulanır. Yetkili alıcı PDF'i alır veya seçildiyse oturum gerektiren pano bağlantısını açar. Yetkisi kaldırılan alıcıya rapor gönderilmez.
@@ -363,7 +365,7 @@ Bölümler: Başlarken, Form oluşturma, Kurallar (ifade dili referansı, `05`'t
 - Doğrulama: PostgreSQL senaryosu güncel rol erişimini ve kuruluş sınırını sınadı. Chromium ile A4 baskıdan çıkarılan metin yedi kart türünü, gizlilik etiketini ve geniş tablo sütunlarını doğruladı. `pnpm verify` geçti.
 
 ### P8-T03lb — Program zamanı geldiğinde pano raporunu teslim et
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P8-T03lb1, P8-T03lb2
 - Referans: §2.2, `06`, ADR 1423, ADR 1424, ADR 1425
 - Kabul kriterleri: Program ve zaman seçimi alıcı başına tek teslim planlar. SMTP, yetki ve program güncelliği teslimden önce doğrulanır. PDF eki veya oturum gerektiren pano bağlantısı Mailpit provasına ulaşır.
@@ -377,10 +379,12 @@ Bölümler: Başlarken, Form oluşturma, Kurallar (ifade dili referansı, `05`'t
 - Doğrulama: PostgreSQL senaryosu iki eşzamanlı çalışmayı, örtüşen rol ve üye hedeflerini, devre dışı hesabı, atama ve rollback sınırını doğruladı. Eklenti aboneliği ve `pnpm verify` geçti.
 
 ### P8-T03lb2 — Planlanan raporu SMTP ile teslim et
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P8-T03lb1
-- Referans: §2.2, `06`, ADR 1423, ADR 1424, ADR 1425
+- Referans: §2.2, `06`, ADR 1423, ADR 1424, ADR 1425, ADR 1426
+- Dosyalar: çekirdek rapor tüketicisi, sunucu işçisi, SMTP ve SDK bildirim sözleşmesi, Mailpit testi
 - Kabul kriterleri: Güncel alıcı, program, kaynak izinleri ve e-posta sağlayıcısı teslimden önce yeniden doğrulanır. PDF eki veya oturum gerektiren pano bağlantısı Mailpit provasına ulaşır.
+- Doğrulama: Yapılandırılmış API ve işçi Mailpit üzerinden PDF ekini ve oturumlu pano bağlantısını teslim etti. PostgreSQL testi çizim sırasında kaldırılan kaynak izninin yeniden denemede maskelendiğini ve aynı isteğin bir kez tüketildiğini doğruladı. `pnpm verify` geçti.
 
 ### P8-T04a — MCP taşıması ve form listesi
 - [x] Durum

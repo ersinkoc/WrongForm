@@ -1989,6 +1989,7 @@
   "dashboards.reportSchedule": "Schedule report",
   "dashboards.reportScheduleDescription": "Choose when to email a report and which dashboard members should receive it.",
   "dashboards.reportDeliveryUnavailable": "Delivery is unavailable. You can save the schedule paused.",
+  "dashboards.reportPdfUnavailable": "PDF rendering is unavailable. Choose Dashboard link or save the schedule paused.",
   "dashboards.reportLink": "Dashboard link",
   "dashboards.reportMembers": "Members",
   "dashboards.reportRoles": "Roles",

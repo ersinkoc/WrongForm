@@ -28,7 +28,8 @@ const accessibleMembers = `
 
 export interface DashboardReportScheduling {
   readonly clock: CronScheduleClock
-  readonly available: boolean
+  readonly available: boolean | ((authority: SqlExecutor, tenantId: string) => Promise<boolean>)
+  readonly pdfAvailable?: (authority: SqlExecutor, tenantId: string) => Promise<boolean>
 }
 
 function scopeParameters(tenantId: string, dashboard: Pick<Dashboard, 'definition' | 'createdBy'>) {
@@ -37,17 +38,17 @@ function scopeParameters(tenantId: string, dashboard: Pick<Dashboard, 'definitio
 }
 
 export async function readDashboardReportRecipients(authority: SqlExecutor, tenantId: string,
-  dashboard: Pick<Dashboard, 'definition' | 'createdBy'>, targets: DashboardReportSchedule['recipients']) {
+  dashboard: Pick<Dashboard, 'definition' | 'createdBy'>, targets: DashboardReportSchedule['recipients'], userId?: string) {
   const users = targets.flatMap(target => target.kind === 'user' ? [target.userId] : [])
   const roles = targets.flatMap(target => target.kind === 'role' ? [target.roleKey] : [])
   const rows = await authority.query(`
     WITH members AS (${accessibleMembers})
-    SELECT id FROM members WHERE (id = ANY($5::text[]) OR role = ANY($6::text[]))
+    SELECT id FROM members WHERE (id = ANY($5::text[]) OR role = ANY($6::text[])) AND ($8::text IS NULL OR id = $8)
       AND EXISTS (SELECT 1 FROM members WHERE id = $2)
       AND ($7::text IS NULL OR EXISTS (SELECT 1 FROM core.workspaces
         WHERE tenant_id = $1 AND id = $7 AND archived_at IS NULL))
     ORDER BY id
-  `, [...scopeParameters(tenantId, dashboard), users, roles, dashboard.definition.workspaceId ?? null])
+  `, [...scopeParameters(tenantId, dashboard), users, roles, dashboard.definition.workspaceId ?? null, userId ?? null])
   return v.array(v.strictObject({ id: dashboardReportRequestedSchema.shape.userId })).parse(rows).map(row => row.id)
 }
 
@@ -80,7 +81,8 @@ export function createDashboardScheduleRoutes(kernel: TenantManagementKernel, sc
   async function load(tx: SqlExecutor, scope: ManagementScope, authority: SqlExecutor, id: string, lock = false) {
     const dashboard = await ownerDashboard(tx, authority, scope, id, lock)
     const [stored] = await tx.query(`SELECT ${columns} FROM plugin_analytics.dashboards WHERE tenant_id = $1 AND id = $2`, [scope.tenantId, id])
-    return { dashboard, state: stateRow.parse(stored) }
+    const available = typeof scheduling.available === 'function' ? await scheduling.available(authority, scope.tenantId) : scheduling.available
+    return { dashboard, state: stateRow.parse(stored), available }
   }
 
   return [{
@@ -88,8 +90,8 @@ export function createDashboardScheduleRoutes(kernel: TenantManagementKernel, sc
     authentication: 'required', parameters: [dashboardId],
     responses: { 200: { description: 'Dashboard report settings', schema: dashboardReportScheduleStateSchema, headers: etagHeader } },
     async handler({ params }) {
-      const { dashboard, state } = await read((tx, scope, _, authority) => load(tx, scope, authority, dashboardIdSchema.parse(params.id)))
-      return response(dashboard, state, scheduling.available)
+      const { dashboard, state, available } = await read((tx, scope, _, authority) => load(tx, scope, authority, dashboardIdSchema.parse(params.id)))
+      return response(dashboard, state, available)
     },
   }, {
     path: `${path}/recipients`, method: 'get', operationId: 'listDashboardReportRecipients',
@@ -123,10 +125,13 @@ export function createDashboardScheduleRoutes(kernel: TenantManagementKernel, sc
     responses: { 200: { description: 'Saved dashboard report settings', schema: dashboardReportScheduleStateSchema, headers: etagHeader } },
   }, async ({ request, params }, schedule) => {
     const id = dashboardIdSchema.parse(params.id)
-    const { dashboard, state } = await mutate(async (tx, scope, _, authority) => {
-      const { dashboard, state } = await load(tx, scope, authority, id, true)
-      checkRevision(request, stateVersion(dashboard, state, scheduling.available))
-      if (schedule.enabled && !scheduling.available) throw new WfError('conflict.dashboard_report_unavailable', 'Report delivery is unavailable')
+    const { dashboard, state, available } = await mutate(async (tx, scope, _, authority) => {
+      const { dashboard, state, available } = await load(tx, scope, authority, id, true)
+      checkRevision(request, stateVersion(dashboard, state, available))
+      if (schedule.enabled && !available) throw new WfError('conflict.dashboard_report_unavailable', 'Report delivery is unavailable')
+      if (schedule.enabled && schedule.format === 'pdf' && scheduling.pdfAvailable && !await scheduling.pdfAvailable(authority, scope.tenantId)) {
+        throw new WfError('conflict.dashboard_report_pdf_unavailable', 'PDF rendering is unavailable')
+      }
       const next = scheduling.clock.nextCronOccurrence(schedule.cron, schedule.timeZone, scope.now)
       if (!next || next <= scope.now) throw new WfError('validation.dashboard_report_cron', 'Choose a valid repeating time and time zone')
       const previous = state.schedule
@@ -139,8 +144,8 @@ export function createDashboardScheduleRoutes(kernel: TenantManagementKernel, sc
         UPDATE plugin_analytics.dashboards SET report_schedule = $3::text::jsonb, next_report_at = $4, report_schedule_revision = report_schedule_revision + 1
         WHERE tenant_id = $1 AND id = $2 AND created_by = $5 RETURNING ${columns}
       `, [scope.tenantId, id, JSON.stringify(schedule), nextAt, scope.actor.id])
-      return { dashboard, state: stateRow.parse(saved) }
+      return { dashboard, state: stateRow.parse(saved), available }
     })
-    return response(dashboard, state, scheduling.available)
+    return response(dashboard, state, available)
   })]
 }

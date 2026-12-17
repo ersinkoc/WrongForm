@@ -1,8 +1,8 @@
 import { fileURLToPath } from 'node:url'
 import { v } from '@oxog/vld'
-import { createIdentitySessions, createWrongformKernel, dashboardReportRecipientsSchema, dashboardReportScheduleStateSchema, emptySchema, newId,
+import { createIdentitySessions, createWrongformKernel, dashboardReportRecipientsSchema, dashboardReportScheduleStateSchema, emptySchema, EventProcessor, newId,
   runMigrations, systemRolePermissions } from '@wrongform/kernel'
-import { createDashboardReportDispatcher, createDashboardRoutes, createHttpApp, createSessionAuthenticator, prepareDashboardReportPdf, renderDashboardReportPdf, sessionCookies } from '@wrongform/server'
+import { createDashboardReportDispatcher, createDashboardRoutes, createFormEmailRenderer, createHttpApp, createSessionAuthenticator, prepareDashboardReportPdf, registerDashboardReportDelivery, renderDashboardReportPdf, sessionCookies } from '@wrongform/server'
 import { expect, test } from 'vitest'
 import { identityDatabase } from './identity-test-fixture.js'
 import { PostgresJobQueue } from './pg-boss.js'
@@ -48,10 +48,12 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('enforces dashboard man
           },
         })
       }
+      let onPdf: ((html: string) => Promise<void>) | undefined
       kernel.registries.pdfRenderers.registerForReload('pdf-chromium', {
         name: 'chromium', configSchema: v.strictObject({}), async render(input) {
           expect(kernel.requests.require().actor?.kind).toBe('user')
           expect(input.html).toContain('Monthly report')
+          await onPdf?.(input.html)
           return Buffer.from('%PDF-1.7')
         },
       })
@@ -311,6 +313,33 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('enforces dashboard man
       const advanced = dashboardReportScheduleStateSchema.parse(await (await owner(schedulePath)).json())
       expect(advanced.nextAt).toBe(clock.nextCronOccurrence(plan.cron, plan.timeZone, tickAt)?.toISOString())
       expect((await owner(schedulePath, 'PUT', plan, { 'If-Match': getTag(activated) })).status).toBe(409)
+      const [deliveryEvent] = await pool.query(`
+        SELECT payload FROM core.outbox WHERE tenant_id = $1 AND type = 'core.dashboard_report_requested'
+          AND payload->'subject'->>'id' = $2 AND payload->'data'->>'userId' = $3
+      `, [first.tenantId, reportId, recipient.id])
+      const sent: string[] = []
+      const subscription = registerDashboardReportDelivery({ kernel: reportKernel, publicUrl: origin,
+        render: await createFormEmailRenderer(), smtpAvailable: async () => true, send: async (_, message) => {
+          expect(message.preparedPdf?.filename).toBe('dashboard-report-' + dueAt.toISOString().slice(0, 10) + '.pdf')
+          sent.push(String(message.to))
+        } })
+      const outbox = kernel.events.outbox ?? expect.unreachable('Expected the report outbox')
+      const processor = new EventProcessor(outbox, kernel.events.consumers, () => tickAt)
+      await pool.query("UPDATE core.roles SET permissions = array_append(permissions, 'analytics:read') WHERE tenant_id = $1 AND key = 'admin'", [first.tenantId])
+      onPdf = async html => {
+        expect(html).toContain('Support form')
+        await pool.query("UPDATE core.roles SET permissions = array_remove(permissions, 'analytics:read') WHERE tenant_id = $1 AND key = 'admin'", [first.tenantId])
+      }
+      await expect(processor.consume(subscription.id, deliveryEvent?.payload)).rejects.toMatchObject({ code: 'dashboard.report_changed' })
+      expect(sent).toEqual([])
+      onPdf = async html => {
+        expect(html).toContain('Widget unavailable')
+        expect(html).not.toContain('Support form')
+      }
+      expect(await processor.consume(subscription.id, deliveryEvent?.payload)).toBe('consumed')
+      expect(await processor.consume(subscription.id, deliveryEvent?.payload)).toBe('duplicate')
+      expect(sent).toEqual(['first-admin@example.test'])
+      onPdf = undefined
       const currentTag = getTag(await owner(schedulePath))
       const beforeVisibility = await owner(roleRestricted)
       expect((await owner(roleRestricted, 'PATCH', { ...definition, workspaceId: first.workspaceId, ...widgetDefinition(first.formId) },

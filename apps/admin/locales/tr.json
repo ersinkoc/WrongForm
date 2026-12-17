@@ -1989,6 +1989,7 @@
   "dashboards.reportSchedule": "Raporu zamanla",
   "dashboards.reportScheduleDescription": "Raporun ne zaman e-postalanacağını ve hangi pano üyelerinin alacağını seç.",
   "dashboards.reportDeliveryUnavailable": "Teslimat şu anda kullanılamıyor. Programı duraklatılmış olarak kaydedebilirsin.",
+  "dashboards.reportPdfUnavailable": "PDF oluşturma şu anda kullanılamıyor. Pano bağlantısını seçebilir veya programı duraklatılmış kaydedebilirsin.",
   "dashboards.reportLink": "Pano bağlantısı",
   "dashboards.reportMembers": "Üyeler",
   "dashboards.reportRoles": "Roller",
