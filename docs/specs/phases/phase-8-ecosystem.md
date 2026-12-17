@@ -172,6 +172,7 @@ interface SigningProviderDef {
 - npm görünümü `wrongform-plugin` etiketli sürümlerin doğrulanmış arşiv bildirgelerini okur. Provenance rozeti kabul edilmiş SLSA kaynak beyanını ve aynı sürümün SHA-512 eşleşmesini gerektirir. npm taraması paket kodunu çalıştırmaz. Sonuçta topluluk uyumluluğu ayrı bir doğrulama olarak görünür (ADR 1434).
 - Gece koşusu doğrulanmış npm arşivlerinin dağıtım girişlerini ağsız, salt okunur ve kaynakları sınırlandırılmış konteynerde denetler. Dizinde bu sonuç provenance rozetinden ayrı görünür (ADR 1435).
 - **SDK 1.0:** public API incelemesi (`packages/plugin-sdk/api.md` üzerinden), `@deprecated` öğelerin kaldırılması, semver ve deprecation politikası dokümanı (`docs/plugin-sdk/versioning.md`), 1.x boyunca kırıcı değişiklik yok.
+- SDK denetimi dağıtılan deklarasyonlardan katkı tablosunu üretir ve hook kataloğundaki adları denetler. Rehberler tam imzalar için API raporuna bağlanır (ADR 1436).
 
 ### 2.9 Dokümantasyon sitesi (`apps/docs`)
 
@@ -753,9 +754,17 @@ Bölümler: Başlarken, Form oluşturma, Kurallar (ifade dili referansı, `05`'t
 - İş: statik site üretimi, npm taraması, gece uyumluluk koşusu, rozetler.
 - Kabul kriterleri: Birinci parti tüm eklentiler matriste yeşil.
 
+### P8-T14a — SDK katkı tablosunu ve hook kataloğunu doğrula
+- [x] Durum
+- Bağımlılık: P8-T12a, P8-T12b, P8-T12c, P8-T12d, P8-T12e
+- Referans: §2.8, `06 §4`, `06 §5`, `06 §7`, `06 §8`, ADR 0046, ADR 1436
+- Dosyalar: `tooling/sdk-api/*`, `packages/plugin-sdk/api.md`, `docs/specs/06-plugin-sdk.md`
+- Kabul kriterleri: Paket deklarasyonlarından katkı adı, giriş ve kayıt yöntemleri üretilir. `pnpm sdk:api:check` eskimiş tabloyu ve eksik, fazla veya yinelenen hook adını reddeder. API raporu değişmeden de belge kayması algılanır. Rapor, girişlerce paylaşılan paket içi deklarasyonları da içerir.
+- Doğrulama: 31 katkı ve 20 hook adı derlenen SDK ile doğrulandı. Ayrı dizine kurulan paket arşivlerinden iki giriş ve dört bağlam Node.js ile çalıştırıldı ve strict TypeScript denetiminden geçti. `pnpm sdk:api:check` ve `pnpm verify` geçti.
+
 ### P8-T14 — SDK 1.0 incelemesi
 - [ ] Durum
-- Bağımlılık: P8-T12
+- Bağımlılık: P8-T12, P8-T14a
 - Referans: §2.8, `06`
 - Dosyalar: `packages/plugin-sdk/*`, `docs/plugin-sdk/versioning.md`
 - İş: API incelemesi, isim tutarlılığı, deprecation temizliği, `06-plugin-sdk.md`'nin koda göre son güncellemesi.

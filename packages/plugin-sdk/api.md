@@ -293,3 +293,1999 @@ export { Address, BlockFragment, DisplayPrintBlock, FieldNode, FieldPrintCheckli
 export { A as AddressChoices, a as AddressFormatDef, c as AdminPageProps, B as BlockDef, t as BuilderContext, u as BuilderLintContext, v as BuilderLintDef, w as BuilderPanelDef, x as BuilderPanelProps, y as ClientComponent, z as DashboardWidgetInspectorProps, E as DashboardWidgetProps, G as DataSourceContext, I as DataSourceDef, J as DisplayRendererProps, Z as FieldCheckIssue, _ as FieldPrintContext, $ as FieldRendererProps, a0 as FieldTypeDef, a1 as FieldValidateContext, a5 as FormContributionRegistries, ao as LocaleRegistry, av as NamedComponentRegistry, aw as NamedContribution, aS as PaymentIntent, a_ as PdfElementInspectorProps, a$ as PdfElementMetadata, b0 as PdfElementRenderModel, b3 as PdfLayoutEditorDef, b4 as PdfLayoutEditorForm, b5 as PdfLayoutEditorProps, b6 as PdfLayoutElementEditor, b9 as PdfOverlayAcroBinding, ba as PdfOverlayAcroFormEditorProps, bb as PdfOverlayBinding, bd as PdfOverlayCanvasProps, be as PdfOverlayCharacterBoxes, bg as PdfOverlayDraft, bl as PdfOverlayPlacementFrame, bm as PdfOverlayPlacementInspectorProps, bn as PdfOverlayPlacementStyle, bp as PdfOverlayRect, br as PdfOverlayTemplateDeserializer, bs as PdfOverlayTemplateSerializer, bz as PhoneMetaDef, bM as PluginSetup, bP as PrintContext, bQ as PrintModel, bS as RemoteValidatorContext, bT as RemoteValidatorDef, bX as RuntimeContext, cC as UploadApi, cD as ValidateContext, cE as ValidatorDef, V as VldSchema, cN as WorkflowInspectorOption, cO as WorkflowInspectorProps, cV as defineBlock, cW as defineBuilder, cX as defineDataSource, cY as defineFieldType, cZ as defineFunction, c_ as definePrint, c$ as defineRemoteValidator, d0 as defineRuntime, d2 as defineValidator, d3 as overlayCharacterPitch, d4 as printableFieldNodes } from './client-CIZB4U59.js';
 import '@oxog/vld';
 ```
+
+## Shared declarations
+
+### Shared declarations in `dist/client-CIZB4U59.d.ts`
+
+```ts
+import { ExprType, FieldData, FieldValidationContext, ContributionIssue, ExprFunctionDef, NodeState, EvaluationScope, FormState } from '@wrongform/engine';
+import { Option, Text, PhoneMeta, BlockFragment, Node, FormSchema, Issue, FieldNode, DigitizeFieldHint, FieldPrintValue, DisplayPrintBlock, AiFeature, PageId, NodeId, NodeType, FormAnalyticsFunnel, FormChoiceDistribution, DashboardWorkflow, FileRef, DisplayNode, FormValues, Expr, SlaSpec, DataKey, PrintSettings } from '@wrongform/schema';
+import { v } from '@oxog/vld';
+
+type VldSchema<Value = unknown> = v.Schema<Value, unknown, unknown>;
+type PluginSetup<Context> = (context: Context) => void | Promise<void>;
+interface NamedContribution {
+    readonly name: string;
+}
+type ClientComponent<Props> = (props: Props) => unknown;
+type AddressChoices = {
+    readonly kind: 'list';
+    readonly options: readonly Option[];
+} | {
+    readonly kind: 'dependent';
+    readonly parent: string;
+    readonly byValue: Readonly<Record<string, readonly Option[]>>;
+};
+interface AddressFormatDef {
+    readonly country: string;
+    readonly fields: readonly {
+        readonly key: string;
+        readonly label: Text;
+        readonly required: boolean;
+        readonly dataSource?: string;
+        readonly choices?: AddressChoices;
+        readonly pattern?: string;
+    }[];
+    readonly printTemplate: string;
+}
+type PhoneMetaDef = PhoneMeta;
+interface LocaleRegistry {
+    registerMessages(locale: string, messages: Readonly<Record<string, string>>): void;
+    registerAddressFormat(definition: AddressFormatDef): void;
+    registerPhoneMeta(definition: PhoneMetaDef): void;
+}
+
+type FieldValidateContext = FieldValidationContext;
+type ValidateContext = FieldValidationContext;
+interface FieldCheckIssue extends Pick<Issue, 'severity' | 'path'> {
+    readonly code: string;
+    readonly message?: string;
+}
+interface FieldDefinition<Props, Value> {
+    readonly name: string;
+    readonly version: number;
+    readonly category: 'basic' | 'choice' | 'date' | 'media' | 'structure' | 'computed' | 'display' | 'locale' | 'payment';
+    readonly icon: string;
+    readonly label: Text;
+    readonly propsSchema: VldSchema<Props>;
+    readonly defaultProps: NoInfer<Props>;
+    readonly defaultValueExpression?: string;
+    readonly managedValueExpression?: (props: Props) => string | undefined;
+    readonly designOnly?: (props: Props) => boolean;
+    readonly exprType: ExprType | ((props: Props) => ExprType);
+    readonly expressions?: Readonly<Record<string, ExprType>>;
+    readonly textTemplates?: readonly string[];
+    readonly normalize?: (raw: unknown, props: Props, fieldData?: FieldData) => Value | null;
+    readonly isEmpty?: (value: Value, props: Props) => boolean;
+    readonly validate?: (value: Value, props: Props, context: FieldValidateContext) => readonly ContributionIssue[];
+    readonly check?: (node: Node, schema: FormSchema, fieldData?: FieldData) => readonly FieldCheckIssue[];
+    readonly pluginDependencies?: (props: Props, fieldData?: FieldData) => readonly string[];
+    readonly migrateProps?: (fromVersion: number, props: unknown) => Props;
+    readonly pii?: boolean;
+    readonly export?: {
+        columns(node: FieldNode, props: Props): readonly {
+            readonly suffix: string;
+            readonly label: Text;
+        }[];
+        cells(value: Value | undefined, props: Props, locale: string): readonly (string | number | boolean | null)[];
+    };
+    readonly ai: {
+        readonly description: string;
+        readonly propsHint?: string;
+        readonly digitize?: DigitizeFieldHint;
+        readonly examples?: readonly {
+            readonly prompt: string;
+            readonly props: Partial<Props>;
+        }[];
+    };
+}
+interface FieldPrintContext {
+    readonly locale: string;
+    readonly defaultLocale: string;
+    readonly showEmpty: boolean;
+    readonly showAllOptions?: boolean;
+    readonly options?: readonly Option[];
+    readonly fieldData?: FieldData;
+}
+type FieldTypeDef<Props, Value> = FieldDefinition<Props, Value> & ({
+    readonly kind: 'field';
+    readonly valueSchema: (props: Props) => VldSchema<Value>;
+    readonly fieldPrint?: (value: Value | undefined, props: Props, context: FieldPrintContext) => FieldPrintValue | null | undefined;
+} | {
+    readonly kind: 'section' | 'repeat';
+    readonly valueSchema?: (props: Props) => VldSchema<Value>;
+} | {
+    readonly kind: 'display';
+    readonly valueSchema?: (props: Props) => VldSchema<Value>;
+    readonly displayPrint?: (props: Props, locale: string, defaultLocale: string) => DisplayPrintBlock | undefined;
+});
+interface ValidatorDef<Params> {
+    readonly name: string;
+    readonly paramsSchema: VldSchema<Params>;
+    readonly scope?: 'repeat';
+    readonly expressions?: Readonly<Record<string, ExprType>>;
+    readonly appliesTo: readonly ExprType[] | 'any';
+    readonly validate: (value: unknown, params: NoInfer<Params>, context: ValidateContext) => ContributionIssue | null;
+    readonly messageKey: string;
+    readonly ai: {
+        readonly description: string;
+    };
+}
+interface DataSourceContext {
+    readonly tenantId: string;
+    readonly locale: string;
+    readonly signal: AbortSignal;
+}
+type RemoteValidatorContext = DataSourceContext;
+interface DataSourceDef<Params> {
+    readonly name: string;
+    readonly paramsSchema: VldSchema<Params>;
+    readonly cacheTtlSeconds: number;
+    readonly fetch: (params: NoInfer<Params>, context: DataSourceContext) => Promise<readonly Option[]>;
+    readonly static?: boolean;
+}
+interface RemoteValidatorDef<Params> {
+    readonly name: string;
+    readonly paramsSchema: VldSchema<Params>;
+    readonly timeoutMs: number;
+    readonly cacheTtlSeconds: number;
+    readonly run: (params: NoInfer<Params>, context: RemoteValidatorContext) => Promise<{
+        readonly valid: boolean;
+        readonly data?: Readonly<Record<string, unknown>>;
+        readonly messageKey?: string;
+    }>;
+}
+interface BlockDef {
+    readonly name: string;
+    readonly label: Text;
+    readonly category: string;
+    readonly fragment: BlockFragment;
+    readonly ai: {
+        readonly description: string;
+    };
+}
+interface FormContributionRegistries {
+    readonly fields: {
+        register<Props, Value>(definition: FieldTypeDef<Props, Value>): void;
+    };
+    readonly validators: {
+        register<Params>(definition: ValidatorDef<Params>): void;
+    };
+    readonly functions: {
+        register(definition: ExprFunctionDef): void;
+    };
+    readonly dataSources: {
+        register<Params>(definition: DataSourceDef<Params>): void;
+    };
+    readonly remoteValidators: {
+        register<Params>(definition: RemoteValidatorDef<Params>): void;
+    };
+    readonly blocks: {
+        register(definition: BlockDef): void;
+    };
+}
+declare function defineFieldType<Props, Value>(definition: FieldTypeDef<Props, Value>): FieldTypeDef<Props, Value>;
+declare function defineValidator<Params>(definition: ValidatorDef<Params>): ValidatorDef<Params>;
+declare function defineFunction<const Definition extends ExprFunctionDef>(definition: Definition): Definition;
+declare function defineDataSource<Params>(definition: DataSourceDef<Params>): DataSourceDef<Params>;
+declare function defineRemoteValidator<Params>(definition: RemoteValidatorDef<Params>): RemoteValidatorDef<Params>;
+declare function defineBlock<const Definition extends BlockDef>(definition: Definition): Definition;
+
+interface EventSubject {
+    readonly type: string;
+    readonly id: string;
+}
+interface EventEnvelope<Data = unknown> {
+    readonly id: string;
+    readonly type: string;
+    readonly version: number;
+    readonly tenantId: string | null;
+    readonly occurredAt: string;
+    readonly actor: {
+        readonly type: 'user' | 'respondent' | 'apiKey' | 'system' | 'plugin';
+        readonly id: string | null;
+    };
+    readonly subject: EventSubject;
+    readonly data: Data;
+    readonly correlationId: string;
+    readonly causationId?: string;
+}
+type EventData = null | boolean | number | string | readonly EventData[] | {
+    readonly [key: string]: EventData;
+};
+interface EventHandlerContext {
+    readonly tenantId: string | null;
+    readonly now: Date;
+    readonly signal: AbortSignal;
+}
+type EventHandler = (event: EventEnvelope, context: EventHandlerContext) => void | Promise<void>;
+interface PluginEventContext {
+    on(pattern: string, handler: EventHandler, options: {
+        readonly consumer: string;
+    }): void;
+    define(name: string, version: number, schema: v.Schema<unknown, unknown, unknown>): void;
+    emit(name: string, data: unknown, options: {
+        readonly subject: EventSubject;
+        readonly tenantId?: string;
+    }): Promise<void>;
+}
+interface PluginAuditContext {
+    captureCoreEvents(): void;
+}
+
+type AiContentPart = {
+    readonly type: 'text';
+    readonly text: string;
+} | {
+    readonly type: 'image';
+    readonly mime: 'image/png' | 'image/jpeg' | 'image/webp';
+    readonly data: Uint8Array;
+};
+interface AiToolCall {
+    readonly id: string;
+    readonly name: string;
+    readonly input: EventData;
+}
+type AiMessage = {
+    readonly role: 'system' | 'user';
+    readonly content: string | readonly AiContentPart[];
+} | {
+    readonly role: 'assistant';
+    readonly content: string | readonly AiContentPart[];
+    readonly toolCalls?: readonly AiToolCall[];
+} | {
+    readonly role: 'tool';
+    readonly toolCallId: string;
+    readonly content: string;
+};
+interface AiToolSpec {
+    readonly name: string;
+    readonly description: string;
+    readonly inputSchema: Readonly<Record<string, unknown>>;
+}
+interface AiResponseData {
+    readonly values: EventData;
+    readonly sensitive: readonly (readonly (string | number)[])[];
+}
+interface AiChatRequest {
+    readonly feature: AiFeature;
+    readonly messages: readonly AiMessage[];
+    readonly tools?: readonly AiToolSpec[];
+    readonly toolChoice?: 'auto' | {
+        readonly name: string;
+    };
+    readonly responseFormat?: {
+        readonly type: 'json_schema';
+        readonly schema: Readonly<Record<string, unknown>>;
+    };
+    readonly maxOutputTokens?: number;
+    readonly stream: boolean;
+    readonly signal?: AbortSignal;
+    readonly responseData?: AiResponseData;
+}
+type AiChunk = {
+    readonly type: 'text';
+    readonly delta: string;
+} | {
+    readonly type: 'toolCall';
+    readonly id: string;
+    readonly name?: string;
+    readonly inputDelta: string;
+} | {
+    readonly type: 'usage';
+    readonly inputTokens: number;
+    readonly outputTokens: number;
+} | {
+    readonly type: 'done';
+};
+interface AiModelInfo {
+    readonly id: string;
+    readonly contextTokens?: number;
+    readonly vision?: boolean;
+    readonly tools?: boolean;
+    readonly jsonSchema?: boolean;
+    readonly local: boolean;
+}
+declare class AiProviderHttpError extends Error {
+    readonly status: number;
+    readonly code = "ai.provider_http_error";
+    constructor(status: number, message: string);
+}
+interface AiProviderDef<Config = unknown> {
+    readonly name: string;
+    readonly configSchema: VldSchema<Config>;
+    listModels(config: NoInfer<Config>, signal?: AbortSignal): Promise<readonly AiModelInfo[]>;
+    chat(config: NoInfer<Config>, request: Omit<AiChatRequest, 'responseData'> & {
+        readonly model: string;
+    }): AsyncIterable<AiChunk>;
+}
+interface OllamaTransport {
+    listModels(signal?: AbortSignal): Promise<Response>;
+    inspectModel(model: string, signal?: AbortSignal): Promise<Response>;
+    chat(payload: Readonly<Record<string, unknown>>, options: {
+        readonly stream: boolean;
+        readonly signal?: AbortSignal;
+    }): Promise<Response>;
+}
+interface AiFacade {
+    chat(request: AiChatRequest): AsyncIterable<AiChunk>;
+}
+
+interface FormTemplateDef {
+    readonly name: string;
+    readonly category: string;
+    readonly locale: string;
+    readonly schema: FormSchema;
+}
+interface AiToolContext {
+    readonly tenantId: string;
+    readonly feature: AiFeature;
+    readonly signal: AbortSignal;
+    readonly form?: {
+        readonly id: string;
+        readonly schema: FormSchema;
+    };
+    readonly selection?: readonly string[];
+}
+interface AiToolDef<Input = unknown, Output = unknown> {
+    readonly name: string;
+    readonly description: string;
+    readonly features: readonly AiFeature[];
+    readonly inputSchema: VldSchema<Input>;
+    run(input: NoInfer<Input>, context: AiToolContext): Promise<Output>;
+}
+interface AdminPageProps {
+    readonly locale: string;
+}
+interface AdminPageDef {
+    readonly id: string;
+    readonly path: string;
+    readonly title: Text;
+    readonly permission: string;
+    readonly nav?: {
+        readonly label: Text;
+        readonly icon?: string;
+        readonly order?: number;
+    };
+}
+interface WidgetQueryContext {
+    readonly tenantId: string;
+    readonly locale: string;
+    readonly signal: AbortSignal;
+    formMetrics(formId: string): Promise<Pick<FormAnalyticsFunnel, 'title' | 'from' | 'to' | 'totals' | 'days'>>;
+    formChoiceDistribution(formId: string, version: number, fieldId: string): Promise<FormChoiceDistribution & {
+        readonly title: string;
+        readonly fieldLabel: string;
+    }>;
+    workflowMetrics(formId: string, workflowId: string, version: number, days: 7 | 30 | 90): Promise<Omit<DashboardWorkflow, 'kind'>>;
+}
+interface DashboardWidgetReport<Data = unknown> {
+    readonly kind: 'extension';
+    readonly title: string;
+    readonly summary: string;
+    readonly data: Data;
+}
+interface DashboardWidgetProps<Config = unknown, Data = unknown> {
+    readonly config: Config;
+    readonly data: Data;
+    readonly locale: string;
+}
+interface DashboardWidgetInspectorProps<Config = unknown> {
+    readonly config: Config;
+    readonly locale: string;
+    readonly disabled: boolean;
+    onChange(config: Config): void;
+}
+interface DashboardWidgetDef<Config = unknown, Result = unknown> {
+    readonly name: string;
+    readonly label: Text;
+    readonly icon: string;
+    readonly configSchema: VldSchema<Config>;
+    readonly defaultSize: {
+        readonly w: number;
+        readonly h: number;
+    };
+    query(config: NoInfer<Config>, context: WidgetQueryContext): Promise<Result>;
+}
+interface BuilderPanelProps {
+    readonly schema: Readonly<FormSchema>;
+    readonly pageId?: PageId;
+    readonly selection: readonly NodeId[];
+    readonly locale: string;
+}
+interface BuilderPanelDef<Props = unknown> {
+    readonly name: string;
+    readonly label: Text;
+    readonly area: 'left' | 'right';
+    readonly component: ClientComponent<Props>;
+}
+interface BuilderLintContext {
+    isPii(type: NodeType, version: number): boolean;
+}
+interface BuilderLintDef {
+    readonly name: string;
+    run(schema: FormSchema, context?: BuilderLintContext): readonly ContributionIssue[];
+}
+interface NamedComponentRegistry {
+    register<Props>(definition: {
+        readonly name: string;
+        readonly component: ClientComponent<Props>;
+    }): void;
+}
+
+interface UploadApi {
+    upload(file: File, options?: {
+        readonly signal?: AbortSignal;
+        readonly onProgress?: (loaded: number, total: number) => void;
+        readonly retainLocalPreview?: boolean;
+        readonly waitForScan?: boolean;
+        readonly onScanPending?: () => void;
+        readonly replaceFileId?: string;
+    }): Promise<FileRef>;
+    cancel?(file: File): Promise<void>;
+    remove?(fileId: string): Promise<void>;
+    localPreview?(fileId: string): Blob | undefined;
+    discardLocalPreview?(fileId: string): void;
+}
+interface FieldRendererProps<Props, Value> {
+    readonly node: FieldNode;
+    readonly props: Props;
+    readonly value: Value | null;
+    readonly state: NodeState;
+    readonly mode: 'fill' | 'design' | 'readonly';
+    readonly locale: string;
+    readonly fieldData?: FieldData;
+    readonly t: (key: string, params?: Readonly<Record<string, unknown>>) => string;
+    readonly onChange: (value: Value | null) => void;
+    readonly onBlur: () => void;
+    readonly ids: {
+        readonly input: string;
+        readonly label: string;
+        readonly description: string;
+        readonly error: string;
+    };
+    readonly control?: {
+        readonly required: boolean;
+        readonly 'aria-describedby'?: string;
+        readonly 'aria-invalid'?: true;
+    };
+    readonly placeholder?: string;
+    readonly uploads: UploadApi;
+    readonly searchDatasetOptions?: (query: string) => void;
+    readonly dataSource: (id: string, params: Readonly<Record<string, unknown>>) => Promise<readonly Option[]>;
+}
+interface DisplayRendererProps<Props> extends Pick<FieldRendererProps<Props, never>, 'mode' | 'locale' | 't'> {
+    readonly node: DisplayNode;
+    readonly props: Props;
+    readonly defaultLocale: string;
+    readonly interpolate: (text: Text) => string;
+    readonly localAsset?: (fileId: string) => Blob | undefined;
+}
+interface RuntimeContext extends Pick<FormContributionRegistries, 'validators' | 'functions'> {
+    readonly fields: FormContributionRegistries['fields'] & {
+        registerRenderer<Props, Value>(name: string, component: ClientComponent<FieldRendererProps<Props, Value>>): void;
+        registerDisplayRenderer<Props>(name: string, component: ClientComponent<DisplayRendererProps<Props>>): void;
+    };
+    readonly locales: LocaleRegistry;
+    readonly paymentProviders: NamedComponentRegistry;
+}
+declare function defineRuntime<Setup extends PluginSetup<RuntimeContext>>(setup: Setup): Setup;
+
+interface PluginConfigContext<Config = unknown> {
+    platform(): Config;
+    forTenant(tenantId: string): Promise<Config>;
+}
+
+type Data = Readonly<Record<string, unknown>>;
+type Definition<Input, Write extends keyof Input = never> = {
+    readonly input: Readonly<Input>;
+    readonly output: Readonly<Partial<Pick<Input, Write>>>;
+};
+interface HookIssue {
+    readonly code: string;
+    readonly path: readonly (string | number)[];
+    readonly message?: string;
+    readonly messageKey?: string;
+    readonly severity?: 'error' | 'warning';
+}
+type HookActor = {
+    readonly kind: 'user' | 'respondent' | 'apiKey' | 'plugin';
+    readonly id: string;
+} | {
+    readonly kind: 'system';
+    readonly id?: string;
+};
+type SessionRequest = Readonly<{
+    ip: string;
+    country?: string;
+    userAgent?: string;
+}>;
+type SubmissionValidation<Values = Readonly<FormValues>> = {
+    schema: FormSchema;
+    values: Values;
+    session: Data;
+};
+interface HookMap {
+    'form.ops.beforeApply': Definition<{
+        form: Data;
+        ops: readonly Data[];
+        actor: HookActor;
+    }, 'ops'>;
+    'form.beforePublish': Definition<{
+        form: Data;
+        schema: FormSchema;
+        issues: readonly HookIssue[];
+    }, 'issues'>;
+    'runtime.bootstrap': Definition<{
+        form: Data;
+        version: Data;
+        link: Data;
+        payload: Data;
+    }, 'payload'>;
+    'session.beforeStart': Definition<{
+        link: Data;
+        request: SessionRequest;
+    }>;
+    'submission.beforeValidate': Definition<SubmissionValidation<Data>, 'values'>;
+    'submission.validate': Definition<SubmissionValidation & {
+        issues: readonly HookIssue[];
+    }, 'issues'>;
+    'submission.beforeSave': Definition<{
+        submission: Data;
+    }, 'submission'>;
+    'submission.beforeStatusChange': Definition<{
+        submission: Data;
+        from: string;
+        to: string;
+        actor: HookActor;
+    }>;
+    'file.beforeAccept': Definition<{
+        file: Data;
+        owner: Data;
+        sniffedMime: string;
+        action?: 'accept' | 'quarantine' | 'reject';
+        reason?: string;
+    }, 'action' | 'reason'>;
+    'export.row': Definition<{
+        form: Data;
+        columns: readonly Data[];
+        row: readonly unknown[];
+    }, 'row'>;
+    'webhook.beforeDeliver': Definition<{
+        webhook: Data;
+        event: Data;
+        payload: Data;
+    }, 'payload'>;
+    'notify.beforeSend': Definition<{
+        channel: Data;
+        message: Data;
+    }, 'message'>;
+    'http.csp': Definition<{
+        surface: 'admin' | 'runtime';
+        directives: Readonly<Record<string, readonly string[]>>;
+    }, 'directives'>;
+    'document.beforeRender': Definition<{
+        submission: Data;
+        template: Data;
+        model: Readonly<Pick<PrintModel, 'options'>>;
+    }, 'model'>;
+    'document.afterRender': Definition<{
+        document: Data;
+        bytes: Uint8Array;
+    }, 'bytes'>;
+    'ai.beforeRequest': Definition<{
+        feature: string;
+        request: Data;
+    }, 'request'>;
+    'ai.afterResponse': Definition<{
+        feature: string;
+        request: Data;
+        response: Data;
+    }, 'response'>;
+    'workflow.beforeTransition': Definition<{
+        run: Data;
+        step: Data;
+        transition: Data;
+        actor: HookActor;
+    }>;
+    'auth.beforeLogin': Definition<{
+        user: Data;
+        method: string;
+        request: SessionRequest;
+    }>;
+    'audit.redact': Definition<{
+        entry: Data;
+    }, 'entry'>;
+}
+type HookName = keyof HookMap;
+type HookInput<Name extends HookName> = HookMap[Name]['input'];
+type OutputByHook = {
+    [Name in HookName]: keyof HookMap[Name]['output'] extends never ? void : HookMap[Name]['output'] | void;
+};
+type HookOutput<Name extends HookName> = OutputByHook[Name];
+interface HookInvocation {
+    readonly tenantId: string | null;
+    readonly requestId?: string;
+}
+interface HookContext extends HookInvocation {
+    readonly signal: AbortSignal;
+    veto(code: `${string}.${string}`, message: string): never;
+}
+type HookHandler<Name extends HookName> = (input: HookInput<Name>, context: HookContext) => HookOutput<Name> | Promise<HookOutput<Name>>;
+interface HookOptions {
+    readonly priority?: number;
+}
+
+type HttpMethod = 'GET' | 'HEAD' | 'POST' | 'PUT' | 'PATCH' | 'DELETE' | 'OPTIONS';
+interface PluginRouteContext<Body = unknown> {
+    readonly tenantId: string | null;
+    readonly params: Readonly<Record<string, string>>;
+    readonly body: Body;
+    readonly signal: AbortSignal;
+}
+type RouteHandler<Body = unknown> = (request: Request, context: PluginRouteContext<Body>) => Response | Promise<Response>;
+interface PluginRouteOptions<Body = unknown> {
+    readonly auth: 'admin' | 'apiKey' | 'public';
+    readonly permission?: string;
+    readonly bodySchema?: VldSchema<Body>;
+}
+interface PluginHttpContext {
+    route<Body = unknown>(method: HttpMethod, path: string, handler: RouteHandler<NoInfer<Body>>, options: PluginRouteOptions<Body>): void;
+}
+type AuthRouteRegistrar = PluginHttpContext;
+interface PasswordCredentials {
+    readonly email: string;
+    readonly password: string;
+}
+interface PasswordVerifier {
+    verify(credentials: PasswordCredentials): Promise<string | null>;
+}
+interface TotpSessionProof {
+    readonly token: string;
+    readonly csrfToken: string;
+}
+interface TotpEnrollment {
+    readonly secret: string;
+    readonly uri: string;
+    readonly expiresAt: string;
+}
+interface TotpConfirmation extends TotpSessionProof {
+    readonly recoveryCodes: readonly string[];
+}
+interface TotpProvider {
+    setup(proof: TotpSessionProof): Promise<TotpEnrollment>;
+    confirm(proof: TotpSessionProof, code: string): Promise<TotpConfirmation>;
+    verify(proof: TotpSessionProof, challengeId: string, response: string): Promise<TotpSessionProof>;
+    remove?(proof: TotpSessionProof, code: string): Promise<void>;
+}
+type MagicLinkDestination = 'organization' | 'platform';
+interface MagicLinkOrigin {
+    readonly ip?: string | null;
+    readonly userAgent?: string | null;
+}
+interface MagicLinkSession extends TotpSessionProof {
+    readonly id: string;
+    readonly mfaPending: boolean;
+    readonly destination?: MagicLinkDestination;
+}
+interface MagicLinkIdentity {
+    issue(email: string, destination?: MagicLinkDestination): Promise<{
+        readonly recipient: string;
+        readonly locale: string;
+        readonly url: string;
+    } | null>;
+    redeem(token: string, origin: MagicLinkOrigin): Promise<MagicLinkSession | null>;
+}
+interface MagicLinkProvider extends Pick<MagicLinkIdentity, 'redeem'> {
+    request(email: string, destination?: MagicLinkDestination): Promise<void>;
+}
+interface PasskeyScope {
+    readonly challenge: string;
+    readonly rpId: string;
+}
+interface PasskeyRegistration extends PasskeyScope {
+    readonly userId: string;
+    readonly userName: string;
+    readonly displayName: string;
+    readonly excludedCredentials: readonly string[];
+}
+interface PasskeyCredential {
+    readonly id: string;
+    readonly publicKey: Uint8Array;
+    readonly counter: number;
+}
+interface PasskeyVerification extends PasskeyScope {
+    readonly origin: string;
+    readonly response: unknown;
+}
+interface PasskeyProvider {
+    registrationOptions(input: PasskeyRegistration): Promise<Readonly<Record<string, unknown>>>;
+    verifyRegistration(input: PasskeyVerification): Promise<PasskeyCredential | null>;
+    authenticationOptions(input: PasskeyScope & {
+        readonly allowedCredentials?: readonly string[];
+    }): Promise<Readonly<Record<string, unknown>>>;
+    verifyAuthentication(input: PasskeyVerification & {
+        readonly credential: PasskeyCredential;
+    }): Promise<number | null>;
+}
+interface OidcClientConfiguration {
+    readonly issuer: string;
+    readonly clientId: string;
+    readonly clientSecret: string;
+    readonly redirectUri: string;
+    readonly scopes: readonly string[];
+    readonly trustedOrigins?: readonly string[];
+}
+interface OidcProof {
+    readonly state: string;
+    readonly nonce: string;
+}
+interface VerifiedOidcIdentity {
+    readonly issuer: string;
+    readonly subject: string;
+    readonly claims: Readonly<Record<string, unknown>>;
+    readonly authenticatedAt?: Date;
+}
+type OidcTransport = (target: URL, init: RequestInit) => Promise<Response>;
+interface OidcProvider {
+    authorizationUrl(config: OidcClientConfiguration, proof: OidcProof & {
+        readonly codeChallenge: string;
+        readonly reauthenticate?: boolean;
+    }, fetch: OidcTransport): Promise<string>;
+    verifyCallback(config: OidcClientConfiguration, proof: OidcProof & {
+        readonly codeVerifier: string;
+        readonly callbackUrl: string;
+        readonly reauthenticationStartedAt?: Date;
+    }, fetch: OidcTransport): Promise<VerifiedOidcIdentity | null>;
+}
+interface SamlServiceProvider {
+    readonly entityId: string;
+    readonly callbackUrl: string;
+}
+interface SamlClientConfiguration extends SamlServiceProvider {
+    readonly identityProviderId: string;
+    readonly entryPoint: string;
+    readonly certificates: readonly string[];
+}
+interface VerifiedSamlIdentity {
+    readonly issuer: string;
+    readonly subject: string;
+    readonly attributes: Readonly<Record<string, string | readonly string[]>>;
+    readonly authenticatedAt?: Date;
+}
+interface SamlProvider {
+    metadata(config: SamlServiceProvider): string;
+    start(config: SamlClientConfiguration, relayState: string, options?: {
+        readonly reauthenticate?: boolean;
+    }): Promise<{
+        readonly url: string;
+        readonly requestId: string;
+    }>;
+    verify(config: SamlClientConfiguration, proof: {
+        readonly response: string;
+        readonly requestId: string;
+        readonly startedAt: Date;
+        readonly reauthenticate?: boolean;
+    }): Promise<VerifiedSamlIdentity | null>;
+    verifyPortal?(config: SamlClientConfiguration, response: string): Promise<(VerifiedSamlIdentity & {
+        readonly assertionId: string;
+        readonly validUntil: Date;
+    }) | null>;
+}
+type ScimResource = 'User' | 'Group';
+type ScimDiscoveryCollection = 'ServiceProviderConfig' | 'ResourceTypes' | 'Schemas';
+type ScimInputError = 'invalidFilter' | 'invalidSyntax' | 'invalidPath' | 'invalidValue' | 'mutability' | 'noTarget';
+type ScimInput<Value> = {
+    readonly ok: true;
+    readonly value: Value;
+} | {
+    readonly ok: false;
+    readonly type: ScimInputError;
+    readonly detail: string;
+};
+interface ScimUserInput {
+    readonly userName: string;
+    readonly active: boolean;
+    readonly displayName?: string;
+    readonly externalId?: string;
+}
+type ScimUserChange = {
+    readonly field: 'active';
+    readonly value: boolean;
+} | {
+    readonly field: 'displayName' | 'externalId';
+    readonly value: string | null;
+};
+interface ScimUserRecord {
+    readonly id: string;
+    readonly userName: string;
+    readonly active: boolean;
+    readonly displayName: string | null;
+    readonly externalId: string | null;
+    readonly createdAt: Date;
+    readonly updatedAt: Date;
+}
+interface ScimPageQuery {
+    readonly startIndex: number;
+    readonly count: number;
+    readonly filter: string | null;
+}
+interface ScimUserProtocol {
+    readList(parameters: URLSearchParams): ScimInput<ScimPageQuery>;
+    readUser(input: unknown): ScimInput<ScimUserInput>;
+    readPatch(input: unknown): ScimInput<readonly ScimUserChange[]>;
+    writeUser(record: ScimUserRecord, base: string): Readonly<Record<string, unknown>>;
+    writeList(page: {
+        readonly items: readonly ScimUserRecord[];
+        readonly totalResults: number;
+        readonly startIndex: number;
+    }, base: string): Readonly<Record<string, unknown>>;
+}
+interface ScimGroupInput {
+    readonly displayName: string;
+    readonly externalId?: string;
+    readonly members: readonly string[];
+}
+type ScimGroupChange = {
+    readonly field: 'displayName';
+    readonly value: string;
+} | {
+    readonly field: 'members';
+    readonly operation: 'add' | 'replace' | 'remove';
+    readonly ids: readonly string[];
+};
+interface ScimGroupRecord {
+    readonly id: string;
+    readonly displayName: string;
+    readonly externalId: string | null;
+    readonly members: readonly string[];
+    readonly createdAt: Date;
+    readonly updatedAt: Date;
+}
+interface ScimGroupProtocol {
+    readList(parameters: URLSearchParams): ScimInput<ScimPageQuery>;
+    readGroup(input: unknown): ScimInput<ScimGroupInput>;
+    readPatch(input: unknown): ScimInput<readonly ScimGroupChange[]>;
+    writeGroup(record: ScimGroupRecord, base: string): Readonly<Record<string, unknown>>;
+    writeList(page: {
+        readonly items: readonly ScimGroupRecord[];
+        readonly totalResults: number;
+        readonly startIndex: number;
+    }, base: string): Readonly<Record<string, unknown>>;
+}
+interface ScimDiscovery {
+    readonly users?: ScimUserProtocol;
+    readonly groups?: ScimGroupProtocol;
+    read(options: {
+        readonly base: string;
+        readonly collection: ScimDiscoveryCollection;
+        readonly resources: readonly ScimResource[];
+        readonly id?: string;
+    }): Readonly<Record<string, unknown>> | null;
+}
+interface AuthProviderDef<Config = unknown> {
+    readonly name: string;
+    readonly kind: 'primary' | 'mfa' | 'provisioning';
+    readonly configSchema?: VldSchema<Config>;
+    readonly routes?: (registrar: AuthRouteRegistrar) => void;
+    readonly password?: PasswordVerifier;
+    readonly totp?: TotpProvider;
+    readonly magicLink?: MagicLinkProvider;
+    readonly passkey?: PasskeyProvider;
+    readonly oidc?: OidcProvider;
+    readonly saml?: SamlProvider;
+    readonly scim?: ScimDiscovery;
+    readonly loginUi?: string;
+}
+interface PluginNetContext {
+    fetch(url: string, init?: RequestInit & {
+        readonly timeoutMs?: number;
+        readonly stream?: boolean;
+    }): Promise<Response>;
+}
+interface WebhookPost {
+    readonly webhookId: string;
+    readonly deliveryId: string;
+    readonly eventType: string;
+    readonly timestamp: string;
+    readonly signature: string;
+    readonly body: string;
+}
+interface WebhookSend extends Omit<WebhookPost, 'signature'> {
+    readonly endpoint: string;
+    readonly secret: string;
+}
+interface WebhookPostResult {
+    readonly status: number;
+    readonly elapsedMs: number;
+}
+type PluginWebhookSender = (delivery: WebhookSend, signal: AbortSignal) => Promise<WebhookPostResult>;
+interface PluginWebhookTransport {
+    registerSender(send: PluginWebhookSender): void;
+    post(endpoint: string, delivery: WebhookPost, signal?: AbortSignal): Promise<WebhookPostResult>;
+}
+type SqlValue = EventData | Date | Uint8Array | bigint;
+type SqlRow = Readonly<Record<string, unknown>>;
+type SqlTag = (parts: TemplateStringsArray, ...values: readonly SqlValue[]) => Promise<readonly SqlRow[]>;
+interface PluginDbContext {
+    readonly sql: SqlTag;
+    transaction<Result>(run: (sql: SqlTag) => Promise<Result>): Promise<Result>;
+}
+interface PluginLogger {
+    debug(fields: Readonly<Record<string, unknown>>, message: string): void;
+    info(fields: Readonly<Record<string, unknown>>, message: string): void;
+    warn(fields: Readonly<Record<string, unknown>>, message: string): void;
+    error(fields: Readonly<Record<string, unknown>>, message: string): void;
+}
+
+interface JobContext {
+    readonly id: string;
+    readonly tenantId: string | null;
+    readonly now: Date;
+    readonly signal: AbortSignal;
+}
+type JobHandler<Payload> = (payload: Payload, context: JobContext) => void | Promise<void>;
+interface JobDefinitionOptions {
+    readonly retryLimit?: number;
+    readonly expireInSeconds?: number;
+    readonly cron?: string;
+}
+interface EnqueueJobOptions {
+    readonly startAfter?: Date;
+    readonly singletonKey?: string;
+}
+interface PluginJobContext {
+    define<Payload>(name: string, schema: v.Schema<Payload, unknown, unknown>, handler: JobHandler<Payload>, options?: JobDefinitionOptions): void;
+    enqueue(name: string, payload: unknown, options?: EnqueueJobOptions): Promise<string>;
+}
+
+interface PluginKvContext {
+    get<Value = unknown>(key: string): Promise<Value | null>;
+    set(key: string, value: unknown, ttlSeconds?: number): Promise<void>;
+    /** Writes only when the key is missing or expired. Returns true if this call wrote the value. */
+    setIfAbsent(key: string, value: unknown, ttlSeconds?: number): Promise<boolean>;
+    delete(key: string): Promise<void>;
+}
+
+interface PluginSecretContext {
+    get(name: string, tenantId?: string): Promise<string | null>;
+}
+
+type StepId = string;
+type RunOutcome = 'approved' | 'rejected' | 'completed' | 'cancelled';
+interface WorkflowTransition {
+    readonly on: string;
+    readonly when?: Expr;
+    readonly to: StepId | '$end';
+    readonly endOutcome?: RunOutcome;
+}
+interface WorkflowStep {
+    readonly id: StepId;
+    readonly type: `${string}/${string}`;
+    readonly name: Text;
+    readonly public?: boolean;
+    readonly config: Readonly<Record<string, unknown>>;
+    readonly transitions: readonly WorkflowTransition[];
+    readonly position?: {
+        readonly x: number;
+        readonly y: number;
+    };
+}
+interface WorkflowDefinition {
+    readonly version: 1;
+    readonly trigger: {
+        readonly kind: 'submission.created';
+    } | {
+        readonly kind: 'submission.status_changed';
+        readonly to?: readonly string[];
+    } | {
+        readonly kind: 'manual';
+    } | {
+        readonly kind: `${string}/${string}`;
+        readonly config: unknown;
+    };
+    readonly condition?: Expr;
+    readonly start: StepId;
+    readonly steps: Readonly<Record<StepId, WorkflowStep>>;
+    readonly variables?: readonly {
+        readonly name: string;
+        readonly value: Expr;
+    }[];
+    readonly settings: {
+        readonly allowCancel: boolean;
+        readonly tracking: {
+            readonly enabled: boolean;
+            readonly showSteps: 'none' | 'public' | 'all';
+        };
+        readonly endStatus?: Readonly<Partial<Record<RunOutcome, string>>>;
+    };
+}
+type AssigneeSpec = {
+    readonly kind: 'user';
+    readonly userId: string;
+} | {
+    readonly kind: 'role';
+    readonly roleKey: string;
+    readonly mode: 'shared' | 'each';
+} | {
+    readonly kind: 'expr';
+    readonly expr: Expr;
+} | {
+    readonly kind: 'dataset';
+    readonly datasetKey: string;
+    readonly keyExpr: Expr;
+    readonly column: string;
+} | {
+    readonly kind: 'email';
+    readonly email: string;
+} | {
+    readonly kind: 'submitter';
+};
+interface TaskSpec {
+    readonly kind: 'approval' | 'review' | 'task';
+    readonly assignee: AssigneeSpec;
+    readonly dueAt?: string;
+    readonly sla?: SlaSpec;
+    readonly checklist?: readonly Text[];
+    readonly title: Text;
+    readonly instructions?: Text;
+    readonly form?: {
+        readonly editableKeys?: readonly DataKey[];
+        readonly requireComment?: 'never' | 'onReject' | 'always';
+    };
+    readonly allowedDecisions: readonly string[];
+    readonly allowDelegate: boolean;
+    readonly allowBulk?: boolean;
+    readonly summaryKeys?: readonly DataKey[];
+}
+interface TaskRecord {
+    readonly id: string;
+    readonly runId: string;
+    readonly stepId: StepId;
+    readonly status: 'open' | 'completed' | 'cancelled' | 'expired' | 'escalated';
+    readonly decision: string | null;
+    readonly comment: string | null;
+    readonly completedBy: string | null;
+    readonly completedAt: string | null;
+}
+type StepResult = {
+    readonly complete: {
+        readonly outcome: string;
+        readonly data?: Readonly<Record<string, unknown>>;
+    };
+} | {
+    readonly wait: {
+        readonly tasks?: readonly TaskSpec[];
+        readonly timers?: readonly {
+            readonly name: string;
+            readonly at: string;
+        }[];
+        readonly events?: readonly string[];
+    };
+} | {
+    readonly fork: {
+        readonly branches: readonly StepId[];
+    };
+} | {
+    readonly join: {
+        readonly mode: 'all' | 'any';
+        readonly branches: readonly StepId[];
+    };
+};
+type WorkflowRecipient = {
+    readonly kind: 'user';
+    readonly userId: string;
+} | {
+    readonly kind: 'email';
+    readonly email: string;
+};
+interface WorkflowActions {
+    notify(input: {
+        readonly channel: string;
+        readonly recipients: readonly AssigneeSpec[];
+        readonly template: string;
+        readonly includePdf?: boolean;
+    }): Promise<boolean>;
+    generateDocument(input: {
+        readonly templateId?: string;
+        readonly attachToSubmission: true;
+    }): Promise<boolean>;
+    postWebhook(input: {
+        readonly url: string;
+        readonly body: EventData;
+        readonly secretRef?: string;
+    }): Promise<boolean>;
+    classify(): Promise<string | null>;
+}
+interface WorkflowOutcomeContext {
+    readonly classificationLabels: readonly string[];
+}
+interface StepContext<Config> {
+    readonly tenantId: string;
+    readonly config: Config;
+    readonly step: WorkflowStep;
+    readonly run: {
+        readonly id: string;
+        readonly workflowId: string;
+        readonly workflowVersion: number;
+        readonly vars: Readonly<Record<string, EventData>>;
+    };
+    readonly submission: SubmissionSummary & {
+        readonly values: Readonly<FormValues>;
+    };
+    readonly now: string;
+    readonly signal: AbortSignal;
+    evaluate(source: Expr): unknown;
+    afterDuration(duration: string): string;
+    resolveAssignees(assignee: AssigneeSpec): Promise<readonly WorkflowRecipient[]>;
+    readonly actions: WorkflowActions;
+    readonly services: Pick<ServerContext, 'submissions' | 'notify' | 'documents' | 'ai' | 'net' | 'secrets'>;
+}
+interface WorkflowStepDef<Config = unknown> {
+    readonly name: string;
+    readonly label: Text;
+    readonly icon: string;
+    readonly category: 'human' | 'automatic' | 'control';
+    readonly configSchema: VldSchema<Config>;
+    readonly defaultConfig: NoInfer<Config>;
+    readonly outcomes: readonly string[] | ((config: NoInfer<Config>, context?: WorkflowOutcomeContext) => readonly string[]);
+    readonly canWait?: boolean;
+    branches?(config: NoInfer<Config>): {
+        readonly parallel: readonly StepId[];
+    } | {
+        readonly join: readonly StepId[];
+    };
+    enter(context: StepContext<NoInfer<Config>>): Promise<StepResult>;
+    onTaskCompleted?(context: StepContext<NoInfer<Config>>, task: TaskRecord, all: readonly TaskRecord[]): Promise<StepResult | void>;
+    onTimer?(context: StepContext<NoInfer<Config>>, timer: {
+        readonly name: string;
+    }): Promise<StepResult | void>;
+    onEvent?(context: StepContext<NoInfer<Config>>, event: EventEnvelope): Promise<StepResult | void>;
+    validate?(config: NoInfer<Config>, definition: WorkflowDefinition): readonly Issue[];
+}
+interface WorkflowTriggerDef<Config = unknown> {
+    readonly name: string;
+    readonly label: Text;
+    readonly configSchema: VldSchema<Config>;
+    readonly events: readonly string[];
+    match(event: EventEnvelope, config: NoInfer<Config>): boolean;
+}
+
+interface ServerContext<Config = unknown> extends FormContributionRegistries {
+    readonly plugin: {
+        readonly id: string;
+        readonly version: string;
+    };
+    readonly log: PluginLogger;
+    readonly config: PluginConfigContext<Config>;
+    readonly secrets: PluginSecretContext;
+    readonly kv: PluginKvContext;
+    readonly events: PluginEventContext;
+    readonly audit: PluginAuditContext;
+    readonly jobs: PluginJobContext;
+    readonly http: PluginHttpContext;
+    readonly net: PluginNetContext;
+    readonly webhookTransport: PluginWebhookTransport;
+    readonly db: PluginDbContext;
+    readonly passwords: PasswordVerifier;
+    readonly totp: TotpProvider;
+    readonly magicLinks: MagicLinkIdentity;
+    readonly forms: FormsFacade;
+    readonly submissions: SubmissionsFacade;
+    readonly files: FilesFacade;
+    readonly documents: DocumentsFacade;
+    readonly notify: NotifyFacade;
+    readonly ai: AiFacade;
+    readonly templates: {
+        register(definition: FormTemplateDef): void;
+    };
+    readonly storage: {
+        register<ProviderConfig>(definition: StorageAdapterDef<ProviderConfig>): void;
+        createLocal?(root: string): StorageDriver;
+    };
+    readonly antivirus: {
+        register<ProviderConfig>(definition: ScannerDef<ProviderConfig>): void;
+        scanClamAv?: ClamAvScan;
+    };
+    readonly pdfRenderers: {
+        register<ProviderConfig>(definition: PdfRendererDef<ProviderConfig>): void;
+        readonly transport?: PdfRendererTransport;
+    };
+    readonly pdfLayouts: {
+        register<Definition>(definition: PdfLayoutDef<Definition>): void;
+    };
+    readonly pdfOverlays: {
+        register<Definition>(definition: PdfOverlayDef<Definition>): void;
+    };
+    readonly pdfElements: {
+        register<Props>(definition: PdfElementDef<Props>): void;
+    };
+    readonly exports: {
+        register(definition: ExportFormatDef): void;
+        readonly deflateRaw: ExportDeflate;
+    };
+    readonly notifyChannels: {
+        register<ProviderConfig, Recipient>(definition: NotifyChannelDef<ProviderConfig, Recipient>): void;
+    };
+    readonly aiProviders: {
+        register<ProviderConfig>(definition: AiProviderDef<ProviderConfig>): void;
+        readonly ollama?: OllamaTransport;
+    };
+    readonly aiTools: {
+        register<Input, Output>(definition: AiToolDef<Input, Output>): void;
+    };
+    readonly inboxActions: {
+        register<Params>(definition: InboxActionDef<Params>): void;
+    };
+    readonly authProviders: {
+        register<ProviderConfig>(definition: AuthProviderDef<ProviderConfig>): void;
+    };
+    readonly kmsProviders: {
+        register<ProviderConfig>(definition: KmsProviderDef<ProviderConfig>): void;
+    };
+    readonly workflowSteps: {
+        register<StepConfig>(definition: WorkflowStepDef<StepConfig>): void;
+    };
+    readonly workflowTriggers: {
+        register<TriggerConfig>(definition: WorkflowTriggerDef<TriggerConfig>): void;
+    };
+    readonly paymentProviders: {
+        register<ProviderConfig>(definition: PaymentProviderDef<ProviderConfig>): void;
+    };
+    readonly signingProviders: {
+        register<ProviderConfig>(definition: SigningProviderDef<ProviderConfig>): void;
+    };
+    readonly dashboardWidgets: {
+        register<WidgetConfig, Result>(definition: DashboardWidgetDef<WidgetConfig, Result>): void;
+    };
+    withTenant<Value>(tenantId: string, run: () => Value | Promise<Value>): Promise<Value>;
+    readonly hooks: {
+        on<Name extends HookName>(name: Name, handler: HookHandler<Name>, options?: HookOptions): void;
+    };
+    readonly locales: LocaleRegistry;
+    readonly adminPages: {
+        register(definition: AdminPageDef): void;
+    };
+    readonly services: {
+        provide<Value>(name: string, implementation: Value): void;
+        use<Value = unknown>(name: string): Value;
+    };
+    readonly lifecycle: {
+        onStart(run: () => void | Promise<void>): void;
+        onStop(run: () => void | Promise<void>): void;
+    };
+}
+declare function defineServer<Config = unknown, Setup extends PluginSetup<ServerContext<Config>> = PluginSetup<ServerContext<Config>>>(setup: Setup): Setup;
+
+interface PageOptions {
+    readonly cursor?: string;
+    readonly limit?: number;
+}
+interface ResultPage<Item> {
+    readonly items: readonly Item[];
+    readonly nextCursor: string | null;
+}
+interface FormSummary {
+    readonly id: string;
+    readonly workspaceId: string;
+    readonly slug: string;
+    readonly title: string;
+    readonly status: 'draft' | 'published' | 'closed' | 'archived';
+    readonly currentVersionId: string | null;
+}
+interface PublishedFormVersion {
+    readonly id: string;
+    readonly formId: string;
+    readonly version: number;
+    readonly schema: FormSchema;
+    readonly schemaHash: string;
+    readonly publishedAt: string;
+}
+interface FormsFacade {
+    get(formId: string): Promise<FormSummary>;
+    list(options?: PageOptions & {
+        readonly workspaceId?: string;
+    }): Promise<ResultPage<FormSummary>>;
+    getVersion(formId: string, versionId: string): Promise<PublishedFormVersion>;
+}
+type SubmissionQueryField = 'number' | 'status' | 'createdAt' | 'updatedAt' | 'assignee' | 'tags' | 'respondentEmail' | 'version' | `values.${string}` | `meta.${'locale' | 'country' | 'device' | 'source'}`;
+type SubmissionCondition = {
+    readonly and: readonly SubmissionCondition[];
+} | {
+    readonly or: readonly SubmissionCondition[];
+} | {
+    readonly not: SubmissionCondition;
+} | {
+    readonly field: SubmissionQueryField;
+    readonly op: 'eq' | 'neq' | 'lt' | 'lte' | 'gt' | 'gte' | 'in' | 'contains' | 'startsWith' | 'isEmpty' | 'isNotEmpty' | 'between';
+    readonly value?: unknown;
+};
+interface SubmissionQuery {
+    readonly filter?: SubmissionCondition;
+    readonly sort?: readonly {
+        readonly field: SubmissionQueryField;
+        readonly dir: 'asc' | 'desc';
+    }[];
+    readonly columns?: readonly SubmissionQueryField[];
+}
+interface SubmissionSummary {
+    readonly id: string;
+    readonly formId: string;
+    readonly formVersionId: string;
+    readonly number: number;
+    readonly status: string;
+    readonly tags: readonly string[];
+    readonly assigneeId: string | null;
+    readonly createdAt: string;
+    readonly updatedAt: string;
+}
+interface SubmissionDetail extends SubmissionSummary {
+    readonly values: Readonly<FormValues>;
+    readonly meta: Readonly<Record<string, EventData>>;
+}
+interface SubmissionListItem extends SubmissionSummary {
+    readonly columns: Readonly<Partial<Record<SubmissionQueryField, EventData>>>;
+}
+interface SubmissionPatch {
+    readonly values?: Readonly<FormValues>;
+    readonly status?: string;
+    readonly assigneeId?: string | null;
+    readonly tags?: readonly string[];
+}
+interface SubmissionsFacade {
+    get(submissionId: string): Promise<SubmissionDetail>;
+    list(formId: string, options?: PageOptions & {
+        readonly query?: SubmissionQuery;
+    }): Promise<ResultPage<SubmissionListItem>>;
+    update(submissionId: string, changes: SubmissionPatch): Promise<SubmissionDetail>;
+    addNote(submissionId: string, text: string): Promise<void>;
+}
+interface InboxActionDef<Params = unknown> {
+    readonly name: string;
+    readonly label: Text;
+    readonly icon: string;
+    readonly permission: string;
+    readonly scope: 'single' | 'bulk' | 'both';
+    readonly paramsSchema?: VldSchema<Params>;
+    run(input: {
+        readonly submissionIds: readonly string[];
+        readonly params: NoInfer<Params>;
+    }, context: ServerContext): Promise<{
+        readonly message?: Text;
+    }>;
+}
+interface FileInfo {
+    readonly id: string;
+    readonly name: string;
+    readonly mime: string;
+    readonly size: number;
+    readonly status: 'uploading' | 'quarantined' | 'clean' | 'rejected' | 'deleted';
+}
+interface FileOwner {
+    readonly type: 'respondent_session' | 'submission' | 'theme' | 'template' | 'document' | 'export' | 'gdpr' | 'ai';
+    readonly id: string;
+}
+interface FilesFacade {
+    get(fileId: string): Promise<FileInfo>;
+    open(fileId: string): Promise<ReadableStream<Uint8Array>>;
+    downloadUrl(fileId: string): Promise<{
+        readonly url: string;
+        readonly expiresAt: string;
+    }>;
+    put(input: Omit<FileInfo, 'id' | 'status'> & {
+        readonly owner: FileOwner;
+        readonly body: ReadableStream<Uint8Array>;
+    }): Promise<FileInfo>;
+}
+interface DocumentsFacade {
+    generate(submissionId: string, options?: {
+        readonly templateId?: string;
+    }): Promise<{
+        readonly jobId: string;
+    }>;
+}
+interface NotifyMessage<Recipient = unknown> {
+    readonly template: string;
+    readonly locale: string;
+    readonly data: Readonly<Record<string, unknown>>;
+    readonly to: Recipient;
+    readonly attachments?: readonly {
+        readonly fileId: string;
+        readonly pdf?: {
+            readonly filename: string;
+            readonly bytes: Uint8Array;
+        };
+    }[];
+    readonly preparedPdf?: {
+        readonly filename: string;
+        readonly bytes: Uint8Array;
+    };
+    readonly content?: {
+        readonly subject: string;
+        readonly text: string;
+        readonly html: string;
+    };
+}
+interface NotifyResult {
+    readonly providerId?: string;
+}
+interface NotifyFacade {
+    send(message: Omit<NotifyMessage, 'locale'> & {
+        readonly locale?: string;
+        readonly channel?: string;
+    }): Promise<NotifyResult>;
+}
+
+interface StorageDriver {
+    put(key: string, body: ReadableStream<Uint8Array>, meta: {
+        readonly size: number;
+        readonly mime: string;
+    }): Promise<void>;
+    append?(key: string, body: ReadableStream<Uint8Array>, offset: number): Promise<void>;
+    get(key: string, range?: {
+        readonly start: number;
+        readonly end: number;
+    }): Promise<ReadableStream<Uint8Array>>;
+    head(key: string): Promise<{
+        readonly size: number;
+    } | null>;
+    /** Streams matching object keys and sizes in ascending key order. */
+    list?(prefix: string): AsyncIterable<{
+        readonly key: string;
+        readonly size: number;
+    }>;
+    delete(key: string): Promise<void>;
+    presignGet?(key: string, options: {
+        readonly expiresInSeconds: number;
+        readonly filename: string;
+        readonly disposition: 'inline' | 'attachment';
+    }): Promise<string>;
+}
+interface StorageAdapterDef<Config = unknown> {
+    readonly name: string;
+    readonly configSchema: VldSchema<Config>;
+    create(config: NoInfer<Config>): StorageDriver;
+}
+interface ScannerDef<Config = unknown> {
+    readonly name: string;
+    readonly configSchema: VldSchema<Config>;
+    scan(stream: ReadableStream<Uint8Array>, config: NoInfer<Config>): Promise<{
+        readonly clean: boolean;
+        readonly signature?: string;
+    }>;
+}
+type ClamAvScan = ScannerDef<{
+    readonly host: string;
+    readonly port: number;
+}>['scan'];
+interface ExportColumn {
+    readonly key: string;
+    readonly label: Text;
+    readonly format?: 'date' | 'datetime';
+}
+type ExportRow = Readonly<Record<string, EventData>>;
+interface ExportFile {
+    readonly filename: string;
+    readonly body: ReadableStream<Uint8Array>;
+}
+interface ExportTable {
+    readonly name: string;
+    readonly columns: readonly ExportColumn[];
+    readonly rows: AsyncIterable<ExportRow>;
+}
+type ExportDeflate = (source: AsyncIterable<Uint8Array>) => AsyncIterable<Uint8Array>;
+interface ExportWriteInput {
+    readonly columns: readonly ExportColumn[];
+    readonly rows: AsyncIterable<ExportRow>;
+    readonly files?: AsyncIterable<ExportFile>;
+    readonly tables?: AsyncIterable<ExportTable>;
+    readonly locale?: string;
+    readonly options?: unknown;
+}
+interface ExportFormatDef {
+    readonly name: string;
+    readonly label: Text;
+    readonly mime: string;
+    readonly extension: string;
+    write(input: ExportWriteInput, out: WritableStream<Uint8Array>): Promise<void>;
+}
+interface NotifyContext {
+    readonly tenantId: string | null;
+    readonly signal: AbortSignal;
+}
+interface NotifyChannelDef<Config = unknown, Recipient = unknown> {
+    readonly name: string;
+    readonly configSchema: VldSchema<Config>;
+    readonly recipientSchema: VldSchema<Recipient>;
+    send(message: NotifyMessage<NoInfer<Recipient>>, config: NoInfer<Config>, context: NotifyContext): Promise<NotifyResult>;
+}
+type PaperSize = NonNullable<PrintSettings['paper']>;
+type PaperOrientation = NonNullable<PrintSettings['orientation']>;
+type Margins = NonNullable<PrintSettings['marginsMm']>;
+interface PrintModel {
+    readonly tenant: {
+        readonly name: string;
+        readonly logoUrl?: string;
+    };
+    readonly form: {
+        readonly title: string;
+        readonly version: number;
+        readonly locale: string;
+    };
+    readonly submission: {
+        readonly id: string;
+        readonly number: number;
+        readonly createdAt: string;
+        readonly status: string;
+        readonly statusLabel: string;
+    };
+    readonly schema: FormSchema;
+    readonly values: Readonly<FormValues>;
+    readonly state: FormState;
+    readonly fieldData?: FieldData;
+    readonly verify?: {
+        readonly code: string;
+        readonly url: string;
+    };
+    readonly options: {
+        readonly showEmpty: boolean;
+        readonly paper: PaperSize;
+        readonly orientation: PaperOrientation;
+        readonly marginsMm: Margins;
+    };
+}
+interface PdfRenderInput {
+    readonly html: string;
+    readonly assets: Readonly<Record<string, Uint8Array>>;
+    readonly paper: PaperSize;
+    readonly orientation: PaperOrientation;
+    readonly marginsMm: Margins;
+    readonly headerHtml?: string;
+    readonly firstPageHeaderHtml?: string;
+    readonly footerHtml?: string;
+    readonly metadataAt?: string;
+}
+interface PdfRendererDef<Config = unknown> {
+    readonly name: string;
+    readonly configSchema: VldSchema<Config>;
+    render(input: PdfRenderInput, config: NoInfer<Config>, signal?: AbortSignal): Promise<Uint8Array>;
+    rasterize?(pdf: Uint8Array, options: PdfRasterOptions, config: NoInfer<Config>, signal?: AbortSignal): Promise<readonly PdfRasterPage[]>;
+}
+interface PdfRasterOptions {
+    readonly pages?: readonly number[];
+    readonly dpi: number;
+    readonly maxSourcePages?: number;
+    readonly maxDimension?: number;
+}
+interface PdfRasterPage {
+    readonly page: number;
+    readonly png: Uint8Array;
+    readonly widthPt: number;
+    readonly heightPt: number;
+}
+interface PdfRendererTransport {
+    render(input: PdfRenderInput, signal?: AbortSignal): Promise<Uint8Array>;
+    rasterize(pdf: Uint8Array, options: PdfRasterOptions, signal?: AbortSignal): Promise<readonly PdfRasterPage[]>;
+}
+interface PdfElementMetadata<Props = unknown> {
+    readonly name: string;
+    readonly label: Text;
+    readonly icon: string;
+    readonly propsSchema: VldSchema<Props>;
+    readonly defaultProps: NoInfer<Props>;
+}
+interface PdfElementRenderModel extends EvaluationScope, Pick<PrintModel, 'tenant' | 'form' | 'submission' | 'options'> {
+}
+interface PdfElementDef<Props = unknown> extends PdfElementMetadata<Props> {
+    render(props: NoInfer<Props>, model: PdfElementRenderModel): string | Promise<string>;
+}
+interface PdfLayoutAssets {
+    readonly publishedFileIds: readonly string[];
+    readonly tenantLogo: boolean;
+    readonly verification: boolean;
+}
+interface PdfLayoutImage {
+    readonly path: string;
+    readonly alt: string;
+    readonly inline?: string;
+}
+interface PdfLayoutRenderSource extends PdfElementRenderModel {
+    readonly defaultLocale: string;
+    readonly direction: 'ltr' | 'rtl';
+    readonly functions: ReadonlyMap<string, ExprFunctionDef>;
+    readonly assets: PdfRenderInput['assets'];
+    readonly verificationUrl?: string;
+    readonly tenantLogo?: PdfLayoutImage;
+    readonly signal?: AbortSignal;
+    readField(key: string, scope: EvaluationScope): {
+        readonly label: string;
+        readonly value: FieldPrintValue;
+    } | undefined;
+    readPublishedImage(id: string): PdfLayoutImage | undefined;
+    readFieldImage(key: string, scope: EvaluationScope, use: 'image' | 'signature'): PdfLayoutImage | undefined;
+    encodeQr(text: string): {
+        readonly size: number;
+        readonly modules: Uint8Array;
+    } | undefined;
+    renderElement(name: string, props: Record<string, unknown>, scope: EvaluationScope): string | Promise<string>;
+}
+interface PdfLayoutDef<Definition = unknown> {
+    readonly name: string;
+    readonly definitionSchema: VldSchema<Definition>;
+    prepareGeneration?(form: PdfLayoutEditorForm): {
+        readonly schema: VldSchema<unknown>;
+        toDefinition(input: unknown): NoInfer<Definition>;
+    };
+    plan(definition: NoInfer<Definition>): PdfLayoutAssets;
+    render(definition: NoInfer<Definition>, source: PdfLayoutRenderSource): PdfRenderInput | Promise<PdfRenderInput>;
+}
+type PdfOverlayFontFamily = 'sans' | 'serif' | 'mono';
+interface PdfOverlayField {
+    readonly name: string;
+    readonly kind: 'text' | 'checkbox' | 'choice' | 'unsupported';
+    readonly readOnly: boolean;
+    readonly options?: readonly string[];
+    readonly suggestedKey?: string;
+}
+interface PdfOverlayCandidate {
+    readonly key: string;
+    readonly label?: string;
+}
+interface PdfOverlayInfo {
+    readonly pages: readonly {
+        readonly index: number;
+        readonly widthPt: number;
+        readonly heightPt: number;
+    }[];
+    readonly fields: readonly PdfOverlayField[];
+}
+interface PdfOverlayPlan {
+    readonly baseFileId: string;
+    readonly fontFamily: PdfOverlayFontFamily;
+    readonly verification: boolean;
+}
+interface PdfOverlayImage {
+    readonly bytes: Uint8Array;
+    readonly mime: 'image/png' | 'image/jpeg';
+}
+interface PdfOverlayRenderSource extends EvaluationScope {
+    readonly source: Uint8Array;
+    readonly fonts: Partial<Readonly<Record<PdfOverlayFontFamily, Uint8Array>>>;
+    readonly locale: string;
+    readonly functions: ReadonlyMap<string, ExprFunctionDef>;
+    readonly verificationUrl?: string;
+    readonly signal: AbortSignal;
+    readonly display: (key: string) => string | null | undefined;
+    readonly readImage: (key: string) => PdfOverlayImage | undefined | Promise<PdfOverlayImage | undefined>;
+    readonly encodeQr: PdfLayoutRenderSource['encodeQr'];
+}
+interface PdfOverlayDef<Definition = unknown> {
+    readonly name: string;
+    readonly definitionSchema: VldSchema<Definition>;
+    inspect(source: Uint8Array, candidates: readonly PdfOverlayCandidate[], signal: AbortSignal): Promise<PdfOverlayInfo>;
+    preview(source: Uint8Array, page: number, signal: AbortSignal): Promise<Uint8Array>;
+    plan(definition: NoInfer<Definition>): PdfOverlayPlan;
+    validateSource?(definition: NoInfer<Definition>, source: Uint8Array, signal: AbortSignal): Promise<boolean>;
+    render(definition: NoInfer<Definition>, source: PdfOverlayRenderSource): Promise<Uint8Array>;
+}
+interface KmsProviderDef<Config = unknown> {
+    readonly name: string;
+    readonly configSchema: VldSchema<Config>;
+    wrap(dek: Uint8Array, config: NoInfer<Config>, keyRef: string): Promise<Uint8Array>;
+    unwrap(wrapped: Uint8Array, config: NoInfer<Config>, keyRef: string): Promise<Uint8Array>;
+}
+interface PaymentIntentInput {
+    readonly amountMinor: number;
+    readonly currency: string;
+    readonly description: string;
+    readonly reference: string;
+    readonly mode: 'capture' | 'authorize';
+    readonly returnUrl?: string;
+    readonly customer?: {
+        readonly email?: string;
+        readonly name?: string;
+    };
+}
+interface PaymentIntent {
+    readonly intentId: string;
+    readonly client: {
+        readonly kind: 'secret';
+        readonly value: string;
+    } | {
+        readonly kind: 'redirect';
+        readonly url: string;
+    };
+    readonly expiresAt: string;
+}
+interface PaymentRefundInput {
+    readonly reference: string;
+    readonly amountMinor: number;
+    readonly currency: string;
+}
+interface PaymentRefundResult {
+    readonly refundId: string;
+    readonly amountMinor: number;
+    readonly currency: string;
+    readonly status: 'pending' | 'succeeded' | 'failed';
+}
+interface PaymentRefunds {
+    refundable(intentId: string, signal: AbortSignal): Promise<{
+        readonly capturedMinor: number;
+        readonly refundedMinor: number;
+        readonly currency: string;
+    } | null>;
+    /** Use input.reference as a provider idempotency key for at least 24 hours. */
+    create(intentId: string, input: PaymentRefundInput, signal: AbortSignal): Promise<PaymentRefundResult>;
+    read(intentId: string, refundId: string, signal: AbortSignal): Promise<PaymentRefundResult>;
+}
+interface PaymentCheckoutAccount {
+    /** Private, stable account and configuration generation identifier. */
+    readonly binding: string;
+    /** Use input.reference as a provider idempotency key for at least 24 hours. */
+    createIntent(input: PaymentIntentInput, signal: AbortSignal): Promise<PaymentIntent>;
+    /** Return captured funds or the currently capturable authorization, in minor units. */
+    getIntent(intentId: string, signal: AbortSignal): Promise<{
+        readonly status: 'pending' | 'authorized' | 'captured' | 'failed' | 'cancelled';
+        readonly amountMinor: number;
+        readonly currency: string;
+    }>;
+    readonly refunds?: PaymentRefunds;
+}
+type PaymentProviderWebhookResult = {
+    readonly kind: 'invalid' | 'ignored';
+} | {
+    readonly kind: 'verified';
+    readonly binding: string;
+    readonly deliveryId: string;
+    readonly paymentId: string;
+    readonly providerIntentId: string;
+    readonly status: 'captured' | 'failed' | 'refunded';
+    readonly amountMinor: number;
+    readonly originalAmountMinor: number;
+    readonly currency: string;
+};
+interface PaymentProviderDef<Config = unknown> {
+    readonly name: string;
+    readonly configSchema: VldSchema<Config>;
+    readonly currencies: readonly string[];
+    /** Bind operations to the same local configuration and credential snapshot before upstream I/O. */
+    checkoutAccount(config: NoInfer<Config>, signal: AbortSignal): Promise<PaymentCheckoutAccount>;
+    handleWebhook?(request: Request, config: NoInfer<Config>, now: Date): Promise<PaymentProviderWebhookResult>;
+    readonly runtimeComponent: string;
+}
+interface PdfRect {
+    readonly xPt: number;
+    readonly yPt: number;
+    readonly wPt: number;
+    readonly hPt: number;
+}
+interface SigningProviderDef<Config = unknown> {
+    readonly name: string;
+    readonly configSchema: VldSchema<Config>;
+    sign(pdf: Uint8Array, input: {
+        readonly reason: string;
+        readonly location?: string;
+        readonly signerName?: string;
+        readonly visible?: {
+            readonly page: number;
+            readonly rect: PdfRect;
+        };
+    }, config: NoInfer<Config>, signal: AbortSignal): Promise<Uint8Array>;
+}
+
+interface PdfLayoutEditorForm {
+    readonly title: string;
+    readonly schema: FormSchema;
+    readonly locale: string;
+}
+interface PdfElementInspectorProps<Props = Record<string, unknown>> {
+    readonly value: Props;
+    readonly locale: string;
+    readonly onChange: (value: Props) => void;
+}
+interface PdfLayoutElementEditor {
+    readonly name: `${string}/${string}`;
+    readonly label: Text;
+    readonly defaultProps: Record<string, unknown>;
+    readonly inspector?: ClientComponent<PdfElementInspectorProps>;
+    readonly normalizeProps?: (value: Record<string, unknown>) => Record<string, unknown> | undefined;
+}
+interface PdfLayoutEditorProps extends PdfLayoutEditorForm {
+    readonly definition: Record<string, unknown>;
+    readonly contentLocale?: string;
+    readonly elements?: readonly PdfLayoutElementEditor[];
+    readonly listImages?: (signal: AbortSignal) => Promise<readonly {
+        readonly id: string;
+        readonly label: string;
+    }[]>;
+    readonly onChange: (definition: Record<string, unknown>) => void;
+}
+interface PdfLayoutEditorDef {
+    readonly name: string;
+    readonly create: (form: PdfLayoutEditorForm) => Record<string, unknown>;
+    readonly component: ClientComponent<PdfLayoutEditorProps>;
+}
+interface PdfOverlayRect {
+    readonly xPt: number;
+    readonly yPt: number;
+    readonly widthPt: number;
+    readonly heightPt: number;
+}
+type PdfOverlayBinding = {
+    readonly kind: 'field';
+    readonly key: string;
+    readonly format?: string;
+} | {
+    readonly kind: 'expr';
+    readonly expr: string;
+} | {
+    readonly kind: 'check';
+    readonly key: string;
+    readonly equals: string | boolean;
+    readonly mark: 'x' | 'check' | 'fill';
+} | {
+    readonly kind: 'image';
+    readonly key: string;
+} | {
+    readonly kind: 'qr';
+    readonly content: string;
+};
+type PdfOverlayCharacterBoxes = {
+    readonly kind: 'count';
+    readonly count: number;
+} | {
+    readonly kind: 'pitch';
+    readonly pitchPt: number;
+};
+interface PdfOverlayPlacementStyle {
+    readonly align: 'left' | 'center' | 'right';
+    readonly fit: 'shrink' | 'wrap' | 'clip';
+    readonly fontSizePt?: number;
+    readonly boxes?: PdfOverlayCharacterBoxes;
+}
+declare function overlayCharacterPitch(rect: Pick<PdfOverlayRect, 'widthPt'>, boxes?: PdfOverlayCharacterBoxes): number | undefined;
+type PdfOverlayAcroBinding = Extract<PdfOverlayBinding, {
+    kind: 'field' | 'expr' | 'check';
+}>;
+interface PdfOverlayAcroFormEditorProps {
+    readonly fields: PdfOverlayInfo['fields'];
+    readonly schema?: FormSchema;
+    readonly locale: string;
+    readonly bindings: ReadonlyMap<string, PdfOverlayAcroBinding>;
+    readonly onChange: (field: string, binding: PdfOverlayAcroBinding | undefined) => void;
+}
+interface PdfOverlayPlacementInspectorProps {
+    readonly schema?: FormSchema;
+    readonly locale: string;
+    readonly rect: PdfOverlayRect;
+    readonly binding?: PdfOverlayBinding;
+    readonly style?: PdfOverlayPlacementStyle;
+    readonly onChange: (binding: PdfOverlayBinding | undefined) => void;
+    readonly onStyleChange: (style: PdfOverlayPlacementStyle) => void;
+}
+declare function printableFieldNodes(schema: FormSchema): readonly FieldNode[];
+interface PdfOverlayPlacementFrame {
+    readonly id: string;
+    readonly rect: PdfOverlayRect;
+    readonly binding?: PdfOverlayBinding;
+    readonly style?: PdfOverlayPlacementStyle;
+}
+interface PdfOverlayDraft {
+    readonly baseFileId: string;
+    readonly pages: PdfOverlayInfo['pages'];
+    readonly placements: readonly (PdfOverlayPlacementFrame & {
+        readonly page: number;
+    })[];
+    readonly mappings: ReadonlyMap<string, PdfOverlayAcroBinding>;
+    readonly font: {
+        readonly family: PdfOverlayFontFamily;
+        readonly sizePt: number;
+        readonly color: string;
+    };
+}
+type PdfOverlayTemplateSerializer = (draft: PdfOverlayDraft) => Record<string, unknown> | undefined;
+type PdfOverlayTemplateDeserializer = (definition: unknown) => PdfOverlayDraft | undefined;
+interface PdfOverlayCanvasProps {
+    readonly page: PdfOverlayInfo['pages'][number];
+    readonly preview: Blob;
+    readonly label: string;
+    readonly locale: string;
+    readonly placements: readonly PdfOverlayPlacementFrame[];
+    readonly selected: string | null;
+    readonly canAdd: boolean;
+    readonly onSelect: (id: string | null) => void;
+    readonly onAdd: (rect: PdfOverlayRect) => void;
+    readonly onChange: (id: string, rect: PdfOverlayRect) => void;
+    readonly onRemove: (id: string) => void;
+}
+interface WorkflowInspectorOption {
+    readonly value: string;
+    readonly label: string;
+}
+interface WorkflowInspectorProps {
+    readonly config: Readonly<Record<string, unknown>>;
+    readonly locale: string;
+    readonly steps: readonly WorkflowInspectorOption[];
+    readonly fields: readonly WorkflowInspectorOption[];
+    readonly summaryFields?: readonly WorkflowInspectorOption[];
+    readonly webhooks?: readonly WorkflowInspectorOption[];
+    readonly slackAvailable?: boolean;
+    readonly statuses?: readonly WorkflowInspectorOption[];
+    readonly roles?: readonly WorkflowInspectorOption[];
+    readonly members?: readonly WorkflowInspectorOption[];
+    readonly findMembers?: (query: string, selected: string, signal: AbortSignal) => Promise<readonly WorkflowInspectorOption[]>;
+    onChange(config: Readonly<Record<string, unknown>>): void;
+}
+interface BuilderContext {
+    readonly fields: FormContributionRegistries['fields'] & {
+        registerInspector<Props>(name: string, component: ClientComponent<Props>): void;
+    };
+    readonly palette: {
+        add(entry: {
+            readonly type: string;
+            readonly group: string;
+            readonly keywords?: readonly string[];
+        }): void;
+    };
+    readonly builderPanels: {
+        register<Props = BuilderPanelProps>(definition: BuilderPanelDef<Props>): void;
+    };
+    readonly builderLints: {
+        register(definition: BuilderLintDef): void;
+    };
+    readonly pdfLayouts: {
+        registerEditor(definition: PdfLayoutEditorDef): void;
+    };
+    readonly pdfOverlays: {
+        registerCanvas(component: ClientComponent<PdfOverlayCanvasProps>): void;
+        registerPlacementInspector(component: ClientComponent<PdfOverlayPlacementInspectorProps>): void;
+        registerAcroFormEditor(component: ClientComponent<PdfOverlayAcroFormEditorProps>): void;
+        registerTemplateSerializer(serializer: PdfOverlayTemplateSerializer, deserializer?: PdfOverlayTemplateDeserializer): void;
+    };
+    readonly pdfElements: {
+        register<Props>(definition: PdfElementMetadata<Props>): void;
+        registerInspector<Props>(name: string, component: ClientComponent<PdfElementInspectorProps<Props>>): void;
+    };
+    readonly authProviders: NamedComponentRegistry;
+    readonly workflowSteps: {
+        register(definition: {
+            readonly name: string;
+            readonly component: ClientComponent<WorkflowInspectorProps>;
+        }): void;
+    };
+    readonly adminPages: {
+        register<Props = AdminPageProps>(definition: {
+            readonly id: string;
+            readonly component: ClientComponent<Props>;
+        }): void;
+    };
+    readonly inboxActions: NamedComponentRegistry;
+    readonly dashboardWidgets: {
+        register<Config, Result>(definition: {
+            readonly name: string;
+            readonly component: ClientComponent<DashboardWidgetProps<Config, Result>>;
+            readonly inspector?: ClientComponent<DashboardWidgetInspectorProps<Config>>;
+        }): void;
+    };
+    readonly locales: LocaleRegistry;
+}
+declare function defineBuilder<Setup extends PluginSetup<BuilderContext>>(setup: Setup): Setup;
+
+interface PrintContext {
+    readonly fields: FormContributionRegistries['fields'] & {
+        registerPrinter<Props>(name: string, component: ClientComponent<Props>): void;
+    };
+    readonly pdfElements: {
+        register<Props>(definition: PdfElementMetadata<Props>): void;
+        registerRenderer<Props>(name: string, component: ClientComponent<{
+            readonly props: Props;
+            readonly model: PdfElementRenderModel;
+        }>): void;
+    };
+}
+declare function definePrint<Setup extends PluginSetup<PrintContext>>(setup: Setup): Setup;
+
+export { defineRemoteValidator as c$, defineBlock as cV, defineBuilder as cW, defineDataSource as cX, defineFieldType as cY, defineFunction as cZ, definePrint as c_, defineRuntime as d0, defineServer as d1, defineValidator as d2, overlayCharacterPitch as d3, printableFieldNodes as d4, AiProviderHttpError as k };
+export type { FieldRendererProps as $, AddressChoices as A, BlockDef as B, ClamAvScan as C, DashboardWidgetDef as D, DashboardWidgetProps as E, DashboardWidgetReport as F, DataSourceContext as G, HookName as H, DataSourceDef as I, DisplayRendererProps as J, DocumentsFacade as K, EnqueueJobOptions as L, EventData as M, EventEnvelope as N, EventHandler as O, EventHandlerContext as P, EventSubject as Q, ExportColumn as R, ExportDeflate as S, ExportFile as T, ExportFormatDef as U, VldSchema as V, ExportRow as W, ExportTable as X, ExportWriteInput as Y, FieldCheckIssue as Z, FieldPrintContext as _, AddressFormatDef as a, PdfElementMetadata as a$, FieldTypeDef as a0, FieldValidateContext as a1, FileInfo as a2, FileOwner as a3, FilesFacade as a4, FormContributionRegistries as a5, FormSummary as a6, FormTemplateDef as a7, FormsFacade as a8, HookActor as a9, NotifyMessage as aA, NotifyResult as aB, OidcClientConfiguration as aC, OidcProof as aD, OidcProvider as aE, OidcTransport as aF, OllamaTransport as aG, PageOptions as aH, PaperOrientation as aI, PaperSize as aJ, PasskeyCredential as aK, PasskeyProvider as aL, PasskeyRegistration as aM, PasskeyScope as aN, PasskeyVerification as aO, PasswordCredentials as aP, PasswordVerifier as aQ, PaymentCheckoutAccount as aR, PaymentIntent as aS, PaymentIntentInput as aT, PaymentProviderDef as aU, PaymentProviderWebhookResult as aV, PaymentRefundInput as aW, PaymentRefundResult as aX, PaymentRefunds as aY, PdfElementDef as aZ, PdfElementInspectorProps as a_, HookContext as aa, HookHandler as ab, HookInput as ac, HookInvocation as ad, HookIssue as ae, HookMap as af, HookOptions as ag, HookOutput as ah, HttpMethod as ai, InboxActionDef as aj, JobContext as ak, JobDefinitionOptions as al, JobHandler as am, KmsProviderDef as an, LocaleRegistry as ao, MagicLinkDestination as ap, MagicLinkIdentity as aq, MagicLinkOrigin as ar, MagicLinkProvider as as, MagicLinkSession as at, Margins as au, NamedComponentRegistry as av, NamedContribution as aw, NotifyChannelDef as ax, NotifyContext as ay, NotifyFacade as az, AdminPageDef as b, ScannerDef as b$, PdfElementRenderModel as b0, PdfLayoutAssets as b1, PdfLayoutDef as b2, PdfLayoutEditorDef as b3, PdfLayoutEditorForm as b4, PdfLayoutEditorProps as b5, PdfLayoutElementEditor as b6, PdfLayoutImage as b7, PdfLayoutRenderSource as b8, PdfOverlayAcroBinding as b9, PluginAuditContext as bA, PluginConfigContext as bB, PluginDbContext as bC, PluginEventContext as bD, PluginHttpContext as bE, PluginJobContext as bF, PluginKvContext as bG, PluginLogger as bH, PluginNetContext as bI, PluginRouteContext as bJ, PluginRouteOptions as bK, PluginSecretContext as bL, PluginSetup as bM, PluginWebhookSender as bN, PluginWebhookTransport as bO, PrintContext as bP, PrintModel as bQ, PublishedFormVersion as bR, RemoteValidatorContext as bS, RemoteValidatorDef as bT, ResultPage as bU, RouteHandler as bV, RunOutcome as bW, RuntimeContext as bX, SamlClientConfiguration as bY, SamlProvider as bZ, SamlServiceProvider as b_, PdfOverlayAcroFormEditorProps as ba, PdfOverlayBinding as bb, PdfOverlayCandidate as bc, PdfOverlayCanvasProps as bd, PdfOverlayCharacterBoxes as be, PdfOverlayDef as bf, PdfOverlayDraft as bg, PdfOverlayField as bh, PdfOverlayFontFamily as bi, PdfOverlayImage as bj, PdfOverlayInfo as bk, PdfOverlayPlacementFrame as bl, PdfOverlayPlacementInspectorProps as bm, PdfOverlayPlacementStyle as bn, PdfOverlayPlan as bo, PdfOverlayRect as bp, PdfOverlayRenderSource as bq, PdfOverlayTemplateDeserializer as br, PdfOverlayTemplateSerializer as bs, PdfRasterOptions as bt, PdfRasterPage as bu, PdfRect as bv, PdfRenderInput as bw, PdfRendererDef as bx, PdfRendererTransport as by, PhoneMetaDef as bz, AdminPageProps as c, ScimDiscovery as c0, ScimDiscoveryCollection as c1, ScimGroupChange as c2, ScimGroupInput as c3, ScimGroupProtocol as c4, ScimGroupRecord as c5, ScimInput as c6, ScimInputError as c7, ScimPageQuery as c8, ScimResource as c9, TotpProvider as cA, TotpSessionProof as cB, UploadApi as cC, ValidateContext as cD, ValidatorDef as cE, VerifiedOidcIdentity as cF, VerifiedSamlIdentity as cG, WebhookPost as cH, WebhookPostResult as cI, WebhookSend as cJ, WidgetQueryContext as cK, WorkflowActions as cL, WorkflowDefinition as cM, WorkflowInspectorOption as cN, WorkflowInspectorProps as cO, WorkflowOutcomeContext as cP, WorkflowRecipient as cQ, WorkflowStep as cR, WorkflowStepDef as cS, WorkflowTransition as cT, WorkflowTriggerDef as cU, ScimUserChange as ca, ScimUserInput as cb, ScimUserProtocol as cc, ScimUserRecord as cd, ServerContext as ce, SigningProviderDef as cf, SqlRow as cg, SqlTag as ch, SqlValue as ci, StepContext as cj, StepId as ck, StepResult as cl, StorageAdapterDef as cm, StorageDriver as cn, SubmissionCondition as co, SubmissionDetail as cp, SubmissionListItem as cq, SubmissionPatch as cr, SubmissionQuery as cs, SubmissionQueryField as ct, SubmissionSummary as cu, SubmissionsFacade as cv, TaskRecord as cw, TaskSpec as cx, TotpConfirmation as cy, TotpEnrollment as cz, AiChatRequest as d, AiChunk as e, AiContentPart as f, AiFacade as g, AiMessage as h, AiModelInfo as i, AiProviderDef as j, AiResponseData as l, AiToolCall as m, AiToolContext as n, AiToolDef as o, AiToolSpec as p, AssigneeSpec as q, AuthProviderDef as r, AuthRouteRegistrar as s, BuilderContext as t, BuilderLintContext as u, BuilderLintDef as v, BuilderPanelDef as w, BuilderPanelProps as x, ClientComponent as y, DashboardWidgetInspectorProps as z };
+```

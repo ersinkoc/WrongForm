@@ -2,7 +2,7 @@
 
 `@wrongform/plugin-sdk` eklenti yazarlarının kullandığı **tek** public API'dir. Birinci parti eklentiler de sadece bunu kullanır. 1.0'a kadar sürüm `0.x`'tir; 1.0'dan sonra semver sıkıdır (Faz 8 çıkış kapısı).
 
-`packages/plugin-sdk/api.md`, paket manifestindeki public entry'lerin derlenmiş TypeScript deklarasyonlarından üretilir. `pnpm sdk:api` raporu günceller. CI, `pnpm sdk:api:check` ile mevcut raporun derlemedeki public entry'lerle eşleştiğini denetler.
+`packages/plugin-sdk/api.md`, paket manifestindeki public entry'lerin derlenmiş TypeScript deklarasyonlarından üretilir. `pnpm sdk:api` raporu günceller. CI, `pnpm sdk:api:check` ile raporun, §4 katkı tablosunun ve §5.2 hook adlarının derlenen deklarasyonlarla eşleştiğini denetler. [ADR 1436](../adr/1436-check-the-sdk-spec-against-public-declarations.md)
 
 `@wrongform/plugin-sdk/client` para alanları için `Money`, `moneySchema` ve üç harfli kodun ECMA-402 hassasiyetini veren `currencyFractionDigits` işlevini sunar.
 
@@ -166,38 +166,45 @@ Tekrar içindeki doğrulamada `FieldValidationContext.siblingValues?.()` aynı g
 
 ## 4. Contribution registry'leri
 
-| Registry | Entry | Kayıt | Tanım |
-| --- | --- | --- | --- |
-| `fields` | server, runtime, builder, print | `register(def)` + entry'ye özgü `registerRenderer/Inspector/Printer` | §3.1, §8 |
-| `validators` | server, runtime | `register(def)` | §3.2 |
-| `functions` | server, runtime | `register(def)` | `05 §6.1` |
-| `dataSources` | server | `register(def)` | §3.2 |
-| `remoteValidators` | server | `register(def)` | §3.2 |
-| `blocks` | server | `register(def)` | §3.2 |
-| `templates` | server | `register({ name, category, locale, schema })` | Form şablon galerisi |
-| `storage` | server | `register(adapterDef)` | `phase-3 §2.6` |
-| `antivirus` | server | `register(scannerDef)` | `phase-3 §2.6` |
-| `pdfRenderers` | server | `register(def)` | `phase-4 §2.2` |
-| `pdfLayouts` | server, builder | `register(def)` ve `registerEditor(def)` | `phase-4 §2.4` |
-| `pdfOverlays` | server, builder | `register(def)`, `registerCanvas(component)`, `registerPlacementInspector(component)` ve `registerAcroFormEditor(component)` | `phase-4 §2.5` |
-| `pdfElements` | server, builder, print | `register(def)` | `phase-4 §2.4` |
-| `exports` | server | `register(formatDef)` | `phase-3 §2.9` |
-| `notifyChannels` | server | `register(def)` | `phase-3 §2.10` |
-| `aiProviders` | server | `register(def)` | `phase-2 §2.11`, `phase-5 §2.1` |
-| `aiTools` | server | `register(def)` | `phase-5 §2.3` |
-| `authProviders` | server, builder | `register(def)` | `phase-1 §2.4`, `phase-7 §2.1` |
-| `kmsProviders` | server | `register(def)` | `phase-7 §2.3` |
-| `workflowSteps` | server, builder | `register(def)` | `phase-6 §2.2` |
-| `workflowTriggers` | server | `register(def)` | `phase-6 §2.3` |
-| `paymentProviders` | server, runtime | `register(def)` | `phase-8 §2.4` |
-| `signingProviders` | server | `register(def)` | `phase-8 §2.5` |
-| `locales` | server, runtime, builder | `registerMessages`, `registerAddressFormat`, `registerPhoneMeta` | §11 |
-| `adminPages` | server, builder | `register({ id, path, title, permission, nav })` + builder'da bileşen | `phase-8 §2.8` |
-| `inboxActions` | server, builder | `register(def)` | `phase-3 §2.7` |
-| `dashboardWidgets` | server, builder | `register(def)` | `phase-8 §2.2` |
-| `builderPanels`, `builderLints` | builder | `register(def)` | `phase-2 §2.6` |
-| `httpRoutes` | server | `route(method, path, handler, opts)` | `/api/v1/plugins/<id>/...` altında |
-| `jobs` | server | `define(name, schema, handler, opts)` | |
+İşlev adları ilgili girişin `ctx` nesnesindeki katkı özelliğine aittir. `httpRoutes`, `ctx.http.route` üzerinden kaydedilir. Parametre tipleri [API raporundadır](../../packages/plugin-sdk/api.md).
+
+<!-- sdk-registries:start -->
+| Katkı | Server | Runtime | Builder | Print |
+| --- | --- | --- | --- | --- |
+| `fields` | `register` | `register`, `registerDisplayRenderer`, `registerRenderer` | `register`, `registerInspector` | `register`, `registerPrinter` |
+| `validators` | `register` | `register` | — | — |
+| `functions` | `register` | `register` | — | — |
+| `dataSources` | `register` | — | — | — |
+| `remoteValidators` | `register` | — | — | — |
+| `blocks` | `register` | — | — | — |
+| `templates` | `register` | — | — | — |
+| `storage` | `register` | — | — | — |
+| `antivirus` | `register` | — | — | — |
+| `pdfRenderers` | `register` | — | — | — |
+| `pdfLayouts` | `register` | — | `registerEditor` | — |
+| `pdfOverlays` | `register` | — | `registerAcroFormEditor`, `registerCanvas`, `registerPlacementInspector`, `registerTemplateSerializer` | — |
+| `pdfElements` | `register` | — | `register`, `registerInspector` | `register`, `registerRenderer` |
+| `exports` | `register` | — | — | — |
+| `notifyChannels` | `register` | — | — | — |
+| `aiProviders` | `register` | — | — | — |
+| `aiTools` | `register` | — | — | — |
+| `authProviders` | `register` | — | `register` | — |
+| `kmsProviders` | `register` | — | — | — |
+| `workflowSteps` | `register` | — | `register` | — |
+| `workflowTriggers` | `register` | — | — | — |
+| `paymentProviders` | `register` | `register` | — | — |
+| `signingProviders` | `register` | — | — | — |
+| `locales` | `registerAddressFormat`, `registerMessages`, `registerPhoneMeta` | `registerAddressFormat`, `registerMessages`, `registerPhoneMeta` | `registerAddressFormat`, `registerMessages`, `registerPhoneMeta` | — |
+| `adminPages` | `register` | — | `register` | — |
+| `inboxActions` | `register` | — | `register` | — |
+| `dashboardWidgets` | `register` | — | `register` | — |
+| `builderPanels` | — | — | `register` | — |
+| `builderLints` | — | — | `register` | — |
+| `httpRoutes` | `http.route` | — | — | — |
+| `jobs` | `define` | — | — | — |
+<!-- sdk-registries:end -->
+
+Sağlayıcı davranışları [yanıt ve dosya](phases/phase-3-runtime-submissions.md), [PDF](phases/phase-4-documents-pdf.md), [AI](phases/phase-5-ai.md), [iş akışı](phases/phase-6-workflow.md), [kurumsal kimlik ve anahtar yönetimi](phases/phase-7-enterprise.md) ve [ekosistem](phases/phase-8-ecosystem.md) tasarımlarında açıklanır.
 
 `dashboardWidgets.register` yerelleştirilmiş etiketi, 12 kolonlu grid için varsayılan boyutu, vld yapılandırma şemasını ve sorgu işlevini doğrular. Sorgu doğrulanmış yapılandırmayı alır ve yalnız eklentinin etkin olduğu güncel kuruluş isteğinde çalışır. İptal edilen istek veya kaldırılan eklenti yeni sonuç yayımlayamaz. Bkz. [ADR 1411](../adr/1411-store-analytics-dashboard-layouts.md).
 
@@ -294,6 +301,7 @@ ctx.hooks.on('submission.beforeSave', async (input, h) => {
 
 ### 5.2 Katalog
 
+<!-- sdk-hooks:start -->
 | Hook | Girdi → Çıktı | failMode | Faz |
 | --- | --- | --- | --- |
 | `form.ops.beforeApply` | `{ form, ops, actor }` → `ops` (op reddi veto ile) | closed | 2 |
@@ -316,6 +324,7 @@ ctx.hooks.on('submission.beforeSave', async (input, h) => {
 | `workflow.beforeTransition` | `{ run, step, transition, actor }` → veto | closed | 6 |
 | `auth.beforeLogin` | `{ user, method, request }` → veto | closed | 7 |
 | `audit.redact` | `{ entry }` → `entry` | open | 7 |
+<!-- sdk-hooks:end -->
 
 Yeni hook eklemek: bu tabloya satır + `packages/plugin-sdk/src/hooks.ts` içindeki `HookMap` tipine giriş + çekirdek serviste çağrı noktası.
 
@@ -452,67 +461,14 @@ Eklentiler kendi ad alanlarında event tanımlar ve yayınlar. Kendi ad alanına
 ## 7. Sunucu bağlamı (`defineServer`)
 
 ```ts
-export default defineServer(async (ctx) => { ... })
+import { defineServer } from '@wrongform/plugin-sdk'
 
-interface ServerContext<Config> {
-  plugin: { id: string; version: string }
-  log: Logger                               // @oxog/log, pluginId alanı otomatik
-  config: { platform(): Config; forTenant(tenantId: string): Promise<Config> }
-  secrets: { get(name: string, tenantId?: string): Promise<string | null> }
-  services: { provide<T>(name: string, impl: T): void; use<T>(name: string): T }
-
-  // contribution registry'leri (sadece manifest.contributes'ta olanlar tanımlıdır)
-  fields: { register(def: FieldTypeDef<any, any>): void }
-  validators: { register(def: ValidatorDef<any>): void }
-  functions: { register(def: ExprFunctionDef): void }
-  dataSources: { register(def: DataSourceDef<any>): void }
-  remoteValidators: { register(def: RemoteValidatorDef<any>): void }
-  blocks: { register(def: BlockDef): void }
-  templates: { register(def: TemplateDef): void }
-  storage: { register(def: StorageAdapterDef): void; createLocal?(root: string): StorageDriver }
-  antivirus: { register(def: ScannerDef): void; scanClamAv?: ClamAvScan }
-  pdfRenderers: { register(def: PdfRendererDef): void }
-  pdfElements: { register(def: PdfElementDef): void }
-  exports: { register(def: ExportFormatDef): void; deflateRaw(source: AsyncIterable<Uint8Array>): AsyncIterable<Uint8Array> }
-  notifyChannels: { register(def: NotifyChannelDef): void }
-  aiProviders: { register(def: AiProviderDef): void }
-  aiTools: { register(def: AiToolDef): void }
-  authProviders: { register(def: AuthProviderDef): void }
-  workflowSteps: { register(def: WorkflowStepDef): void }
-  workflowTriggers: { register(def: WorkflowTriggerDef): void }
-  paymentProviders: { register(def: PaymentProviderDef): void }
-  signingProviders: { register(def: SigningProviderDef): void }
-  locales: { registerMessages(locale: string, messages: Record<string, string>): void; registerAddressFormat(def: AddressFormatDef): void; registerPhoneMeta(def: PhoneMetaDef): void }
-  adminPages: { register(def: AdminPageDef): void }
-  inboxActions: { register(def: InboxActionDef): void }
-  dashboardWidgets: { register(def: DashboardWidgetDef): void }
-
-  hooks: { on<K extends keyof HookMap>(name: K, handler: HookHandler<K>, opts?: { priority?: number }): void }
-  events: {
-    on(pattern: string, handler: EventHandler, opts: { consumer: string }): void
-    define(name: string, version: number, schema: VldSchema<unknown>): void
-    emit(name: string, data: unknown, opts: { subject: { type: string; id: string }; tenantId?: string }): Promise<void>
-  }
-  audit: { captureCoreEvents(): void }         // 'audit:capture'
-  jobs: {
-    define<P>(name: string, schema: VldSchema<P>, handler: (p: P, j: JobContext) => Promise<void>, opts?: { retryLimit?: number; expireInSeconds?: number; cron?: string }): void
-    enqueue<P>(name: string, payload: P, opts?: { startAfter?: Date; singletonKey?: string }): Promise<string>
-  }
-  http: { route(method: HttpMethod, path: string, handler: RouteHandler, opts: { auth: 'admin' | 'apiKey' | 'public'; permission?: string; bodySchema?: VldSchema<unknown> }): void }
-  net: { fetch(url: string, init?: RequestInit & { timeoutMs?: number }): Promise<Response> }   // allowlist + SSRF koruması
-  db: { sql: SqlTag; transaction<T>(fn: (sql: SqlTag) => Promise<T>): Promise<T> }               // sadece kendi schema'sı; tenant bağlamı otomatik
-  kv: { get<T>(key: string): Promise<T | null>; set(key: string, value: unknown, ttlSeconds?: number): Promise<void>; setIfAbsent(key: string, value: unknown, ttlSeconds?: number): Promise<boolean>; delete(key: string): Promise<void> }  // tenant kapsamlı
-
-  // çekirdek servis cepheleri (izinle)
-  forms: FormsFacade                        // 'forms:read'
-  submissions: SubmissionsFacade            // 'submissions:read' | 'submissions:write'
-  files: FilesFacade                        // 'files:read' | 'files:write'
-  documents: DocumentsFacade                // 'documents:generate'
-  notify: NotifyFacade                      // 'notify:send'
-  ai: AiFacade                              // 'ai:invoke'
-  lifecycle: { onStart(fn: () => Promise<void>): void; onStop(fn: () => Promise<void>): void }
-}
+export default defineServer(ctx => {
+  ctx.lifecycle.onStart(() => ctx.log.info({}, 'Plugin started'))
+})
 ```
+
+`defineServer`, eklenti kurulum işlevinin `ServerContext` parametresini tipler. Genel bağlam ve barındırma servislerinin tam imzaları [API raporunda](../../packages/plugin-sdk/api.md#shared-declarations) bulunur. Katkı ve izin bildirimi, bağlamdaki işlemin çalıştırılabilmesini belirler.
 
 Cephe (facade) arayüzleri ilgili fazın tasarım bölümünde tanımlanır. Tüm cephe çağrıları mevcut tenant bağlamında (iş veya istekten) çalışır; tenant bağlamı yoksa açıkça `ctx.withTenant(tenantId, fn)` gerekir (sadece `trust: core` ve `tenants:iterate` izinli eklentiler).
 
@@ -587,18 +543,6 @@ export default defineRuntime((ctx: RuntimeContext) => {
   ctx.locales.registerMessages('tr', trMessages)
 })
 
-interface FieldRendererProps<P, V> {
-  node: FieldNode; props: P; value: V | null; state: NodeState
-  mode: 'fill' | 'design' | 'readonly'
-  locale: string; t: (key: string, params?: Record<string, unknown>) => string
-  onChange: (value: V | null) => void; onBlur: () => void
-  ids: { input: string; label: string; description: string; error: string }   // aria bağları
-  control?: { required: boolean; 'aria-describedby'?: string; 'aria-invalid'?: true }
-  placeholder?: string
-  uploads: UploadApi                         // dosya tipleri için
-  dataSource: (id: string, params: Record<string, unknown>) => Promise<Option[]>
-}
-
 // builder.tsx
 export default defineBuilder((ctx: BuilderContext) => {
   ctx.palette.add({ type: 'locale-tr/tckn', keywords: ['tc', 'kimlik'], group: 'locale' })
@@ -611,6 +555,8 @@ export default definePrint((ctx: PrintContext) => {
   ctx.fields.registerPrinter('tckn', ({ value }) => <span className="mono">{value}</span>)
 })
 ```
+
+`RuntimeContext`, `BuilderContext`, `PrintContext` ve `FieldRendererProps` tiplerinin tam imzaları [API raporunda](../../packages/plugin-sdk/api.md#shared-declarations) bulunur.
 
 Inspector verilmezse builder, `propsSchema`'dan otomatik bir props formu üretir (vld şema yürüyücüsü: string, number, boolean, enum, array of object desteklenir). Printer verilmezse `export.cells` çıktısı metin olarak basılır.
 
