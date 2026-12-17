@@ -12,25 +12,30 @@ has_runtime() {
 }
 
 wait_for_booted_device() {
-  local device_id=$1 attempt
+  local device_id=$1 attempt remaining query_timeout deadline=$((SECONDS + 180))
   for ((attempt = 0; attempt < 60; attempt++)); do
-    if xcrun simctl list -j devices "$device_id" | jq -e --arg device "$device_id" '
+    remaining=$((deadline - SECONDS))
+    if ((remaining <= 0)); then break; fi
+    query_timeout=$((1000 * (remaining < 10 ? remaining : 10)))
+    if run_simulator_command 'device state query' "$query_timeout" xcrun simctl list -j devices "$device_id" |
+      jq -e --arg device "$device_id" '
       any(.devices[][]; .udid == $device and .state == "Booted")
     ' >/dev/null; then
       return 0
     fi
+    if ((SECONDS + 2 >= deadline)); then break; fi
     sleep 2
   done
   printf 'The iOS 16.0 Simulator did not reach Booted state.\n' >&2
   return 1
 }
 
-wait_for_boot_status() {
-  LC_ALL=C node --input-type=module - "$1" 480000 <<'NODE'
+run_simulator_command() {
+  LC_ALL=C node --input-type=module - "$@" <<'NODE'
 import { spawn } from 'node:child_process'
 
-const [, , device, timeout] = process.argv
-const monitor = spawn('xcrun', ['simctl', 'bootstatus', device], {
+const [, , action, timeout, command, ...args] = process.argv
+const monitor = spawn(command, args, {
   detached: true, stdio: ['ignore', 'inherit', 'inherit'],
 })
 monitor.once('error', error => {
@@ -39,7 +44,7 @@ monitor.once('error', error => {
 })
 monitor.once('spawn', () => {
   const deadline = setTimeout(() => {
-    process.stderr.write('The iOS 16.0 Simulator boot status exceeded its deadline.\n')
+    process.stderr.write(`The iOS 16.0 Simulator ${action} exceeded its deadline.\n`)
     process.exitCode = 124
     try { process.kill(-monitor.pid, 'SIGKILL') } catch (error) {
       if (error.code !== 'ESRCH') throw error
@@ -82,8 +87,8 @@ device=''
 boot_log=''
 remove_device() {
   if [[ -z $device ]]; then return 0; fi
-  xcrun simctl shutdown "$device" 2>/dev/null || true
-  xcrun simctl delete "$device" || return
+  run_simulator_command shutdown 30000 xcrun simctl shutdown "$device" || true
+  run_simulator_command deletion 30000 xcrun simctl delete "$device" || return
   device=''
 }
 cleanup() {
@@ -98,10 +103,10 @@ for attempt in 1 2; do
   if [[ $attempt == 1 ]]; then
     open -a "$developer_dir/Applications/Simulator.app" --args -CurrentDeviceUDID "$device"
   else
-    xcrun simctl boot "$device"
+    run_simulator_command 'replacement boot' 60000 xcrun simctl boot "$device"
   fi
   wait_for_booted_device "$device"
-  wait_for_boot_status "$device" 2>&1 | tee "$boot_log"
+  run_simulator_command 'boot status' 480000 xcrun simctl bootstatus "$device" 2>&1 | tee "$boot_log"
   if ! grep -Eq '^[[:space:]]*Data Migration Failed[[:space:]]*$' "$boot_log"; then break; fi
   printf 'The iOS 16.0 Simulator failed data migration before Safari could start.\n' >&2
   if [[ $attempt == 2 ]]; then exit 1; fi

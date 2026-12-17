@@ -10,14 +10,18 @@ const script = fileURLToPath(new URL('./run-native-ios-safari.sh', import.meta.u
 test.each([
   { boot: 'Data Migration Failed', bootExit: '0', replacement: 'Data Migration Failed', journey: 'success', diagnostics: false, expected: 1 },
   { boot: 'Data Migration Failed', bootExit: '0', replacement: 'Finished', journey: 'success', diagnostics: false, expected: 0 },
+  { boot: 'Data Migration Failed', bootExit: '0', replacement: 'Finished', timeoutStage: 'shutdown', journey: 'success', diagnostics: false, expected: 0 },
+  { boot: 'Data Migration Failed', bootExit: '0', timeoutStage: 'deletion', journey: 'success', diagnostics: false, expected: 124 },
   { boot: 'Data Migration Failed', bootExit: '0', replacement: 'Finished', journey: 'session-failure', diagnostics: true, expected: 9 },
   { boot: 'Data Migration Failed', bootExit: '0', replacement: 'Failed to start simulator', replacementExit: '78', journey: 'success', diagnostics: false, expected: 78 },
+  { boot: 'Data Migration Failed', bootExit: '0', replacement: 'Blocked replacement boot', timeoutStage: 'replacement boot', journey: 'success', diagnostics: false, expected: 124 },
   { boot: 'Simulator service error', bootExit: '7', journey: 'success', diagnostics: false, expected: 7 },
-  { boot: 'Waiting on System App', bootExit: '0', bootTimeout: true, journey: 'success', diagnostics: false, expected: 124 },
+  { boot: 'Waiting on System App', bootExit: '0', timeoutStage: 'boot status', journey: 'success', diagnostics: false, expected: 124 },
+  { boot: 'Finished', bootExit: '0', timeoutStage: 'device state query', journey: 'success', diagnostics: false, expected: 0 },
   { boot: 'Finished', bootExit: '0', journey: 'success', diagnostics: false, expected: 0 },
   { boot: 'Finished', bootExit: '0', journey: 'session-failure', diagnostics: true, expected: 9 },
   { boot: 'Finished', bootExit: '0', journey: 'form-failure', diagnostics: false, expected: 9 },
-])('starts the journey and collects scoped diagnostics ($boot, $replacement, $journey)', async ({ boot, bootExit, bootTimeout, replacement, replacementExit, journey, diagnostics, expected }) => {
+])('starts the journey and collects scoped diagnostics ($boot, $timeoutStage, $journey)', async ({ boot, bootExit, timeoutStage, replacement, replacementExit, journey, diagnostics, expected }) => {
   const directory = await mkdtemp(join(tmpdir(), 'wf-ios-boot-'))
   const invocations = join(directory, 'invocations')
   try {
@@ -35,6 +39,7 @@ case "$2" in
       if [[ -f "$WF_IOS_INVOCATIONS.$5.booting" ]]; then state=Booted; fi
       touch "$WF_IOS_INVOCATIONS.$5.booting"
       printf '{"devices":{"fixture-runtime":[{"udid":"%s","state":"%s"}]}}\n' "$5" "$state"
+      if [[ "$WF_IOS_HANG" == 'device state query' && "$state" == Booting ]]; then /bin/sleep 10; fi
     fi ;;
   create)
     if [[ -f "$WF_IOS_INVOCATIONS.created" ]]; then printf '%s\n' 'replacement-device'; else
@@ -43,14 +48,21 @@ case "$2" in
     fi ;;
   boot)
     if [[ "$3" != replacement-device ]]; then exit 149; fi
-    if [[ "$WF_IOS_REPLACEMENT_EXIT" != 0 ]]; then printf '%s\n' "$WF_IOS_REPLACEMENT" >&2; fi
+    if [[ "$WF_IOS_REPLACEMENT_EXIT" != 0 || "$WF_IOS_HANG" == 'replacement boot' ]]; then
+      printf '%s\n' "$WF_IOS_REPLACEMENT" >&2
+    fi
+    if [[ "$WF_IOS_HANG" == 'replacement boot' ]]; then /bin/sleep 10; fi
     exit "$WF_IOS_REPLACEMENT_EXIT" ;;
   bootstatus)
     if [[ "$4" == -b ]]; then exit 149; fi
     if [[ "$3" == replacement-device ]]; then printf '\t%s\n' "$WF_IOS_REPLACEMENT"; exit 0; fi
     printf '\t%s\n' "$WF_IOS_STATUS"
-    if [[ "$WF_IOS_HANG" == 1 ]]; then /bin/sleep 10; fi
+    if [[ "$WF_IOS_HANG" == 'boot status' ]]; then /bin/sleep 10; fi
     exit "$WF_IOS_EXIT" ;;
+  shutdown)
+    if [[ "$WF_IOS_HANG" == shutdown && "$3" == fixture-device ]]; then /bin/sleep 10; fi ;;
+  delete)
+    if [[ "$WF_IOS_HANG" == deletion ]]; then /bin/sleep 10; fi ;;
   io) exit 3 ;;
   spawn)
     printf '101 0 com.apple.webinspectord\n222 0 com.apple.other\n' ;;
@@ -68,10 +80,18 @@ case "$WF_IOS_JOURNEY" in
 esac
 `, { mode: 0o700 })
     await writeFile(join(directory, 'sleep'), '#!/bin/bash\nexit 0\n', { mode: 0o700 })
-    if (bootTimeout) {
+    if (timeoutStage) {
       await writeFile(join(directory, 'node'), `#!/bin/bash
-[[ "$4" == 480000 ]] || exit 149
-exec "$WF_IOS_NODE" "$1" "$2" "$3" 500
+if [[ "$3" == "$WF_IOS_HANG" ]]; then
+  case "$3:$4" in
+    'boot status:480000'|'device state query:10000'|'shutdown:30000'|'deletion:30000'|'replacement boot:60000') ;;
+    *) exit 149 ;;
+  esac
+  mode=$1 input=$2 action=$3
+  shift 4
+  exec "$WF_IOS_NODE" "$mode" "$input" "$action" 500 "$@"
+fi
+exec "$WF_IOS_NODE" "$@"
 `, { mode: 0o700 })
     }
     const report = join(directory, 'report.json')
@@ -80,14 +100,14 @@ exec "$WF_IOS_NODE" "$1" "$2" "$3" 500
       PATH: `${directory}:${process.env.PATH}`, WF_IOS_INVOCATIONS: invocations,
       WF_IOS_STATUS: boot, WF_IOS_EXIT: bootExit, WF_IOS_REPLACEMENT: replacement ?? '', WF_IOS_JOURNEY: journey,
       WF_IOS_REPLACEMENT_EXIT: replacementExit ?? '0',
-      WF_IOS_HANG: bootTimeout ? '1' : '0', WF_IOS_NODE: process.execPath,
+      WF_IOS_HANG: timeoutStage ?? '', WF_IOS_NODE: process.execPath,
       DEVELOPER_DIR: '/Applications/Fixture Xcode.app/Contents/Developer',
       WRONGFORM_NATIVE_IOS_DIAGNOSTICS: diagnosticsPath,
     } })
     const calls = await readFile(invocations, 'utf8')
     expect(result.status).toBe(expected)
     expect(result.stdout).toContain(boot)
-    if (bootTimeout) expect(result.stdout).toContain('The iOS 16.0 Simulator boot status exceeded its deadline.')
+    if (timeoutStage) expect(result.stdout + result.stderr).toContain(`The iOS 16.0 Simulator ${timeoutStage} exceeded its deadline.`)
     expect(calls).toContain('open -a /Applications/Fixture Xcode.app/Contents/Developer/Applications/Simulator.app --args -CurrentDeviceUDID fixture-device\nsimctl list -j devices fixture-device\nsimctl list -j devices fixture-device\nsimctl bootstatus fixture-device\n')
     expect(calls).toContain('simctl shutdown fixture-device\nsimctl delete fixture-device\n')
     expect(calls.match(/^simctl create /gmu)).toHaveLength(replacement ? 2 : 1)
@@ -95,7 +115,7 @@ exec "$WF_IOS_NODE" "$1" "$2" "$3" 500
     if (replacement) {
       expect(calls).toContain('simctl delete fixture-device\nsimctl create ')
       expect(calls).not.toContain('CurrentDeviceUDID replacement-device')
-      if (replacementExit) {
+      if (replacementExit || timeoutStage === 'replacement boot') {
         expect(result.stderr).toContain(replacement)
         expect(calls).toContain('simctl boot replacement-device\nsimctl shutdown replacement-device\n')
       } else {

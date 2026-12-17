@@ -4934,6 +4934,15 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Yerel doğrulama: Her iki paketli Caddy provası geçti. Node 26.13.1 ile gerçek soket provasındaki iki yakın GET, aynı bağlantıyı kullandı. 4,4 saniye sonra gönderilen POST yeni bir bağlantı açtı ve uygulamaya bir kez ulaştı. 71 hedefli tarayıcı başlatıcı ve WebDriver testi geçti.
 - `f02effd6` koşusunda paketli Caddy'nin HTTP ve doğrulanmış HTTPS upstream provaları geçti. ARM64 ve Intel masaüstü Safari PDF yüklemesini tamamladı ve her rapor bir kalıcı yanıt doğruladı. [Caddy provaları](https://github.com/ersinkoc/WrongForm/actions/runs/49947804223/job/153951806644) · [ARM64 raporu](https://github.com/ersinkoc/WrongForm/actions/runs/49947804223/artifacts/17068755194) · [Intel raporu](https://github.com/ersinkoc/WrongForm/actions/runs/49947804223/artifacts/17068656267)
 
+### P7-T16grag — iOS simülatörü temizliğini ve yeniden açılışını sınırla
+
+- [x] Durum
+- Bağımlılık: P7-T16grae, P7-T16grf
+- Referans: `00 §6`, ADR 1312, ADR 1349
+- Dosyalar: `tooling/browser-tests/run-native-ios-safari{.sh,.test.ts}`
+- Kabul kriterleri: Yalnız koşunun aygıtını kapatma ve silme komutlarına ayrı ayrı 30 saniye verilir. Kapatma tamamlanmazsa silme denenir. Silme başarısız olursa yeni aygıt oluşturulmaz. Yedek aygıtı başlatma komutu 60 saniye ile sınırlıdır. `Booted` beklerken tek durum sorgusu en fazla 10 saniye sürer ve sorgular için toplam üç dakika ayrılır. Süresi dolan aşama günlüğe yazılır. Uygulama yalnız başarılı açılış denetiminden sonra başlar.
+- Yerel doğrulama: 75 hedefli test geçti. Dört senaryo kapatma, silme, yedek aygıtı başlatma ve durum sorgusu zaman aşımlarında doğru aşamanın kaydedildiğini ve koşunun kapsamına ait aygıtlarla sınırlı kaldığını doğruladı. [Önceki Intel koşusu](https://github.com/ersinkoc/WrongForm/actions/runs/49947804329/job/153951805854)
+
 ### P7-T16grf — Aygıtı Simulator uygulamasıyla başlat
 
 - [x] Durum
