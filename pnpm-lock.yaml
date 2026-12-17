@@ -1686,6 +1686,15 @@ importers:
         specifier: workspace:*
         version: link:../../tooling/create-wrongform-plugin
 
+  plugins/payment-iyzico:
+    dependencies:
+      '@oxog/vld':
+        specifier: 3.3.3
+        version: 3.3.3
+      '@wrongform/plugin-sdk':
+        specifier: workspace:*
+        version: link:../../packages/plugin-sdk
+
   plugins/payment-stripe:
     dependencies:
       '@oxog/vld':

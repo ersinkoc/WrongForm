@@ -1,0 +1,23 @@
+{
+  "name": "@wrongform/plugin-payment-iyzico",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "exports": {
+    ".": {
+      "types": "./dist/checkout.d.ts",
+      "import": "./dist/checkout.js"
+    }
+  },
+  "files": ["dist"],
+  "scripts": {
+    "build": "tsup src/checkout.ts --format esm --dts --clean",
+    "typecheck": "node ../../node_modules/typescript-native/bin/tsc --noEmit",
+    "lint": "eslint src"
+  },
+  "dependencies": {
+    "@oxog/vld": "3.3.3",
+    "@wrongform/plugin-sdk": "workspace:*"
+  }
+}
