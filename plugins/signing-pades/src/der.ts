@@ -23,6 +23,13 @@ export function sequence(...parts: readonly Uint8Array[]) {
   return der(0x30, ...parts)
 }
 
+export function positiveInteger(value: Uint8Array) {
+  let start = 0
+  while (start + 1 < value.length && value[start] === 0) start++
+  const magnitude = value.subarray(start)
+  return der(0x02, ...((magnitude[0] ?? 0) >= 0x80 ? [Uint8Array.of(0)] : []), magnitude)
+}
+
 export function ordered(parts: readonly Uint8Array[]) {
   return parts.toSorted((left, right) => {
     for (let index = 0; index < Math.min(left.length, right.length); index++) {

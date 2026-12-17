@@ -1,4 +1,6 @@
-import { concatenate, der, oid, ordered, readCertificate, sequence } from './der.js'
+import { concatenate, der, oid, ordered, positiveInteger, readCertificate, sequence } from './der.js'
+import { timestampSignature } from './timestamp.js'
+import type { TimestampAuthority } from './timestamp.js'
 
 const digestOids = { 'SHA-256': '2.16.840.1.101.3.4.2.1', 'SHA-384': '2.16.840.1.101.3.4.2.2', 'SHA-512': '2.16.840.1.101.3.4.2.3' } as const
 const curves = {
@@ -50,13 +52,6 @@ function chooseAlgorithm(key: CryptoKey): SigningAlgorithm {
   throw new Error('Unsupported signing key algorithm')
 }
 
-function positiveInteger(value: Uint8Array) {
-  let start = 0
-  while (start + 1 < value.length && value[start] === 0) start++
-  const magnitude = value.subarray(start)
-  return der(0x02, ...((magnitude[0] ?? 0) >= 0x80 ? [Uint8Array.of(0)] : []), magnitude)
-}
-
 function encodeEcdsaSignature(signature: Uint8Array) {
   const midpoint = signature.length / 2
   return sequence(positiveInteger(signature.subarray(0, midpoint)), positiveInteger(signature.subarray(midpoint)))
@@ -70,7 +65,8 @@ async function digest(name: Digest, data: readonly Uint8Array[]) {
   return new Uint8Array(await crypto.subtle.digest(name, concatenate(data)))
 }
 
-export async function createDetachedCadesSignature(ranges: readonly [Uint8Array, Uint8Array], identity: SigningIdentity, signal: AbortSignal) {
+export async function createDetachedCadesSignature(ranges: readonly [Uint8Array, Uint8Array], identity: SigningIdentity, signal: AbortSignal,
+  timestampAuthority?: TimestampAuthority) {
   signal.throwIfAborted()
   const { privateKey } = identity
   const chain = identity.chain ?? []
@@ -102,9 +98,12 @@ export async function createDetachedCadesSignature(ranges: readonly [Uint8Array,
     throw new Error('The signing key does not match the signing certificate')
   }
   signal.throwIfAborted()
+  const signatureValue = algorithm.encode(signature)
+  const timestamp = timestampAuthority ? await timestampSignature(signatureValue, timestampAuthority, signal) : undefined
   const digestAlgorithm = sequence(oid(digestOids[algorithm.digest]))
   const signer = sequence(one, issuerAndSerial, digestAlgorithm, der(0xa0, ...attributes),
-    algorithm.identifier, der(0x04, algorithm.encode(signature)))
+    algorithm.identifier, der(0x04, signatureValue),
+    ...(timestamp ? [der(0xa1, attribute('1.2.840.113549.1.9.16.2.14', timestamp))] : []))
   const signedData = sequence(one, der(0x31, digestAlgorithm), sequence(oid(contentTypeOid)),
     der(0xa0, ...ordered([certificate, ...issuers])), der(0x31, signer))
   return sequence(oid(signedDataOid), der(0xa0, signedData))

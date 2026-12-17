@@ -21,7 +21,32 @@ const source = Buffer.from('%PDF-1.7\n' +
   '3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] >>\nendobj\n' +
   'trailer\n<< /Root 1 0 R /Size 4 >>\n%%EOF\n')
 
-async function checkSignature(keyOptions, algorithm, label) {
+async function timestampAuthority(keyOptions, hash) {
+  await command('openssl', ['req', '-new', '-x509', ...keyOptions, '-noenc', '-days', '1',
+    '-subj', '/CN=WrongForm synthetic timestamp authority',
+    '-addext', 'extendedKeyUsage=critical,timeStamping', '-addext', 'keyUsage=critical,digitalSignature',
+    '-keyout', 'timestamp-key.pem', '-out', 'timestamp-cert.pem'])
+  await command('openssl', ['x509', '-in', 'timestamp-cert.pem', '-outform', 'DER', '-out', 'timestamp-cert.der'])
+  await writeFile(join(directory, 'timestamp-serial'), '01\n')
+  await writeFile(join(directory, 'timestamp.cnf'), [
+    '[ tsa ]', 'default_tsa=fixture', '[ fixture ]', 'serial=timestamp-serial',
+    'signer_cert=timestamp-cert.pem', 'signer_key=timestamp-key.pem', 'certs=timestamp-cert.pem', `signer_digest=${hash}`,
+    'default_policy=1.3.6.1.4.1.55555.1', 'digests=sha256', 'accuracy=secs:1', 'clock_precision_digits=3',
+    'ordering=no', 'tsa_name=yes', 'ess_cert_id_chain=no', 'ess_cert_id_alg=sha256',
+  ].join('\n') + '\n')
+  return {
+    certificate: await readFile(join(directory, 'timestamp-cert.der')),
+    async reply(request) {
+      await writeFile(join(directory, 'timestamp.tsq'), request)
+      await command('openssl', ['ts', '-reply', '-config', 'timestamp.cnf', '-queryfile', 'timestamp.tsq', '-out', 'timestamp.tsr'])
+      await command('openssl', ['ts', '-verify', '-queryfile', 'timestamp.tsq', '-in', 'timestamp.tsr', '-CAfile', 'timestamp-cert.pem'])
+      await command('openssl', ['ts', '-reply', '-in', 'timestamp.tsr', '-token_out', '-out', 'timestamp.der'])
+      return readFile(join(directory, 'timestamp.tsr'))
+    },
+  }
+}
+
+async function checkSignature(keyOptions, algorithm, label, authority) {
   await command('openssl', ['req', '-new', '-x509', ...keyOptions, '-noenc', '-days', '1',
     '-subj', '/CN=WrongForm synthetic signing fixture', '-keyout', 'fixture-key.pem', '-out', 'fixture-cert.pem'])
   const password = 'Test PKCS12 – ö'
@@ -47,17 +72,24 @@ async function checkSignature(keyOptions, algorithm, label) {
     await command('openssl', [...pfxArgs, '-nomac', '-out', 'without-mac.p12'])
     await assert.rejects(readPkcs12Identity(await readFile(join(directory, 'without-mac.p12')), password, signal), /requires an integrity MAC/u)
   }
+  let documentRanges
   const signed = await signPdf(source, {
     reason: 'Publication approved', signedAt: new Date(), visible: { page: 1, rect: { xPt: 28, yPt: 30, wPt: 118, hPt: 32 } },
   }, async ranges => {
+    documentRanges = ranges
     await writeFile(join(directory, 'content.bin'), Buffer.concat(ranges))
-    const cms = await createDetachedCadesSignature(ranges, identity, signal)
+    const cms = await createDetachedCadesSignature(ranges, identity, signal, authority)
     await writeFile(join(directory, 'fixture.der'), cms)
     await command('openssl', ['cms', '-verify', '-binary', '-cades', '-inform', 'DER', '-in', 'fixture.der', '-content', 'content.bin',
       '-CAfile', 'fixture-cert.pem', '-out', 'verified.bin'])
     const attributes = await command('openssl', ['cms', '-cmsout', '-print', '-inform', 'DER', '-in', 'fixture.der'])
     assert.match(attributes.stdout, /signingCertificateV2/u)
-    assert.doesNotMatch(attributes.stdout, /signingTime/u)
+    if (authority) {
+      assert.match(attributes.stdout, /timeStampToken/u)
+      assert.ok(Buffer.from(cms).includes(await readFile(join(directory, 'timestamp.der'))), 'Expected the independently verified timestamp token')
+    } else {
+      assert.doesNotMatch(attributes.stdout, /signingTime|timeStampToken/u)
+    }
     return cms
   })
   await writeFile(join(directory, 'signed.pdf'), signed)
@@ -83,13 +115,30 @@ async function checkSignature(keyOptions, algorithm, label) {
     await assert.rejects(createDetachedCadesSignature([source, new Uint8Array()], { ...identity, privateKey: wrongKey.privateKey }, signal),
       /does not match the signing certificate/u)
   }
-  stdout.write(`${label}: OpenSSL and Poppler verified the PDF signed with the PKCS#12 identity.\n`)
+  if (authority && algorithm.name === 'RSASSA-PKCS1-v1_5') {
+    const response = await readFile(join(directory, 'timestamp.tsr'))
+    await assert.rejects(createDetachedCadesSignature(documentRanges, identity, signal, { ...authority, reply: async () => response }),
+      /Invalid timestamp nonce/u)
+    await assert.rejects(createDetachedCadesSignature([source, new Uint8Array()], identity, signal, { ...authority, reply: async () => response }),
+      /Invalid timestamp imprint/u)
+    await assert.rejects(createDetachedCadesSignature(documentRanges, identity, signal, { ...authority, certificate: identity.certificate }),
+      /Invalid timestamp pinned signer certificate/u)
+    await assert.rejects(createDetachedCadesSignature(documentRanges, identity, signal, { ...authority, async reply(request) {
+      const damaged = await authority.reply(request)
+      damaged[damaged.length - 1] ^= 1
+      return damaged
+    } }), /Invalid timestamp CMS signature/u)
+  }
+  stdout.write(`${label}: OpenSSL and Poppler verified the PDF${authority ? ' with its embedded timestamp' : ''}.\n`)
 }
 
 try {
-  await checkSignature(['-newkey', 'rsa:2048'], { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, 'RSA-2048')
+  const ecOptions = ['-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:prime256v1']
+  await checkSignature(['-newkey', 'rsa:2048'], { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, 'RSA-2048',
+    await timestampAuthority(['-newkey', 'rsa:2048'], 'sha384'))
   for (const [curve, opensslCurve] of [['P-256', 'prime256v1'], ['P-384', 'secp384r1'], ['P-521', 'secp521r1']]) {
-    await checkSignature(['-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:' + opensslCurve], { name: 'ECDSA', namedCurve: curve }, 'ECDSA ' + curve)
+    await checkSignature(['-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:' + opensslCurve], { name: 'ECDSA', namedCurve: curve }, 'ECDSA ' + curve,
+      curve === 'P-256' ? await timestampAuthority(ecOptions, 'sha256') : undefined)
   }
 } finally {
   await rm(directory, { recursive: true, force: true })

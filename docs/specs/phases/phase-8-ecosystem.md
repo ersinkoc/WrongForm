@@ -399,7 +399,7 @@ Bölümler: Başlarken, Form oluşturma, Kurallar (ifade dili referansı, `05`'t
 
 ### P8-T07 — E-imza
 - [ ] Durum
-- Bağımlılık: P8-T07g
+- Bağımlılık: P8-T07h
 - Referans: §2.5
 - Dosyalar: `packages/plugin-sdk/src/providers.ts`, `plugins/signing-pades/*`, belge şablonu ayarı, doğrulama sayfası genişletmesi
 - İş: registry, PAdES-B-B ve B-T, görünür imza alanı, doğrulama sayfasında imza bilgisi.
@@ -453,6 +453,13 @@ Bölümler: Başlarken, Form oluşturma, Kurallar (ifade dili referansı, `05`'t
 - Referans: §2.5, `07`, ADR 1409
 - Dosyalar: belge yayımlama işlemi, PostgreSQL belge tablosu, doğrulama API'si ve sayfası
 - Kabul kriterleri: İmzalı PDF ile aynı işlemde imza zamanı kaydedilir. Doğrulama sayfası bu zamanı gösterir. İmzasız veya eski belgeler için alan atlanır. Başarısız işler doğrulanabilir kayıt üretmez. İptal ve PDF özeti karşılaştırması mevcut anlamlarını korur.
+
+### P8-T07h — İmza zaman damgası belirtecini doğrula ve yerleştir
+- [x] Durum
+- Bağımlılık: P8-T07g
+- Referans: §2.5, ADR 1410
+- Dosyalar: `plugins/signing-pades/src/timestamp.ts`, CMS yardımcıları ve `tooling/signing-pades/smoke.mjs`
+- Kabul kriterleri: Doğrulanmış RFC 3161 belirteci CMS imza alanına eklenir. Yanlış özet, nonce, sertifika veya CMS imzası dosyanın oluşturulmasını durdurur. OpenSSL zaman damgasını, Poppler imzalı PDF'yi doğrular.
 
 ### P8-T08 — `locale-ee`
 - [x] Durum
