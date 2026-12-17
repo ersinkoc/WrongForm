@@ -31,6 +31,17 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('reserves, reclaims, en
       await pool.query("UPDATE core.payment_intents SET claim_until = statement_timestamp() - interval '1 second' WHERE id = $1", [current.id])
       const anotherAccount = { ...scope, providerBinding: '2'.repeat(64) }
       await expect(withTenant(scope.tenantId, tx => store.claim(tx, anotherAccount, quote))).resolves.toEqual({ kind: 'unavailable' })
+      await expect(withTenant(scope.tenantId, tx => store.claim(tx, scope, quote, false))).resolves.toEqual({ kind: 'unavailable' })
+      const singleAttemptScope = { ...scope, sessionId: newId('rs') }
+      const claimOnce = (idempotent: boolean) => withTenant(scope.tenantId, tx => store.claim(tx, singleAttemptScope, quote, idempotent))
+      const single = await claimOnce(false)
+      if (single.kind !== 'claimed') expect.unreachable('Expected the first single-attempt claim')
+      await expect(claimOnce(false)).resolves.toEqual({ kind: 'pending' })
+      await pool.query("UPDATE core.payment_intents SET claim_until = statement_timestamp() - interval '1 second' WHERE id = $1", [single.id])
+      await expect(claimOnce(false)).resolves.toEqual({ kind: 'unavailable' })
+      await expect(claimOnce(true)).resolves.toEqual({ kind: 'unavailable' })
+      expect(await pool.query('SELECT claim_token, create_is_idempotent FROM core.payment_intents WHERE id = $1', [single.id]))
+        .toEqual([{ claim_token: single.token, create_is_idempotent: false }])
       const retry = await claim()
       if (retry.kind !== 'claimed') expect.unreachable('Expected an expired claim to be replaceable')
       expect(retry.id).toBe(current.id)

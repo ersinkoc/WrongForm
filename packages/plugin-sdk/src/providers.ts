@@ -290,7 +290,9 @@ export interface PaymentRefunds {
     readonly refundedMinor: number
     readonly currency: string
   } | null>
-  /** Use input.reference as a provider idempotency key for at least 24 hours. */
+  /** Defaults to true. Set false when create lacks an upstream idempotency guarantee. */
+  readonly createIsIdempotent?: boolean
+  /** When idempotent, use input.reference as a provider idempotency key for at least 24 hours. */
   create(intentId: string, input: PaymentRefundInput, signal: AbortSignal): Promise<PaymentRefundResult>
   read(intentId: string, refundId: string, signal: AbortSignal): Promise<PaymentRefundResult>
 }
@@ -298,7 +300,9 @@ export interface PaymentRefunds {
 export interface PaymentCheckoutAccount {
   /** Private, stable account and configuration generation identifier. */
   readonly binding: string
-  /** Use input.reference as a provider idempotency key for at least 24 hours. */
+  /** Defaults to true. Set false when create lacks an upstream idempotency guarantee. */
+  readonly createIsIdempotent?: boolean
+  /** When idempotent, use input.reference as a provider idempotency key for at least 24 hours. */
   createIntent(input: PaymentIntentInput, signal: AbortSignal): Promise<PaymentIntent>
   /** Return captured funds or the currently capturable authorization, in minor units. */
   getIntent(intentId: string, signal: AbortSignal): Promise<{

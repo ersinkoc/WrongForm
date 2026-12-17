@@ -8,6 +8,7 @@ import { checkoutClientSchema } from './intent-store.js'
 import type { RespondentPaymentQuote } from './quote.js'
 
 const providerDeadlineMs = 10_000
+export const paymentCreateIdempotency = v.boolean().default(true)
 const checkoutReply = v.strictObject({
   intentId: v.string().min(1).max(256).regex(/^[!-~]+$/u),
   client: checkoutClientSchema,
@@ -44,18 +45,18 @@ export function createPaymentAccountResolver(kernel: PaymentAccountKernel) {
         throw new WfError('plugin.unavailable', 'The published payment provider could not complete the request')
       }
     }
-    const { account, binding } = await run(async signal => {
+    const { account, binding, createIsIdempotent } = await run(async signal => {
       const config = provider.configSchema.parse(await kernel.configurations.forTenant(provider.pluginId, link.tenantId))
       const account = await provider.checkoutAccount(config, signal)
       const binding = v.string().min(1).max(512).parse(account.binding)
-      return { account, binding }
+      return { account, binding, createIsIdempotent: paymentCreateIdempotency.parse(account.createIsIdempotent) }
     })
     const scope = {
       tenantId: link.tenantId, sessionId: session.id, formId: form.id, formVersionId: form.versionId,
       providerBinding: paymentProviderBinding(link.tenantId, quote.provider, form.pluginLock[provider.pluginId], binding),
     }
     return {
-      scope,
+      scope, createIsIdempotent,
       create: (reference: string, returnUrl?: string) => run(async signal => {
         const reply = checkoutReply.parse(await account.createIntent({
           reference, amountMinor: quote.amountMinor, currency: quote.currency, mode: quote.mode, description: quote.description,

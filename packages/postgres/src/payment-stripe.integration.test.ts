@@ -22,7 +22,7 @@ const databasesEnabled = process.env.WRONGFORM_DATABASE_TESTS === '1'
 const checkoutSchema = v.object({ paymentIntentId: v.string(), client: v.object({ kind: v.literal('redirect'), url: v.string() }) })
 const refundSchema = v.object({ refundId: v.string(), amountMinor: v.number(), currency: v.string(), status: v.string() })
 
-async function stripeAcceptance(apiKey: string, sandbox: boolean) {
+async function stripeAcceptance(apiKey: string, sandbox: boolean, loseRefundReply = false) {
   const recorded = recordedStripeCheckout()
   const directory = new URL('../../../plugins/payment-stripe/dist/', import.meta.url)
   const manifest = parsePluginManifest(JSON.parse(await readFile(new URL('plugin.json', directory), 'utf8')))
@@ -64,9 +64,32 @@ async function stripeAcceptance(apiKey: string, sandbox: boolean) {
         reloading: true, events: kernel.events, secrets, requests: kernel.requests, approvedPermissions: new Set(manifest.permissions),
       })
       const context = stripe.context
+      let createIsIdempotent = false
+      let refundPosts = 0
       await setup(sandbox ? context : { fields: context.fields, paymentProviders: context.paymentProviders,
-        events: context.events, secrets: context.secrets, net: { fetch: recorded.fetch } })
+        events: context.events, secrets: context.secrets, net: {
+          async fetch(url: string, init?: RequestInit) {
+            const isRefund = new URL(url).pathname === '/v1/refunds' && init?.method === 'POST'
+            if (isRefund) refundPosts++
+            const result = await recorded.fetch(url, init)
+            if (loseRefundReply && isRefund) throw new Error('Recorded refund response was lost')
+            return result
+          },
+        } })
       stripe.seal()
+      if (loseRefundReply) {
+        const providers = kernel.registries.paymentProviders
+        const stripeProvider = providers.get(pluginId + '/checkout') ?? expect.unreachable('Expected the Stripe contribution')
+        providers.unregisterPlugin(pluginId)
+        providers.registerForReload(pluginId, {
+          ...stripeProvider,
+          async checkoutAccount(config, signal) {
+            const account = await stripeProvider.checkoutAccount(config, signal)
+            if (!account.refunds) return expect.unreachable('Expected the Stripe refund contribution')
+            return { ...account, refunds: { ...account.refunds, createIsIdempotent } }
+          },
+        })
+      }
       const number = { name: 'number', kind: 'field', version: 1, exprType: 'number',
         propsSchema: v.strictObject({}), valueSchema: () => v.number() }
       kernel.registries.fields.registerForReload('core-fields', number)
@@ -124,6 +147,20 @@ async function stripeAcceptance(apiKey: string, sandbox: boolean) {
       const responsePath = '/api/v1/submissions/' + submissionId
       const refundPath = responsePath + '/payment/refunds'
       const manager = { Cookie: cookie, 'X-WF-CSRF': csrfToken }
+      if (loseRefundReply) {
+        const key = randomUUID()
+        const refund = (requestKey: string) => post(refundPath, { amountMinor: 125 }, manager, requestKey)
+        expect((await refund(key)).status).toBe(503)
+        await pool.query("UPDATE core.payment_refunds SET claim_until = statement_timestamp() - interval '1 second' WHERE tenant_id = $1", [tenantId])
+        expect((await refund(key)).status).toBe(409)
+        createIsIdempotent = true
+        expect((await refund(key)).status).toBe(409)
+        expect((await refund(randomUUID())).status).toBe(409)
+        expect(refundPosts).toBe(1)
+        expect(await pool.query('SELECT status, create_is_idempotent, provider_refund_id FROM core.payment_refunds WHERE tenant_id = $1', [tenantId]))
+          .toEqual([{ status: 'reserved', create_is_idempotent: false, provider_refund_id: null }])
+        return
+      }
       for (const [requested, expected] of [[125, 125], [null, 375]] as const) {
         const key = randomUUID()
         const issued = await post(refundPath, { amountMinor: requested }, manager, key)
@@ -156,6 +193,9 @@ async function waitForSandboxPayment(url: string, status: (id: string) => Promis
 
 test.runIf(databasesEnabled)('checks out through the Stripe adapter and refunds the recorded response balance',
   { timeout: 35_000 }, () => stripeAcceptance('sk_test_recordedWrongformCheckout', false))
+
+test.runIf(databasesEnabled)('keeps a single-attempt refund reserved when the provider reply is lost',
+  { timeout: 35_000 }, () => stripeAcceptance('sk_test_recordedWrongformCheckout', false, true))
 
 test.runIf(databasesEnabled && process.env.WRONGFORM_STRIPE_SANDBOX === '1')('accepts a real Stripe test Checkout and refunds it',
   { timeout: 300_000 }, async () => {

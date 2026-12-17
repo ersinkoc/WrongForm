@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm'
-import { bigint, check, foreignKey, index, integer, primaryKey, text, unique, uniqueIndex, uuid } from 'drizzle-orm/pg-core'
+import { bigint, boolean, check, foreignKey, index, integer, primaryKey, text, unique, uniqueIndex, uuid } from 'drizzle-orm/pg-core'
 import { bytea, core, tenantPolicy, timestamptz } from './common.js'
 
 export const paymentIntents = core.table('payment_intents', {
@@ -22,6 +22,7 @@ export const paymentIntents = core.table('payment_intents', {
   clientKeyVersion: integer('client_key_version'),
   expiresAt: timestamptz('expires_at'),
   consumedBy: text('consumed_by'),
+  createIsIdempotent: boolean('create_is_idempotent').notNull().default(true),
 }, table => [
   unique('payment_intents_tenant_id_id_key').on(table.tenantId, table.id),
   unique('payment_intents_tenant_id_session_id_quote_hash_key').on(table.tenantId, table.sessionId, table.quoteHash),
@@ -81,6 +82,7 @@ export const paymentRefunds = core.table('payment_refunds', {
   claimToken: uuid('claim_token'),
   claimUntil: timestamptz('claim_until'),
   providerRefundId: text('provider_refund_id'),
+  createIsIdempotent: boolean('create_is_idempotent').notNull().default(true),
 }, table => [
   unique('payment_refunds_tenant_id_payment_id_request_key_hash_key').on(table.tenantId, table.paymentId, table.requestKeyHash),
   unique('payment_refunds_tenant_id_payment_id_provider_refund_id_key').on(table.tenantId, table.paymentId, table.providerRefundId),

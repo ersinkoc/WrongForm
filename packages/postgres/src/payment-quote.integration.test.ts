@@ -63,6 +63,8 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('quotes and verifies a 
       const calls: unknown[] = []
       const reads: string[] = []
       let accountBinding = 'test-merchant-1'
+      let loseCheckoutReply = false
+      let createIsIdempotent = true
       let status: 'pending' | 'captured' | 'authorized' = 'pending'
       let paidAmount = 500
       let paidCurrency = 'TRY'
@@ -72,9 +74,10 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('quotes and verifies a 
       const blocked = new Promise<void>(resolve => { release = resolve })
       const providerDef = { name: 'fixture', configSchema: v.strictObject({}), currencies: ['TRY'],
         checkoutAccount: async () => ({
-          binding: accountBinding,
+          binding: accountBinding, createIsIdempotent,
           async createIntent(input: unknown) {
             calls.push(input)
+            if (loseCheckoutReply) throw new Error('Recorded checkout response was lost')
             begin()
             await blocked
             return { intentId: 'external-checkout-one', client: { kind: 'secret' as const, value: 'test-checkout' },
@@ -212,6 +215,18 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('quotes and verifies a 
         expect((await submit(paid)).status).toBe(402)
         expect(reads).toHaveLength(verified)
         expect(await pool.query('SELECT id FROM core.submissions WHERE tenant_id = $1', [tenantId])).toEqual([{ id: submissionId }])
+
+        createIsIdempotent = false
+        loseCheckoutReply = true
+        const lost = () => call({ values: { quantity: 2 } }, another.token, another.session.id, 'payments/intent')
+        const beforeLost = calls.length
+        expect((await lost()).status).toBe(503)
+        await pool.query(`UPDATE core.payment_intents SET claim_until = statement_timestamp() - interval '1 second'
+          WHERE tenant_id = $1 AND session_id = $2`, [tenantId, another.session.id])
+        expect((await lost()).status).toBe(409)
+        createIsIdempotent = true
+        expect((await lost()).status).toBe(409)
+        expect(calls).toHaveLength(beforeLost + 1)
 
         const openapi = await app.fetch(new Request('https://forms.example.test/api/v1/openapi.json'))
         expect(openapi.status).toBe(200)

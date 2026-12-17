@@ -10,7 +10,7 @@ import { allowedFormWorkspaces, requireFormWorkspace, withFormScope } from '../f
 import type { FormScope } from '../forms/form-access.js'
 import { effectivePluginInstallations } from '../plugins/effective-installations.js'
 import { runPublishedContribution } from '../respondent/published-contributions.js'
-import { paymentProviderBinding } from './provider-account.js'
+import { paymentCreateIdempotency, paymentProviderBinding } from './provider-account.js'
 import { completeRefund, providerRefund, readRefund, readRefundById, refundKeySchema, refundReceipt, reserveRefund, toRefundReceipt } from './refund-store.js'
 import type { RefundBalance, RefundScope } from './refund-store.js'
 
@@ -114,6 +114,8 @@ export function createPaymentRefundRoute(kernel: RefundKernel, content?: RefundC
     const { current, scope, refundScope, provider, selected, previous } = initial
 
     const { run, refunds } = await openRefunds(kernel, request, scope.tenantId, current, initial)
+    const policy = paymentCreateIdempotency.safeParse(refunds.createIsIdempotent)
+    if (!policy.success) return providerUnavailable()
     let snapshot: RefundBalance | undefined
     if (!previous) {
       const funds = await run(signal => refunds.refundable(current.providerIntentId, signal))
@@ -133,7 +135,7 @@ export function createPaymentRefundRoute(kernel: RefundKernel, content?: RefundC
           kernel.registries.paymentProviders.get(provider.fullName) !== provider || !kernel.isCurrentPlugin?.(provider.pluginId, enabled.candidate)) {
         return providerUnavailable()
       }
-      const reserved = await reserveRefund(tx, refundScope, requested, snapshot)
+      const reserved = await reserveRefund(tx, refundScope, requested, snapshot, policy.data)
       if (reserved.status === 'reserved') await appendAudit(authority, {
         tenantId: fresh.tenantId, actor: { type: fresh.actor.kind, id: fresh.actor.id }, action: 'payment.refund_requested',
         subject: { type: 'payment', id: current.id }, data: { refundId: reserved.refundId, submissionId, amountMinor: reserved.amountMinor, currency: reserved.currency },

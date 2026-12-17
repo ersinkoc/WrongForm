@@ -68,21 +68,22 @@ function clientAddress({ tenantId }: PaymentScope, id: string) {
 
 export function createPaymentIntentStore(keys: SecretKeyRing) {
   return {
-    async claim(tx: SqlExecutor, scope: PaymentScope, quote: PaymentQuote): Promise<ClaimResult> {
+    async claim(tx: SqlExecutor, scope: PaymentScope, quote: PaymentQuote, createIsIdempotent = true): Promise<ClaimResult> {
       const parameters = scopeParameters(scope, quote)
       const token = randomUUID()
       const [claimed] = await tx.query(`
         INSERT INTO core.payment_intents AS intent (
           tenant_id, session_id, quote_hash, provider_binding, id, form_id, form_version_id, provider,
-          amount_minor, currency, mode, claim_token, claim_until
-        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, statement_timestamp() + interval '60 seconds')
+          amount_minor, currency, mode, claim_token, claim_until, create_is_idempotent
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, statement_timestamp() + interval '60 seconds', $13)
         ON CONFLICT (tenant_id, session_id, quote_hash) DO UPDATE
         SET claim_token = EXCLUDED.claim_token,
             claim_until = LEAST(EXCLUDED.claim_until, intent.created_at + interval '15 minutes')
         WHERE intent.tenant_id = $1 AND intent.session_id = $2 AND intent.quote_hash = $3 AND intent.provider_binding = $4
+          AND intent.create_is_idempotent AND EXCLUDED.create_is_idempotent
           AND intent.claim_until <= statement_timestamp() AND intent.created_at > statement_timestamp() - interval '15 minutes'
         RETURNING id`, [...parameters, newId('pmt'), scope.formId, scope.formVersionId, quote.provider,
-        quote.amountMinor, quote.currency, quote.mode, token])
+        quote.amountMinor, quote.currency, quote.mode, token, createIsIdempotent])
       if (claimed) return { kind: 'claimed', ...intentId.parse(claimed), token }
 
       const [existing] = await tx.query(`

@@ -40,15 +40,16 @@ export async function readRefund(tx: SqlExecutor, scope: RefundScope, requested:
   return refund
 }
 
-export async function reserveRefund(tx: SqlExecutor, scope: RefundScope, requested: number | null, snapshot: RefundBalance | undefined) {
+export async function reserveRefund(tx: SqlExecutor, scope: RefundScope, requested: number | null, snapshot: RefundBalance | undefined,
+  createIsIdempotent: boolean) {
   const current = await readRefund(tx, scope, requested)
   if (current?.status === 'reserved') {
     const [claimed] = await tx.query(`
       UPDATE core.payment_refunds SET claim_token = $4,
         claim_until = LEAST(statement_timestamp() + interval '60 seconds', created_at + interval '15 minutes')
       WHERE ${scopeFilter} AND status = 'reserved' AND claim_until <= statement_timestamp()
-        AND created_at > statement_timestamp() - interval '15 minutes'
-      RETURNING ${columns}`, [...scope, randomUUID()])
+        AND create_is_idempotent AND $5 AND created_at > statement_timestamp() - interval '15 minutes'
+      RETURNING ${columns}`, [...scope, randomUUID(), createIsIdempotent])
     if (!claimed) throw new WfError('conflict.refund_pending', 'The existing refund is in progress or requires reconciliation')
     return storedRefund.parse(claimed)
   }
@@ -65,9 +66,9 @@ export async function reserveRefund(tx: SqlExecutor, scope: RefundScope, request
   const units = requested ?? remaining
   if (units <= 0 || units > remaining) throw new WfError('conflict.refund_amount', 'The refund exceeds the remaining captured amount')
   const [saved] = await tx.query(`
-    INSERT INTO core.payment_refunds (tenant_id, payment_id, request_key_hash, id, requested_minor, amount_minor, currency, status, claim_token, claim_until)
-    VALUES ($1, $2, $3, $4, $5, $6, $7, 'reserved', $8, statement_timestamp() + interval '60 seconds')
-    RETURNING ${columns}`, [...scope, newId('prf'), requested, units, snapshot.currency, randomUUID()])
+    INSERT INTO core.payment_refunds (tenant_id, payment_id, request_key_hash, id, requested_minor, amount_minor, currency, status, claim_token, claim_until, create_is_idempotent)
+    VALUES ($1, $2, $3, $4, $5, $6, $7, 'reserved', $8, statement_timestamp() + interval '60 seconds', $9)
+    RETURNING ${columns}`, [...scope, newId('prf'), requested, units, snapshot.currency, randomUUID(), createIsIdempotent])
   return storedRefund.parse(saved)
 }
 

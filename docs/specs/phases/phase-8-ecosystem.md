@@ -124,6 +124,7 @@ interface PaymentProviderDef {
 - Akış: dolduran ödeme alanına geldiğinde runtime `POST /sessions/:id/payments/intent` çağırır → sunucu tutarı **engine ile kendisi hesaplar** (istemci tutarı kullanılmaz) → sağlayıcı intent'i → runtime sağlayıcı bileşeniyle ödemeyi alır → submit isteği `paymentIntentId` taşır → sunucu `getIntent` ile durum ve tutarı doğrular (tutar, gönderilen değerlerle yeniden hesaplanan tutarla eşit olmalı) → submission'a ödeme kaydı.
 - Checkout hesabı sağlayıcı kimliği ve yapılandırma nesline bağlıdır. Tahsilat yalnız tahsil edilmiş tutarı, ön provizyon yalnız kullanılabilir provizyon tutarını kabul eder. Doğrulanan niyet, yanıt ve makbuzla aynı işlemde tüketilir (ADR 1394).
 - Stripe kendi ödeme sayfasında kart alır. WrongForm kayıtlarında Stripe istemci sırrı yerine doğrulanmış Checkout bağlantısı ve özel oturum kimliği bulunur. Katılımcı kurulumun sabit dönüş sayfasına gider. Stripe betiği ve iframe'i form belgesine eklenmez (ADR 1395).
+- Önceki deneme belirsizse yalnız kalıcı rezervasyonun ve güncel sağlayıcının tekrar korumasını birlikte doğruladığı istekler yeniden gönderilir (ADR 1448).
 - Sağlayıcı webhook'ları geç gelen durum değişikliklerini işler; event'ler: `payment-<ad>.payment.captured|failed|refunded`.
 - Inbox aksiyonu: iade (kısmi/tam), ödeme durumu sütunu ve filtresi.
 - Yanıtın ödeme sekmesi, kayıtlı ödeme durumunu ve iade geçmişini sağlayıcıya bağlanmadan gösterir (ADR 1399).
@@ -551,9 +552,17 @@ WFX referansı, `05`'teki grameri, standart işlev imzalarını, operatör önce
 - Dosyalar: Stripe PostgreSQL kabul testi ve test hesabı çalıştırma kılavuzu
 - Kabul kriterleri: Aynı senaryo, Stripe bağdaştırıcısı ve gerçek PostgreSQL üzerinden varsayılan yerel protokolle veya açıkça etkinleştirilmiş Stripe test hesabıyla çalışır. İstemcinin değiştirdiği tutar 402 ile reddedilir. Doğrulanan yanıt bir kez kaydedilir. İki iade sonunda toplam tahsil edilen tutara eşittir.
 
+### P8-T06a — Tekrar koruması sunmayan ödeme sağlayıcılarını destekle
+- [x] Durum
+- Bağımlılık: P8-T05b, P8-T05c, P8-T05g
+- Referans: §2.4, `06`, `07`, ADR 1448
+- Dosyalar: ödeme SDK sözleşmesi, ödeme ve iade rezervasyonları, PostgreSQL testleri
+- Kabul kriterleri: Tek denemelik ödeme ve iade işlemlerinde kaybolan yanıt yeni sağlayıcı isteği oluşturmaz. Geçen rezervasyon süresi veya değişen sağlayıcı ayarı bu korumayı kaldırmaz. Mevcut tekrar korumalı sağlayıcıların süresi dolan rezervasyonları yeniden alınabilir.
+- Doğrulama: PostgreSQL kabul testlerinde checkout ve iade yanıtı kaybolduğunda ikinci mutasyon engellendi. Ayrı yükseltme provasında 0202 migration’ı 201 çekirdek kaydının üzerine uygulandı; mevcut ödeme ve iade kayıtları kendi sağlayıcı kimlikleriyle korundu.
+
 ### P8-T06 — `payment-iyzico`
 - [ ] Durum
-- Bağımlılık: P8-T05
+- Bağımlılık: P8-T05, P8-T06a
 - Referans: §2.4
 - Dosyalar: `plugins/payment-iyzico/*`
 - İş: checkout form entegrasyonu, callback ve doğrulama, iade.

@@ -67,7 +67,7 @@ export function createRespondentPaymentIntentRoute({ database, kernel, secretKey
         if (current.stamp !== prepared.stamp) throw new WfError('conflict.payment_stale', 'The form session changed while preparing checkout')
         return run(tx)
       }, options)
-    const claim = await withCurrentPayment(tx => intents.claim(tx, account.scope, quote))
+    const claim = await withCurrentPayment(tx => intents.claim(tx, account.scope, quote, account.createIsIdempotent))
     if (claim.kind === 'pending') throw new WfError('conflict.payment_pending', 'Checkout is being prepared. Try again shortly')
     if (claim.kind === 'unavailable') throw new WfError('conflict.payment_unavailable', 'The previous checkout must be reconciled')
     const checkout = claim.kind === 'ready' ? claim
