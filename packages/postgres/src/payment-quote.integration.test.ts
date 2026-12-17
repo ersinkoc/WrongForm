@@ -26,10 +26,10 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('quotes and verifies a 
       const pay = {
         ...field, type: provider + '/payment',
         props: { amount: 'money(quantity * 2.5 + if(discount == null, 0, discount) + if(skipped_discount == null, 0, skipped_discount), if(quantity == 3, "USD", "TRY"))',
-          mode: 'authorize', description: { tr: 'Başvuru ücreti' } },
+          mode: 'authorize', description: { tr: 'Başvuru ücreti' }, checkoutFields: { buyer_name: 'nd_08' } },
       }
       const publication = { ...base, settings: { ...base.settings, mode: 'wizard' }, pages: [
-        { id: 'pg_01', children: ['nd_01', 'nd_02'], next: [{ when: 'true', goto: 'pg_03' }] },
+        { id: 'pg_01', children: ['nd_01', 'nd_02', 'nd_08'], next: [{ when: 'true', goto: 'pg_03' }] },
         { id: 'pg_02', children: ['nd_03', 'nd_07'] },
         { id: 'pg_03', children: ['nd_04', 'nd_05', 'nd_06'] },
       ], nodes: {
@@ -39,6 +39,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('quotes and verifies a 
         nd_04: { ...pay, id: 'nd_04', key: 'fee' },
         nd_05: { ...pay, id: 'nd_05', key: 'disabled_payment', logic: { enabled: 'false' } },
         nd_06: { ...pay, id: 'nd_06', key: 'second_payment', logic: { visible: 'quantity > 3' } },
+        nd_08: { ...field, id: 'nd_08', type: 'core-fields/text', key: 'name', sensitive: true, logic: { visible: 'quantity >= 1' } },
         nd_07: { ...field, id: 'nd_07', type: 'core-fields/number', key: 'skipped_discount' },
       } }
       await pool.query(`INSERT INTO core.form_versions (id,tenant_id,form_id,version,schema,schema_hash,plugin_lock,draft_rev,published_by)
@@ -72,7 +73,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('quotes and verifies a 
       let begin = () => {}
       const started = new Promise<void>(resolve => { begin = resolve })
       const blocked = new Promise<void>(resolve => { release = resolve })
-      const providerDef = { name: 'fixture', configSchema: v.strictObject({}), currencies: ['TRY'],
+      const providerDef = { name: 'fixture', configSchema: v.strictObject({}), currencies: ['TRY'], checkoutDataKeys: ['buyer_name'],
         checkoutAccount: async () => ({
           binding: accountBinding, createIsIdempotent,
           async createIntent(input: unknown) {
@@ -93,6 +94,9 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('quotes and verifies a 
       const number = { name: 'number', kind: 'field', version: 1, exprType: 'number', propsSchema: v.strictObject({}),
         valueSchema: () => v.number() }
       kernel.registries.fields.registerForReload('core-fields', number)
+      const text = { name: 'text', kind: 'field', version: 1, exprType: 'string',
+        propsSchema: v.strictObject({}), valueSchema: () => v.string() }
+      kernel.registries.fields.registerForReload('core-fields', text)
       const payment = { name: 'payment', kind: 'field', version: 1, exprType: 'null', propsSchema: paymentFieldPropsSchema,
         expressions: { amount: 'money' }, valueSchema: () => v.null() }
       kernel.registries.fields.registerForReload(provider, payment)
@@ -150,10 +154,17 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('quotes and verifies a 
         expect((await checkout({ quantity: 2 }, null)).status).toBe(401)
         expect((await checkout({ quantity: 2 }, another.token)).status).toBe(401)
         expect((await call({ values: { quantity: 2 }, amountMinor: 1 }, original.token, original.session.id, 'payments/intent')).status).toBe(422)
-        const opening = checkout({ quantity: 2 })
+        const values = { quantity: 2, name: 'First fixture buyer' }
+        for (const invalid of [{ quantity: 2 }, { ...values, quantity: 0.5 }]) {
+          const denied = await checkout(invalid)
+          expect(denied.status).toBe(422)
+          expect(await denied.json()).toMatchObject({ code: 'validation.payment_checkout_data' })
+        }
+        expect(calls).toEqual([])
+        const opening = checkout(values)
         await started
         try {
-          const concurrent = await checkout({ quantity: 2 })
+          const concurrent = await checkout(values)
           expect(concurrent.status).toBe(409)
           expect(await concurrent.json()).toMatchObject({ code: 'conflict.payment_pending' })
         } finally { release() }
@@ -164,9 +175,20 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('quotes and verifies a 
         expect(instructions).toEqual({ paymentIntentId: expect.stringMatching(/^pmt_/u),
           client: { kind: 'secret', value: 'test-checkout' }, expiresAt: expect.any(String), quote: body })
         const { paymentIntentId } = v.object({ paymentIntentId: v.string() }).parse(instructions)
-        expect(await (await checkout({ quantity: 2, skipped_discount: -499 })).json()).toEqual(instructions)
+        expect(await (await checkout({ ...values, skipped_discount: -499 })).json()).toEqual(instructions)
         expect(calls).toEqual([{ reference: paymentIntentId, amountMinor: 500, currency: 'TRY',
-          mode: 'authorize', description: 'Başvuru ücreti', returnUrl: 'https://installation.example.test/payments/checkout/return' }])
+          mode: 'authorize', description: 'Başvuru ücreti', returnUrl: 'https://installation.example.test/payments/checkout/return', checkoutData: { buyer_name: values.name } }])
+
+        const changedBuyer = { ...values, name: 'Second fixture buyer' }
+        const changed = await checkout(changedBuyer)
+        expect(changed.status).toBe(409)
+        expect(await changed.text()).not.toContain(changedBuyer.name)
+        expect(calls).toHaveLength(1)
+        const [reservation] = await pool.query(`SELECT checkout_data_key_version AS version,
+          encode(checkout_data_ciphertext, 'hex') AS ciphertext FROM core.payment_intents WHERE tenant_id = $1 AND id = $2`,
+        [tenantId, paymentIntentId])
+        expect(reservation).toEqual({ version: 1, ciphertext: expect.stringMatching(/^[0-9a-f]+$/u) })
+        expect(reservation?.ciphertext).not.toContain(Buffer.from(values.name).toString('hex'))
 
         const returnPage = await app.fetch(new Request('https://forms.example.test/payments/checkout/return?status=paid&checkout=unexpected', {
           headers: { 'Accept-Language': 'tr' },
@@ -178,17 +200,18 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('quotes and verifies a 
         expect(returnDocument).not.toContain('unexpected')
         expect(reads).toEqual([])
 
-        const response = { values: { quantity: 2 }, visitedPages: ['pg_01', 'pg_03'], clientDurationMs: 200 }
+        const response = { values, visitedPages: ['pg_01', 'pg_03'], clientDurationMs: 200 }
         const submit = (body: object, session = original, key?: string) => call(body, session.token, session.session.id, 'submit', key)
         const paid = { ...response, paymentIntentId }
         expect((await submit(response)).status).toBe(402)
         expect((await submit(paid, another)).status).toBe(402)
         expect((await submit(paid, current)).status).toBe(402)
-        expect((await submit({ ...paid, values: { quantity: 1 } })).status).toBe(402)
+        expect((await submit({ ...paid, values: { ...values, quantity: 1 } })).status).toBe(402)
         accountBinding = 'test-merchant-2'
-        expect((await checkout({ quantity: 2 })).status).toBe(409)
+        expect((await checkout(values)).status).toBe(409)
         expect((await submit(paid)).status).toBe(402)
         accountBinding = 'test-merchant-1'
+        expect((await submit({ ...paid, values: changedBuyer })).status).toBe(402)
         expect(reads).toEqual([])
         expect((await submit(paid)).status).toBe(402)
         status = 'captured'
@@ -218,7 +241,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('quotes and verifies a 
 
         createIsIdempotent = false
         loseCheckoutReply = true
-        const lost = () => call({ values: { quantity: 2 } }, another.token, another.session.id, 'payments/intent')
+        const lost = () => call({ values }, another.token, another.session.id, 'payments/intent')
         const beforeLost = calls.length
         expect((await lost()).status).toBe(503)
         await pool.query(`UPDATE core.payment_intents SET claim_until = statement_timestamp() - interval '1 second'

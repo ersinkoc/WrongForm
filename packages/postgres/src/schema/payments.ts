@@ -23,6 +23,8 @@ export const paymentIntents = core.table('payment_intents', {
   expiresAt: timestamptz('expires_at'),
   consumedBy: text('consumed_by'),
   createIsIdempotent: boolean('create_is_idempotent').notNull().default(true),
+  checkoutDataCiphertext: bytea('checkout_data_ciphertext'),
+  checkoutDataKeyVersion: integer('checkout_data_key_version'),
 }, table => [
   unique('payment_intents_tenant_id_id_key').on(table.tenantId, table.id),
   unique('payment_intents_tenant_id_session_id_quote_hash_key').on(table.tenantId, table.sessionId, table.quoteHash),
@@ -38,6 +40,11 @@ export const paymentIntents = core.table('payment_intents', {
   check('payment_intents_provider_intent_id_check', sql`char_length(${table.providerIntentId}) BETWEEN 1 AND 256`),
   check('payment_intents_client_ciphertext_check', sql`octet_length(${table.clientCiphertext}) > 0`),
   check('payment_intents_client_key_version_check', sql`${table.clientKeyVersion} > 0`),
+  check('payment_intents_checkout_data_check', sql`
+    (${table.checkoutDataCiphertext} IS NULL AND ${table.checkoutDataKeyVersion} IS NULL)
+    OR (${table.checkoutDataCiphertext} IS NOT NULL AND octet_length(${table.checkoutDataCiphertext}) > 0
+      AND ${table.checkoutDataKeyVersion} IS NOT NULL AND ${table.checkoutDataKeyVersion} > 0)
+  `),
   check('payment_intents_state_check', sql`
     (${table.claimToken} IS NOT NULL AND ${table.claimUntil} IS NOT NULL AND ${table.providerIntentId} IS NULL
       AND ${table.clientCiphertext} IS NULL AND ${table.clientKeyVersion} IS NULL AND ${table.expiresAt} IS NULL AND ${table.consumedBy} IS NULL)

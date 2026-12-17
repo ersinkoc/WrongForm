@@ -42,6 +42,21 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('reserves, reclaims, en
       await expect(claimOnce(true)).resolves.toEqual({ kind: 'unavailable' })
       expect(await pool.query('SELECT claim_token, create_is_idempotent FROM core.payment_intents WHERE id = $1', [single.id]))
         .toEqual([{ claim_token: single.token, create_is_idempotent: false }])
+      const mapped = { ...scope, sessionId: newId('rs'), checkoutData: { buyer_name: 'Fixture buyer' } }
+      const claimMapped = () => withTenant(scope.tenantId, tx => store.claim(tx, mapped, quote))
+      const initialMapped = await claimMapped()
+      if (initialMapped.kind !== 'claimed') expect.unreachable('Expected a reservation with mapped data')
+      const changedMapping = { ...mapped, checkoutData: { buyer_name: 'Other fixture buyer' } }
+      await pool.query("UPDATE core.payment_intents SET claim_until = statement_timestamp() - interval '1 second' WHERE id = $1", [initialMapped.id])
+      await expect(withTenant(scope.tenantId, tx => store.claim(tx, changedMapping, quote))).resolves.toEqual({ kind: 'unavailable' })
+      const [mappedOne, mappedTwo] = await Promise.all([claimMapped(), claimMapped()])
+      expect([mappedOne.kind, mappedTwo.kind].sort()).toEqual(['claimed', 'pending'])
+      const mappedRetry = [mappedOne, mappedTwo].find(result => result.kind === 'claimed')
+        ?? expect.unreachable('Expected the matching data to reclaim the expired reservation')
+      expect(mappedRetry.id).toBe(initialMapped.id)
+      expect(mappedRetry.token).not.toBe(initialMapped.token)
+      await expect(withTenant(scope.tenantId, tx => store.complete(tx, mapped, quote, initialMapped, checkout))).resolves.toBeNull()
+
       const retry = await claim()
       if (retry.kind !== 'claimed') expect.unreachable('Expected an expired claim to be replaceable')
       expect(retry.id).toBe(current.id)

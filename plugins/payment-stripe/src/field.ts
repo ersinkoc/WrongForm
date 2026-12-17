@@ -1,7 +1,7 @@
 import { v } from '@oxog/vld'
 import { defineFieldType, paymentFieldPropsSchema } from '@wrongform/plugin-sdk/client'
 
-const propsSchema = paymentFieldPropsSchema.extend({
+const propsSchema = paymentFieldPropsSchema.omit({ checkoutFields: true }).extend({
   amount: paymentFieldPropsSchema.shape.amount.meta({ title: 'Amount', 'x-wrongform-ui': 'expression' }),
   description: paymentFieldPropsSchema.shape.description.meta({ title: 'Payment description', 'x-wrongform-ui': 'localized-text' }),
   mode: paymentFieldPropsSchema.shape.mode.meta({ title: 'Payment mode' }),

@@ -1,8 +1,9 @@
 import { v } from '@oxog/vld'
-import { exprSchema, moneySchema, textSchema } from './validators.js'
+import { dataKeySchema, exprSchema, moneySchema, nodeIdSchema, textSchema } from './validators.js'
 
 export const paymentFieldPropsSchema = v.strictObject({
   amount: exprSchema, description: textSchema, mode: v.enum(['capture', 'authorize']),
+  checkoutFields: v.record(dataKeySchema, nodeIdSchema).exactOptional(),
 })
 
 export const paymentQuoteAmountSchema = moneySchema.extend({

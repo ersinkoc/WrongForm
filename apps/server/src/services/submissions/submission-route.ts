@@ -137,13 +137,14 @@ export function createRespondentSubmitRoute({ database, kernel, masterKey, publi
     }
 
     const hasPaymentField = Object.values(prepared.respondent.form.schema.nodes).some(node => node.kind === 'field' && isPaymentField(node.type))
-    const quote = hasPaymentField ? await evaluatePayment(prepared, result.values, request.signal) : null
+    const payment = hasPaymentField ? await evaluatePayment(prepared, result.values, request.signal) : null
     let consumePayment: ((tx: SqlExecutor, submissionId: string) => Promise<boolean>) | undefined
-    if (quote) {
+    if (payment) {
       if (!input.paymentIntentId) return paymentRequired()
       if (!accountFor) throw new WfError('plugin.unavailable', 'The published payment provider is unavailable')
       const { paymentIntentId } = input
-      const account = await accountFor(prepared.respondent, quote, request.signal)
+      const { quote, readCheckoutData } = payment
+      const account = await accountFor(prepared.respondent, quote, request.signal, readCheckoutData())
       const pending = await withLocatedRespondentSession(database, proof, new Date(), async (tx, respondent, atLimit, authority) => {
         const prior = await priorReceipt(tx, authority, respondent.session.locale)
         if (prior) return { prior: await recordReceiptLocations(tx, authority, prior) }

@@ -39,6 +39,6 @@ export function createRespondentPaymentQuoteRoute({ database, kernel, content, c
         return publishedValidationScope(tx, session, kernel, authority)
       }, { ...(content && { content }), ...(contactKeys && { contactKeys }) })
     await consumeRateLimit({ namespace: 'respondent-payment-quote-session', subject: id, limit: 30, windowMs: 60_000 })
-    return jsonResponse(requirePaymentQuote(await quote(prepared, values, request.signal)), 200, { 'Cache-Control': 'no-store' })
+    return jsonResponse(requirePaymentQuote(await quote(prepared, values, request.signal)).quote, 200, { 'Cache-Control': 'no-store' })
   })
 }

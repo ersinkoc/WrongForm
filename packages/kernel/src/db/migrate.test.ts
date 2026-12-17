@@ -268,6 +268,7 @@ const coreFiles = [
   '0200_payment_inbox_index.sql',
   '0201_document_signing_policy.sql',
   '0202_payment_creation_retry_policy.sql',
+  '0203_payment_checkout_data_binding.sql',
 ]
 
 test('uses the installed core baseline and records exact file checksums', async () => {

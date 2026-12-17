@@ -125,6 +125,7 @@ interface PaymentProviderDef {
 - Checkout hesabı sağlayıcı kimliği ve yapılandırma nesline bağlıdır. Tahsilat yalnız tahsil edilmiş tutarı, ön provizyon yalnız kullanılabilir provizyon tutarını kabul eder. Doğrulanan niyet, yanıt ve makbuzla aynı işlemde tüketilir (ADR 1394).
 - Stripe kendi ödeme sayfasında kart alır. WrongForm kayıtlarında Stripe istemci sırrı yerine doğrulanmış Checkout bağlantısı ve özel oturum kimliği bulunur. Katılımcı kurulumun sabit dönüş sayfasına gider. Stripe betiği ve iframe'i form belgesine eklenmez (ADR 1395).
 - iyzico Checkout Form sunucu taşıması tek sanal sepet kalemi ve sağlayıcının ödeme sayfasını kullanır. Sağlayıcı yanıtının imzası ve tahsilat bilgileri sunucuda doğrulanır (ADR 1449).
+- Alıcı bilgisi isteyen sağlayıcılar yayımlanmış ödeme alanındaki açık ve hassas alan eşlemesini kullanır. Rezervasyon bu değerlerin şifreli özetiyle eşleştirilir (ADR 1450).
 - Önceki deneme belirsizse yalnız kalıcı rezervasyonun ve güncel sağlayıcının tekrar korumasını birlikte doğruladığı istekler yeniden gönderilir (ADR 1448).
 - Sağlayıcı webhook'ları geç gelen durum değişikliklerini işler; event'ler: `payment-<ad>.payment.captured|failed|refunded`.
 - Inbox aksiyonu: iade (kısmi/tam), ödeme durumu sütunu ve filtresi.
@@ -569,9 +570,16 @@ WFX referansı, `05`'teki grameri, standart işlev imzalarını, operatör önce
 - Kabul kriterleri: Tek sepet kalemli tahsilat başlatma ve sorgulama, ortamın sabit HTTPS API adresine IYZWSv2 ile gider. Dönüşte ortamın ödeme sayfası ve token eşleşir. Ödeme yalnız imza, referans, token, fiyat ve para birimi eşleşirse ve risk incelemesi onaylandıysa tahsil edilmiş sayılır. Tek kalemli tahsilatın iadesinde imzalı yanıt ödeme kimliğini, iade referansını, para birimini ve tutarı doğrular. Testler sağlayıcı sözleşmesinden türetilen yerel yanıtlarla yürür.
 - Doğrulama: 27 protokol testi imzaları, tam tutar eşleşmesini, risk kararlarını, ödeme sayfası adresini, ortam ayrımını ve iade sonucunu kapsadı.
 
+### P8-T06c — Ödeme alıcısını yayımlanmış form alanlarına bağla
+- [x] Durum
+- Bağımlılık: P8-T06b
+- Referans: §2.4, `06`, `07`, ADR 1450
+- Dosyalar: ödeme alanı şeması ve SDK, checkout ve yanıt uçları, ödeme rezervasyonu ve PostgreSQL testleri
+- Kabul kriterleri: Yalnız sağlayıcının istediği ve yayımlanmış ödeme alanına eşlenmiş etkin hassas metin yanıtları sağlayıcının oluşturma çağrısına girer. Fiyat yanıtı bu değerleri içermez. Eksik eşleme veya etkin olmayan kaynak checkout açmaz. Alıcı değişikliği aynı fiyat için ikinci checkout açmaz ve mevcut ödeme ile gönderime izin vermez.
+
 ### P8-T06 — `payment-iyzico`
 - [ ] Durum
-- Bağımlılık: P8-T05, P8-T06b
+- Bağımlılık: P8-T05, P8-T06c
 - Referans: §2.4
 - Dosyalar: `plugins/payment-iyzico/*`
 - İş: checkout form entegrasyonu, callback ve doğrulama, iade.

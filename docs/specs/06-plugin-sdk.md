@@ -236,6 +236,8 @@ Yerleşik sabit soru katkısı form kimliğini ve şifrelenmiş planı döndür�
 
 Yönlendirmeli sağlayıcılar isteğe bağlı `returnUrl` alanında kurulumun sabit HTTPS dönüş adresini alır. Bu alan tarayıcı isteğinden kopyalanmaz. Sağlayıcı, desteklediğinde webhook ve iade metotlarını kaydeder. Bkz. [ADR 1395](../adr/1395-use-stripe-hosted-checkout.md).
 
+Sağlayıcı isteğe bağlı `PaymentProviderDef.checkoutDataKeys` ile gerekli metin girdilerini ilan eder. Yayınlanan ödeme alanının `checkoutFields` eşlemesi bu anahtarları hassas alan kimliklerine bağlar. Sunucu yalnız etkin, tekrarsız ve doğrulanmış kaynaklardan gerekli değerleri seçer ve `PaymentIntentInput.checkoutData` ile oluşturma çağrısına taşır. Bkz. [ADR 1450](../adr/1450-bind-checkout-data-to-published-form-fields.md).
+
 iyzico Checkout Form taşıması `PluginNetContext.fetch` üzerinden seçili ortamın sabit API adresine gider. Taşıma kendi imza doğrulamasını uygularken katılımcı verisi ve sır eşlemesini eklenti kaydına bırakır. Bkz. [ADR 1449](../adr/1449-verify-iyzico-hosted-checkout-responses.md).
 
 Ödeme sağlayıcısının `handleWebhook(request, config, now)` metodu ham isteği doğrular. `verified` sonucu teslim ve ödeme kimlikleri, hesap bağı, sağlayıcı kaydı, durum, başlangıç tutarı, olay tutarı ve para birimini taşır. Sunucu aynı kuruluş ve ödeme kaydıyla eşleşen olayları bir kez yazar. `payment.captured`, `payment.failed` ve `payment.refunded` olayları `{ paymentId, submissionId, amountMinor, currency }` taşır. Yanıt henüz kaydedilmediyse `submissionId` değeri `null` olur. İadede `amountMinor` birikimli iade tutarıdır. Bkz. [ADR 1397](../adr/1397-verify-stripe-payment-notifications.md).

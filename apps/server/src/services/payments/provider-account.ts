@@ -31,7 +31,8 @@ export function paymentProviderBinding(tenantId: string, provider: string, versi
 }
 
 export function createPaymentAccountResolver(kernel: PaymentAccountKernel) {
-  return async ({ link, form, session }: StoredRespondent, quote: RespondentPaymentQuote, parent: AbortSignal) => {
+  return async ({ link, form, session }: StoredRespondent, quote: RespondentPaymentQuote, parent: AbortSignal,
+    checkoutData?: Readonly<Record<string, string>>) => {
     const provider = kernel.registries.paymentProviders.get(quote.provider)
     if (!provider || typeof provider.checkoutAccount !== 'function') {
       throw new WfError('plugin.unavailable', 'The published payment provider is unavailable')
@@ -54,13 +55,14 @@ export function createPaymentAccountResolver(kernel: PaymentAccountKernel) {
     const scope = {
       tenantId: link.tenantId, sessionId: session.id, formId: form.id, formVersionId: form.versionId,
       providerBinding: paymentProviderBinding(link.tenantId, quote.provider, form.pluginLock[provider.pluginId], binding),
+      ...(checkoutData && { checkoutData }),
     }
     return {
       scope, createIsIdempotent,
       create: (reference: string, returnUrl?: string) => run(async signal => {
         const reply = checkoutReply.parse(await account.createIntent({
           reference, amountMinor: quote.amountMinor, currency: quote.currency, mode: quote.mode, description: quote.description,
-          ...(returnUrl && { returnUrl }),
+          ...(returnUrl && { returnUrl }), ...(checkoutData && { checkoutData }),
         }, signal))
         return { providerIntentId: reply.intentId, client: reply.client, expiresAt: v.date().parse(new Date(reply.expiresAt)) }
       }),

@@ -262,6 +262,8 @@ export interface PaymentIntentInput {
   readonly reference: string
   readonly mode: 'capture' | 'authorize'
   readonly returnUrl?: string
+  /** Explicitly mapped, validated values from the published form. Available only during creation. */
+  readonly checkoutData?: Readonly<Record<string, string>>
   readonly customer?: { readonly email?: string; readonly name?: string }
 }
 
@@ -331,6 +333,8 @@ export interface PaymentProviderDef<Config = unknown> {
   readonly name: string
   readonly configSchema: VldSchema<Config>
   readonly currencies: readonly string[]
+  /** Required checkout data keys. Forms map each key to a sensitive field ID. */
+  readonly checkoutDataKeys?: readonly string[]
   /** Bind operations to the same local configuration and credential snapshot before upstream I/O. */
   checkoutAccount(config: NoInfer<Config>, signal: AbortSignal): Promise<PaymentCheckoutAccount>
   handleWebhook?(request: Request, config: NoInfer<Config>, now: Date): Promise<PaymentProviderWebhookResult>

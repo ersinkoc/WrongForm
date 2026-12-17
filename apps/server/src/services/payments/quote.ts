@@ -17,7 +17,15 @@ export function isPaymentField(type: string): boolean {
   return paymentFieldType.test(type)
 }
 
-export function calculatePaymentQuote(fields: NonNullable<ReturnType<SubmissionFormEngine['getActiveSubmission']>>['fields'],
+type ActiveSubmission = NonNullable<ReturnType<SubmissionFormEngine['getActiveSubmission']>>
+const checkoutKeysSchema = v.array(dataKeySchema).min(1).max(16)
+const checkoutValueSchema = v.string().min(1).max(1024).refine(value => value.trim().length > 0)
+
+function checkoutDataUnavailable(): never {
+  throw new WfError('validation.payment_checkout_data', 'Complete the required checkout fields before continuing')
+}
+
+export function calculatePaymentQuote({ fields, values }: ActiveSubmission,
   providers: WrongformKernel['registries']['paymentProviders'], enabled: ReadonlySet<string>, locale: string, defaultLocale: string) {
   const candidates = fields.flatMap(field => {
     const owner = paymentFieldType.exec(field.node.type)?.[1]
@@ -43,6 +51,24 @@ export function calculatePaymentQuote(fields: NonNullable<ReturnType<SubmissionF
   if (!provider.currencies.includes(amount.data.currency)) {
     throw new WfError('validation.payment_currency', 'The payment provider does not support this currency')
   }
-  return respondentPaymentQuoteSchema.parse({ ...amount.data, fieldId: node.id, fieldPath: context.path,
+  const quote = respondentPaymentQuoteSchema.parse({ ...amount.data, fieldId: node.id, fieldPath: context.path,
     provider: provider.fullName, mode: props.data.mode, description: resolveText(props.data.description, locale, defaultLocale) })
+  return {
+    quote,
+    readCheckoutData() {
+      const mapping = props.data.checkoutFields
+      if (provider.checkoutDataKeys === undefined && mapping === undefined) return
+      const requested = checkoutKeysSchema.safeParse(provider.checkoutDataKeys)
+      if (!requested.success || !mapping || new Set(requested.data).size !== requested.data.length ||
+          Object.keys(mapping).length !== requested.data.length) return checkoutDataUnavailable()
+      return Object.fromEntries(requested.data.map(key => {
+        const source = Object.hasOwn(mapping, key) && fields.find(field =>
+          field.node.id === mapping[key] && field.node.sensitive && field.context.path.length === 1)
+        if (!source || !Object.hasOwn(values, source.node.key)) return checkoutDataUnavailable()
+        const value = checkoutValueSchema.safeParse(values[source.node.key])
+        if (!value.success) return checkoutDataUnavailable()
+        return [key, value.data] as const
+      }))
+    },
+  }
 }

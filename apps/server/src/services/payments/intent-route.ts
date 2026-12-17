@@ -58,8 +58,8 @@ export function createRespondentPaymentIntentRoute({ database, kernel, secretKey
     await consumeRateLimit({ namespace: 'respondent-payment-intent-session', subject: id, limit: 10, windowMs: 60_000 })
     const checked = await validate(values, prepared.respondent, prepared.timezone, prepared.enabled, request.signal,
       prepared.datasets, { kind: 'respondent', id })
-    const quote = requirePaymentQuote(await evaluate(prepared, checked.values, request.signal))
-    const account = await accountFor(prepared.respondent, quote, request.signal)
+    const { quote, readCheckoutData } = requirePaymentQuote(await evaluate(prepared, checked.values, request.signal))
+    const account = await accountFor(prepared.respondent, quote, request.signal, readCheckoutData())
 
     const withCurrentPayment = <Result>(run: (tx: Parameters<typeof publishedValidationScope>[0]) => Promise<Result>) =>
       withLocatedRespondentSession(database, proof, new Date(), async (tx, respondent, _atLimit, authority) => {

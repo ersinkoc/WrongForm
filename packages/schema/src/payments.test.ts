@@ -10,3 +10,10 @@ test('validates authored payment settings and exact positive minor units', () =>
     expect(paymentQuoteAmountSchema.safeParse({ amountMinor, currency }).success).toBe(false)
   }
 })
+
+test('accepts checkout mappings to node IDs and rejects legacy data keys as addresses', () => {
+  const payment = { amount: 'money(5, "TRY")', description: { tr: 'Ücret' }, mode: 'capture' }
+  expect(paymentFieldPropsSchema.parse({ ...payment, checkoutFields: { buyer_name: 'nd_01' } }))
+    .toMatchObject({ checkoutFields: { buyer_name: 'nd_01' } })
+  expect(paymentFieldPropsSchema.safeParse({ ...payment, checkoutFields: { buyer_name: 'applicant' } }).success).toBe(false)
+})

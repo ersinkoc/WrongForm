@@ -6,7 +6,6 @@ import { createSubmissionContributionResolver } from '../submissions/submission-
 import { createSubmissionEngine } from '../submissions/submission-engine.js'
 import type { publishedValidationScope } from '../submissions/submission-scope.js'
 import { calculatePaymentQuote } from './quote.js'
-import type { RespondentPaymentQuote } from './quote.js'
 
 export function createPaymentQuoteEvaluator(database: DatabasePools, kernel: Pick<WrongformKernel, 'registries' | 'requests'>,
   content?: Pick<TenantContentRouter, 'read'>) {
@@ -38,11 +37,11 @@ export function createPaymentQuoteEvaluator(database: DatabasePools, kernel: Pic
       || canonicalJsonHash(settled.values) !== canonicalJsonHash(active.values)) {
       throw new WfError('validation.payment_quote', 'The payment form changes when inactive answers are removed')
     }
-    return calculatePaymentQuote(settled.fields, kernel.registries.paymentProviders, enabled, session.locale, form.schema.settings.defaultLocale)
+    return calculatePaymentQuote(settled, kernel.registries.paymentProviders, enabled, session.locale, form.schema.settings.defaultLocale)
   }
 }
 
-export function requirePaymentQuote(quote: RespondentPaymentQuote | null) {
-  if (!quote) throw new WfError('validation.payment_field', 'The submission path must have exactly one active payment field')
-  return quote
+export function requirePaymentQuote(payment: ReturnType<typeof calculatePaymentQuote>) {
+  if (!payment) throw new WfError('validation.payment_field', 'The submission path must have exactly one active payment field')
+  return payment
 }
