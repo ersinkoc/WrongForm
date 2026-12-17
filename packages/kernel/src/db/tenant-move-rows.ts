@@ -62,6 +62,7 @@ export function tenantMoveTreeSelection(table: keyof typeof tenantParentKeys): s
 }
 
 interface TenantTableCopy {
+  readonly schema?: 'plugin_analytics'
   readonly name: string
   readonly keys: readonly string[]
   readonly identity?: 'ordinal'
@@ -73,8 +74,8 @@ interface TenantTableCopy {
 }
 
 export async function copyTenantTable(source: SqlExecutor, target: SqlExecutor, tenantId: string, definition: TenantTableCopy) {
-  const { name, keys, selection, subset, targetLocked, allowPlatformRows, afterInsert, identity } = definition
-  const table = `core.${name}`
+  const { schema = 'core', name, keys, selection, subset, targetLocked, allowPlatformRows, afterInsert, identity } = definition
+  const table = `${schema}.${name}`
   if (!targetLocked) await target.query(`LOCK TABLE ${table} IN SHARE ROW EXCLUSIVE MODE`)
   const sourceLayout = await readRowLayout(source, table)
   const targetLayout = await readRowLayout(target, table)

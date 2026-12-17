@@ -1,7 +1,7 @@
 import { expect, test, vi } from 'vitest'
 import { newId } from '../ids.js'
 import type { DatabaseDriver, DatabasePool, DatabasePools, SqlExecutor } from './pools.js'
-import { activateTenantDatabaseTarget, copyTenantArchives, copyTenantCreationRequests, copyTenantDigitization, copyTenantPluginStorage, copyTenantRecipientState, inspectTenantDatabaseTarget, preflightTenantDatabaseMove, reserveTenantDatabaseTarget, verifyTenantDatabaseCopy } from './routing.js'
+import { activateTenantDatabaseTarget, copyTenantArchives, copyTenantCreationRequests, copyTenantDigitization, copyTenantEvents, copyTenantPluginStorage, copyTenantRecipientState, inspectTenantDatabaseTarget, preflightTenantDatabaseMove, reserveTenantDatabaseTarget, verifyTenantDatabaseCopy } from './routing.js'
 
 const tenantId = newId('tnt')
 
@@ -18,7 +18,7 @@ const coreMigration = { owner: 'core', name: '0166_dedicated_database_owner.sql'
 const pluginMigration = { owner: 'antiabuse', name: 'kernel:kv-v1', checksum: 'b'.repeat(64) }
 
 function fixture(row: { db_target: unknown } | null = { db_target: 'dedicated:tenant-a' }, prepared = false,
-  ledgers = { primary: [coreMigration, pluginMigration], dedicated: [pluginMigration, coreMigration] }, pluginStorage = false) {
+  ledgers = { primary: [coreMigration, pluginMigration], dedicated: [pluginMigration, coreMigration] }, pluginStorage: boolean | 'analytics' = false) {
   let targetStatus: string | undefined
   let locked: string | undefined
   let owner: { tenant_id: unknown; target_ref: unknown } | undefined
@@ -37,6 +37,7 @@ function fixture(row: { db_target: unknown } | null = { db_target: 'dedicated:te
       if (statement.includes('SELECT tenant_id, target_ref')) return owner ? [owner] : []
       if (statement.includes('FROM core.schema_migrations')) return database === 'primary' ? ledgers.primary : ledgers.dedicated
       if (statement.includes('FROM pg_catalog.pg_class AS relation')) {
+        if (pluginStorage === 'analytics') return [{ schema: 'plugin_analytics', name: 'events', tenantPolicy: true, foreignKeys: [] }]
         if (pluginStorage) return [{ schema: 'plugin_antiabuse', name: 'kv', tenantPolicy: true, foreignKeys: [] }]
         return [{ schema: 'core', name: 'forms', tenantPolicy: true, foreignKeys: [] }]
       }
@@ -48,6 +49,7 @@ function fixture(row: { db_target: unknown } | null = { db_target: 'dedicated:te
       if (statement.includes('pg_try_advisory_xact_lock')) return [{ matches: locked === database }]
       if (statement.includes('pg_advisory_xact_lock')) locked = database
       if (statement.includes('FROM pg_catalog.pg_attribute')) return [{ name: 'id', type: 'text', generated: '', identity: '' }]
+      if (statement.includes(' AS mismatch')) return [{ mismatch: false }]
       if (statement.includes(' AS matches')) return [{ matches: true }]
       return []
     } }
@@ -287,4 +289,20 @@ test('rejects invalid activation requests and canonical sources before changing 
   await expect(activateTenantDatabaseTarget(mismatched, tenantId, 'tenant-a', targets, elsewhere.driver))
     .rejects.toMatchObject({ code: 'db.database_mismatch' })
   expect([...missing.statements, ...elsewhere.statements].some(({ statement }) => statement.includes('UPDATE core.tenants SET'))).toBe(false)
+})
+
+test.each([false, 'analytics'] as const)('copies scoped analytics events when installed (%s)', async (analytics) => {
+  const targets = { 'tenant-a': connection('dedicated') }
+  const { primary, driver, statements } = fixture({ db_target: 'shared' }, true, undefined, analytics)
+  await reserveTenantDatabaseTarget(primary, tenantId, 'tenant-a', targets, driver)
+  await expect(copyTenantEvents(primary, tenantId, 'tenant-a', targets, driver)).resolves.toEqual({
+    tenantId, reference: 'tenant-a', tables: {
+      outbox: 0, event_deliveries: 0, event_consumptions: 0,
+      ...(analytics && { 'plugin_analytics.events': 0 }),
+    },
+  })
+  const read = statements.find(({ database, statement }) => database === 'primary'
+    && statement.includes('FROM plugin_analytics.events AS row'))
+  if (analytics) expect(read?.statement).toContain('WHERE tenant_id = $1 ORDER BY occurred_at, id')
+  else expect(read).toBeUndefined()
 })

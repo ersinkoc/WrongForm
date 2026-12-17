@@ -120,6 +120,7 @@ import { createRespondentProofRoute } from './services/respondent/pow-routes.js'
 import { createRuntimeResumeRoutes } from './services/respondent/runtime-resume-routes.js'
 import { createRespondentDataSourceRoute } from './services/respondent/session-data-source-route.js'
 import { createRespondentDatasetRoute } from './services/respondent/session-dataset-route.js'
+import { createRespondentAnalyticsRoute } from './services/respondent/session-analytics-route.js'
 import { createRespondentDraftRoute } from './services/respondent/session-draft-route.js'
 import { createRespondentEditRoutes } from './services/submissions/respondent-edit.js'
 import { createRespondentSubmitRoute } from './services/submissions/submission-route.js'
@@ -645,6 +646,9 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
       }) : []
       const proof = configuredFormProof(kernel, config, masterKey)
       const submissionGuard = configuredFormSubmissionGuard(kernel, config)
+      const analytics = kernel.plugins.status('analytics')?.state === 'ready'
+        && config.plugins.some(plugin => plugin.id === 'analytics' && plugin.trust === 'core')
+        ? kernel.services.use('analytics.select-events') : undefined
       const endpoint = config.telemetry?.otlpEndpoint
       if (endpoint) telemetry = createHttpTelemetry(endpoint, kernelVersion, () => hookLogger.warn({}, 'HTTP telemetry export failed'))
       const tenantNetwork = createTenantNetworkPolicy(database, sessionTtlHours)
@@ -709,6 +713,11 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
             ...(platformNotify && { email: { notify: platformNotify, ready: platformNotificationsAvailable } }),
             ...(phoneDelivery && { phone: phoneDelivery }),
           } }),
+          ...(typeof analytics === 'function' ? [createRespondentAnalyticsRoute({
+            database, requests: kernel.requests,
+            selectEvents: analytics as Parameters<typeof createRespondentAnalyticsRoute>[0]['selectEvents'],
+            ...(options.tenantContent && { content: options.tenantContent }),
+          })] : []),
           createRespondentDraftRoute({ database, requests: kernel.requests, draftKeys: responseKeys,
             ...(options.tenantContent && { content: options.tenantContent }) }), ...setupRoutes, createPasswordLoginRoute({ kernel, sessions }), ...createTotpRoutes(kernel),
           createTotpStatusRoute(kernel, sessions),

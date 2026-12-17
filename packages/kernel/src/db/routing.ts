@@ -23,6 +23,7 @@ import { copyRecipientState } from './tenant-move-recipients.js'
 import { copyResponseContent } from './tenant-move-responses.js'
 import { copyRetentionHistory } from './tenant-move-retention.js'
 import { copyScriptContent } from './tenant-move-scripts.js'
+import { copyTenantTable } from './tenant-move-rows.js'
 import { verifyTenantMoveRows } from './tenant-move-verify.js'
 import { copyWorkflowContent } from './tenant-move-workflows.js'
 import { tenantIdSchema } from './tenant.js'
@@ -236,8 +237,15 @@ export async function copyTenantWorkflows(primary: DatabasePools, tenantId: stri
 
 export async function copyTenantEvents(primary: DatabasePools, tenantId: string, reference: string,
   targets: WrongformConfig['databaseTargets'], driver: DatabaseDriver) {
-  return withTenantMoveCopy(primary, tenantId, reference, targets, driver, async ({ source, targetAuthority }) =>
-    ({ tenantId, reference, tables: await copyEventState(source, targetAuthority, tenantId) }))
+  return withTenantMoveCopy(primary, tenantId, reference, targets, driver, async ({ source, targetAuthority, inventory }) => {
+    const tables = await copyEventState(source, targetAuthority, tenantId)
+    if (inventory.some(({ schema, name }) => schema === 'plugin_analytics' && name === 'events')) {
+      tables['plugin_analytics.events'] = await copyTenantTable(source, targetAuthority, tenantId, {
+        schema: 'plugin_analytics', name: 'events', keys: ['occurred_at', 'id'],
+      })
+    }
+    return { tenantId, reference, tables }
+  })
 }
 
 export async function copyTenantWebhooks(primary: DatabasePools, tenantId: string, reference: string,

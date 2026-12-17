@@ -26,6 +26,7 @@ export type StoredRespondent = PreparedRespondent & {
 interface SessionOptions {
   readonly allowReceiptReplay?: boolean
   readonly includeContacts?: boolean
+  readonly renew?: boolean
   readonly contactKeys?: ContactKeys
   readonly content?: Pick<TenantContentRouter, 'write'>
 }
@@ -122,7 +123,7 @@ export async function clearRespondentResumeLocation(authority: SqlExecutor, { id
 function withStoredRespondent<Result>(database: DatabasePools, { id, tenantId }: ResumeIdentity,
   proof: { readonly kind: 'session' | 'resume' | 'recovery'; readonly digest: string }, now: Date,
   run: (tx: SqlExecutor, respondent: StoredRespondent, linkAtLimit: boolean, authority: SqlExecutor) => Promise<Result>,
-  { allowReceiptReplay = false, includeContacts = true, contactKeys, content }: SessionOptions = {}): Promise<Result> {
+  { allowReceiptReplay = false, includeContacts = true, renew = true, contactKeys, content }: SessionOptions = {}): Promise<Result> {
   const load = async (tx: SqlExecutor, authority: SqlExecutor) => {
     const [found] = await tx.query(`
       SELECT s.id, s.tenant_id AS "tenantId", s.form_id AS "formId", f.title, v.id AS "versionId", v.version, v.schema,
@@ -151,8 +152,8 @@ function withStoredRespondent<Result>(database: DatabasePools, { id, tenantId }:
     const schema = migrateSchema(row.schema)
     if (!schema.success) throw new WfError('db.invalid_form_schema', 'The published form schema is invalid')
     const renewed = respondentExpiration(now)
-    const expiresAt = !schema.data.settings.saveAndResume.enabled && renewed > row.expiresAt ? renewed : row.expiresAt
-    if (proof.kind === 'session') await tx.query(`
+    const expiresAt = renew && !schema.data.settings.saveAndResume.enabled && renewed > row.expiresAt ? renewed : row.expiresAt
+    if (renew && proof.kind === 'session') await tx.query(`
       UPDATE core.respondent_sessions SET last_seen_at = GREATEST(last_seen_at, $3), expires_at = $4
       WHERE tenant_id = $1 AND id = $2
     `, [tenantId, id, now, expiresAt])

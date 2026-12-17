@@ -16,8 +16,9 @@
 
 ### 2.1 Analitik (`analytics` eklentisi)
 
-- **Toplama:** runtime `POST /api/public/v1/sessions/:id/events` (batch, `sendBeacon`), olaylar: `view`, `start` (ilk etkileşim), `page_enter`, `page_leave`, `field_focus`, `field_blur` (`hadError` bayrağıyla), `validation_error` (sadece kod), `abandon` (`pagehide`), `submit`.
+- **Toplama:** runtime `POST /api/public/v1/sessions/:id/events` (oturum Bearer başlığı ile toplu JSON, sayfa kapanışında `fetch` ve `keepalive`), olaylar: `view`, `start` (ilk etkileşim), `page_enter`, `page_leave`, `field_focus`, `field_blur` (`hadError` bayrağıyla), `validation_error` (sadece kod), `abandon` (`pagehide`), `submit`.
 - **Gizlilik:** değer asla toplanmaz; sadece node/sayfa id'leri ve süreler. `settings.analytics.enabled = false` veya node `analytics.exclude` ise ilgili olay gönderilmez. Tarayıcı `Global Privacy Control` / `DNT` sinyalinde sadece `view` ve `submit` toplanır. Ortak şema 1–64 olay kabul eder. Süreler 0–86.400.000 milisaniye arasında tamsayıdır. Hata kodları `core.required` ve `invalid` ile sınırlıdır. Yayımlanmış şema filtresi bilinmeyen sayfaları ve bilinmeyen, hassas veya hariç tutulan alanları eler (ADR 1367).
+- **Olay ucu:** 16 KiB üst sınırı ve IP başına dakikada 120 istek sınırı. Sunucu oturumun sabitlenmiş yayınına göre filtreler, `Sec-GPC: 1` veya `DNT: 1` başlığını uygular ve `submit` için aynı oturumun kalıcı yanıtını arar. Olay alımı oturum süresini uzatmaz. Kurulumda `analytics` eklentisi hazır olduğunda uç etkindir.
 - **Depolama:** eklenti schema'sında `plugin_analytics.events` (aylık partition, 90 gün ham saklama) ve günlük toplamlar (`daily_form`, `daily_page`, `daily_field`), gece işi ile.
 - **Metrikler:** görüntüleme → başlama → tamamlama hunisi; sayfa bazında terk; alan bazında ortalama süre, hata oranı, terk edilen son alan; cihaz ve dil kırılımı; versiyon karşılaştırması; seçimli alanlar için yanıt dağılımları (submissions'tan, toplu ve küçük grup maskeli); zaman serisi.
 - **Workflow analitiği:** adım başına ortalama/medyan süre, SLA ihlal oranı, onay/red oranları, darboğaz adımları (bekleyen görev yaşı dağılımı).
@@ -144,9 +145,16 @@ Bölümler: Başlarken, Form oluşturma, Kurallar (ifade dili referansı, `05`'t
 - Dosyalar: `packages/schema/src/analytics.ts`, `packages/schema/src/analytics.test.ts`
 - Kabul kriterleri: Yalnız izin verilen olay meta verileri kabul edilir. Analitik kapalıysa olay kalmaz. Kısıtlı mod yalnız görüntüleme ve gönderimi geçirir. Bilinmeyen sayfalar ve bilinmeyen, hassas veya hariç tutulan alanlar yok sayılır.
 
+### P8-T01b — Katılımcı analitik olaylarını kaydet
+- [x] Durum
+- Bağımlılık: P8-T01a
+- Referans: §2.1, `07 §4.5`, ADR 1368
+- Dosyalar: `plugins/analytics`, katılımcı HTTP ucu, paket kataloğu, atanmış veritabanı kopyası ve PostgreSQL testi
+- Kabul kriterleri: Yalnız geçerli oturumun sabitlenmiş yayını için izin verilen meta veri tenant kapsamındaki tabloya yazılır. Gizlilik başlıkları, kapalı analitik ve hassas alanlar depolama öncesi uygulanır. Gönderim olayı kalıcı yanıt gerektirir. Olaylar atanmış veritabanına kopyalanabilir.
+
 ### P8-T01 — Analitik toplama ve toplamlar
 - [ ] Durum
-- Bağımlılık: P8-T01a
+- Bağımlılık: P8-T01b
 - Referans: §2.1
 - Dosyalar: `plugins/analytics/src/{ingest,rollup,schema}.ts`, `apps/runtime/src/analytics.ts`, eklenti migration'ları
 - İş: olay ucu, istemci toplayıcı, gizlilik kuralları, partition ve saklama, gece toplamları.

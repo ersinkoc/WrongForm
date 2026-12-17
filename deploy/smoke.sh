@@ -134,6 +134,7 @@ compose exec -T app wrongform plugins list --database-url-file "$installation" |
     ["ai-ollama", []],
     ["ai-pii-guard", ["hooks:ai.afterResponse", "hooks:ai.beforeRequest"]],
     ["ai-openai", ["network:api.deepseek.com", "network:api.openai.com", "network:api.z.ai", "network:openrouter.ai", "secrets"]],
+    ["analytics", []],
     ["antiabuse", ["storage:own"]],
     ["antivirus-clamav", []],
     ["audit", ["audit:capture"]],

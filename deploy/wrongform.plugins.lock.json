@@ -25,6 +25,12 @@
       "trust": "core",
       "permissions": ["hooks:ai.beforeRequest", "hooks:ai.afterResponse"]
     },
+    "analytics": {
+      "package": "@wrongform/plugin-analytics",
+      "version": "0.1.0",
+      "trust": "core",
+      "permissions": []
+    },
     "antiabuse": {
       "package": "@wrongform/plugin-antiabuse",
       "version": "0.1.0",

@@ -11,6 +11,7 @@
     "@wrongform/plugin-ai-ollama": "workspace:*",
     "@wrongform/plugin-ai-openai": "workspace:*",
     "@wrongform/plugin-ai-pii-guard": "workspace:*",
+    "@wrongform/plugin-analytics": "workspace:*",
     "@wrongform/plugin-antiabuse": "workspace:*",
     "@wrongform/plugin-antivirus-clamav": "workspace:*",
     "@wrongform/plugin-audit": "workspace:*",

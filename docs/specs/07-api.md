@@ -601,6 +601,7 @@ Karşılaştırma yanıtı `{ before, after, changes: { nodes, pages, settings }
 | `GET /api/public/v1/sessions/:id` | session | Bootstrap'ı yeniden al (resume) |
 | `PATCH /api/public/v1/sessions/:id/locale` | session | `{ locale }` → aynı yayının ve taslağın seçilen dilde bootstrap'ı (200) |
 | `PUT /api/public/v1/sessions/:id/draft` | session | `{ values, pageId }` (otomatik kayıt, 2 sn debounce) |
+| `POST /api/public/v1/sessions/:id/events` | session Bearer | `{ events }` → gövdesiz 204. Yalnız `analytics` eklentisi hazırken açıktır. [ADR 1368](../adr/1368-store-respondent-analytics-in-tenant-content.md) |
 | `POST /api/public/v1/sessions/:id/resume-link` | session | `{ email }` → devam bağlantısı e-postası (204) |
 | `POST /api/public/v1/sessions/resume` | tek kullanımlık kanıt | `{ token }` → `{ sessionToken, bootstrap }` (200) |
 | `POST /api/public/v1/sessions/resume/refresh` | e-posta kurtarma tanıtıcısı | `{ locator }` → kayıtlı alıcıya yeni kanıt isteği (204) |

@@ -544,6 +544,9 @@ importers:
       '@wrongform/plugin-ai-pii-guard':
         specifier: workspace:*
         version: link:../plugins/ai-pii-guard
+      '@wrongform/plugin-analytics':
+        specifier: workspace:*
+        version: link:../plugins/analytics
       '@wrongform/plugin-antiabuse':
         specifier: workspace:*
         version: link:../plugins/antiabuse
@@ -1053,6 +1056,16 @@ importers:
       '@oxog/vld':
         specifier: 3.3.3
         version: 3.3.3
+      '@wrongform/plugin-sdk':
+        specifier: workspace:*
+        version: link:../../packages/plugin-sdk
+    devDependencies:
+      '@wrongform/create-wrongform-plugin':
+        specifier: workspace:*
+        version: link:../../tooling/create-wrongform-plugin
+
+  plugins/analytics:
+    dependencies:
       '@wrongform/plugin-sdk':
         specifier: workspace:*
         version: link:../../packages/plugin-sdk
