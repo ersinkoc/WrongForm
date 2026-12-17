@@ -25,6 +25,34 @@ wait_for_booted_device() {
   return 1
 }
 
+wait_for_boot_status() {
+  LC_ALL=C node --input-type=module - "$1" 480000 <<'NODE'
+import { spawn } from 'node:child_process'
+
+const [, , device, timeout] = process.argv
+const monitor = spawn('xcrun', ['simctl', 'bootstatus', device], {
+  detached: true, stdio: ['ignore', 'inherit', 'inherit'],
+})
+monitor.once('error', error => {
+  process.stderr.write(`${error.message}\n`)
+  process.exitCode = 1
+})
+monitor.once('spawn', () => {
+  const deadline = setTimeout(() => {
+    process.stderr.write('The iOS 16.0 Simulator boot status exceeded its deadline.\n')
+    process.exitCode = 124
+    try { process.kill(-monitor.pid, 'SIGKILL') } catch (error) {
+      if (error.code !== 'ESRCH') throw error
+    }
+  }, Number(timeout))
+  monitor.once('exit', status => {
+    clearTimeout(deadline)
+    process.exitCode ??= status ?? 1
+  })
+})
+NODE
+}
+
 capture_simulator_state() {
   local diagnostics_dir=$1
   mkdir -p -- "$diagnostics_dir" || return
@@ -73,7 +101,7 @@ for attempt in 1 2; do
     xcrun simctl boot "$device"
   fi
   wait_for_booted_device "$device"
-  LC_ALL=C xcrun simctl bootstatus "$device" 2>&1 | tee "$boot_log"
+  wait_for_boot_status "$device" 2>&1 | tee "$boot_log"
   if ! grep -Eq '^[[:space:]]*Data Migration Failed[[:space:]]*$' "$boot_log"; then break; fi
   printf 'The iOS 16.0 Simulator failed data migration before Safari could start.\n' >&2
   if [[ $attempt == 2 ]]; then exit 1; fi

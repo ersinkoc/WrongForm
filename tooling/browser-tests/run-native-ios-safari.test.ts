@@ -13,10 +13,11 @@ test.each([
   { boot: 'Data Migration Failed', bootExit: '0', replacement: 'Finished', journey: 'session-failure', diagnostics: true, expected: 9 },
   { boot: 'Data Migration Failed', bootExit: '0', replacement: 'Failed to start simulator', replacementExit: '78', journey: 'success', diagnostics: false, expected: 78 },
   { boot: 'Simulator service error', bootExit: '7', journey: 'success', diagnostics: false, expected: 7 },
+  { boot: 'Waiting on System App', bootExit: '0', bootTimeout: true, journey: 'success', diagnostics: false, expected: 124 },
   { boot: 'Finished', bootExit: '0', journey: 'success', diagnostics: false, expected: 0 },
   { boot: 'Finished', bootExit: '0', journey: 'session-failure', diagnostics: true, expected: 9 },
   { boot: 'Finished', bootExit: '0', journey: 'form-failure', diagnostics: false, expected: 9 },
-])('starts the journey and collects scoped diagnostics ($boot, $replacement, $journey)', async ({ boot, bootExit, replacement, replacementExit, journey, diagnostics, expected }) => {
+])('starts the journey and collects scoped diagnostics ($boot, $replacement, $journey)', async ({ boot, bootExit, bootTimeout, replacement, replacementExit, journey, diagnostics, expected }) => {
   const directory = await mkdtemp(join(tmpdir(), 'wf-ios-boot-'))
   const invocations = join(directory, 'invocations')
   try {
@@ -47,7 +48,9 @@ case "$2" in
   bootstatus)
     if [[ "$4" == -b ]]; then exit 149; fi
     if [[ "$3" == replacement-device ]]; then printf '\t%s\n' "$WF_IOS_REPLACEMENT"; exit 0; fi
-    printf '\t%s\n' "$WF_IOS_STATUS"; exit "$WF_IOS_EXIT" ;;
+    printf '\t%s\n' "$WF_IOS_STATUS"
+    if [[ "$WF_IOS_HANG" == 1 ]]; then /bin/sleep 10; fi
+    exit "$WF_IOS_EXIT" ;;
   io) exit 3 ;;
   spawn)
     printf '101 0 com.apple.webinspectord\n222 0 com.apple.other\n' ;;
@@ -65,18 +68,26 @@ case "$WF_IOS_JOURNEY" in
 esac
 `, { mode: 0o700 })
     await writeFile(join(directory, 'sleep'), '#!/bin/bash\nexit 0\n', { mode: 0o700 })
+    if (bootTimeout) {
+      await writeFile(join(directory, 'node'), `#!/bin/bash
+[[ "$4" == 480000 ]] || exit 149
+exec "$WF_IOS_NODE" "$1" "$2" "$3" 500
+`, { mode: 0o700 })
+    }
     const report = join(directory, 'report.json')
     const diagnosticsPath = join(directory, 'simulator')
-    const result = spawnSync('/bin/bash', [script, report], { encoding: 'utf8', env: { ...process.env,
+    const result = spawnSync('/bin/bash', [script, report], { encoding: 'utf8', timeout: 5000, env: { ...process.env,
       PATH: `${directory}:${process.env.PATH}`, WF_IOS_INVOCATIONS: invocations,
       WF_IOS_STATUS: boot, WF_IOS_EXIT: bootExit, WF_IOS_REPLACEMENT: replacement ?? '', WF_IOS_JOURNEY: journey,
       WF_IOS_REPLACEMENT_EXIT: replacementExit ?? '0',
+      WF_IOS_HANG: bootTimeout ? '1' : '0', WF_IOS_NODE: process.execPath,
       DEVELOPER_DIR: '/Applications/Fixture Xcode.app/Contents/Developer',
       WRONGFORM_NATIVE_IOS_DIAGNOSTICS: diagnosticsPath,
     } })
     const calls = await readFile(invocations, 'utf8')
     expect(result.status).toBe(expected)
     expect(result.stdout).toContain(boot)
+    if (bootTimeout) expect(result.stdout).toContain('The iOS 16.0 Simulator boot status exceeded its deadline.')
     expect(calls).toContain('open -a /Applications/Fixture Xcode.app/Contents/Developer/Applications/Simulator.app --args -CurrentDeviceUDID fixture-device\nsimctl list -j devices fixture-device\nsimctl list -j devices fixture-device\nsimctl bootstatus fixture-device\n')
     expect(calls).toContain('simctl shutdown fixture-device\nsimctl delete fixture-device\n')
     expect(calls.match(/^simctl create /gmu)).toHaveLength(replacement ? 2 : 1)

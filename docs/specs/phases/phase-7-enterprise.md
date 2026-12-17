@@ -4911,6 +4911,15 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: `bootstatus` sıfır dönse de terminal veri geçişi hatası Safari ve tarayıcı provasını başlatmaz. Açılış çıktısı CI günlüğünde kalır. Başarı ve hata yolları yalnız koşunun açtığı aygıtı temizler.
 - Doğrulama: Üç yerel betik testi başarılı açılışı, komut hatasını ve sıfır çıkış koduyla bildirilen terminal veri geçişi hatasını sınadı. `bash -n` ve iş akışı doğrulaması geçti.
 
+### P7-T16grae — iOS simülatörü açılış denetiminin süresini sınırla
+
+- [x] Durum
+- Bağımlılık: P7-T16gre, P7-T16grf
+- Referans: `00 §6`, ADR 1312, ADR 1347
+- Dosyalar: `tooling/browser-tests/run-native-ios-safari{.sh,.test.ts}`
+- Kabul kriterleri: `Booted` durumuna ulaşmış iOS 16.0 aygıtının `bootstatus` komutuna en fazla sekiz dakika verilir. Süre dolarsa günlük, açılış aşamasını ve zaman aşımını gösterir. Safari başlatılmaz ve yalnızca koşunun açtığı aygıt kapatılıp silinir. Komutun kendi hata kodu korunur ve tanınan veri geçişi hatasının mevcut tekrar yolu çalışır.
+- Yerel doğrulama: 71 hedefli test geçti. Test, asılı kalan komut ile alt sürecin sonlandırıldığını, önceki açılış çıktısının korunduğunu, Safari'nin başlatılmadığını ve geçici aygıtın temizlendiğini doğruladı. [Önceki Intel koşusu](https://github.com/ersinkoc/WrongForm/actions/runs/49935966263/job/153911398182)
+
 ### P7-T16grf — Aygıtı Simulator uygulamasıyla başlat
 
 - [x] Durum
