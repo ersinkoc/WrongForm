@@ -1,0 +1,111 @@
+import { concatenate, der, oid, ordered, readCertificate, sequence } from './der.js'
+
+const digestOids = { 'SHA-256': '2.16.840.1.101.3.4.2.1', 'SHA-384': '2.16.840.1.101.3.4.2.2', 'SHA-512': '2.16.840.1.101.3.4.2.3' } as const
+const curves = {
+  'P-256': { digest: 'SHA-256', signature: '1.2.840.10045.4.3.2' },
+  'P-384': { digest: 'SHA-384', signature: '1.2.840.10045.4.3.3' },
+  'P-521': { digest: 'SHA-512', signature: '1.2.840.10045.4.3.4' },
+} as const
+type Digest = keyof typeof digestOids
+const contentTypeOid = '1.2.840.113549.1.7.1'
+const signedDataOid = '1.2.840.113549.1.7.2'
+const maxCertificateBytes = 24 * 1024
+const one = Uint8Array.of(0x02, 0x01, 0x01)
+
+export interface SigningIdentity {
+  readonly certificate: Uint8Array
+  readonly chain?: readonly Uint8Array[]
+  readonly privateKey: CryptoKey
+}
+
+interface SigningAlgorithm {
+  readonly digest: Digest
+  readonly sign: AlgorithmIdentifier | EcdsaParams
+  readonly import: RsaHashedImportParams | EcKeyImportParams
+  readonly identifier: Uint8Array
+  encode(signature: Uint8Array): Uint8Array
+}
+
+function chooseAlgorithm(key: CryptoKey): SigningAlgorithm {
+  const { algorithm } = key
+  if (key.type !== 'private' || !key.usages.includes('sign')) throw new Error('A private signing key is required')
+  if (algorithm.name === 'RSASSA-PKCS1-v1_5') {
+    const { modulusLength, hash } = algorithm as RsaHashedKeyAlgorithm
+    const digest = hash.name
+    if (modulusLength < 2048 || !(digest === 'SHA-256' || digest === 'SHA-384' || digest === 'SHA-512')) {
+      throw new Error('The RSA signing key must use at least 2048 bits and SHA-256 or stronger')
+    }
+    return {
+      digest, sign: algorithm.name, import: { name: algorithm.name, hash: digest },
+      identifier: sequence(oid('1.2.840.113549.1.1.1'), der(0x05)), encode: (signature: Uint8Array) => signature,
+    }
+  }
+  if (algorithm.name === 'ECDSA') {
+    const { namedCurve } = algorithm as EcKeyAlgorithm
+    if (!(namedCurve === 'P-256' || namedCurve === 'P-384' || namedCurve === 'P-521')) throw new Error('Unsupported ECDSA curve')
+    const { digest, signature } = curves[namedCurve]
+    return { digest, sign: { name: algorithm.name, hash: digest }, import: { name: algorithm.name, namedCurve },
+      identifier: sequence(oid(signature)), encode: encodeEcdsaSignature }
+  }
+  throw new Error('Unsupported signing key algorithm')
+}
+
+function positiveInteger(value: Uint8Array) {
+  let start = 0
+  while (start + 1 < value.length && value[start] === 0) start++
+  const magnitude = value.subarray(start)
+  return der(0x02, ...((magnitude[0] ?? 0) >= 0x80 ? [Uint8Array.of(0)] : []), magnitude)
+}
+
+function encodeEcdsaSignature(signature: Uint8Array) {
+  const midpoint = signature.length / 2
+  return sequence(positiveInteger(signature.subarray(0, midpoint)), positiveInteger(signature.subarray(midpoint)))
+}
+
+function attribute(name: string, value: Uint8Array) {
+  return sequence(oid(name), der(0x31, value))
+}
+
+async function digest(name: Digest, data: readonly Uint8Array[]) {
+  return new Uint8Array(await crypto.subtle.digest(name, concatenate(data)))
+}
+
+export async function createDetachedCadesSignature(ranges: readonly [Uint8Array, Uint8Array], identity: SigningIdentity, signal: AbortSignal) {
+  signal.throwIfAborted()
+  const { privateKey } = identity
+  const chain = identity.chain ?? []
+  if ([identity.certificate, ...chain].reduce((size, entry) => size + entry.byteLength, 0) > maxCertificateBytes) {
+    throw new Error('The signing certificate chain is too large')
+  }
+  const certificate = new Uint8Array(identity.certificate)
+  const issuers = chain.map(entry => new Uint8Array(entry))
+  const { serial, issuer, publicKey } = readCertificate(certificate)
+  for (const issuerCertificate of issuers) readCertificate(issuerCertificate)
+  const algorithm = chooseAlgorithm(privateKey)
+  const [messageDigest, certDigest, verificationKey] = await Promise.all([
+    digest(algorithm.digest, ranges),
+    digest('SHA-256', [certificate]),
+    crypto.subtle.importKey('spki', concatenate([publicKey]), algorithm.import, false, ['verify']),
+  ])
+  const issuerAndSerial = sequence(issuer, serial)
+  const certificateReference = sequence(der(0x04, certDigest), sequence(sequence(der(0xa4, issuer)), serial))
+  const attributes = ordered([
+    attribute('1.2.840.113549.1.9.3', oid(contentTypeOid)),
+    attribute('1.2.840.113549.1.9.4', der(0x04, messageDigest)),
+    attribute('1.2.840.113549.1.9.16.2.47', sequence(sequence(certificateReference))),
+  ])
+  // Sign the universal SET encoding, even though CMS carries the content under an implicit context tag.
+  const signedAttributes = der(0x31, ...attributes)
+  signal.throwIfAborted()
+  const signature = new Uint8Array(await crypto.subtle.sign(algorithm.sign, privateKey, signedAttributes))
+  if (!await crypto.subtle.verify(algorithm.sign, verificationKey, signature, signedAttributes)) {
+    throw new Error('The signing key does not match the signing certificate')
+  }
+  signal.throwIfAborted()
+  const digestAlgorithm = sequence(oid(digestOids[algorithm.digest]))
+  const signer = sequence(one, issuerAndSerial, digestAlgorithm, der(0xa0, ...attributes),
+    algorithm.identifier, der(0x04, algorithm.encode(signature)))
+  const signedData = sequence(one, der(0x31, digestAlgorithm), sequence(oid(contentTypeOid)),
+    der(0xa0, ...ordered([certificate, ...issuers])), der(0x31, signer))
+  return sequence(oid(signedDataOid), der(0xa0, signedData))
+}

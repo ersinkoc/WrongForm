@@ -16,6 +16,6 @@ For visible signatures, add a printable appearance within the selected page's cr
 
 The PDF assembly can be verified with a synthetic certificate independently of how the installed signing provider obtains its credentials. The credential adapter remains responsible for creating the detached CMS.
 
-Run `pnpm --filter @wrongform/plugin-signing-pades build` then `node tooling/signing-pades/smoke.mjs` with OpenSSL 3.5 and Poppler to verify a synthetic signed PDF and reject modified content.
+Run `pnpm --filter @wrongform/plugin-signing-pades build` then `node tooling/signing-pades/smoke.mjs` with OpenSSL 3 and Poppler to verify synthetic signed PDFs and reject modified content.
 
 [ETSI EN 319 142-1](https://www.etsi.org/deliver/etsi_en/319100_319199/31914201/01.03.01_60/en_31914201v010301p.pdf)

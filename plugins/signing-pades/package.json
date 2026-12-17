@@ -6,7 +6,7 @@
   "license": "MIT",
   "files": ["dist"],
   "scripts": {
-    "build": "tsup src/pdf-signature.ts --format esm --dts --clean",
+    "build": "tsup src/pdf-signature.ts src/cades.ts --format esm --dts --clean",
     "typecheck": "node ../../node_modules/typescript-native/bin/tsc --noEmit",
     "lint": "eslint src"
   },

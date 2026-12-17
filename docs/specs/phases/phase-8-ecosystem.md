@@ -397,7 +397,7 @@ Bölümler: Başlarken, Form oluşturma, Kurallar (ifade dili referansı, `05`'t
 
 ### P8-T07 — E-imza
 - [ ] Durum
-- Bağımlılık: P8-T07b
+- Bağımlılık: P8-T07c
 - Referans: §2.5
 - Dosyalar: `packages/plugin-sdk/src/signing.ts`, `plugins/signing-pades/*`, belge şablonu ayarı, doğrulama sayfası genişletmesi
 - İş: registry, PAdES-B-B ve B-T, görünür imza alanı, doğrulama sayfasında imza bilgisi.
@@ -416,6 +416,13 @@ Bölümler: Başlarken, Form oluşturma, Kurallar (ifade dili referansı, `05`'t
 - Referans: §2.5, ADR 1404
 - Dosyalar: `plugins/signing-pades/src/pdf-signature.ts` ve testleri
 - Kabul kriterleri: İmza girişi dışında PDF sürümünün tüm baytları imzalanır. DER içeriği bayt aralığını değiştirmeden yerleştirilir. Görünür alan sayfanın sınırları içinde çizilir. İmzalı kaynaklar, taşan imzalar ve geçersiz yerleşim reddedilir.
+
+### P8-T07c — Ayrık CAdES imzasını yerelde üret
+- [x] Durum
+- Bağımlılık: P8-T07b
+- Referans: §2.5, ADR 1405
+- Dosyalar: `plugins/signing-pades/src/cades.ts`, DER yardımcıları ve `tooling/signing-pades/smoke.mjs`
+- Kabul kriterleri: RSA ve ECDSA imzaları belge özeti ile imzalayan sertifika özetini kapsar. Uyuşmayan özel anahtar reddedilir. OpenSSL ayrık CAdES imzasını, Poppler imzalı PDF'yi doğrular.
 
 ### P8-T08 — `locale-ee`
 - [x] Durum
