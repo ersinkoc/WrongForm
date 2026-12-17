@@ -156,6 +156,7 @@ compose exec -T app wrongform plugins list --database-url-file "$installation" |
     ["locale-ee", []],
     ["locale-en", []],
     ["locale-tr", []],
+    ["notify-slack", ["network:hooks.slack.com", "secrets"]],
     ["notify-sms-netgsm", ["network:ext-api.netgsm.com.tr"]],
     ["notify-sms-twilio", ["network:api.twilio.com"]],
     ["notify-smtp", []],

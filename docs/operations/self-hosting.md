@@ -56,6 +56,10 @@ For form phone verification, configure the `sms` object or `WRONGFORM_SMS`. Supp
 
 For a private webhook receiver, configure `security.webhookPrivateTargets` or `WRONGFORM_SECURITY_WEBHOOK_PRIVATE_TARGETS` on the worker. Use an explicit HTTPS origin and the permitted IP addresses. The certificate must match the origin, and the receiver's DNS records must resolve to permitted addresses. [Webhook delivery and network policy](../../docs/specs/phases/phase-6-workflow.md)
 
+### Slack event notices
+
+In the organization's **Settings → Plugins**, enable **Slack notifications** and save the incoming webhook URL as the plugin's **Slack incoming webhook URL** secret. Set **New response notices**, **Task assignment notices**, or both to true. The corresponding configuration keys are `submissionNotices` and `taskNotices`. The webhook determines the destination channel. Notices contain record references and, for new responses, the response number. [Slack webhook setup](https://docs.slack.dev/messaging/sending-messages-using-incoming-webhooks/) · [Network connections](network-connections.md)
+
 ### Form confirmation redirects
 
 Automatic redirects can target the installation and the verified organization origin serving the submission. To keep an existing external HTTPS destination, add its exact origin to `security.confirmationRedirectOrigins` before upgrading. In Compose, set `WRONGFORM_SECURITY_CONFIRMATION_REDIRECT_ORIGINS='["https://receipts.example.test","https://partner.example.test:8443"]'` and recreate the app container. In Helm, put the array in the installation configuration and roll out the API pods. A destination removed from the list falls back to a confirmation message, including on requests that replay a stored receipt. [Confirmation redirect policy](../adr/1178-allowlist-public-confirmation-redirects.md)

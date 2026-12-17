@@ -157,6 +157,12 @@
       "trust": "core",
       "permissions": []
     },
+    "notify-slack": {
+      "package": "@wrongform/plugin-notify-slack",
+      "version": "0.1.0",
+      "trust": "core",
+      "permissions": ["network:hooks.slack.com", "secrets"]
+    },
     "notify-sms-netgsm": {
       "package": "@wrongform/plugin-notify-sms-netgsm",
       "version": "0.1.0",

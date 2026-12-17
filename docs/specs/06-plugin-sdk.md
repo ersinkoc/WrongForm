@@ -643,6 +643,10 @@ Sunucuya SMTP ayarı verildiğinde varsayılan seçim `notify-smtp/email` katkı
 
 `NotifyMessage.content` isteğe bağlı, hazırlanmış `{ subject, text, html }` e-posta içeriği taşır. Sunucu yerleşik form bildirimlerini bu alanla iletir ve `template` adını teslim bağlamında korur. SMTP `form-receipt` ve `form-team` içeriklerini bu alandan aktarır. Bkz. [ADR 0385](../adr/0385-form-email-templates.md).
 
+`notify-slack/channel` sabit `channel` alıcı değerini ve `submission-created`, `task-assigned`, `workflow-notice` şablonlarını kabul eder. Webhook URL’si alıcı veya mesaj verisinin parçası değildir. Sağlayıcı yalnız doğrulanmış kayıt referanslarıyla düz metin oluşturur. Bkz. [ADR 1379](../adr/1379-slack-notification-transport.md).
+
+Slack olay teslimleri etkin eklentiye, ilgili olay ayarına ve kuruluş sırrına bağlıdır. Eklentiler ayarlarında `submissionNotices` ve `taskNotices` ayrı seçeneklerdir. Outbox teslimi yalnız kayıt referanslarıyla çalışır. Bkz. [ADR 1380](../adr/1380-opt-in-to-slack-event-notices.md).
+
 Ayar kurulumdan sonra kaydedilecekse sunucu bileşimi sabit `config` yerine eşzamansız `resolveConfig` okuyucusu verir. Kernel açılışta katkının hazır olduğunu doğrular. Kullanılabilirlik denetimi ve her teslim güncel ayarı okuyup şemayla doğrular. Okuyucu `undefined` dönerse e-posta teslimi kullanılamaz.
 
 ## 10. Plugin test kit (`@wrongform/testing`)

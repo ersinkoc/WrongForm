@@ -51,6 +51,7 @@ The kernel checks these named host permissions for plugin HTTP requests. The sha
 | `ai-openai` | `network:openrouter.ai` | OpenRouter model requests. |
 | `ai-openai` | `network:api.deepseek.com` | DeepSeek model requests. |
 | `ai-openai` | `network:api.z.ai` | Z.ai model requests. |
+| `notify-slack` | `network:hooks.slack.com` | Opted-in Slack notices with response or task references. |
 | `notify-sms-netgsm` | `network:ext-api.netgsm.com.tr` | Netgsm message delivery. |
 | `notify-sms-twilio` | `network:api.twilio.com` | Twilio message delivery. |
 

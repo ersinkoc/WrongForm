@@ -120,6 +120,8 @@ interface SigningProviderDef {
 ### 2.7 Entegrasyonlar
 
 - `notify-slack`, `notify-teams`: gelen webhook ile kanal mesajları (yeni submission, görev atandı); bildirim kanalı olarak workflow `notify` adımında seçilebilir.
+- Slack taşıması `notify-slack/channel` katkısıdır. Yalnız standart `https://hooks.slack.com/services/…` hedefi ve önceden tanımlanan yanıt, görev ve iş akışı referansları geçerlidir. Kanal kimliği webhook tarafından belirlenir. Başarılı teslim `200 ok` yanıtını gerektirir (ADR 1379).
+- Slack yanıt ve görev bildirimleri kuruluşun `submissionNotices` ve `taskNotices` ayarlarıyla ayrı ayrı etkinleştirilir. İkisi de varsayılan kapalıdır. Hedef `webhook-url` kuruluş sırrından okunur. Outbox ortak ve atanmış veritabanlarında yalnız kayıt referanslarını ve yanıt sıra numarasını iletir (ADR 1380).
 - `sheets-google`: tenant OAuth bağlantısı, form başına hedef sayfa ve kolon eşlemesi, `submission.created`'da satır ekleme, `submission.updated`'da satır güncelleme (submission id kolonuyla), oran sınırı ve retry.
 - n8n düğümü: ayrı paket `integrations/n8n-nodes-wrongform` (n8n'in kendi paket yapısıyla): tetikleyici (webhook kaydı API'si ile), aksiyonlar (submission sorgula/güncelle, belge üret, görev tamamla).
 
@@ -276,9 +278,23 @@ Bölümler: Başlarken, Form oluşturma, Kurallar (ifade dili referansı, `05`'t
 - İş: Alman paketi, şablon ve rehber.
 - Kabul kriterleri: Steuer-ID kontrol hanesi, USt-IdNr biçimi ve baştaki sıfırlı PLZ doğrulanır. Oluşturulan ülke paketi değişiklik yapılmadan derlenir ve conformance denetiminden geçer.
 
+### P8-T10a — Slack bildirim taşımasını kaydet
+- [x] Durum
+- Bağımlılık: P8-T00
+- Referans: §2.7, `06`, ADR 1379
+- Dosyalar: `plugins/notify-slack/*`, yerleşik eklenti kataloğu ve standart dağıtım
+- Kabul kriterleri: Yalnız resmi Slack hedefi ve doğrulanmış kayıt referanslarıyla mesaj hazırlanır. Sahte HTTP sunucusu başarılı yanıtı, yönlendirme reddini, sağlayıcı hatasını ve sırların tanılama dışında kalmasını doğrular.
+
+### P8-T10b — Slack yanıt ve görev bildirimlerini teslim et
+- [x] Durum
+- Bağımlılık: P8-T10a
+- Referans: §2.7, `06`, ADR 1380
+- Dosyalar: Slack eklenti ayarları, sunucunun bildirim teslimi ve işçi kaydı
+- Kabul kriterleri: Yalnız etkin kuruluş ve etkin olay türü için güncel sır kullanılır. Atanmış hedefin işçisi yetki veritabanındaki ayarı ve sırrı okur. Yeni ve yeniden atanmış görevlerde alıcı verisi, yeni yanıtta alan değerleri teslim isteğine girmez.
+
 ### P8-T10 — Slack, Teams, Google Sheets
 - [ ] Durum
-- Bağımlılık: P8-T00
+- Bağımlılık: P8-T10b
 - Referans: §2.7
 - Dosyalar: `plugins/notify-slack/*`, `plugins/notify-teams/*`, `plugins/sheets-google/*`
 - İş: kanallar, OAuth bağlantısı ve eşleme, senkron.

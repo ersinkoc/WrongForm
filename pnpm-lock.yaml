@@ -610,6 +610,9 @@ importers:
       '@wrongform/plugin-locale-tr':
         specifier: workspace:*
         version: link:../plugins/locale-tr
+      '@wrongform/plugin-notify-slack':
+        specifier: workspace:*
+        version: link:../plugins/notify-slack
       '@wrongform/plugin-notify-sms-netgsm':
         specifier: workspace:*
         version: link:../plugins/notify-sms-netgsm
@@ -1443,6 +1446,22 @@ importers:
       '@wrongform/create-wrongform-plugin':
         specifier: workspace:*
         version: link:../../tooling/create-wrongform-plugin
+
+  plugins/notify-slack:
+    dependencies:
+      '@oxog/vld':
+        specifier: 3.3.3
+        version: 3.3.3
+      '@wrongform/plugin-sdk':
+        specifier: workspace:*
+        version: link:../../packages/plugin-sdk
+    devDependencies:
+      '@wrongform/create-wrongform-plugin':
+        specifier: workspace:*
+        version: link:../../tooling/create-wrongform-plugin
+      '@wrongform/testing':
+        specifier: workspace:*
+        version: link:../../packages/testing
 
   plugins/notify-sms-netgsm:
     dependencies:
