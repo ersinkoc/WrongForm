@@ -86,7 +86,9 @@ sh deploy/helm/check-upgrade.sh wrongform-upgrade \
   wrongform:previous wrongform:candidate > helm-upgrade.json
 ```
 
-The script creates a disposable namespace in the selected Kind cluster and loads the Docker images into its nodes. It tracks requests for `/readyz` and the HTML login document through the Kubernetes Service while the chart rolls forward and the old pods exit. It checks that two API pods and one worker run the candidate and are ready. The JSON report records the inputs, the candidate pods and the per-endpoint counts. Failed responses or an incomplete sample fail the command. The script removes its namespace when it exits.
+The script creates a disposable namespace in the selected Kind cluster and loads both application images into its nodes. It publishes a synthetic form and records a response using the previous version. The probe tracks requests for `/readyz` and the HTML login document through the Kubernetes Service while the chart rolls forward and the old pods exit.
+
+After two API pods and one worker run the candidate and are ready, the probe checks the saved publication and response and submits a second response through the same link. The JSON report records the two image IDs, candidate pods, request counts, added core migrations, and data checks. Keep this report with the baseline and candidate digests used for the release rehearsal. An incomplete sample, failed request, or failed data comparison fails the command. The script removes its namespace when it exits.
 
 ## Scale and monitor the release
 

@@ -860,9 +860,17 @@ WFX referansı, `05`'teki grameri, standart işlev imzalarını, operatör önce
 - Kabul kriterleri: Denetim seçilen main commit’inin Faz 7 çıkış durumunu, Faz 8 üst görevlerini ve aynı commit’e ait en son main push CI koşusunu açıkça raporlar. Önceki commit’e ait, eksik, tamamlanmamış veya başarısız koşu geçerli aday kanıtı değildir. JSON ve okunabilir özet engelleri gösterir. Yayın öncesi ve sonrası kanıt listesi korunur.
 - Doğrulama: GitHub’dan okunan tamamlanmamış ve başarısız koşular farklı engeller olarak raporlandı. Yedi hedefli test, typecheck, lint ve actionlint geçti. Genel test koşusunda ana makinenin izleyici kotasına takılan CLI testi, aynı Node sürümündeki ayrı konteynerde geçti.
 
+### P8-T16b — Paketli Helm yükseltmesinde uygulama verisini doğrula
+- [x] Durum
+- Bağımlılık: P7-T16gg, P8-T16a
+- Referans: §4, Faz 7 §2.7, `07 §4.4–4.6`, ADR 1279, ADR 1447
+- Dosyalar: `deploy/helm/check-upgrade.sh`, `deploy/helm/upgrade-*.{mjs,sql}`, `deploy/helm/wrongform/README.md`, `docs/release/1.0-checklist.md`
+- Kabul kriterleri: Geçici Kind kurulumunda önceki paket normal HTTP uçlarından formu yayımlar ve yanıtı kabul eder. Aday paket aynı yayım kimliğini, özeti ve yanıtı okur, mevcut bağlantıdan sonraki yanıtı kabul eder. Önceki çekirdek migration kayıtları özetleriyle korunur. Eklenen migration’lar, hizmet sürekliliği ve iki imajın kimliği aynı raporda yer alır.
+- Doğrulama: Kind üzerinde `wrongform:cache-policy-1274` imajından `136c0b11` kaynaklı paketli adaya geçildi. 194 çekirdek migration kaydının özeti korundu ve 7 yeni kayıt eklendi. Form yayımı ve ilk yanıt korundu. İkinci yanıt sıradaki numarayla kaydedildi. Yükseltme sırasında 344 hizmet isteği hatasız döndü. Genel doğrulama ve izleyici kotası için ayrı konteynerde çalıştırılan CLI testleri geçti. Resmî 0.x ve 1.0 imaj çifti sürüm çıkışına bağlıdır.
+
 ### P8-T16 — 1.0 sürüm kontrol listesi
 - [ ] Durum
-- Bağımlılık: Faz 7 çıkış kapısı, P8-T01…P8-T15, P8-T16a
+- Bağımlılık: Faz 7 çıkış kapısı, P8-T01…P8-T15, P8-T16a, P8-T16b
 - Referans: §4, `00 §6`
 - Dosyalar: `docs/release/1.0-checklist.md`, `.github/workflows/release.yml`
 - İş: tüm fazların E2E paketlerinin birlikte koşusu, `00 §6` performans ölçümleri, 0.x → 1.0 yükseltme testi, güvenlik paketi tekrar koşusu, sürüm notları, imzalı imajlar ve npm yayınları.

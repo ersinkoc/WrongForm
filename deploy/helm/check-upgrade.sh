@@ -142,27 +142,55 @@ rollout() {
   kube rollout status deployment/wrongform-worker --timeout=45s >&2
 }
 
+core_migrations() {
+  kube exec postgres -- psql -X -A -t --set=ON_ERROR_STOP=1 --username=wrongform --dbname=wrongform \
+    --command "SELECT coalesce(json_agg(json_build_object('name', name, 'checksum', checksum) ORDER BY name), '[]'::json)
+               FROM core.schema_migrations WHERE owner = 'core'"
+}
+
 pod_selector='app.kubernetes.io/instance=wrongform'
 rollout "$previous"
+core_migrations > "$state/migrations-before.json"
+jq -e 'type == "array" and length > 0' "$state/migrations-before.json" > /dev/null
 kube get pods -l "$pod_selector" -o name > "$state/previous-pods"
 test "$(wc -l < "$state/previous-pods")" -eq 3
 
-kube create configmap upgrade-probe --from-file="$root/upgrade-probe.mjs" >&2
+printf 'wf_live_%s.tnt_00000000000000000000000001' \
+  "$(openssl rand -base64 32 | tr '/+' '_-' | tr -d '=\n')" > "$state/token"
+test "$(wc -c < "$state/token")" -eq 82
+key_digest=$(openssl dgst -sha256 -r < "$state/token" | cut -d ' ' -f1)
+key_prefix=$(cut -c1-12 "$state/token")
+kube exec -i postgres -- psql -X --quiet --set=ON_ERROR_STOP=1 --username=wrongform --dbname=wrongform \
+  --set="key_prefix=$key_prefix" --set="key_digest=$key_digest" < "$root/upgrade-fixture.sql" >&2
+kube create secret generic upgrade-fixture --from-file=token="$state/token" >&2
+
+kube create configmap upgrade-probe --from-file="$root/upgrade-probe.mjs" \
+  --from-file="$root/upgrade-data-probe.mjs" >&2
 jq -n --arg image "$candidate" '{
   apiVersion: "v1", kind: "Pod", metadata: {name: "upgrade-probe"},
   spec: {
-    automountServiceAccountToken: false, restartPolicy: "Never", activeDeadlineSeconds: 360,
+    automountServiceAccountToken: false, restartPolicy: "Never", activeDeadlineSeconds: 420,
+    securityContext: {fsGroup: 1000},
     containers: [{
       name: "probe", image: $image, imagePullPolicy: "Never",
       command: ["node", "/probe/upgrade-probe.mjs"],
       readinessProbe: {exec: {command: ["test", "-f", "/tmp/upgrade-ready"]}, periodSeconds: 1},
-      volumeMounts: [{name: "probe", mountPath: "/probe", readOnly: true}]
+      volumeMounts: [
+        {name: "probe", mountPath: "/probe", readOnly: true},
+        {name: "fixture", mountPath: "/run/upgrade-fixture", readOnly: true}
+      ]
     }],
-    volumes: [{name: "probe", configMap: {name: "upgrade-probe"}}]
+    volumes: [
+      {name: "probe", configMap: {name: "upgrade-probe"}},
+      {name: "fixture", secret: {secretName: "upgrade-fixture", defaultMode: 288}}
+    ]
   }
 }' > "$state/probe.json"
 kube apply -f "$state/probe.json" >&2
-kube wait --for=condition=Ready pod/upgrade-probe --timeout=45s >&2
+if ! kube wait --for=condition=Ready pod/upgrade-probe --timeout=90s >&2; then
+  kube logs upgrade-probe >&2
+  exit 1
+fi
 candidate_runtime_id=$(kube get pod upgrade-probe -o jsonpath='{.status.containerStatuses[0].imageID}')
 test -n "$candidate_runtime_id"
 kube exec upgrade-probe -- touch /tmp/upgrade-start
@@ -182,11 +210,18 @@ jq -e --arg image "$candidate" --arg runtimeId "$candidate_runtime_id" '
 ' "$state/candidate-pods.json" > /dev/null
 
 kube exec upgrade-probe -- touch /tmp/upgrade-finished
-kube wait --for=jsonpath='{.status.phase}'=Succeeded pod/upgrade-probe --timeout=20s >&2
-kube logs upgrade-probe > "$state/samples.json"
+if ! kube wait --for=jsonpath='{.status.phase}'=Succeeded pod/upgrade-probe --timeout=45s >&2; then
+  kube logs upgrade-probe >&2
+  exit 1
+fi
+kube logs upgrade-probe > "$state/probe-report.json"
+core_migrations > "$state/migrations-after.json"
+jq -en --slurpfile before "$state/migrations-before.json" --slurpfile after "$state/migrations-after.json" \
+  '($before[0] - $after[0]) == []' > /dev/null
 jq --arg previous "$previous" --arg previousId "$previous_id" \
   --arg candidate "$candidate" --arg candidateId "$candidate_id" \
-  --slurpfile pods "$state/candidate-pods.json" '
+  --slurpfile pods "$state/candidate-pods.json" \
+  --slurpfile before "$state/migrations-before.json" --slurpfile after "$state/migrations-after.json" '
   {
     previous: {image: $previous, id: $previousId},
     candidate: {image: $candidate, id: $candidateId},
@@ -194,6 +229,16 @@ jq --arg previous "$previous" --arg previousId "$previous_id" \
       role: .metadata.labels["app.kubernetes.io/component"],
       imageId: .status.containerStatuses[0].imageID
     }],
-    samples: .
-  }' "$state/samples.json"
-jq -e 'length == 2 and all(.[]; .attemptsDuringUpgrade >= 10 and .errors == 0)' "$state/samples.json" > /dev/null
+    samples: .samples,
+    coreMigrations: {
+      before: ($before[0] | length),
+      after: ($after[0] | length),
+      added: (($after[0] - $before[0]) | map(.name))
+    },
+    data: .data
+  }' "$state/probe-report.json"
+jq -e '
+  (.samples | length == 2 and all(.[]; .attemptsDuringUpgrade >= 10 and .errors == 0)) and
+  (.data.publicationRetained and .data.originalResponseRetained and .data.responseAcceptedAfterUpgrade and
+    .data.responseNumbers == [1, 2])
+' "$state/probe-report.json" > /dev/null

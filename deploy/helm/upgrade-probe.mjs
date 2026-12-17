@@ -1,6 +1,9 @@
 import { existsSync, writeFileSync } from 'node:fs'
 import { stdout } from 'node:process'
 import { setTimeout } from 'node:timers/promises'
+import { prepareUpgradeData } from './upgrade-data-probe.mjs'
+
+const verifyUpgradeData = await prepareUpgradeData()
 
 const endpoints = [
   { path: '/readyz', accept: 'application/json' },
@@ -35,4 +38,5 @@ while (!existsSync('/tmp/upgrade-finished')) {
   await setTimeout(100)
 }
 
-stdout.write(JSON.stringify(samples) + '\n')
+const data = await verifyUpgradeData()
+stdout.write(JSON.stringify({ samples, data }) + '\n')
