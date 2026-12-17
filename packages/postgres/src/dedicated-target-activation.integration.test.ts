@@ -1,7 +1,8 @@
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { emptySchema, newId, runCoreMigrations } from '@wrongform/kernel'
+import { emptySchema, newId, runCoreMigrations, SecretKeyRing } from '@wrongform/kernel'
+import { createPaymentIntentStore } from '@wrongform/server'
 import { expect, test } from 'vitest'
 import { runInstallationCli } from './installation-cli-test-fixture.js'
 import { postgresDriver } from './runtime.js'
@@ -37,6 +38,22 @@ test.runIf(process.env.WRONGFORM_DEDICATED_DATABASE_TEST === '1')('activates onl
     await primary.query("INSERT INTO core.workspaces (id,tenant_id,name) VALUES ($1,$2,'Fixture workspace')", [workspaceId, tenantId])
     await primary.query(`INSERT INTO core.forms (id,tenant_id,workspace_id,slug,title,status,draft_schema,created_by)
       VALUES ($1,$2,$3,'activation-form','Activation fixture','draft',$4,'fixture')`, [formId, tenantId, workspaceId, emptySchema('en')])
+    const intents = createPaymentIntentStore(new SecretKeyRing(1, [{ version: 1, key: new Uint8Array(32).fill(63) }]))
+    const paymentScope = { tenantId, formId, formVersionId: newId('fv'), sessionId: newId('rs'), providerBinding: 'a'.repeat(64) }
+    const quote = {
+      fieldId: 'nd_01', fieldPath: ['fee'], provider: 'payment-fixture/fixture', mode: 'capture',
+      amountMinor: 1250, currency: 'EUR', description: 'Application fee',
+    } as const
+    const checkout = {
+      providerIntentId: 'provider-move-fixture', client: { kind: 'secret', value: 'checkout-move-fixture' },
+      expiresAt: new Date(Date.now() + 120_000),
+    } as const
+    const intent = await primary.transaction(async tx => {
+      const claim = await intents.claim(tx, paymentScope, quote)
+      if (claim.kind !== 'claimed') expect.unreachable('Expected a new reservation')
+      return intents.complete(tx, paymentScope, quote, claim, checkout)
+    })
+    expect(intent).not.toBeNull()
     const command = (name: string, ...args: string[]) => runInstallationCli([
       'tenant-database', name, '--config-file', settings, '--tenant', tenantId, '--target', reference, ...args,
     ])
@@ -68,6 +85,7 @@ test.runIf(process.env.WRONGFORM_DEDICATED_DATABASE_TEST === '1')('activates onl
     expect(await placement()).toEqual([{ db_target: 'dedicated:' + reference }])
     expect(await status()).toEqual([{ status: 'active' }])
     expect(await audit()).toEqual([{ data: { reference } }])
+    await expect(target.transaction(tx => intents.claim(tx, paymentScope, quote))).resolves.toEqual(intent)
     await target.query("UPDATE core.forms SET title = 'Live target change' WHERE tenant_id = $1 AND id = $2", [tenantId, formId])
     const repeated = await activate()
     expect(repeated.code, repeated.stderr).toBe(0)

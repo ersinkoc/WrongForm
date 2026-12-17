@@ -194,6 +194,7 @@ export { startOrphanUploadCleanupWorker } from './services/files/upload-retentio
 
 export { createRespondentEditRoutes } from './services/submissions/respondent-edit.js'
 export { createRespondentPaymentQuoteRoute } from './services/payments/quote-route.js'
+export { createPaymentIntentStore } from './services/payments/intent-store.js'
 export { createRespondentSubmitRoute } from './services/submissions/submission-route.js'
 export { createSubmissionWriter } from './services/submissions/submission-write.js'
 

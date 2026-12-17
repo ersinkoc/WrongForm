@@ -262,6 +262,7 @@ const coreFiles = [
   '0194_upload_tenant_expiry_index.sql',
   '0195_password_recovery_challenges.sql',
   '0196_workflow_step_timing.sql',
+  '0197_payment_intents.sql',
 ]
 
 test('uses the installed core baseline and records exact file checksums', async () => {

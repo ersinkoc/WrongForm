@@ -14,6 +14,7 @@ import * as identity from './identity.js'
 import * as legalHolds from './legal-holds.js'
 import * as plugins from './plugins.js'
 import * as operations from './operations.js'
+import { paymentIntents } from './payments.js'
 import * as privacy from './privacy.js'
 import * as respondent from './respondent.js'
 import * as samlPortal from './saml-portal.js'
@@ -48,6 +49,7 @@ export * from './identity.js'
 export * from './legal-holds.js'
 export * from './plugins.js'
 export * from './operations.js'
+export * from './payments.js'
 export * from './outbox-event-keys.js'
 export * from './privacy.js'
 export * from './respondent.js'
@@ -72,4 +74,5 @@ export const phaseFourTables = { ...documentStorage }
 export const phaseFiveTables = { ...aiThreads, ...aiDigitize, ...submissionInsights }
 export const phaseSevenTables = { ...auditTrail, ...encryption, ...legalHolds, ...scim, ...scripts, ...samlPortal, ...tenantSessionPolicies, ...partitionIdentities, ...outboxIdentities, ...auditIdentities, submissionKeys, submissionPartitionState, tenantUserReferences, webhookDeliveryKeys, webhookPartitionState }
 export const phaseSixTables = { ...workflow, notifications, workflowEmailDigests, workflowEmailDigestItems }
+export const phaseEightTables = { paymentIntents }
 export * from './notifications.js'

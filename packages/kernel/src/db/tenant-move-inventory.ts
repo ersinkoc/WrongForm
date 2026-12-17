@@ -9,7 +9,7 @@ const tenantTables = new Set([
   'event_consumptions', 'event_deliveries', 'export_schedules', 'exports', 'file_key_references', 'file_storage_usage', 'files', 'form_ops', 'form_pruned_op_ids',
   'form_submission_counters', 'form_transactions', 'form_version_media', 'form_versions', 'forms',
   'gdpr_erase_targets', 'gdpr_requests', 'legal_holds', 'notifications', 'outbox', 'outbox_event_keys',
-  'respondent_drafts', 'respondent_sessions', 'respondent_verifications', 'saved_views',
+  'payment_intents', 'respondent_drafts', 'respondent_sessions', 'respondent_verifications', 'saved_views',
   'submission_correction_requests', 'submission_event_keys', 'submission_events', 'submission_insights',
   'submission_keys', 'submission_monthly_usage', 'submission_retention_runs', 'submissions', 'templates', 'tenant_creation_requests', 'tenant_script_versions',
   'tenant_scripts', 'tenant_user_references', 'themes', 'uploads', 'webhook_deliveries', 'webhook_delivery_attempts', 'webhook_delivery_keys',

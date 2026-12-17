@@ -308,9 +308,23 @@ Bölümler: Başlarken, Form oluşturma, Kurallar (ifade dili referansı, `05`'t
 - Dosyalar: ödeme şemaları, eklenti katkısı, kural motorunun gönderim görünümü, yanıt oturumu rotası ve PostgreSQL entegrasyonu
 - Kabul kriterleri: Etkin yanıt oturumu yalnız kendi yayımlanmış formundan hesaplanan tutarı alır. Yalnız gönderim yolundaki görünür ve etkin tek ödeme alanı geçerlidir. Tutar pozitif, güvenli tam sayı ve desteklenen para birimindedir. İstek üstverisi ödeme tutarını belirleyemez.
 
+### P8-T05b — Ödeme niyetini atanmış veritabanında sakla
+- [x] Durum
+- Bağımlılık: P8-T05a
+- Referans: §2.4, ADR 1393
+- Dosyalar: ödeme niyeti kaydı, core migration, tenant taşıma envanteri ve PostgreSQL entegrasyonu
+- Kabul kriterleri: Aynı oturum ve fiyat için eşzamanlı denemeler tek kayıt açar. Süresi biten işlem talebi aynı yerel kimlik ve sağlayıcı hesabıyla yeniden alınır. Hesap değişikliği uzlaştırma gerektirir. Kayıt yalnız geçerli talep sahibi tarafından tamamlanır, istemci bilgisi şifreli saklanır ve yanıtla aynı işlemde en fazla bir kez bağlanır. Tenant taşıması ödeme kayıtlarını da kopyalar.
+
+### P8-T05c — Ödeme niyeti uç noktası ve gönderim doğrulaması
+- [ ] Durum
+- Bağımlılık: P8-T05b
+- Referans: §2.4, `06`, `07`, ADR 1393
+- Dosyalar: ödeme ve yanıt servisleri, respondent API şemaları, eklenti SDK ve PostgreSQL entegrasyonu
+- Kabul kriterleri: Geçerli oturumun fiyatı sağlayıcıyı çağırmadan önce rezerve edilir. Ödeme gerektiren gönderim, sağlayıcıdan doğrulanmış tutar ve durumla kabul edilir ve ödeme kaydını aynı işlemde kullanır. Aynı başarılı gönderimin tekrarı mevcut makbuzu döndürür.
+
 ### P8-T05 — Ödeme çekirdeği ve `payment-stripe`
 - [ ] Durum
-- Bağımlılık: P8-T05a
+- Bağımlılık: P8-T05c
 - Referans: §2.4
 - Dosyalar: `packages/plugin-sdk/src/payments.ts`, `apps/server/src/services/payments/*`, `plugins/payment-stripe/*`
 - İş: registry, intent ucu, submit doğrulaması, webhook'lar, iade aksiyonu, CSP genişletmesi.
