@@ -4636,6 +4636,15 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Yerel doğrulama: Düzeltmeden önce üç toparlanma senaryosu başarısızdı. Düzeltmeden sonra 55 WebDriver ve başlatıcı testi geçti. Tam değer, ikinci komut hatası, eksik değer, başka sürücü cevabı, yanıtsız istek ve iPhone ayrımı denetlendi.
 - GitHub doğrulaması: Yeni giriş yolu eklendikten sonra Safari 27.2 akışı Intel ve ARM64 üzerinde tamamlandı. Her iki koşu PDF yüklemesini ve bir kalıcı yanıtı doğruladı. [Intel raporu](https://github.com/ersinkoc/WrongForm/actions/runs/49908634070/artifacts/17052886077) · [ARM64 raporu](https://github.com/ersinkoc/WrongForm/actions/runs/49908634070/artifacts/17051242798)
 
+### P7-T16gpc — Masaüstü Safari kuruluş girişinde boş alanı yeniden temizleme
+
+- [x] Durum
+- Bağımlılık: P7-T16gpb
+- Referans: `00 §6`, ADR 1304, ADR 1341, ADR 1442
+- Dosyalar: `apps/admin/test/e2e/{company-native-journeys,native-webdriver,native-webdriver.test}.ts`
+- Kabul kriterleri: Masaüstü Safari kuruluş girişinde ilk yazma denemesinden önce e-posta veya parola alanının boş olduğu tarayıcıdan doğrulanırsa yerel temizleme komutu atlanır. Dolu alan ve sonraki deneme yerel komutla temizlenir. Tam değer, oturum ve taslak kaydı denetlenir. Diğer tarayıcı ve taşıma hatalarının davranışı korunur.
+- Yerel doğrulama: Düzeltmeden önce zaman aşımı benzetimi ve Safari boş/dolu alan senaryoları başarısızdı. Düzeltmeden sonra 74 WebDriver testi ve `pnpm verify` geçti. Gerçek Safari koşusu GitHub'da ayrıca izlenir.
+
 ### P7-T16gq — Safari 16'da imza ve çizim tarama beklemesini sürdür
 
 - [x] Durum

@@ -638,6 +638,49 @@ test('propagates a WebDriver command failure without retrying', async () => {
 const safariNullCharacter = String.raw`An unknown error occurred: A JavaScript exception occured: Invalid character: '\0'`
 
 test.each([
+  { browser: 'desktop-safari', empty: true, clear: false },
+  { browser: 'desktop-safari', empty: false, clear: true },
+  { browser: 'default', empty: true, clear: true },
+] as const)('clears sign-in fields only when needed on $browser (empty $empty)', async ({ browser, empty, clear }) => {
+  const command = vi.fn<ConstructorParameters<typeof NativePage>[0]>().mockResolvedValue(null)
+  const page = new NativePage(command, browser)
+  vi.spyOn(page, 'element').mockResolvedValue('/element/first')
+  const read = vi.spyOn(page, 'script')
+  if (browser === 'desktop-safari') read.mockResolvedValueOnce(empty)
+  read.mockResolvedValueOnce('ab')
+  if (!clear) command.mockImplementation(async route => {
+    if (route.endsWith('/clear')) throw new Error('Empty field clear did not return a response')
+    return null
+  })
+
+  await expect(page.fillCharacters('input', 'ab', 'Sign-in email', { clearOnlyIfPopulated: true })).resolves.toBeUndefined()
+
+  expect(command.mock.calls).toEqual([
+    ...(clear ? [['/element/first/clear', 'POST', {}]] : []),
+    ['/element/first/value', 'POST', { text: 'a' }],
+    ['/element/first/value', 'POST', { text: 'b' }],
+  ])
+  expect(read).toHaveBeenCalledTimes(browser === 'desktop-safari' ? 2 : 1)
+  if (browser === 'desktop-safari') expect(read).toHaveBeenNthCalledWith(1,
+    "return arguments[0].value === ''", [{ 'element-6066-11e4-a52e-4f735466cecf': 'first' }])
+})
+
+test('requires a native clear on retry after an incomplete Safari sign-in value', async () => {
+  const command = vi.fn<ConstructorParameters<typeof NativePage>[0]>().mockResolvedValue(null)
+  const page = new NativePage(command, 'desktop-safari')
+  vi.spyOn(page, 'element').mockResolvedValueOnce('/element/first').mockResolvedValueOnce('/element/second')
+  vi.spyOn(page, 'script').mockResolvedValueOnce(true).mockResolvedValueOnce('a').mockResolvedValueOnce('ab')
+
+  await page.fillCharacters('input', 'ab', 'Sign-in password', { clearOnlyIfPopulated: true })
+
+  expect(command.mock.calls).toEqual([
+    ['/element/first/value', 'POST', { text: 'a' }], ['/element/first/value', 'POST', { text: 'b' }],
+    ['/element/second/clear', 'POST', {}],
+    ['/element/second/value', 'POST', { text: 'a' }], ['/element/second/value', 'POST', { text: 'b' }],
+  ])
+})
+
+test.each([
   { outcome: 'valid value', device: undefined, first: safariNullCharacter, last: 'ab', retry: true, success: true },
   { outcome: 'incomplete value', device: undefined, first: safariNullCharacter, last: 'a', retry: true, success: false },
   { outcome: 'failed whole value', device: undefined, first: safariNullCharacter, last: undefined, retry: true, success: false },

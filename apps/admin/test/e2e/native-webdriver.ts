@@ -339,13 +339,17 @@ export class NativePage {
   }
 
   async fillCharacters(selector: string, text: string, label?: string,
-    { wholeTextFirst = this.input === 'iphone', focusBeforeInput = false }: { readonly wholeTextFirst?: boolean; readonly focusBeforeInput?: boolean } = {}) {
+    { wholeTextFirst = this.input === 'iphone', focusBeforeInput = false, clearOnlyIfPopulated = false }: {
+      readonly wholeTextFirst?: boolean; readonly focusBeforeInput?: boolean; readonly clearOnlyIfPopulated?: boolean;
+    } = {}) {
     const observed: { afterClear: number; afterTyping: number; focused: boolean; connected: boolean; commands: number }[] = []
     let retryWholeText = false
     for (let attempt = 0; attempt < 2; attempt++) {
       const target = await this.element(selector, label, Boolean(label))
       const element = referenceFor(target)
-      await this.request(target + '/clear', 'POST', {})
+      const readBeforeClear = clearOnlyIfPopulated && this.input === 'desktop-safari' && attempt === 0
+      const empty = readBeforeClear && await this.script("return arguments[0].value === ''", [element]) === true
+      if (!empty) await this.request(target + '/clear', 'POST', {})
       let afterClear: number | undefined
       if (focusBeforeInput) {
         const prepared = await this.script(`
