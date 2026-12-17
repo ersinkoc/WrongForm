@@ -18,13 +18,16 @@ test.each([
   { boot: 'Simulator service error', bootExit: '7', journey: 'success', diagnostics: false, expected: 7 },
   { boot: 'Waiting on System App', bootExit: '0', timeoutStage: 'boot status', journey: 'success', diagnostics: false, expected: 124 },
   { boot: 'Finished', bootExit: '0', timeoutStage: 'device state query', journey: 'success', diagnostics: false, expected: 0 },
+  { boot: 'Unconfirmed simulator state', bootExit: '0', stateUnavailable: true, replacement: 'Finished', journey: 'success', diagnostics: false, expected: 0 },
+  { boot: 'Unconfirmed simulator state', bootExit: '0', stateUnavailable: true, replacement: 'Data Migration Failed', journey: 'success', diagnostics: false, expected: 1 },
+  { boot: 'Unconfirmed simulator state', bootExit: '0', stateUnavailable: true, timeoutStage: 'deletion', journey: 'success', diagnostics: false, expected: 124 },
   { boot: 'Finished', bootExit: '0', directBoot: true, journey: 'success', diagnostics: false, expected: 0 },
   { boot: 'Data Migration Failed', bootExit: '0', directBoot: true, replacement: 'Finished', journey: 'success', diagnostics: false, expected: 0 },
   { boot: 'Monitored boot failed', bootExit: '76', directBoot: true, journey: 'success', diagnostics: false, expected: 76 },
   { boot: 'Finished', bootExit: '0', journey: 'success', diagnostics: false, expected: 0 },
   { boot: 'Finished', bootExit: '0', journey: 'session-failure', diagnostics: true, expected: 9 },
   { boot: 'Finished', bootExit: '0', journey: 'form-failure', diagnostics: false, expected: 9 },
-])('starts the journey and collects scoped diagnostics ($boot, $timeoutStage, $journey, direct boot $directBoot)', async ({ boot, bootExit, directBoot, timeoutStage, replacement, replacementExit, journey, diagnostics, expected }) => {
+])('starts the journey and collects scoped diagnostics ($boot, $timeoutStage, $journey, direct boot $directBoot)', async ({ boot, bootExit, directBoot, stateUnavailable, timeoutStage, replacement, replacementExit, journey, diagnostics, expected }) => {
   const directory = await mkdtemp(join(tmpdir(), 'wf-ios-boot-'))
   const invocations = join(directory, 'invocations')
   try {
@@ -57,7 +60,7 @@ case "$2" in
     if [[ "$WF_IOS_HANG" == 'replacement boot' ]]; then /bin/sleep 10; fi
     exit "$WF_IOS_REPLACEMENT_EXIT" ;;
   bootstatus)
-    if [[ "$WRONGFORM_NATIVE_IOS_BOOT_WITH_SIMCTL" == 1 ]]; then
+    if [[ "$WRONGFORM_NATIVE_IOS_BOOT_WITH_SIMCTL" == 1 || ( "$WF_IOS_UNCONFIRMED" == 1 && "$3" == replacement-device ) ]]; then
       if [[ "$4" != -b ]]; then exit 149; fi
     elif [[ "$4" == -b ]]; then exit 149; fi
     if [[ "$3" == replacement-device ]]; then printf '\t%s\n' "$WF_IOS_REPLACEMENT"; exit 0; fi
@@ -85,8 +88,11 @@ case "$WF_IOS_JOURNEY" in
 esac
 `, { mode: 0o700 })
     await writeFile(join(directory, 'sleep'), '#!/bin/bash\nexit 0\n', { mode: 0o700 })
-    if (timeoutStage) {
+    if (timeoutStage || stateUnavailable) {
       await writeFile(join(directory, 'node'), `#!/bin/bash
+if [[ "$WF_IOS_UNCONFIRMED" == 1 && "$3" == 'device state query' && "$*" == *'devices fixture-device' ]]; then
+  exit 124
+fi
 if [[ "$3" == "$WF_IOS_HANG" ]]; then
   case "$3:$4" in
     'boot status:480000'|'device state query:10000'|'shutdown:30000'|'deletion:30000'|'replacement boot:60000') ;;
@@ -105,6 +111,7 @@ exec "$WF_IOS_NODE" "$@"
       PATH: `${directory}:${process.env.PATH}`, WF_IOS_INVOCATIONS: invocations,
       WF_IOS_STATUS: boot, WF_IOS_EXIT: bootExit, WF_IOS_REPLACEMENT: replacement ?? '', WF_IOS_JOURNEY: journey,
       WF_IOS_REPLACEMENT_EXIT: replacementExit ?? '0',
+      WF_IOS_UNCONFIRMED: stateUnavailable ? '1' : '0',
       WF_IOS_HANG: timeoutStage ?? '', WF_IOS_NODE: process.execPath,
       WRONGFORM_NATIVE_IOS_BOOT_WITH_SIMCTL: directBoot ? '1' : '0',
       DEVELOPER_DIR: '/Applications/Fixture Xcode.app/Contents/Developer',
@@ -112,12 +119,25 @@ exec "$WF_IOS_NODE" "$@"
     } })
     const calls = await readFile(invocations, 'utf8')
     expect(result.status).toBe(expected)
-    expect(result.stdout).toContain(boot)
+    if (stateUnavailable) expect(result.stderr).toContain('The iOS 16.0 Simulator did not reach Booted state.')
+    else expect(result.stdout).toContain(boot)
     if (timeoutStage) expect(result.stdout + result.stderr).toContain(`The iOS 16.0 Simulator ${timeoutStage} exceeded its deadline.`)
     const journeyDevice = replacement ? 'replacement-device' : 'fixture-device'
     const open = 'open -a /Applications/Fixture Xcode.app/Contents/Developer/Applications/Simulator.app --args -CurrentDeviceUDID '
     const ready = 'simctl list -j devices fixture-device\nsimctl list -j devices fixture-device\nsimctl bootstatus fixture-device\n'
-    if (directBoot) {
+    if (stateUnavailable) {
+      expect(calls).toContain(open + 'fixture-device\n')
+      expect(calls).not.toContain('simctl bootstatus fixture-device')
+      expect(calls).not.toMatch(/^simctl boot /mu)
+      if (replacement) expect(calls).toContain('simctl bootstatus replacement-device -b\n')
+      else expect(calls).not.toContain('replacement-device')
+      if (expected === 0) {
+        expect(calls).toContain(`simctl bootstatus replacement-device -b\n${open}replacement-device\nsimctl launch replacement-device com.apple.mobilesafari\njourney replacement-device `)
+      } else {
+        expect(calls).not.toContain(`${open}replacement-device`)
+        expect(calls).not.toContain('journey replacement-device')
+      }
+    } else if (directBoot) {
       expect(calls).toContain('simctl bootstatus fixture-device -b\n')
       expect(calls).not.toContain('simctl list -j devices')
       expect(calls).not.toMatch(/^simctl boot /mu)
@@ -138,7 +158,7 @@ exec "$WF_IOS_NODE" "$@"
         expect(calls).toContain('simctl boot replacement-device\nsimctl shutdown replacement-device\n')
       } else {
         expect(result.stdout).toContain(replacement)
-        if (!directBoot) {
+        if (!directBoot && !stateUnavailable) {
           expect(calls).not.toContain('CurrentDeviceUDID replacement-device')
           expect(calls).toContain('simctl boot replacement-device\nsimctl list -j devices replacement-device\nsimctl list -j devices replacement-device\nsimctl bootstatus replacement-device\n')
         }

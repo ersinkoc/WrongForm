@@ -99,6 +99,7 @@ trap cleanup EXIT
 boot_log=$(mktemp "${TMPDIR:-/tmp}/wrongform-ios-boot.XXXXXX")
 developer_dir=${DEVELOPER_DIR:-$(xcode-select -p)}
 boot_with_simctl=${WRONGFORM_NATIVE_IOS_BOOT_WITH_SIMCTL:-0}
+boot_directly=$boot_with_simctl
 open_simulator_window() {
   run_simulator_command 'window launch' 30000 \
     open -a "$developer_dir/Applications/Simulator.app" --args -CurrentDeviceUDID "$device"
@@ -106,7 +107,7 @@ open_simulator_window() {
 for attempt in 1 2; do
   device=$(xcrun simctl create 'WrongForm Safari iOS 16.0' "$device_type" "$runtime")
   boot_status_args=("$device")
-  if [[ $boot_with_simctl == 1 ]]; then
+  if [[ $boot_directly == 1 ]]; then
     printf 'Starting and monitoring the test iPhone with simctl bootstatus.\n'
     boot_status_args+=(-b)
   else
@@ -115,7 +116,13 @@ for attempt in 1 2; do
     else
       open_simulator_window
     fi
-    wait_for_booted_device "$device"
+    if ! wait_for_booted_device "$device"; then
+      if [[ $attempt == 2 ]]; then exit 1; fi
+      remove_device
+      printf 'Retrying the unconfirmed iOS 16.0 boot on a new Simulator device with simctl bootstatus.\n'
+      boot_directly=1
+      continue
+    fi
   fi
   run_simulator_command 'boot status' 480000 xcrun simctl bootstatus "${boot_status_args[@]}" 2>&1 | tee "$boot_log"
   if ! grep -Eq '^[[:space:]]*Data Migration Failed[[:space:]]*$' "$boot_log"; then break; fi
@@ -124,9 +131,10 @@ for attempt in 1 2; do
   remove_device
   printf 'Retrying the iOS 16.0 boot on a new Simulator device.\n'
 done
-if [[ $boot_with_simctl == 1 ]]; then
+if [[ $boot_directly == 1 ]]; then
   open_simulator_window
-else
+fi
+if [[ $boot_with_simctl != 1 ]]; then
   xcrun simctl launch "$device" com.apple.mobilesafari
 fi
 if WRONGFORM_NATIVE_IOS_DEVICE="$device" bash tooling/browser-tests/run-native-safari.sh "$report" 2>&1 | tee "$boot_log"; then

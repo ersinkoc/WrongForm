@@ -4988,6 +4988,15 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Yerel doğrulama: 83 hedefli test geçti. Sağlık sayfasının doğru yanıtı kabul edildi, yanlış yanıt ve harici adres reddedildi. macOS 26 başlatıcısının Safari açma işini sürücüye bıraktığı doğrulandı. [Önceki ARM64 koşusu](https://github.com/ersinkoc/WrongForm/actions/runs/49961528529/job/153997730847)
 - `ed9b7b42` üzerindeki macOS 26 ARM64 denemesinde iOS 16.0 açıldı ve test sertifikası kuruldu. SafariDriver, Safari'nin uzaktan denetim hedefini beklerken oturum isteklerinin süre sınırına ulaştı. Sağlık sayfası ve form akışı başlamadı. [ARM64 oturum tanısı](https://github.com/ersinkoc/WrongForm/actions/runs/49966353877/artifacts/17076983123)
 
+### P7-T16gral — Durumu doğrulanamayan iOS aygıtını doğrudan açılan aygıtla değiştir
+
+- [ ] Durum
+- Bağımlılık: P7-T16grag, P7-T16grai
+- Referans: `00 §6`, ADR 1313, ADR 1349, ADR 1352, ADR 1357
+- Dosyalar: `tooling/browser-tests/run-native-ios-safari{.sh,.test.ts}`
+- Kabul kriterleri: Simulator penceresinden açılan ilk aygıtın `Booted` durumu üç dakikada doğrulanamazsa yalnız o aygıt kapatılıp silinir. Silme başarılıysa tek bir yeni aygıt `simctl bootstatus -b` ile sekiz dakika içinde açılır. Başarıdan sonra yeni aygıtın Simulator penceresi açılır ve koşucunun Safari başlatma düzeni kullanılır. Silme, yedek açılış veya yedek veri geçişi başarısız olursa form provası başlamaz. Açılış ve Safari koşullarını karşılayan normal yol ile terminal veri geçişi için mevcut deneme davranışı korunur.
+- Yerel doğrulama: 88 hedefli test geçti. İlk aygıtın silinmesinden sonra yedek açılış ve Safari sırası doğrulandı. Silme zaman aşımında ikinci aygıt oluşturulmadı. Yedek veri geçişi hatasında Safari başlatılmadı.
+
 ### P7-T16grf — Aygıtı Simulator uygulamasıyla başlat
 
 - [x] Durum
