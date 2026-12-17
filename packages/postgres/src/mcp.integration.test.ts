@@ -1,0 +1,125 @@
+import { v } from '@oxog/vld'
+import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { createApiKeyToken, createIdentitySessions, createWrongformKernel, emptySchema, newId, runCoreMigrations } from '@wrongform/kernel'
+import { createHttpApp, createMcpRoutes, createTenantAuthenticator, sessionCookies } from '@wrongform/server'
+import { expect, test } from 'vitest'
+import { seedRealtimeFormRows } from './draft-realtime-test-fixture.js'
+import { identityDatabase } from './identity-test-fixture.js'
+import { withTestDatabase } from './test-database.js'
+
+const origin = new URL('https://mcp.example.test')
+const path = new URL('/api/v1/plugins/mcp/mcp', origin)
+const accept = 'application/json, text/event-stream'
+const plugin = { id: 'mcp', package: '@wrongform/plugin-mcp', version: '0.1.0', trust: 'core' } as const
+const formPage = v.object({ result: v.object({ structuredContent: v.object({
+  items: v.array(v.object({ id: v.string() })), nextCursor: v.string().nullable(),
+}) }) })
+
+test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('limits MCP form discovery and audit to a currently authorized tenant API key',
+  { timeout: 45_000 }, async () => {
+    await withTestDatabase(async ({ pool }) => {
+      await runCoreMigrations(pool)
+      const { tenantId, formId, roleId, userId } = await seedRealtimeFormRows(pool)
+      const [form] = await pool.query('SELECT workspace_id FROM core.forms WHERE tenant_id = $1 AND id = $2', [tenantId, formId])
+      const { workspace_id: workspaceId } = v.object({ workspace_id: v.string() }).parse(form)
+      const second = newId('frm')
+      await pool.query(`INSERT INTO core.forms (id, tenant_id, workspace_id, title, slug, status, draft_schema, created_by)
+        VALUES ($1,$2,$3,'Second form','second-form','draft',$4,$5)`, [second, tenantId, workspaceId, emptySchema('en'), userId])
+      const foreign = newId('tnt')
+      const foreignWorkspace = newId('ws')
+      await pool.query("INSERT INTO core.tenants (id,slug,name,plan_id,status) VALUES ($1,'other','Other','realtime-test','active')", [foreign])
+      await pool.query("INSERT INTO core.workspaces (id,tenant_id,name) VALUES ($1,$2,'Other')", [foreignWorkspace, foreign])
+      await pool.query(`INSERT INTO core.forms (id,tenant_id,workspace_id,title,slug,status,draft_schema,created_by)
+        VALUES ($1,$2,$3,'Private other form','other-form','draft',$4,$5)`, [newId('frm'), foreign, foreignWorkspace, emptySchema('en'), userId])
+
+      async function issueKey(scopes: readonly string[]) {
+        const id = newId('key')
+        const key = createApiKeyToken(tenantId)
+        await pool.query(`INSERT INTO core.api_keys (id,tenant_id,name,prefix,token_hash,scopes,created_by)
+          VALUES ($1,$2,'Fixture',$3,$4,$5,$6)`, [id, tenantId, key.prefix, key.digest, scopes, userId])
+        return { id, token: key.token }
+      }
+
+      const reader = await issueKey(['forms:read'])
+      const limited = await issueKey(['forms:edit'])
+      const directory = await mkdtemp(join(tmpdir(), 'wrongform-mcp-'))
+      try {
+        await mkdir(join(directory, 'node_modules', '@wrongform'), { recursive: true })
+        await symlink(fileURLToPath(new URL('../../../plugins/mcp/', import.meta.url)), join(directory, 'node_modules', plugin.package), 'junction')
+        await writeFile(join(directory, 'wrongform.plugins.lock.json'), JSON.stringify({ version: 1, plugins: {
+          [plugin.id]: { package: plugin.package, version: plugin.version, trust: plugin.trust, permissions: [] },
+        } }))
+        const database = identityDatabase(pool, ['jobs', 'outbox', 'migrations', 'plugins', 'tenancy'])
+        const kernel = await createWrongformKernel({ directory, database, installationPool: pool, plugins: [plugin],
+          corePackages: new Map([[plugin.id, plugin.package]]), hookLogger: { warn() {}, error() {} } })
+        try {
+          expect(kernel.plugins.status(plugin.id)?.state).toBe('ready')
+          const { resolvePermissions } = kernel.authorization ?? expect.unreachable('Missing permission resolver')
+          const sessions = createIdentitySessions(database, { masterKey: new Uint8Array(32).fill(25) })
+          const app = createHttpApp({
+            version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
+            security: { requests: kernel.requests, publicUrl: origin.href, authenticate: createTenantAuthenticator({ database, sessions, resolvePermissions }) },
+            routes: createMcpRoutes(kernel, () => {
+              const transport = kernel.services.use('mcp.streamable-http')
+              return typeof transport === 'function' ? transport as ReturnType<Parameters<typeof createMcpRoutes>[1]> : undefined
+            }, async () => origin),
+          })
+
+          function post(rpc: unknown, token = reader.token, extra: Record<string, string> = {}) {
+            return app.fetch(new Request(path, { method: 'POST', headers: {
+              accept, 'content-type': 'application/json', ...(token && { authorization: `Bearer ${token}` }), ...extra,
+            }, body: JSON.stringify({ jsonrpc: '2.0', ...rpc as object }) }))
+          }
+
+          const listTools = { id: 1, method: 'tools/list' }
+          const call = (args: unknown) => ({ id: 2, method: 'tools/call', params: { name: 'list_forms', arguments: args } })
+          expect((await post(listTools, '')).status).toBe(401)
+          expect((await post(listTools)).status).toBe(404)
+          await pool.query("INSERT INTO core.tenant_plugins (tenant_id,plugin_id,enabled) VALUES ($1,'mcp',true)", [tenantId])
+
+          const session = await sessions.issue(userId, { mfaSatisfied: false })
+          await sessions.switchTenant(session, tenantId)
+          const cookie = sessionCookies(session).map(value => value.split(';', 1)[0]).join('; ')
+          expect((await post(listTools, '', { cookie, origin: origin.origin, 'x-wf-csrf': session.csrfToken })).status).toBe(403)
+          expect((await post(listTools, reader.token, { origin: 'https://other.example.test' })).status).toBe(403)
+          for (const method of ['GET', 'DELETE']) {
+            const response = await app.fetch(new Request(path, { method, headers: { authorization: `Bearer ${reader.token}` } }))
+            expect(response.status).toBe(405)
+            expect(response.headers.get('allow')).toBe('POST')
+          }
+          expect(await (await post(listTools, limited.token)).json()).toMatchObject({ result: { tools: [] } })
+          expect(await (await post(call({}), limited.token)).json()).toMatchObject({ error: { code: -32602 } })
+
+          const discovered = await post({ id: 1, method: 'server/discover', params: { _meta: {
+            'io.modelcontextprotocol/protocolVersion': '2026-07-28',
+          } } }, reader.token, { 'mcp-method': 'server/discover', 'mcp-protocol-version': '2026-07-28' })
+          expect(await discovered.json()).toMatchObject({ result: { supportedVersions: expect.arrayContaining(['2026-07-28', '2025-11-25']) } })
+          expect(await (await post({ id: 0, method: 'initialize', params: { protocolVersion: '2025-11-25' } })).json())
+            .toMatchObject({ id: 0, result: { protocolVersion: '2025-11-25', serverInfo: { name: 'wrongform' } } })
+          expect(await (await post(listTools)).json()).toMatchObject({ result: { tools: [{ name: 'list_forms' }] } })
+
+          const firstResponse = await (await post(call({ limit: 1 }))).json()
+          const first = formPage.parse(firstResponse).result.structuredContent
+          const ids = [formId, second].sort()
+          expect(first.items).toEqual([{ id: ids[0] }])
+          const nextResponse = await (await post(call({ limit: 1, cursor: first.nextCursor }))).json()
+          const next = formPage.parse(nextResponse).result.structuredContent
+          expect(next).toEqual({ items: [{ id: ids[1] }], nextCursor: null })
+          expect(JSON.stringify([firstResponse, nextResponse])).not.toContain('Private other form')
+          expect(await (await post(call({ cursor: 'invalid' }))).json()).toMatchObject({
+            result: { isError: true, content: [{ type: 'text', text: 'Invalid form pagination cursor' }] },
+          })
+
+          await pool.query("UPDATE core.roles SET permissions = array_remove(permissions,'forms:read') WHERE tenant_id = $1 AND id = $2", [tenantId, roleId])
+          expect(await (await post(call({}))).json()).toMatchObject({ error: { code: -32602 } })
+          expect(await pool.query("SELECT actor,data FROM core.audit_log WHERE tenant_id = $1 AND action = 'mcp.request' ORDER BY seq", [tenantId]))
+            .toEqual(expect.arrayContaining([{ actor: { type: 'apiKey', id: reader.id }, data: { via: 'mcp' } },
+              { actor: { type: 'apiKey', id: limited.id }, data: { via: 'mcp' } }]))
+          expect(await pool.query("SELECT data FROM core.audit_log WHERE tenant_id = $1 AND action = 'mcp.request'", [foreign])).toEqual([])
+        } finally { await kernel.stop() }
+      } finally { await rm(directory, { recursive: true, force: true }) }
+    })
+  })

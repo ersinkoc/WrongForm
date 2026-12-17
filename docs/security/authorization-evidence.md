@@ -8,4 +8,6 @@ CI also requires the applicable scope matrix for every packaged operation. Manag
 
 To check a downloaded report locally, run `node tooling/security/authorization-evidence.ts check PATH_TO_REPORT` and `node tooling/security/authorization-evidence.ts check-matrices PATH_TO_REPORT`.
 
+The MCP endpoint uses an organization API-key matrix. The case checks plugin enablement, session rejection, effective key scopes, tenant-isolated form discovery and audit attribution.
+
 When adding a case, review the requests and assertions in its test, then record its exact file, title, scenario and operation IDs. Parameterized cases use the reported title for each relevant placement. PostgreSQL shards publish the identifiers of matched passing cases. The evidence job validates those identifiers and verifies that the operations exist in the packaged API. [Case catalogue](../../tooling/security/authorization-cases.ts) · [Evidence generator](../../tooling/security/authorization-evidence.ts)

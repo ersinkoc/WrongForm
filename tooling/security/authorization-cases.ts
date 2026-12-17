@@ -43,6 +43,13 @@ export const authorizationCases = [
       'duplicateForm', 'archiveForm', 'listFormTemplates', 'readFormTemplate'],
   },
   {
+    id: 'mcp-tenant-key-contract',
+    file: 'packages/postgres/src/mcp.integration.test.ts',
+    title: 'limits MCP form discovery and audit to a currently authorized tenant API key',
+    scenario: 'Tenant enablement, API-key authentication and scope, form pagination and isolation, request protocol and audit attribution.',
+    operations: ['callMcp', 'readMcpStream', 'closeMcpSession'],
+  },
+  {
     id: 'tenant-key-contract',
     file: 'packages/postgres/src/tenant-api-keys.integration.test.ts',
     title: 'issues tenant keys, protects their replay and resolves the current effective scopes',

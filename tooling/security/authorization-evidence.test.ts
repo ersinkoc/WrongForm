@@ -362,3 +362,15 @@ test('rejects missing and duplicate results and stale operation mappings', () =>
   expect(() => buildAuthorizationEvidence(spec(mapped.slice(1)), [ids])).toThrow('missing OpenAPI operation')
   expect(() => buildAuthorizationEvidence(spec(['getForm', 'getForm']), [ids])).toThrow('Repeated OpenAPI operation')
 })
+
+test('requires tenant API key authority evidence for every MCP operation', () => {
+  const operations = [
+    { operationId: 'callMcp', method: 'post' },
+    { operationId: 'readMcpStream', method: 'get' },
+    { operationId: 'closeMcpSession', method: 'delete' },
+  ].map(operation => ({ ...operation, path: '/api/v1/plugins/mcp/mcp', authentication: 'required',
+    evidence: ['mcp-tenant-key-contract'] }))
+  expect(requireAuthorizationMatrixEvidence({ operations })).toBe(3)
+  expect(() => requireAuthorizationMatrixEvidence({ operations: operations.map(operation =>
+    ({ ...operation, evidence: ['default-role-contract'] })) })).toThrow('MCP tenant API key scope')
+})

@@ -5,7 +5,7 @@ import {
   TenantResponseKeyStore, WfError,
 } from '@wrongform/kernel'
 import type {
-  ClamAvScan, CronScheduleClock, DatabaseDriver, DatabasePool, DatabasePools, FormProofFactory, FormSubmissionGuard, HookLogger, InspectableJobQueue, MigrationResult, PluginJobQueue, SubscribeOutbox,
+  ClamAvScan, CronScheduleClock, DatabaseDriver, DatabasePool, DatabasePools, FormProofFactory, FormSubmissionGuard, HookLogger, InspectableJobQueue, McpTransport, MigrationResult, PluginJobQueue, SubscribeOutbox,
   TenantContentRouter, TransactionalJobQueue, WorkerJobQueue, WrongformConfig, WrongformKernel, WrongformKernelOptions,
 } from '@wrongform/kernel'
 import { createAuditRoute, createAuditVerificationRoute } from './api/audit.js'
@@ -65,6 +65,7 @@ import { createFormCommentRoutes } from './services/comments/comment-routes.js'
 import { createFormResponseDistributionsRoute } from './services/forms/response-distributions.js'
 import { createWorkflowAnalyticsRoutes } from './services/workflow/analytics.js'
 import { createFormAnalyticsRoutes } from './services/forms/analytics-routes.js'
+import { createMcpRoutes } from './services/mcp/mcp-routes.js'
 import { createFormRoutes } from './services/forms/form-routes.js'
 import { createWorkflowDelegationRoutes } from './services/workflow/delegation.js'
 import { createWorkflowNotificationRoutes } from './services/notifications/routes.js'
@@ -678,6 +679,12 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
         ...(options.tenantContent && { content: options.tenantContent }) }
       const fallbackPublicUrl = new URL(config.publicUrl)
       const resolveInstallationOrigin = () => database.withPlatform('identity', tx => resolveInstallationPublicUrl(tx, fallbackPublicUrl))
+      const mcpRoutes = config.plugins.some(plugin => plugin.id === 'mcp' && plugin.trust === 'core')
+        ? createMcpRoutes(kernel, () => {
+          if (kernel.plugins.status('mcp')?.state !== 'ready') return
+          const handler = kernel.services.use('mcp.streamable-http')
+          if (typeof handler === 'function') return handler as McpTransport
+        }, resolveInstallationOrigin, options.tenantContent) : []
       const app = createHttpApp({
         version: kernelVersion, readiness: readiness(database, kernel, config, kernel.migrations), rateLimiter, adminSpa, pluginRoutes: kernel,
         failureLogger: hookLogger,
@@ -802,7 +809,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
           ...createTenantWebhookRoutes(kernel, options.tenantContent), ...createWebhookDeliveryRoutes(kernel, options.tenantContent), ...createThemeRoutes(kernel, options.tenantContent),
           ...createTenantDomainRoutes(kernel, new URL(config.publicUrl)), ...createDatasetRoutes(kernel, options.tenantContent),
           ...createDatasetRowRoutes(kernel, options.tenantContent), createAuditRoute(kernel), createAuditVerificationRoute(kernel), createAuditChecksRoute(database),
-          ...createFormRoutes(kernel, options.tenantContent),
+          ...createFormRoutes(kernel, options.tenantContent), ...mcpRoutes,
           ...(analyticsAvailable ? [
             ...createFormAnalyticsRoutes(kernel, options.tenantContent), createFormResponseDistributionsRoute(kernel, options.tenantContent),
             ...createWorkflowAnalyticsRoutes(kernel, options.tenantContent),

@@ -96,6 +96,7 @@ export function requireOperationEvidence(input: unknown): void {
 }
 
 const directoryPath = '/api/v1/plugins/auth-scim/v2'
+const mcpPath = '/api/v1/plugins/mcp/mcp'
 const publicCapabilityCases = new Set([
   'respondent-session-authority-matrix-contract',
   'respondent-analytics-authority-matrix-contract',
@@ -138,6 +139,7 @@ const authorizationMatrices = {
   organization: { label: 'default organization roles', matches: (id: string) => id.startsWith('default-role-') },
   platform: { label: 'platform authority', matches: (id: string) => id === 'platform-authority-matrix-contract' },
   directory: { label: 'SCIM directory', matches: (id: string) => id === 'scim-directory-authority-matrix-contract' },
+  mcp: { label: 'MCP tenant API key scope', matches: (id: string) => id === 'mcp-tenant-key-contract' },
   federatedSignIn: { label: 'federated organization scope', matches: (id: string) => federatedSignInCases.has(id) },
   accountSecurity: { label: 'own account security', matches: (id: string) => accountSecurityCases.has(id) },
   invitation: { label: 'organization invitation scope', matches: (id: string) => id === 'tenant-invitation-contract' },
@@ -149,6 +151,7 @@ const authorizationMatrices = {
 
 function applicableMatrix({ path, authentication }: v.infer<typeof matrixOperation>) {
   if (path === directoryPath || path.startsWith(directoryPath + '/')) return authorizationMatrices.directory
+  if (path === mcpPath) return authorizationMatrices.mcp
   if (authentication === 'required') return authorizationMatrices.organization
   if (authentication === 'platform') return authorizationMatrices.platform
   if (path.startsWith('/api/v1/auth/oidc/') || path.startsWith('/api/v1/auth/saml/')) return authorizationMatrices.federatedSignIn

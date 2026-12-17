@@ -77,8 +77,39 @@ type FormSubmissionGuard = (input: {
 
 declare function readStorageParts(body: ReadableStream<Uint8Array>, size: number, partSize: number): AsyncGenerator<Uint8Array<ArrayBuffer>>;
 
+interface McpFormListInput {
+    readonly limit?: number;
+    readonly cursor?: string;
+}
+interface McpFormListItem {
+    readonly id: string;
+    readonly title: string;
+    readonly slug: string;
+    readonly status: 'draft' | 'published' | 'closed' | 'archived';
+    readonly workspaceId: string;
+    readonly currentVersion: number | null;
+}
+interface McpFormList {
+    readonly items: readonly McpFormListItem[];
+    readonly nextCursor: string | null;
+}
+type McpFormListResult = McpFormList | {
+    readonly error: 'invalidCursor' | 'accessDenied';
+};
+/** Request-local access to the operations authorized by the installation. */
+interface McpRequestServices {
+    readonly readPayload: () => Promise<{
+        readonly ok: true;
+        readonly value: unknown;
+    } | {
+        readonly ok: false;
+    }>;
+    readonly listForms?: (input: McpFormListInput) => Promise<McpFormListResult>;
+}
+type McpTransport = (headers: Headers, services: McpRequestServices) => Promise<Response>;
+
 export { HookName, VldSchema, definePlugin, readServerEvents, readStorageParts };
-export type { FormProofChallenge, FormProofFactory, FormProofScope, FormProofSolution, FormSubmissionGuard, PluginConfigScope, PluginContribution, PluginEntry, PluginManifest, PluginPermission, PluginSecretDefinition, PluginTrust, ServerEvent };
+export type { FormProofChallenge, FormProofFactory, FormProofScope, FormProofSolution, FormSubmissionGuard, McpFormList, McpFormListInput, McpFormListItem, McpFormListResult, McpRequestServices, McpTransport, PluginConfigScope, PluginContribution, PluginEntry, PluginManifest, PluginPermission, PluginSecretDefinition, PluginTrust, ServerEvent };
 ```
 
 ## `@wrongform/plugin-sdk/client`

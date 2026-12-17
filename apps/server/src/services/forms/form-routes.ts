@@ -37,41 +37,49 @@ const noStore = { 'Cache-Control': 'no-store' }
 
 type FormKernel = TenantManagementKernel & Pick<WrongformKernel, 'hooks' | 'registries' | 'enabledTenantPlugins'>
 
+export function createFormList(kernel: TenantManagementKernel, router?: Pick<TenantContentRouter, 'read'>) {
+  const read = withFormReadScope(kernel, router)
+  return async (request: Request) => {
+    const { limit, after } = pagination(request, 'forms', formIdSchema)
+    const { searchParams } = new URL(request.url)
+    const workspaceId = searchParams.get('workspaceId')
+    const status = searchParams.get('status')
+    const query = searchParams.get('q')?.trim() || null
+    const rows = await read(async (tx, scope, authority) => {
+      if (workspaceId !== null) {
+        if (tx === authority) requireFormPermission(scope, 'forms:read', workspaceId)
+        else await requireFormWorkspace(authority, scope, 'forms:read', workspaceId)
+      }
+      const pageRows = await tx.query(`
+        SELECT ${formColumns}, v.version AS "currentVersion" FROM core.forms f
+        JOIN core.workspaces w ON w.tenant_id = f.tenant_id AND w.id = f.workspace_id AND w.archived_at IS NULL
+        LEFT JOIN core.form_versions v ON v.tenant_id = f.tenant_id AND v.form_id = f.id AND v.id = f.current_version_id
+        WHERE f.tenant_id = $1 AND f.deleted_at IS NULL
+          AND ($2::text[] IS NULL OR f.workspace_id = ANY($2))
+          AND ($3::text IS NULL OR f.workspace_id = $3)
+          AND ($4::text IS NULL OR f.status = $4)
+          AND ($5::text IS NULL OR strpos(lower(f.title), lower($5)) > 0 OR strpos(f.slug, lower($5)) > 0)
+          AND ($6::text IS NULL OR f.id > $6)
+        ORDER BY f.id LIMIT $7
+      `, [scope.tenantId, allowedFormWorkspaces(scope, 'forms:read'), workspaceId, status, query, after, limit + 1])
+      if (workspaceId !== null && pageRows.length === 0 && tx === authority) await requireFormWorkspace(tx, scope, 'forms:read', workspaceId)
+      return pageRows
+    })
+    const forms = rows.map(({ currentVersion, ...row }) => formListRecordSchema.parse({ ...readForm(row), currentVersion }))
+    return page('forms', forms, limit)
+  }
+}
+
 export function createFormRoutes(kernel: FormKernel, router?: Pick<TenantContentRouter, 'read' | 'write'>): readonly HttpRoute[] {
   const withScope = withFormScope(kernel)
   const write = withFormScope(kernel, router)
   const read = withFormReadScope(kernel, router)
+  const listForms = createFormList(kernel, router)
   return [{
     path: collectionPath, method: 'get', operationId: 'listForms', summary: 'List readable forms',
     authentication: 'required', parameters: filters, responses: { 200: { description: 'Forms page', schema: formsPageSchema } },
     async handler({ request }) {
-      const { limit, after } = pagination(request, 'forms', formIdSchema)
-      const { searchParams } = new URL(request.url)
-      const workspaceId = searchParams.get('workspaceId')
-      const status = searchParams.get('status')
-      const query = searchParams.get('q')?.trim() || null
-      const rows = await read(async (tx, scope, authority) => {
-        if (workspaceId !== null) {
-          if (tx === authority) requireFormPermission(scope, 'forms:read', workspaceId)
-          else await requireFormWorkspace(authority, scope, 'forms:read', workspaceId)
-        }
-        const pageRows = await tx.query(`
-          SELECT ${formColumns}, v.version AS "currentVersion" FROM core.forms f
-          JOIN core.workspaces w ON w.tenant_id = f.tenant_id AND w.id = f.workspace_id AND w.archived_at IS NULL
-          LEFT JOIN core.form_versions v ON v.tenant_id = f.tenant_id AND v.form_id = f.id AND v.id = f.current_version_id
-          WHERE f.tenant_id = $1 AND f.deleted_at IS NULL
-            AND ($2::text[] IS NULL OR f.workspace_id = ANY($2))
-            AND ($3::text IS NULL OR f.workspace_id = $3)
-            AND ($4::text IS NULL OR f.status = $4)
-            AND ($5::text IS NULL OR strpos(lower(f.title), lower($5)) > 0 OR strpos(f.slug, lower($5)) > 0)
-            AND ($6::text IS NULL OR f.id > $6)
-          ORDER BY f.id LIMIT $7
-        `, [scope.tenantId, allowedFormWorkspaces(scope, 'forms:read'), workspaceId, status, query, after, limit + 1])
-        if (workspaceId !== null && pageRows.length === 0 && tx === authority) await requireFormWorkspace(tx, scope, 'forms:read', workspaceId)
-        return pageRows
-      })
-      const forms = rows.map(({ currentVersion, ...row }) => formListRecordSchema.parse({ ...readForm(row), currentVersion }))
-      return jsonResponse(page('forms', forms, limit), 200, noStore)
+      return jsonResponse(await listForms(request), 200, noStore)
     },
   }, {
     path: `${collectionPath}/workspace-options`, method: 'get', operationId: 'listFormWorkspaceOptions', summary: 'List locations for form creation',

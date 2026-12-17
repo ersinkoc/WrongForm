@@ -1,0 +1,91 @@
+import { appendAudit, can, WfError } from '@wrongform/kernel'
+import type { McpFormListInput, McpTransport, TenantContentRouter, WrongformKernel } from '@wrongform/kernel'
+import { readJsonPayload } from '../../http/json.js'
+import type { HttpRequest, HttpRoute } from '../../http/route.js'
+import { withFormScope } from '../forms/form-access.js'
+import { createFormList } from '../forms/form-routes.js'
+
+const path = '/api/v1/plugins/mcp/mcp' as const
+const headers = { 'Cache-Control': 'no-store' }
+
+type McpHost = Pick<WrongformKernel, 'requests' | 'events' | 'enabledTenantPlugins'>
+
+export function createMcpRoutes(kernel: McpHost, transport: () => McpTransport | undefined,
+  resolveOrigin: () => Promise<URL>, content?: Pick<TenantContentRouter, 'read'>): readonly HttpRoute[] {
+  const withScope = withFormScope(kernel)
+  const list = createFormList(kernel, content)
+
+  async function authorize({ request }: HttpRequest) {
+    if (kernel.requests.require().actor?.kind !== 'apiKey') throw new WfError('auth.forbidden', 'A tenant API key is required')
+    const origin = request.headers.get('origin')
+    if (origin !== null && origin !== (await resolveOrigin()).origin) {
+      throw new WfError('auth.forbidden', 'The MCP origin is not allowed')
+    }
+    const handle = transport()
+    if (!handle) throw new WfError('http.not_found', 'The requested route was not found')
+    const mayList = await withScope(async (tx, scope) => {
+      if (!(await kernel.enabledTenantPlugins(scope.tenantId, tx)).has('mcp')) {
+        throw new WfError('http.not_found', 'The requested route was not found')
+      }
+      await appendAudit(tx, {
+        tenantId: scope.tenantId, actor: { type: 'apiKey', id: scope.actor.id }, action: 'mcp.request',
+        subject: { type: 'tenant', id: scope.tenantId }, data: { via: 'mcp' }, occurredAt: scope.now.toISOString(),
+      })
+      return can(scope.permissions, 'forms:read')
+    })
+    return { handle, mayList }
+  }
+
+  return [{
+    path, method: 'post', operationId: 'callMcp', summary: 'Call the tenant MCP service',
+    authentication: 'required',
+    responses: {
+      200: { description: 'JSON-RPC response' }, 202: { description: 'Notification accepted' },
+      400: { description: 'Malformed request or unsupported protocol revision' }, 406: { description: 'Unsupported response media types' },
+      413: { description: 'Request is too large' }, 415: { description: 'Unsupported request media type' },
+    },
+    async handler(event) {
+      const { request } = event
+      const { handle, mayList } = await authorize(event)
+      const protocolHeaders = new Headers()
+      for (const name of ['accept', 'mcp-protocol-version', 'mcp-method', 'mcp-name']) {
+        const value = request.headers.get(name)
+        if (value !== null) protocolHeaders.set(name, value)
+      }
+      return handle(protocolHeaders, {
+        async readPayload() {
+          try { return { ok: true, value: await readJsonPayload(request, 64 * 1024) } }
+          catch (error) {
+            if (error instanceof WfError && error.code === 'http.invalid_json') return { ok: false }
+            throw error
+          }
+        },
+        ...(mayList && {
+          async listForms({ limit, cursor }: McpFormListInput) {
+            const url = new URL(request.url)
+            url.search = ''
+            if (limit !== undefined) url.searchParams.set('limit', String(limit))
+            if (cursor !== undefined) url.searchParams.set('cursor', cursor)
+            try {
+              const { items, nextCursor } = await list(new Request(url))
+              return { items: items.map(({ id, title, slug, status, workspaceId, currentVersion }) =>
+                ({ id, title, slug, status, workspaceId, currentVersion })), nextCursor }
+            } catch (error) {
+              if (error instanceof WfError && error.code === 'validation.cursor') return { error: 'invalidCursor' }
+              if (error instanceof WfError && error.code === 'auth.forbidden') return { error: 'accessDenied' }
+              throw error
+            }
+          },
+        }),
+      })
+    },
+  }, ...(['get', 'delete'] as const).map(method => ({
+    path, method, operationId: method === 'get' ? 'readMcpStream' : 'closeMcpSession',
+    summary: method === 'get' ? 'Check for an MCP stream' : 'Check for a terminable MCP session',
+    authentication: 'required' as const, responses: { 405: { description: 'Stateless transport allows only POST' } },
+    async handler(event: HttpRequest) {
+      await authorize(event)
+      return new Response(null, { status: 405, headers: { ...headers, Allow: 'POST' } })
+    },
+  }))]
+}

@@ -487,6 +487,8 @@ Cephe (facade) arayüzleri ilgili fazın tasarım bölümünde tanımlanır. Tü
 
 `bodySchema` kullanan HTTP rotalarında geçersiz UTF-8, şema ve işleyici çalıştırılmadan `400 http.invalid_json` döner. Bkz. [HTTP API §2](07-api.md#2-ortak-kurallar).
 
+Yerleşik MCP eklentisinin `mcp.streamable-http` servisi `McpTransport` tipini uygular. Sunucu yalnız MCP başlıklarını, boyut sınırı olan gövde okuyucusunu ve geçerli API anahtarının kullanabileceği işlemleri verir. `McpRequestServices.listForms` varsa mevcut form erişim politikasıyla sayfalanmış üstveri döner. Bkz. [ADR 1383](../adr/1383-mcp-transport.md).
+
 `ctx.exports.register` etkin eklentinin çıktı biçimini kaydeder. `ExportWriteInput` sıralı kolonları, eşzamansız satırları, isteğe bağlı dosyaları, `locale` dilini ve biçimin doğruladığı `options` değerini taşır. Yazıcı hedef akışı kapatır veya hata ile iptal eder. `ctx.exports.deflateRaw` ham Deflate baytlarını hedefin talebine bağlı olarak üretir. Okuma kesildiğinde giriş akışı kapanır. Opsiyonel `tables` akışı, kendi adı, kolonları ve satırları olan ek tablolar taşır. `ExportColumn.format` elektronik tablo için `date` veya `datetime` değerini alabilir. Özel veriye erişim ve kolon seçimi yazıcı çağrılmadan önce çekirdek işinde yapılır. Bkz. [ADR 0428](../adr/0428-streamed-export-formats.md).
 
 `exports-core/zip` varsayılan olarak `responses.csv` ve tekrar tablolarını CSV olarak yazar. `options.tableFormat` değeri `json` olduğunda aynı tablolar `responses.json` ve `.json` tekrar girdileri olarak biçimlenir. Eklenti iki biçimde de dosya akışlarını ZIP girdilerine ekler. Bkz. [ADR 0463](../adr/0463-json-tables-in-zip.md).

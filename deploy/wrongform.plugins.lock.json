@@ -157,6 +157,12 @@
       "trust": "core",
       "permissions": []
     },
+    "mcp": {
+      "package": "@wrongform/plugin-mcp",
+      "version": "0.1.0",
+      "trust": "core",
+      "permissions": []
+    },
     "notify-slack": {
       "package": "@wrongform/plugin-notify-slack",
       "version": "0.1.0",

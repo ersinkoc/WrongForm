@@ -53,7 +53,7 @@ plugin_analytics.dashboards (id text PK, tenant_id text NOT NULL, definition jso
 
 ### 2.3 MCP server (`mcp` eklentisi)
 
-- Taşıma: Streamable HTTP, `/api/v1/plugins/mcp/mcp`; kimlik: tenant API anahtarı (kapsamları araç erişimini sınırlar). Uygulama `@modelcontextprotocol/sdk` (bu eklenti için izinli bağımlılık, ADR ile) veya kendi JSON-RPC katmanımız — P8-T04'te karar.
+- Taşıma: `/api/v1/plugins/mcp/mcp` üzerinde durumsuz Streamable HTTP ve vld doğrulamalı JSON-RPC. Her istek etkin kuruluş eklentisi ve geçerli tenant API anahtarı gerektirir. İlk `list_forms` aracı mevcut REST sorgusunu ve sayfalamayı kullanır. Bkz. ADR 1383.
 - Araçlar (giriş şemaları vld → JSON Schema; çıktılar metin + yapılandırılmış):
 
 | Araç | Kapsam | Not |
@@ -232,9 +232,16 @@ Bölümler: Başlarken, Form oluşturma, Kurallar (ifade dili referansı, `05`'t
 - İş: `dashboardWidgets` registry'si, çekirdek widget'lar, grid editör (dragkit), paylaşım, zamanlanmış PDF rapor.
 - Kabul kriterleri: Paylaşım ayarları izinlere uyar; zamanlanmış rapor PDF'i e-postayla gelir.
 
+### P8-T04a — MCP taşıması ve form listesi
+- [x] Durum
+- Bağımlılık: P8-T00
+- Referans: §2.3, `06`, `07`, ADR 1383
+- Dosyalar: `plugins/mcp/*`, SDK taşıma sözleşmesi, sunucu bağlayıcısı, form liste servisi ve dağıtım
+- Kabul kriterleri: Modern istemci keşfedebilir, önceki sürümde istemci bağlantı kurabilir. Araç listesi ve çağrı `forms:read` kapsamına uyar. Form sayfaları ve denetim kaydı doğru kuruluşa aittir.
+
 ### P8-T04 — MCP server
 - [ ] Durum
-- Bağımlılık: P8-T00
+- Bağımlılık: P8-T04a
 - Referans: §2.3
 - Dosyalar: `plugins/mcp/*`, `docs/adr/*-mcp-transport.md`
 - İş: taşıma, kimlik, araçlar, kaynaklar, audit.

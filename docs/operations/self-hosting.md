@@ -62,6 +62,10 @@ In the organization's **Settings → Plugins**, enable **Slack notifications** a
 
 Workflow authors with plugin management and workspace response read access can also select **Slack** in the **Send notification** step. The workflow can branch on whether Slack accepted the notice.
 
+### MCP form discovery
+
+Enable **MCP integration** under the organization's **Settings → Plugins**. Create a tenant API key with the `forms:read` scope and configure the MCP client's Streamable HTTP URL as `https://<your-installation>/api/v1/plugins/mcp/mcp`. Set `Authorization: Bearer <tenant-api-key>` through the client's secret configuration. Use `list_forms` to read form metadata in pages. The organization audit log records authenticated requests as `mcp.request`. [Transport decision](../adr/1383-mcp-transport.md)
+
 ### Form confirmation redirects
 
 Automatic redirects can target the installation and the verified organization origin serving the submission. To keep an existing external HTTPS destination, add its exact origin to `security.confirmationRedirectOrigins` before upgrading. In Compose, set `WRONGFORM_SECURITY_CONFIRMATION_REDIRECT_ORIGINS='["https://receipts.example.test","https://partner.example.test:8443"]'` and recreate the app container. In Helm, put the array in the installation configuration and roll out the API pods. A destination removed from the list falls back to a confirmation message, including on requests that replay a stored receipt. [Confirmation redirect policy](../adr/1178-allowlist-public-confirmation-redirects.md)

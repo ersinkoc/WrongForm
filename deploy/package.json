@@ -33,6 +33,7 @@
     "@wrongform/plugin-locale-ee": "workspace:*",
     "@wrongform/plugin-locale-en": "workspace:*",
     "@wrongform/plugin-locale-tr": "workspace:*",
+    "@wrongform/plugin-mcp": "workspace:*",
     "@wrongform/plugin-notify-slack": "workspace:*",
     "@wrongform/plugin-notify-sms-netgsm": "workspace:*",
     "@wrongform/plugin-notify-sms-twilio": "workspace:*",
