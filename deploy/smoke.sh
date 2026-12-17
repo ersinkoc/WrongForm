@@ -152,6 +152,7 @@ compose exec -T app wrongform plugins list --database-url-file "$installation" |
     ["core-validators", []],
     ["exports-core", []],
     ["kms-local", []],
+    ["locale-ee", []],
     ["locale-en", []],
     ["locale-tr", []],
     ["notify-sms-netgsm", ["network:ext-api.netgsm.com.tr"]],

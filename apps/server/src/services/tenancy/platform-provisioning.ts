@@ -30,6 +30,7 @@ export async function activateDefaultFormPlugins(sql: SqlExecutor, tenantId: str
       ('core-lints', '@wrongform/plugin-core-lints'),
       ('core-validators', '@wrongform/plugin-core-validators'),
       ('exports-core', '@wrongform/plugin-exports-core'),
+      ('locale-ee', '@wrongform/plugin-locale-ee'),
       ('locale-en', '@wrongform/plugin-locale-en'),
       ('locale-tr', '@wrongform/plugin-locale-tr'),
       ('pdf-chromium', '@wrongform/plugin-pdf-chromium'),

@@ -112,6 +112,7 @@ interface SigningProviderDef {
 ### 2.6 Ülke paketleri
 
 - `locale-ee`: `isikukood` (checksum, doğum tarihi ve cinsiyet çıkarımı `ee.birthDateFromIsikukood`), Estonya adres formatı, telefon metadatası, `et` mesajları, GDPR blokları; opsiyonel: Smart-ID / Mobile-ID ile respondent kimlik doğrulaması (doğrulama kanalı olarak; `respondent_sessions.verified.identity`).
+- `locale-ee/isikukood` hassas metin alanıdır. 1–6 önekleri, Gregoryen takvim tarihi ve iki aşamalı mod-11 kontrol hanesi istemci ve sunucuda aynı şekilde doğrulanır. `ee.birthDateFromIsikukood` ve `ee.sexFromIsikukood` geçersiz girdide `null` döndürür; geçerli girdide sırasıyla ISO tarih ve kodda kayıtlı `male` / `female` değeri üretilir. Paket standart dağıtımda yer alır ve yeni kuruluşlarda etkinleştirilir (ADR 1377).
 - `locale-de`: Steuer-ID (checksum), USt-IdNr (biçim), PLZ, Alman adres formatı, `de` mesajları, DSGVO blokları.
 - `tooling/create-wrongform-plugin/templates/locale`: kimlik numarası tipi, adres formatı, telefon metadatası, onay blokları ve mesaj dosyası içeren şablon; README'de "yeni ülke paketi nasıl yazılır" rehberi.
 
@@ -259,12 +260,12 @@ Bölümler: Başlarken, Form oluşturma, Kurallar (ifade dili referansı, `05`'t
 - Kabul kriterleri: İmzalı PDF Adobe Acrobat Reader ve `pdfsig` (poppler) ile geçerli görünür (CI'da `pdfsig`).
 
 ### P8-T08 — `locale-ee`
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P8-T00
-- Referans: §2.6
-- Dosyalar: `plugins/locale-ee/*`
-- İş: §2.6'daki içerik; Smart-ID/Mobile-ID opsiyonel kısmı ayrı alt görev olarak bölünebilir.
-- Kabul kriterleri: Conformance; isikukood örnek setleri.
+- Referans: §2.6, `06 §11–12`, ADR 1377
+- Dosyalar: `plugins/locale-ee/*`, dağıtım paketi, yerleşik eklenti kataloğu ve kuruluş varsayılanları
+- İş: Çevrimdışı alan, WFX fonksiyonları, adres, telefon, Estonca mesajlar ve GDPR blokları. Smart-ID / Mobile-ID isteğe bağlı ayrı bir sağlayıcı entegrasyonudur.
+- Kabul kriterleri: Eklenti conformance kontrolü, her iki checksum ağırlığı ve sıfır kalan durumu, geçersiz tarihler, hassas alan etiketi ve Estonya iletişim katkıları doğrulanır.
 
 ### P8-T09 — `locale-de` ve ülke paketi şablonu
 - [ ] Durum

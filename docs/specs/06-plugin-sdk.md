@@ -702,6 +702,8 @@ Varsayılan telefon kataloğu ortak `+1` planındaki bölgeleri ulusal alan kodl
 
 Alan tanımı `pluginDependencies(props, fieldData)` ile kullandığı etkin katkıların eklenti kimliklerini bildirir. Yayın bu kimlikleri sürüm kilidine ekler. `check` alan yoluna bağlı bir kod ve isteğe bağlı mesaj döndürebilir.
 
+Estonya paketi de aynı SDK kayıtlarını kullanır. `locale-ee/isikukood` hassas kişisel kod alanı, `ee.birthDateFromIsikukood` ve `ee.sexFromIsikukood` çevrimdışı WFX fonksiyonlarıdır. `locale-ee/gdpr-notice` ve `locale-ee/gdpr-consent` bağımsız Estonca ve İngilizce uyarlama şablonlarıdır. Bkz. [ADR 1377](../adr/1377-offline-estonian-form-locale.md).
+
 ## 12. Örnek: `locale-tr` sunucu girişi
 
 `locale-tr/tckn` ve `locale-tr/vkn` kişisel veri işaretli metin alanlarıdır. Çevresindeki boşluk kesilir, baştaki sıfırı olan VKN bir metin olarak korunur. TCKN ilk hanesi sıfır olmayan 11 ASCII rakam ve iki kontrol hanesi, VKN 10 ASCII rakam ve bir kontrol hanesi ister. `tr.isValidTckn` ve `tr.isValidVkn` aynı yerel kontrolleri WFX’e açar. `locale-tr/tr-iban` kuralı Türkiye için 26 karakterli ulusal yapıyı ve MOD97-10 kontrolünü uygular. Bu katkılar ağ erişimi olmadan çalışır. Yeni dağıtım kurulumunda eklenti kurulum listesine alınır. Mevcut kurulumun açık `plugins` listesine `locale-tr` eklenir. Kurulduğunda yeni organizasyonlarda varsayılan olarak etkinleşir, mevcut organizasyonlar Eklentiler sayfasından etkinleştirebilir. Bkz. [ADR 0418](../adr/0418-turkish-number-validation.md).
