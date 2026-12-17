@@ -201,6 +201,8 @@ Tekrar içindeki doğrulamada `FieldValidationContext.siblingValues?.()` aynı g
 
 `dashboardWidgets.register` yerelleştirilmiş etiketi, 12 kolonlu grid için varsayılan boyutu, vld yapılandırma şemasını ve sorgu işlevini doğrular. Sorgu doğrulanmış yapılandırmayı alır ve yalnız eklentinin etkin olduğu güncel kuruluş isteğinde çalışır. İptal edilen istek veya kaldırılan eklenti yeni sonuç yayımlayamaz. Bkz. [ADR 1411](../adr/1411-store-analytics-dashboard-layouts.md).
 
+Gelen kutusu eylemi doğrulanmış yanıt kimliklerini ve parametreleri alır. Toplu seçim ve yerelleştirilmiş sonuç için [gelen kutusu eylem rehberi](../plugin-sdk/inbox-actions.md) ile örnek pakete bakın (ADR 1427).
+
 Pano sorgu bağlamındaki `formMetrics(formId)`, görüntüleyen üyenin güncel analitik okuma yetkisini ve varsa panonun çalışma alanını doğrular. Eklentiye form adı, UTC dönem ve üç toplu sayaç döner. Bağlam çağrı tamamlandığında sona erer (ADR 1414).
 
 `formMetrics` her UTC gününün üç sayacını da artan tarihle döndürür. Etkinliksiz günlerde sayaçlar sıfırdır (ADR 1416).

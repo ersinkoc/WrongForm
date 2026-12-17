@@ -1,3 +1,7 @@
+import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { v } from '@oxog/vld'
 import { createIdentitySessions, createWrongformKernel, emptySchema, newId, runCoreMigrations, systemRolePermissions } from '@wrongform/kernel'
 import {
@@ -17,6 +21,16 @@ const identity = v.object({ id: v.string() })
 const page = v.object({ items: v.array(identity) })
 const query = { filter: { field: 'status', op: 'eq', value: 'new' } }
 const actionPlugin = 'inbox-fixture'
+const example = { id: 'example-inbox-action', package: '@wrongform/plugin-example-inbox-action', version: '0.1.0', trust: 'platform' } as const
+
+async function installExample(directory: string) {
+  await mkdir(join(directory, 'node_modules', '@wrongform'), { recursive: true })
+  await symlink(fileURLToPath(new URL('../../../plugins/examples/inbox-action/', import.meta.url)),
+    join(directory, 'node_modules', example.package), 'junction')
+  await writeFile(join(directory, 'wrongform.plugins.lock.json'), JSON.stringify({ version: 1, plugins: {
+    [example.id]: { package: example.package, version: example.version, trust: example.trust, permissions: [] },
+  } }))
+}
 const preferences = '/me/notification-preferences'
 const notifications = '/notifications'
 
@@ -27,9 +41,17 @@ function revision(response: Response) {
 test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('enforces inbox view, assignee and export schedule access for each default role', async () => {
   await withTestDatabase(async ({ pool, url }) => {
     await runCoreMigrations(pool)
-    const database = identityDatabase(pool)
-    const kernel = await createWrongformKernel({ directory: process.cwd(), database, plugins: [], hookLogger: { warn() {}, error() {} } })
+    const database = identityDatabase(pool, ['plugins', 'migrations'])
+    const directory = await mkdtemp(join(tmpdir(), 'wrongform-inbox-action-'))
+    const kernel = await (async () => {
+      await installExample(directory)
+      return createWrongformKernel({ directory, database, installationPool: pool, plugins: [example], hookLogger: { warn() {}, error() {} } })
+    })().catch(async (error: unknown) => {
+      await rm(directory, { recursive: true, force: true })
+      throw error
+    })
     try {
+      expect(kernel.plugins.status(example.id)?.state).toBe('ready')
       const { resolvePermissions } = kernel.authorization ?? expect.unreachable('Expected PostgreSQL authorization')
       const sessions = createIdentitySessions(database, { masterKey: Buffer.alloc(32, 182) })
       const clock = new PostgresJobQueue(url, () => {})
@@ -246,6 +268,34 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('enforces inbox view, a
           if (!canHide) await request(responsePath, 403, 'DELETE', undefined, revision(read))
         }
       }
+      await pool.query('INSERT INTO core.tenant_plugins (tenant_id,plugin_id,enabled) VALUES ($1,$2,true)', [north.tenantId, example.id])
+      const inboxActions = north.form + '/inbox-actions'
+      const reviewBatch = inboxActions + '/' + example.id + '/review-batch'
+      const reader = north.users.find(user => user.key === 'viewer') ?? expect.unreachable('Expected an inbox reader')
+      const catalogue = await reader.request(inboxActions, 200)
+      expect(await catalogue.json()).toMatchObject({ items: [{
+        pluginId: example.id, name: 'review-batch', scope: 'bulk',
+        paramsSchema: { type: 'object', properties: { limit: { type: 'integer', minimum: 1, maximum: 200 } }, required: ['limit'] },
+      }] })
+      const selection = { ids: [north.submissionId, north.closedId], mode: 'bulk' }
+      const result = await reader.request(reviewBatch, 200, 'POST', { ...selection, params: { limit: 1 } })
+      expect(await result.json()).toEqual({ message: {
+        en: '2 selected · exceeds the limit of 1.', tr: '2 yanıt seçildi · 1 yanıtlık sınırı aşıyor.',
+      } })
+      const withinLimit = await reader.request(reviewBatch, 200, 'POST', { ...selection, params: { limit: 2 } })
+      expect(await withinLimit.json()).toEqual({ message: {
+        en: '2 selected · within the limit of 2.', tr: '2 yanıt seçildi · 2 yanıtlık sınırın içinde.',
+      } })
+      await reader.request(reviewBatch, 422, 'POST', { ...selection, params: { limit: 201 } })
+      await reader.request(reviewBatch, 422, 'POST', { ids: [north.submissionId], mode: 'single', params: { limit: 2 } })
+      await reader.request(reviewBatch, 404, 'POST', { ...selection, ids: [north.submissionId, south.submissionId], params: { limit: 2 } })
+      await south.owner.request(south.form + '/inbox-actions/' + example.id + '/review-batch', 404, 'POST', {
+        ids: [south.submissionId], mode: 'bulk', params: { limit: 2 },
+      })
+      await pool.query('UPDATE core.tenant_plugins SET enabled = false WHERE tenant_id = $1 AND plugin_id = $2', [north.tenantId, example.id])
+      expect(await (await reader.request(inboxActions, 200)).json()).toEqual({ items: [] })
+      await reader.request(reviewBatch, 404, 'POST', { ...selection, params: { limit: 2 } })
+
       for (const { owner, admin, submissionId, closedId } of [north, south]) {
         for (const [request, id] of [[owner.request, submissionId], [admin.request, closedId]] as const) {
           const path = '/submissions/' + id
@@ -256,6 +306,8 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('enforces inbox view, a
       }
       expect(actionsCalled).toEqual([north, south].flatMap(({ tenantId, submissionId }) =>
         Array.from({ length: 3 }, () => ({ tenantId, ids: [submissionId] }))))
-    } finally { await kernel.stop() }
+    } finally {
+      try { await kernel.stop() } finally { await rm(directory, { recursive: true, force: true }) }
+    }
   })
 }, 40_000)

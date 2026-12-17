@@ -163,7 +163,7 @@ interface SigningProviderDef {
 
 ### 2.8 Eklenti ekosistemi
 
-- **Genişletme noktalarının son hali:** `adminPages` (tenant ayarlarına ve ana gezinmeye sayfa), `inboxActions`, `dashboardWidgets`, `builderPanels`; her biri için örnek eklenti `plugins/examples/*`.
+- **Genişletme noktalarının son hali:** `adminPages` (tenant ayarlarına ve ana gezinmeye sayfa), `inboxActions`, `dashboardWidgets`, `builderPanels`; her biri için örnek eklenti `plugins/examples/*`. Gelen kutusu örneği seçilen yanıt sayısını inceleme sınırıyla karşılaştırır ve yerelleştirilmiş sonucu döndürür (ADR 1427).
 - **Dizin sitesi** (`apps/plugins-site`): npm'de `wrongform-plugin` anahtar kelimeli paketlerin listesi, manifest bilgileri (izinler, katkılar), uyumluluk matrisi (gece CI işi: listedeki her eklenti en güncel kernel'e karşı conformance'tan geçiriliyor), npm provenance rozeti.
 - **SDK 1.0:** public API incelemesi (`packages/plugin-sdk/api.md` üzerinden), `@deprecated` öğelerin kaldırılması, semver ve deprecation politikası dokümanı (`docs/plugin-sdk/versioning.md`), 1.x boyunca kırıcı değişiklik yok.
 
@@ -669,11 +669,19 @@ Bölümler: Başlarken, Form oluşturma, Kurallar (ifade dili referansı, `05`'t
 
 ### P8-T12 — Genişletme noktalarının son hali ve örnek eklentiler
 - [ ] Durum
-- Bağımlılık: P8-T03
+- Bağımlılık: P8-T03, P8-T12a
 - Referans: §2.8, `06 §4`
 - Dosyalar: `plugins/examples/{admin-page,inbox-action,dashboard-widget,builder-panel}/*`
 - İş: dört örnek, her registry için dokümantasyon sayfası.
 - Kabul kriterleri: Örnekler conformance'tan ve kendi E2E'lerinden geçer.
+
+### P8-T12a — Gelen kutusu eklenti eylemini örnekle
+- [x] Durum
+- Bağımlılık: P3-T08d3, P3-T08e
+- Referans: §2.8, `06 §4`, `07 §4.6`, ADR 0379, ADR 1427
+- Dosyalar: `plugins/examples/inbox-action/*`, SDK eylem rehberi ve PostgreSQL gelen kutusu testi
+- Kabul kriterleri: Paket kurulumdan sonra etkin kuruluşun gelen kutusunda toplu eylem sunar. Geçersiz sınır, tekli çağrı ve başka kuruluştaki seçim reddedilir. Geçerli sonuç seçilen sayıyı, sınırı ve karşılaştırmayı gösterir. Paket conformance denetiminden geçer.
+- Doğrulama: Derlenmiş paket PostgreSQL senaryosuna kuruldu. Etkin kuruluşta okuyucu izinli çağrı yaptı. Geçersiz sınır, tekli çağrı, kuruluş dışı seçim ve kapatma senaryoları geçti. Chromium eylem testi, paket conformance denetimi ve `pnpm verify` geçti.
 
 ### P8-T13 — Eklenti dizini ve uyumluluk matrisi
 - [ ] Durum
