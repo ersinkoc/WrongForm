@@ -1,13 +1,13 @@
 # WrongForm for n8n
 
-Use the WrongForm action node in self-hosted n8n to read form responses, update
-their metadata, and queue PDF generation. The node uses the existing WrongForm
-REST API and an organization API key.
+Use WrongForm in self-hosted n8n to start workflows from signed events, read
+responses, update metadata, and queue PDF generation. The nodes use the existing
+WrongForm REST API and an organization API key.
 
 ## Install from this repository
 
 Use Node.js 24 or newer. From the WrongForm repository root, build and pack the
-package with `pnpm --filter n8n-nodes-wrongform build` and
+package with `pnpm exec turbo run build --filter=n8n-nodes-wrongform` and
 `pnpm --filter n8n-nodes-wrongform pack --pack-destination /tmp`. In your n8n
 installation's community-node directory, typically `~/.n8n/nodes`, install the
 resulting tarball with `npm install /path/to/n8n-nodes-wrongform-0.1.0.tgz` and
@@ -37,8 +37,25 @@ The PDF job can be checked later using the same API key.
 Each input item produces one output item. A list operation returns the whole
 page. Use n8n's Split Out node on `items` to process responses individually.
 
+## Start a workflow from a WrongForm event
+
+1. Add **WrongForm Trigger** in n8n and copy its HTTPS **Production URL**.
+2. In your WrongForm organization's webhook settings, add an endpoint using
+   that URL. Choose the events and forms to send, then copy its **Webhook ID**
+   and signing secret before closing the signing-key panel.
+3. Attach a **WrongForm API** credential whose key has `webhooks:manage` and
+   add a **WrongForm Webhook** credential with the ID and signing secret.
+4. Publish the workflow in n8n, then activate the endpoint in WrongForm.
+   When decommissioning the workflow, pause delivery in WrongForm first.
+
+The trigger returns the authenticated event object. For a response event,
+connect the **Get Response** action and use `{{$json.subject.id}}` as the
+response ID. WrongForm may retry delivery. Use the event's `id` as a
+deduplication key when downstream actions must run only once.
+
 ## Run the container smoke test
 
 Run `bash integrations/n8n-nodes-wrongform/test/smoke.sh` from the repository
 root with Docker available. It installs the tarball in a disposable n8n
-container and runs all five actions against a local REST fixture.
+container, runs all five actions against a local REST fixture, and verifies a
+signed webhook reaches a downstream node.

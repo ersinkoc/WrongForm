@@ -1,5 +1,5 @@
 import { v } from '@oxog/vld'
-import { createIdentitySessions, createWrongformKernel, emptySchema, newId, runCoreMigrations, SecretKeyRing } from '@wrongform/kernel'
+import { createApiKeyToken, createIdentitySessions, createWrongformKernel, emptySchema, newId, runCoreMigrations, SecretKeyRing } from '@wrongform/kernel'
 import { createHttpApp, createTenantAuthenticator, createTenantWebhookRoutes, sessionCookies, startServer } from '@wrongform/server'
 import { expect, test } from 'vitest'
 import { identityDatabase } from './identity-test-fixture.js'
@@ -78,6 +78,23 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('keeps webhook revision
       const target = path + '/' + issued.webhook.id
       expect((await request(target, 'GET', undefined, undefined, foreignSession)).status).toBe(404)
       expect(await (await request(target)).text()).not.toContain(issued.secret)
+      async function integrationKey(tenantId: string, userId: string, scopes: readonly string[]) {
+        const { token, prefix, digest } = createApiKeyToken(tenantId)
+        await pool.query(`INSERT INTO core.api_keys (id,tenant_id,name,prefix,token_hash,scopes,created_by)
+          VALUES ($1,$2,'Workflow integration',$3,$4,$5,$6)`, [newId('key'), tenantId, prefix, digest, scopes, userId])
+        return token
+      }
+      const [registered, unrelated, restricted] = await Promise.all([
+        integrationKey(primary, owner, ['webhooks:manage']),
+        integrationKey(foreign, owner, ['webhooks:manage']),
+        integrationKey(primary, reader, ['forms:read']),
+      ])
+      const readRegistration = (token: string) => fetch(target, { headers: { authorization: `Bearer ${token}` } })
+      const permitted = await readRegistration(registered)
+      expect(permitted.status).toBe(200)
+      expect(await permitted.json()).toMatchObject({ id: issued.webhook.id, url: initial.url, status: 'paused' })
+      expect((await readRegistration(unrelated)).status).toBe(404)
+      expect((await readRegistration(restricted)).status).toBe(403)
       expect(JSON.stringify(await pool.query("SELECT response FROM core.tenant_creation_requests WHERE tenant_id = $1 AND operation = 'webhook.create'",
         [primary]))).not.toContain(issued.secret)
       const store = kernel.secrets ?? expect.unreachable('Missing tenant secret store')

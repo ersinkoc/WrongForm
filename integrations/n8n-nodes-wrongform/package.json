@@ -1,7 +1,7 @@
 {
   "name": "n8n-nodes-wrongform",
   "version": "0.1.0",
-  "description": "Use WrongForm responses and PDF jobs in n8n workflows",
+  "description": "Use WrongForm events, responses, and PDF jobs in n8n workflows",
   "license": "MIT",
   "type": "module",
   "engines": { "node": ">=24" },
@@ -11,16 +11,18 @@
   "n8n": {
     "n8nNodesApiVersion": 1,
     "strict": true,
-    "credentials": ["dist/WrongFormApi.credentials.js"],
-    "nodes": ["dist/WrongForm.node.js"]
+    "credentials": ["dist/WrongFormApi.credentials.js", "dist/WrongFormWebhook.credentials.js"],
+    "nodes": ["dist/WrongForm.node.js", "dist/WrongFormTrigger.node.js"]
   },
   "scripts": {
-    "build": "tsc -p tsconfig.build.json",
+    "build": "tsup",
     "typecheck": "tsc --noEmit",
-    "lint": "eslint src"
+    "lint": "eslint src tsup.config.ts"
   },
   "devDependencies": {
-    "n8n-workflow": "2.50.8",
+    "@wrongform/sdk": "workspace:*",
+    "n8n-workflow": "2.50.12",
+    "tsup": "9.0.0",
     "typescript": "6.0.3"
   }
 }

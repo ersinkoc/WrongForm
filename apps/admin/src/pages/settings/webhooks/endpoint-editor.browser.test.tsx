@@ -71,6 +71,7 @@ test('creates a scoped webhook, shows the signing key and activates the endpoint
     await page.getByRole('menuitemcheckbox', { name: 'Workspace request' }).click()
     await userEvent.keyboard('{Escape}')
     await page.getByRole('button', { name: 'New endpoint' }).click()
+    await expect.element(page.getByRole('textbox', { name: 'Webhook ID' })).toHaveValue(paused.id)
     await expect.element(page.getByRole('textbox', { name: 'Webhook secret' })).toHaveValue(secret)
     const activate = page.getByRole('button', { name: 'Activate endpoint' }).element()
     if (activate instanceof HTMLElement) activate.focus()
@@ -79,6 +80,7 @@ test('creates a scoped webhook, shows the signing key and activates the endpoint
     await page.getByRole('button', { name: 'Done' }).click()
     await expect.element(page.getByRole('button', { name: 'Pause endpoint' })).toBeVisible()
     await expect.element(page.getByRole('textbox', { name: 'Webhook secret' })).not.toBeInTheDocument()
+    await expect.element(page.getByRole('textbox', { name: 'Webhook ID' })).toHaveValue(paused.id)
   } finally { unmount() }
 })
 

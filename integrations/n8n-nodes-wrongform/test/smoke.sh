@@ -6,7 +6,7 @@ pack_dir="$(mktemp -d)"
 trap 'rm -rf -- "$pack_dir"' EXIT
 cd "$package_dir"
 
-pnpm build
+pnpm exec turbo run build --filter=n8n-nodes-wrongform
 pnpm pack --pack-destination "$pack_dir"
 archives=("$pack_dir"/*.tgz)
 docker run --rm --network none --cpus=1 --memory=768m \

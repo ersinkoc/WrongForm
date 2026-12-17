@@ -172,6 +172,9 @@ export function WebhookEditor({ initial, back, onCreated }: {
     <div className={`grid w-full min-w-0 items-start gap-4 ${record ? 'xl:grid-cols-[minmax(0,1.65fr)_minmax(16rem,1fr)]' : 'max-w-3xl'}`}>
       <Card className="min-w-0">
         <form className="grid min-w-0 gap-4" aria-busy={busy} onSubmit={submit}>
+          {record && <Field label={t('webhooks.id')}>
+            {control => <Input {...control} value={record.value.id} readOnly dir="ltr" className="font-mono" />}
+          </Field>}
           <fieldset disabled={busy || archived} className="m-0 grid min-w-0 gap-4 border-0 p-0">
             <Field label={t('webhooks.name')} required>{control => <Input {...control} maxLength={120} value={draft.name}
               onChange={event => change({ name: event.currentTarget.value })} />}</Field>

@@ -161,7 +161,7 @@ interface SigningProviderDef {
 - İş akışındaki Slack bildirimi kuruluş kanalını kullanır. Yayıncıda kuruluş eklenti yönetimi ile çalışma alanı akış yönetimi ve yanıt okuma yetkileri gerekir. Worker yetkileri, etkin kanalı ve çalıştırmanın güncel adımını doğrular. Slack başarı yanıtı `sent`, teslim edilemeyen bildirim `failed` sonucunu üretir (ADR 1381).
 - Teams Workflows, kapatılan Office 365 Connectors’ın yerine önerilen webhook teslim yoludur. Kuruluş sırrında saklanan imzalı Power Automate URL’sine yalnız kayıt referanslarını içeren Adaptive Card gider. HTTP kabulü Power Automate akışının isteği aldığını gösterir (önerilen ADR 1382).
 - `sheets-google`: tenant OAuth bağlantısı, form başına hedef sayfa ve kolon eşlemesi, `submission.created`'da satır ekleme, `submission.updated`'da satır güncelleme (submission id kolonuyla), oran sınırı ve retry.
-- n8n düğümü: ayrı paket `integrations/n8n-nodes-wrongform` (n8n'in kendi paket yapısıyla): tetikleyici (webhook kaydı API'si ile), aksiyonlar (submission sorgula/güncelle, belge üret, görev tamamla). İlk aksiyon düğümü kuruluş API anahtarıyla yanıt sayfalarını ve ayrıntılarını okur, ETag ile üstveri günceller ve PDF işi başlatır veya durumunu okur (ADR 1443).
+- n8n düğümü: ayrı paket `integrations/n8n-nodes-wrongform` (n8n'in kendi paket yapısıyla): tetikleyici (webhook kaydı API'si ile), aksiyonlar (submission sorgula/güncelle, belge üret, görev tamamla). İlk aksiyon düğümü kuruluş API anahtarıyla yanıt sayfalarını ve ayrıntılarını okur, ETag ile üstveri günceller ve PDF işi başlatır veya durumunu okur (ADR 1443). Tetikleyici, n8n üretim URL’sine ayrılmış webhook kaydını mevcut API’den doğrular ve yalnız ham gövdenin süreli imzası geçerliyse olayı akışa verir. Kuruluş yöneticisi kayıt kapsamını ve etkinliğini yönetir. Yönetim ekranı kayıt kimliğini kopyalanabilir biçimde gösterir (ADR 1444).
 
 ### 2.8 Eklenti ekosistemi
 
@@ -683,9 +683,17 @@ WFX referansı, `05`'teki grameri, standart işlev imzalarını, operatör önce
 - Kabul kriterleri: Paket n8n tarafından yüklenir. Girdi başına bir yanıt veya sayfa döner. Güncelleme okunan ETag'i, PDF işi isteğe bağlı tekrar anahtarını taşır. Sunucu kapsam ve tenant kurallarını uygular. Bearer anahtarı yönlendirmeye gönderilmez.
 - Doğrulama: Paket n8n 2.50.15 konteynerine kuruldu. Beş REST aksiyonu ve yönlendirmenin izlenmediği aynı örnek iş akışında doğrulandı. Dört PostgreSQL yetki senaryosu ve `pnpm verify` geçti.
 
+### P8-T11b — n8n imzalı olay tetikleyicisi
+- [x] Durum
+- Bağımlılık: P3-T12a, P3-T12b, P3-T12c1, P8-T11a
+- Referans: §2.7, `07 §5.1`, ADR 0392, ADR 0396, ADR 1444
+- Dosyalar: `integrations/n8n-nodes-wrongform/*`, SDK webhook alt yolu, webhook ayar ekranı ve çevirileri, PostgreSQL webhook testi, workspace kurulum politikası ve lockfile
+- Kabul kriterleri: n8n yalnız mevcut kuruluşun doğru URL ve kimlikteki kaydını kullanır. İmza özgün baytlarla doğrulanır. Geçersiz veya süresi geçmiş istekler akış başlatmaz. Gerçek n8n konteynerinde kayıtlı tetikleyici imzalı form olayını izleyen düğüme aktarır.
+- Doğrulama: n8n 2.50.15 konteyneri değiştirilmiş gövdeyi reddetti ve geçerli olayı yanıt okuma düğümüne aktardı. Kuruluş ve anahtar kapsamı gerçek PostgreSQL ile, webhook kimliği yönetim ekranında Chromium ile doğrulandı. Temiz dondurulmuş kurulum ve `pnpm verify --maxWorkers=2` geçti.
+
 ### P8-T11 — n8n düğümü
 - [ ] Durum
-- Bağımlılık: P8-T10, P8-T11a
+- Bağımlılık: P8-T10, P8-T11a, P8-T11b
 - Referans: §2.7
 - Dosyalar: `integrations/n8n-nodes-wrongform/*`
 - İş: tetikleyici ve aksiyon düğümleri, kimlik bilgisi tipi.

@@ -2618,6 +2618,7 @@
   "webhooks.chooseForms": "Choose forms",
   "webhooks.moreForms": "Load more forms",
   "webhooks.signingKey": "Signing key",
+  "webhooks.id": "Webhook ID",
   "webhooks.secret": "Webhook secret",
   "webhooks.secretHint": "Copy the key to your receiver before closing this panel.",
   "webhooks.copy": "Copy key",

@@ -3,13 +3,13 @@ import type {
   INodeTypeDescription,
 } from 'n8n-workflow'
 
-const credential = 'wrongFormApi'
+import { connection, object, optionalRevisionTag, request, requestOptions, wrongFormCredential } from './api.js'
+
 const idPattern = {
   formId: /^frm_[0-9A-HJKMNP-TV-Z]{26}$/u,
   submissionId: /^sub_[0-9A-HJKMNP-TV-Z]{1,26}$/u,
   jobId: /^doc_[0-9A-HJKMNP-TV-Z]{26}$/u,
 } as const
-const validTag = /^"[0-9a-f]{64}"$/u
 
 const shownFor = (...operation: string[]) => ({ show: { operation } })
 const textField = (displayName: string, name: string, ...operations: string[]): INodeProperties => ({
@@ -59,20 +59,6 @@ const properties: INodeProperties[] = [
   },
 ]
 
-function installationOrigin(raw: unknown) {
-  const url = typeof raw === 'string' ? URL.parse(raw.trim()) : null
-  const loopback = url && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)
-  if (!url || (url.protocol !== 'https:' && !(url.protocol === 'http:' && loopback)) ||
-      url.username || url.password || url.pathname !== '/' || url.href !== url.origin + '/') {
-    throw new Error('Enter a WrongForm installation origin using HTTPS or loopback HTTP')
-  }
-  return url.origin
-}
-
-function object(value: unknown): value is IDataObject {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
 function identifier(value: unknown, field: keyof typeof idPattern, label: string) {
   if (typeof value !== 'string' || !idPattern[field].test(value)) throw new Error('Enter a valid ' + label)
   return value
@@ -96,10 +82,8 @@ function metadata(value: unknown): IDataObject {
 
 function actions(context: IExecuteFunctions, item: number, origin: string, apiKey: string): IHttpRequestOptions {
   const parameter = (name: string): unknown => context.getNodeParameter(name, item)
-  const headers: IDataObject = { Authorization: 'Bearer ' + apiKey, Accept: 'application/json' }
-  const base = {
-    headers, json: true, disableFollowRedirect: true, returnFullResponse: true, ignoreHttpStatusErrors: true, timeout: 30_000,
-  }
+  const base = requestOptions(apiKey)
+  const { headers } = base
   switch (parameter('operation')) {
     case 'listSubmissions': {
       const form = identifier(parameter('formId'), 'formId', 'Form ID')
@@ -121,8 +105,8 @@ function actions(context: IExecuteFunctions, item: number, origin: string, apiKe
     }
     case 'updateSubmission': {
       const response = identifier(parameter('submissionId'), 'submissionId', 'Response ID')
-      const tag = parameter('revisionTag')
-      if (typeof tag !== 'string' || !validTag.test(tag)) throw new Error('Use the Revision Tag returned by Get Response')
+      const tag = optionalRevisionTag(parameter('revisionTag'))
+      if (!tag) throw new Error('Use the Revision Tag returned by Get Response')
       headers['If-Match'] = tag
       return { ...base, method: 'PATCH', url: origin + '/api/v1/submissions/' + response, body: metadata(parameter('metadata')) }
     }
@@ -150,33 +134,15 @@ function actions(context: IExecuteFunctions, item: number, origin: string, apiKe
   }
 }
 
-async function request(context: IExecuteFunctions, options: IHttpRequestOptions): Promise<IDataObject> {
-  let result: unknown
-  try {
-    result = await context.helpers.httpRequest(options)
-  } catch {
-    throw new Error('Could not connect to WrongForm')
-  }
-  if (!object(result) || typeof result.statusCode !== 'number') throw new Error('WrongForm returned an invalid response')
-  if (result.statusCode < 200 || result.statusCode >= 300) {
-    throw new Error('WrongForm request failed (HTTP ' + result.statusCode + ')')
-  }
-  if (!object(result.body)) throw new Error('WrongForm returned an invalid response')
-  const tag = object(result.headers) ? result.headers.etag : undefined
-  return typeof tag === 'string' && validTag.test(tag) ? { ...result.body, revisionTag: tag } : result.body
-}
-
 export class WrongForm implements INodeType {
   description: INodeTypeDescription = {
     displayName: 'WrongForm', name: 'wrongForm', group: ['transform'], version: 1, subtitle: '={{$parameter.operation}}',
     description: 'Read WrongForm responses, update metadata, and generate PDFs', defaults: { name: 'WrongForm' },
-    inputs: ['main'], outputs: ['main'], credentials: [{ name: credential, required: true }], properties,
+    inputs: ['main'], outputs: ['main'], credentials: [{ name: wrongFormCredential, required: true }], properties,
   }
 
   async execute(this: IExecuteFunctions): Promise<INodeExecutionData[][]> {
-    const { baseUrl, apiKey } = await this.getCredentials(credential)
-    const origin = installationOrigin(baseUrl)
-    if (typeof apiKey !== 'string' || !/^wf_live_[A-Za-z0-9_.-]+$/u.test(apiKey)) throw new Error('Enter a WrongForm organization API key')
+    const { origin, apiKey } = await connection(this)
     const result: INodeExecutionData[] = []
     for (const [item] of this.getInputData().entries()) {
       try {
