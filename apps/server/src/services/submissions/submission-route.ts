@@ -1,4 +1,4 @@
-import { newId, resolveInstallationPublicUrl, WfError } from '@wrongform/kernel'
+import { newId, resolveInstallationPublicUrl, SecretKeyRing, WfError } from '@wrongform/kernel'
 import type { DatabasePools, FormSubmissionGuard, SqlExecutor, TenantContentRouter, WrongformKernel } from '@wrongform/kernel'
 import { maxRespondentSubmissionBytes, respondentSessionIdSchema, respondentSubmissionReceiptSchema, respondentSubmissionSchema } from '../../api/schemas/respondent.js'
 import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
@@ -7,6 +7,11 @@ import { queueRespondentReceiptDocument } from '../documents/receipt-render.js'
 import { readRuntimeContent } from '../links/access-link.js'
 import { receiptRecipient } from '../notify/receipt-recipient.js'
 import { canonicalJsonHash } from '../canonical-json.js'
+import { createPaymentIntentStore } from '../payments/intent-store.js'
+import { createPaymentAccountResolver, paymentRequired } from '../payments/provider-account.js'
+import type { PaymentAccountKernel } from '../payments/provider-account.js'
+import { createPaymentQuoteEvaluator } from '../payments/quote-evaluator.js'
+import { isPaymentField } from '../payments/quote.js'
 import { locateRespondentSession, withLocatedRespondentSession } from '../respondent/session-access.js'
 import type { ContactKeys } from '../respondent/verified-contact.js'
 import { idempotencyKey, readTenantCreationResult, replayCreation } from '../tenancy/creation-requests.js'
@@ -23,6 +28,7 @@ import { createSubmissionValidation } from './submission-validation.js'
 import { createSubmissionWriter } from './submission-write.js'
 
 type SubmissionKernel = Pick<WrongformKernel, 'events' | 'hooks' | 'isCurrentPlugin' | 'registries' | 'requests'>
+  & Partial<Pick<PaymentAccountKernel, 'configurations'>>
 
 
 function deviceClass(agent: string | null): 'desktop' | 'tablet' | 'mobile' | undefined {
@@ -37,7 +43,7 @@ function closedLink(): never {
 }
 
 export function createRespondentSubmitRoute({ database, kernel, masterKey, publicUrl, confirmationRedirectOrigins = [],
-  guard, rejectedSpam, documentsAvailable = false, protection, contactKeys, content }: {
+  guard, rejectedSpam, documentsAvailable = false, protection, contactKeys, content, paymentKeys }: {
   readonly database: DatabasePools
   readonly kernel: SubmissionKernel
   readonly masterKey: Uint8Array
@@ -47,6 +53,7 @@ export function createRespondentSubmitRoute({ database, kernel, masterKey, publi
   readonly rejectedSpam?: () => void
   readonly documentsAvailable?: boolean
   readonly contactKeys?: ContactKeys
+  readonly paymentKeys?: SecretKeyRing
   readonly protection?: Pick<ReturnType<typeof createProtectedResponseValues>, 'seal'>
   readonly content?: Pick<TenantContentRouter, 'read' | 'write'>
 }): HttpRoute {
@@ -59,6 +66,9 @@ export function createRespondentSubmitRoute({ database, kernel, masterKey, publi
   const editTokenFor = createSubmissionEditToken(masterKey)
   const trackingTokenFor = createSubmissionTrackingToken(masterKey)
   const trackingAuthorization = createTrackingAuthorization(masterKey)
+  const evaluatePayment = createPaymentQuoteEvaluator(database, kernel, content)
+  const accountFor = kernel.configurations && createPaymentAccountResolver({ ...kernel, configurations: kernel.configurations })
+  const intents = createPaymentIntentStore(paymentKeys ?? new SecretKeyRing(1, [{ version: 1, key: masterKey }]))
   const allowedOrigins = new Set(confirmationRedirectOrigins.map(origin => new URL(origin).origin))
   return jsonBodyRoute({
     path: '/api/public/v1/sessions/{id}/submit', method: 'post', operationId: 'submitRespondentForm',
@@ -68,7 +78,7 @@ export function createRespondentSubmitRoute({ database, kernel, masterKey, publi
     responses: {
       200: { description: 'Submission confirmation', schema: respondentSubmissionReceiptSchema },
       401: { description: 'Missing, expired or invalid form session credential' },
-      402: { description: 'The organization has reached its monthly response limit' },
+      402: { description: 'Payment is missing or unconfirmed, or the monthly response limit was reached' },
       409: { description: 'The form submission has changed or reached its limit' }, 410: { description: 'Closed form link' },
       422: { description: 'The form response failed validation' }, 429: { description: 'Too many requests' },
       503: { description: 'A published form contribution is unavailable' },
@@ -122,7 +132,32 @@ export function createRespondentSubmitRoute({ database, kernel, masterKey, publi
     const result = await validate(input, prepared.respondent, prepared.timezone, prepared.enabled, request.signal, prepared.datasets)
     if (result.kind === 'discarded') {
       rejectedSpam?.()
+      if (input.paymentIntentId !== undefined) return paymentRequired()
       return jsonResponse({ submissionId: newId('sub'), number: 1, confirmation: discardedSubmissionConfirmation(prepared.respondent) }, 200, noStore)
+    }
+
+    const hasPaymentField = Object.values(prepared.respondent.form.schema.nodes).some(node => node.kind === 'field' && isPaymentField(node.type))
+    const quote = hasPaymentField ? await evaluatePayment(prepared, result.values, request.signal) : null
+    let consumePayment: ((tx: SqlExecutor, submissionId: string) => Promise<boolean>) | undefined
+    if (quote) {
+      if (!input.paymentIntentId) return paymentRequired()
+      if (!accountFor) throw new WfError('plugin.unavailable', 'The published payment provider is unavailable')
+      const { paymentIntentId } = input
+      const account = await accountFor(prepared.respondent, quote, request.signal)
+      const pending = await withLocatedRespondentSession(database, proof, new Date(), async (tx, respondent, atLimit, authority) => {
+        const prior = await priorReceipt(tx, authority, respondent.session.locale)
+        if (prior) return { prior: await recordReceiptLocations(tx, authority, prior) }
+        if (atLimit) return closedLink()
+        const current = await publishedValidationScope(tx, respondent, kernel, authority)
+        if (current.stamp !== prepared.stamp) throw new WfError('conflict.submission_stale', 'The form session changed while validating')
+        return { intent: await intents.getPayable(tx, account.scope, quote, paymentIntentId) }
+      }, sessionOptions)
+      if (pending.prior) return receiptResponse(pending.prior)
+      const { intent } = pending
+      if (!intent || !(await account.verify(intent.providerIntentId))) return paymentRequired()
+      consumePayment = (tx, submissionId) => intents.consume(tx, account.scope, quote, intent, submissionId)
+    } else if (input.paymentIntentId !== undefined) {
+      return paymentRequired()
     }
 
     const device = deviceClass(request.headers.get('user-agent'))
@@ -135,6 +170,7 @@ export function createRespondentSubmitRoute({ database, kernel, masterKey, publi
       if (current.stamp !== prepared.stamp) throw new WfError('conflict.submission_stale', 'The form session changed while validating')
       const stored = await replayCreation(tx, scope, key, replayInput, replayReceiptSchema, async () => {
         const saved = await write(tx, respondent, { values: result.values, elapsedMs: result.elapsedMs, now: commitTime, ...(device && { device }) }, authority)
+        if (consumePayment && !(await consumePayment(tx, saved.id))) return paymentRequired()
         const confirmation = await resolveSubmissionConfirmation({ respondent, registries: kernel.registries,
           enabled: current.enabled, timezone: current.timezone, saved, redirectOrigins: () => redirectOrigins(authority), values: result.values,
           restoreContributions: result.restoreContributions, ...(result.pinned && { pinned: result.pinned }) })

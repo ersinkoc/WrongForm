@@ -1,13 +1,13 @@
 import { v } from '@oxog/vld'
 import { standardFunctions } from '@wrongform/engine'
-import { createRateLimiter, createWrongformKernel, emptySchema, newId, paymentFieldPropsSchema, runCoreMigrations } from '@wrongform/kernel'
-import { createHttpApp, createRespondentPaymentQuoteRoute, identifyAccessLink, startRespondentSession } from '@wrongform/server'
+import { createRateLimiter, createWrongformKernel, emptySchema, newId, paymentFieldPropsSchema, runCoreMigrations, SecretKeyRing } from '@wrongform/kernel'
+import { createHttpApp, createRespondentPaymentIntentRoute, createRespondentPaymentQuoteRoute, createRespondentSubmitRoute, identifyAccessLink, startRespondentSession } from '@wrongform/server'
 import { expect, test } from 'vitest'
 import { seedRealtimeFormRows } from './draft-realtime-test-fixture.js'
 import { identityDatabase } from './identity-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
 
-test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('quotes a published payment from the authorized respondent path and values',
+test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('quotes and verifies a published payment for the authorized respondent session',
   { timeout: 35_000 }, async () => {
     await withTestDatabase(async ({ pool }) => {
       await runCoreMigrations(pool)
@@ -55,12 +55,37 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('quotes a published pay
         return session.kind === 'started' ? session : expect.unreachable('Expected a respondent session')
       }
       const original = await start(versionId)
+      const another = await start(versionId)
       await publish(nextVersion)
       const current = await start(nextVersion)
       const kernel = await createWrongformKernel({ directory: process.cwd(), database, plugins: [], hookLogger: { warn() {}, error() {} } })
-      const unreachable = async (): Promise<never> => { throw new Error('A quote must not call the payment provider') }
+      const unreachable = async (): Promise<never> => { throw new Error('Unexpected provider operation') }
+      const calls: unknown[] = []
+      const reads: string[] = []
+      let accountBinding = 'test-merchant-1'
+      let status: 'pending' | 'captured' | 'authorized' = 'pending'
+      let paidAmount = 500
+      let paidCurrency = 'TRY'
+      let release = () => {}
+      let begin = () => {}
+      const started = new Promise<void>(resolve => { begin = resolve })
+      const blocked = new Promise<void>(resolve => { release = resolve })
       const providerDef = { name: 'fixture', configSchema: v.strictObject({}), currencies: ['TRY'],
-        createIntent: unreachable, getIntent: unreachable, handleWebhook: unreachable, refund: unreachable, runtimeComponent: 'payment' }
+        checkoutAccount: async () => ({
+          binding: accountBinding,
+          async createIntent(input: unknown) {
+            calls.push(input)
+            begin()
+            await blocked
+            return { intentId: 'external-checkout-one', client: { kind: 'secret' as const, value: 'test-checkout' },
+              expiresAt: new Date(Date.now() + 60_000).toISOString() }
+          },
+          async getIntent(id: string) {
+            reads.push(id)
+            return { status, amountMinor: paidAmount, currency: paidCurrency }
+          },
+        }),
+        handleWebhook: unreachable, refund: unreachable, runtimeComponent: 'payment' }
       kernel.registries.paymentProviders.registerForReload(provider, providerDef)
       const number = { name: 'number', kind: 'field', version: 1, exprType: 'number', propsSchema: v.strictObject({}),
         valueSchema: () => v.number() }
@@ -74,15 +99,23 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('quotes a published pay
       }
 
       try {
+        const masterKey = new Uint8Array(32).fill(17)
+        const secretKeys = new SecretKeyRing(1, [{ version: 1, key: masterKey }])
+        const paymentKernel = { ...kernel, configurations: { forTenant: async () => ({}) }, isCurrentPlugin: (id: string) => Object.hasOwn(pluginLock, id) }
         const app = createHttpApp({
           version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
           security: { requests: kernel.requests },
           rateLimiter: createRateLimiter(database, { secret: new Uint8Array(32).fill(17) }),
-          routes: [createRespondentPaymentQuoteRoute({ database, kernel: { ...kernel, isCurrentPlugin: id => Object.hasOwn(pluginLock, id) } })],
+          routes: [createRespondentPaymentQuoteRoute({ database, kernel: paymentKernel }),
+            createRespondentPaymentIntentRoute({ database, kernel: paymentKernel, secretKeys }),
+            createRespondentSubmitRoute({ database, kernel: paymentKernel, masterKey, paymentKeys: secretKeys,
+              publicUrl: new URL('https://forms.example.test'), guard: () => 'allow' })],
         })
-        const call = (body: object, bearer: string | null = original.token, sessionId = original.session.id) =>
-          app.fetch(new Request('https://forms.example.test/api/public/v1/sessions/' + sessionId + '/payments/quote', {
-            method: 'POST', headers: { 'Content-Type': 'application/json', ...(bearer && { Authorization: 'Bearer ' + bearer }) },
+        const call = (body: object, bearer: string | null = original.token, sessionId = original.session.id,
+          action = 'payments/quote', idempotencyKey?: string) =>
+          app.fetch(new Request('https://forms.example.test/api/public/v1/sessions/' + sessionId + '/' + action, {
+            method: 'POST', headers: { 'Content-Type': 'application/json', ...(bearer && { Authorization: 'Bearer ' + bearer }),
+              ...(idempotencyKey && { 'Idempotency-Key': idempotencyKey }) },
             body: JSON.stringify(body),
           }))
         expect((await call({ values: { quantity: 2 } }, null)).status).toBe(401)
@@ -107,8 +140,85 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('quotes a published pay
         const unsupported = await call({ values: { quantity: 3 } })
         expect(unsupported.status).toBe(422)
         expect(await unsupported.json()).toMatchObject({ code: 'validation.payment_currency' })
+        expect(calls).toEqual([])
+        const checkout = (values: object, bearer: string | null = original.token) =>
+          call({ values }, bearer, original.session.id, 'payments/intent')
+        expect((await checkout({ quantity: 2 }, null)).status).toBe(401)
+        expect((await checkout({ quantity: 2 }, another.token)).status).toBe(401)
+        expect((await call({ values: { quantity: 2 }, amountMinor: 1 }, original.token, original.session.id, 'payments/intent')).status).toBe(422)
+        const opening = checkout({ quantity: 2 })
+        await started
+        try {
+          const concurrent = await checkout({ quantity: 2 })
+          expect(concurrent.status).toBe(409)
+          expect(await concurrent.json()).toMatchObject({ code: 'conflict.payment_pending' })
+        } finally { release() }
+        const opened = await opening
+        const instructions = await opened.json()
+        expect(opened.status, JSON.stringify(instructions)).toBe(200)
+        expect(opened.headers.get('cache-control')).toBe('no-store')
+        expect(instructions).toEqual({ paymentIntentId: expect.stringMatching(/^pmt_/u),
+          client: { kind: 'secret', value: 'test-checkout' }, expiresAt: expect.any(String) })
+        const { paymentIntentId } = v.object({ paymentIntentId: v.string() }).parse(instructions)
+        expect(await (await checkout({ quantity: 2, skipped_discount: -499 })).json()).toEqual(instructions)
+        expect(calls).toEqual([{ reference: paymentIntentId, amountMinor: 500, currency: 'TRY',
+          mode: 'authorize', description: 'Başvuru ücreti' }])
+
+        const response = { values: { quantity: 2 }, visitedPages: ['pg_01', 'pg_03'], clientDurationMs: 200 }
+        const submit = (body: object, session = original, key?: string) => call(body, session.token, session.session.id, 'submit', key)
+        const paid = { ...response, paymentIntentId }
+        expect((await submit(response)).status).toBe(402)
+        expect((await submit(paid, another)).status).toBe(402)
+        expect((await submit(paid, current)).status).toBe(402)
+        expect((await submit({ ...paid, values: { quantity: 1 } })).status).toBe(402)
+        accountBinding = 'test-merchant-2'
+        expect((await checkout({ quantity: 2 })).status).toBe(409)
+        expect((await submit(paid)).status).toBe(402)
+        accountBinding = 'test-merchant-1'
+        expect(reads).toEqual([])
+        expect((await submit(paid)).status).toBe(402)
+        status = 'captured'
+        expect((await submit(paid)).status).toBe(402)
+        status = 'authorized'
+        paidAmount = 499
+        expect((await submit(paid)).status).toBe(402)
+        expect(await pool.query('SELECT id FROM core.submissions WHERE tenant_id = $1', [tenantId])).toEqual([])
+        paidAmount = 500
+        paidCurrency = 'USD'
+        expect((await submit(paid)).status).toBe(402)
+        paidCurrency = 'TRY'
+        const key = 'payment-fixture-success'
+        const [save, repeated] = await Promise.all([submit(paid, original, key), submit(paid, original, key)])
+        const receipt = await save.json()
+        expect(save.status, JSON.stringify(receipt)).toBe(200)
+        const { submissionId } = v.object({ submissionId: v.string() }).parse(receipt)
+        expect(repeated.status).toBe(200)
+        expect(await repeated.json()).toEqual(receipt)
+        expect(await pool.query('SELECT consumed_by FROM core.payment_intents WHERE tenant_id = $1 AND id = $2',
+          [tenantId, paymentIntentId])).toEqual([{ consumed_by: submissionId }])
+        const verified = reads.length
+        expect(await (await submit(paid, original, key)).json()).toEqual(receipt)
+        expect((await submit(paid)).status).toBe(402)
+        expect(reads).toHaveLength(verified)
+        expect(await pool.query('SELECT id FROM core.submissions WHERE tenant_id = $1', [tenantId])).toEqual([{ id: submissionId }])
+
+        const openapi = await app.fetch(new Request('https://forms.example.test/api/v1/openapi.json'))
+        expect(openapi.status).toBe(200)
+        expect(await openapi.json()).toMatchObject({ paths: {
+          '/api/public/v1/sessions/{id}/payments/intent': { post: {
+            operationId: 'createRespondentPaymentIntent',
+            requestBody: { content: { 'application/json': { schema: { properties: { values: expect.any(Object) }, additionalProperties: false } } } },
+            responses: { 200: { content: { 'application/json': { schema: { properties: { paymentIntentId: expect.any(Object),
+              client: expect.any(Object), expiresAt: expect.any(Object) } } } } }, 409: expect.any(Object) },
+          } },
+          '/api/public/v1/sessions/{id}/submit': { post: {
+            requestBody: { content: { 'application/json': { schema: { properties: { paymentIntentId: expect.any(Object) } } } } },
+            responses: { 402: expect.any(Object) },
+          } },
+        } })
+
         await pool.query('UPDATE core.tenant_plugins SET enabled = false WHERE tenant_id = $1 AND plugin_id = $2', [tenantId, provider])
         expect((await call({ values: { quantity: 2 } })).status).toBe(503)
-      } finally { await kernel.stop() }
+      } finally { release(); await kernel.stop() }
     })
   })

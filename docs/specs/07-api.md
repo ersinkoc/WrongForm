@@ -757,6 +757,8 @@ Caddy izin sorgusu `GET /api/internal/tls/allowed?domain=<hostname>` yalnız öz
 
 `POST /api/public/v1/sessions/:id/payments/quote` oturumun Bearer kanıtıyla `{ values }` alır. Sunucu, oturumun sabit yayınında gönderim yolundaki tek etkin ödeme alanını değerlendirir ve `{ fieldId, fieldPath, provider, amountMinor, currency, mode, description }` döndürür. Geçersiz fiyat veya alan seçimi 422, kullanılamayan katkı 503 verir. Bkz. [ADR 1392](../adr/1392-bind-form-payment-quotes.md).
 
+`POST /api/public/v1/sessions/:id/payments/intent` aynı kanıt ve değerleri alır. Başarıda `{ paymentIntentId, client, expiresAt }` döndürür ve önbelleğe alınmaz. Eşzamanlı işlem veya uzlaştırma gerektiren kayıt 409 döndürür. `POST /api/public/v1/sessions/:id/submit` etkin ödeme alanı için `paymentIntentId` ister. Yanıt, yalnız aynı oturum ve fiyat için tam tutar doğrulandığında kaydedilir. Eksik ya da uyuşmayan kanıt 402 döndürür. Bkz. [ADR 1394](../adr/1394-verify-respondent-payments.md).
+
 ### 4.6 Submission'lar (Faz 3)
 
 Yanıt düzenleyicisi atanmış özgün yayımı, yanıt değerlerini ve sabit veri seçeneklerini kullanır. Durum, atama, etiket, değer ve zaman çizelgesi aynı hedef işleminde yazılır. Atanacak üyeler, etkin eklentiler, şifreleme ve hassas okuma denetimi birincilden çözülür. Bkz. [ADR 1017](../adr/1017-route-managed-response-edits.md).

@@ -77,6 +77,7 @@ export const completedRemoteValidationSchema = v.strictObject({
 
 export const maxRespondentSubmissionBytes = 1_048_576
 export const rawRespondentValuesSchema = v.record(v.json<unknown>())
+export const respondentPaymentIntentIdSchema = v.string().regex(/^pmt_[0-9A-HJKMNP-TV-Z]{26}$/u)
 export const respondentEditRemoteValidationSchema = v.strictObject({
   path: respondentFieldPath, validatorId: nodeTypeSchema, values: rawRespondentValuesSchema,
 })
@@ -89,6 +90,7 @@ export const respondentSubmissionSchema = v.strictObject({
   values: rawRespondentValuesSchema,
   visitedPages: v.array(pageIdSchema),
   honeypot: v.string().exactOptional(),
+  paymentIntentId: respondentPaymentIntentIdSchema.exactOptional(),
   clientDurationMs: v.number().int().min(0).max(Number.MAX_SAFE_INTEGER),
 })
 export type RespondentSubmission = v.infer<typeof respondentSubmissionSchema>

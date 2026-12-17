@@ -260,6 +260,7 @@ export interface PaymentIntentInput {
   readonly currency: string
   readonly description: string
   readonly reference: string
+  readonly mode: 'capture' | 'authorize'
   readonly customer?: { readonly email?: string; readonly name?: string }
 }
 
@@ -269,16 +270,25 @@ export interface PaymentIntent {
   readonly expiresAt: string
 }
 
-export interface PaymentProviderDef<Config = unknown> {
-  readonly name: string
-  readonly configSchema: VldSchema<Config>
-  readonly currencies: readonly string[]
-  createIntent(input: PaymentIntentInput, config: NoInfer<Config>): Promise<PaymentIntent>
-  getIntent(intentId: string, config: NoInfer<Config>): Promise<{
+export interface PaymentCheckoutAccount {
+  /** Private, stable account and configuration generation identifier. */
+  readonly binding: string
+  /** Use input.reference as a provider idempotency key for at least 24 hours. */
+  createIntent(input: PaymentIntentInput, signal: AbortSignal): Promise<PaymentIntent>
+  /** Return captured funds or the currently capturable authorization, in minor units. */
+  getIntent(intentId: string, signal: AbortSignal): Promise<{
     readonly status: 'pending' | 'authorized' | 'captured' | 'failed' | 'cancelled'
     readonly amountMinor: number
     readonly currency: string
   }>
+}
+
+export interface PaymentProviderDef<Config = unknown> {
+  readonly name: string
+  readonly configSchema: VldSchema<Config>
+  readonly currencies: readonly string[]
+  /** Bind operations to the same local configuration and credential snapshot before upstream I/O. */
+  checkoutAccount(config: NoInfer<Config>, signal: AbortSignal): Promise<PaymentCheckoutAccount>
   handleWebhook(request: Request, config: NoInfer<Config>): Promise<{ readonly intentId: string; readonly status: string } | null>
   refund(intentId: string, amountMinor: number | null, config: NoInfer<Config>): Promise<{ readonly refundId: string }>
   readonly runtimeComponent: string

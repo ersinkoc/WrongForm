@@ -22,7 +22,7 @@ interface PaymentQuote {
   readonly description: string
 }
 
-const checkoutClientSchema = v.union([
+export const checkoutClientSchema = v.union([
   v.strictObject({ kind: v.literal('secret'), value: v.string().min(1).max(4096) }),
   v.strictObject({ kind: v.literal('redirect'), url: v.string().max(4096).refine(value => {
     const url = URL.parse(value)

@@ -15,6 +15,7 @@ const ruleSchema = v.strictObject({
     'respondent-resume-mail-recipient', 'respondent-resume-open-ip', 'respondent-resume-redeem-ip',
     'respondent-verify-start-ip', 'respondent-verify-check-ip', 'respondent-verify-channel',
     'respondent-analytics-ip', 'respondent-submit-ip', 'respondent-payment-quote-ip', 'respondent-payment-quote-session', 'respondent-receipt-ip', 'respondent-remote-ip', 'respondent-remote-session', 'respondent-upload-ip', 'respondent-upload-session',
+    'respondent-payment-intent-ip', 'respondent-payment-intent-session',
     'response-edit-options', 'respondent-edit-ip', 'correction-recovery-ip', 'correction-recovery-task', 'correction-recovery-recipient',
     'document-render', 'document-batch', 'document-verify-ip', 'document-preview', 'pdf-source-upload',
     'digitize-job', 'digitize-events', 'response-analysis-preview', 'tenant-script-preview-user', 'tenant-script-preview-tenant', 'workflow-tracking-ip', 'workflow-action-ip',

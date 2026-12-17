@@ -10,8 +10,12 @@ export const respondentPaymentQuoteSchema = paymentQuoteAmountSchema.extend({
   mode: paymentFieldPropsSchema.shape.mode,
   description: v.string(),
 })
+export type RespondentPaymentQuote = v.infer<typeof respondentPaymentQuoteSchema>
 
 const paymentFieldType = /^(payment-[a-z][a-z0-9-]*)\/payment$/u
+export function isPaymentField(type: string): boolean {
+  return paymentFieldType.test(type)
+}
 
 export function calculatePaymentQuote(fields: NonNullable<ReturnType<SubmissionFormEngine['getActiveSubmission']>>['fields'],
   providers: WrongformKernel['registries']['paymentProviders'], enabled: ReadonlySet<string>, locale: string, defaultLocale: string) {
@@ -19,6 +23,7 @@ export function calculatePaymentQuote(fields: NonNullable<ReturnType<SubmissionF
     const owner = paymentFieldType.exec(field.node.type)?.[1]
     return owner === undefined ? [] : [{ field, owner }]
   })
+  if (candidates.length === 0) return null
   const [selected] = candidates
   if (candidates.length !== 1 || !selected) {
     throw new WfError('validation.payment_field', 'The submission path must have exactly one active payment field')

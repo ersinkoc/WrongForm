@@ -99,6 +99,7 @@ const directoryPath = '/api/v1/plugins/auth-scim/v2'
 const mcpPath = '/api/v1/plugins/mcp/mcp'
 const publicCapabilityCases = new Set([
   'respondent-session-authority-matrix-contract',
+  'respondent-payment-authority-matrix-contract',
   'respondent-analytics-authority-matrix-contract',
   'respondent-proof-authority-matrix-contract',
   'respondent-contact-recovery-matrix-contract',

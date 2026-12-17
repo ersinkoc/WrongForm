@@ -591,11 +591,11 @@ export const authorizationCases = [
       'validateRespondentField', 'readRespondentOptions', 'readRespondentDatasetOptions', 'submitRespondentForm'],
   },
   {
-    id: 'respondent-payment-quote-contract',
+    id: 'respondent-payment-authority-matrix-contract',
     file: 'packages/postgres/src/payment-quote.integration.test.ts',
-    title: 'quotes a published payment from the authorized respondent path and values',
-    scenario: 'A bound respondent session supplies the published form, active field path and authoritative quote without trusting an injected amount.',
-    operations: ['quoteRespondentPayment'],
+    title: 'quotes and verifies a published payment for the authorized respondent session',
+    scenario: 'The issuing respondent session binds quotes and checkout. Submission checks the current provider amount and status, consumes one payment and replays its saved receipt.',
+    operations: ['quoteRespondentPayment', 'createRespondentPaymentIntent', 'submitRespondentForm'],
   },
   {
     id: 'respondent-analytics-authority-matrix-contract',

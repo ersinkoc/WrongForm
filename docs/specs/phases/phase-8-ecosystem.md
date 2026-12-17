@@ -86,8 +86,7 @@ interface PaymentProviderDef {
   name: string                               // 'stripe', 'iyzico'
   configSchema: VldSchema<unknown>
   currencies: string[]
-  createIntent(input: { amountMinor: number; currency: string; description: string; reference: string; customer?: { email?: string; name?: string } }, cfg: unknown): Promise<{ intentId: string; client: { kind: 'secret'; value: string } | { kind: 'redirect'; url: string }; expiresAt: string }>
-  getIntent(intentId: string, cfg: unknown): Promise<{ status: 'pending' | 'authorized' | 'captured' | 'failed' | 'cancelled'; amountMinor: number; currency: string }>
+  checkoutAccount(cfg: unknown, signal: AbortSignal): Promise<PaymentCheckoutAccount>
   handleWebhook(req: Request, cfg: unknown): Promise<{ intentId: string; status: string } | null>
   refund(intentId: string, amountMinor: number | null, cfg: unknown): Promise<{ refundId: string }>
   runtimeComponent: string                   // runtime entry'de kayıtlı ödeme bileşeni adı
@@ -96,6 +95,7 @@ interface PaymentProviderDef {
 
 - Alan tipi `payment-<sağlayıcı>/payment`: props `amount: Expr` (sonuç `money`), `description: Text`, `mode: 'capture' | 'authorize'`.
 - Akış: dolduran ödeme alanına geldiğinde runtime `POST /sessions/:id/payments/intent` çağırır → sunucu tutarı **engine ile kendisi hesaplar** (istemci tutarı kullanılmaz) → sağlayıcı intent'i → runtime sağlayıcı bileşeniyle ödemeyi alır → submit isteği `paymentIntentId` taşır → sunucu `getIntent` ile durum ve tutarı doğrular (tutar, gönderilen değerlerle yeniden hesaplanan tutarla eşit olmalı) → submission'a ödeme kaydı.
+- Checkout hesabı sağlayıcı kimliği ve yapılandırma nesline bağlıdır. Tahsilat yalnız tahsil edilmiş tutarı, ön provizyon yalnız kullanılabilir provizyon tutarını kabul eder. Doğrulanan niyet, yanıt ve makbuzla aynı işlemde tüketilir (ADR 1394).
 - Sağlayıcı webhook'ları geç gelen durum değişikliklerini işler; event'ler: `payment-<ad>.payment.captured|failed|refunded`.
 - Inbox aksiyonu: iade (kısmi/tam), ödeme durumu sütunu ve filtresi.
 - CSP: sağlayıcı script ve frame origin'leri `http.csp` hook'uyla sadece ödeme alanı olan formlarda eklenir.
@@ -316,9 +316,9 @@ Bölümler: Başlarken, Form oluşturma, Kurallar (ifade dili referansı, `05`'t
 - Kabul kriterleri: Aynı oturum ve fiyat için eşzamanlı denemeler tek kayıt açar. Süresi biten işlem talebi aynı yerel kimlik ve sağlayıcı hesabıyla yeniden alınır. Hesap değişikliği uzlaştırma gerektirir. Kayıt yalnız geçerli talep sahibi tarafından tamamlanır, istemci bilgisi şifreli saklanır ve yanıtla aynı işlemde en fazla bir kez bağlanır. Tenant taşıması ödeme kayıtlarını da kopyalar.
 
 ### P8-T05c — Ödeme niyeti uç noktası ve gönderim doğrulaması
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P8-T05b
-- Referans: §2.4, `06`, `07`, ADR 1393
+- Referans: §2.4, `06`, `07`, ADR 1393–1394
 - Dosyalar: ödeme ve yanıt servisleri, respondent API şemaları, eklenti SDK ve PostgreSQL entegrasyonu
 - Kabul kriterleri: Geçerli oturumun fiyatı sağlayıcıyı çağırmadan önce rezerve edilir. Ödeme gerektiren gönderim, sağlayıcıdan doğrulanmış tutar ve durumla kabul edilir ve ödeme kaydını aynı işlemde kullanır. Aynı başarılı gönderimin tekrarı mevcut makbuzu döndürür.
 
