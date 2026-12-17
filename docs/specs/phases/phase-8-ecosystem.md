@@ -1,6 +1,6 @@
 # Faz 8 — Ekosistem ve 1.0
 
-**Büyüklük:** M · **Önkoşul:** Faz 7 çıkış kapısı · **Çıkış kapısı:** `@wrongform/plugin-sdk` 1.0 olarak semver ile kararlı ilan ediliyor; tüm fazların E2E paketi ve performans hedefleri yeşil; 1.0 sürümü yayınlanıyor.
+**Büyüklük:** M · **Geliştirme önkoşulu:** P8-T00 · **Yayın önkoşulu:** Faz 7 çıkış kapısı · **Çıkış kapısı:** `@wrongform/plugin-sdk` 1.0 olarak semver ile kararlı ilan ediliyor; tüm fazların E2E paketi ve performans hedefleri yeşil; 1.0 sürümü yayınlanıyor.
 
 ## 0. Hedef
 
@@ -17,7 +17,7 @@
 ### 2.1 Analitik (`analytics` eklentisi)
 
 - **Toplama:** runtime `POST /api/public/v1/sessions/:id/events` (batch, `sendBeacon`), olaylar: `view`, `start` (ilk etkileşim), `page_enter`, `page_leave`, `field_focus`, `field_blur` (`hadError` bayrağıyla), `validation_error` (sadece kod), `abandon` (`pagehide`), `submit`.
-- **Gizlilik:** değer asla toplanmaz; sadece node/sayfa id'leri ve süreler. `settings.analytics.enabled = false` veya node `analytics.exclude` ise ilgili olay gönderilmez. Tarayıcı `Global Privacy Control` / `DNT` sinyalinde sadece `view` ve `submit` toplanır.
+- **Gizlilik:** değer asla toplanmaz; sadece node/sayfa id'leri ve süreler. `settings.analytics.enabled = false` veya node `analytics.exclude` ise ilgili olay gönderilmez. Tarayıcı `Global Privacy Control` / `DNT` sinyalinde sadece `view` ve `submit` toplanır. Ortak şema 1–64 olay kabul eder. Süreler 0–86.400.000 milisaniye arasında tamsayıdır. Hata kodları `core.required` ve `invalid` ile sınırlıdır. Yayımlanmış şema filtresi bilinmeyen sayfaları ve bilinmeyen, hassas veya hariç tutulan alanları eler (ADR 1367).
 - **Depolama:** eklenti schema'sında `plugin_analytics.events` (aylık partition, 90 gün ham saklama) ve günlük toplamlar (`daily_form`, `daily_page`, `daily_field`), gece işi ile.
 - **Metrikler:** görüntüleme → başlama → tamamlama hunisi; sayfa bazında terk; alan bazında ortalama süre, hata oranı, terk edilen son alan; cihaz ve dil kırılımı; versiyon karşılaştırması; seçimli alanlar için yanıt dağılımları (submissions'tan, toplu ve küçük grup maskeli); zaman serisi.
 - **Workflow analitiği:** adım başına ortalama/medyan süre, SLA ihlal oranı, onay/red oranları, darboğaz adımları (bekleyen görev yaşı dağılımı).
@@ -132,9 +132,21 @@ Bölümler: Başlarken, Form oluşturma, Kurallar (ifade dili referansı, `05`'t
 
 ## 3. Görevler
 
+### P8-T00 — Faz 8 geliştirmesini başlat
+- [x] Durum
+- Referans: ADR 1366, `00 §6`
+- Kabul kriterleri: Son tarayıcı kanıtı beklenirken Faz 8 geliştirmesi başlayabilir. Faz 7 çıkış kapısı sürüm için zorunludur.
+
+### P8-T01a — Analitik olay sözleşmesi ve yayımlanmış şema filtresi
+- [x] Durum
+- Bağımlılık: P8-T00
+- Referans: §2.1, ADR 1367
+- Dosyalar: `packages/schema/src/analytics.ts`, `packages/schema/src/analytics.test.ts`
+- Kabul kriterleri: Yalnız izin verilen olay meta verileri kabul edilir. Analitik kapalıysa olay kalmaz. Kısıtlı mod yalnız görüntüleme ve gönderimi geçirir. Bilinmeyen sayfalar ve bilinmeyen, hassas veya hariç tutulan alanlar yok sayılır.
+
 ### P8-T01 — Analitik toplama ve toplamlar
 - [ ] Durum
-- Bağımlılık: Faz 7
+- Bağımlılık: P8-T01a
 - Referans: §2.1
 - Dosyalar: `plugins/analytics/src/{ingest,rollup,schema}.ts`, `apps/runtime/src/analytics.ts`, eklenti migration'ları
 - İş: olay ucu, istemci toplayıcı, gizlilik kuralları, partition ve saklama, gece toplamları.
@@ -158,7 +170,7 @@ Bölümler: Başlarken, Form oluşturma, Kurallar (ifade dili referansı, `05`'t
 
 ### P8-T04 — MCP server
 - [ ] Durum
-- Bağımlılık: Faz 7
+- Bağımlılık: P8-T00
 - Referans: §2.3
 - Dosyalar: `plugins/mcp/*`, `docs/adr/*-mcp-transport.md`
 - İş: taşıma, kimlik, araçlar, kaynaklar, audit.
@@ -166,7 +178,7 @@ Bölümler: Başlarken, Form oluşturma, Kurallar (ifade dili referansı, `05`'t
 
 ### P8-T05 — Ödeme çekirdeği ve `payment-stripe`
 - [ ] Durum
-- Bağımlılık: Faz 7
+- Bağımlılık: P8-T00
 - Referans: §2.4
 - Dosyalar: `packages/plugin-sdk/src/payments.ts`, `apps/server/src/services/payments/*`, `plugins/payment-stripe/*`
 - İş: registry, intent ucu, submit doğrulaması, webhook'lar, iade aksiyonu, CSP genişletmesi.
@@ -182,7 +194,7 @@ Bölümler: Başlarken, Form oluşturma, Kurallar (ifade dili referansı, `05`'t
 
 ### P8-T07 — E-imza
 - [ ] Durum
-- Bağımlılık: Faz 7
+- Bağımlılık: P8-T00
 - Referans: §2.5
 - Dosyalar: `packages/plugin-sdk/src/signing.ts`, `plugins/signing-pades/*`, belge şablonu ayarı, doğrulama sayfası genişletmesi
 - İş: registry, PAdES-B-B ve B-T, görünür imza alanı, doğrulama sayfasında imza bilgisi.
@@ -190,7 +202,7 @@ Bölümler: Başlarken, Form oluşturma, Kurallar (ifade dili referansı, `05`'t
 
 ### P8-T08 — `locale-ee`
 - [ ] Durum
-- Bağımlılık: Faz 7
+- Bağımlılık: P8-T00
 - Referans: §2.6
 - Dosyalar: `plugins/locale-ee/*`
 - İş: §2.6'daki içerik; Smart-ID/Mobile-ID opsiyonel kısmı ayrı alt görev olarak bölünebilir.
@@ -206,7 +218,7 @@ Bölümler: Başlarken, Form oluşturma, Kurallar (ifade dili referansı, `05`'t
 
 ### P8-T10 — Slack, Teams, Google Sheets
 - [ ] Durum
-- Bağımlılık: Faz 7
+- Bağımlılık: P8-T00
 - Referans: §2.7
 - Dosyalar: `plugins/notify-slack/*`, `plugins/notify-teams/*`, `plugins/sheets-google/*`
 - İş: kanallar, OAuth bağlantısı ve eşleme, senkron.
@@ -254,7 +266,7 @@ Bölümler: Başlarken, Form oluşturma, Kurallar (ifade dili referansı, `05`'t
 
 ### P8-T16 — 1.0 sürüm kontrol listesi
 - [ ] Durum
-- Bağımlılık: P8-T01…P8-T15
+- Bağımlılık: Faz 7 çıkış kapısı, P8-T01…P8-T15
 - Referans: §4, `00 §6`
 - Dosyalar: `docs/release/1.0-checklist.md`, `.github/workflows/release.yml`
 - İş: tüm fazların E2E paketlerinin birlikte koşusu, `00 §6` performans ölçümleri, 0.x → 1.0 yükseltme testi, güvenlik paketi tekrar koşusu, sürüm notları, imzalı imajlar ve npm yayınları.
@@ -262,6 +274,7 @@ Bölümler: Başlarken, Form oluşturma, Kurallar (ifade dili referansı, `05`'t
 
 ## 4. Çıkış kapısı
 
+- [ ] Faz 7 çıkış kapısı, masaüstü Safari kapsamı dahil, karşılandı.
 - [ ] `@wrongform/plugin-sdk@1.0.0` yayınlandı; semver politikası yürürlükte.
 - [ ] Tüm fazların E2E paketleri tek koşuda yeşil.
 - [ ] `00 §6` kalite hedefleri ölçülmüş ve sağlanmış.
