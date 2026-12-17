@@ -122,7 +122,7 @@ exec "$WF_IOS_NODE" "$@"
       expect(calls).not.toContain('simctl list -j devices')
       expect(calls).not.toMatch(/^simctl boot /mu)
       if (bootExit === '0') {
-        expect(calls).toContain(`simctl bootstatus ${journeyDevice} -b\n${open}${journeyDevice}\nsimctl launch ${journeyDevice} com.apple.mobilesafari\n`)
+        expect(calls).toContain(`simctl bootstatus ${journeyDevice} -b\n${open}${journeyDevice}\njourney ${journeyDevice} `)
       } else {
         expect(calls).not.toContain(open)
       }
@@ -147,7 +147,8 @@ exec "$WF_IOS_NODE" "$@"
       expect(calls).not.toContain('simctl launch fixture-device')
     }
     if ((replacement ?? boot) === 'Finished') {
-      expect(calls).toContain(`simctl launch ${journeyDevice} com.apple.mobilesafari`)
+      if (directBoot) expect(calls).not.toContain('simctl launch')
+      else expect(calls).toContain(`simctl launch ${journeyDevice} com.apple.mobilesafari`)
       expect(calls).toContain(`journey ${journeyDevice} tooling/browser-tests/run-native-safari.sh ${report}`)
     } else {
       expect(calls).not.toContain('simctl launch')

@@ -12,7 +12,7 @@ import { testPdf } from './company-form.e2e.ts'
 import { companyApplication, companyApplicationTitle } from './company-form.fixture.ts'
 import { applicant, checkEditor, fillAddressAndSubmit, fillContact, fillExperience } from './company-native-journeys.ts'
 import type { FormJourneyStage } from './company-native-journeys.ts'
-import { reopenIPhoneSafari, withFirefox, withNativeDriver, withSafari } from './native-webdriver.ts'
+import { openIPhoneHealthPage, reopenIPhoneSafari, withFirefox, withNativeDriver, withSafari } from './native-webdriver.ts'
 import type { NativePage } from './native-webdriver.ts'
 
 type WithBrowser = <T>(work: (page: NativePage, version: string) => Promise<T>) => Promise<T>
@@ -238,5 +238,11 @@ if (firefox && geckodriver) {
   const startupPage = process.env.WRONGFORM_NATIVE_IOS_STARTUP_PAGE
   const reopen = deviceId && startupPage ? () => reopenIPhoneSafari(deviceId, startupPage) : undefined
   await verify(work => withSafari(driver.origin, work), 'safari', report,
-    deviceId ? work => withSafari(driver.origin, work, deviceId, reopen) : undefined)
+    deviceId ? work => withSafari(driver.origin, async (page, version) => {
+      if (process.env.WRONGFORM_NATIVE_IOS_BOOT_WITH_SIMCTL === '1') {
+        if (!startupPage) throw new Error('Expected the iPhone loopback health page')
+        await openIPhoneHealthPage(page, startupPage)
+      }
+      return work(page, version)
+    }, deviceId, reopen) : undefined)
 }

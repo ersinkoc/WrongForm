@@ -126,8 +126,9 @@ for attempt in 1 2; do
 done
 if [[ $boot_with_simctl == 1 ]]; then
   open_simulator_window
+else
+  xcrun simctl launch "$device" com.apple.mobilesafari
 fi
-xcrun simctl launch "$device" com.apple.mobilesafari
 if WRONGFORM_NATIVE_IOS_DEVICE="$device" bash tooling/browser-tests/run-native-safari.sh "$report" 2>&1 | tee "$boot_log"; then
   exit 0
 else

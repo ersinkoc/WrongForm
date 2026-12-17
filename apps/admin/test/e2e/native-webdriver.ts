@@ -123,13 +123,30 @@ function isIPhoneAttachTimeout(error: unknown) {
     error.message.includes('waiting for its RWIApplication to appear')
 }
 
+function iPhoneHealthUrl(startupPage: string) {
+  const url = new URL(startupPage)
+  if (url.protocol !== 'http:' || url.hostname !== '127.0.0.1' || !url.port || url.pathname !== '/healthz' ||
+    url.username || url.password || url.search || url.hash) throw new Error('Expected the iPhone loopback health page')
+  return url
+}
+
+export async function openIPhoneHealthPage(page: NativePage, startupPage: string) {
+  const url = iPhoneHealthUrl(startupPage)
+  await page.goto(url)
+  const healthy = await page.script(`
+    if (location.href !== arguments[0]) return false
+    try { return JSON.parse(document.body?.textContent ?? '').status === 'ok' }
+    catch { return false }
+  `, [url.href])
+  if (healthy !== true) throw new Error('iPhone Safari did not load the expected health page')
+  process.stdout.write('Loaded the loopback health page in iPhone Safari.\n')
+}
+
 export function reopenIPhoneSafari(deviceId: string, startupPage: string,
   run: (args: readonly string[], timeout: number) => void = (args, timeout) => {
     execFileSync('xcrun', args, { timeout, stdio: 'pipe', env: { ...process.env, LC_ALL: 'C' } })
   }) {
-  const url = new URL(startupPage)
-  if (url.protocol !== 'http:' || url.hostname !== '127.0.0.1' || !url.port || url.pathname !== '/healthz' ||
-    url.username || url.password || url.search || url.hash) throw new Error('Expected the iPhone loopback health page')
+  const url = iPhoneHealthUrl(startupPage)
   const timeout = 60_000
   process.stdout.write('Relaunching MobileSafari on the test simulator.\n')
   run(['simctl', 'launch', '--terminate-running-process', deviceId, 'com.apple.mobilesafari'], timeout)
@@ -346,11 +363,19 @@ export class NativePage {
         if (await this.script('return arguments[0].value', [element]) === text) return
         continue
       }
-      const state = textEntryState.parse(await this.script(`
+      const readState = async () => textEntryState.parse(await this.script(`
         const [control, expected] = arguments
         return { matches: control.value === expected, length: control.value.length,
           focused: document.activeElement === control, connected: control.isConnected }
       `, [element, text]))
+      const deadline = performance.now() + 1500
+      let state = await readState()
+      while (!state.matches && state.focused && state.connected) {
+        const remaining = deadline - performance.now()
+        if (remaining <= 0) break
+        await pause(Math.min(remaining, 200))
+        state = await readState()
+      }
       if (state.matches) return
       observed.push({ afterClear, afterTyping: state.length, focused: state.focused, connected: state.connected, commands: entries.length })
     }

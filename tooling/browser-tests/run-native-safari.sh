@@ -111,19 +111,21 @@ if [[ -z ${WRONGFORM_NATIVE_PROOF_FIREFOX:-} ]]; then
     printf 'Installed the test HTTPS certificate on the iOS Simulator.\n'
     startup_page="http://127.0.0.1:$app_port/healthz"
     wait_ready "$startup_page"
-    for open_attempt in 1 2; do
-      if startup_output=$(LC_ALL=C xcrun simctl openurl "$WRONGFORM_NATIVE_IOS_DEVICE" "$startup_page" 2>&1); then
-        break
-      else
-        startup_status=$?
-      fi
-      printf '%s\n' "$startup_output" >&2
-      if [[ $open_attempt == 2 || $startup_output != *'(domain=NSPOSIXErrorDomain, code=60)'* ]]; then
-        exit "$startup_status"
-      fi
-      printf 'Retrying the loopback health page after the iOS Simulator open timeout.\n'
-    done
-    printf 'Asked the iOS Simulator to open the loopback health page.\n'
+    if [[ ${WRONGFORM_NATIVE_IOS_BOOT_WITH_SIMCTL:-0} != 1 ]]; then
+      for open_attempt in 1 2; do
+        if startup_output=$(LC_ALL=C xcrun simctl openurl "$WRONGFORM_NATIVE_IOS_DEVICE" "$startup_page" 2>&1); then
+          break
+        else
+          startup_status=$?
+        fi
+        printf '%s\n' "$startup_output" >&2
+        if [[ $open_attempt == 2 || $startup_output != *'(domain=NSPOSIXErrorDomain, code=60)'* ]]; then
+          exit "$startup_status"
+        fi
+        printf 'Retrying the loopback health page after the iOS Simulator open timeout.\n'
+      done
+      printf 'Asked the iOS Simulator to open the loopback health page.\n'
+    fi
     safari_args+=(--diagnose)
   fi
   /usr/bin/safaridriver "${safari_args[@]}" >"$work/safari.log" 2>&1 &

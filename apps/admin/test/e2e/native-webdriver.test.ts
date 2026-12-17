@@ -1,6 +1,6 @@
 import { expect, test, vi } from 'vitest'
 import { fillAddressAndSubmit, fillContact, fillExperience } from './company-native-journeys.js'
-import { NativePage, reopenIPhoneSafari, withSafari } from './native-webdriver.js'
+import { NativePage, openIPhoneHealthPage, reopenIPhoneSafari, withSafari } from './native-webdriver.js'
 
 function fixture(values: readonly unknown[] = [], iphone = false) {
   const command = vi.fn<ConstructorParameters<typeof NativePage>[0]>().mockResolvedValue(null)
@@ -10,6 +10,22 @@ function fixture(values: readonly unknown[] = [], iphone = false) {
   for (const value of values) read.mockResolvedValueOnce(value)
   return { page, command, locate, read }
 }
+
+test.each([true, false])('checks the loopback health response through the iPhone session (%s)', async healthy => {
+  const { page, command, read } = fixture([healthy], true)
+  const url = 'http://127.0.0.1:6105/healthz'
+  const opened = openIPhoneHealthPage(page, url)
+  if (healthy) await expect(opened).resolves.toBeUndefined()
+  else await expect(opened).rejects.toThrow('iPhone Safari did not load the expected health page')
+  expect(command).toHaveBeenCalledExactlyOnceWith('/url', 'POST', { url })
+  expect(read).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('location.href'), [url])
+})
+
+test('rejects a non-loopback health page before navigating iPhone Safari', async () => {
+  const { page, command } = fixture([], true)
+  await expect(openIPhoneHealthPage(page, 'https://example.test/healthz')).rejects.toThrow('Expected the iPhone loopback health page')
+  expect(command).not.toHaveBeenCalled()
+})
 
 test.each(['launch', 'openurl', 'success'] as const)('reports and bounds each iPhone restart command (%s)', failure => {
   const health = 'http://127.0.0.1:6105/healthz'
@@ -434,9 +450,47 @@ test.each([true, false])('requires full residual text selection before native iP
   ])
 })
 
+test('waits for acknowledged iPhone text before issuing more keys', async () => {
+  const { page, command, read, locate } = fixture([
+    0,
+    { matches: false, length: 0, focused: true, connected: true },
+    { matches: true, length: 6, focused: true, connected: true },
+  ], true)
+
+  await expect(page.fillCharacters('input[role="combobox"]', 'Ankara', 'İl', { focusBeforeInput: true }))
+    .resolves.toBeUndefined()
+
+  expect(locate).toHaveBeenCalledOnce()
+  expect(read).toHaveBeenCalledTimes(3)
+  expect(command.mock.calls).toEqual([
+    ['/element/first/clear', 'POST', {}],
+    ['/element/first/value', 'POST', { text: 'Ankara' }],
+  ])
+})
+
+test('makes one character retry when a focused iPhone value stays empty', async () => {
+  const { page, command, read, locate } = fixture([], true)
+  read.mockImplementation((_script, args) => {
+    if (args?.[1] === true) return Promise.resolve(0)
+    const retried = command.mock.calls.some(([route]) => route === '/element/second/value')
+    return Promise.resolve({ matches: retried, length: retried ? 2 : 0, focused: true, connected: true })
+  })
+
+  await expect(page.fillCharacters('input', 'ab', 'İl', { focusBeforeInput: true })).resolves.toBeUndefined()
+
+  expect(locate).toHaveBeenCalledTimes(2)
+  expect(command.mock.calls).toEqual([
+    ['/element/first/clear', 'POST', {}],
+    ['/element/first/value', 'POST', { text: 'ab' }],
+    ['/element/second/clear', 'POST', {}],
+    ['/element/second/value', 'POST', { text: 'a' }],
+    ['/element/second/value', 'POST', { text: 'b' }],
+  ])
+})
+
 test('reports incomplete focused iPhone input without logging the typed or expected text', async () => {
   const { page, read, locate } = fixture([
-    5, { matches: false, length: 4, focused: true, connected: true },
+    5, { matches: false, length: 4, focused: false, connected: true },
     0, { matches: false, length: 0, focused: false, connected: false },
   ], true)
   const write = vi.spyOn(process.stderr, 'write').mockImplementation(() => true)
@@ -447,7 +501,7 @@ test('reports incomplete focused iPhone input without logging the typed or expec
     expect(read).toHaveBeenCalledTimes(4)
     expect(write.mock.calls).toEqual([[
       'Incomplete iPhone text entry: ' + JSON.stringify([
-        { afterClear: 5, afterTyping: 4, focused: true, connected: true, commands: 1 },
+        { afterClear: 5, afterTyping: 4, focused: false, connected: true, commands: 1 },
         { afterClear: 0, afterTyping: 0, focused: false, connected: false, commands: 12 },
       ]) + '\n',
     ]])
