@@ -5,6 +5,7 @@ import { RequestError, useAction, useActiveTenantId, useApi, useCreationKey, use
 import { useMessages } from '../../i18n.js'
 import { PageHeading } from '../../page-heading.js'
 import { dashboardDetailPattern, dashboardPath, dashboardsPath, Link, matchPath, navigate, useRoute } from '../../router.js'
+import { AddMetric, DashboardMetrics } from './metrics.js'
 import { DashboardSettings } from './settings.js'
 
 function Visibility({ kind }: { readonly kind: Dashboard['definition']['visibility']['kind'] }) {
@@ -108,13 +109,12 @@ function DashboardView({ initial }: { readonly initial: Revision<Dashboard> }) {
           {!owner && <Badge>{t('dashboards.readOnly')}</Badge>}
         </div>
       </div>
-      {owner && <DashboardSettings record={record} onChange={setRecord} />}
+      {owner && <div className="flex flex-wrap gap-2">
+        <DashboardSettings record={record} onChange={setRecord} />
+        <AddMetric record={record} onChange={setRecord} />
+      </div>}
     </header>
-    <Card>
-      {definition.widgets.length > 0
-        ? <p className="m-0 text-sm text-(--wf-color-muted)">{t('dashboards.widgetCount', { count: definition.widgets.length })}</p>
-        : <EmptyState title={t('dashboards.noWidgets')} />}
-    </Card>
+    <DashboardMetrics key={record.etag} dashboard={record.value} />
   </div>
 }
 

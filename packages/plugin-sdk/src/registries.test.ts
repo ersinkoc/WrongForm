@@ -46,7 +46,7 @@ test('infers configuration and input across later-phase server contributions', (
     })
     ctx.dashboardWidgets.register({
       name: 'widget', label: { en: 'Widget' }, icon: 'chart', configSchema, defaultSize: { w: 2, h: 1 },
-      async query(cfg, scope) { return cfg.enabled ? scope.forms.list() : null },
+      async query(cfg, scope) { return cfg.enabled ? scope.formMetrics('form') : null },
     })
   })
   expect(setup).toBeTypeOf('function')

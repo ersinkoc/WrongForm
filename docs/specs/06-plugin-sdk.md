@@ -201,6 +201,8 @@ Tekrar içindeki doğrulamada `FieldValidationContext.siblingValues?.()` aynı g
 
 `dashboardWidgets.register` yerelleştirilmiş etiketi, 12 kolonlu grid için varsayılan boyutu, vld yapılandırma şemasını ve sorgu işlevini doğrular. Sorgu doğrulanmış yapılandırmayı alır ve yalnız eklentinin etkin olduğu güncel kuruluş isteğinde çalışır. İptal edilen istek veya kaldırılan eklenti yeni sonuç yayımlayamaz. Bkz. [ADR 1411](../adr/1411-store-analytics-dashboard-layouts.md).
 
+Pano sorgu bağlamındaki `formMetrics(formId)`, görüntüleyen üyenin güncel analitik okuma yetkisini ve varsa panonun çalışma alanını doğrular. Eklentiye form adı, UTC dönem ve üç toplu sayaç döner. Bağlam çağrı tamamlandığında sona erer (ADR 1414).
+
 Ödeme eklentisi kendi `payment-<sağlayıcı>/payment` alanında `paymentFieldPropsSchema` ve `expressions: { amount: 'money' }` kullanır. Form tutarı motor tarafından hesaplanır. Sunucu aktif alanı sahibi olan eklentinin kayıtlı ödeme sağlayıcısına bağlar. Bkz. [ADR 1392](../adr/1392-bind-form-payment-quotes.md).
 
 `checkoutAccount(config, signal)` yerel yapılandırma ve yetki anlık görüntüsünden `PaymentCheckoutAccount` döndürür. Özel `binding` değeri aynı hesabın aynı yapılandırma neslinde sabittir. `createIntent` yerel `reference` değerini en az 24 saat sağlayıcı idempotency anahtarı olarak kullanır. `getIntent` tahsilatta elde edilen, provizyonda tahsil edilebilir küçük birim tutarını döndürür. Her iki çağrı da `AbortSignal` alır. Bkz. [ADR 1394](../adr/1394-verify-respondent-payments.md).

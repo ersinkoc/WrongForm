@@ -1,7 +1,9 @@
 import { v } from '@oxog/vld'
 import { dashboardDefinitionSchema, dashboardIdSchema, dashboardSchema, dashboardSummarySchema, dashboardsPageSchema, newId, WfError } from '@wrongform/kernel'
 import type { Dashboard, DashboardDefinition, SqlExecutor, TenantContentRouter, WrongformKernel } from '@wrongform/kernel'
-import { dashboardScopeKindSchema, dashboardScopeOptionSchema, dashboardScopeOptionsSchema } from '@wrongform/kernel'
+import { dashboardMetricSchema, dashboardScopeKindSchema, dashboardScopeOptionSchema, dashboardScopeOptionsSchema,
+  dashboardWidgetIdSchema, formAnalyticsTotalsSchema, readTenantPermissions } from '@wrongform/kernel'
+import { formIdSchema } from '../../api/schemas/forms.js'
 import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
 import type { HttpParameter, HttpRoute } from '../../http/route.js'
 import { canonicalJsonHash } from '../canonical-json.js'
@@ -11,10 +13,13 @@ import { page, pagination, paging } from '../tenancy/pagination.js'
 import { checkRevision, etagHeader, ifMatch, recordTag } from '../tenancy/record-revision.js'
 import { tenantManagement } from '../tenancy/tenant-management.js'
 import type { ManagementScope, TenantManagementKernel } from '../tenancy/tenant-management.js'
+import { defaultAnalyticsPeriod } from './analytics-routes.js'
+import { loadForm } from './form-records.js'
 
 type DashboardKernel = TenantManagementKernel & Pick<WrongformKernel, 'registries' | 'isCurrentPlugin'>
 type DashboardWidget = { readonly id: string; readonly type: string; readonly config?: unknown }
 const dashboardId: HttpParameter = { name: 'id', in: 'path', required: true, schema: dashboardIdSchema }
+const widgetId: HttpParameter = { name: 'widgetId', in: 'path', required: true, schema: dashboardWidgetIdSchema }
 const path = '/api/v1/dashboards'
 const itemPath = `${path}/{id}` as const
 const dates = { createdAt: v.date(), updatedAt: v.date() }
@@ -26,6 +31,7 @@ const visible = `tenant_id = $1 AND (definition->>'workspaceId' IS NULL OR defin
   AND (created_by = $2 OR definition->'visibility'->>'kind' = 'tenant'
     OR (definition->'visibility'->>'kind' = 'roles' AND (definition->'visibility'->'roleKeys') ? $4::text))`
 const noStore = { 'Cache-Control': 'private, no-store' }
+const unavailableWidget = () => new WfError('dashboard.widget.not_found', 'The dashboard widget is unavailable')
 
 async function dashboardAccess(authority: SqlExecutor, scope: ManagementScope) {
   const [record] = await authority.query(`
@@ -67,19 +73,65 @@ async function validateTargets(authority: SqlExecutor, access: Awaited<ReturnTyp
   }
 }
 
+function currentWidget(kernel: DashboardKernel, enabled: Awaited<ReturnType<typeof effectivePluginInstallations>>, type: string) {
+  const provider = kernel.registries.dashboardWidgets.get(type)
+  const installation = provider && enabled.get(provider.pluginId)
+  return provider && installation && kernel.isCurrentPlugin?.(provider.pluginId, installation.candidate) ? provider : undefined
+}
+
 async function validateWidgets(kernel: DashboardKernel, authority: SqlExecutor, tenantId: string, definition: DashboardDefinition, previous?: DashboardDefinition) {
   const existing = new Map<string, string>(previous?.widgets.map((widget: DashboardWidget) => [widget.id, canonicalJsonHash(widget)]))
   const changed: readonly DashboardWidget[] = definition.widgets.filter((widget: DashboardWidget) => existing.get(widget.id) !== canonicalJsonHash(widget))
   if (changed.length === 0) return
   const enabled = await effectivePluginInstallations(authority, tenantId)
   for (const widget of changed) {
-    const provider = kernel.registries.dashboardWidgets.get(widget.type)
-    const installation = provider && enabled.get(provider.pluginId)
-    if (!provider || !installation || !kernel.isCurrentPlugin?.(provider.pluginId, installation.candidate) ||
-        !provider.configSchema.safeParse(widget.config).success) {
+    const provider = currentWidget(kernel, enabled, widget.type)
+    if (!provider?.configSchema.safeParse(widget.config).success) {
       throw new WfError('validation.dashboard_widget', 'Choose an available widget with valid configuration')
     }
   }
+}
+
+async function queryDashboardWidget(kernel: DashboardKernel, tx: SqlExecutor, authority: SqlExecutor, scope: ManagementScope,
+  dashboard: Dashboard, id: string, request: Request) {
+  const widget: DashboardWidget | undefined = dashboard.definition.widgets.find((item: DashboardWidget) => item.id === id)
+  if (!widget) throw unavailableWidget()
+  const enabled = await effectivePluginInstallations(authority, scope.tenantId)
+  const provider = currentWidget(kernel, enabled, widget.type)
+  if (!provider?.configSchema.safeParse(widget.config).success) throw unavailableWidget()
+  const permissions = await readTenantPermissions(authority, scope.actor.id, scope.tenantId)
+  if (!permissions) throw unavailableWidget()
+  const locale = kernel.requests.require().locale
+  const lifetime = new AbortController()
+  const signal = AbortSignal.any([request.signal, lifetime.signal])
+  const formScope = { ...scope, permissions, locale }
+  try {
+    const result = await provider.query(widget.config, {
+      tenantId: scope.tenantId, locale, signal,
+      async formMetrics(formId) {
+        signal.throwIfAborted()
+        const form = await loadForm(tx, formScope, formIdSchema.parse(formId), 'analytics:read', false, authority)
+        if (dashboard.definition.workspaceId && dashboard.definition.workspaceId !== form.workspaceId) throw unavailableWidget()
+        const { from, to } = defaultAnalyticsPeriod(scope.now)
+        const [row] = await tx.query(`
+          SELECT COALESCE(sum(views), 0)::float8 AS views, COALESCE(sum(starts), 0)::float8 AS starts,
+            COALESCE(sum(submissions), 0)::float8 AS submissions
+          FROM plugin_analytics.daily_form
+          WHERE tenant_id = $1 AND form_id = $2 AND day BETWEEN $3::date AND $4::date
+        `, [scope.tenantId, form.id, from, to])
+        signal.throwIfAborted()
+        return { title: form.title, from, to, totals: formAnalyticsTotalsSchema.parse(row) }
+      },
+    })
+    const parsed = dashboardMetricSchema.safeParse(result)
+    if (!parsed.success) throw unavailableWidget()
+    return parsed.data
+  } catch (error) {
+    if (error instanceof WfError && ['forms.not_found', 'workspace.not_found', 'auth.forbidden', 'plugin.permission_denied'].includes(error.code)) {
+      throw unavailableWidget()
+    }
+    throw error
+  } finally { lifetime.abort() }
 }
 
 export function createDashboardRoutes(kernel: DashboardKernel, content?: Pick<TenantContentRouter, 'read' | 'write'>): readonly HttpRoute[] {
@@ -100,6 +152,19 @@ export function createDashboardRoutes(kernel: DashboardKernel, content?: Pick<Te
         return (await tx.query(sql, [scope.tenantId, after, limit + 1])).map(result => dashboardScopeOptionSchema.parse(result))
       })
       return jsonResponse(dashboardScopeOptionsSchema.parse(page(collection, entries, limit)), 200, noStore)
+    },
+  }, {
+    path: `${itemPath}/widgets/{widgetId}`, method: 'get', operationId: 'getDashboardWidget', summary: 'Read an authorized dashboard metric',
+    authentication: 'required', parameters: [dashboardId, widgetId],
+    responses: { 200: { description: 'Dashboard metric from the saved source', schema: dashboardMetricSchema } },
+    async handler({ request, params }) {
+      const id = dashboardIdSchema.parse(params.id)
+      const widget = dashboardWidgetIdSchema.parse(params.widgetId)
+      const result = await read(async (tx, scope, _, authority) => {
+        const record = await readDashboard(tx, await dashboardAccess(authority, scope), id)
+        return queryDashboardWidget(kernel, tx, authority, scope, record, widget, request)
+      })
+      return jsonResponse(result, 200, noStore)
     },
   }, {
     path, method: 'get', operationId: 'listDashboards', summary: 'List visible analytics dashboards',

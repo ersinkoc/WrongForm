@@ -9,6 +9,11 @@ import { withFormReadScope } from './form-access.js'
 import { loadForm } from './form-records.js'
 
 const dayMs = 86_400_000
+export function defaultAnalyticsPeriod(now: Date) {
+  const yesterday = now.getTime() - dayMs
+  const day = (time: number) => new Date(time).toISOString().slice(0, 10)
+  return { from: day(yesterday - 29 * dayMs), to: day(yesterday) }
+}
 const versionParameter = v.string().regex(/^[1-9][0-9]{0,9}$/u)
 const parameters: readonly HttpParameter[] = [
   { in: 'path', name: 'id', required: true, schema: formIdSchema },
@@ -19,20 +24,19 @@ const parameters: readonly HttpParameter[] = [
 
 function reportFilter(url: string, now: Date) {
   const { searchParams } = new URL(url)
-  const yesterday = new Date(now.getTime() - dayMs)
-  const latest = yesterday.toISOString().slice(0, 10)
+  const period = defaultAnalyticsPeriod(now)
   const from = searchParams.get('from')
   const to = searchParams.get('to')
   const version = searchParams.get('version')
   const selected = version === null ? null : analyticsVersionSchema.safeParse(Number(version))
   if (selected && !selected.success) throw new WfError('validation.analytics_version', 'Enter a valid publication number')
   if ((from === null) !== (to === null) || (from !== null && to !== null &&
-    (from > to || to > latest || Date.parse(to) - Date.parse(from) >= 366 * dayMs))) {
+    (from > to || to > period.to || Date.parse(to) - Date.parse(from) >= 366 * dayMs))) {
     throw new WfError('validation.analytics_period', 'Choose up to 366 completed UTC days')
   }
   return {
-    from: from ?? new Date(yesterday.getTime() - 29 * dayMs).toISOString().slice(0, 10),
-    to: to ?? latest,
+    from: from ?? period.from,
+    to: to ?? period.to,
     version: selected?.data ?? null,
   }
 }

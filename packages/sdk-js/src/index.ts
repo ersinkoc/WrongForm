@@ -1,6 +1,6 @@
 import { workflowAnalyticsListSchema, workflowAnalyticsSchema } from '@wrongform/schema'
-import { dashboardSchema, dashboardScopeOptionsSchema, dashboardsPageSchema } from '@wrongform/schema'
-import type { Dashboard, DashboardDefinition, DashboardScopeKind, DashboardScopeOptions, DashboardsPage } from '@wrongform/schema'
+import { dashboardMetricSchema, dashboardSchema, dashboardScopeOptionsSchema, dashboardsPageSchema } from '@wrongform/schema'
+import type { Dashboard, DashboardDefinition, DashboardMetric, DashboardScopeKind, DashboardScopeOptions, DashboardsPage } from '@wrongform/schema'
 import type { WorkflowAnalytics, WorkflowAnalyticsList } from '@wrongform/schema'
 export type { WorkflowAnalytics, WorkflowAnalyticsList } from '@wrongform/schema'
 import type { RespondentAnalyticsEvent } from '@wrongform/schema'
@@ -81,6 +81,7 @@ export type { WebhookEventType } from '@wrongform/schema'
 export type { DocumentRevocationInput, DocumentSigningPolicy, InboxPaymentStatus, PaymentRefundReceipt, RespondentReceiptDocument, ResponseDocument, SubmissionPayment, WorkflowInboxFilter } from '@wrongform/schema/inbox'
 export type { Dashboard, DashboardDefinition, DashboardsPage } from '@wrongform/schema'
 export type { DashboardScopeKind, DashboardScopeOptions } from '@wrongform/schema'
+export type { DashboardMetric } from '@wrongform/schema'
 export type { WebhookAttempt, WebhookDelivery, WebhookDeliveryDetail, WebhookInput, WebhookSettings, WebhookUpdate } from './webhook-settings.js'
 export type { TenantApiKey, TenantMember, TenantRole, Workspace, WorkspaceGrant, WrongformFieldIssue } from './schemas.js'
 export type { ReadableFormWorkspace } from './schemas.js'
@@ -760,6 +761,8 @@ function createWorkflowDesignClient(send: ReturnType<typeof createWrongformReque
 
 function createDashboardClient(send: ReturnType<typeof createWrongformRequest>) {
   return {
+    dashboardWidget: (id: string, widgetId: string, signal?: AbortSignal): Promise<DashboardMetric> =>
+      json(send(resource(resource('/dashboards', id) + '/widgets', widgetId), 'GET', undefined, signal), dashboardMetricSchema),
     dashboardScopeOptions: (kind: DashboardScopeKind, cursor?: string | null, signal?: AbortSignal): Promise<DashboardScopeOptions> =>
       json(send(withCursor('/dashboards/options?' + new URLSearchParams({ kind }), cursor), 'GET', undefined, signal), dashboardScopeOptionsSchema),
     dashboards: (cursor?: string | null, signal?: AbortSignal): Promise<DashboardsPage> =>

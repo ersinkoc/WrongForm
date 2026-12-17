@@ -3,7 +3,7 @@ import { v } from '@oxog/vld'
 const columns = 12
 const rows = 256
 const widgetLimit = 48
-const widgetId = v.string().regex(/^[A-Za-z0-9][A-Za-z0-9_-]{0,62}$/u)
+export const dashboardWidgetIdSchema = v.string().regex(/^[A-Za-z0-9][A-Za-z0-9_-]{0,62}$/u)
 const widgetType = v.string().regex(/^[a-z][a-z0-9-]{1,39}\/[a-z][a-z0-9-]{0,62}$/u)
 const workspaceId = v.string().regex(/^ws_[0-9A-HJKMNP-TV-Z]{26}$/u)
 const roleKey = v.string().regex(/^[a-z0-9][a-z0-9-]{1,47}$/u)
@@ -15,12 +15,12 @@ export const dashboardWidgetSizeSchema = v.strictObject({
 })
 
 const box = dashboardWidgetSizeSchema.extend({
-  widgetId,
+  widgetId: dashboardWidgetIdSchema,
   x: v.number().int().min(0).max(columns - 1),
   y: v.number().int().min(0).max(rows - 1),
 }).refine(cell => cell.x + cell.w <= columns && cell.y + cell.h <= rows, 'Widget position is outside the dashboard grid.')
 
-const widget = v.strictObject({ id: widgetId, type: widgetType, config: v.json() })
+const widget = v.strictObject({ id: dashboardWidgetIdSchema, type: widgetType, config: v.json() })
 const visibility = v.discriminatedUnion('kind', [
   v.strictObject({ kind: v.literal('private') }),
   v.strictObject({ kind: v.literal('tenant') }),
@@ -72,3 +72,14 @@ export const dashboardScopeOptionsSchema = v.strictObject({
 })
 export type DashboardScopeKind = v.infer<typeof dashboardScopeKindSchema>
 export type DashboardScopeOptions = v.infer<typeof dashboardScopeOptionsSchema>
+
+const metric = v.enum(['views', 'starts', 'submissions'])
+const day = v.iso.date()
+export const dashboardMetricConfigSchema = v.strictObject({
+  formId: v.string().regex(/^frm_[0-9A-HJKMNP-TV-Z]{26}$/u),
+  metric,
+})
+export const dashboardMetricSchema = v.strictObject({
+  kind: v.literal('metric'), metric, title: v.string(), value: v.number().int().nonnegative(), from: day, to: day,
+})
+export type DashboardMetric = v.infer<typeof dashboardMetricSchema>

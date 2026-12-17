@@ -1,7 +1,6 @@
 import type { ContributionIssue } from '@wrongform/engine'
-import type { FormSchema, NodeType, Text } from '@wrongform/schema'
+import type { FormAnalyticsFunnel, FormSchema, NodeType, Text } from '@wrongform/schema'
 import type { AiFeature } from './ai.js'
-import type { ServerContext } from './server.js'
 import type { ClientComponent, VldSchema } from './types.js'
 
 export interface FormTemplateDef {
@@ -39,8 +38,7 @@ export interface WidgetQueryContext {
   readonly tenantId: string
   readonly locale: string
   readonly signal: AbortSignal
-  readonly forms: ServerContext['forms']
-  readonly submissions: ServerContext['submissions']
+  formMetrics(formId: string): Promise<Pick<FormAnalyticsFunnel, 'title' | 'from' | 'to' | 'totals'>>
 }
 
 export interface DashboardWidgetDef<Config = unknown, Result = unknown> {

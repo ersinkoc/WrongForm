@@ -1,6 +1,6 @@
 import { fileURLToPath } from 'node:url'
 import { v } from '@oxog/vld'
-import { createIdentitySessions, createWrongformKernel, newId, runMigrations, systemRolePermissions } from '@wrongform/kernel'
+import { createIdentitySessions, createWrongformKernel, emptySchema, newId, runMigrations, systemRolePermissions } from '@wrongform/kernel'
 import { createDashboardRoutes, createHttpApp, createSessionAuthenticator, sessionCookies } from '@wrongform/server'
 import { expect, test } from 'vitest'
 import { identityDatabase } from './identity-test-fixture.js'
@@ -11,10 +11,10 @@ const route = '/api/v1/dashboards'
 const roles = ['owner', 'admin', 'editor', 'reviewer', 'viewer'] as const
 const analytics = { id: 'analytics', version: '0.1.0', dependsOn: {} }
 const definition = { name: 'Monthly report', visibility: { kind: 'private' }, widgets: [], layout: [] }
-const widgetDefinition = {
-  widgets: [{ id: 'total', type: 'analytics/count', config: { metric: 'submissions' } }],
+const widgetDefinition = (formId: string) => ({
+  widgets: [{ id: 'total', type: 'analytics/count', config: { formId, metric: 'submissions' } }],
   layout: [{ widgetId: 'total', x: 0, y: 0, w: 4, h: 2 }],
-}
+})
 
 test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('enforces dashboard management and sharing for every default role in two organizations', async () => {
   await withTestDatabase(async ({ pool }) => {
@@ -27,7 +27,12 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('enforces dashboard man
       await pool.query(`INSERT INTO core.plugin_installations (plugin_id,version,trust,manifest,status,candidate_digest)
         VALUES ('analytics','0.1.0','core','{}','installed','dashboard-fixture')`)
       kernel.registries.dashboardWidgets.registerForReload('analytics', { name: 'count', icon: 'chart', label: { en: 'Count' },
-        defaultSize: { w: 4, h: 2 }, configSchema: v.strictObject({ metric: v.literal('submissions') }), query: async () => 0 })
+        defaultSize: { w: 4, h: 2 }, configSchema: v.strictObject({ formId: v.string(), metric: v.literal('submissions') }),
+        async query(input, context) {
+          const { formId, metric } = v.strictObject({ formId: v.string(), metric: v.literal('submissions') }).parse(input)
+          const { totals, title, from, to } = await context.formMetrics(formId)
+          return { kind: 'metric', metric, title, value: totals[metric], from, to }
+        } })
       const { resolvePermissions } = kernel.authorization ?? expect.unreachable('Expected authorization')
       const sessions = createIdentitySessions(database, { masterKey: key })
       const app = createHttpApp({ version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
@@ -61,7 +66,24 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('enforces dashboard man
           members.set(role, await actor(tenantId, roleId, slug + '-' + role))
           ids.set(role, roleId)
         }
-        return { tenantId, workspaceId, members, ids }
+        const formId = newId('frm')
+        const version = newId('fv')
+        const author = newId('usr')
+        await pool.query('INSERT INTO core.users (id,name,email) VALUES ($1,$2,$3)', [author, 'Form author', slug + '-author@example.test'])
+        await pool.query(`
+          INSERT INTO core.forms (id,tenant_id,workspace_id,title,slug,status,draft_schema,created_by)
+          VALUES ($1,$2,$3,'Support form','support','published',$4,$5)
+        `, [formId, tenantId, workspaceId, emptySchema('en'), author])
+        await pool.query(`
+          INSERT INTO core.form_versions (id,tenant_id,form_id,version,schema,schema_hash,plugin_lock,draft_rev,published_by)
+          VALUES ($1,$2,$3,1,$4,'fixture','{}',0,$5)
+        `, [version, tenantId, formId, emptySchema('en'), author])
+        await pool.query(`
+          INSERT INTO plugin_analytics.daily_form (tenant_id,day,form_id,form_version_id,locale,device,views,starts,submissions)
+          VALUES ($1,(now() AT TIME ZONE 'UTC')::date - 1,$2,$3,'en','desktop',14,8,7),
+            ($1,(now() AT TIME ZONE 'UTC')::date,$2,$3,'en','desktop',60,50,40)
+        `, [tenantId, formId, version])
+        return { tenantId, workspaceId, formId, members, ids }
       }
       const teams = [await organization('first'), await organization('second')] as const
       const [first, second] = teams
@@ -75,12 +97,13 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('enforces dashboard man
       const created = new Map<string, string>()
       for (const [current, foreign] of [[first, second], [second, first]] as const) {
         const owner = current.members.get('owner') ?? expect.unreachable()
-        const creation = await owner(route, 'POST', { ...definition, workspaceId: current.workspaceId, ...widgetDefinition })
+        const configured = widgetDefinition(current.formId)
+        const creation = await owner(route, 'POST', { ...definition, workspaceId: current.workspaceId, ...configured })
         expect(creation.status, await creation.clone().text()).toBe(201)
         const id = await getId(creation)
         created.set(current.tenantId, id)
         const path = route + '/' + id
-        const shared = { ...definition, workspaceId: current.workspaceId, ...widgetDefinition, visibility: { kind: 'roles', roleKeys: ['admin'] } }
+        const shared = { ...definition, workspaceId: current.workspaceId, ...configured, visibility: { kind: 'roles', roleKeys: ['admin'] } }
         const updated = await owner(path, 'PATCH', shared, { 'If-Match': getTag(creation) })
         expect(updated.status).toBe(200)
         for (const [role, member] of current.members) {
@@ -97,10 +120,14 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('enforces dashboard man
             expect(next.items.map(item => item.id)).toEqual(['owner', 'reviewer', 'viewer'])
           }
           expect((await member(path)).status).toBe(manages ? 200 : 403)
+          const metric = await member(path + '/widgets/total')
+          expect(metric.status).toBe(manages ? 200 : 403)
+          if (manages) expect(await metric.json()).toMatchObject({ kind: 'metric', title: 'Support form', value: 7 })
           expect((await member(route, 'POST', definition)).status).toBe(manages ? 201 : 403)
           expect((await member(path, 'PATCH', shared, { 'If-Match': getTag(updated) })).status).toBe(role === 'owner' ? 200 : 403)
         }
         expect((await (foreign.members.get('owner') ?? expect.unreachable())(path)).status).toBe(404)
+        expect((await (foreign.members.get('owner') ?? expect.unreachable())(path + '/widgets/total')).status).toBe(404)
       }
       const owner = first.members.get('owner') ?? expect.unreachable()
       const admin = first.members.get('admin') ?? expect.unreachable()
@@ -127,13 +154,30 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('enforces dashboard man
       expect(edits.map(response => response.status).sort()).toEqual([200, 409])
       expect((await admin(privatePath)).status).toBe(200)
       expect((await anotherOwner(privatePath)).status).toBe(200)
-      expect((await owner(route, 'POST', { ...definition, ...widgetDefinition, widgets: [
+      expect((await owner(route, 'POST', { ...definition, ...widgetDefinition(first.formId), widgets: [
         { id: 'total', type: 'analytics/count', config: { metric: 'unknown' } },
       ] })).status).toBe(422)
       expect((await owner(route, 'POST', { ...definition, workspaceId: second.workspaceId })).status).toBe(422)
       expect((await owner(route, 'POST', { ...definition, visibility: { kind: 'roles', roleKeys: ['missing'] } })).status).toBe(422)
+      const metricPath = roleRestricted + '/widgets/total'
+      expect((await anotherOwner(metricPath)).status).toBe(404)
+      await pool.query("UPDATE core.roles SET permissions = array_remove(permissions, 'analytics:read') WHERE tenant_id = $1 AND key = 'admin'", [first.tenantId])
+      expect((await admin(roleRestricted)).status).toBe(200)
+      expect((await admin(metricPath)).status).toBe(404)
+      const foreignSource = await owner(route, 'POST', { ...definition, ...widgetDefinition(second.formId) })
+      expect(foreignSource.status).toBe(201)
+      expect((await owner(route + '/' + await getId(foreignSource) + '/widgets/total')).status).toBe(404)
+      const missingWidget = roleRestricted + '/widgets/unknown'
+      expect((await owner(missingWidget)).status).toBe(404)
+      const separateWorkspace = newId('ws')
+      await pool.query("INSERT INTO core.workspaces (id,tenant_id,name) VALUES ($1,$2,'Elsewhere')", [separateWorkspace, first.tenantId])
+      const mismatchedScope = await owner(route, 'POST', { ...definition, workspaceId: separateWorkspace, ...widgetDefinition(first.formId) })
+      expect(mismatchedScope.status).toBe(201)
+      expect((await owner(route + '/' + await getId(mismatchedScope) + '/widgets/total')).status).toBe(404)
+      await pool.query("UPDATE core.tenant_plugins SET enabled = false WHERE tenant_id = $1 AND plugin_id = 'analytics'", [first.tenantId])
+      expect((await owner(metricPath)).status).toBe(404)
       await pool.query('UPDATE core.workspaces SET archived_at = clock_timestamp() WHERE tenant_id = $1 AND id = $2', [first.tenantId, first.workspaceId])
-      expect(page.parse(await (await owner(options + 'workspaces')).json()).items).toEqual([])
+      expect(page.parse(await (await owner(options + 'workspaces')).json()).items).toEqual([{ id: separateWorkspace }])
       expect((await owner(roleRestricted)).status).toBe(404)
       expect(page.parse(await (await owner()).json()).items.map(item => item.id)).not.toContain(created.get(first.tenantId))
     } finally { await kernel.stop() }

@@ -1259,6 +1259,7 @@ Yayımlanmış akışın takip ayarındaki isteğe bağlı durum e-postası, as�
 | `GET/POST /api/v1/dashboards` | Kuruluş oturumu ve `analytics:manage` |
 | `GET /api/v1/dashboards/options?kind=roles\|workspaces` | Kuruluş oturumu ve `analytics:manage` |
 | `GET/PATCH /api/v1/dashboards/:id` | Kuruluş oturumu ve `analytics:manage`. Yazma için pano sahibi ve `If-Match` |
+| `GET /api/v1/dashboards/:id/widgets/:widgetId` | Etkin kuruluş oturumu, görünür pano ve kaynakta `analytics:read` |
 | `DELETE /api/v1/dashboards/:id` (planlanan) | `analytics:manage` |
 | `GET /api/v1/forms/:id/analytics/workflows` | Formun çalışma alanında `analytics:read` |
 | `GET /api/v1/workflows/:id/analytics?version&days` | İş akışının form çalışma alanında `analytics:read` |
@@ -1266,6 +1267,8 @@ Yayımlanmış akışın takip ayarındaki isteğe bağlı durum e-postası, as�
 Pano listesi görünür özetleri sayfalar. Oluşturma ve güncelleme girdisi tam pano tanımıdır. Tek pano okuması yapılandırmayı ve `ETag` başlığını döndürür. Oluşturma `Idempotency-Key` ile tekrar kullanılabilir. Çalışma alanı ve paylaşım rolleri birincilde doğrulanır (ADR 1412).
 
 Pano hedef seçicisi etkin rol anahtarlarını veya etkin çalışma alanı kimliklerini görünen adlarıyla birincilden sayfalar. Kayıtlar `{ id, name }` biçimindedir (ADR 1413).
+
+Pano bileşeni ucu yalnız kayıtlı yapılandırmayı çalıştırır. İlk yanıt türü `{ kind: 'metric', metric, title, value, from, to }` ile son 30 tamamlanmış UTC gününün sayacıdır. Okunamayan kaynak veya bileşen 404 döner (ADR 1414).
 
 Form hunisi ve alan raporu varsayılan olarak dün biten son 30 UTC gününü okur. `from` ve `to` birlikte verilirse iki sınır da dahildir ve en fazla 366 tamamlanmış günü kapsar. `version` pozitif yayın numarasıdır. Huni sayı, günlük seri, yayın, dil ve cihaz kırılımlarını içerir. Alan ucu sayfa ve alan sayaçlarıyla toplam süreleri döndürür. Her iki uç formun çalışma alanında `analytics:read` ister (ADR 1372).
 

@@ -57,6 +57,8 @@ Pano yönetimi etkin kuruluş oturumu ve `analytics:manage` gerektirir. Oluştur
 
 Yönetim arayüzü görünür panoları listeler. Yeni pano özel başlar. Sahip ad, çalışma alanı ve paylaşımı düzenlerken grid ve widget tanımları korunur. Çakışan kayıtta kullanıcı açıkça yeniden yükleyene kadar forma yazdığı değerler kalır (ADR 1413).
 
+İlk bileşen, bir formun tamamlanmış son 30 UTC günündeki görüntüleme, başlatma veya gönderim sayısını gösterir. Pano paylaşımı kaynak formun analitik izinlerini genişletmez. Çalışma alanına bağlı panolarda kaynak aynı çalışma alanında olmalıdır. Yönetim arayüzü yeni sayacı ilk boş grid konumuna yerleştirir (ADR 1414).
+
 ### 2.3 MCP server (`mcp` eklentisi)
 
 - Taşıma: `/api/v1/plugins/mcp/mcp` üzerinde durumsuz Streamable HTTP ve vld doğrulamalı JSON-RPC. Her istek etkin kuruluş eklentisi ve geçerli tenant API anahtarı gerektirir. İlk `list_forms` aracı mevcut REST sorgusunu ve sayfalamayı kullanır. Bkz. ADR 1383.
@@ -240,7 +242,7 @@ Bölümler: Başlarken, Form oluşturma, Kurallar (ifade dili referansı, `05`'t
 
 ### P8-T03 — Dashboard'lar
 - [ ] Durum
-- Bağımlılık: P8-T02, P8-T03c
+- Bağımlılık: P8-T02, P8-T03d
 - Referans: §2.2
 - Dosyalar: `plugins/analytics/src/dashboards/*`
 - İş: `dashboardWidgets` registry'si, çekirdek widget'lar, grid editör (dragkit), paylaşım, zamanlanmış PDF rapor.
@@ -266,6 +268,13 @@ Bölümler: Başlarken, Form oluşturma, Kurallar (ifade dili referansı, `05`'t
 - Referans: §2.2, `07 §4.10`, ADR 1413
 - Dosyalar: yönetim pano sayfaları ve çevirileri, pano paylaşım hedefleri API'si ve JS istemcisi
 - Kabul kriterleri: Yönetici pano oluşturup dizinden açar. Pano sahibi etkin çalışma alanı ve rol seçer, paylaşım ayarlarını kaydeder. Paylaşılan panoyu diğer yönetici salt okunur açar. Eski ETag ile yapılan düzenlemede bekleyen girdi korunur.
+
+### P8-T03d — Pano KPI bileşenini yetkili form analitiğine bağla
+- [x] Durum
+- Bağımlılık: P8-T03c
+- Referans: §2.2, `06`, `07 §4.10`, ADR 1414
+- Dosyalar: analitik pano bileşeni, SDK bağlamı, pano bileşen API'si ve yönetim arayüzü
+- Kabul kriterleri: Pano sahibi sayaç ekler ve gerçek günlük toplamlar kartta görünür. Paylaşılan pano okuyucusu ancak kaynak formda güncel analitik okuma yetkisi varsa sonucu alır. Kapsam dışı form ve devre dışı eklenti sonucu açığa çıkarmaz.
 
 ### P8-T04a — MCP taşıması ve form listesi
 - [x] Durum
