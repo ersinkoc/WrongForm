@@ -1,3 +1,4 @@
+import type { RespondentAnalyticsEvent } from '@wrongform/schema'
 import {
   responseWorkflowsSchema, workflowDraftSchema, workflowListSchema, workflowRunAcceptedSchema, workflowRunTimelineSchema,
   workflowSimulationInputSchema, workflowSimulationResultSchema, workflowStepCatalogueSchema, workflowTaskDecisionSchema,
@@ -90,7 +91,7 @@ export type { AiConnection, ModelPrice, ModelPriceInput, ModelPrices, TenantAiSe
 export { formRestoreResultSchema, formVersionDetailSchema, formVersionIdentity, formVersionSnapshot, formVersionSummary, formVersionsSchema, restoreFormSchema } from './schemas.js'
 export type { BuilderCatalogField, BuilderCatalogValidator, BulkFormLink, FormLink, FormListRecord, FormMetadata, FormRestoreInput, FormRestoreResult, FormStatus, FormTemplateSummary, FormVersionDetail, FormVersionSummary, FormWorkspaceOption } from './schemas.js'
 export { bulkLinkRecipientsSchema } from './schemas.js'
-export type { FormSchema, FormSchemaDiff, FormVersionDiff } from '@wrongform/schema'
+export type { FormSchema, FormSchemaDiff, FormVersionDiff, RespondentAnalyticsEvent } from '@wrongform/schema'
 export { localeDirection } from '@wrongform/schema'
 export { verifyWebhook } from './webhooks.js'
 export { themeTokensSchema } from '@wrongform/schema'
@@ -381,6 +382,9 @@ export function createRespondentClient(options: Pick<WrongformClientOptions, 'fe
     async start(input: StartRespondentInput, formVersion?: string, signal?: AbortSignal) {
       const result = await send(collection, 'POST', input, signal, formVersion ? { headers: { 'X-WF-Form-Version': formVersion } } : {})
       return startedRespondent.parse(await result.json())
+    },
+    async recordAnalytics(id: string, token: string, events: readonly RespondentAnalyticsEvent[], keepalive = false) {
+      await send(session(id) + '/events', 'POST', { events }, undefined, { ...bearer(token), keepalive })
     },
     async sendVerification(id: string, token: string, channel: VerificationChannel, value: string, signal?: AbortSignal) {
       await send(session(id) + '/verify/' + channel + '/start', 'POST', { value }, signal, bearer(token))

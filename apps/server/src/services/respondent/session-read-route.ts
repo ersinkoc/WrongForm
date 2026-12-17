@@ -13,6 +13,7 @@ import type { DraftKeys } from './session-draft-storage.js'
 
 interface RespondentReadDependencies {
   readonly database: DatabasePools
+  readonly analyticsAvailable?: boolean
   readonly kernel: Pick<WrongformKernel, 'hooks' | 'listClientBundles' | 'registries' | 'requests'>
   readonly draftKeys?: DraftKeys
   readonly content?: Pick<TenantContentRouter, 'read' | 'write'>
@@ -25,7 +26,7 @@ const responses = {
   401: { description: 'Missing, expired or invalid form session credential' }, 410: { description: 'Closed form link' },
 }
 
-async function bootstrapResponse({ database, kernel, content }: RespondentReadDependencies, requestId: string, {
+async function bootstrapResponse({ database, kernel, content, analyticsAvailable = false }: RespondentReadDependencies, requestId: string, {
   respondent, draft, scripts,
 }: {
   readonly respondent: StoredRespondent
@@ -38,7 +39,7 @@ async function bootstrapResponse({ database, kernel, content }: RespondentReadDe
   ])
   const plugins = lockedRuntimeBundles(bundles, respondent.form.pluginLock)
   const bootstrap = await createRespondentBootstrap(respondent, { ...presentation, requestId, plugins, kernel,
-    verified: respondent.verified, scripts, ...(draft && { draft }) })
+    verified: respondent.verified, scripts, analyticsAvailable, ...(draft && { draft }) })
   return jsonResponse(bootstrap, 200, { 'Cache-Control': 'no-store' })
 }
 

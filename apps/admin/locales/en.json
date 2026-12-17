@@ -1891,6 +1891,8 @@
   "builder.responseRetentionHelp.delete": "The response, its private attachments, and linked documents are permanently removed.",
   "builder.publishRetention.anonymize": "After publication, existing and new responses will be anonymized once they are {days} days old.",
   "builder.publishRetention.delete": "After publication, existing and new responses will be permanently deleted with their attachments and documents once they are {days} days old.",
+  "builder.responseAnalytics": "Collect form analytics",
+  "builder.responseAnalyticsHelp": "Measure views, interactions, and completions in the next published version. Form answers stay out of analytics.",
   "builder.responseDraftHeading": "Drafts",
   "builder.responseSaveProgress": "Save progress",
   "builder.responseResumeDays": "Days to resume",

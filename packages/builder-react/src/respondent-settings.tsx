@@ -17,6 +17,7 @@ const none = 'no-verification'
 
 interface ResponseOptions {
   readonly saveAndResume: Settings['saveAndResume']
+  readonly analyticsEnabled: boolean
   readonly verification: Configuration
   readonly embedOrigins: readonly string[]
   readonly retention: Retention
@@ -30,7 +31,7 @@ interface ResponseSettingsProps {
 }
 
 function responseOptions({ settings }: FormSchema): ResponseOptions {
-  return { saveAndResume: settings.saveAndResume, verification: settings.verification,
+  return { saveAndResume: settings.saveAndResume, verification: settings.verification, analyticsEnabled: settings.analytics.enabled,
     embedOrigins: settings.embed?.allowedOrigins ?? [], retention: settings.retention }
 }
 
@@ -64,7 +65,8 @@ function parseEmbedOrigins(input: string) {
 }
 
 function sameOptions(first: ResponseOptions, second: ResponseOptions): boolean {
-  return sameResume(first.saveAndResume, second.saveAndResume) && sameVerification(first.verification, second.verification)
+  return first.analyticsEnabled === second.analyticsEnabled
+    && sameResume(first.saveAndResume, second.saveAndResume) && sameVerification(first.verification, second.verification)
     && sameEmbedOrigins(first.embedOrigins, second.embedOrigins) && sameRetention(first.retention, second.retention)
 }
 
@@ -82,6 +84,9 @@ export function respondentSettingsOperations(schema: FormSchema, previous: Respo
     if (field && !contactFields(schema, channel, previous.verification?.[channel]?.nodeKey).some(node => node.key === field)) return undefined
   }
   const ops: Op[] = []
+  if (current.analyticsEnabled !== next.analyticsEnabled) {
+    ops.push({ kind: 'form.set', path: ['settings', 'analytics'], value: { enabled: next.analyticsEnabled } })
+  }
   if (!sameResume(current.saveAndResume, next.saveAndResume)) {
     ops.push({ kind: 'form.set', path: ['settings', 'saveAndResume'], value: { ...next.saveAndResume } })
   }
@@ -131,6 +136,7 @@ export function RespondentSettings({ schema, label, t, save, close }: ResponseSe
   const enabledId = useId()
   const emailId = useId()
   const [original, setOriginal] = useState(() => responseOptions(schema))
+  const [analyticsEnabled, setAnalyticsEnabled] = useState(original.analyticsEnabled)
   const [resume, setResume] = useState(original.saveAndResume)
   const [days, setDays] = useState(String(original.saveAndResume.ttlDays))
   const [verification, setVerification] = useState<Configuration>(original.verification)
@@ -148,7 +154,7 @@ export function RespondentSettings({ schema, label, t, save, close }: ResponseSe
   const parsedRetention = retentionSettingsSchema.safeParse(retentionAction === 'keep' ? {} :
     { retention: { action: retentionAction, afterDays: Number(retentionDays) } })
   const next = parsedResume.success && parsedRetention.success && !originError ? {
-    saveAndResume: parsedResume.data, verification,
+    saveAndResume: parsedResume.data, verification, analyticsEnabled,
     embedOrigins: touched && 'origins' in parsedOrigins ? parsedOrigins.origins : original.embedOrigins,
     retention: parsedRetention.data.retention,
   } : undefined
@@ -164,6 +170,7 @@ export function RespondentSettings({ schema, label, t, save, close }: ResponseSe
   function reload() {
     const latest = responseOptions(schema)
     setOriginal(latest)
+    setAnalyticsEnabled(latest.analyticsEnabled)
     setResume(latest.saveAndResume)
     setDays(String(latest.saveAndResume.ttlDays))
     setVerification(latest.verification)
@@ -217,6 +224,9 @@ export function RespondentSettings({ schema, label, t, save, close }: ResponseSe
         {t('builder.responseRetentionHelp.' + retentionAction)}
       </p>}
     </fieldset>
+    <Field label={t('builder.responseAnalytics')} description={t('builder.responseAnalyticsHelp')}>
+      {control => <Switch {...control} checked={analyticsEnabled} onCheckedChange={setAnalyticsEnabled} />}
+    </Field>
     <Field label={t('builder.embedOrigins')} description={t('builder.embedOriginsHelp')} error={originError}>
       {control => <Textarea {...control} rows={3} dir="ltr" spellCheck={false} autoCapitalize="none"
         className="font-mono text-sm" placeholder="https://www.example.org" value={origins}

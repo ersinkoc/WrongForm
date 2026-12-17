@@ -46,7 +46,7 @@ export const respondentBootstrapSchema = runtimePresentationSchema.extend({
     tenantValidatorScripts: v.array(runtimeScriptSourceSchema).exactOptional(),
   }),
   initialValues, linkContext: respondentLinkContextSchema, lockedKeys: v.array(dataKeySchema),
-  verified: respondentVerifiedSchema, draft: respondentDraftSchema.exactOptional(),
+  analyticsEnabled: v.literal(true).exactOptional(), verified: respondentVerifiedSchema, draft: respondentDraftSchema.exactOptional(),
 })
 export const startedRespondentSchema = v.strictObject({ sessionToken: v.string(), bootstrap: respondentBootstrapSchema })
 export type RespondentBootstrap = v.infer<typeof respondentBootstrapSchema>

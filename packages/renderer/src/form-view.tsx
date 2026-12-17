@@ -23,6 +23,13 @@ export interface FormViewProps extends Pick<FieldRendererProps<unknown, unknown>
   readonly pageIds?: readonly PageId[]
   readonly dir?: 'ltr' | 'rtl'
   readonly design?: FormDesignOptions
+  readonly observeFieldFocus?: (change: {
+    readonly node: FieldNode
+    readonly pageId: PageId
+    readonly element: HTMLElement
+    readonly focused: boolean
+    readonly hadError: boolean
+  }) => void
   readonly renderFieldEnd?: (field: {
     readonly node: FieldNode
     readonly value: NodeState['value']

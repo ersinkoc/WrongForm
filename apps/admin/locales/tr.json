@@ -1891,6 +1891,8 @@
   "builder.responseRetentionHelp.delete": "Yanıtın tamamı, özel ekleri ve bağlı belgeleri silinir.",
   "builder.publishRetention.anonymize": "Yayımlandıktan sonra mevcut ve yeni yanıtlar, gönderimden {days} gün sonra anonimleştirilir.",
   "builder.publishRetention.delete": "Yayımlandıktan sonra mevcut ve yeni yanıtlar, gönderimden {days} gün sonra ekleri ve belgeleriyle kalıcı olarak silinir.",
+  "builder.responseAnalytics": "Form analitiği topla",
+  "builder.responseAnalyticsHelp": "Bir sonraki yayında görüntülemeleri, etkileşimleri ve tamamlamaları ölçer. Form yanıtları analitiğe dahil edilmez.",
   "builder.responseDraftHeading": "Taslaklar",
   "builder.responseSaveProgress": "İlerlemeyi kaydet",
   "builder.responseResumeDays": "Devam süresi (gün)",

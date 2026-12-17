@@ -8,8 +8,9 @@ import { gzipSync } from 'node:zlib'
 import { v } from '@oxog/vld'
 import { chromium, expect as browserExpect } from '@playwright/test'
 import type { Page } from '@playwright/test'
-import { createRateLimiter, createWrongformKernel, emptySchema, newId, runCoreMigrations } from '@wrongform/kernel'
-import { createHttpApp, createLocalStorage, createPluginAssets, createRespondentStartRoute, createRespondentSubmitRoute, createRespondentUploadRoutes, createRuntimeLinkRoutes, loadBrowserAssets, loadRuntimeSpa, startServer } from '@wrongform/server'
+import { createRateLimiter, createWrongformKernel, emptySchema, newId, runCoreMigrations, selectPublishedAnalyticsEvents } from '@wrongform/kernel'
+import type { DatabasePool } from '@wrongform/kernel'
+import { createHttpApp, createLocalStorage, createPluginAssets, createRespondentAnalyticsRoute, createRespondentStartRoute, createRespondentSubmitRoute, createRespondentUploadRoutes, createRuntimeLinkRoutes, loadBrowserAssets, loadRuntimeSpa, startServer } from '@wrongform/server'
 import axe from 'axe-core'
 import { expect, test } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
@@ -19,10 +20,17 @@ const run = promisify(execFile)
 const databaseTests = process.env.WRONGFORM_DATABASE_TESTS === '1'
 const runtimeDirectory = fileURLToPath(new URL('../../../apps/runtime/dist/', import.meta.url))
 const plugin = { id: 'core-fields', package: '@wrongform/plugin-core-fields', version: '0.33.0', trust: 'core' } as const
+const analyticsPlugin = { id: 'analytics', package: '@wrongform/plugin-analytics', version: '0.1.0', trust: 'core' } as const
 const fixtureUrl = '/f/realtime-test/realtime-form'
 const disableNativeImportMaps = "Object.defineProperty(HTMLScriptElement, 'supports', { value: () => false })"
 
-async function withPublishedForm(mode: 'single' | 'wizard', fieldCount: number, check: (url: string, directory: string) => Promise<void>, media?: 'attachment' | 'signature', validateFirstAnswer = false) {
+async function withPublishedForm(mode: 'single' | 'wizard', fieldCount: number,
+  check: (url: string, directory: string, pool: DatabasePool) => Promise<void>,
+  { media, validateFirstAnswer = false, analytics }: {
+    readonly media?: 'attachment' | 'signature'
+    readonly validateFirstAnswer?: boolean
+    readonly analytics?: 'enabled' | 'disabled'
+  } = {}) {
   await withTestDatabase(async ({ pool }) => {
     await runCoreMigrations(pool)
     const masterKey = Buffer.alloc(32, 174)
@@ -32,6 +40,7 @@ async function withPublishedForm(mode: 'single' | 'wizard', fieldCount: number, 
     const fields = [...Array.from({ length: fieldCount }, (_, index) => ({
       id: newId('nd'), key: 'answer_' + (index + 1), kind: 'field', type: 'core-fields/text', typeVersion: 1,
       props: {}, layout: { span: 12 }, label: { en: `Answer ${index + 1}` }, logic: { required: true },
+      ...(analytics && index === 1 && { analytics: { exclude: true } }),
     })), ...(media === 'attachment' ? [{
       id: newId('nd'), key: 'receipt', kind: 'field', type: 'core-fields/file', typeVersion: 1,
       props: { maxFiles: 1, maxSizeMb: 3, accept: ['.txt'] }, layout: { span: 12 }, label: { en: 'Receipt' }, logic: { required: false },
@@ -42,6 +51,7 @@ async function withPublishedForm(mode: 'single' | 'wizard', fieldCount: number, 
     const page = (name: string, nodes: typeof fields) => ({ id: newId('pg'), title: { en: name }, children: nodes.map(node => node.id) })
     const pages = mode === 'wizard' ? [page('Request details', fields.slice(0, 3)), page('Delivery', fields.slice(3))] : [page('Request details', fields)]
     const schema = { ...base, pages, nodes: Object.fromEntries(fields.map(node => [node.id, node])), settings: { ...base.settings, mode,
+      ...(analytics === 'enabled' && { analytics: { enabled: true } }),
       ...(mode === 'wizard' && { wizard: { progress: 'steps', allowBack: true, validateOnNext: true, summaryPage: true } }),
     } }
     await pool.query(`INSERT INTO core.form_versions (id, tenant_id, form_id, version, schema, schema_hash, plugin_lock, draft_rev, published_by)
@@ -50,12 +60,14 @@ async function withPublishedForm(mode: 'single' | 'wizard', fieldCount: number, 
     const directory = await mkdtemp(join(tmpdir(), 'wrongform-runtime-quality-'))
     try {
       await mkdir(join(directory, 'node_modules', '@wrongform'), { recursive: true })
-      await symlink(fileURLToPath(new URL('../../../plugins/core-fields/', import.meta.url)), join(directory, 'node_modules', plugin.package), 'junction')
-      await writeFile(join(directory, 'wrongform.plugins.lock.json'), JSON.stringify({ version: 1, plugins: {
-        [plugin.id]: { package: plugin.package, version: plugin.version, trust: plugin.trust, permissions: [] },
-      } }))
-      const kernel = await createWrongformKernel({ directory, database, installationPool: pool, plugins: [plugin],
-        corePackages: new Map([[plugin.id, plugin.package]]), hookLogger: { warn() {}, error() {} } })
+      const plugins = analytics ? [plugin, analyticsPlugin] : [plugin]
+      await Promise.all(plugins.map(({ id, package: name }) => symlink(
+        fileURLToPath(new URL(`../../../plugins/${id}/`, import.meta.url)), join(directory, 'node_modules', name), 'junction',
+      )))
+      const lock = Object.fromEntries(plugins.map(({ id, ...entry }) => [id, { ...entry, permissions: [] }]))
+      await writeFile(join(directory, 'wrongform.plugins.lock.json'), JSON.stringify({ version: 1, plugins: lock }))
+      const kernel = await createWrongformKernel({ directory, database, installationPool: pool, plugins,
+        corePackages: new Map(plugins.map(({ id, package: name }) => [id, name])), hookLogger: { warn() {}, error() {} } })
       try {
         if (validateFirstAnswer) kernel.hooks.on({ id: plugin.id, trust: 'core' }, 'submission.validate', input =>
           input.values.answer_1 === 'Change this' ? { issues: [{ code: 'fixture.correct_first', path: ['answer_1'], message: 'Enter the revised answer.' }] } : undefined)
@@ -67,7 +79,10 @@ async function withPublishedForm(mode: 'single' | 'wizard', fieldCount: number, 
           version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
           security: { requests: kernel.requests }, rateLimiter: createRateLimiter(database, { secret: masterKey }),
           routes: [shared.route, assets.route, runtime.route, ...createRuntimeLinkRoutes({ database, requests: kernel.requests, runtime }),
-            createRespondentStartRoute({ database, kernel }),
+            createRespondentStartRoute({ database, kernel, analyticsAvailable: analytics !== undefined }),
+            ...(analytics ? [createRespondentAnalyticsRoute({ database, requests: kernel.requests,
+              selectEvents: kernel.services.use('analytics.select-events') as typeof selectPublishedAnalyticsEvents,
+            })] : []),
             createRespondentSubmitRoute({ database, kernel, masterKey, publicUrl: new URL('http://127.0.0.1'), guard: () => 'allow' }),
             ...(media ? createRespondentUploadRoutes({
               database, requests: kernel.requests, completion: kernel, storage: { name: 'local', driver: createLocalStorage(join(directory, 'files')) },
@@ -76,7 +91,7 @@ async function withPublishedForm(mode: 'single' | 'wizard', fieldCount: number, 
         const server = await startServer({ kernel, mode: 'api', http: { app, hostname: '127.0.0.1', port: 0 }, async closeInfrastructure() {} })
         try {
           const port = server.address?.port ?? expect.unreachable('Missing runtime listener')
-          await check(`http://127.0.0.1:${port}${fixtureUrl}`, directory)
+          await check(`http://127.0.0.1:${port}${fixtureUrl}`, directory, pool)
         } finally { await server.stop() }
       } finally { await kernel.stop() }
     } finally { await rm(directory, { recursive: true, force: true }) }
@@ -254,7 +269,7 @@ test.runIf(databaseTests)('resumes a real browser upload after a lost response a
       await input.setInputFiles({ name: 'replacement.txt', mimeType: 'text/plain', buffer: Buffer.from('second file') })
       await browserExpect(page.getByText('replacement.txt', { exact: true })).toBeVisible()
     } finally { release(); await browser.close() }
-  }, 'attachment')
+  }, { media: 'attachment' })
 }, 35_000)
 
 test.runIf(databaseTests)('saves, replaces and removes a typed signature through the private runtime upload', async () => {
@@ -285,7 +300,7 @@ test.runIf(databaseTests)('saves, replaces and removes a typed signature through
       await page.getByRole('button', { name: 'Remove signature', exact: true }).click()
       await browserExpect(page.getByRole('button', { name: 'Add signature', exact: true })).toBeFocused()
     } finally { await browser.close() }
-  }, 'signature')
+  }, { media: 'signature' })
 }, 35_000)
 
 test.runIf(databaseTests && process.env.WRONGFORM_LIGHTHOUSE === '1')('keeps the production runtime inside its Lighthouse and gzip budgets', async () => {
@@ -369,5 +384,79 @@ test.runIf(databaseTests).each(['single', 'wizard'] as const)('submits the %s fo
       await page.addScriptTag({ content: axe.source })
       await auditAccessibility(page)
     } finally { await browser.close() }
-  }, undefined, true)
+  }, { validateFirstAnswer: true })
 }, 35_000)
+
+test.runIf(databaseTests).each(['enabled', 'restricted', 'disabled', 'abandoned', 'wizard', 'delivery-failure'] as const)(
+  'handles published browser analytics in the %s scenario', { timeout: 45_000 }, async mode => {
+    await withPublishedForm(mode === 'wizard' ? 'wizard' : 'single', mode === 'wizard' ? 4 : 2, async (url, _directory, pool) => {
+      const browser = await chromium.launch()
+      try {
+        const page = await browser.newPage({ locale: 'en-US' })
+        if (mode === 'restricted') {
+          await page.addInitScript(() => Object.defineProperty(navigator, 'globalPrivacyControl', { value: true }))
+        }
+        if (mode === 'delivery-failure') await page.route('**/events', route => route.abort())
+        const payloads: string[] = []
+        const kinds: string[] = []
+        const observedBatch = v.object({ events: v.array(v.object({ kind: v.string() })) })
+        page.on('request', request => {
+          if (!request.url().endsWith('/events')) return
+          payloads.push(request.postData() ?? '')
+          kinds.push(...observedBatch.parse(request.postDataJSON()).events.map(event => event.kind))
+        })
+        await page.goto(url)
+        const first = page.getByRole('textbox', { name: 'Answer 1' })
+        const second = page.getByRole('textbox', { name: 'Answer 2' })
+        const submit = page.getByRole('button', { name: 'Send response', exact: true })
+        await first.focus()
+        await second.fill('excluded-answer-marker')
+        await browserExpect(first).toHaveAttribute('aria-invalid', 'true')
+        await first.fill('accepted-answer-marker')
+        const stored = () => pool.query('SELECT kind, node_id, page_id FROM plugin_analytics.events ORDER BY kind')
+        if (mode === 'abandoned') {
+          await page.goto(new URL('/healthz', url).href)
+          await expect.poll(async () => (await stored()).some(row => row.kind === 'abandon')).toBe(true)
+          const rows = await stored()
+          const abandoned = rows.find(row => row.kind === 'abandon')
+          expect(rows).toContainEqual({ kind: 'page_leave', node_id: null, page_id: abandoned?.page_id })
+          expect(rows.some(row => row.kind === 'submit')).toBe(false)
+          return
+        }
+        if (mode === 'wizard') {
+          await page.getByRole('textbox', { name: 'Answer 3' }).fill('Third answer')
+          await page.getByRole('button', { name: 'Continue', exact: true }).click()
+          await page.getByRole('textbox', { name: 'Answer 4' }).fill('Fourth answer')
+          await page.getByRole('button', { name: 'Review answers', exact: true }).click()
+        }
+        await submit.click()
+        await browserExpect(page.getByRole('heading', { name: 'Thank you', exact: true })).toBeVisible()
+        if (mode === 'disabled') {
+          expect(kinds).toEqual([])
+          expect(await stored()).toEqual([])
+          return
+        }
+        if (mode === 'delivery-failure') {
+          await expect.poll(() => kinds.includes('submit')).toBe(true)
+          expect(await stored()).toEqual([])
+          return
+        }
+        await expect.poll(async () => (await stored()).some(row => row.kind === 'submit')).toBe(true)
+        if (mode === 'restricted') {
+          expect(kinds.toSorted()).toEqual(['submit', 'view'])
+          expect((await stored()).map(row => row.kind)).toEqual(['submit', 'view'])
+          return
+        }
+        expect(kinds).toEqual(expect.arrayContaining([
+          'view', 'start', 'page_enter', 'field_focus', 'field_blur', 'validation_error', 'page_leave', 'submit',
+        ]))
+        expect(payloads.join('')).not.toContain('excluded-answer-marker')
+        expect(payloads.join('')).not.toContain('accepted-answer-marker')
+        const rows = await stored()
+        expect(new Set(rows.flatMap(row => typeof row.node_id === 'string' ? [row.node_id] : [])).size)
+          .toBe(mode === 'wizard' ? 3 : 1)
+        if (mode === 'wizard') expect(new Set(rows.filter(row => row.kind === 'page_enter').map(row => row.page_id)).size).toBe(2)
+      } finally { await browser.close() }
+    }, { analytics: mode === 'disabled' ? 'disabled' : 'enabled' })
+  },
+)

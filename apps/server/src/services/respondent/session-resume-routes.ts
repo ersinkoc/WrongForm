@@ -25,8 +25,9 @@ interface ResumeDelivery {
   ready(): Promise<boolean>
 }
 
-export function createRespondentResumeRoutes({ database, kernel, publicUrl, delivery, draftKeys, content }: {
+export function createRespondentResumeRoutes({ database, kernel, publicUrl, delivery, draftKeys, content, analyticsAvailable = false }: {
   readonly database: DatabasePools
+  readonly analyticsAvailable?: boolean
   readonly kernel: Pick<WrongformKernel, 'hooks' | 'listClientBundles' | 'registries' | 'requests'>
   readonly publicUrl: string
   readonly delivery?: ResumeDelivery
@@ -166,7 +167,7 @@ export function createRespondentResumeRoutes({ database, kernel, publicUrl, deli
       const plugins = lockedRuntimeBundles(bundles, respondent.form.pluginLock)
       const scripts = await readPublishedTenantScripts(tx, tenantId, respondent.scriptLock)
       const bootstrap = await createRespondentBootstrap(respondent, { ...presentation, requestId, plugins, kernel,
-        verified: respondent.verified, draft, scripts })
+        verified: respondent.verified, draft, scripts, analyticsAvailable })
       const sessionToken = id + '.' + createOpaqueToken()
       const [rotated] = await tx.query(`
         UPDATE core.respondent_sessions SET token_hash = $3, resume_token_hash = NULL, resume_expires_at = NULL,

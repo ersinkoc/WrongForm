@@ -78,3 +78,20 @@ test('sets and removes the response retention rule in the draft', async () => {
     expect(operations).toEqual([{ kind: 'form.unset', path: ['settings', 'retention'] }])
   } finally { root.unmount(); host.remove() }
 })
+
+test('changes analytics for the next published version through form settings', async () => {
+  const host = document.createElement('main')
+  document.body.append(host)
+  const root = createRoot(host)
+  let operations: readonly Op[] | undefined
+  flushSync(() => root.render(<FormSettings schema={schema} latestSchema={() => schema} scope={undefined} checkPrintLabel={() => true}
+    locale="en" label={() => ''} t={key => key} save={ops => { operations = ops }} />))
+  try {
+    await page.getByRole('button', { name: 'builder.formSettings' }).click()
+    const analytics = page.getByRole('switch', { name: 'builder.responseAnalytics' })
+    await expect.element(analytics).not.toBeChecked()
+    await analytics.click()
+    await page.getByRole('button', { name: 'builder.responseSave' }).click()
+    expect(operations).toEqual([{ kind: 'form.set', path: ['settings', 'analytics'], value: { enabled: true } }])
+  } finally { root.unmount(); host.remove() }
+})

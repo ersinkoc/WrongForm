@@ -25,6 +25,7 @@ export const respondentBootstrap = v.object({
   theme: v.record(v.json<JsonValue>()), messages: v.record(v.string()),
   initialValues: values, lockedKeys: v.array(v.string()),
   linkContext: v.object({ prefill: values, url: v.record(v.string()) }),
+  analyticsEnabled: v.literal(true).exactOptional(),
   draft: respondentDraft.exactOptional(),
   verified,
 })

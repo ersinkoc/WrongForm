@@ -63,7 +63,7 @@ export function publishedRemoteValidators({ schema, pluginLock }: PreparedRespon
 }
 
 export async function createRespondentBootstrap({ link, form, session }: PreparedRespondent, {
-  timezone, theme, plugins, kernel, requestId, draft, verified = {}, scripts,
+  timezone, theme, plugins, kernel, requestId, draft, verified = {}, scripts, analyticsAvailable,
 }: Awaited<ReturnType<typeof respondentPresentation>> & {
   readonly plugins: ReturnType<typeof lockedRuntimeBundles>
   readonly kernel: Pick<WrongformKernel, 'hooks' | 'registries'>
@@ -71,12 +71,14 @@ export async function createRespondentBootstrap({ link, form, session }: Prepare
   readonly draft?: RespondentDraft
   readonly verified?: RespondentVerified
   readonly scripts?: PublishedTenantScriptSources
+  readonly analyticsAvailable?: boolean
 }) {
   const { id, title, versionId, version, schema } = form
   const remoteValidators = publishedRemoteValidators(form, kernel.registries)
   const bootstrap = respondentBootstrapSchema.parse({
     session: { id: session.id, timezone, locale: session.locale, nowAnchor: session.nowAnchor.toISOString(), expiresAt: session.expiresAt.toISOString() },
     form: { id, versionId, version, title, schema }, registry: { plugins, ...(remoteValidators.length > 0 && { remoteValidators }) }, theme, messages: {}, verified,
+    ...(analyticsAvailable && schema.settings.analytics.enabled && { analyticsEnabled: true }),
     ...(draft && { draft: { ...draft, values: { ...draft.values, ...verifiedFieldValues(schema, verified) } } }),
     initialValues: session.initialValues, linkContext: session.linkContext, lockedKeys: session.lockedKeys,
   })

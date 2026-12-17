@@ -1,6 +1,6 @@
 import type { FormState, NodeState, ValuePath } from '@wrongform/engine'
 import { sectionPropsSchema } from '@wrongform/schema'
-import type { FieldNode, Node, NodeId, Text } from '@wrongform/schema'
+import type { FieldNode, Node, NodeId, PageId, Text } from '@wrongform/schema'
 import { memo } from 'react'
 import type { ReactNode } from 'react'
 import { DesignNodeFrame } from './design/node-frame.js'
@@ -18,6 +18,7 @@ interface Scope {
   readonly options: FormViewProps
   readonly snapshot: FormState
   readonly row: ValuePath
+  readonly pageId: PageId
 }
 
 function nodeInstance(id: NodeId, row: ValuePath) {
@@ -133,7 +134,22 @@ function NodeView({ node, state, media, ...scope }: Scope & {
   const label = title || text(field.label) || node.key
   const help = text(node.help)
   const placeholder = text(node.placeholder)
-  return <div className={styles.fieldBody} inert={mode === 'design'}>
+  const observe = writable && !node.sensitive && !node.analytics?.exclude ? options.observeFieldFocus : undefined
+  return <div className={styles.fieldBody} inert={mode === 'design'} {...(observe && {
+    onFocus(event) {
+      if (!(event.relatedTarget instanceof globalThis.Node) || !event.currentTarget.contains(event.relatedTarget)) {
+        observe({ node, pageId: scope.pageId, element: event.currentTarget, focused: true, hadError: false })
+      }
+    },
+    onBlur(event) {
+      if (!(event.relatedTarget instanceof globalThis.Node) || !event.currentTarget.contains(event.relatedTarget)) {
+        const validation = engine.getState().nodes.get(nodeInstance(node.id, row))
+        observe({ node, pageId: scope.pageId, element: event.currentTarget, focused: false,
+          hadError: Boolean(validation?.issues.length || options.submissionIssues?.some(issue =>
+            issue.path.length >= path.length && path.every((part, index) => issue.path[index] === part))) })
+      }
+    },
+  })}>
     <FieldShell label={label} {...(description && { description })} {...(help && { help })} errors={errors} required={state.required}>
       {({ ids, ...control }) => <>
         {field.render({

@@ -17,6 +17,7 @@
 ### 2.1 Analitik (`analytics` eklentisi)
 
 - **Toplama:** runtime `POST /api/public/v1/sessions/:id/events` (oturum Bearer başlığı ile toplu JSON, sayfa kapanışında `fetch` ve `keepalive`), olaylar: `view`, `start` (ilk etkileşim), `page_enter`, `page_leave`, `field_focus`, `field_blur` (`hadError` bayrağıyla), `validation_error` (sadece kod), `abandon` (`pagehide`), `submit`.
+- **Tarayıcı:** Bootstrap `analyticsEnabled: true` ile toplama iznini bildirir. En fazla 32 olay 1,5 saniyede bir veya kuyruk dolduğunda gönderilir. Başarılı gönderim ve normal `pagehide` sırasında kuyruk `keepalive` ile aktarılır. Sihirbazda gösterilen adım, tek sayfalı düzende ilk görünür sayfa ve alanla etkileşilen sayfa ölçülür.
 - **Gizlilik:** değer asla toplanmaz; sadece node/sayfa id'leri ve süreler. `settings.analytics.enabled = false` veya node `analytics.exclude` ise ilgili olay gönderilmez. Tarayıcı `Global Privacy Control` / `DNT` sinyalinde sadece `view` ve `submit` toplanır. Ortak şema 1–64 olay kabul eder. Süreler 0–86.400.000 milisaniye arasında tamsayıdır. Hata kodları `core.required` ve `invalid` ile sınırlıdır. Yayımlanmış şema filtresi bilinmeyen sayfaları ve bilinmeyen, hassas veya hariç tutulan alanları eler (ADR 1367).
 - **Olay ucu:** 16 KiB üst sınırı ve IP başına dakikada 120 istek sınırı. Sunucu oturumun sabitlenmiş yayınına göre filtreler, `Sec-GPC: 1` veya `DNT: 1` başlığını uygular ve `submit` için aynı oturumun kalıcı yanıtını arar. Olay alımı oturum süresini uzatmaz. Kurulumda `analytics` eklentisi hazır olduğunda uç etkindir.
 - **Depolama:** eklenti schema'sında `plugin_analytics.events` (aylık partition, 90 gün ham saklama) ve günlük toplamlar (`daily_form`, `daily_page`, `daily_field`), gece işi ile.
@@ -152,9 +153,16 @@ Bölümler: Başlarken, Form oluşturma, Kurallar (ifade dili referansı, `05`'t
 - Dosyalar: `plugins/analytics`, katılımcı HTTP ucu, paket kataloğu, atanmış veritabanı kopyası ve PostgreSQL testi
 - Kabul kriterleri: Yalnız geçerli oturumun sabitlenmiş yayını için izin verilen meta veri tenant kapsamındaki tabloya yazılır. Gizlilik başlıkları, kapalı analitik ve hassas alanlar depolama öncesi uygulanır. Gönderim olayı kalıcı yanıt gerektirir. Olaylar atanmış veritabanına kopyalanabilir.
 
+### P8-T01c — Yayımlanmış formda etkileşimleri topla
+- [x] Durum
+- Bağımlılık: P8-T01b
+- Referans: §2.1, `07 §4.5`, ADR 1369, ADR 1370
+- Dosyalar: katılımcı bootstrap ve SDK, `apps/runtime/src/analytics.ts`, yayımlanmış form, renderer, form ayarları ve tarayıcı provası
+- Kabul kriterleri: Editördeki opt-in yeni yayına uygulanır. Yalnız etkin form ve kurulumda görüntüleme, ilk etkileşim, sayfa, alan, doğrulama, terk ve başarılı gönderim olayları aktarılır. GPC ve DNT, gönderim öncesi ayrıntılı olayları engeller. Analitik arızası formu engellemez. Katılımcı paketi mevcut gzip bütçesini karşılar.
+
 ### P8-T01 — Analitik toplama ve toplamlar
 - [ ] Durum
-- Bağımlılık: P8-T01b
+- Bağımlılık: P8-T01c
 - Referans: §2.1
 - Dosyalar: `plugins/analytics/src/{ingest,rollup,schema}.ts`, `apps/runtime/src/analytics.ts`, eklenti migration'ları
 - İş: olay ucu, istemci toplayıcı, gizlilik kuralları, partition ve saklama, gece toplamları.

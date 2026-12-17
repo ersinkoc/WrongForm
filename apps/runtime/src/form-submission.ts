@@ -43,7 +43,7 @@ function failureMessage(error: unknown): string {
   return 'submit.failed'
 }
 
-export function useFormSubmission(form: PublishedForm, { id, token }: DraftSession) {
+export function useFormSubmission(form: PublishedForm, { id, token }: DraftSession, recordAccepted?: () => void) {
   const [state, setState] = useState<SubmissionState>({ kind: 'ready' })
   const controller = useRef<AbortController | null>(null)
   const previous = useRef<Attempt | undefined>(undefined)
@@ -87,7 +87,10 @@ export function useFormSubmission(form: PublishedForm, { id, token }: DraftSessi
       }
       previous.current = attempt
       const receipt = await client.submit(id, token, attempt.input, attempt.key, active.signal)
-      if (!active.signal.aborted) setState({ kind: 'accepted', receipt })
+      if (!active.signal.aborted) {
+        recordAccepted?.()
+        setState({ kind: 'accepted', receipt })
+      }
     } catch (error) {
       if (active.signal.aborted) return
       if (error instanceof WrongformApiError && error.issues.length > 0) {

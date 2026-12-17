@@ -18,6 +18,6 @@ export function PageView({ page, options, snapshot }: {
       {title && <h2 id={heading}>{title}</h2>}
       {description && <p>{description}</p>}
     </header>}
-    <NodeList ids={page.children} options={options} snapshot={snapshot} row={[]} />
+    <NodeList ids={page.children} options={options} snapshot={snapshot} row={[]} pageId={page.id} />
   </section>
 }

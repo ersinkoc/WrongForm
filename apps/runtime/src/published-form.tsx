@@ -7,6 +7,7 @@ import type { FormViewProps, LoadFieldOptions } from '@wrongform/renderer'
 import { createRespondentClient } from '@wrongform/sdk'
 import { Button, LocalImagePreview } from '@wrongform/ui'
 import type { FormSchema, RespondentBootstrap, RespondentVerification } from '@wrongform/sdk'
+import { useRespondentAnalytics } from './analytics.js'
 import { captureDraft } from './draft-snapshot.js'
 import { DraftStatusBar } from './draft-runtime.js'
 import type { DraftSession } from './draft-runtime.js'
@@ -128,7 +129,8 @@ export function PublishedFields({ form, title, languageControl, session, onVerif
   readonly session: DraftSession
   readonly onVerified: (result: RespondentVerification) => void
 }) {
-  const submission = useFormSubmission(form, session)
+  const analytics = useRespondentAnalytics(form, session)
+  const submission = useFormSubmission(form, session, analytics?.submit)
   const panel = useRef<HTMLDivElement>(null)
   const [focus, setFocus] = useState(0)
   useLayoutEffect(() => { if (focus > 0) focusFirstInvalid(panel.current) }, [focus])
@@ -164,6 +166,7 @@ export function PublishedFields({ form, title, languageControl, session, onVerif
   const dataSource: FormViewProps['dataSource'] = (id, params, path) => respondent.readOptions(session.id, session.token, id, path, params)
   const view: Omit<FormViewProps, 'mode'> = {
     schema: form.schema, engine: form.engine, locale: form.locale, registry: form.fieldRegistry, t: form.t, uploads: attachments.uploads, uploadsForField: attachments.forField, dataSource, loadMedia, searchDatasetOptions,
+    ...(analytics && !analytics.restricted && { observeFieldFocus: analytics.observeFocus }),
     ...(submission.state.kind === 'issues' && { submissionIssues: submission.state.issues }),
     ...(!form.hasUnavailableFields && (form.remoteValidators.size > 0 || form.hasOptionSources || verification) && { renderFieldEnd({ node, value, path, inputId }) {
       const email = path.length === 1 && verification?.email?.nodeKey === node.key
@@ -182,7 +185,7 @@ export function PublishedFields({ form, title, languageControl, session, onVerif
   }
   const headingControl = document.getElementById('wf-runtime-language')
   const media = themeMediaSchema.safeParse(form.bootstrap.theme.media).data
-  return <main className="wf-form wf-respondent-form relative isolate grid gap-5 px-4 py-8 sm:px-8 sm:py-12">
+  return <main onClickCapture={analytics?.interact} className="wf-form wf-respondent-form relative isolate grid gap-5 px-4 py-8 sm:px-8 sm:py-12">
     {media?.backgroundFileId && <FormMediaView key={'background:' + media.backgroundFileId}
       id={media.backgroundFileId} load={loadMedia} t={form.t} edit={false} quiet>
       {blob => <div data-wf-theme-image="background" className="pointer-events-none absolute inset-0 -z-10 overflow-hidden rounded-xl">
@@ -211,7 +214,8 @@ export function PublishedFields({ form, title, languageControl, session, onVerif
       </p>}
       {form.schema.settings.saveAndResume.enabled && !form.hasUnavailableFields && <DraftStatusBar form={form} session={session} />}
       {form.schema.settings.mode === 'wizard' ? <Wizard view={view} hasUnavailableFields={form.hasUnavailableFields}
-        pending={pending} submitLabel={submitLabel} onSubmit={submission.send} /> :
+        pending={pending} submitLabel={submitLabel} onSubmit={submission.send}
+        {...(analytics && { onPageChange: analytics.selectPage })} /> :
         <div aria-busy={pending} className="grid min-w-0 gap-5 rounded-[var(--wf-tenant-radius,1rem)] border border-(--wf-color-border) bg-(--wf-color-surface) p-4 shadow-sm sm:gap-6 sm:p-7">
           <div ref={panel} tabIndex={-1} inert={pending}><FormView mode="fill" {...view} /></div>
           {!form.hasUnavailableFields && <div className="flex justify-end border-t border-(--wf-color-border) pt-4">

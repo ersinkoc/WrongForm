@@ -20,8 +20,9 @@ function unavailable(result: Exclude<AccessLinkResolution | RespondentStart, { k
   throw new WfError('link.not_found', 'The link was not found')
 }
 
-export function createRespondentStartRoute({ database, kernel, proof, content }: {
+export function createRespondentStartRoute({ database, kernel, proof, content, analyticsAvailable = false }: {
   readonly database: DatabasePools
+  readonly analyticsAvailable?: boolean
   readonly kernel: Pick<WrongformKernel, 'hooks' | 'listClientBundles' | 'registries' | 'requests'>
   readonly proof?: ReturnType<FormProofFactory>
   readonly content?: Pick<TenantContentRouter, 'read' | 'write'>
@@ -71,7 +72,7 @@ export function createRespondentStartRoute({ database, kernel, proof, content }:
       acceptLanguage: event.request.headers.get('accept-language'), urlPrefill: input.prefill ?? {}, ...(content && { content }),
       async prepare(respondent, tx) {
         const scripts = await readPublishedTenantScripts(tx, tenantId, respondent.scriptLock)
-        bootstrap = await createRespondentBootstrap(respondent, { ...presentation, plugins, kernel, requestId: event.requestId, scripts })
+        bootstrap = await createRespondentBootstrap(respondent, { ...presentation, plugins, kernel, requestId: event.requestId, scripts, analyticsAvailable })
       },
     })
     if (started.kind !== 'started') return unavailable(started)

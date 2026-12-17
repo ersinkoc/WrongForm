@@ -44,12 +44,13 @@ function Progress({ view, current, pages }: {
   </ol>
 }
 
-export function Wizard({ view, hasUnavailableFields, pending, submitLabel, onSubmit }: {
+export function Wizard({ view, hasUnavailableFields, pending, submitLabel, onSubmit, onPageChange }: {
   readonly view: WizardView
   readonly hasUnavailableFields: boolean
   readonly pending: boolean
   readonly submitLabel: string
   readonly onSubmit: () => Promise<IssuePath | undefined>
+  readonly onPageChange?: (page: PageId | undefined) => void
 }) {
   const { engine, schema, t } = view
   const snapshot = useEngineSnapshot(engine)
@@ -60,6 +61,7 @@ export function Wizard({ view, hasUnavailableFields, pending, submitLabel, onSub
   const [summary, setSummary] = useState(false)
   const [repair, setRepair] = useState<PageId>()
   const displayed = repair ?? current
+  useLayoutEffect(() => onPageChange?.(summary ? undefined : displayed), [displayed, onPageChange, summary])
   const [invalid, setInvalid] = useState(false)
   const [focus, setFocus] = useState<{ target: 'panel' | 'invalid' | 'summary' }>()
   useLayoutEffect(() => {

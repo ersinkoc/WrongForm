@@ -649,6 +649,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
       const analytics = kernel.plugins.status('analytics')?.state === 'ready'
         && config.plugins.some(plugin => plugin.id === 'analytics' && plugin.trust === 'core')
         ? kernel.services.use('analytics.select-events') : undefined
+      const analyticsAvailable = typeof analytics === 'function'
       const endpoint = config.telemetry?.otlpEndpoint
       if (endpoint) telemetry = createHttpTelemetry(endpoint, kernelVersion, () => hookLogger.warn({}, 'HTTP telemetry export failed'))
       const tenantNetwork = createTenantNetworkPolicy(database, sessionTtlHours)
@@ -675,7 +676,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
             ...(options.tenantContent && { content: options.tenantContent }) }),
           ...createRuntimeResumeRoutes({ database, requests: kernel.requests, ...(runtime && { runtime }),
             ...(options.tenantContent && { content: options.tenantContent }) }),
-          createRespondentStartRoute({ database, kernel, ...(proof && { proof }), ...(options.tenantContent && { content: options.tenantContent }) }), ...uploadRoutes,
+          createRespondentStartRoute({ database, kernel, analyticsAvailable, ...(proof && { proof }), ...(options.tenantContent && { content: options.tenantContent }) }), ...uploadRoutes,
           ...(proof ? [createRespondentProofRoute({ database, requests: kernel.requests, proof,
             ...(options.tenantContent && { content: options.tenantContent }) })] : []),
           ...(storage ? [
@@ -695,8 +696,8 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
             ...createRespondentReceiptDocumentRoutes({ database, requests: kernel.requests, storage, masterKey, publicUrl: config.publicUrl,
               ...(options.tenantContent && { content: options.tenantContent }) }),
           ] : []),
-          createRespondentReadRoute({ database, kernel, draftKeys: responseKeys, ...(options.tenantContent && { content: options.tenantContent }) }),
-          createRespondentLocaleRoute({ database, kernel, draftKeys: responseKeys, ...(options.tenantContent && { content: options.tenantContent }) }),
+          createRespondentReadRoute({ database, kernel, analyticsAvailable, draftKeys: responseKeys, ...(options.tenantContent && { content: options.tenantContent }) }),
+          createRespondentLocaleRoute({ database, kernel, analyticsAvailable, draftKeys: responseKeys, ...(options.tenantContent && { content: options.tenantContent }) }),
           createRespondentRemoteValidatorRoute({ database, kernel, contactKeys: responseKeys, ...(options.tenantContent && { content: options.tenantContent }) }),
           createRespondentDatasetRoute({ database, kernel, contactKeys: responseKeys, ...(options.tenantContent && { content: options.tenantContent }) }),
           createRespondentDataSourceRoute({ database, kernel, contactKeys: responseKeys, ...(options.tenantContent && { content: options.tenantContent }) }),
@@ -705,7 +706,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
             ...(submissionGuard && { guard: submissionGuard }), ...(telemetry && { rejectedSpam: telemetry.rejectSubmissionSpam }),
             ...(options.tenantContent && { content: options.tenantContent }) }),
           ...createRespondentEditRoutes(database, kernel, runtime || undefined, invokeWorkflowStep, responseValues, options.tenantContent),
-          ...createRespondentResumeRoutes({ database, kernel, publicUrl: config.publicUrl, draftKeys: responseKeys,
+          ...createRespondentResumeRoutes({ database, kernel, analyticsAvailable, publicUrl: config.publicUrl, draftKeys: responseKeys,
             ...(options.tenantContent && { content: options.tenantContent }),
             ...(platformNotify && { delivery: { notify: platformNotify, ready: platformNotificationsAvailable } }) }),
           ...createRespondentVerificationRoutes({ database, requests: kernel.requests, secretKeys, masterKey, contactKeys: responseKeys,

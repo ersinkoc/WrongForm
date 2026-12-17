@@ -598,7 +598,7 @@ Karşılaştırma yanıtı `{ before, after, changes: { nodes, pages, settings }
 | `GET/POST /api/v1/forms/:id/links`, `PATCH/DELETE /api/v1/forms/:id/links/:lid` | Formun çalışma alanında `links:manage` | Liste, ilk token adresi, güncel ETag ile güncelleme ve iptal |
 | `POST /api/v1/forms/:id/links/bulk` | `links:manage` | Kişiye özel toplu link (CSV/JSON alıcı listesi) |
 | `POST /api/public/v1/sessions` | — | `{ link: { slug, tenantSlug } \| { token }, locale?, prefill?, pow?: PowSolution }` → `{ sessionToken, bootstrap }` |
-| `GET /api/public/v1/sessions/:id` | session | Bootstrap'ı yeniden al (resume) |
+| `GET /api/public/v1/sessions/:id` | session | Bootstrap'ı yeniden al (resume). Analitik izni varsa `analyticsEnabled: true` içerir. |
 | `PATCH /api/public/v1/sessions/:id/locale` | session | `{ locale }` → aynı yayının ve taslağın seçilen dilde bootstrap'ı (200) |
 | `PUT /api/public/v1/sessions/:id/draft` | session | `{ values, pageId }` (otomatik kayıt, 2 sn debounce) |
 | `POST /api/public/v1/sessions/:id/events` | session Bearer | `{ events }` → gövdesiz 204. Yalnız `analytics` eklentisi hazırken açıktır. [ADR 1368](../adr/1368-store-respondent-analytics-in-tenant-content.md) |

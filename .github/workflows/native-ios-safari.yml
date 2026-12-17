@@ -33,6 +33,7 @@ on:
       - apps/admin/test/e2e/company-native-journeys.ts
       - apps/admin/test/e2e/company-native-safari.e2e.ts
       - apps/admin/test/e2e/native-webdriver.ts
+      - apps/runtime/vite.config.ts
 
 permissions:
   contents: read
