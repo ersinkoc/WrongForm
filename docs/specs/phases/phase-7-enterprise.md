@@ -4665,6 +4665,7 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Simulator uygulaması açılışı tamamladı ve önceki 405 hatası tekrarlanmadı. MobileSafari süreç kimliği verdi. SafariDriver oturumu yine `RWIApplication` beklerken durdu. [Koşu](https://github.com/ersinkoc/WrongForm/actions/runs/49786799911)
 - Loopback sayfası açma isteğinden sonra SafariDriver gerçek iOS 16.0 oturumu kurdu. Yayımlanmış formun ilk alanı görünmedi. [Koşu](https://github.com/ersinkoc/WrongForm/actions/runs/49804556662/job/153445115324)
 - GitHub doğrulaması: `f40a662b` üzerindeki ikinci Intel koşusunda SafariDriver, Safari 16.0 oturumunu açtı. 390 piksel genişlikte yatay taşma denetimi, e-posta doğrulaması, PDF yüklemesi, açık rıza ve gönderim tamamlandı. PostgreSQL'de bir yanıt doğrulandı. [Koşu](https://github.com/ersinkoc/WrongForm/actions/runs/49908634095/job/153835805037) · [Rapor](https://github.com/ersinkoc/WrongForm/actions/runs/49908634095/artifacts/17057260910)
+- `7420d581` üzerindeki iki iOS 16.0 koşusu, 390 piksel görünümde PDF'li formu tamamlayıp birer kalıcı yanıt doğruladı. [Doğrudan açılış raporu](https://github.com/ersinkoc/WrongForm/actions/runs/49995647055/artifacts/17090241174) · [Pencereyle açılış raporu](https://github.com/ersinkoc/WrongForm/actions/runs/49995637507/artifacts/17090585455)
 
 ### P7-T16grg — Başarısız iOS oturumunun simülatör durumunu sakla
 
@@ -4811,6 +4812,7 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 ### P7-T16gru — iOS Safari provasını ARM64 koşucusunda da çalıştır
 
 - [ ] Durum
+- Kapsam: İsteğe bağlı CI altyapısı deneyi. [ADR 1365](../../adr/1365-use-browser-versions-for-release-coverage.md)
 - Bağımlılık: P7-T16go, P7-T16grr
 - Referans: `00 §6`, ADR 1294, ADR 1333
 - Dosyalar: `.github/workflows/native-ios-safari.yml`
@@ -5169,5 +5171,7 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - [x] Audit zinciri kurcalama testi (P7-T08) yeşil.
 - [x] OIDC, SAML ve SCIM E2E'leri yeşil.
 - [x] Helm yükseltme testi (P7-T14) yeşil.
+
+Tarayıcı kapsamı `00 §6` tablosuna göre değerlendirilir. Mobil Safari tabanını P7-T16gr'deki gerçek iOS 16.0 form raporu karşılar. Elle başlatılan alternatif iOS koşucuları ve simülatör toparlama denemeleri isteğe bağlı CI altyapısı işleridir. Masaüstü Safari için paketli form akışının ardışık iki ana sürümde başarılı olması gerekir. [ADR 1365](../../adr/1365-use-browser-versions-for-release-coverage.md)
 
 Çıkış provasında sentetik hassas veriler için PostgreSQL dökümü tarandı, denetim zincirindeki değişiklik saptandı, OIDC ve SAML akışları gerçek Keycloak ile ve SCIM yaşam döngüsü gerçek HTTP/PostgreSQL ile doğrulandı.
