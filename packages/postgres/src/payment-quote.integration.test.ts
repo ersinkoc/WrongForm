@@ -1,7 +1,7 @@
 import { v } from '@oxog/vld'
 import { standardFunctions } from '@wrongform/engine'
 import { createRateLimiter, createWrongformKernel, emptySchema, newId, paymentFieldPropsSchema, runCoreMigrations, SecretKeyRing } from '@wrongform/kernel'
-import { createHttpApp, createRespondentPaymentIntentRoute, createRespondentPaymentQuoteRoute, createRespondentSubmitRoute, identifyAccessLink, startRespondentSession } from '@wrongform/server'
+import { createHttpApp, createRespondentPaymentIntentRoute, createRespondentPaymentQuoteRoute, createRespondentSubmitRoute, identifyAccessLink, respondentCheckoutReturnRoute, startRespondentSession } from '@wrongform/server'
 import { expect, test } from 'vitest'
 import { seedRealtimeFormRows } from './draft-realtime-test-fixture.js'
 import { identityDatabase } from './identity-test-fixture.js'
@@ -107,7 +107,8 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('quotes and verifies a 
           security: { requests: kernel.requests },
           rateLimiter: createRateLimiter(database, { secret: new Uint8Array(32).fill(17) }),
           routes: [createRespondentPaymentQuoteRoute({ database, kernel: paymentKernel }),
-            createRespondentPaymentIntentRoute({ database, kernel: paymentKernel, secretKeys }),
+            createRespondentPaymentIntentRoute({ database, kernel: paymentKernel, secretKeys, publicUrl: new URL('https://installation.example.test') }),
+            respondentCheckoutReturnRoute,
             createRespondentSubmitRoute({ database, kernel: paymentKernel, masterKey, paymentKeys: secretKeys,
               publicUrl: new URL('https://forms.example.test'), guard: () => 'allow' })],
         })
@@ -158,11 +159,21 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('quotes and verifies a 
         expect(opened.status, JSON.stringify(instructions)).toBe(200)
         expect(opened.headers.get('cache-control')).toBe('no-store')
         expect(instructions).toEqual({ paymentIntentId: expect.stringMatching(/^pmt_/u),
-          client: { kind: 'secret', value: 'test-checkout' }, expiresAt: expect.any(String) })
+          client: { kind: 'secret', value: 'test-checkout' }, expiresAt: expect.any(String), quote: body })
         const { paymentIntentId } = v.object({ paymentIntentId: v.string() }).parse(instructions)
         expect(await (await checkout({ quantity: 2, skipped_discount: -499 })).json()).toEqual(instructions)
         expect(calls).toEqual([{ reference: paymentIntentId, amountMinor: 500, currency: 'TRY',
-          mode: 'authorize', description: 'Başvuru ücreti' }])
+          mode: 'authorize', description: 'Başvuru ücreti', returnUrl: 'https://installation.example.test/payments/checkout/return' }])
+
+        const returnPage = await app.fetch(new Request('https://forms.example.test/payments/checkout/return?status=paid&checkout=unexpected', {
+          headers: { 'Accept-Language': 'tr' },
+        }))
+        expect(returnPage.status).toBe(200)
+        expect(returnPage.headers.get('cache-control')).toBe('no-store')
+        const returnDocument = await returnPage.text()
+        expect(returnDocument).toContain('Formunuza dönün')
+        expect(returnDocument).not.toContain('unexpected')
+        expect(reads).toEqual([])
 
         const response = { values: { quantity: 2 }, visitedPages: ['pg_01', 'pg_03'], clientDurationMs: 200 }
         const submit = (body: object, session = original, key?: string) => call(body, session.token, session.session.id, 'submit', key)

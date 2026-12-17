@@ -13,9 +13,11 @@
   },
   "dependencies": {
     "@oxog/vld": "3.3.3",
-    "@wrongform/plugin-sdk": "workspace:*"
+    "@wrongform/plugin-sdk": "workspace:*",
+    "react": "19.3.1"
   },
   "devDependencies": {
-    "@wrongform/create-wrongform-plugin": "workspace:*"
+    "@wrongform/create-wrongform-plugin": "workspace:*",
+    "@types/react": "19.3.3"
   }
 }

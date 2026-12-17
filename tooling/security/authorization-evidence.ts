@@ -131,10 +131,11 @@ const accountSecurityPaths = new Set([
 const accountSecurityCases = new Set(['default-role-personal-security-contract', 'totp-enrollment-contract'])
 const installationPaths = new Set(['/api/v1/setup', '/healthz', '/readyz', '/api/v1/openapi.json'])
 const installationCases = new Set(['first-administrator-setup-contract', 'configured-http-discovery-contract'])
-const browserDocumentPrefixes = ['/a/', '/e/', '/f/', '/l/', '/r/', '/s/', '/_runtime/assets/', '/_modules/', '/_plugins/']
+const browserDocumentPrefixes = ['/a/', '/e/', '/f/', '/l/', '/r/', '/s/', '/payments/checkout/return', '/_runtime/assets/', '/_modules/', '/_plugins/']
 const browserDocumentCases = new Set([
   'respondent-runtime-documents-contract', 'respondent-embed-script-contract',
   'published-form-link-contract', 'runtime-domain-documents-contract',
+  'respondent-payment-authority-matrix-contract',
 ])
 const authorizationMatrices = {
   organization: { label: 'default organization roles', matches: (id: string) => id.startsWith('default-role-') },

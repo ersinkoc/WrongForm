@@ -1,0 +1,87 @@
+import type { RespondentBootstrap } from '@wrongform/sdk'
+import { flushSync } from 'react-dom'
+import { createRoot } from 'react-dom/client'
+import { expect, test, vi } from 'vitest'
+import { page } from 'vitest/browser'
+import { loadPublishedForm, PublishedFields } from './published-form.js'
+
+const session = { id: 'rs_' + '1'.repeat(26), token: 'browser-session-proof', hasSavedDraft: false }
+const intent = 'pmt_' + '2'.repeat(26)
+const providerUrl = 'https://checkout.stripe.com/c/pay/cs_test_browser'
+const now = new Date().toISOString()
+const expiry = new Date(Date.now() + 60_000).toISOString()
+
+const bootstrap: RespondentBootstrap = {
+  session: { id: session.id, nowAnchor: now, timezone: 'UTC', locale: 'en', expiresAt: expiry },
+  form: { id: 'frm_' + '1'.repeat(26), versionId: 'fv_' + '1'.repeat(26), version: 1, title: 'Application form', schema: {
+    schemaVersion: 1,
+    settings: { defaultLocale: 'en', locales: ['en'], mode: 'single', saveAndResume: { enabled: false, emailLink: false, ttlDays: 30 },
+      limits: { onePer: 'none' }, antiAbuse: { pow: 'off', honeypot: true, minFillSeconds: 0 }, statuses: [], analytics: { enabled: false } },
+    pages: [{ id: 'pg_11111111111111111111111111', children: [] }], nodes: {}, variables: [], plugins: {},
+    print: { paper: 'A4', orientation: 'portrait', marginsMm: { top: 15, right: 15, bottom: 15, left: 15 }, showEmpty: false, showQr: false },
+    submit: { confirmation: { kind: 'message', title: { en: 'Done' }, body: { en: '' }, showPdfDownload: false, showEditLink: false } },
+  } },
+  registry: { plugins: [] },
+  theme: {}, messages: {}, verified: {}, initialValues: {}, lockedKeys: [], linkContext: { prefill: {}, url: {} },
+}
+
+test('opens Stripe separately and sends the original respondent session with the local payment ID', async () => {
+  const checkout = {
+    paymentIntentId: intent, client: { kind: 'redirect', url: providerUrl }, expiresAt: expiry,
+    quote: { fieldId: 'nd_01', fieldPath: ['fee'], provider: 'payment-stripe/checkout', mode: 'capture',
+      amountMinor: 1250, currency: 'USD', description: 'Application fee' },
+  }
+  const submissions: unknown[] = []
+  const keys: (string | null)[] = []
+  const send = vi.fn<typeof fetch>(async (url, init) => {
+    const path = String(url)
+    const headers = new Headers(init?.headers)
+    expect(headers.get('Authorization')).toBe('Bearer ' + session.token)
+    const body = JSON.parse(String(init?.body))
+    if (path === `/api/public/v1/sessions/${session.id}/payments/intent`) {
+      expect(body).toEqual({ values: {} })
+      return Response.json(checkout)
+    }
+    expect(path).toBe(`/api/public/v1/sessions/${session.id}/submit`)
+    submissions.push(body)
+    keys.push(headers.get('Idempotency-Key'))
+    if (submissions.length < 3) return Response.json({ code: 'payment.required' }, { status: 402 })
+    return Response.json({ submissionId: 'sub_' + '3'.repeat(26), number: 1,
+      confirmation: { kind: 'message', title: 'Response received', body: 'Thank you', showPdfDownload: false, showEditLink: false } })
+  })
+  const host = document.createElement('div')
+  const importMap = document.createElement('script')
+  importMap.type = 'importmap'
+  importMap.textContent = '{"imports":{},"integrity":{}}'
+  document.head.append(importMap)
+  const root = createRoot(host)
+  host.addEventListener('click', event => { if (event.target instanceof HTMLAnchorElement) event.preventDefault() })
+  document.body.append(host)
+  vi.stubGlobal('fetch', send)
+  try {
+    const form = await loadPublishedForm(bootstrap)
+    flushSync(() => root.render(<PublishedFields form={form} title="Application form" languageControl={null} session={session} onVerified={() => {}} />))
+    await page.getByRole('button', { name: 'Send response', exact: true }).click()
+    await expect.element(page.getByRole('heading', { name: 'Review payment' })).toBeVisible()
+    await expect.element(page.getByText('$12.50')).toBeVisible()
+    await expect.element(page.getByText('Application fee')).toBeVisible()
+    const link = page.getByRole('link', { name: 'Open checkout' })
+    await expect.element(link).toHaveAttribute('href', providerUrl)
+    await expect.element(link).toHaveAttribute('target', '_blank')
+    await expect.element(link).toHaveAttribute('rel', 'noopener noreferrer')
+    await link.click()
+    const submit = page.getByRole('button', { name: 'Verify payment and send' })
+    await submit.click()
+    await expect.element(page.getByRole('alert')).toHaveTextContent('This payment is still unconfirmed. Complete checkout and try again.')
+    await submit.click()
+    await expect.element(page.getByRole('heading', { name: 'Response received' })).toBeVisible()
+    expect(submissions).toEqual([
+      expect.not.objectContaining({ paymentIntentId: expect.anything() }),
+      expect.objectContaining({ paymentIntentId: intent }),
+      expect.objectContaining({ paymentIntentId: intent }),
+    ])
+    expect(keys[0]).not.toBe(keys[1])
+    expect(keys[1]).toBe(keys[2])
+    expect(send.mock.calls).toHaveLength(4)
+  } finally { root.unmount(); host.remove(); importMap.remove(); vi.unstubAllGlobals() }
+})

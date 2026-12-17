@@ -1,6 +1,7 @@
 import type { PaymentIntentInput, PluginNetContext } from '@wrongform/plugin-sdk'
 import { expect, test, vi } from 'vitest'
 import manifest from '../wrongform.plugin.js'
+import { paymentField } from './field.js'
 import { createStripeProvider } from './server.js'
 
 const signal = new AbortController().signal
@@ -26,6 +27,18 @@ function fixture(initialKey = 'sk_test_fixtureCredential') {
   const provider = createStripeProvider({ fetch }, { get })
   return { fetch, get, provider, rotate(value: string) { credential = value }, account: () => provider.checkoutAccount({ mode: 'test' }, signal) }
 }
+
+test('exposes an editable WFX amount, localized description and payment mode in the builder catalog', () => {
+  expect(paymentField.expressions).toEqual({ amount: 'money' })
+  expect(paymentField.propsSchema.toJSONSchema()).toMatchObject({ properties: {
+    amount: { 'x-wrongform-ui': 'expression' },
+    description: { 'x-wrongform-ui': 'localized-text' },
+    mode: { enum: ['capture', 'authorize'] },
+  } })
+  expect(paymentField.propsSchema.parse(paymentField.defaultProps)).toEqual(paymentField.defaultProps)
+  expect(paymentField.normalize?.('untrusted payment input', paymentField.defaultProps)).toBeNull()
+  expect(paymentField.isEmpty?.(null, paymentField.defaultProps)).toBe(false)
+})
 
 test('creates and repeats the exact hosted checkout request under one local payment reference', async () => {
   const { account, fetch, get } = fixture()

@@ -69,6 +69,15 @@ export function renderRuntimeEditUnavailable(event: HttpRequest, status: 404 | 5
   return renderNotice(event, { language, title, bodyLanguage: language, message, status })
 }
 
+export function renderCheckoutReturn(event: HttpRequest): Promise<Response> {
+  const language = selectRuntimeLocale({ locales: ['en', 'tr'], defaultLocale: 'en', requested: null,
+    acceptLanguage: event.request.headers.get('accept-language') }) === 'tr' ? 'tr' : 'en'
+  return renderNotice(event, { language, bodyLanguage: language, status: 200,
+    title: language === 'tr' ? 'Formunuza dönün' : 'Return to your form',
+    message: language === 'tr' ? 'Yanıtınızı tamamlamak için formun açık olduğu sekmeye dönün.'
+      : 'Go back to the tab where your form is open to finish sending your response.' })
+}
+
 async function renderNotice({ cspNonce }: HttpRequest, { language, title, bodyLanguage, message, status }: {
   readonly language: string
   readonly title: string

@@ -3,6 +3,7 @@ import { defineServer } from '@wrongform/plugin-sdk'
 import type { PaymentProviderDef, PluginNetContext, PluginSecretContext } from '@wrongform/plugin-sdk'
 import { stripeConfig } from './config.js'
 import type { StripeConfig } from './config.js'
+import { paymentField } from './field.js'
 
 const stripeApi = 'https://api.stripe.com/v1/checkout/sessions'
 const stripeVersion = '2026-11-18.endive'
@@ -153,6 +154,7 @@ export function createStripeProvider(net: PluginNetContext, secrets: PluginSecre
 }
 
 export default defineServer(ctx => {
+  ctx.fields.register(paymentField)
   ctx.paymentProviders.register(createStripeProvider({
     fetch: (url, init) => ctx.net.fetch(url, init),
   }, {

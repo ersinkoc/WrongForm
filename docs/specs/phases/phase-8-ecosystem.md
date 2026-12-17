@@ -331,9 +331,9 @@ Bölümler: Başlarken, Form oluşturma, Kurallar (ifade dili referansı, `05`'t
 - Kabul kriterleri: Eklenti ağ ve sır izinleriyle yüklenir. Sabit Stripe API adresinde yerel idempotency anahtarı ve tam fiyatla tek seferlik checkout başlatır. Yalnız aynı Stripe oturumundaki doğrulanmış tahsilat veya provizyon tutarını bildirir. Yanlış hesap modu, ödeme durumu, dönüş adresi ve checkout origin'i reddedilir.
 
 ### P8-T05e — Formu Stripe Checkout'a bağla
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P8-T05d
-- Referans: §2.4, `06`, `07`, ADR 1395
+- Referans: §2.4, `06`, `07`, ADR 1395–1396
 - Dosyalar: Stripe form alanı, katılımcı SDK ve arayüzü, kurulum dönüş sayfası ve dağıtım kataloğu
 - Kabul kriterleri: Editör ödeme tutarını yapılandırır. Açık formda katılımcı sunucunun fiyatını görür, Stripe'ı ayrı sekmede açar ve aynı form oturumundan yanıtı gönderir. Dönüş sayfası kendi başına tahsilat kanıtı oluşturmaz. Ödeme bilgisi veya oturum kanıtı dönüş URL'sine yazılmaz.
 

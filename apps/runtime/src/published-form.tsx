@@ -17,6 +17,7 @@ import { useEmbeddedFormEvents } from './embed-events.js'
 import { FieldVerification } from './field-verification.js'
 import { focusFirstInvalid } from './focus-field.js'
 import { useFormSubmission } from './form-submission.js'
+import { PaymentCheckout } from './payment-checkout.js'
 import { SubmissionReceipt } from './submission-receipt.js'
 import { RemoteFieldValidation } from './remote-field-validation.js'
 import type { LoadRemoteField } from './remote-field-validation.js'
@@ -192,9 +193,9 @@ export function PublishedFields({ form, title, languageControl, session, onVerif
         <LocalImagePreview blob={blob} className="size-full object-cover" />
       </div>}
     </FormMediaView>}
-    {headingControl ? createPortal(accepted ? null : languageControl, headingControl) : <header className="flex min-w-0 flex-wrap items-start justify-between gap-3">
+    {headingControl ? createPortal(accepted || submission.checkout ? null : languageControl, headingControl) : <header className="flex min-w-0 flex-wrap items-start justify-between gap-3">
       <h1 className="m-0 min-w-0 flex-1 basis-52 text-3xl font-semibold tracking-tight wrap-anywhere sm:text-4xl">{title}</h1>
-      {!accepted && languageControl}
+      {!accepted && !submission.checkout && languageControl}
     </header>}
     {media?.logoFileId && <FormMediaView key={'logo:' + media.logoFileId}
       id={media.logoFileId} load={loadMedia} t={form.t} edit={false} quiet>
@@ -212,16 +213,20 @@ export function PublishedFields({ form, title, languageControl, session, onVerif
       {submission.state.kind === 'issues' && <p role="alert" className="m-0 text-sm font-medium text-(--wf-color-danger)">
         {form.t('submit.invalid')}
       </p>}
-      {form.schema.settings.saveAndResume.enabled && !form.hasUnavailableFields && <DraftStatusBar form={form} session={session} />}
-      {form.schema.settings.mode === 'wizard' ? <Wizard view={view} hasUnavailableFields={form.hasUnavailableFields}
-        pending={pending} submitLabel={submitLabel} onSubmit={submission.send}
-        {...(analytics && { onPageChange: analytics.selectPage })} /> :
-        <div aria-busy={pending} className="grid min-w-0 gap-5 rounded-[var(--wf-tenant-radius,1rem)] border border-(--wf-color-border) bg-(--wf-color-surface) p-4 shadow-sm sm:gap-6 sm:p-7">
-          <div ref={panel} tabIndex={-1} inert={pending}><FormView mode="fill" {...view} /></div>
-          {!form.hasUnavailableFields && <div className="flex justify-end border-t border-(--wf-color-border) pt-4">
-            <Button className="w-full sm:w-auto" disabled={pending} onClick={() => { void sendSinglePage() }}>{submitLabel}</Button>
+      {form.schema.settings.saveAndResume.enabled && !form.hasUnavailableFields && !submission.checkout && <DraftStatusBar form={form} session={session} />}
+      <div hidden={submission.checkout !== undefined}>
+        {form.schema.settings.mode === 'wizard' ? <Wizard view={view} hasUnavailableFields={form.hasUnavailableFields}
+          pending={pending} submitLabel={submitLabel} onSubmit={submission.send}
+          {...(analytics && { onPageChange: analytics.selectPage })} /> :
+          <div aria-busy={pending} className="grid min-w-0 gap-5 rounded-[var(--wf-tenant-radius,1rem)] border border-(--wf-color-border) bg-(--wf-color-surface) p-4 shadow-sm sm:gap-6 sm:p-7">
+            <div ref={panel} tabIndex={-1} inert={pending}><FormView mode="fill" {...view} /></div>
+            {!form.hasUnavailableFields && <div className="flex justify-end border-t border-(--wf-color-border) pt-4">
+              <Button className="w-full sm:w-auto" disabled={pending} onClick={() => { void sendSinglePage() }}>{submitLabel}</Button>
+            </div>}
           </div>}
-        </div>}
+      </div>
+      {submission.checkout && <PaymentCheckout checkout={submission.checkout} url={submission.checkout.client.url}
+        locale={form.locale} t={form.t} pending={pending} send={() => { void submission.send() }} reviewAnswers={submission.reviewAnswers} />}
     </>}
   </main>
 }

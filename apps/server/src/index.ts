@@ -196,6 +196,7 @@ export { createRespondentEditRoutes } from './services/submissions/respondent-ed
 export { createRespondentPaymentQuoteRoute } from './services/payments/quote-route.js'
 export { createPaymentIntentStore } from './services/payments/intent-store.js'
 export { createRespondentPaymentIntentRoute } from './services/payments/intent-route.js'
+export { respondentCheckoutReturnRoute } from './services/payments/return-route.js'
 export { createRespondentSubmitRoute } from './services/submissions/submission-route.js'
 export { createSubmissionWriter } from './services/submissions/submission-write.js'
 

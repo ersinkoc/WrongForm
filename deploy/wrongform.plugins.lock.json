@@ -187,6 +187,12 @@
       "trust": "core",
       "permissions": []
     },
+    "payment-stripe": {
+      "package": "@wrongform/plugin-payment-stripe",
+      "version": "0.1.0",
+      "trust": "core",
+      "permissions": ["network:api.stripe.com", "secrets"]
+    },
     "pdf-chromium": {
       "package": "@wrongform/plugin-pdf-chromium",
       "version": "0.1.0",

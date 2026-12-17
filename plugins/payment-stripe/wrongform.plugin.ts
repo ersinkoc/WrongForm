@@ -6,8 +6,8 @@ export default definePlugin({
   displayName: { en: 'Stripe Checkout', tr: 'Stripe Ödeme' },
   description: { en: 'Accept payments and card authorizations on Stripe-hosted Checkout.',
     tr: 'Stripe ödeme sayfasında kartla tahsilat ve provizyon alın.' },
-  contributes: ['paymentProviders'], permissions: ['network:api.stripe.com', 'secrets'],
+  contributes: ['fields', 'paymentProviders'], permissions: ['network:api.stripe.com', 'secrets'],
   configScope: 'tenant', config: stripeConfig,
   secrets: [{ name: 'api-key', scope: 'tenant', label: { en: 'Stripe API key', tr: 'Stripe API anahtarı' } }],
-  entries: { server: './src/server.ts' },
+  entries: { server: './src/server.ts', builder: './src/builder.ts', runtime: './src/runtime.tsx' },
 })

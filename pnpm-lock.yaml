@@ -625,6 +625,9 @@ importers:
       '@wrongform/plugin-notify-smtp':
         specifier: workspace:*
         version: link:../plugins/notify-smtp
+      '@wrongform/plugin-payment-stripe':
+        specifier: workspace:*
+        version: link:../plugins/payment-stripe
       '@wrongform/plugin-pdf-chromium':
         specifier: workspace:*
         version: link:../plugins/pdf-chromium
@@ -1538,7 +1541,13 @@ importers:
       '@wrongform/plugin-sdk':
         specifier: workspace:*
         version: link:../../packages/plugin-sdk
+      react:
+        specifier: 19.3.1
+        version: 19.3.1
     devDependencies:
+      '@types/react':
+        specifier: 19.3.3
+        version: 19.3.3
       '@wrongform/create-wrongform-plugin':
         specifier: workspace:*
         version: link:../../tooling/create-wrongform-plugin

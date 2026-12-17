@@ -54,5 +54,10 @@ The kernel checks these named host permissions for plugin HTTP requests. The sha
 | `notify-slack` | `network:hooks.slack.com` | Opted-in Slack notices with response or task references. |
 | `notify-sms-netgsm` | `network:ext-api.netgsm.com.tr` | Netgsm message delivery. |
 | `notify-sms-twilio` | `network:api.twilio.com` | Twilio message delivery. |
+| `payment-stripe` | `network:api.stripe.com` | Create Checkout Sessions and read the matching payment and charge using the enabled organization's Stripe credential. |
+
+Stripe's hosted payment page opens in the participant's browser at `checkout.stripe.com`. It returns to the installation's fixed HTTPS checkout return page. Form answers and WrongForm session credentials stay with the original form tab. [Stripe checkout design](../adr/1396-keep-respondent-checkout-in-the-form-session.md)
+
+For Stripe Checkout, open the organization's **Settings → Plugins**, enable **Stripe Checkout**, and save the organization's Stripe API key. The initial setting is test mode. The installation's public URL must use HTTPS. Editors can then add a **Stripe payment** field and set its amount expression and capture mode.
 
 Use the enabled rows to set deployment firewall rules. Helm can enforce separate API and worker egress rules, including a scoped worker exception to the release renderer. Installation-specific rules cover Compose, the proxy and auxiliary services. Allow package and image registry connections for the build or provisioning machines when they need to fetch dependencies or images. [Helm egress guide](../../deploy/helm/wrongform/README.md#restrict-api-and-worker-egress) · [Self-hosting guide](self-hosting.md)

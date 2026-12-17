@@ -1,5 +1,5 @@
 import { v } from '@oxog/vld'
-import { dataKeySchema, formSchema, optionSchema } from '@wrongform/schema'
+import { dataKeySchema, formSchema, nodeIdSchema, optionSchema, paymentQuoteAmountSchema } from '@wrongform/schema'
 import { privateFileLinkSchema, runtimeScriptSourceSchema } from './schemas.js'
 import type { JsonValue } from './schemas.js'
 
@@ -48,7 +48,26 @@ export interface RespondentSubmissionInput {
   readonly visitedPages: readonly string[]
   readonly clientDurationMs: number
   readonly honeypot?: string
+  readonly paymentIntentId?: string
 }
+
+const checkoutRedirect = v.url().refine(value => {
+  const url = new URL(value)
+  return url.protocol === 'https:' && url.username === '' && url.password === ''
+}, 'Expected an HTTPS checkout address')
+export const respondentPaymentIntent = v.strictObject({
+  paymentIntentId: v.string().regex(/^pmt_[0-9A-HJKMNP-TV-Z]{26}$/u),
+  client: v.discriminatedUnion('kind', [
+    v.strictObject({ kind: v.literal('redirect'), url: checkoutRedirect }),
+    v.strictObject({ kind: v.literal('secret'), value: v.string().min(1) }),
+  ]),
+  expiresAt: date,
+  quote: paymentQuoteAmountSchema.extend({
+    fieldId: nodeIdSchema, fieldPath: v.array(v.union([dataKeySchema, v.number().int().nonnegative()])).min(1),
+    provider: v.string(), mode: v.enum(['capture', 'authorize']), description: v.string(),
+  }),
+})
+export type RespondentPaymentIntent = v.infer<typeof respondentPaymentIntent>
 
 const respondentSubmissionConfirmation = v.discriminatedUnion('kind', [
   v.object({ kind: v.literal('message'), title: v.string(), body: v.string(), showEditLink: v.boolean(), showPdfDownload: v.boolean() }),

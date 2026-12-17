@@ -52,9 +52,10 @@ export function createPaymentAccountResolver(kernel: PaymentAccountKernel) {
     }
     return {
       scope,
-      create: (reference: string) => run(async signal => {
+      create: (reference: string, returnUrl?: string) => run(async signal => {
         const reply = checkoutReply.parse(await account.createIntent({
           reference, amountMinor: quote.amountMinor, currency: quote.currency, mode: quote.mode, description: quote.description,
+          ...(returnUrl && { returnUrl }),
         }, signal))
         return { providerIntentId: reply.intentId, client: reply.client, expiresAt: v.date().parse(new Date(reply.expiresAt)) }
       }),

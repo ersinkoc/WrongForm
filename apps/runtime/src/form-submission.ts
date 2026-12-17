@@ -1,5 +1,5 @@
 import { createRespondentClient, WrongformApiError } from '@wrongform/sdk'
-import type { RespondentSubmissionInput, RespondentSubmissionReceipt } from '@wrongform/sdk'
+import type { RespondentPaymentIntent, RespondentSubmissionInput, RespondentSubmissionReceipt } from '@wrongform/sdk'
 import type { FormViewProps } from '@wrongform/renderer'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { captureDraft } from './draft-snapshot.js'
@@ -19,6 +19,10 @@ interface Attempt {
   readonly fingerprint: string
   readonly key: string
   readonly input: RespondentSubmissionInput
+}
+
+type RedirectCheckout = Omit<RespondentPaymentIntent, 'client'> & {
+  readonly client: Extract<RespondentPaymentIntent['client'], { kind: 'redirect' }>
 }
 
 function attemptKey(): string {
@@ -45,6 +49,8 @@ function failureMessage(error: unknown): string {
 
 export function useFormSubmission(form: PublishedForm, { id, token }: DraftSession, recordAccepted?: () => void) {
   const [state, setState] = useState<SubmissionState>({ kind: 'ready' })
+  const [reservation, setReservation] = useState<{ readonly sessionId: string; readonly checkout: RedirectCheckout }>()
+  const checkout = reservation?.sessionId === id ? reservation.checkout : undefined
   const controller = useRef<AbortController | null>(null)
   const previous = useRef<Attempt | undefined>(undefined)
   const honeypot = useRef<HTMLInputElement>(null)
@@ -77,6 +83,7 @@ export function useFormSubmission(form: PublishedForm, { id, token }: DraftSessi
       const current = {
         values: captureDraft(engine).values,
         visitedPages: engine.getNavigation().history,
+        ...(checkout && { paymentIntentId: checkout.paymentIntentId }),
         ...(form.schema.settings.antiAbuse.honeypot && { honeypot: honeypot.current?.value ?? '' }),
       }
       const fingerprint = JSON.stringify(current)
@@ -93,6 +100,29 @@ export function useFormSubmission(form: PublishedForm, { id, token }: DraftSessi
       }
     } catch (error) {
       if (active.signal.aborted) return
+      const attempted = previous.current
+      if (error instanceof WrongformApiError && error.code === 'payment.required' && attempted) {
+        if (checkout) {
+          setState({ kind: 'failed', message: 'payment.unconfirmed' })
+          return
+        }
+        try {
+          const payment = await client.createPaymentIntent(id, token, attempted.input.values, active.signal)
+          if (active.signal.aborted) return
+          if (payment.client.kind === 'redirect') {
+            setReservation({ sessionId: id, checkout: { ...payment, client: payment.client } })
+            setState({ kind: 'ready' })
+          } else {
+            setState({ kind: 'failed', message: 'payment.unavailable' })
+          }
+        } catch (failure) {
+          if (!active.signal.aborted) {
+            setState({ kind: 'failed', message: failure instanceof WrongformApiError && failure.status === 503
+              ? 'payment.unavailable' : failureMessage(failure) })
+          }
+        }
+        return
+      }
       if (error instanceof WrongformApiError && error.issues.length > 0) {
         setState({ kind: 'issues', issues: error.issues })
         return error.issues[0]?.path
@@ -103,5 +133,9 @@ export function useFormSubmission(form: PublishedForm, { id, token }: DraftSessi
     }
   }
 
-  return { state, honeypot, send }
+  function reviewAnswers() {
+    setReservation(undefined)
+    setState({ kind: 'ready' })
+  }
+  return { state, honeypot, send, checkout, reviewAnswers }
 }

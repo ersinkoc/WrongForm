@@ -129,6 +129,7 @@ import { startAnalyticsPartitionWorker } from './services/respondent/analytics-p
 import { createRespondentAnalyticsRoute } from './services/respondent/session-analytics-route.js'
 import { createRespondentPaymentQuoteRoute } from './services/payments/quote-route.js'
 import { createRespondentPaymentIntentRoute } from './services/payments/intent-route.js'
+import { respondentCheckoutReturnRoute } from './services/payments/return-route.js'
 import { createRespondentDraftRoute } from './services/respondent/session-draft-route.js'
 import { createRespondentEditRoutes } from './services/submissions/respondent-edit.js'
 import { createRespondentSubmitRoute } from './services/submissions/submission-route.js'
@@ -735,7 +736,8 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
           createRespondentDataSourceRoute({ database, kernel, contactKeys: responseKeys, ...(options.tenantContent && { content: options.tenantContent }) }),
           createRespondentPaymentQuoteRoute({ database, kernel, contactKeys: responseKeys,
             ...(options.tenantContent && { content: options.tenantContent }) }),
-          createRespondentPaymentIntentRoute({ database, kernel, secretKeys, contactKeys: responseKeys,
+          respondentCheckoutReturnRoute,
+          createRespondentPaymentIntentRoute({ database, kernel, secretKeys, contactKeys: responseKeys, publicUrl: new URL(config.publicUrl),
             ...(options.tenantContent && { content: options.tenantContent }) }),
           createRespondentSubmitRoute({ database, kernel, masterKey, paymentKeys: secretKeys, protection: responseValues, contactKeys: responseKeys, publicUrl: new URL(config.publicUrl), documentsAvailable: storage !== undefined,
             ...(config.security.confirmationRedirectOrigins && { confirmationRedirectOrigins: config.security.confirmationRedirectOrigins }),

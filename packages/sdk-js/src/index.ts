@@ -20,7 +20,7 @@ export type { ResponseWorkflows, WorkflowRunTimeline, WorkflowSimulationInput, W
   WorkflowStep, WorkflowStepCatalogue, WorkflowTaskDecision, WorkflowTaskFilters, WorkflowTaskList } from '@wrongform/workflow-engine'
 import { v } from '@oxog/vld'
 import type { SubmissionAssignee, SubmissionsPage, WorkflowInboxFilter } from '@wrongform/schema/inbox'
-import { completedRespondentValidation, respondentBootstrap, respondentOptions, respondentProofChallenge, respondentSubmissionReceipt, respondentVerification, startedRespondent } from './respondent-schemas.js'
+import { completedRespondentValidation, respondentBootstrap, respondentOptions, respondentPaymentIntent, respondentProofChallenge, respondentSubmissionReceipt, respondentVerification, startedRespondent } from './respondent-schemas.js'
 import type { RespondentDraft, RespondentProofChallenge, RespondentSubmissionInput, VerificationChannel } from './respondent-schemas.js'
 import { aiFormReview, aiRuleProposal, aiTemplateProposal, aiTranslationProposal, aiUsageReportSchema, askAggregateResponseSchema, builderChatThreadPageSchema, builderChatThreadSchema, builderChatTranscriptSchema, checkStructural,
   digitizeJobAccepted, digitizeJobStatus, formAnalyticsFieldsSchema, formAnalyticsFunnelSchema, formAnalyticsResponsesSchema, formVersionDiffSchema, migrateSchema, notificationNoticeSchema, platformAiUsageReportSchema, responseNoticeSchema } from '@wrongform/schema'
@@ -70,7 +70,7 @@ interface BlockWrite {
   readonly fragment: BlockFragment
 }
 
-export type { RespondentBootstrap, RespondentDraft, RespondentProofChallenge, RespondentSubmissionInput, RespondentSubmissionReceipt, RespondentVerification, VerificationChannel } from './respondent-schemas.js'
+export type { RespondentBootstrap, RespondentDraft, RespondentPaymentIntent, RespondentProofChallenge, RespondentSubmissionInput, RespondentSubmissionReceipt, RespondentVerification, VerificationChannel } from './respondent-schemas.js'
 import type { OidcProviderInput, SamlProviderInput } from './schemas.js'
 export type { AccountProfile, AuditEntry, JsonValue, LoginResult, OidcProviderInput, OidcProviderSettings, OidcRoleMapping, SamlProviderInput, SamlProviderSettings, PlatformPlan, PlatformTenant, TenantDetails, TenantPlugin, TotpEnrollment } from './schemas.js'
 export type { TenantSmtpSettings } from './schemas.js'
@@ -460,6 +460,9 @@ export function createRespondentClient(options: Pick<WrongformClientOptions, 'fe
       const parsed = respondentSubmissionReceipt.safeParse(await result.json().catch(() => null))
       if (!parsed.success) throw new WrongformApiError(result.status, 'http.invalid_response')
       return parsed.data
+    },
+    createPaymentIntent(id: string, token: string, values: RespondentSubmissionInput['values'], signal?: AbortSignal) {
+      return json(send(session(id) + '/payments/intent', 'POST', { values }, signal, bearer(token)), respondentPaymentIntent)
     },
     async receiptDocument(id: string, token: string, submissionId: string, signal?: AbortSignal) {
       const { respondentReceiptDocumentSchema } = await import('@wrongform/schema/inbox')
