@@ -127,3 +127,17 @@ test('fragment cloning returns an issue for uncloneable values', () => {
     success: false, error: [{ code: 'schema.invalid', path: ['nodes'] }],
   })
 })
+
+test('remaps checkout field IDs inside a copied fragment and retains references outside it', () => {
+  const payer = { ...field('nd_01', 'payer'), sensitive: true }
+  const checkout: FieldNode = {
+    ...field('nd_02', 'payment'), type: 'payment-fixture/payment',
+    props: { checkoutFields: { buyer_name: payer.id, email: 'nd_03' } },
+  }
+  const result = instantiateFragment({ rootIds: [payer.id, checkout.id], nodes: { [payer.id]: payer, [checkout.id]: checkout } })
+  if (!result.success) return expect.unreachable()
+  const { fragment, nodeIds } = result.data
+  const copied = nodeIds.get(checkout.id) ?? expect.unreachable()
+  expect(fragment.nodes[copied]?.props.checkoutFields).toEqual({ buyer_name: nodeIds.get(payer.id), email: 'nd_03' })
+  expect(checkout.props.checkoutFields).toEqual({ buyer_name: payer.id, email: 'nd_03' })
+})

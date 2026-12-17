@@ -415,6 +415,8 @@ Forma eklenirken node id'leri yeniden üretilir, data key çakışması varsa `_
 
 `instantiateFragment` hedef kapsamdaki data key'leri alır. Önce çakışmayan özgün anahtarları ayırır, ardından çakışan kök kapsamı anahtarları için boş olan ilk sayısal son eki seçer. Anahtarlar 64 karakter sınırına sığdırılır. İç repeat kapsamları kendi anahtarlarını korur. Fonksiyon eski-yeni node kimliği ve data key eşlemelerini döndürür. İfade referanslarının kapsam duyarlı güncellemesi builder'ın engine parser'ı kullanan op aşamasında gerçekleşir.
 
+`checkoutFields` eşlemesi, birlikte kopyalanan alanların yeni kimliklerini kullanır. Seçim dışında kalan alanların kimlikleri korunur ve yayın denetiminde doğrulanır. Bkz. [ADR 1453](../adr/1453-author-checkout-field-mappings-in-the-builder.md).
+
 Pano fragment'ı birden fazla kaynak repeat kapsamında seçilmiş kökler taşıyabilir. `instantiateFragment`, `rootScopes` için kök node kimliğinden kaynak repeat kimliğine eşleme alır. Kaynak anahtarları kendi kapsamlarında doğrulanır. Hedefe birleşirken aynı adı isteyen kök kapsamı alanları fragment sırasına göre ayrılır. Bkz. [ADR 0142](../adr/0142-builder-clipboard.md).
 
 Kalıcı blok en az bir kök, ulaşılabilir ve benzersiz node kimlikleri, kendi repeat kapsamlarına uygun anahtarlar ve benzersiz değişken adları içerir. Kaynak formdaki `blockRef` bağlantıları saklanan fragment'ın parçası olamaz. Arşivlenen blok düzenleyicinin ekleme kataloğundan çıkar, kaydedilmiş fragment sürümleri tutulur. Bkz. [ADR 0263](../adr/0263-versioned-tenant-blocks.md).

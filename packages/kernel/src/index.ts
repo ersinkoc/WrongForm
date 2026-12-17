@@ -342,4 +342,4 @@ export { workflowAnalyticsListSchema, workflowAnalyticsSchema } from '@wrongform
 
 export { normalizeJsonSchema } from '@wrongform/schema'
 
-export { paymentFieldPropsSchema, paymentQuoteAmountSchema } from '@wrongform/schema'
+export { checkoutFieldMappingSchema, paymentFieldPropsSchema, paymentQuoteAmountSchema } from '@wrongform/schema'

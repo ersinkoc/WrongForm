@@ -2,9 +2,9 @@ import { createHmac, randomBytes } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { v } from '@oxog/vld'
 import { standardFunctions } from '@wrongform/engine'
-import { createRateLimiter, createServerContext, createWrongformKernel, emptySchema, newId, parsePluginManifest,
+import { createIdentitySessions, createRateLimiter, createServerContext, createWrongformKernel, emptySchema, formSchema, newId, parsePluginManifest,
   runCoreMigrations, SecretKeyRing } from '@wrongform/kernel'
-import { createHttpApp, createRespondentPaymentIntentRoute, createRespondentSubmitRoute, identifyAccessLink,
+import { createFormPublicationRoutes, createHttpApp, createSessionAuthenticator, createRespondentPaymentIntentRoute, createRespondentSubmitRoute, identifyAccessLink,
   postRespondentCheckoutReturnRoute, respondentCheckoutReturnRoute, startRespondentSession } from '@wrongform/server'
 import { expect, test } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
@@ -29,31 +29,22 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('submits a form only af
     await withTestDatabase(async ({ pool }) => {
       await runCoreMigrations(pool)
       const masterKey = randomBytes(32)
-      const { database, tenantId, formId } = await seedRealtimeForm(pool, masterKey)
+      const { database, tenantId, formId, roleId, cookie, csrfToken } = await seedRealtimeForm(pool, masterKey)
+      await pool.query("UPDATE core.roles SET permissions = array_append(permissions, 'forms:publish') WHERE tenant_id = $1 AND id = $2", [tenantId, roleId])
       for (const [id, version] of Object.entries(versions)) {
         await pool.query("INSERT INTO core.plugin_installations (plugin_id,version,trust,manifest,status) VALUES ($1,$2,'core','{}','installed')", [id, version])
         await pool.query('INSERT INTO core.tenant_plugins (tenant_id,plugin_id,enabled) VALUES ($1,$2,true)', [tenantId, id])
       }
-      const versionId = newId('fv')
       const pageId = newId('pg')
       const paymentId = newId('nd')
       const checkoutFields = Object.fromEntries(Object.keys(buyer).map(key => [key, newId('nd')]))
       const buyerFields = Object.entries(checkoutFields).map(([key, id]) => [id, { id, key, kind: 'field', type: 'core-fields/text',
         typeVersion: 1, props: {}, sensitive: true, layout: { span: 12 } }] as const)
-      const publication = { ...emptySchema('tr'), pages: [{ id: pageId, children: [...Object.values(checkoutFields), paymentId] }], nodes: {
+      const publication = formSchema.parse({ ...emptySchema('tr'), pages: [{ id: pageId, children: [...Object.values(checkoutFields), paymentId] }], nodes: {
         ...Object.fromEntries(buyerFields),
         [paymentId]: { id: paymentId, kind: 'field', type: pluginId + '/payment', typeVersion: 1, key: 'fee', layout: { span: 12 },
           props: { amount: 'money(5.25, "TRY")', mode: 'capture', description: { tr: 'Başvuru ücreti' }, checkoutFields } },
-      } }
-      await pool.query(`
-        INSERT INTO core.form_versions (id,tenant_id,form_id,version,schema,schema_hash,plugin_lock,draft_rev,published_by)
-        VALUES ($1,$2,$3,1,$4,'iyzico-fixture',$5,0,'fixture')
-      `, [versionId, tenantId, formId, publication, versions])
-      await pool.query("UPDATE core.forms SET current_version_id = $3, status = 'published' WHERE tenant_id = $1 AND id = $2", [tenantId, formId, versionId])
-      const location = await identifyAccessLink(database, { tenantSlug: 'realtime-test', slug: 'realtime-form' })
-        ?? expect.unreachable('Expected the published checkout form')
-      const started = await startRespondentSession({ database, location, expectedVersionId: versionId, now: new Date(), requestedLocale: null, acceptLanguage: null })
-      if (started.kind !== 'started') return expect.unreachable('Could not start the checkout form session')
+      } })
       const secretKeys = new SecretKeyRing(1, [{ version: 1, key: masterKey }])
       const kernel = await createWrongformKernel({ directory: process.cwd(), database, secretKeys, plugins: [], hookLogger: { warn() {}, error() {} } })
       try {
@@ -103,13 +94,42 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('submits a form only af
           kernel.registries.functions.registerForReload('core-functions', contribution)
         }
         const core = { ...kernel, configurations: { forTenant: async () => ({}) }, isCurrentPlugin: (id: string) => Object.hasOwn(versions, id) }
+        const { resolvePermissions } = kernel.authorization ?? expect.unreachable('Expected the organization authorizer')
+        const sessions = createIdentitySessions(database, { masterKey })
         const app = createHttpApp({
           version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
-          security: { requests: kernel.requests }, rateLimiter: createRateLimiter(database, { secret: masterKey }),
-          routes: [createRespondentPaymentIntentRoute({ database, kernel: core, secretKeys, publicUrl: origin }),
+          security: { requests: kernel.requests, authenticate: createSessionAuthenticator({ sessions, resolvePermissions }) }, rateLimiter: createRateLimiter(database, { secret: masterKey }),
+          routes: [...createFormPublicationRoutes(core), createRespondentPaymentIntentRoute({ database, kernel: core, secretKeys, publicUrl: origin }),
             createRespondentSubmitRoute({ database, kernel: core, masterKey, paymentKeys: secretKeys, publicUrl: origin, guard: () => 'allow' }),
             respondentCheckoutReturnRoute, postRespondentCheckoutReturnRoute],
         })
+        const saveDraft = (draft: Readonly<Record<string, unknown>>) => pool.query(
+          'UPDATE core.forms SET draft_schema = $3 WHERE tenant_id = $1 AND id = $2', [tenantId, formId, draft])
+        const publish = () => app.fetch(new Request(new URL('/api/v1/forms/' + formId + '/publish', origin), {
+          method: 'POST', headers: { Cookie: cookie, 'X-WF-CSRF': csrfToken, 'Content-Type': 'application/json' }, body: '{}',
+        }))
+        await saveDraft({ ...publication, nodes: {
+          ...publication.nodes, [paymentId]: {
+            ...publication.nodes[paymentId], props: { ...publication.nodes[paymentId]?.props, checkoutFields: {} },
+          },
+        } })
+        const incomplete = await publish()
+        expect(incomplete.status, await incomplete.clone().text()).toBe(422)
+        expect(await incomplete.json()).toMatchObject({ issues: expect.arrayContaining([
+          { code: 'payment.checkout_fields_invalid', path: ['nodes', paymentId, 'props', 'checkoutFields'], message: expect.any(String) },
+        ]) })
+        const name = checkoutFields.buyer_name ?? expect.unreachable('Expected a mapped buyer name')
+        await saveDraft({ ...publication, nodes: { ...publication.nodes, [name]: { ...publication.nodes[name], sensitive: false } } })
+        expect((await publish()).status).toBe(422)
+        await saveDraft(publication)
+        const published = await publish()
+        const publishedBody: unknown = await published.json()
+        expect(published.status, JSON.stringify(publishedBody)).toBe(201)
+        const { id: versionId } = v.object({ id: v.string() }).parse(publishedBody)
+        const location = await identifyAccessLink(database, { tenantSlug: 'realtime-test', slug: 'realtime-form' })
+          ?? expect.unreachable('Expected the published checkout form')
+        const started = await startRespondentSession({ database, location, expectedVersionId: versionId, now: new Date(), requestedLocale: null, acceptLanguage: null })
+        if (started.kind !== 'started') return expect.unreachable('Could not start the checkout form session')
         const post = (path: string, body: object) => app.fetch(new Request(new URL('/api/public/v1/sessions/' + started.session.id + '/' + path, origin), {
           method: 'POST', headers: { Authorization: 'Bearer ' + started.token, 'Content-Type': 'application/json' }, body: JSON.stringify(body),
         }))

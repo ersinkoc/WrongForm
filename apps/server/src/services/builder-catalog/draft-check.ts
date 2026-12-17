@@ -1,10 +1,11 @@
 import { v } from '@oxog/vld'
-import { repeatedFields } from '@wrongform/builder-core'
+import { repeatedFields, sensitiveTextFields } from '@wrongform/builder-core'
 import { analyzeForm, expressionChildren } from '@wrongform/engine'
 import type { AnalysisIssue } from '@wrongform/engine'
 import type { formSchema, WrongformKernel } from '@wrongform/kernel'
-import { pluginIdSchema } from '@wrongform/kernel'
+import { checkoutFieldMappingSchema, pluginIdSchema } from '@wrongform/kernel'
 import { checkIssueSchema } from '../../api/schemas/builder-catalog.js'
+import { isPaymentField } from '../payments/quote.js'
 import { tenantValidatorParamsSchema } from '../scripts/draft-functions.js'
 import type { activeDraftFunctions, activeDraftValidators } from '../scripts/draft-functions.js'
 import { dataSourceDefinition, enabledFields, enabledFunctions, enabledLocaleFieldData, enabledValidators, engineFields, fieldDataSource } from './contributions.js'
@@ -45,11 +46,13 @@ export function inspectDraftSchema(draft: Draft, registries: WrongformKernel['re
   }
   const validators = enabledValidators(registries, enabled)
   const fieldData = enabledLocaleFieldData(registries, enabled)
-  const analysis = analyzeForm(schema, { fields: engineFields(fields), functions, validators, fieldData })
+  const registry = { fields: engineFields(fields), functions, validators, fieldData }
+  const analysis = analyzeForm(schema, registry)
   const issues = (analysis.success ? analysis.data.diagnostics : analysis.error).map(diagnostic)
   const dependencies = new Set(Object.keys(schema.plugins))
   const scripts = new Set<string>()
   const repeated = repeatedFields(schema)
+  let checkoutSources: ReadonlySet<string> | undefined
   if (analysis.success) for (const expression of [...analysis.data.cells.values(), ...analysis.data.inline]) {
     const stack = expression.ast ? [expression.ast] : []
     for (let ast = stack.pop(); ast; ast = stack.pop()) {
@@ -81,6 +84,21 @@ export function inspectDraftSchema(draft: Draft, registries: WrongformKernel['re
       }
     }
     if (node.kind !== 'field') continue
+    if (field && isPaymentField(node.type)) {
+      const provider = registries.paymentProviders.byPlugin(field.entry.pluginId)[0]
+      if (provider?.checkoutDataKeys?.length) {
+        const mapping = checkoutFieldMappingSchema.safeParse(node.props.checkoutFields).data
+        const available = checkoutSources ??= new Set(sensitiveTextFields(schema, registry).map(source => source.id))
+        if (!mapping || Object.keys(mapping).length !== provider.checkoutDataKeys.length ||
+            provider.checkoutDataKeys.some(key => {
+              const source = mapping[key]
+              return !Object.hasOwn(mapping, key) || source === undefined || !available.has(source)
+            })) {
+          issues.push({ code: 'payment.checkout_fields_invalid', severity: 'error', path: ['nodes', node.id, 'props', 'checkoutFields'],
+            message: 'Map each required buyer detail to a sensitive text field outside repeating groups.' })
+        }
+      }
+    }
     const source = fieldDataSource(node.props)
     if (source) {
       const definition = dataSourceDefinition(registries.dataSources.get(source.id))

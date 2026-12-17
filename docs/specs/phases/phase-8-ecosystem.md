@@ -593,9 +593,17 @@ WFX referansı, `05`'teki grameri, standart işlev imzalarını, operatör önce
 - Kabul kriterleri: Kuruluş etkinleştirmesi ve doğru ortamın sırları olmadan sağlayıcı işlem yapmaz. Alıcı biçimleri rezervasyondan önce doğrulanır. Paketli eklenti, yerel iyzico protokolüyle yayımlanmış formdan checkout açar, risk incelemesindeki ödemeyi reddeder ve doğrulanmış tutarla yanıtı bir kez kabul eder.
 - Doğrulama: Paket uyumluluğu, ağ izni ve PostgreSQL kabul testleri geçti. Çevrimdışı dağıtım paketinde kilit dosyası ve üç eklenti girişi doğrulandı.
 
+### P8-T06f — Ödeme alıcısı alanlarını editörden eşle
+- [x] Durum
+- Bağımlılık: P8-T06e
+- Referans: §2.4, `06`, `07`, ADR 1453
+- Dosyalar: eklenti alan metadata'sı, builder seçenek denetimi ve arayüzü, taslak/yayın doğrulaması ve kabul testleri
+- Kabul kriterleri: Editörde her alıcı girdisine hassas, tekrarsız metin alanı seçilir. Seçimler alan kimlikleriyle kaydedilir ve alanın adı değişse de korunur. Eksik eşleme veya kullanılabilirliğini yitirmiş alan yayını engeller. Yayımlanmış doğru eşleme önceki checkout akışını çalıştırır.
+- Doğrulama: Chromium provası seçimleri ve yeniden açılan eşlemeyi doğruladı. PostgreSQL provasında eksik ve hassas olmayan kaynaklar yayını engelledi. Doğru eşleme yayımlandı ve iyzico ödeme akışı tek yanıtla tamamlandı. Fragment testleri kopyalanan alan kimliklerinin güncellendiğini doğruladı.
+
 ### P8-T06 — `payment-iyzico`
 - [ ] Durum
-- Bağımlılık: P8-T05, P8-T06e
+- Bağımlılık: P8-T05, P8-T06f
 - Referans: §2.4
 - Dosyalar: `plugins/payment-iyzico/*`
 - İş: checkout form entegrasyonu, callback ve doğrulama, iade.

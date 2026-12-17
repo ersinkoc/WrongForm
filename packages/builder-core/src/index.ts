@@ -78,3 +78,5 @@ export { createPrivacyRequestSchema, privacyErasureScopeSchema, privacyExportLin
 export type { AiFormReview, AiFormReviewRequest, AiFormReviewSuggestion, AiRuleProposal, AiRuleRequest, AiTranslationProposal, AiTranslationRequest } from '@wrongform/schema'
 
 export { maxAiTranslationRows, maxAiTranslationSources } from '@wrongform/schema'
+
+export { sensitiveTextFields } from './client/field-mapping.js'

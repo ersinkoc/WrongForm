@@ -68,4 +68,4 @@ export type { FormChoiceDistribution } from './analytics.js'
 
 export { normalizeJsonSchema } from './json-schema.js'
 
-export { paymentFieldPropsSchema, paymentQuoteAmountSchema } from './payments.js'
+export { checkoutFieldMappingSchema, paymentFieldPropsSchema, paymentQuoteAmountSchema } from './payments.js'

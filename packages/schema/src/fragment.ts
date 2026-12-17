@@ -2,6 +2,7 @@ import { Err, Ok } from '@oxog/vld'
 import type { Result } from '@oxog/vld'
 import { checkKey, inspectForest } from './checks/forest.js'
 import { newId } from './ids.js'
+import { checkoutFieldMappingSchema } from './payments.js'
 import type { BlockFragment, BlockRef, DataKey, Issue, NodeId } from './types.js'
 import { blockFragmentSchema, dataKeySchema, nodeIdSchema } from './validators.js'
 
@@ -150,9 +151,15 @@ export function instantiateFragment(raw: unknown, options: FragmentOptions = {})
       case 'section':
         remapped[id] = { ...node, ...copy, children: node.children.map(remapId) }
         break
-      case 'field':
-        remapped[id] = { ...node, ...copy, key: keyById.get(node.id) ?? node.key }
+      case 'field': {
+        const mapping = /^payment-[a-z][a-z0-9-]*\/payment$/u.test(node.type)
+          ? checkoutFieldMappingSchema.safeParse(node.props.checkoutFields).data : undefined
+        const props = mapping ? { ...node.props, checkoutFields: Object.fromEntries(
+          Object.entries(mapping).map(([name, source]) => [name, remapId(source)]),
+        ) } : node.props
+        remapped[id] = { ...node, ...copy, key: keyById.get(node.id) ?? node.key, props }
         break
+      }
       case 'display':
         remapped[id] = { ...node, ...copy }
         break

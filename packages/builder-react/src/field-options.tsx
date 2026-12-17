@@ -1,6 +1,6 @@
 import { choiceListSchema, cropRatioSchema, paletteLabel, textSchema } from '@wrongform/builder-core'
 import type { BuilderProperty, Node, NodeDefinition, Op, Option, Text } from '@wrongform/builder-core'
-import { addressMetadata, fileRefSchema, phoneMetadata } from '@wrongform/plugin-sdk/client'
+import { addressMetadata, checkoutFieldMappingSchema, fileRefSchema, phoneMetadata } from '@wrongform/plugin-sdk/client'
 import type { FieldData, FileRef } from '@wrongform/plugin-sdk/client'
 import type { FormViewProps } from '@wrongform/renderer'
 import { AddIcon, Button, Checkbox, CloseIcon, Combobox, Field, formattingLocale, IconButton, Input, Select, Switch, Textarea, TrashIcon } from '@wrongform/ui'
@@ -12,6 +12,7 @@ import type { WfxReferenceProps } from './wfx-field.js'
 
 type Translate = FormViewProps['t']
 type PropertyValue = string | number | boolean | string[] | Option[] | Text | FileRef | { aspect?: number | undefined }
+const noField = 'unassigned'
 export type Edit = string | boolean | string[] | Option[] | Text
 
 export function optionLabel(field: BuilderProperty, t: Translate) {
@@ -38,6 +39,7 @@ export function initialValue(field: BuilderProperty, props: Node['props']): Edit
     const file = fileRefSchema.safeParse(value).data
     return file ? { ...file, size: String(file.size) } : ''
   }
+  if (field.kind === 'field-mapping') return checkoutFieldMappingSchema.safeParse(value).data ?? {}
   if (field.kind === 'localizedText') return textSchema.safeParse(value).data ?? {}
   if (field.kind === 'enumList' || field.kind === 'currency-list' || field.kind === 'phone-country-list' || field.kind === 'address-country-list') {
     return Array.isArray(value) ? value.filter(item => typeof item === 'string') : []
@@ -49,6 +51,11 @@ export function initialValue(field: BuilderProperty, props: Node['props']): Edit
 const hexColor = /^#[0-9a-f]{6}$/u
 
 export function readOption(field: BuilderProperty, input: Edit): PropertyValue | undefined {
+  if (field.kind === 'field-mapping') {
+    const values = checkoutFieldMappingSchema.safeParse(input).data
+    return values && Object.fromEntries((field.slots ?? []).flatMap(({ key }) =>
+      Object.hasOwn(values, key) && values[key] ? [[key, values[key]]] : []))
+  }
   if (field.kind === 'string-list') return typeof input === 'string' ? input.split(',').map(value => value.trim()).filter(Boolean) : undefined
   if (field.kind === 'crop-ratio') {
     if (!input || typeof input !== 'string') return
@@ -365,16 +372,48 @@ export function PropertyControl({ field, value, locale, change, countries, refer
   </Field>
 }
 
+function FieldMappingControl({ field, value, options, locale, change, t }: {
+  readonly field: BuilderProperty
+  readonly value: Edit
+  readonly options: readonly ChoiceOption[]
+  readonly locale: string
+  readonly change: (value: Edit) => void
+  readonly t: Translate
+}) {
+  const descriptionId = useId()
+  const values = checkoutFieldMappingSchema.safeParse(value).data ?? {}
+  return <fieldset className="grid min-w-0 gap-3 rounded-xl border border-(--wf-color-border) px-3 pb-3"
+    aria-describedby={field.description ? descriptionId : undefined}>
+    <legend className="px-1 text-sm font-medium">{optionLabel(field, t)}</legend>
+    {field.description && <p id={descriptionId} className="text-sm text-(--wf-color-muted)">{t(field.description)}</p>}
+    {options.length === 0 && <p className="text-sm text-(--wf-color-muted)">{t('builder.checkoutFieldMappingEmpty')}</p>}
+    {field.slots?.map(({ key, label }) => {
+      const current = Object.hasOwn(values, key) && values[key] ? values[key] : noField
+      const unavailable = current !== noField && !options.some(option => option.value === current)
+      return <Field key={key} label={paletteLabel(label, locale)}>{control =>
+        <Select value={current} triggerProps={control} options={[
+          { value: noField, label: t('builder.chooseRuleField') },
+          ...(unavailable ? [{ value: current, label: t('builder.checkoutFieldMappingUnavailable'), disabled: true }] : []),
+          ...options,
+        ]} onValueChange={selected => change(selected === noField
+          ? Object.fromEntries(Object.entries(values).filter(([slot]) => slot !== key))
+          : { ...values, [key]: selected })} />
+      }</Field>
+    })}
+  </fieldset>
+}
+
 function sameValue(previous: unknown, value: PropertyValue) {
   return typeof value === 'object' ? JSON.stringify(value) === JSON.stringify(previous) : previous === value
 }
 
-export function FieldOptions({ node, properties, definition, locale, fieldData, references, highlightReference, planOptions, save, media, t }: WfxReferenceProps & {
+export function FieldOptions({ node, properties, definition, locale, fieldData, references, highlightReference, planOptions, save, media, sensitiveFieldOptions = [], t }: WfxReferenceProps & {
   readonly node: Node
   readonly properties: readonly BuilderProperty[]
   readonly definition: NodeDefinition
   readonly fieldData: FieldData | undefined
   readonly media?: BuilderMediaLibrary
+  readonly sensitiveFieldOptions?: readonly ChoiceOption[] | undefined
   readonly planOptions: (props: Node['props']) => { readonly ops: readonly Op[] } | { readonly error: string }
   readonly save: (ops: readonly Op[], label: string) => void
 }) {
@@ -402,6 +441,11 @@ export function FieldOptions({ node, properties, definition, locale, fieldData, 
       if (!Object.hasOwn(values, field.name)) continue
       const input = values[field.name]!
       const value = readOption(field, input)
+      if (field.kind === 'field-mapping' && Object.values(checkoutFieldMappingSchema.safeParse(value).data ?? {})
+        .some(id => !sensitiveFieldOptions.some(option => option.value === id))) {
+        setError(t('builder.invalidOption', { field: optionLabel(field, t) }))
+        return
+      }
       if (value === undefined) {
         if (input !== '' || field.required) {
           setError(t('builder.invalidOption', { field: optionLabel(field, t) }))
@@ -436,6 +480,8 @@ export function FieldOptions({ node, properties, definition, locale, fieldData, 
     {properties.map(field => {
       const value = Object.hasOwn(values, field.name) ? values[field.name]! : initialValue(field, node.props)
       const change = (next: Edit) => { setError(null); setValues(current => ({ ...current, [field.name]: next })) }
+      if (field.kind === 'field-mapping') return <FieldMappingControl key={field.name} field={field} value={value}
+        options={sensitiveFieldOptions} locale={locale} change={change} t={t} />
       const drawing = node.type === 'core-fields/drawing' && field.name === 'background' && field.kind === 'file-reference'
       const illustration = node.type === 'core-display/image' && field.name === 'fileId'
       if (media && (drawing || illustration)) {

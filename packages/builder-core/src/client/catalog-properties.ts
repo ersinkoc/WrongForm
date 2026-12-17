@@ -1,5 +1,5 @@
 import { v } from '@oxog/vld'
-import { optionSchema, textSchema } from '@wrongform/schema'
+import { dataKeySchema, optionSchema, textSchema } from '@wrongform/schema'
 import type { Option, Text } from '@wrongform/schema'
 
 const kinds = v.enum(['string', 'number', 'integer', 'boolean'])
@@ -44,6 +44,12 @@ const localizedTextMetadata = v.object({
   title: v.string().optional(), description: v.string().optional(), default: textSchema.optional(),
 })
 
+const fieldMappingMetadata = v.object({
+  type: v.literal('object'), 'x-wrongform-ui': v.literal('field-mapping'),
+  'x-wrongform-fields': v.record(dataKeySchema, textSchema),
+  title: v.string().optional(), description: v.string().optional(),
+})
+
 const cropRatioMetadata = v.object({
   type: v.literal('object'), 'x-wrongform-ui': v.literal('crop-ratio'),
   properties: v.object({ aspect: v.object({ type: v.literal('number') }) }),
@@ -63,12 +69,13 @@ export const cropRatioSchema = v.strictObject({ aspect: v.number().min(0.1).max(
 export interface BuilderProperty {
   readonly name: string
   readonly kind: v.infer<typeof kinds> | 'enum' | 'enumList' | 'choices' | 'localizedText'
-    | 'expression' | 'timezone' | 'decimal' | 'currency-list' | 'phone-country' | 'phone-country-list' | 'string-list' | 'crop-ratio' | 'color' | 'address-country' | 'address-country-list' | 'calendar-date' | 'validation-predicate' | 'file-reference'
+    | 'expression' | 'timezone' | 'decimal' | 'currency-list' | 'phone-country' | 'phone-country-list' | 'string-list' | 'crop-ratio' | 'color' | 'address-country' | 'address-country-list' | 'calendar-date' | 'validation-predicate' | 'file-reference' | 'field-mapping'
   readonly required: boolean
   readonly title?: string
   readonly description?: string
   readonly defaultValue?: v.infer<typeof scalar> | readonly string[] | readonly Option[] | Text
   readonly options?: readonly string[]
+  readonly slots?: readonly { readonly key: string; readonly label: Text }[]
   readonly minimum?: number
   readonly maximum?: number
   readonly minLength?: number
@@ -125,6 +132,15 @@ export function catalogProperties(schema: unknown): readonly BuilderProperty[] {
     if (file.success) {
       const { title, description } = file.data
       return [{ name, kind: 'file-reference', required: required.has(name),
+        ...(title !== undefined && { title }), ...(description !== undefined && { description }),
+      }]
+    }
+    const mapping = fieldMappingMetadata.safeParse(value)
+    if (mapping.success) {
+      const slots = Object.entries(mapping.data['x-wrongform-fields']).map(([key, label]) => ({ key, label }))
+      if (slots.length === 0 || slots.length > 16) return []
+      const { title, description } = mapping.data
+      return [{ name, kind: 'field-mapping', required: required.has(name), slots,
         ...(title !== undefined && { title }), ...(description !== undefined && { description }),
       }]
     }

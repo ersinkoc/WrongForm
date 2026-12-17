@@ -40,7 +40,7 @@ export function parseRuleParameters(json: string): ValidationRef['params'] {
   }
 }
 
-function answerType(node: FieldNode, registry: EngineRegistry): ExprType | undefined {
+export function fieldAnswerType(node: FieldNode, registry: Pick<EngineRegistry, 'fields'>): ExprType | undefined {
   const field = registry.fields.get(node.type)
   if (!field || field.version !== undefined && field.version !== node.typeVersion) return
   if (typeof field.exprType !== 'function') return field.exprType
@@ -55,7 +55,7 @@ function answerType(node: FieldNode, registry: EngineRegistry): ExprType | undef
 }
 
 export function validatorsForField(node: FieldNode, catalog: readonly BuilderValidator[], registry: EngineRegistry, inRepeat = false): readonly AvailableValidator[] {
-  const type = answerType(node, registry)
+  const type = fieldAnswerType(node, registry)
   if (!type) return []
   return catalog.flatMap((entry): AvailableValidator[] => {
     if (entry.source === 'tenant') return [{ ...entry, paramsSchema: ruleParams }]

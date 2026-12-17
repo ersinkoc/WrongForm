@@ -5,19 +5,8 @@ import { createIyzicoCheckout, checkoutQuoteSchema, checkoutTokenSchema } from '
 import { iyzicoConfig } from './config.js'
 import type { IyzicoConfig } from './config.js'
 import { paymentField } from './field.js'
+import { buyerFieldLabels, validatedBuyer } from './buyer.js'
 
-const text = v.string().min(1).max(250)
-const buyer = v.strictObject({
-  buyer_name: text,
-  buyer_surname: text,
-  identity_number: v.string().min(1).max(32),
-  email: v.string().max(254).email(),
-  phone: v.string().regex(/^\+[1-9]\d{6,14}$/u),
-  address: v.string().min(1).max(1024),
-  city: text,
-  country: text,
-})
-const validatedBuyer = buyer.refine(value => value.buyer_name.length + value.buyer_surname.length < 250, 'Buyer name is too long')
 const intentLocator = v.tuple([
   checkoutQuoteSchema.shape.reference, checkoutTokenSchema, checkoutQuoteSchema.shape.currency,
   v.string().regex(/^[1-9]\d{0,11}$/u),
@@ -32,7 +21,7 @@ export function createIyzicoProvider(net: PluginNetContext, secrets: Pick<Plugin
   return {
     name: 'checkout', configSchema: iyzicoConfig, runtimeComponent: 'payment',
     currencies: ['TRY', 'USD', 'EUR', 'GBP', 'NOK', 'CHF'],
-    checkoutDataKeys: Object.keys(buyer.shape), checkoutDataSchema: validatedBuyer,
+    checkoutDataKeys: Object.keys(buyerFieldLabels), checkoutDataSchema: validatedBuyer,
     async checkoutAccount({ mode, language }, signal): Promise<PaymentCheckoutAccount> {
       signal.throwIfAborted()
       const [apiKey, secretKey] = await Promise.all([secrets.get(`${mode}-api-key`), secrets.get(`${mode}-secret-key`)])
