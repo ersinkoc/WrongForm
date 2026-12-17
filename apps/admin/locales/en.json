@@ -1367,6 +1367,8 @@
   "builder.recovery": "The latest draft was loaded. Unconfirmed edits are held in this editor session.",
   "builder.historyChanged": "Some changes could not be restored after another edit.",
   "builder.operationRejected": "That edit could not be applied. Your other changes are available.",
+  "builder.pluginPanels": "Editor panels",
+  "builder.pluginPanelUnavailable": "This panel is unavailable.",
   "builder.tools": "Editor tools",
   "builder.fields": "Fields",
   "builder.outline": "Outline",

@@ -23,6 +23,7 @@ import { withTestDatabase } from './test-database.js'
 
 const fields = { id: 'core-fields', package: '@wrongform/plugin-core-fields', version: '0.33.0', trust: 'core' } as const
 const display = { id: 'core-display', package: '@wrongform/plugin-core-display', version: '0.3.0', trust: 'core' } as const
+const panelExample = { id: 'example-builder-panel', package: '@wrongform/plugin-example-builder-panel', version: '0.1.0', trust: 'platform' } as const
 const coreLints = { id: 'core-lints', package: '@wrongform/plugin-core-lints', version: '0.1.0', trust: 'core' } as const
 const validators = { id: 'core-validators', package: '@wrongform/plugin-core-validators', version: '0.5.0', trust: 'core' } as const
 const functions = { id: 'core-functions', package: '@wrongform/plugin-core-functions', version: '0.1.0', trust: 'core' } as const
@@ -3608,6 +3609,7 @@ const editorCases = [
   ['production', 'full preview'], ['vite', 'full preview'],
   ['production', 'tenant validator'], ['vite', 'tenant validator'],
   ['production', 'scripted response'], ['vite', 'scripted response'],
+  ['production', 'builder panels'], ['vite', 'builder panels'],
 ] as const
 
 const partition = process.env.WRONGFORM_DB_EDITOR_PARTITION
@@ -3624,10 +3626,10 @@ editorTest('opens, edits and reloads a real form in the %s builder (%s)', async 
     const digitizes = scenario === 'pdf digitization' || scenario === 'scan digitization' || scenario === 'docx digitization'
     const needsMedia = scenario === 'inspector coverage' || scenario === 'content blocks' || digitizes
     const plugins = [...(mode === 'production' ? [fields, functions, localeDefaults, display, validators] : [fields, localeDefaults, display, validators]),
-      ...(needsMedia ? [storageLocal] : []), ...(scenario === 'suggestions' ? [coreLints] : [])]
+      ...(needsMedia ? [storageLocal] : []), ...(scenario === 'suggestions' ? [coreLints] : []), ...(scenario === 'builder panels' ? [panelExample] : [])]
     await mkdir(join(directory, 'node_modules', '@wrongform'), { recursive: true })
     await Promise.all(plugins.map(plugin =>
-      symlink(fileURLToPath(new URL(`../../../plugins/${plugin.id}/`, import.meta.url)), join(directory, 'node_modules', plugin.package), 'junction'),
+      symlink(fileURLToPath(new URL(plugin.id === panelExample.id ? '../../../plugins/examples/builder-panel/' : `../../../plugins/${plugin.id}/`, import.meta.url)), join(directory, 'node_modules', plugin.package), 'junction'),
     ))
     const locked = Object.fromEntries(plugins.map(({ id, ...plugin }) => [id, { ...plugin, permissions: [] }]))
     await writeFile(join(directory, 'wrongform.plugins.lock.json'), JSON.stringify({ version: 1, plugins: locked }))
@@ -3992,6 +3994,54 @@ editorTest('opens, edits and reloads a real form in the %s builder (%s)', async 
               return fetch(new URL(String(url), origin), { ...init, headers })
             },
           })
+          if (scenario === 'builder panels') {
+            const overview = page.getByRole('tab', { name: 'Form overview', exact: true })
+            const selection = page.getByRole('tab', { name: 'Selection summary', exact: true })
+            await browserExpect(overview).toBeVisible()
+            await overview.click()
+            await browserExpect(page.getByRole('tabpanel', { name: 'Form overview' })).toContainText('1 / 1')
+            await page.keyboard.press('/')
+            await browserExpect(page.locator('[data-field-search]')).toBeFocused()
+            await page.getByRole('button', { name: 'Add Short text', exact: true }).press('Enter')
+            await browserExpect(draft).toBeVisible()
+            await selection.click()
+            await browserExpect(page.getByRole('tabpanel', { name: 'Selection summary' })).toContainText('Selected items: 1')
+            await overview.click()
+            const summary = page.getByRole('tabpanel', { name: 'Form overview' })
+            await browserExpect(summary.getByText('Items on this page', { exact: true })).toBeVisible()
+            await browserExpect(summary.locator('dd').last()).toHaveText('1')
+            await page.setViewportSize({ width: 390, height: 844 })
+            await page.getByRole('button', { name: 'Editor tools', exact: true }).click()
+            const drawer = page.getByRole('dialog', { name: 'Editor tools' })
+            await drawer.getByRole('tab', { name: 'Form overview', exact: true }).click()
+            await browserExpect(drawer.getByRole('tabpanel', { name: 'Form overview' })).toBeVisible()
+            await drawer.getByRole('button', { name: 'Close panel' }).click()
+            await page.getByRole('button', { name: 'Field settings', exact: true }).click()
+            const inspector = page.getByRole('dialog', { name: 'Field settings' })
+            await inspector.getByRole('tab', { name: 'Selection summary', exact: true }).click()
+            await browserExpect(inspector.getByRole('tabpanel', { name: 'Selection summary' })).toContainText('Selected items: 1')
+            await page.setViewportSize({ width: 1440, height: 900 })
+            const catalog = async () => {
+              const form = await page.request.get(origin + '/api/v1/forms/' + formId)
+              const { workspaceId } = v.object({ workspaceId: v.string() }).parse(await form.json())
+              return (await page.request.get(origin + '/api/v1/registry?workspaceId=' + workspaceId)).json()
+            }
+            expect(await catalog()).toMatchObject({ panelPlugins: [panelExample.id] })
+            await pool.query("UPDATE core.workspace_grants SET permissions = ARRAY['forms:read'] WHERE tenant_id = $1 AND id = $2", [tenantId, grantId])
+            await page.reload()
+            await browserExpect(canvas).toBeVisible()
+            expect(await catalog()).not.toHaveProperty('panelPlugins')
+            await browserExpect(overview).toHaveCount(0)
+            await pool.query('UPDATE core.workspace_grants SET permissions = $3 WHERE tenant_id = $1 AND id = $2', [tenantId, grantId, permissions])
+            await pool.query('UPDATE core.tenant_plugins SET enabled = false WHERE tenant_id = $1 AND plugin_id = $2', [tenantId, panelExample.id])
+            await page.reload()
+            await browserExpect(canvas).toBeVisible()
+            await browserExpect(page.getByRole('button', { name: 'Add Short text', exact: true })).toBeVisible()
+            expect(await catalog()).not.toHaveProperty('panelPlugins')
+            await browserExpect(overview).toHaveCount(0)
+            expect(errors).toEqual([])
+            return
+          }
           if (scenario === 'ai command') {
             await checkAiCommand(page, canvas, remote, formId, tenantId, () => pool.query(
               'UPDATE core.roles SET permissions = ARRAY[]::text[] WHERE tenant_id = $1 AND id = $2', [tenantId, roleId]))

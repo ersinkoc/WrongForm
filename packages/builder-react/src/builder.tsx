@@ -2,6 +2,7 @@ import { createAiRuleTransaction, createBuilderStore, emptyOperators, explainRul
 import type { AiRuleProposal, AiRuleRequest, AiTranslationProposal, AiTranslationRequest, BuilderDraft, BuilderField, BuilderValidator, FormSchema, LogicGraphNode, Node, NodeDropTarget, NodeId, NodeRegistry, Op, PageId, PreviewScenario, SelectionMode, TransportFailure, WebSocketBuilderTransport } from '@wrongform/builder-core'
 import { packBlockSelection, planBlockDetach, planBlockInsertion, planBlockUpdate } from '@wrongform/builder-core'
 import type { BlockCatalogEntry, KeyRename } from '@wrongform/builder-core'
+import type { BuilderPanelDef, BuilderPanelProps } from '@wrongform/plugin-sdk/client'
 import { createDesignEngine, FormView } from '@wrongform/renderer'
 import type { ClientFieldRegistry, FormViewProps } from '@wrongform/renderer'
 import { AddIcon, Button, CheckIcon, ChevronEndIcon, CloseIcon, CommentIcon, Dialog, FileIcon, GridIcon, IconButton, LayersIcon, PulseIcon, Select, Tabs, UsersIcon } from '@wrongform/ui'
@@ -36,6 +37,7 @@ import type { OutlineEntry } from './outline.js'
 import type { BuilderMediaLibrary } from './media-picker.js'
 import { PageSettings } from './page-settings.js'
 import { PageStrip } from './page-strip.js'
+import { PluginPanelTabs } from './plugin-panels.js'
 import { PreviewFlow } from './preview-flow.js'
 import { createPreviewUploads } from './preview-uploads.js'
 import { PreviewScenarios } from './preview-scenarios.js'
@@ -58,6 +60,7 @@ export interface BuilderProps {
   readonly fieldRegistry: ClientFieldRegistry
   readonly fields: readonly BuilderField[]
   readonly validators?: readonly BuilderValidator[]
+  readonly panels?: readonly BuilderPanelDef<BuilderPanelProps>[]
   readonly blockLibrary?: BlockLibraryConnection
   readonly media?: BuilderMediaLibrary
   readonly loadNotificationDirectory?: NotificationDirectoryLoader
@@ -116,7 +119,7 @@ function nodesOnPage(schema: FormSchema, children: readonly NodeId[], depth = 0)
   })
 }
 
-export function Builder({ title, backHref, draft, transport, registry, engineRegistry, fieldRegistry, fields, validators, blockLibrary, media, loadNotificationDirectory, loadDatasets, loadSuggestions, requestAiFormReview, scenarioScope, canEdit, requestAiTranslations, requestAiRule, requestAiEdit, requestAiChat, loadAiConversation, aiConversations, aiSettingsHref, canComment = false, canPublish, published = false, publicationShareHref, locale, t, translatePreview, loadPrintPreview, loadPrintTemplates, printDesignerHref, draftPreviewHref }: BuilderProps) {
+export function Builder({ title, backHref, draft, transport, registry, engineRegistry, fieldRegistry, fields, validators, panels, blockLibrary, media, loadNotificationDirectory, loadDatasets, loadSuggestions, requestAiFormReview, scenarioScope, canEdit, requestAiTranslations, requestAiRule, requestAiEdit, requestAiChat, loadAiConversation, aiConversations, aiSettingsHref, canComment = false, canPublish, published = false, publicationShareHref, locale, t, translatePreview, loadPrintPreview, loadPrintTemplates, printDesignerHref, draftPreviewHref }: BuilderProps) {
   const [notice, setNotice] = useState<'rejected' | 'history' | null>(null)
   const [failure, setFailure] = useState<TransportFailure | null>(null)
   const [publishedDuringSession, setPublishedDuringSession] = useState(false)
@@ -144,6 +147,8 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
   const [previewValues, setPreviewValues] = useState<PreviewScenario['values']>()
   const [drawer, setDrawer] = useState<Drawer | null>(null)
   const [outline, setOutline] = useState(false)
+  const [leftPanel, setLeftPanel] = useState('base')
+  const [rightPanel, setRightPanel] = useState('base')
   const [referencedField, setReferencedField] = useState<NodeId>()
   const editorRef = useRef<HTMLElement>(null)
   const toolbarRef = useRef<HTMLElement>(null)
@@ -232,6 +237,7 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
       event.preventDefault()
       if (!event.repeat) {
         setOutline(false)
+        setLeftPanel('base')
         if (compactMode()) showDrawer('palette')
         else requestAnimationFrame(() => toolsRef.current?.querySelector<HTMLInputElement>('[data-field-search]')?.focus())
       }
@@ -289,6 +295,8 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
   }, [edit, mode])
 
   function showDrawer(view: Drawer) {
+    if (view === 'palette') setLeftPanel('base')
+    else setRightPanel('base')
     const active = document.activeElement
     if (!drawer && active instanceof HTMLElement) focusReturn.current = active
     setDrawer(view)
@@ -452,6 +460,14 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
 
   const tools = (drag = false) => <Tools fields={fields} locale={locale} schema={schema} page={page} selected={selectedIds}
     label={label} add={addFromPalette} pick={pickFromOutline} edit={edit} drag={drag} outline={outline} onOutline={setOutline} t={t} />
+  const leftPanels = edit ? panels?.filter(panel => panel.area === 'left') ?? [] : []
+  const rightPanels = edit ? panels?.filter(panel => panel.area === 'right') ?? [] : []
+  const panelScope = { schema, ...(pageId && { pageId }), selection, locale }
+  const panelLabels = { label: t('builder.pluginPanels'), unavailable: t('builder.pluginPanelUnavailable') }
+  const palettePanel = (drag = false) => <PluginPanelTabs items={leftPanels} selected={leftPanel} onSelect={setLeftPanel}
+    scope={panelScope} defaultLabel={t('builder.tools')} {...panelLabels}>{tools(drag)}</PluginPanelTabs>
+  const inspectorPanel = () => <PluginPanelTabs items={rightPanels} selected={rightPanel} onSelect={setRightPanel}
+    scope={panelScope} defaultLabel={t('builder.inspector')} {...panelLabels}>{inspector()}</PluginPanelTabs>
   const catalogField = selected && fields.find(field => field.id === selected.type && field.version === selected.typeVersion)
   const properties = catalogField?.properties
   const definition = selected && registry(selected.type, selected.typeVersion)
@@ -675,7 +691,7 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
         <CanvasDragProvider page={edit ? pageId : undefined} pages={pageIds} nodes={layoutNodes} fields={fields}
           add={add} move={move} movePage={movePage}>
           <div className={styles.workspace} data-readonly={!edit || undefined}>
-            {!compact && <aside className={`${styles.tools} ${dockedPanel}`} aria-label={t('builder.tools')} ref={toolsRef}>{tools(edit && Boolean(page))}</aside>}
+            {!compact && <aside className={`${styles.tools} ${dockedPanel}`} aria-label={t('builder.tools')} ref={toolsRef}>{palettePanel(edit && Boolean(page))}</aside>}
             <section className={styles.canvas} aria-label={t('builder.canvas')} ref={canvasRef}>
               <div className={styles.canvasTop}>
                 <PageStrip {...pageStrip} sortable={edit && schema.pages.length > 1} actions={edit && <>
@@ -695,7 +711,7 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
                   {compact && <Button variant="secondary" onClick={() => showDrawer('palette')}>
                     <LayersIcon width={17} height={17} />{t('builder.tools')}
                   </Button>}
-                  {compact && edit && selected && <IconButton label={t('builder.inspector')} variant="secondary" onClick={() => showDrawer('inspector')}>
+                  {compact && edit && (selected || rightPanels.length > 0) && <IconButton label={t('builder.inspector')} variant="secondary" onClick={() => showDrawer('inspector')}>
                     <FileIcon width={17} height={17} />
                   </IconButton>}
                   {groupEnabled && <Button variant="secondary" onClick={groupSelection} aria-keyshortcuts="Control+G Meta+G">
@@ -757,7 +773,7 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
               <div className={styles.inspectorHeader}>
                 <h2 tabIndex={-1} ref={inspectorTitle}>{t('builder.inspector')}</h2>{actions(false)}
               </div>
-              {inspector()}
+              {inspectorPanel()}
             </aside>}
           </div>
         </CanvasDragProvider>
@@ -834,7 +850,7 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
             <Dialog.Close asChild><IconButton label={t('builder.closePanel')} ref={drawerClose}><CloseIcon width={18} height={18} /></IconButton></Dialog.Close>
           </div>
         </div>
-        {drawer === 'inspector' ? inspector() : tools()}
+        {drawer === 'inspector' ? inspectorPanel() : palettePanel()}
       </Dialog.Content>
     </Dialog.Root>
   </main>

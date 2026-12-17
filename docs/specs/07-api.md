@@ -519,7 +519,7 @@ Birincil iş görünümü platform ve kuruluş yönetimi teslimatlarını ve ort
 | `GET/PATCH/DELETE /api/v1/blocks/:id` | `blocks:manage` | Fragment sürümü, güncelleme ve arşiv |
 | `GET /api/v1/templates` | `forms:read` | Etkin oturum diline göre sistem ve tenant şablon özetleri |
 | `GET /api/v1/templates/:id` | `forms:read` | Okunabilir şablon özeti ve form şeması |
-| `GET /api/v1/registry` | `forms:read` | Tenant'ta etkin alan tipleri, validator'lar, fonksiyonlar, bloklar ve varsa `lintPlugins` (builder açılışında) |
+| `GET /api/v1/registry` | `forms:read` | Tenant'ta etkin alan tipleri, validator'lar, fonksiyonlar, bloklar ve varsa `lintPlugins`; düzenleme izni olan üyeye etkin panel paketleri `panelPlugins` (ADR 1429) |
 
 Form listesi, form üstverisi ve çalışma alanı ile tema seçenekleri birincildeki yetki denetiminden sonra kuruluşun atanmış veritabanından okunur. Özel veritabanının doğrulaması başarısız olursa istek `503 db.tenant_target_unavailable` döner. Bkz. [ADR 0993](../adr/0993-route-tenant-content-by-canonical-placement.md).
 

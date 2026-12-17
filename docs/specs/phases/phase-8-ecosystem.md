@@ -669,7 +669,7 @@ Bölümler: Başlarken, Form oluşturma, Kurallar (ifade dili referansı, `05`'t
 
 ### P8-T12 — Genişletme noktalarının son hali ve örnek eklentiler
 - [ ] Durum
-- Bağımlılık: P8-T03, P8-T12a
+- Bağımlılık: P8-T03, P8-T12a, P8-T12b
 - Referans: §2.8, `06 §4`
 - Dosyalar: `plugins/examples/{admin-page,inbox-action,dashboard-widget,builder-panel}/*`
 - İş: dört örnek, her registry için dokümantasyon sayfası.
@@ -682,6 +682,14 @@ Bölümler: Başlarken, Form oluşturma, Kurallar (ifade dili referansı, `05`'t
 - Dosyalar: `plugins/examples/inbox-action/*`, SDK eylem rehberi ve PostgreSQL gelen kutusu testi
 - Kabul kriterleri: Paket kurulumdan sonra etkin kuruluşun gelen kutusunda toplu eylem sunar. Geçersiz sınır, tekli çağrı ve başka kuruluştaki seçim reddedilir. Geçerli sonuç seçilen sayıyı, sınırı ve karşılaştırmayı gösterir. Paket conformance denetiminden geçer.
 - Doğrulama: Derlenmiş paket PostgreSQL senaryosuna kuruldu. Etkin kuruluşta okuyucu izinli çağrı yaptı. Geçersiz sınır, tekli çağrı, kuruluş dışı seçim ve kapatma senaryoları geçti. Chromium eylem testi, paket conformance denetimi ve `pnpm verify` geçti.
+
+### P8-T12b — Form düzenleyicisinde eklenti paneli aç
+- [x] Durum
+- Bağımlılık: P2-T08, P2-T08aa
+- Referans: §2.8, `06 §4`, `07 §4.4`, ADR 0156, ADR 1429
+- Dosyalar: düzenleyici kataloğu, SDK panel tipi, yönetim modül yükleyicisi, builder paneli, `plugins/examples/builder-panel/*` ve editör testi
+- Kabul kriterleri: Etkin ve beyan edilmiş panel, form düzenleme izni olan üyeye masaüstünde ve mobilde açılır. Panel güncel sayfayı ve seçimi görür. Panel hatası editörü kesmez. Örnek paket üretim ve Vite düzenleyicisinde yüklenir ve uyumluluk denetiminden geçer.
+- Doğrulama: PostgreSQL ve Chromium üretim ile Vite düzenleyicisinde masaüstü ve 390 piksel mobil sekmeleri, sağlayıcı kapatmayı ve salt okunur erişimi doğruladı. Panelin hata sınırı ve taslaktan ayrılmış kopyası tarayıcı testinde geçti. Örnek paket conformance, SDK API raporu ve `pnpm verify` geçti.
 
 ### P8-T13 — Eklenti dizini ve uyumluluk matrisi
 - [ ] Durum

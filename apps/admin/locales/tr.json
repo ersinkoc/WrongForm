@@ -1367,6 +1367,8 @@
   "builder.recovery": "Güncel taslak yüklendi. Onaylanmamış düzenlemeler bu oturumda saklanıyor.",
   "builder.historyChanged": "Araya giren bir değişiklik nedeniyle bazı düzenlemeler geri alınamadı.",
   "builder.operationRejected": "Bu düzenleme uygulanamadı. Diğer değişikliklerin kullanılabilir.",
+  "builder.pluginPanels": "Düzenleyici panelleri",
+  "builder.pluginPanelUnavailable": "Bu panel kullanılamıyor.",
   "builder.tools": "Düzenleyici araçları",
   "builder.fields": "Alanlar",
   "builder.outline": "Form yapısı",

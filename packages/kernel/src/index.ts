@@ -194,6 +194,7 @@ export interface WrongformKernel {
   platformNotificationsAvailable(): Promise<boolean>
   isCurrentPlugin?(pluginId: string, candidate: string | null): boolean
   builderLintPlugins(enabled: ReadonlySet<string>): readonly string[]
+  builderPanelPlugins(enabled: ReadonlySet<string>): readonly string[]
   listClientBundles(tenantId: string): Promise<readonly ClientPluginBundle[]>
   readClientBundle(pluginId: string, version: string, entry: string): Promise<(ClientPluginBundle & { readonly bytes: Uint8Array<ArrayBuffer> }) | undefined>
   reloadPlugin(pluginId: string): Promise<void>
@@ -269,6 +270,11 @@ export async function createWrongformKernel(options: WrongformKernelOptions): Pr
     throw error
   }
   const authorization = options.database && createPermissionResolver(options.database, requests, events.local)
+  function builderPlugins(enabled: ReadonlySet<string>, contribution: 'builderLints' | 'builderPanels') {
+    return discoveries.flatMap(plugin => plugin.state === 'verified' && enabled.has(plugin.id) && plugins.status(plugin.id)?.state === 'ready'
+      && plugin.manifest.contributes.includes(contribution) && clientBundleMetadata(plugin, 'builder') ? [plugin.id] : []).sort()
+  }
+
   return {
     plugins, registries, requests, services, hooks, events, jobs, configurations, ...(secrets ? { secrets } : {}),
     ...(authorization ? { authorization } : {}),
@@ -284,10 +290,8 @@ export async function createWrongformKernel(options: WrongformKernelOptions): Pr
       const configured = options.plugins.find(plugin => plugin.id === pluginId)
       return plugin?.state === 'verified' && configured !== undefined && pluginCandidateDigest(configured.package, plugin.manifest) === candidate
     },
-    builderLintPlugins(enabled) {
-      return discoveries.flatMap(plugin => plugin.state === 'verified' && enabled.has(plugin.id) && plugins.status(plugin.id)?.state === 'ready'
-        && plugin.manifest.contributes.includes('builderLints') && clientBundleMetadata(plugin, 'builder') ? [plugin.id] : []).sort()
-    },
+    builderLintPlugins: enabled => builderPlugins(enabled, 'builderLints'),
+    builderPanelPlugins: enabled => builderPlugins(enabled, 'builderPanels'),
     async listClientBundles(tenantId) {
       const enabled = await enabledPluginIds(tenantId)
       return discoveries.flatMap(plugin => {

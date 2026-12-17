@@ -1,5 +1,5 @@
 import type { FormContributionRegistries } from './define.js'
-import type { BuilderLintDef, BuilderPanelDef, NamedComponentRegistry } from './extensions.js'
+import type { BuilderLintDef, BuilderPanelDef, BuilderPanelProps, NamedComponentRegistry } from './extensions.js'
 import type { FieldNode, FormSchema, Text } from '@wrongform/schema'
 import type { PdfElementMetadata, PdfOverlayFontFamily, PdfOverlayInfo } from './providers.js'
 import type { ClientComponent, LocaleRegistry, PluginSetup } from './types.js'
@@ -158,7 +158,7 @@ export interface WorkflowInspectorProps {
 export interface BuilderContext {
   readonly fields: FormContributionRegistries['fields'] & { registerInspector<Props>(name: string, component: ClientComponent<Props>): void }
   readonly palette: { add(entry: { readonly type: string; readonly group: string; readonly keywords?: readonly string[] }): void }
-  readonly builderPanels: { register<Props>(definition: BuilderPanelDef<Props>): void }
+  readonly builderPanels: { register<Props = BuilderPanelProps>(definition: BuilderPanelDef<Props>): void }
   readonly builderLints: { register(definition: BuilderLintDef): void }
   readonly pdfLayouts: { registerEditor(definition: PdfLayoutEditorDef): void }
   readonly pdfOverlays: {

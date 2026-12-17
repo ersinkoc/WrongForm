@@ -1,5 +1,5 @@
 import type { ContributionIssue } from '@wrongform/engine'
-import type { DashboardWorkflow, FormAnalyticsFunnel, FormChoiceDistribution, FormSchema, NodeType, Text } from '@wrongform/schema'
+import type { DashboardWorkflow, FormAnalyticsFunnel, FormChoiceDistribution, FormSchema, NodeId, NodeType, PageId, Text } from '@wrongform/schema'
 import type { AiFeature } from './ai.js'
 import type { ClientComponent, VldSchema } from './types.js'
 
@@ -53,6 +53,13 @@ export interface DashboardWidgetDef<Config = unknown, Result = unknown> {
   readonly configSchema: VldSchema<Config>
   readonly defaultSize: { readonly w: number; readonly h: number }
   query(config: NoInfer<Config>, context: WidgetQueryContext): Promise<Result>
+}
+
+export interface BuilderPanelProps {
+  readonly schema: Readonly<FormSchema>
+  readonly pageId?: PageId
+  readonly selection: readonly NodeId[]
+  readonly locale: string
 }
 
 export interface BuilderPanelDef<Props = unknown> {

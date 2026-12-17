@@ -9,7 +9,7 @@ import { collectPages, RequestError, useActiveTenantId, useApi, useCurrentUserId
 import { createAdminI18n, languageOf, useMessages } from '../../i18n.js'
 import type { Message } from '../../i18n.js'
 import { formBuilderPattern, formBuilderPreviewPath, formDetailsPath, formDocumentsPath, formSharePath, matchPath, useRoute } from '../../router.js'
-import { loadBuilderLints, loadBuilderModules } from './builder-modules.js'
+import { loadBuilderLints, loadBuilderModules, loadBuilderPanels } from './builder-modules.js'
 import { EditorLoading } from './editor-loading.js'
 import { EditorRecovery, EditorStartupError, editorStep } from './editor-recovery.js'
 
@@ -55,7 +55,7 @@ function BuilderRoute({ id, tenantId, scenarioScope }: { readonly id: string; re
       return validator ? [validator] : []
     })
     const expressions = new Map([...modules.engineRegistry.fields].map(([type, definition]) => [type, Object.keys(definition.expressions ?? {})]))
-    return { form, fields, validators, lintPlugins: catalog.lintPlugins, draft: draft.data, modules,
+    return { form, fields, validators, lintPlugins: catalog.lintPlugins, panelPlugins: catalog.panelPlugins, draft: draft.data, modules,
       registry(type: string, version: number) {
         const definition = modules.fields.get(type)
         const resolved = definition && entries.get(type)?.version === definition.version ? resolveNodeVersion(definition, version) : undefined
@@ -88,6 +88,10 @@ function BuilderRoute({ id, tenantId, scenarioScope }: { readonly id: string; re
       roles: roles.map(role => ({ value: role.key, label: role.name })),
     }
   }, [client, canListMembers, canListRoles])
+  const panelPlugins = canEdit && state.kind === 'ready' ? state.value.panelPlugins : undefined
+  const getPanels = useCallback((signal: AbortSignal) =>
+    panelPlugins?.length ? loadBuilderPanels(signal, id, tenantId, panelPlugins) : Promise.resolve([]), [id, tenantId, panelPlugins])
+  const [panels] = useResource(getPanels)
   const lintPlugins = state.kind === 'ready' ? state.value.lintPlugins : undefined
   const loadSuggestions = useCallback<NonNullable<BuilderProps['loadSuggestions']>>(
     signal => loadBuilderLints(signal, id, tenantId, lintPlugins ?? []), [id, tenantId, lintPlugins],
@@ -147,6 +151,7 @@ function BuilderRoute({ id, tenantId, scenarioScope }: { readonly id: string; re
     {...(canEdit && (canListMembers || canListRoles) && { loadNotificationDirectory })}
     {...(canEdit && tenantPermissions.includes('datasets:manage') && { loadDatasets })}
     {...(lintPlugins?.length && { loadSuggestions })}
+    {...(canEdit && panels.kind === 'ready' && panels.value.length > 0 && { panels: panels.value })}
     {...(canEdit && tenantPermissions.includes('ai:use') && { requestAiEdit, requestAiRule, requestAiTranslations, requestAiFormReview })}
     {...(canRead && tenantPermissions.includes('ai:use') && { requestAiChat, loadAiConversation, aiConversations })}
     {...(tenantPermissions.includes('tenant:read') && { aiSettingsHref: '/admin/settings/ai' })}

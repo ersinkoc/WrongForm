@@ -22,5 +22,6 @@ const blocks = v.strictObject({
 })
 export const builderCatalogSchema = v.strictObject({
   lintPlugins: v.array(pluginIdSchema).exactOptional(),
+  panelPlugins: v.array(pluginIdSchema).exactOptional(),
   fields: v.array(fields), validators: v.array(validators), functions: v.array(functions), blocks: v.array(blocks),
 })

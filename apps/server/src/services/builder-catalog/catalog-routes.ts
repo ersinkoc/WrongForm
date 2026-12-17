@@ -15,7 +15,7 @@ import { inspectFormMedia } from '../files/published-form-media.js'
 import { activeDraftFunctions, activeDraftValidators, referencedDraftValidators, tenantValidatorParamsSchema } from '../scripts/draft-functions.js'
 import { checkDraftSchema } from './draft-check.js'
 
-type CatalogKernel = Pick<WrongformKernel, 'requests' | 'events' | 'registries' | 'enabledTenantPlugins' | 'builderLintPlugins'>
+type CatalogKernel = Pick<WrongformKernel, 'requests' | 'events' | 'registries' | 'enabledTenantPlugins' | 'builderLintPlugins' | 'builderPanelPlugins'>
 type Catalog = v.infer<typeof builderCatalogSchema>
 const fieldMetadata = v.object({
   category: v.string(), icon: v.string(), label: textSchema, defaultProps: jsonObjectSchema,
@@ -95,7 +95,9 @@ export function createBuilderCatalogRoutes(kernel: CatalogKernel, maximumNewRule
         const enabled = await kernel.enabledTenantPlugins(scope.tenantId, authority)
         const result = await catalog(tx, kernel.registries, enabled, scope.tenantId, scope.locale)
         const lintPlugins = kernel.builderLintPlugins(enabled)
-        return { ...result, ...(lintPlugins.length && { lintPlugins }) }
+        const edit = can(scope.permissions, 'forms:edit', workspaceId === null ? undefined : { workspaceId })
+        const panelPlugins = edit ? kernel.builderPanelPlugins(enabled) : []
+        return { ...result, ...(lintPlugins.length && { lintPlugins }), ...(panelPlugins.length && { panelPlugins }) }
       })
       return jsonResponse(result, 200, noStore)
     },

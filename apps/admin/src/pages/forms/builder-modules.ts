@@ -1,5 +1,6 @@
 import { v } from '@oxog/vld'
-import type { BuilderContext, BuilderLintDef, ClientComponent, PdfLayoutEditorDef, PdfOverlayAcroFormEditorProps, PdfOverlayCanvasProps, PdfOverlayPlacementInspectorProps, PdfOverlayTemplateDeserializer, PdfOverlayTemplateSerializer, PluginSetup, RuntimeContext, WorkflowInspectorProps } from '@wrongform/plugin-sdk/client'
+import type { BuilderContext, BuilderLintDef, BuilderPanelDef, BuilderPanelProps, ClientComponent, PdfLayoutEditorDef, PdfOverlayAcroFormEditorProps, PdfOverlayCanvasProps, PdfOverlayPlacementInspectorProps, PdfOverlayTemplateDeserializer, PdfOverlayTemplateSerializer, PluginSetup, RuntimeContext, WorkflowInspectorProps } from '@wrongform/plugin-sdk/client'
+import { textSchema } from '@wrongform/plugin-sdk/client'
 import { createRuntimeRegistry } from '@wrongform/renderer'
 import type { SubmissionEditContext } from '@wrongform/sdk'
 import { loadPdfElementInspectors } from './documents/element-modules.js'
@@ -41,7 +42,9 @@ const lintIssues = v.array(v.object({ code: v.string().min(1), message: v.union(
   path: v.array(lintPathSegment).exactOptional(),
 })).max(1_000)
 
-export async function loadBuilderLints(signal: AbortSignal, formId: string, tenantId: string, plugins: readonly string[]) {
+async function loadBuilderContributions<T>(signal: AbortSignal, formId: string, tenantId: string, plugins: readonly string[],
+  collect: (pluginId: string, setup: PluginSetup<BuilderContext>) => Promise<T>) {
+  if (plugins.length === 0) return []
   const page = await moduleDocument(signal, editorDocumentPath(formId, tenantId))
   const { imports } = importMap.parse(JSON.parse(page.querySelector('script[type="importmap"]')?.textContent ?? '{"imports":{}}'))
   const loaded = await Promise.all(plugins.map(async pluginId => {
@@ -53,20 +56,48 @@ export async function loadBuilderLints(signal: AbortSignal, formId: string, tena
       const available = await fetch(specifier, { method: 'HEAD', signal })
       if (!available.ok) return
       const module: unknown = await import(/* @vite-ignore */ specifier)
-      const rules = new Map<string, BuilderLintDef>()
-      await builderModule.parse(module).default(builderModuleContext({ builderLints: { register(definition) {
-        const local = definition.name.startsWith(pluginId + '/') ? definition.name.slice(pluginId.length + 1) : definition.name
-        if (!lintName.test(local) || typeof definition.run !== 'function') return
-        const name = `${pluginId}/${local}`
-        rules.set(name, { name, run: (schema, context) => lintIssues.parse(definition.run(schema, context)).map(({ path, ...issue }) => ({
-          ...issue, ...(path && { path }),
-        })) })
-      } } }))
-      return [...rules.values()]
+      signal.throwIfAborted()
+      return await collect(pluginId, builderModule.parse(module).default)
     } catch { return }
   }))
   signal.throwIfAborted()
+  return loaded
+}
+
+export async function loadBuilderLints(signal: AbortSignal, formId: string, tenantId: string, plugins: readonly string[]) {
+  const loaded = await loadBuilderContributions(signal, formId, tenantId, plugins, async (pluginId, setup) => {
+    const rules = new Map<string, BuilderLintDef>()
+    await setup(builderModuleContext({ builderLints: { register(definition) {
+      const local = definition.name.startsWith(pluginId + '/') ? definition.name.slice(pluginId.length + 1) : definition.name
+      if (!lintName.test(local) || typeof definition.run !== 'function') return
+      const name = `${pluginId}/${local}`
+      rules.set(name, { name, run: (schema, context) => lintIssues.parse(definition.run(schema, context)).map(({ path, ...issue }) => ({
+        ...issue, ...(path && { path }),
+      })) })
+    } } }))
+    return [...rules.values()]
+  })
   return { rules: loaded.flatMap(rules => rules ?? []), failed: loaded.some(rules => !rules?.length) }
+}
+
+const builderPanel = v.object({
+  name: v.string().regex(/^[a-z][a-z0-9._-]{0,79}$/u),
+  label: textSchema, area: v.enum(['left', 'right']),
+  component: v.custom<ClientComponent<BuilderPanelProps>>(value => typeof value === 'function'),
+})
+
+export async function loadBuilderPanels(signal: AbortSignal, formId: string, tenantId: string, plugins: readonly string[]) {
+  const loaded = await loadBuilderContributions(signal, formId, tenantId, plugins, async (pluginId, setup) => {
+    const panels = new Map<string, BuilderPanelDef<BuilderPanelProps>>()
+    await setup(builderModuleContext({ builderPanels: { register(definition) {
+      const result = builderPanel.safeParse(definition)
+      if (!result.success) return
+      const name = `${pluginId}/${result.data.name}`
+      if (!panels.has(name)) panels.set(name, { ...result.data, name })
+    } } }))
+    return [...panels.values()]
+  })
+  return loaded.flatMap(panels => panels ?? [])
 }
 
 const pdfDesignerModule = v.object({
