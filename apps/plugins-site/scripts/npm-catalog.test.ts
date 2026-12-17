@@ -56,13 +56,19 @@ test('pages npm discovery, verifies package integrity and records the exact atte
         attestations: { url: npmRegistry + '-/v1/attestations/example' },
       } })
     },
+    async checkCommunity(input) {
+      expect(input.version).toBe(version)
+      expect(input.digest).toBe(sha512.toString('hex'))
+      expect(input.archive).toEqual(archive)
+      return 'passed'
+    },
     async audit(releases) {
       expect(releases).toEqual([{ name, version, digest: sha512.toString('hex') }])
       return new Set([name + '@' + version])
     },
   })
   expect(requestedPages).toEqual(['0', '100'])
-  expect(result).toEqual({ state: 'checked', items: [{ ...fallback, provenance: 'verified', manifest: {
+  expect(result).toEqual({ state: 'checked', items: [{ ...fallback, provenance: 'verified', conformance: 'passed', manifest: {
     title: { en: 'Dashboard notes' }, description: { en: 'Recorded in the archive' },
     engine: '^0.0.0', contributions: ['dashboardWidgets'], permissions: [],
   } }] })
@@ -83,7 +89,7 @@ test('keeps eligible releases visible when their archive is invalid and aborts a
       return new Set()
     },
   })
-  expect(result).toEqual({ state: 'partial', items: [{ ...fallback, provenance: 'absent' }] })
+  expect(result).toEqual({ state: 'partial', items: [{ ...fallback, provenance: 'absent', conformance: 'untested' }] })
   expect(await discoverNpmPlugins({ request: async () => new Response(null, { status: 503 }) })).toEqual({ state: 'unavailable', items: [] })
 })
 

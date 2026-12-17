@@ -62,6 +62,8 @@ function RegistryCard({ entry }: { readonly entry: RegistryEntry }) {
     </header>
     <div><h2>{title}</h2><p className={styles.packageName}>{entry.name}</p></div>
     <p className={styles.description}>{entry.manifest ? english(entry.manifest.description, entry.description) : entry.description}</p>
+    <p className={styles.description}>{entry.conformance === 'passed' ? 'Conformance passed'
+      : entry.conformance === 'failed' ? 'Conformance failed' : 'Conformance not tested'}</p>
     {entry.manifest ? <ManifestDetails contributions={entry.manifest.contributions} permissions={entry.manifest.permissions} />
       : <p className={styles.description}>Distribution manifest unavailable.</p>}
     <footer className={styles.cardFooter}>
@@ -87,7 +89,6 @@ function RegistryDirectory({ registry }: { readonly registry: RegistryCatalog | 
   return <>
     {registry.state === 'partial' && <p role="status">The npm catalog contains partial results.</p>}
     {!registry.items.length ? <p>No npm releases currently carry the <code>wrongform-plugin</code> keyword.</p> : <>
-      <p className={styles.description}>Compatibility has not been tested for these releases.</p>
       <div className={styles.filters}>
         <Field label="Search npm releases">{control => <Input {...control} type="search" value={query} onChange={event => setQuery(event.target.value)} />}</Field>
         <Field label="Provenance">{control => <Select triggerProps={control} value={provenance} onValueChange={setProvenance}

@@ -408,6 +408,12 @@ importers:
       '@wrongform/kernel':
         specifier: workspace:*
         version: link:../../packages/kernel
+      '@wrongform/plugin-sdk':
+        specifier: workspace:*
+        version: link:../../packages/plugin-sdk
+      '@wrongform/testing':
+        specifier: workspace:*
+        version: link:../../packages/testing
       axe-core:
         specifier: 4.14.1
         version: 4.14.1

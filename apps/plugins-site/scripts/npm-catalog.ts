@@ -3,6 +3,7 @@ import { registryPackageName, registryVersion } from '../src/catalog.ts'
 import type { RegistryCatalog, RegistryEntry } from '../src/catalog.ts'
 import { auditNpmProvenance, npmRegistry } from './npm-provenance.ts'
 import type { AttestedRelease } from './npm-provenance.ts'
+import type { CommunityCheck } from './community-check.ts'
 import { inspectRegistryManifest } from './registry-manifest.ts'
 
 const keyword = 'wrongform-plugin'
@@ -26,6 +27,7 @@ interface DiscoveryOptions {
   readonly request?: typeof fetch
   readonly audit?: typeof auditNpmProvenance
   readonly signal?: AbortSignal
+  readonly checkCommunity?: CommunityCheck
 }
 
 async function download(request: typeof fetch, url: URL, maxBytes: number, signal: AbortSignal) {
@@ -74,9 +76,9 @@ async function search(request: typeof fetch, signal: AbortSignal) {
   return { entries: [...entries.values()], partial: true }
 }
 
-async function inspect(candidate: Candidate, request: typeof fetch, signal: AbortSignal) {
+async function inspect(candidate: Candidate, request: typeof fetch, signal: AbortSignal, checkCommunity?: CommunityCheck) {
   const { name, version } = candidate
-  const base: RegistryEntry = { name, version, description: candidate.description ?? '', provenance: 'unverified' }
+  const base: RegistryEntry = { name, version, description: candidate.description ?? '', provenance: 'unverified', conformance: 'untested' }
   let claim: AttestedRelease | undefined
   try {
     const url = new URL(encodeURIComponent(name) + '/' + encodeURIComponent(version), npmRegistry)
@@ -90,7 +92,8 @@ async function inspect(candidate: Candidate, request: typeof fetch, signal: Abor
     try {
       const archive = await download(request, new URL(release.dist.tarball), archiveLimit, signal)
       const manifest = await inspectRegistryManifest(archive, digest, version)
-      return { entry: { ...entry, manifest }, claim, failed: false }
+      const conformance = await checkCommunity?.({ archive, digest, version }).catch(() => 'untested' as const) ?? 'untested'
+      return { entry: { ...entry, manifest, conformance }, claim, failed: false }
     } catch {
       return { entry, claim, failed: true }
     }
@@ -100,7 +103,7 @@ async function inspect(candidate: Candidate, request: typeof fetch, signal: Abor
 }
 
 export async function discoverNpmPlugins({ request = fetch, audit = auditNpmProvenance,
-  signal = AbortSignal.timeout(90_000) }: DiscoveryOptions = {}): Promise<RegistryCatalog> {
+  signal = AbortSignal.timeout(90_000), checkCommunity }: DiscoveryOptions = {}): Promise<RegistryCatalog> {
   try {
     const { entries, partial } = await search(request, signal)
     const items: RegistryEntry[] = []
@@ -109,7 +112,7 @@ export async function discoverNpmPlugins({ request = fetch, audit = auditNpmProv
     const concurrentRequests = 4
     for (let index = 0; index < entries.length; index += concurrentRequests) {
       if (signal.aborted) { incomplete = true; break }
-      const inspected = await Promise.all(entries.slice(index, index + concurrentRequests).map(entry => inspect(entry, request, signal)))
+      const inspected = await Promise.all(entries.slice(index, index + concurrentRequests).map(entry => inspect(entry, request, signal, checkCommunity)))
       for (const result of inspected) {
         if (!result) continue
         items.push(result.entry)

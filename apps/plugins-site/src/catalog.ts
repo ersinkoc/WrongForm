@@ -23,6 +23,9 @@ export const registryManifest = v.strictObject({
   permissions: v.array(v.string()),
 })
 
+export const conformanceStatus = v.enum(['passed', 'failed', 'untested'])
+export type ConformanceStatus = v.infer<typeof conformanceStatus>
+
 export const registryCatalog = v.strictObject({
   state: v.enum(['checked', 'partial', 'unavailable']),
   items: v.array(v.strictObject({
@@ -31,6 +34,7 @@ export const registryCatalog = v.strictObject({
     description: v.string(),
     provenance: v.enum(['verified', 'absent', 'unverified']),
     manifest: registryManifest.exactOptional(),
+    conformance: conformanceStatus.default('untested'),
   })),
 })
 
