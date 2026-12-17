@@ -175,9 +175,16 @@ Bölümler: Başlarken, Form oluşturma, Kurallar (ifade dili referansı, `05`'t
 - İş: olay ucu, istemci toplayıcı, gizlilik kuralları, partition ve saklama, gece toplamları.
 - Kabul kriterleri: Olay tablosunda hiçbir alan değeri yok (şema ve test); GPC sinyalinde sadece iki olay türü.
 
+### P8-T02a — Form analitiğini yönetim ekranında göster
+- [x] Durum
+- Bağımlılık: P8-T01d
+- Referans: §2.1, `07 §4.10`, ADR 1372
+- Dosyalar: analitik istek ve yanıt şemaları, API, SDK, form analitiği ekranı ve testler
+- Kabul kriterleri: Yetkili kullanıcı tamamlanmış UTC günlerini ve yayınları filtreleyebilir. Huni, eğilim, cihaz/dil ve sayfa/alan tabloları günlük toplamlarla eşleşir. Kuruluş ve çalışma alanı kapsamı sunucuda doğrulanır.
+
 ### P8-T02 — Form ve workflow analitiği arayüzü
 - [ ] Durum
-- Bağımlılık: P8-T01
+- Bağımlılık: P8-T01, P8-T02a
 - Referans: §2.1, `07 §4.10`
 - Dosyalar: `plugins/analytics/src/builder/*`, `apps/admin/src/pages/forms/analytics/*`
 - İş: huni, alan tablosu, dağılımlar, versiyon karşılaştırması, workflow metrikleri.

@@ -40,3 +40,33 @@ export function selectPublishedAnalyticsEvents(
     return true
   })
 }
+
+export const analyticsDaySchema = v.iso.date().refine(day => !day.startsWith('0000-'), 'Expected a Gregorian calendar date.')
+export const analyticsVersionSchema = v.number().int().min(1).max(2_147_483_647)
+export const analyticsDeviceSchema = v.enum(['desktop', 'mobile', 'tablet', 'unknown'])
+const count = v.number().int().min(0).max(Number.MAX_SAFE_INTEGER)
+const funnelCounts = { views: count, starts: count, submissions: count }
+export const formAnalyticsTotalsSchema = v.strictObject(funnelCounts)
+const reportPeriod = { from: analyticsDaySchema, to: analyticsDaySchema }
+
+export const formAnalyticsFunnelSchema = v.strictObject({
+  ...reportPeriod,
+  title: v.string(),
+  totals: formAnalyticsTotalsSchema,
+  days: v.array(v.strictObject({ day: analyticsDaySchema, ...funnelCounts })),
+  versions: v.array(v.strictObject({ version: analyticsVersionSchema, ...funnelCounts })),
+  devices: v.array(v.strictObject({ device: analyticsDeviceSchema, ...funnelCounts })),
+  locales: v.array(v.strictObject({ locale: v.string(), ...funnelCounts })),
+  availableVersions: v.array(analyticsVersionSchema),
+})
+
+const interactionCounts = { label: v.string().nullable(), durationMs: count, abandons: count }
+export const formAnalyticsFieldsSchema = v.strictObject({
+  ...reportPeriod,
+  pages: v.array(v.strictObject({ id: pageIdSchema, entries: count, exits: count, ...interactionCounts })),
+  fields: v.array(v.strictObject({ id: nodeIdSchema, focuses: count, blurs: count, errorBlurs: count,
+    validationErrors: count, ...interactionCounts })),
+})
+
+export type FormAnalyticsFunnel = v.infer<typeof formAnalyticsFunnelSchema>
+export type FormAnalyticsFields = v.infer<typeof formAnalyticsFieldsSchema>

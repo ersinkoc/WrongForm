@@ -20,11 +20,11 @@ import type { SubmissionAssignee, SubmissionsPage, WorkflowInboxFilter } from '@
 import { completedRespondentValidation, respondentBootstrap, respondentOptions, respondentProofChallenge, respondentSubmissionReceipt, respondentVerification, startedRespondent } from './respondent-schemas.js'
 import type { RespondentDraft, RespondentProofChallenge, RespondentSubmissionInput, VerificationChannel } from './respondent-schemas.js'
 import { aiFormReview, aiRuleProposal, aiTemplateProposal, aiTranslationProposal, aiUsageReportSchema, askAggregateResponseSchema, builderChatThreadPageSchema, builderChatThreadSchema, builderChatTranscriptSchema, checkStructural,
-  digitizeJobAccepted, digitizeJobStatus, formVersionDiffSchema, migrateSchema, notificationNoticeSchema, platformAiUsageReportSchema, responseNoticeSchema } from '@wrongform/schema'
+  digitizeJobAccepted, digitizeJobStatus, formAnalyticsFieldsSchema, formAnalyticsFunnelSchema, formVersionDiffSchema, migrateSchema, notificationNoticeSchema, platformAiUsageReportSchema, responseNoticeSchema } from '@wrongform/schema'
 import { workflowNotificationPreferencesSchema, workflowNotificationsSchema, submissionAnalysisPreviewRequestSchema, submissionAnalysisPreviewSchema, submissionDocumentInsightQuerySchema, submissionDocumentInsightSchema, submissionTextInsightsSchema } from '@wrongform/schema'
 import type { WorkflowNotificationPreferences, WorkflowNotificationPreferencesPatch, WorkflowNotifications, SubmissionAnalysisPreview, SubmissionAnalysisPreviewRequest, SubmissionDocumentInsight, SubmissionTextInsights } from '@wrongform/schema'
 import { privacyErasureScopeSchema, privacyExportLinkSchema, privacyRequestPageSchema, privacyRequestSchema } from '@wrongform/schema'
-import type { AiFormReviewRequest, AiRuleRequest, AiTemplateRequest, AiTranslationGlossary, AiTranslationRequest, AiUsageGroup, BlockFragment, CreatePrivacyRequest, FormSchema, NodeId, PrivacyErasureScope, PrivacyRequest, PrivacyRequestPage } from '@wrongform/schema'
+import type { FormAnalyticsFields, FormAnalyticsFunnel, AiFormReviewRequest, AiRuleRequest, AiTemplateRequest, AiTranslationGlossary, AiTranslationRequest, AiUsageGroup, BlockFragment, CreatePrivacyRequest, FormSchema, NodeId, PrivacyErasureScope, PrivacyRequest, PrivacyRequestPage } from '@wrongform/schema'
 import type { Query } from '@wrongform/schema/query'
 import type { CreateExportSchedule, CreateSavedView, CreateSubmissionNote, InboxActionDescriptor, InboxActionInput, PatchExportSchedule,
   PatchSavedView, PatchSubmission, PatchSubmissionMetadata, ResponseExportRequest, SubmissionBulkUpdate, SubmissionDetail, SubmissionEditContext, SubmissionMetadata,
@@ -91,7 +91,7 @@ export type { AiConnection, ModelPrice, ModelPriceInput, ModelPrices, TenantAiSe
 export { formRestoreResultSchema, formVersionDetailSchema, formVersionIdentity, formVersionSnapshot, formVersionSummary, formVersionsSchema, restoreFormSchema } from './schemas.js'
 export type { BuilderCatalogField, BuilderCatalogValidator, BulkFormLink, FormLink, FormListRecord, FormMetadata, FormRestoreInput, FormRestoreResult, FormStatus, FormTemplateSummary, FormVersionDetail, FormVersionSummary, FormWorkspaceOption } from './schemas.js'
 export { bulkLinkRecipientsSchema } from './schemas.js'
-export type { FormSchema, FormSchemaDiff, FormVersionDiff, RespondentAnalyticsEvent } from '@wrongform/schema'
+export type { FormAnalyticsFields, FormAnalyticsFunnel, FormSchema, FormSchemaDiff, FormVersionDiff, RespondentAnalyticsEvent } from '@wrongform/schema'
 export { localeDirection } from '@wrongform/schema'
 export { verifyWebhook } from './webhooks.js'
 export { themeTokensSchema } from '@wrongform/schema'
@@ -201,6 +201,20 @@ type PlatformTenantInput = Pick<PlatformTenant, 'slug' | 'name' | 'planId'> & (
   | { readonly ownerEmail: string; readonly ownerUserId?: never }
 )
 interface PlatformTenantPatch { readonly name?: string; readonly planId?: string; readonly status?: Exclude<PlatformTenant['status'], 'deleted'> }
+interface FormAnalyticsFilter {
+  readonly from?: string
+  readonly to?: string
+  readonly version?: number
+}
+
+function formAnalyticsPath(id: string, report: 'funnel' | 'fields', filter: FormAnalyticsFilter) {
+  const params = new URLSearchParams()
+  if (filter.from !== undefined) params.set('from', filter.from)
+  if (filter.to !== undefined) params.set('to', filter.to)
+  if (filter.version !== undefined) params.set('version', String(filter.version))
+  return `${resource('/forms', id)}/analytics/${report}${params.size ? '?' + params : ''}`
+}
+
 interface SendOptions {
   readonly headers?: Record<string, string>
   readonly acceptStatus?: number
@@ -1248,6 +1262,10 @@ function createManagementClient(options: WrongformClientOptions, send: ReturnTyp
         return openPrivateFile(send(path + '/url?disposition=inline', 'GET', undefined, signal), options.fetch ?? globalThis.fetch, signal)
       }
     },
+    formAnalyticsFunnel: (id: string, filter: FormAnalyticsFilter = {}, signal?: AbortSignal): Promise<FormAnalyticsFunnel> =>
+      json(send(formAnalyticsPath(id, 'funnel', filter), 'GET', undefined, signal), formAnalyticsFunnelSchema),
+    formAnalyticsFields: (id: string, filter: FormAnalyticsFilter = {}, signal?: AbortSignal): Promise<FormAnalyticsFields> =>
+      json(send(formAnalyticsPath(id, 'fields', filter), 'GET', undefined, signal), formAnalyticsFieldsSchema),
     formVersions: (id: string, cursor?: string | null, signal?: AbortSignal) =>
       json(send(withCursor(`${resource('/forms', id)}/versions`, cursor), 'GET', undefined, signal), formVersionsSchema),
     formVersion: (id: string, versionId: string, signal?: AbortSignal) =>

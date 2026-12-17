@@ -20,6 +20,7 @@ export const datasetsPath = '/admin/settings/datasets'
 export const scriptsPath = '/admin/settings/scripts'
 export const accountSecurityPath = '/admin/account/security'
 export const formDetailsPattern = `${formsPath}/:formId`
+export const formAnalyticsPattern = `${formDetailsPattern}/analytics`
 export const formInboxPattern = `${formDetailsPattern}/submissions`
 export const formResponseEditPattern = `${formInboxPattern}/:responseId/edit`
 export const formDocumentsPattern = `${formDetailsPattern}/documents`
@@ -28,6 +29,7 @@ export const formBuilderPattern = `${formDetailsPattern}/builder`
 export const formBuilderPreviewPattern = `${formBuilderPattern}/preview`
 export function formDetailsPath(formId: string) { return `${formsPath}/${encodeURIComponent(formId)}` }
 export function formSharePath(formId: string) { return `${formDetailsPath(formId)}?share=1` }
+export function formAnalyticsPath(formId: string) { return `${formDetailsPath(formId)}/analytics` }
 export function formInboxPath(formId: string) { return `${formDetailsPath(formId)}/submissions` }
 export function formResponseEditPath(formId: string, responseId: string) { return `${formInboxPath(formId)}/${encodeURIComponent(responseId)}/edit` }
 export function formResponsePath(formId: string, responseId: string, target?: { readonly note?: string; readonly task?: string }) {

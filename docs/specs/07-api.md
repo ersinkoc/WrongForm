@@ -1217,10 +1217,12 @@ Yayımlanmış akışın takip ayarındaki isteğe bağlı durum e-postası, as�
 | Metot ve yol | İzin |
 | --- | --- |
 | `GET /api/v1/forms/:id/analytics/funnel?from&to&version` | `analytics:read` |
-| `GET /api/v1/forms/:id/analytics/fields` | `analytics:read` |
+| `GET /api/v1/forms/:id/analytics/fields?from&to&version` | `analytics:read` |
 | `GET /api/v1/forms/:id/analytics/responses` | `analytics:read` |
 | `GET/POST/PATCH/DELETE /api/v1/dashboards` | `analytics:manage` |
 | `GET /api/v1/workflows/:id/analytics` | `analytics:read` |
+
+Form hunisi ve alan raporu varsayılan olarak dün biten son 30 UTC gününü okur. `from` ve `to` birlikte verilirse iki sınır da dahildir ve en fazla 366 tamamlanmış günü kapsar. `version` pozitif yayın numarasıdır. Huni sayı, günlük seri, yayın, dil ve cihaz kırılımlarını içerir. Alan ucu sayfa ve alan sayaçlarıyla toplam süreleri döndürür. Her iki uç formun çalışma alanında `analytics:read` ister (ADR 1372).
 
 ## 5. Webhook gönderim formatı
 

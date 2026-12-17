@@ -48,5 +48,5 @@ export type { WorkflowTrackingResponse } from './workflow-tracking.js'
 export { passkeyAuthenticationOptionsSchema, passkeyChallengeSchema, passkeyIdSchema, passkeyLabelSchema, passkeyListSchema, passkeyMfaAvailabilitySchema, passkeyRegistrationOptionsSchema,
   passkeySummarySchema } from './passkey.js'
 export type { PasskeyAuthenticationOptions, PasskeyList, PasskeyRegistrationOptions, PasskeySummary } from './passkey.js'
-export { respondentAnalyticsBatchSchema, selectPublishedAnalyticsEvents } from './analytics.js'
-export type { RespondentAnalyticsEvent } from './analytics.js'
+export { analyticsDaySchema, analyticsDeviceSchema, analyticsVersionSchema, formAnalyticsFieldsSchema, formAnalyticsFunnelSchema, formAnalyticsTotalsSchema, respondentAnalyticsBatchSchema, selectPublishedAnalyticsEvents } from './analytics.js'
+export type { FormAnalyticsFields, FormAnalyticsFunnel, RespondentAnalyticsEvent } from './analytics.js'

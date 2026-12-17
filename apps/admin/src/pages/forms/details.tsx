@@ -6,7 +6,7 @@ import { RequestError, useAction, useApi, useResource, useWorkspacePermission } 
 import styles from '../../app.module.css'
 import { useMessages } from '../../i18n.js'
 import { PageHeading } from '../../page-heading.js'
-import { formBuilderPath, formDetailsPath, formDetailsPattern, formDocumentsPath, formInboxPath, formsPath, formWorkflowsPath, Link, matchPath, navigate, useRoute } from '../../router.js'
+import { formAnalyticsPath, formBuilderPath, formDetailsPath, formDetailsPattern, formDocumentsPath, formInboxPath, formsPath, formWorkflowsPath, Link, matchPath, navigate, useRoute } from '../../router.js'
 import { CreateFormDialog } from './create-dialog.js'
 import { FormShareDialog } from './share-dialog.js'
 import { FormStatusBadge } from './status.js'
@@ -38,6 +38,7 @@ function FormRecord({ initial, reload }: { readonly initial: Revision<FormMetada
   const { value: form } = record
   const canManageWorkflows = useWorkspacePermission('workflows:manage', form.workspaceId)
   const canManageDocuments = useWorkspacePermission('documents:manage', form.workspaceId)
+  const canReadAnalytics = useWorkspacePermission('analytics:read', form.workspaceId)
   const canReadResponses = useWorkspacePermission('submissions:read', form.workspaceId)
   const canEdit = useWorkspacePermission('forms:edit', form.workspaceId)
   const canArchive = useWorkspacePermission('forms:delete', form.workspaceId)
@@ -65,6 +66,8 @@ function FormRecord({ initial, reload }: { readonly initial: Revision<FormMetada
       </a>
       {canReadResponses && <Link href={formInboxPath(form.id)}
         className="rounded-lg border border-(--wf-color-border) px-3 py-2 text-sm font-semibold">{t('inbox.title')}</Link>}
+      {canReadAnalytics && form.currentVersionId && <Link href={formAnalyticsPath(form.id)}
+        className="rounded-lg border border-(--wf-color-border) px-3 py-2 text-sm font-semibold">{t('analytics.title')}</Link>}
       {canManageWorkflows && <Link href={formWorkflowsPath(form.id)}
         className="rounded-lg border border-(--wf-color-border) px-3 py-2 text-sm font-semibold">{t('workflows.title')}</Link>}
       {canManageDocuments && <Link href={formDocumentsPath(form.id)}
