@@ -108,7 +108,7 @@ export { blockFragmentSchema, checkBlockFragment, checkStructural, choicePropsSc
 export { analyticsDaySchema, analyticsDeviceSchema, analyticsVersionSchema, formAnalyticsFieldsSchema, formAnalyticsFunnelSchema, formAnalyticsResponsesSchema, formAnalyticsTotalsSchema, respondentAnalyticsBatchSchema, selectPublishedAnalyticsEvents } from '@wrongform/schema'
 export type { FormAnalyticsFunnel } from '@wrongform/schema'
 export { dashboardDefinitionSchema, dashboardIdSchema, dashboardSchema, dashboardSummarySchema, dashboardsPageSchema } from '@wrongform/schema'
-export type { Dashboard, DashboardDefinition } from '@wrongform/schema'
+export type { Dashboard, DashboardDefinition, DashboardWidgetResult } from '@wrongform/schema'
 export { dashboardScopeKindSchema, dashboardScopeOptionSchema, dashboardScopeOptionsSchema } from '@wrongform/schema'
 export { dashboardAskConfigSchema, dashboardMetricSchema, dashboardSavedViewConfigSchema, dashboardSavedViewLimit,
   dashboardWidgetIdSchema, dashboardWidgetResultSchema, sealedAggregatePlanSchema } from '@wrongform/schema'

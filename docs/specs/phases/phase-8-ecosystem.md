@@ -71,6 +71,8 @@ Gelen kutusunda yanıtlanan soru, şifrelenmiş sorgu planı ve yayın bağıyla
 
 Pano sahibi rapor biçimini, saat dilimini ve alıcıları yönetir. Statik üye veya rol alıcıları panonun görünürlüğüyle sınırlandırılır. Program duraklatıldığında ayarlar saklanır. Etkin programın sonraki zamanı mevcut cron saatiyle hesaplanır (ADR 1423).
 
+Rapor alıcının güncel pano ve kaynak izinleriyle hazırlanır. Kartlar pano sırasıyla A4 çıktısına gelir. Kaynağı okunamayan kartta yalnız genel bir durum gösterilir. Çizim mevcut özel PDF servisini kullanır (ADR 1424).
+
 ### 2.3 MCP server (`mcp` eklentisi)
 
 - Taşıma: `/api/v1/plugins/mcp/mcp` üzerinde durumsuz Streamable HTTP ve vld doğrulamalı JSON-RPC. Her istek etkin kuruluş eklentisi ve geçerli tenant API anahtarı gerektirir. İlk `list_forms` aracı mevcut REST sorgusunu ve sayfalamayı kullanır. Bkz. ADR 1383.
@@ -346,9 +348,23 @@ Bölümler: Başlarken, Form oluşturma, Kurallar (ifade dili referansı, `05`'t
 
 ### P8-T03l — Zamanlanmış pano raporunu PDF ve e-postayla teslim et
 - [ ] Durum
-- Bağımlılık: P8-T03k, P3-T10c3a2, P4-T02c
-- Referans: §2.2, `06`, `07 §4.10`, ADR 1423
+- Bağımlılık: P8-T03la, P8-T03lb
+- Referans: §2.2, `06`, `07 §4.10`, ADR 1423, ADR 1424
 - Kabul kriterleri: Süresi gelen program aynı çalışma için alıcı başına tek teslim planlar. Pano ve kaynak izinleri güncel üyelikle doğrulanır. Yetkili alıcı PDF'i alır veya seçildiyse oturum gerektiren pano bağlantısını açar. Yetkisi kaldırılan alıcıya rapor gönderilmez.
+
+### P8-T03la — Pano PDF'ini alıcının güncel izinleriyle üret
+- [x] Durum
+- Bağımlılık: P8-T03k, P4-T02c
+- Referans: §2.2, ADR 0477, ADR 1424
+- Dosyalar: pano erişim ve kart sorguları, pano baskı modeli, renderer ve PostgreSQL testleri
+- Kabul kriterleri: Etkin alıcı için pano ve tüm kart türleri aynı kaynak kurallarıyla A4'e hazırlanır. Yetkisiz pano reddedilir. Yetkisiz kart kaynağı ve maskeli değerler PDF'e sızmaz. Özel PDF renderer çıktısı doğrulanır.
+- Doğrulama: PostgreSQL senaryosu güncel rol erişimini ve kuruluş sınırını sınadı. Chromium ile A4 baskıdan çıkarılan metin yedi kart türünü, gizlilik etiketini ve geniş tablo sütunlarını doğruladı. `pnpm verify` geçti.
+
+### P8-T03lb — Program zamanı geldiğinde pano raporunu teslim et
+- [ ] Durum
+- Bağımlılık: P8-T03la, P3-T10c3a2
+- Referans: §2.2, `06`, ADR 1423, ADR 1424
+- Kabul kriterleri: Program ve zaman seçimi alıcı başına tek teslim planlar. SMTP, yetki ve program güncelliği teslimden önce doğrulanır. PDF eki veya oturum gerektiren pano bağlantısı Mailpit provasına ulaşır.
 
 ### P8-T04a — MCP taşıması ve form listesi
 - [x] Durum

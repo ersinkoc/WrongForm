@@ -2,7 +2,7 @@ import { fileURLToPath } from 'node:url'
 import { v } from '@oxog/vld'
 import { createIdentitySessions, createWrongformKernel, dashboardReportRecipientsSchema, dashboardReportScheduleStateSchema, emptySchema, newId,
   runMigrations, systemRolePermissions } from '@wrongform/kernel'
-import { createDashboardRoutes, createHttpApp, createSessionAuthenticator, sessionCookies } from '@wrongform/server'
+import { createDashboardRoutes, createHttpApp, createSessionAuthenticator, prepareDashboardReportPdf, renderDashboardReportPdf, sessionCookies } from '@wrongform/server'
 import { expect, test } from 'vitest'
 import { identityDatabase } from './identity-test-fixture.js'
 import { PostgresJobQueue } from './pg-boss.js'
@@ -27,7 +27,8 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('enforces dashboard man
     try {
       await pool.query("INSERT INTO core.plans (id,name,limits) VALUES ('dashboard-test','Test','{}')")
       await pool.query(`INSERT INTO core.plugin_installations (plugin_id,version,trust,manifest,status,candidate_digest)
-        VALUES ('analytics','0.1.0','core','{}','installed','dashboard-fixture')`)
+        VALUES ('analytics','0.1.0','core','{}','installed','dashboard-fixture'),
+          ('pdf-chromium','0.1.0','core','{}','installed','dashboard-fixture')`)
       kernel.registries.dashboardWidgets.registerForReload('analytics', { name: 'count', icon: 'chart', label: { en: 'Count' },
         defaultSize: { w: 4, h: 2 }, configSchema: v.strictObject({ formId: v.string(), metric: v.literal('submissions') }),
         async query(input, context) {
@@ -47,13 +48,22 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('enforces dashboard man
           },
         })
       }
+      kernel.registries.pdfRenderers.registerForReload('pdf-chromium', {
+        name: 'chromium', configSchema: v.strictObject({}), async render(input) {
+          expect(kernel.requests.require().actor?.kind).toBe('user')
+          expect(input.html).toContain('Monthly report')
+          return Buffer.from('%PDF-1.7')
+        },
+      })
+      const reportKernel = { ...kernel, isCurrentPlugin: (id: string, candidate: string) =>
+        (id === 'analytics' || id === 'pdf-chromium') && candidate === 'dashboard-fixture' }
       const { resolvePermissions } = kernel.authorization ?? expect.unreachable('Expected authorization')
       const sessions = createIdentitySessions(database, { masterKey: key })
       const clock = new PostgresJobQueue('postgres://fixture:fixture@127.0.0.1:1/fixture', () => {})
       const delivery = { clock, available: true }
       const app = createHttpApp({ version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
         security: { requests: kernel.requests, publicUrl: origin, authenticate: createSessionAuthenticator({ sessions, resolvePermissions }) },
-        routes: createDashboardRoutes({ ...kernel, isCurrentPlugin: (id, candidate) => id === 'analytics' && candidate === 'dashboard-fixture' },
+        routes: createDashboardRoutes(reportKernel,
           undefined, undefined, delivery),
       })
       async function actor(tenantId: string, roleId: string, handle: string) {
@@ -73,7 +83,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('enforces dashboard man
         const workspaceId = newId('ws')
         await pool.query("INSERT INTO core.tenants (id,slug,name,status,plan_id) VALUES ($1,$2,$2,'active','dashboard-test')", [tenantId, slug])
         await pool.query("INSERT INTO core.workspaces (id,tenant_id,name) VALUES ($1,$2,'Reports')", [workspaceId, tenantId])
-        await pool.query("INSERT INTO core.tenant_plugins (tenant_id,plugin_id,enabled) VALUES ($1,'analytics',true)", [tenantId])
+        await pool.query("INSERT INTO core.tenant_plugins (tenant_id,plugin_id,enabled) VALUES ($1,'analytics',true),($1,'pdf-chromium',true)", [tenantId])
         const members = new Map<string, Awaited<ReturnType<typeof actor>>>()
         const ids = new Map<string, string>()
         for (const role of roles) {
@@ -222,6 +232,25 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('enforces dashboard man
       expect(dashboardReportRecipientsSchema.parse(await administrators.json()).items).toEqual([{ id: 'admin', name: 'admin' }])
       const invitedTargets = await owner(schedulePath + '/recipients?kind=user&limit=1&q=first-admin')
       const recipient = dashboardReportRecipientsSchema.parse(await invitedTargets.json()).items[0] ?? expect.unreachable('Expected a dashboard viewer')
+      const reportId = created.get(first.tenantId) ?? expect.unreachable('Expected the shared dashboard')
+      const foreignReportId = created.get(second.tenantId) ?? expect.unreachable('Expected the foreign dashboard')
+      const [ownerRow] = await pool.query("SELECT id FROM core.users WHERE email = 'first-owner@example.test'")
+      const ownerId = identity.parse(ownerRow).id
+      const signal = new AbortController().signal
+      function prepare(dashboardId: string, userId: string) {
+        return database.withTenant(first.tenantId, tx => prepareDashboardReportPdf(reportKernel, tx, tx, {
+          tenantId: first.tenantId, dashboardId, userId, requestId: 'dashboard-report-test', now: new Date(), signal,
+        }))
+      }
+      const authorizedPdf = await prepare(reportId, ownerId)
+      expect(authorizedPdf.input.html).toContain('Support form')
+      expect(authorizedPdf.input.html).toContain('<p class="metric">7</p>')
+      expect(await renderDashboardReportPdf(reportKernel, authorizedPdf, signal)).toEqual(Buffer.from('%PDF-1.7'))
+      const maskedPdf = await prepare(reportId, recipient.id)
+      expect(maskedPdf.input.html).toContain('Widget unavailable')
+      expect(maskedPdf.input.html).not.toContain('Support form')
+      expect(maskedPdf.input.html).not.toContain('class="metric"')
+      await expect(prepare(foreignReportId, ownerId)).rejects.toMatchObject({ code: 'dashboard.not_found' })
       const hiddenTargets = await owner(schedulePath + '/recipients?kind=user&q=another-owner')
       expect(dashboardReportRecipientsSchema.parse(await hiddenTargets.json()).items).toEqual([])
       const plan = { cron: '0 9 * * 1', timeZone: 'Europe/Tallinn', format: 'pdf', enabled: true,
@@ -243,6 +272,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('enforces dashboard man
       expect((await owner(roleRestricted, 'PATCH', { ...definition, workspaceId: first.workspaceId, ...widgetDefinition(first.formId) },
         { 'If-Match': getTag(beforeVisibility) })).status).toBe(200)
       expect((await owner(schedulePath, 'PUT', { ...plan, enabled: false }, { 'If-Match': getTag(activated) })).status).toBe(409)
+      await expect(prepare(reportId, recipient.id)).rejects.toMatchObject({ code: 'dashboard.not_found' })
       const latest = await owner(schedulePath)
       const paused = await owner(schedulePath, 'PUT', { ...plan, enabled: false }, { 'If-Match': getTag(latest) })
       expect(paused.status, await paused.clone().text()).toBe(200)

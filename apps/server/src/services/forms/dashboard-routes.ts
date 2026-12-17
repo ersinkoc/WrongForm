@@ -1,6 +1,6 @@
 import { v } from '@oxog/vld'
 import { can, dashboardDefinitionSchema, dashboardIdSchema, dashboardSchema, dashboardSummarySchema, dashboardsPageSchema, newId, WfError } from '@wrongform/kernel'
-import type { Dashboard, DashboardDefinition, SqlExecutor, TenantContentRouter, WrongformKernel } from '@wrongform/kernel'
+import type { Dashboard, DashboardDefinition, DashboardWidgetResult, SqlExecutor, TenantContentRouter, WrongformKernel } from '@wrongform/kernel'
 import { analyticsVersionSchema, dashboardAskConfigSchema, dashboardSavedViewConfigSchema, dashboardScopeKindSchema, dashboardScopeOptionSchema, dashboardScopeOptionsSchema, dashboardWidgetIdSchema,
   dashboardWidgetResultSchema, nodeIdSchema, readTenantPermissions } from '@wrongform/kernel'
 import { formIdSchema } from '../../api/schemas/forms.js'
@@ -71,6 +71,11 @@ async function readDashboard(tx: SqlExecutor, access: Awaited<ReturnType<typeof 
   return dashboardRecord(record)
 }
 
+export async function readDashboardForMember(tx: SqlExecutor, authority: SqlExecutor, scope: FormScope, id: string) {
+  if (!can(scope.permissions, 'analytics:manage')) throw new WfError('auth.forbidden', 'Dashboard management permission is required')
+  return readDashboard(tx, await dashboardAccess(authority, scope), id)
+}
+
 async function validateTargets(authority: SqlExecutor, access: Awaited<ReturnType<typeof dashboardAccess>>, definition: DashboardDefinition) {
   const [tenantId, , workspaces] = access
   if (definition.workspaceId && !workspaces.includes(definition.workspaceId)) {
@@ -128,22 +133,20 @@ async function validateWidgets(kernel: DashboardKernel, tx: SqlExecutor, authori
   }
 }
 
-async function queryDashboardWidget(kernel: DashboardKernel, tx: SqlExecutor, authority: SqlExecutor, scope: ManagementScope,
-  dashboard: Dashboard, id: string, request: Request, pinKeys?: AggregatePinKeys) {
+export async function readDashboardWidget(kernel: DashboardKernel, tx: SqlExecutor, authority: SqlExecutor, scope: FormScope,
+  dashboard: Dashboard, id: string, requestSignal: AbortSignal, pinKeys?: AggregatePinKeys): Promise<DashboardWidgetResult> {
+  requestSignal.throwIfAborted()
   const widget: DashboardWidget | undefined = dashboard.definition.widgets.find((item: DashboardWidget) => item.id === id)
   if (!widget) throw unavailableWidget()
   const enabled = await effectivePluginInstallations(authority, scope.tenantId)
   const provider = currentWidget(kernel, enabled, widget.type)
   if (!provider?.configSchema.safeParse(widget.config).success) throw unavailableWidget()
-  const permissions = await readTenantPermissions(authority, scope.actor.id, scope.tenantId)
-  if (!permissions) throw unavailableWidget()
-  const locale = kernel.requests.require().locale
+  const { locale } = scope
   const lifetime = new AbortController()
-  const signal = AbortSignal.any([request.signal, lifetime.signal])
-  const formScope = { ...scope, permissions, locale }
+  const signal = AbortSignal.any([requestSignal, lifetime.signal])
   async function loadSourceForm(formId: string) {
     signal.throwIfAborted()
-    return loadDashboardSourceForm(tx, authority, formScope, formId, dashboard.definition.workspaceId)
+    return loadDashboardSourceForm(tx, authority, scope, formId, dashboard.definition.workspaceId)
   }
   try {
     const result = await provider.query(widget.config, {
@@ -156,7 +159,7 @@ async function queryDashboardWidget(kernel: DashboardKernel, tx: SqlExecutor, au
       },
       async formChoiceDistribution(formId, version, fieldId) {
         const form = await loadSourceForm(formId)
-        const result = await readFormResponseDistribution(tx, authority, kernel, formScope, form, analyticsVersionSchema.parse(version), nodeIdSchema.parse(fieldId))
+        const result = await readFormResponseDistribution(tx, authority, kernel, scope, form, analyticsVersionSchema.parse(version), nodeIdSchema.parse(fieldId))
         signal.throwIfAborted()
         const field = result.fields.find(item => item.id === fieldId)
         if (!result.distribution || !field) throw unavailableWidget()
@@ -166,7 +169,7 @@ async function queryDashboardWidget(kernel: DashboardKernel, tx: SqlExecutor, au
         const form = await loadSourceForm(formId)
         const workflow = await loadAnalyticsWorkflow(tx, scope.tenantId, workflowId)
         if (workflow.formId !== form.id) throw unavailableWidget()
-        const { name, from, asOf, steps } = await readWorkflowAnalytics(tx, formScope, workflowId, workflow.name, version, days)
+        const { name, from, asOf, steps } = await readWorkflowAnalytics(tx, scope, workflowId, workflow.name, version, days)
         signal.throwIfAborted()
         return { title: form.title, name, version, from, asOf, steps }
       },
@@ -176,13 +179,13 @@ async function queryDashboardWidget(kernel: DashboardKernel, tx: SqlExecutor, au
       if (!source.success) throw unavailableWidget()
       const { formId, viewId } = source.data
       const form = await loadSourceForm(formId)
-      const preview = await readDashboardSavedView(tx, authority, kernel, formScope, form, viewId)
+      const preview = await readDashboardSavedView(tx, authority, kernel, scope, form, viewId)
       signal.throwIfAborted()
       return dashboardWidgetResultSchema.parse({ kind: 'saved-view', formId, viewId, title: form.title, ...preview })
     }
     if (widget.type === 'analytics/ask') {
       signal.throwIfAborted()
-      const current = await pinnedQuestion(tx, authority, formScope, result, dashboard.createdBy, dashboard.definition.workspaceId, pinKeys)
+      const current = await pinnedQuestion(tx, authority, scope, result, dashboard.createdBy, dashboard.definition.workspaceId, pinKeys)
       if (!current) throw unavailableWidget()
       const { form, recipe: { question, query, title, chart, versionId, workspaceId } } = current
       const report = await readPinnedAggregate(tx, authority, kernel, { tenantId: scope.tenantId, formId: form.id, versionId, workspaceId }, locale, query)
@@ -237,7 +240,10 @@ export function createDashboardRoutes(kernel: DashboardKernel, content?: Pick<Te
       const widget = dashboardWidgetIdSchema.parse(params.widgetId)
       const result = await read(async (tx, scope, _, authority) => {
         const record = await readDashboard(tx, await dashboardAccess(authority, scope), id)
-        return queryDashboardWidget(kernel, tx, authority, scope, record, widget, request, pinKeys)
+        const permissions = await readTenantPermissions(authority, scope.actor.id, scope.tenantId)
+        if (!permissions) throw unavailableWidget()
+        return readDashboardWidget(kernel, tx, authority, { ...scope, permissions, locale: kernel.requests.require().locale },
+          record, widget, request.signal, pinKeys)
       })
       return jsonResponse(result, 200, noStore)
     },
