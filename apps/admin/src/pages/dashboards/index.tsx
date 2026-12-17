@@ -5,6 +5,7 @@ import { RequestError, useAction, useActiveTenantId, useApi, useCreationKey, use
 import { useMessages } from '../../i18n.js'
 import { PageHeading } from '../../page-heading.js'
 import { dashboardDetailPattern, dashboardPath, dashboardsPath, Link, matchPath, navigate, useRoute } from '../../router.js'
+import { EditDashboardLayout } from './layout-editor.js'
 import { AddMetric, DashboardMetrics } from './metrics.js'
 import { DashboardSettings } from './settings.js'
 
@@ -111,6 +112,7 @@ function DashboardView({ initial }: { readonly initial: Revision<Dashboard> }) {
       </div>
       {owner && <div className="flex flex-wrap gap-2">
         <DashboardSettings record={record} onChange={setRecord} />
+        <EditDashboardLayout record={record} onChange={setRecord} />
         <AddMetric record={record} onChange={setRecord} />
       </div>}
     </header>

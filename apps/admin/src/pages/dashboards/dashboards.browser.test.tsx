@@ -125,5 +125,6 @@ test('creates a private dashboard, saves role sharing and preserves edits when a
     render({ ...profile, user: { ...profile.user, id: otherId } })
     await expect.element(page.getByRole('heading', { name: 'Support metrics' })).toBeVisible()
     await expect.element(page.getByRole('button', { name: 'Dashboard settings' })).not.toBeInTheDocument()
+    await expect.element(page.getByRole('button', { name: 'Edit layout' })).not.toBeInTheDocument()
   } finally { root.unmount(); host.remove(); vi.unstubAllGlobals(); history.replaceState(null, '', previous) }
 })

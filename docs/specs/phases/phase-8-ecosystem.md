@@ -59,6 +59,8 @@ Yönetim arayüzü görünür panoları listeler. Yeni pano özel başlar. Sahip
 
 İlk bileşen, bir formun tamamlanmış son 30 UTC günündeki görüntüleme, başlatma veya gönderim sayısını gösterir. Pano paylaşımı kaynak formun analitik izinlerini genişletmez. Çalışma alanına bağlı panolarda kaynak aynı çalışma alanında olmalıdır. Yönetim arayüzü yeni sayacı ilk boş grid konumuna yerleştirir (ADR 1414).
 
+Pano sahibi kartları tam hücrelere sürükleyebilir veya odaklanan kartı ok tuşlarıyla taşıyabilir. Boyut kontrolleri aynı sınır ve çakışma kurallarını kullanır. Düzen kaydedilene kadar yalnız düzenleyicide görünür ve kayıt güncel ETag'i gerektirir (ADR 1415).
+
 ### 2.3 MCP server (`mcp` eklentisi)
 
 - Taşıma: `/api/v1/plugins/mcp/mcp` üzerinde durumsuz Streamable HTTP ve vld doğrulamalı JSON-RPC. Her istek etkin kuruluş eklentisi ve geçerli tenant API anahtarı gerektirir. İlk `list_forms` aracı mevcut REST sorgusunu ve sayfalamayı kullanır. Bkz. ADR 1383.
@@ -242,7 +244,7 @@ Bölümler: Başlarken, Form oluşturma, Kurallar (ifade dili referansı, `05`'t
 
 ### P8-T03 — Dashboard'lar
 - [ ] Durum
-- Bağımlılık: P8-T02, P8-T03d
+- Bağımlılık: P8-T02, P8-T03e
 - Referans: §2.2
 - Dosyalar: `plugins/analytics/src/dashboards/*`
 - İş: `dashboardWidgets` registry'si, çekirdek widget'lar, grid editör (dragkit), paylaşım, zamanlanmış PDF rapor.
@@ -275,6 +277,13 @@ Bölümler: Başlarken, Form oluşturma, Kurallar (ifade dili referansı, `05`'t
 - Referans: §2.2, `06`, `07 §4.10`, ADR 1414
 - Dosyalar: analitik pano bileşeni, SDK bağlamı, pano bileşen API'si ve yönetim arayüzü
 - Kabul kriterleri: Pano sahibi sayaç ekler ve gerçek günlük toplamlar kartta görünür. Paylaşılan pano okuyucusu ancak kaynak formda güncel analitik okuma yetkisi varsa sonucu alır. Kapsam dışı form ve devre dışı eklenti sonucu açığa çıkarmaz.
+
+### P8-T03e — Pano düzenini sürükleme ve klavyeyle düzenle
+- [x] Durum
+- Bağımlılık: P8-T03d
+- Referans: §2.2, ADR 1415
+- Dosyalar: yönetim pano grid düzenleyicisi
+- Kabul kriterleri: Pano sahibi aynı kartı sürükleyerek ve ok tuşlarıyla taşıyabilir ve boyutunu değiştirebilir. Çakışan veya ızgara dışına taşan konumlar reddedilir. Düzen yenileme sonrası korunur. Eşzamanlı düzenlemede bekleyen düzen korunur.
 
 ### P8-T04a — MCP taşıması ve form listesi
 - [x] Durum

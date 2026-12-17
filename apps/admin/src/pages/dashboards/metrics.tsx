@@ -4,35 +4,19 @@ import { useCallback, useState } from 'react'
 import type { CSSProperties } from 'react'
 import { collectPages, RequestError, useAction, useApi, useResource, useWorkspacePermission } from '../../api.js'
 import { useMessages } from '../../i18n.js'
+import { firstFreeCell } from './grid.js'
+import type { DashboardCell } from './grid.js'
 
-interface Cell {
-  readonly widgetId: string
-  readonly x: number
-  readonly y: number
-  readonly w: number
-  readonly h: number
-}
 interface GridPosition extends CSSProperties {
   readonly '--dashboard-column': string
   readonly '--dashboard-row': string
 }
 
-const metricLabels = { views: 'analytics.views', starts: 'analytics.starts', submissions: 'analytics.submissions' } as const
+export const metricLabels = { views: 'analytics.views', starts: 'analytics.starts', submissions: 'analytics.submissions' } as const
 const width = 4
 const height = 2
 
-function firstFreeCell(cells: readonly Cell[]) {
-  if (cells.length >= 48) return undefined
-  for (let y = 0; y + height <= 256; y++) {
-    for (let x = 0; x + width <= 12; x++) {
-      if (!cells.some(cell => x < cell.x + cell.w && cell.x < x + width && y < cell.y + cell.h && cell.y < y + height)) {
-        return { x, y, w: width, h: height }
-      }
-    }
-  }
-}
-
-function MetricCard({ dashboardId, cell }: { readonly dashboardId: string; readonly cell: Cell }) {
+function MetricCard({ dashboardId, cell }: { readonly dashboardId: string; readonly cell: DashboardCell }) {
   const { t, locale } = useMessages()
   const client = useApi()
   const load = useCallback((signal: AbortSignal) => client.dashboardWidget(dashboardId, cell.widgetId, signal), [client, dashboardId, cell.widgetId])
@@ -73,7 +57,7 @@ function MetricDialog({ record, onChange, onSaved }: Settings & { readonly onSav
   const load = useCallback((signal: AbortSignal) => collectPages((cursor, request) =>
     client.forms(cursor, request, { status: 'published', ...(definition.workspaceId && { workspaceId: definition.workspaceId }) }), signal), [client, definition.workspaceId])
   const [forms, reload] = useResource(load)
-  const cell = firstFreeCell(definition.layout)
+  const cell = firstFreeCell(definition.layout, width, height)
   return <Dialog.Content className="grid gap-4" onEscapeKeyDown={event => { if (busy) event.preventDefault() }}
     onPointerDownOutside={event => { if (busy) event.preventDefault() }}>
     <Dialog.Title>{t('dashboards.addMetric')}</Dialog.Title>
@@ -117,7 +101,7 @@ export function AddMetric(props: Settings) {
   const [open, setOpen] = useState(false)
   const { workspaceId, layout } = props.record.value.definition
   const canList = useWorkspacePermission('forms:read', workspaceId)
-  if (!canList || !firstFreeCell(layout)) return null
+  if (!canList || !firstFreeCell(layout, width, height)) return null
   return <Dialog.Root open={open} onOpenChange={setOpen}>
     <Dialog.Trigger asChild><Button><AddIcon width={16} height={16} />{t('dashboards.addMetric')}</Button></Dialog.Trigger>
     {open && <MetricDialog {...props} onSaved={() => setOpen(false)} />}
@@ -126,7 +110,7 @@ export function AddMetric(props: Settings) {
 
 export function DashboardMetrics({ dashboard }: { readonly dashboard: Dashboard }) {
   const { t } = useMessages()
-  const cells: readonly Cell[] = dashboard.definition.layout
+  const cells: readonly DashboardCell[] = dashboard.definition.layout
   if (!cells.length) return <Card><EmptyState title={t('dashboards.noWidgets')} /></Card>
   return <div className="grid auto-rows-[minmax(4.5rem,auto)] gap-3 md:grid-cols-2 xl:grid-cols-12">
     {[...cells].sort((a, b) => a.y - b.y || a.x - b.x).map(cell =>
