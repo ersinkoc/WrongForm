@@ -29,7 +29,7 @@ import type { WorkflowNotificationPreferences, WorkflowNotificationPreferencesPa
 import { privacyErasureScopeSchema, privacyExportLinkSchema, privacyRequestPageSchema, privacyRequestSchema } from '@wrongform/schema'
 import type { FormAnalyticsFields, FormAnalyticsFunnel, FormAnalyticsResponses, AiFormReviewRequest, AiRuleRequest, AiTemplateRequest, AiTranslationGlossary, AiTranslationRequest, AiUsageGroup, BlockFragment, CreatePrivacyRequest, FormSchema, NodeId, PrivacyErasureScope, PrivacyRequest, PrivacyRequestPage } from '@wrongform/schema'
 import type { Query } from '@wrongform/schema/query'
-import type { CreateExportSchedule, CreateSavedView, CreateSubmissionNote, InboxActionDescriptor, InboxActionInput, PatchExportSchedule,
+import type { CreateExportSchedule, CreateSavedView, CreateSubmissionNote, DocumentTemplateDetail, InboxActionDescriptor, InboxActionInput, PatchExportSchedule,
   PatchSavedView, PatchSubmission, PatchSubmissionMetadata, ResponseExportRequest, SubmissionBulkUpdate, SubmissionDetail, SubmissionEditContext, SubmissionMetadata,
   SubmissionNoteReceipt, RespondentEditContext, CreateSubmissionCorrection, SubmissionCorrectionReceipt } from '@wrongform/schema/inbox'
 import type { ScimRoleMapping } from './schemas.js'
@@ -992,20 +992,20 @@ function createManagementClient(options: WrongformClientOptions, send: ReturnTyp
       if (cursor) query.set('cursor', cursor)
       return json(send('/document-templates' + (query.size ? '?' + query : ''), 'GET', undefined, signal), documentTemplatesPageSchema)
     },
-    async documentTemplate(id: string, signal?: AbortSignal) {
+    async documentTemplate(id: string, signal?: AbortSignal): Promise<Revision<DocumentTemplateDetail>> {
       const { documentTemplateDetailSchema } = await import('@wrongform/schema/inbox')
       return revision(send(resource('/document-templates', id), 'GET', undefined, signal), documentTemplateDetailSchema)
     },
-    async createDocumentTemplate(input: import('@wrongform/schema/inbox').CreateDocumentTemplate, key: string, signal?: AbortSignal) {
+    async createDocumentTemplate(input: import('@wrongform/schema/inbox').CreateDocumentTemplate, key: string, signal?: AbortSignal): Promise<Revision<DocumentTemplateDetail>> {
       const { documentTemplateDetailSchema } = await import('@wrongform/schema/inbox')
       return revision(send('/document-templates', 'POST', input, signal, { headers: { 'Idempotency-Key': key } }), documentTemplateDetailSchema)
     },
-    async publishDocumentTemplate(id: string, input: import('@wrongform/schema/inbox').UpdateDocumentTemplate, etag: string, signal?: AbortSignal) {
+    async publishDocumentTemplate(id: string, input: import('@wrongform/schema/inbox').UpdateDocumentTemplate, etag: string, signal?: AbortSignal): Promise<Revision<DocumentTemplateDetail>> {
       const { documentTemplateDetailSchema } = await import('@wrongform/schema/inbox')
       return update(resource('/document-templates', id), documentTemplateDetailSchema, input, etag, signal)
     },
     archiveDocumentTemplate: (id: string, etag: string) => remove(resource('/document-templates', id), etag),
-    async restoreDocumentTemplate(id: string, etag: string, signal?: AbortSignal) {
+    async restoreDocumentTemplate(id: string, etag: string, signal?: AbortSignal): Promise<Revision<DocumentTemplateDetail>> {
       const { documentTemplateDetailSchema } = await import('@wrongform/schema/inbox')
       return revision(send(resource('/document-templates', id) + '/restore', 'POST', undefined, signal, { headers: { 'If-Match': etag } }), documentTemplateDetailSchema)
     },

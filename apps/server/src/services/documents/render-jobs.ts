@@ -24,6 +24,7 @@ import { loadDocumentPrintSource } from './print-model.js'
 import { publishDocumentOutput } from './publish-output.js'
 import { requireReceiptDocumentSource } from './receipt-source.js'
 import { finalizeDocumentBytes, prepareDocumentModel } from './render-hooks.js'
+import { requireCurrentDocumentSigner, resolveDocumentSigner, signDocumentBytes } from './signing.js'
 import { reserveDocumentVerificationCode } from './verification-code.js'
 import { assertWorkflowDocumentActive, resumeWorkflowDocument, workflowDocumentBindingSchema } from './workflow-binding.js'
 
@@ -110,7 +111,7 @@ async function workerScope(primary: DatabasePools, tx: SqlExecutor, authority: S
 
 export function createDocumentRenderJob({ database, kernel, storage, publicUrl, assignment }: {
   readonly database: DatabasePools
-  readonly kernel: JobKernel & Pick<WrongformKernel, 'hooks'>
+  readonly kernel: JobKernel & Pick<WrongformKernel, 'hooks'> & { readonly configurations: Pick<WrongformKernel['configurations'], 'forTenant'> }
   readonly storage: UploadStorageSelection | undefined
   readonly publicUrl: string
   readonly assignment?: TenantJobAssignment
@@ -168,6 +169,7 @@ export function createDocumentRenderJob({ database, kernel, storage, publicUrl, 
           const selection = selectDocumentPrintContent(source.model, source.fieldDefinitions)
           const images = await readDocumentImages(tx, tenantId, record.submissionId, selection)
           const template = await readDocumentTemplate(tx, kernel, tenantId, source.publication.formId, record.templateId, record.templateVersion, authority)
+          const signer = template.sign ? await resolveDocumentSigner(authority, kernel, tenantId, template.sign) : undefined
           const overlayFile = template.kind === 'overlay' ? await readPdfSourceRecord(tx, tenantId, source.publication.formId, template.plan.baseFileId) : undefined
           const provider = template.kind === 'overlay' ? undefined : await resolveDocumentProvider(authority, kernel, tenantId)
           if (!overlayFile && !provider) throw new WfError('plugin.unavailable', 'PDF generation is unavailable')
@@ -179,10 +181,10 @@ export function createDocumentRenderJob({ database, kernel, storage, publicUrl, 
             : template.kind === 'auto' && source.model.schema.print.header === undefined
           const logo = brandHeader ? await readDocumentLogo(tx, tenantId, source.publication.formId) : undefined
           const verification = await reserveDocumentVerificationCode(authority, tenantId, documentId)
-          return { record, scope, provider, selection, images, verification, verificationOrigin, template, overlayFile, enabled, logo, source }
+          return { record, scope, provider, signer, selection, images, verification, verificationOrigin, template, overlayFile, enabled, logo, source }
         })
         if (!prepared || !storage) return
-        const { record, scope, provider, selection, images, verification, verificationOrigin, template, overlayFile, enabled, logo, source } = prepared
+        const { record, scope, provider, signer, selection, images, verification, verificationOrigin, template, overlayFile, enabled, logo, source } = prepared
         const { model, fieldDefinitions, publication } = source
         const verificationUrl = verificationOrigin ? new URL('/v/' + verification, verificationOrigin).href : undefined
         const bytes = await kernel.requests.run(scope, async () => {
@@ -190,11 +192,17 @@ export function createDocumentRenderJob({ database, kernel, storage, publicUrl, 
           const updated = await prepareDocumentModel(kernel.hooks, model, { id: templateId, version: templateVersion, kind: template.kind }, scope)
           signal.throwIfAborted()
           const output = { id: documentId, submissionId, templateId, templateVersion, fileId }
+          async function finalize(result: Uint8Array, archival = false) {
+            const finalized = await finalizeDocumentBytes(kernel.hooks, result, output, scope, archival)
+            return template.sign && signer
+              ? signDocumentBytes(kernel.configurations, tenantId, finalized, template.sign, signer, signal)
+              : finalized
+          }
           if (template.kind === 'overlay') {
             if (!overlayFile) throw new WfError('documents.not_found', 'The PDF source was not found')
             const result = await renderOverlayDocument(template, updated, source, selection, overlayFile, images, storage, signal,
               verificationUrl ? { verificationUrl } : undefined)
-            return finalizeDocumentBytes(kernel.hooks, result, output, scope)
+            return finalize(result)
           }
           if (!provider) throw new WfError('plugin.unavailable', 'PDF generation is unavailable')
           const displayBlocks = template.kind === 'auto' ? resolveDocumentDisplayBlocks(updated, selection, fieldDefinitions) : undefined
@@ -221,7 +229,7 @@ export function createDocumentRenderJob({ database, kernel, storage, publicUrl, 
           const archive = archival ? await archiveAutomaticPdf(rendered, await readFile(new URL('./assets/sRGB.icc', import.meta.url)), {
             createdAt: new Date(model.submission.createdAt), signal,
           }) : rendered
-          return finalizeDocumentBytes(kernel.hooks, archive, output, scope, archival)
+          return finalize(archive, archival)
         })
         signal.throwIfAborted()
         await transaction({ tenantId, requestId: documentId, actor: scope.actor, now: new Date() }, async (tx, authority) => {
@@ -229,6 +237,7 @@ export function createDocumentRenderJob({ database, kernel, storage, publicUrl, 
             [tenantId, documentId, 'queued'])
           if (!active) return
           await workerScope(primary, tx, authority, job, record, true)
+          if (signer && template.sign) await requireCurrentDocumentSigner(authority, kernel, tenantId, template.sign, signer)
           if (overlayFile) {
             const current = await readPdfSourceRecord(tx, tenantId, publication.formId, overlayFile.fileId, true)
             if (current.status !== 'clean' || current.sha256 !== overlayFile.sha256) {

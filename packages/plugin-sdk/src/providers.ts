@@ -348,5 +348,5 @@ export interface SigningProviderDef<Config = unknown> {
     readonly location?: string
     readonly signerName?: string
     readonly visible?: { readonly page: number; readonly rect: PdfRect }
-  }, config: NoInfer<Config>): Promise<Uint8Array>
+  }, config: NoInfer<Config>, signal: AbortSignal): Promise<Uint8Array>
 }

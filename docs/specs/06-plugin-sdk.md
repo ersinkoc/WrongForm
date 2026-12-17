@@ -209,6 +209,8 @@ Yönlendirmeli sağlayıcılar isteğe bağlı `returnUrl` alanında kurulumun s
 
 İade desteği olan sağlayıcı `PaymentCheckoutAccount.refunds` altında tahsil edilen ve iade edilen tutarları okur, sabit `reference` ile iade başlatır ve sağlayıcı iade kimliğiyle durumu sorgular. Tüm işlemler aynı hesap ve kimlik bilgisi anlık görüntüsünü kullanır. Bkz. [ADR 1398](../adr/1398-reserve-administrator-refunds.md).
 
+`SigningProviderDef.sign(pdf, input, config, signal)` son PDF baytlarını üretir. Belge işçisi etkin sağlayıcının kuruluş yapılandırmasını doğrular ve zaman sınırlı iptal sinyali geçirir. Görünür imza dikdörtgeni PDF noktası, sayfa numarası bir tabanlıdır. Bkz. [ADR 1403](../adr/1403-version-document-signing-policy.md).
+
 `BuilderLintDef.run(schema, context?)` isteğe bağlı `context.isPii(type, version)` ile editöre gelen etkin alan kataloğunun tam sürümündeki PII işaretini sorgulayabilir. Önceki tek parametreli katkılar aynı biçimde çalışır.
 
 `workflowSteps.register(def)` bir VLD config şeması, ayrıştırılabilir varsayılan config, kategori, ilan edilen sonuçlar ve `enter` işlevi alır. Akış bağlamı anlık görüntüde ifade değerlendirmesi ve mevcut akış zamanından sabit süre hesabı sağlar. `durationMilliseconds` ve `workflowStepIdSchema` saf motor ile ortak doğrulamayı sağlar. Adımın `canWait` ve `branches(config)` metaverisi yayımlama denetimine girer. Ayrım ve birleşme sonuçları saf motor tarafından işlenir. Builder bileşeni etkin adım yapılandırması ile okunabilir dal ve alan seçenekleri alır ve değişiklikleri konağa verir. Bkz. [ADR 0734](../adr/0734-workflow-step-inspector-contract.md). Bkz. [ADR 0728](../adr/0728-workflow-control-step-context.md).

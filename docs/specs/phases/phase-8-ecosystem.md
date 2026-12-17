@@ -112,7 +112,7 @@ interface SigningProviderDef {
 ```
 
 - `signing-pades`: tenant'ın PKCS#12 sertifikası (sır olarak), PAdES-B-B imza; isteğe bağlı RFC 3161 zaman damgası sunucusu (PAdES-B-T). Uygulama `@signpdf/*` paketleriyle (izinli bağımlılık, ADR ile) veya Node `crypto` + kendi CMS kodlayıcımızla — P8-T07'de karar.
-- Belge şablonunda `sign: { provider, reason, visible? }` ayarı → `document.afterRender` içinde imzalanır; doğrulama sayfası imza bilgisini (imzalayan, zaman) gösterir.
+- Yönetilen belge şablonunun sürümü `sign: { provider, reason, visible? }` ayarını taşır. İmzalama, olağan `document.afterRender` hook'ları tamamlandıktan sonra ve dosya özeti hesaplanmadan önce yapılır (ADR 1403). Doğrulama sayfasında imza bilgisinin gösterilmesi ayrıca ele alınır.
 - Uzaktan imza sağlayıcıları (nitelikli e-imza servisleri) için yönlendirmeli akış arayüzü tanımlanır, somut entegrasyonlar topluluk/ülke paketlerine bırakılır.
 
 ### 2.6 Ülke paketleri
@@ -397,11 +397,18 @@ Bölümler: Başlarken, Form oluşturma, Kurallar (ifade dili referansı, `05`'t
 
 ### P8-T07 — E-imza
 - [ ] Durum
-- Bağımlılık: P8-T00
+- Bağımlılık: P8-T07a
 - Referans: §2.5
 - Dosyalar: `packages/plugin-sdk/src/signing.ts`, `plugins/signing-pades/*`, belge şablonu ayarı, doğrulama sayfası genişletmesi
 - İş: registry, PAdES-B-B ve B-T, görünür imza alanı, doğrulama sayfasında imza bilgisi.
 - Kabul kriterleri: İmzalı PDF Adobe Acrobat Reader ve `pdfsig` (poppler) ile geçerli görünür (CI'da `pdfsig`).
+
+### P8-T07a — Belge sürümünü seçilen imza sağlayıcısına bağla
+- [x] Durum
+- Bağımlılık: P8-T00
+- Referans: §2.5, `06`, `07`, ADR 1403
+- Dosyalar: sağlayıcı registry'si, şablon sürümü API'si ve tablosu, belge işçisi
+- Kabul kriterleri: İmza seçimi yayımlanmış şablon sürümüne sabitlenir. Etkin kuruluş sağlayıcısı son PDF baytlarını üretir. İmza hatasında PDF yayımlanmaz.
 
 ### P8-T08 — `locale-ee`
 - [x] Durum

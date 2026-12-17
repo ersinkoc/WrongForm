@@ -1,6 +1,6 @@
 import { v } from '@oxog/vld'
 import {
-  createDocumentTemplateSchema, documentTemplateDetailSchema, documentTemplateIdSchema, documentTemplateKindSchema, documentTemplateSummarySchema,
+  createDocumentTemplateSchema, documentSigningPolicySchema, documentTemplateDetailSchema, documentTemplateIdSchema, documentTemplateKindSchema, documentTemplateSummarySchema,
   documentTemplatesPageSchema, updateDocumentTemplateSchema,
 } from '@wrongform/builder-core/query'
 import type { DocumentTemplateSummary } from '@wrongform/builder-core/query'
@@ -18,6 +18,7 @@ import { page, pagination, paging } from '../tenancy/pagination.js'
 import { checkRevision, etagHeader, ifMatch, recordTag } from '../tenancy/record-revision.js'
 import { resolveDocumentDesigner } from './document-template.js'
 import { readPdfSourceBytes, readPdfSourceRecord, resolvePdfOverlay } from './overlay-source.js'
+import { resolveDocumentSigner } from './signing.js'
 
 const collection = 'document-templates'
 const collectionPath = '/api/v1/document-templates'
@@ -28,7 +29,9 @@ const summaryColumns = 't.id, t.name, t.kind, t.form_id AS "formId", t.current_v
 const workspaceRow = v.strictObject({ workspaceId: v.string() })
 const archiveDate = { archiveDate: v.date().nullable() }
 const listedTemplate = documentTemplateSummarySchema.extend(archiveDate)
-const visitedTemplate = documentTemplateDetailSchema.extend({ ...archiveDate, archiveRevision: v.number().int().min(0), workspaceId: v.string().nullable() })
+const visitedTemplate = documentTemplateDetailSchema.extend({
+  ...archiveDate, archiveRevision: v.number().int().min(0), workspaceId: v.string().nullable(), sign: documentSigningPolicySchema.nullable(),
+})
 type TemplateKernel = Pick<WrongformKernel, 'events' | 'requests' | 'registries' | 'isCurrentPlugin'>
 
 function requireOrganizationPermission(scope: FormScope) {
@@ -65,7 +68,7 @@ export async function readManagedTemplate(tx: SqlExecutor, scope: FormScope, id:
       WHERE tenant_id = $1 AND id = $2 AND kind IN ('designed','overlay') FOR UPDATE`, [scope.tenantId, id])
   }
   const [stored] = await tx.query(`
-    SELECT ${summaryColumns}, v.definition, t.archived_at AS "archiveDate", t.archive_revision AS "archiveRevision", w.id AS "workspaceId"
+    SELECT ${summaryColumns}, v.definition, v.signing_policy AS sign, t.archived_at AS "archiveDate", t.archive_revision AS "archiveRevision", w.id AS "workspaceId"
     FROM core.document_templates t
     JOIN core.document_template_versions v ON v.tenant_id = t.tenant_id AND v.template_id = t.id AND v.version = t.current_version
     LEFT JOIN core.forms f ON f.tenant_id = t.tenant_id AND f.id = t.form_id AND f.deleted_at IS NULL
@@ -74,11 +77,11 @@ export async function readManagedTemplate(tx: SqlExecutor, scope: FormScope, id:
       AND (w.id IS NOT NULL OR (t.kind = 'designed' AND t.form_id IS NULL))
   `, [scope.tenantId, id])
   if (!stored) throw new WfError('documents.not_found', 'The document template was not found')
-  const { workspaceId, archiveDate, archiveRevision, ...template } = visitedTemplate.parse(stored)
+  const { workspaceId, archiveDate, archiveRevision, sign, ...template } = visitedTemplate.parse(stored)
   if (workspaceId) {
     await requireTemplateWorkspace(tx, authority, scope, template.kind, workspaceId, write)
   } else requireOrganizationPermission(scope)
-  return { template: { ...template, ...(archiveDate && { archivedAt: archiveDate.toISOString() }) }, archiveRevision }
+  return { template: { ...template, ...(archiveDate && { archivedAt: archiveDate.toISOString() }), ...(sign && { sign }) }, archiveRevision }
 }
 
 async function setArchived(tx: SqlExecutor, authority: SqlExecutor, scope: FormScope, id: string, request: Request, archive: boolean) {
@@ -177,17 +180,20 @@ export function createDocumentTemplateRoutes(kernel: TemplateKernel, storage?: U
       const definition = kind === 'overlay'
         ? await validatedOverlayDefinition(tx, authority, kernel, storage, tenantId, formId, input.definition, request.signal)
         : await validatedDefinition(authority, kernel, tenantId, input.definition)
-      const fingerprint = [formId, input.name, JSON.stringify(input.definition), ...(kind === 'overlay' ? [kind] : [])]
+      const { sign } = input
+      const fingerprint = [formId, input.name, JSON.stringify(input.definition), ...(kind === 'overlay' ? [kind] : []),
+        ...(sign ? [JSON.stringify(sign)] : [])]
       const summary = await replayCreation(tx, { tenantId, actorId: actor.id, operation: 'document_template.create' },
         request.headers.get('idempotency-key'), fingerprint, documentTemplateSummarySchema, async () => {
+          if (sign) await resolveDocumentSigner(authority, kernel, tenantId, sign)
           const id = newId('dt')
           await tx.query(`INSERT INTO core.document_templates (id, tenant_id, form_id, name, kind, current_version)
             VALUES ($1,$2,$3,$4,$5,1)`, [id, tenantId, formId, input.name, kind])
-          await tx.query(`INSERT INTO core.document_template_versions (tenant_id, template_id, version, definition)
-            VALUES ($1,$2,1,$3)`, [tenantId, id, definition])
+          await tx.query(`INSERT INTO core.document_template_versions (tenant_id, template_id, version, definition, signing_policy)
+            VALUES ($1,$2,1,$3,$4)`, [tenantId, id, definition, sign ?? null])
           return documentTemplateSummarySchema.parse({ id, formId, kind, name: input.name, version: 1 })
         })
-      return { ...summary, definition }
+      return { ...summary, definition, ...(sign && { sign }) }
     })
     return jsonResponse(template, 201, { ...privateFileHeaders, ETag: tag(template) })
   }), {
@@ -215,9 +221,12 @@ export function createDocumentTemplateRoutes(kernel: TemplateKernel, storage?: U
       const definition = current.kind === 'overlay'
         ? await validatedOverlayDefinition(tx, authority, kernel, storage, scope.tenantId, current.formId, input.definition, request.signal)
         : await validatedDefinition(authority, kernel, scope.tenantId, input.definition)
-      const next = documentTemplateDetailSchema.parse({ ...current, name: input.name, version: current.version + 1, definition })
-      await tx.query(`INSERT INTO core.document_template_versions (tenant_id, template_id, version, definition)
-        VALUES ($1,$2,$3,$4)`, [scope.tenantId, id, next.version, definition])
+      const { sign: previousSign, ...details } = current
+      const sign = input.sign === undefined ? previousSign : input.sign
+      if (input.sign) await resolveDocumentSigner(authority, kernel, scope.tenantId, input.sign)
+      const next = documentTemplateDetailSchema.parse({ ...details, name: input.name, version: current.version + 1, definition, ...(sign && { sign }) })
+      await tx.query(`INSERT INTO core.document_template_versions (tenant_id, template_id, version, definition, signing_policy)
+        VALUES ($1,$2,$3,$4,$5)`, [scope.tenantId, id, next.version, definition, sign ?? null])
       await tx.query('UPDATE core.document_templates SET name = $3, current_version = $4 WHERE tenant_id = $1 AND id = $2',
         [scope.tenantId, id, next.name, next.version])
       return { template: next, archiveRevision }

@@ -932,6 +932,8 @@ Görünüm `{ name, visibility, query }` ile oluşturulur. PATCH isteği güncel
 
 ### 4.7 Belgeler (Faz 4)
 
+Yönetilen şablon oluşturma ve sürüm yayımlama girdileri isteğe bağlı `sign: { provider, reason, visible? }` alanını kabul eder. `visible`, bir tabanlı `page` ve PDF noktası cinsinden `rect: { xPt, yPt, wPt, hPt }` taşır. Sürüm güncellemesinde alanı atlamak mevcut seçimi korur; `null` yeni sürümü imzasız yayımlar. İmzalı şablon detayı seçimi döndürür. Bkz. [ADR 1403](../adr/1403-version-document-signing-policy.md).
+
 | Metot ve yol | İzin |
 | --- | --- |
 | `GET /api/v1/document-templates` | `documents:manage` — `formId?`, `kind?` ve `status?` (`active` veya `archived`), sayfalı tasarım listesi |

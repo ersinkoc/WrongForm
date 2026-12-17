@@ -237,9 +237,23 @@ export const documentTemplateSummarySchema = v.strictObject({
   id: documentTemplateIdSchema, name: documentTemplateName, kind: documentTemplateKindSchema,
   formId: formIdSchema.nullable(), version: documentTemplateVersion, archivedAt: v.iso.datetime().exactOptional(),
 })
-export const documentTemplateDetailSchema = documentTemplateSummarySchema.extend({ definition: documentTemplateDefinition })
+export const documentSigningPolicySchema = v.strictObject({
+  provider: v.string().max(129).regex(/^[a-z][a-z0-9-]*\/[a-z][a-z0-9-]*$/u),
+  reason: v.string().trim().min(1).max(240).regex(/^[^\p{Cc}]+$/u),
+  visible: v.strictObject({
+    page: v.number().int().min(1).max(10_000),
+    rect: v.strictObject({
+      xPt: v.number().finite().min(0).max(10_000), yPt: v.number().finite().min(0).max(10_000),
+      wPt: v.number().finite().positive().max(10_000), hPt: v.number().finite().positive().max(10_000),
+    }),
+  }).exactOptional(),
+})
+export type DocumentSigningPolicy = v.infer<typeof documentSigningPolicySchema>
+export const documentTemplateDetailSchema = v.strictObject({
+  ...documentTemplateSummarySchema.shape, definition: documentTemplateDefinition, sign: documentSigningPolicySchema.exactOptional(),
+})
 export const documentTemplatesPageSchema = v.strictObject({ items: v.array(documentTemplateSummarySchema), nextCursor: v.string().nullable() })
-const documentTemplateWrite = { name: documentTemplateName, definition: documentTemplateDefinition }
+const documentTemplateWrite = { name: documentTemplateName, definition: documentTemplateDefinition, sign: documentSigningPolicySchema.nullable().exactOptional() }
 export const updateDocumentTemplateSchema = v.strictObject(documentTemplateWrite)
 export const createDocumentTemplateSchema = v.strictObject({
   ...documentTemplateWrite, formId: formIdSchema.nullable().exactOptional(), kind: documentTemplateKindSchema.exactOptional(),
