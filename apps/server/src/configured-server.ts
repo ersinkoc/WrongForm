@@ -684,7 +684,9 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
           if (kernel.plugins.status('mcp')?.state !== 'ready') return
           const handler = kernel.services.use('mcp.streamable-http')
           if (typeof handler === 'function') return handler as McpTransport
-        }, resolveInstallationOrigin, options.tenantContent) : []
+        }, resolveInstallationOrigin, options.tenantContent, {
+          gateway: tenantAi, ...(responseRetentionMaxDays !== undefined && { maximumNewRuleDays: responseRetentionMaxDays }),
+        }) : []
       const app = createHttpApp({
         version: kernelVersion, readiness: readiness(database, kernel, config, kernel.migrations), rateLimiter, adminSpa, pluginRoutes: kernel,
         failureLogger: hookLogger,

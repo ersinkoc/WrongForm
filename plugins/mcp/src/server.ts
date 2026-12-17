@@ -28,10 +28,26 @@ const listFormsArguments = v.strictObject({
   cursor: cursorSchema.exactOptional(),
 })
 const publishedVersion = v.number().int().min(1).max(2_147_483_647)
+const formIdSchema = v.string().regex(/^frm_[0-9A-HJKMNP-TV-Z]{26}$/u)
 const getFormArguments = v.strictObject({
-  formId: v.string().regex(/^frm_[0-9A-HJKMNP-TV-Z]{26}$/u),
+  formId: formIdSchema,
   version: publishedVersion.exactOptional(),
   includeSchema: v.boolean().exactOptional(),
+})
+const idempotencyKey = v.string().max(128).regex(/^[!-~]+$/u)
+const formCreationArguments = v.strictObject({
+  title: v.string().trim().min(1).max(200),
+  workspaceId: v.string().regex(/^ws_[0-9A-HJKMNP-TV-Z]{26}$/u),
+  idempotencyKey,
+  source: v.union([
+    v.strictObject({ kind: v.literal('schema'), schema: v.record(v.string(), v.json()) }),
+    v.strictObject({ kind: v.literal('description'), prompt: v.string().trim().min(1).max(6000),
+      locale: v.string().max(64).exactOptional(), mode: v.enum(['single', 'wizard']).exactOptional() }),
+  ]),
+})
+const formPublicationArguments = v.strictObject({
+  formId: formIdSchema, idempotencyKey, expectedDraftRev: v.number().int().min(0).max(Number.MAX_SAFE_INTEGER),
+  notes: v.string().max(2000).exactOptional(),
 })
 const listFormsTool = {
   name: 'list_forms', description: 'List forms the organization API key can read.',
@@ -40,6 +56,18 @@ const listFormsTool = {
 const getFormTool = {
   name: 'get_form', description: 'Read an authorized form draft or numbered published version.',
   inputSchema: getFormArguments.toJSONSchema(), annotations: { readOnlyHint: true },
+}
+const listWorkspacesTool = {
+  name: 'list_form_workspaces', description: 'List workspaces where the organization API key can create a form.',
+  inputSchema: listFormsArguments.toJSONSchema(), annotations: { readOnlyHint: true },
+}
+const createFormTool = {
+  name: 'create_form', description: 'Create a form draft from a schema or a description. Use a unique idempotency key for each draft.',
+  inputSchema: formCreationArguments.toJSONSchema(), annotations: { idempotentHint: true },
+}
+const publishFormTool = {
+  name: 'publish_form', description: 'Publish an existing saved draft at the specified revision. Use a unique idempotency key for each publication.',
+  inputSchema: formPublicationArguments.toJSONSchema(), annotations: { idempotentHint: true },
 }
 const resourceTemplates = [
   { uriTemplate: 'wrongform://forms/{id}/schema', name: 'form-draft', title: 'Form draft', mimeType: 'application/json' },
@@ -80,7 +108,36 @@ function toolContent(result: Record<string, unknown>) {
   return { content: [{ type: 'text', text: JSON.stringify(result) }], structuredContent: result }
 }
 
+function authoringResult(id: RpcId, result: Record<string, unknown>, modern: boolean) {
+  return resolveResult(id, typeof result.error === 'string'
+    ? { content: [{ type: 'text', text: result.error }], structuredContent: result, isError: true }
+    : toolContent(result), modern)
+}
+
 async function callTool(params: v.infer<typeof paramsSchema> | undefined, services: McpRequestServices, id: RpcId, modern: boolean) {
+  if (params?.name === createFormTool.name && services.createForm) {
+    const parsed = formCreationArguments.safeParse(params.arguments)
+    if (!parsed.success) return fault(id, -32602, 'Invalid create_form arguments', 200)
+    const { source, ...input } = parsed.data
+    const selected = source.kind === 'schema' ? source : {
+      kind: source.kind, prompt: source.prompt, ...(source.locale !== undefined && { locale: source.locale }),
+      ...(source.mode !== undefined && { mode: source.mode }),
+    }
+    return authoringResult(id, { ...await services.createForm({ ...input, source: selected }) }, modern)
+  }
+  if (params?.name === publishFormTool.name && services.publishForm) {
+    const parsed = formPublicationArguments.safeParse(params.arguments)
+    if (!parsed.success) return fault(id, -32602, 'Invalid publish_form arguments', 200)
+    const { notes, ...input } = parsed.data
+    return authoringResult(id, { ...await services.publishForm({ ...input, ...(notes !== undefined && { notes }) }) }, modern)
+  }
+  if (params?.name === listWorkspacesTool.name && services.listFormWorkspaces) {
+    const parsed = listFormsArguments.safeParse(params.arguments === undefined ? {} : params.arguments)
+    if (!parsed.success) return fault(id, -32602, 'Invalid list_form_workspaces arguments', 200)
+    const { limit, cursor } = parsed.data
+    return authoringResult(id, { ...await services.listFormWorkspaces({ ...(limit !== undefined && { limit }),
+      ...(cursor !== undefined && { cursor }) }) }, modern)
+  }
   if (params?.name === getFormTool.name && services.getForm) {
     const input = getFormArguments.safeParse(params.arguments)
     if (!input.success) return fault(id, -32602, 'Invalid get_form arguments', 200)
@@ -183,7 +240,13 @@ export const handleMcp: McpTransport = async (headers, services) => {
       if (!modern) return resolveResult(id, {}, false)
       break
     case 'tools/list':
-      return resolveResult(id, { tools: [...(services.getForm ? [getFormTool] : []), ...(services.listForms ? [listFormsTool] : [])],
+      return resolveResult(id, { tools: [
+        ...(services.createForm ? [createFormTool] : []),
+        ...(services.getForm ? [getFormTool] : []),
+        ...(services.listFormWorkspaces ? [listWorkspacesTool] : []),
+        ...(services.listForms ? [listFormsTool] : []),
+        ...(services.publishForm ? [publishFormTool] : []),
+      ],
         ...(modern && privateUncached) }, modern)
     case 'tools/call':
       return callTool(params, services, id, modern)

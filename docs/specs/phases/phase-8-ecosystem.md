@@ -60,10 +60,11 @@ plugin_analytics.dashboards (id text PK, tenant_id text NOT NULL, definition jso
 | --- | --- | --- |
 | `list_forms` | `forms:read` | |
 | `get_form` | `forms:read` | Taslak veya seçilen yayının `describeForm` çıktısı ve isteğe bağlı şema. Hassas işaretli node'lar çıkarılır. |
-| `create_form` | `forms:create` | Açıklamadan (builder AI döngüsü) veya şemadan |
+| `list_form_workspaces` | `forms:create` | Form açılabilecek çalışma alanları |
+| `create_form` | `forms:create` | Şema veya açıklamadan taslak oluşturur. Açıklama ayrıca `ai:use` gerektirir. |
 | `propose_form_changes` | `forms:edit` | Op listesi; doğrulanır, uygulanmaz, önizleme diff'i döner |
 | `apply_form_changes` | `forms:edit` | `source: 'mcp'` transaction |
-| `publish_form` | `forms:publish` | |
+| `publish_form` | `forms:publish` | İstemcinin belirttiği taslak revizyonunu yayımlar. |
 | `query_submissions` | `submissions:read` | Faz 3 sorgu dili; sensitive alanlar asla dönmez |
 | `get_submission` | `submissions:read` | |
 | `update_submission` | `submissions:edit` | durum, etiket, atama, not |
@@ -74,6 +75,7 @@ plugin_analytics.dashboards (id text PK, tenant_id text NOT NULL, definition jso
 - Kaynaklar (resources): `wrongform://forms/{id}/schema`, `wrongform://forms/{id}/versions/{v}`.
 - Kaynak listesi okunabilir formların taslaklarını ve varsa güncel yayımlarını sayfalar. Şablonlar numaralı eski yayımları da adresler. Araç ve kaynak aynı yetkili şema görünümünü kullanır. Hassas node'lar ve bunların sayfa ve kapsayıcı çocuk listesindeki başvuruları çıkarılır (ADR 1384).
 - Tüm MCP çağrıları audit'e `actor.type = 'apiKey'`, `via: 'mcp'` ile yazılır.
+- Oluşturma ve yayımlama REST ile aynı işlem ve idempotency kayıtlarını kullanır. İki araçta da istemci işlem anahtarı verir. Sonuçta kayıt kimlikleri ve revizyon bilgisi yer alır (ADR 1385).
 
 ### 2.4 Ödemeler
 
@@ -247,9 +249,16 @@ Bölümler: Başlarken, Form oluşturma, Kurallar (ifade dili referansı, `05`'t
 - Dosyalar: `plugins/mcp/*`, SDK taşıma sözleşmesi, sunucu MCP servisi ve PostgreSQL entegrasyonu
 - Kabul kriterleri: Yayın numarası sabit sürümü açar. Yetkisiz ve farklı kuruluşa ait içerik görünmez. Ortak ve atanmış veritabanı yönlendirmesi ile hassas alanların araç ve kaynak çıktısından çıkarılması doğrulanır.
 
+### P8-T04c — MCP form oluşturma ve yayımlama
+- [x] Durum
+- Bağımlılık: P8-T04b
+- Referans: §2.3, `04 §13`, `06`, `07`, ADR 1385
+- Dosyalar: `plugins/mcp/*`, SDK sözleşmesi, ortak form yazma servisleri, MCP sunucu bağlayıcısı ve PostgreSQL entegrasyonu
+- Kabul kriterleri: Yetkili istemci çalışma alanı seçer, şemadan veya AI açıklamasından taslak oluşturur ve beklenen revizyonu yayımlar. Yinelenen anahtar çift kayıt üretmez, farklı içerik ve eski revizyon reddedilir. Araç çıktısı hassas form verisi içermez.
+
 ### P8-T04 — MCP server
 - [ ] Durum
-- Bağımlılık: P8-T04b
+- Bağımlılık: P8-T04c
 - Referans: §2.3
 - Dosyalar: `plugins/mcp/*`, `docs/adr/*-mcp-transport.md`
 - İş: taşıma, kimlik, araçlar, kaynaklar, audit.

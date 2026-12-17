@@ -3,19 +3,34 @@ import type { McpFormListInput, McpTransport, TenantContentRouter, WrongformKern
 import { readJsonPayload } from '../../http/json.js'
 import type { HttpRequest, HttpRoute } from '../../http/route.js'
 import { withFormScope } from '../forms/form-access.js'
-import { createFormList } from '../forms/form-routes.js'
+import { createFormList, createFormWorkspaceList } from '../forms/form-routes.js'
+import { createMcpFormAuthoring, mcpToolOutcome } from './form-authoring.js'
+import type { McpAuthoringOptions } from './form-authoring.js'
 import { createMcpFormSnapshots } from './form-snapshots.js'
 
 const path = '/api/v1/plugins/mcp/mcp' as const
 const headers = { 'Cache-Control': 'no-store' }
 
-type McpHost = Pick<WrongformKernel, 'requests' | 'events' | 'enabledTenantPlugins'>
+type McpHost = Pick<WrongformKernel, 'requests' | 'events' | 'enabledTenantPlugins' | 'hooks' | 'registries'>
+
+function pageRequest(request: Request, { limit, cursor }: McpFormListInput) {
+  const url = new URL(request.url)
+  url.search = ''
+  if (limit !== undefined) url.searchParams.set('limit', String(limit))
+  if (cursor !== undefined) url.searchParams.set('cursor', cursor)
+  return new Request(url)
+}
 
 export function createMcpRoutes(kernel: McpHost, transport: () => McpTransport | undefined,
-  resolveOrigin: () => Promise<URL>, content?: Pick<TenantContentRouter, 'read'>): readonly HttpRoute[] {
+  resolveOrigin: () => Promise<URL>, content?: Pick<TenantContentRouter, 'read'> & Partial<Pick<TenantContentRouter, 'write'>>,
+  options: McpAuthoringOptions = {}): readonly HttpRoute[] {
   const withScope = withFormScope(kernel)
   const list = createFormList(kernel, content)
   const getForm = createMcpFormSnapshots(kernel, content)
+  const listWorkspaces = createFormWorkspaceList(kernel)
+  const authoring = !content || content.write
+    ? createMcpFormAuthoring(kernel, content?.write ? { read: content.read, write: content.write } : undefined, options)
+    : undefined
 
   async function authorize({ request }: HttpRequest) {
     if (kernel.requests.require().actor?.kind !== 'apiKey') throw new WfError('auth.forbidden', 'A tenant API key is required')
@@ -25,7 +40,7 @@ export function createMcpRoutes(kernel: McpHost, transport: () => McpTransport |
     }
     const handle = transport()
     if (!handle) throw new WfError('http.not_found', 'The requested route was not found')
-    const mayList = await withScope(async (tx, scope) => {
+    const permissions = await withScope(async (tx, scope) => {
       if (!(await kernel.enabledTenantPlugins(scope.tenantId, tx)).has('mcp')) {
         throw new WfError('http.not_found', 'The requested route was not found')
       }
@@ -33,9 +48,9 @@ export function createMcpRoutes(kernel: McpHost, transport: () => McpTransport |
         tenantId: scope.tenantId, actor: { type: 'apiKey', id: scope.actor.id }, action: 'mcp.request',
         subject: { type: 'tenant', id: scope.tenantId }, data: { via: 'mcp' }, occurredAt: scope.now.toISOString(),
       })
-      return can(scope.permissions, 'forms:read')
+      return scope.permissions
     })
-    return { handle, mayList }
+    return { handle, permissions }
   }
 
   return [{
@@ -48,7 +63,7 @@ export function createMcpRoutes(kernel: McpHost, transport: () => McpTransport |
     },
     async handler(event) {
       const { request } = event
-      const { handle, mayList } = await authorize(event)
+      const { handle, permissions } = await authorize(event)
       const protocolHeaders = new Headers()
       for (const name of ['accept', 'mcp-protocol-version', 'mcp-method', 'mcp-name']) {
         const value = request.headers.get(name)
@@ -62,15 +77,11 @@ export function createMcpRoutes(kernel: McpHost, transport: () => McpTransport |
             throw error
           }
         },
-        ...(mayList && {
+        ...(can(permissions, 'forms:read') && {
           getForm,
-          async listForms({ limit, cursor }: McpFormListInput) {
-            const url = new URL(request.url)
-            url.search = ''
-            if (limit !== undefined) url.searchParams.set('limit', String(limit))
-            if (cursor !== undefined) url.searchParams.set('cursor', cursor)
+          async listForms(input: McpFormListInput) {
             try {
-              const { items, nextCursor } = await list(new Request(url))
+              const { items, nextCursor } = await list(pageRequest(request, input))
               return { items: items.map(({ id, title, slug, status, workspaceId, currentVersion }) =>
                 ({ id, title, slug, status, workspaceId, currentVersion })), nextCursor }
             } catch (error) {
@@ -80,6 +91,11 @@ export function createMcpRoutes(kernel: McpHost, transport: () => McpTransport |
             }
           },
         }),
+        ...(can(permissions, 'forms:create') && {
+          listFormWorkspaces: (input: McpFormListInput) => mcpToolOutcome(() => listWorkspaces(pageRequest(request, input))),
+          ...(authoring && { createForm: input => authoring.createForm(input, request.signal) }),
+        }),
+        ...(authoring && can(permissions, 'forms:publish') && { publishForm: authoring.publishForm }),
       })
     },
   }, ...(['get', 'delete'] as const).map(method => ({

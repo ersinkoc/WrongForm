@@ -132,7 +132,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('reads MCP snapshots fr
   { timeout: 45_000 }, async () => {
     await withTestDatabase(async ({ pool: source }) => withTestDatabase(async ({ pool: assigned }) => {
       await Promise.all([runCoreMigrations(source), runCoreMigrations(assigned)])
-      const { tenantId, formId, userId } = await seedRealtimeFormRows(source)
+      const { tenantId, formId, roleId, userId } = await seedRealtimeFormRows(source)
       const [form] = await source.query('SELECT workspace_id FROM core.forms WHERE tenant_id = $1 AND id = $2', [tenantId, formId])
       const workspaceId = v.string().parse(form?.workspace_id)
       await source.query("UPDATE core.tenants SET db_target = 'dedicated:mcp-fixture' WHERE id = $1", [tenantId])
@@ -142,9 +142,14 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('reads MCP snapshots fr
       await assigned.query(`INSERT INTO core.forms (id,tenant_id,workspace_id,slug,title,status,draft_schema,created_by)
         VALUES ($1,$2,$3,'assigned-form','Assigned form','draft',$4,$5)`, [formId, tenantId, workspaceId, emptySchema('en'), userId])
       await seedSnapshots(assigned, tenantId, formId, userId)
-      const key = await issueKey(source, tenantId, userId, ['forms:read'])
+      const scopes = ['forms:read', 'forms:create']
+      await source.query('UPDATE core.roles SET permissions = $3 WHERE tenant_id = $1 AND id = $2', [tenantId, roleId, scopes])
+      const key = await issueKey(source, tenantId, userId, scopes)
       const database = identityDatabase(assigned)
-      const content: Pick<TenantContentRouter, 'read'> = { read: (id, _, run) => database.withTenant(id, run, { snapshot: true }) }
+      const content: Pick<TenantContentRouter, 'read' | 'write'> = {
+        read: (id, _, run) => database.withTenant(id, run, { snapshot: true }),
+        write: (id, _, run) => database.withTenant(id, run),
+      }
       await withMcpApp(source, key.token, async ({ callRpc }) => {
         await source.query("INSERT INTO core.tenant_plugins (tenant_id,plugin_id,enabled) VALUES ($1,'mcp',true)", [tenantId])
         expect(await callRpc(getForm(formId))).toMatchObject({ result: { structuredContent: {
@@ -153,13 +158,100 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('reads MCP snapshots fr
         const published = await callRpc(readResource(formId, '/versions/1'))
         expect(JSON.stringify(published)).toContain('Published field')
         expect(JSON.stringify(published)).not.toContain('nd_03')
+        const createAssigned = { id: 8, method: 'tools/call', params: { name: 'create_form', arguments: {
+          title: 'Routed form creation', workspaceId, idempotencyKey: 'assigned-form', source: { kind: 'schema', schema: emptySchema('en') },
+        } } }
+        expect(await callRpc(createAssigned)).toMatchObject({ result: { structuredContent: { title: 'Routed form creation', draftRev: 0 } } })
+        const createdRows = 'SELECT title FROM core.forms WHERE tenant_id = $1 AND title = $2'
+        expect(await assigned.query(createdRows, [tenantId, 'Routed form creation'])).toEqual([{ title: 'Routed form creation' }])
+        expect(await source.query(createdRows, [tenantId, 'Routed form creation'])).toEqual([])
 
         await source.query('UPDATE core.workspaces SET archived_at = now() WHERE tenant_id = $1 AND id = $2', [tenantId, workspaceId])
         expect(await callRpc(getForm(formId))).toMatchObject({ result: { isError: true } })
         expect(await callRpc(readResource(formId, '/versions/1'))).toMatchObject({ error: { code: -32002 } })
+        expect(await callRpc(createAssigned)).toMatchObject({ result: { isError: true, structuredContent: { error: 'workspace.not_found' } } })
       }, content)
     }))
   })
+
+test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('creates and publishes revision-pinned MCP forms with permission and replay checks',
+  { timeout: 45_000 }, async () => {
+    await withTestDatabase(async ({ pool }) => {
+      await runCoreMigrations(pool)
+      const { tenantId, formId, roleId, userId } = await seedRealtimeFormRows(pool)
+      const [form] = await pool.query('SELECT workspace_id FROM core.forms WHERE tenant_id = $1 AND id = $2', [tenantId, formId])
+      const workspaceId = v.string().parse(form?.workspace_id)
+      const scopes = ['forms:read', 'forms:create', 'forms:publish', 'ai:use']
+      await pool.query('UPDATE core.roles SET permissions = $3 WHERE tenant_id = $1 AND id = $2', [tenantId, roleId, scopes])
+      const owner = await issueKey(pool, tenantId, userId, scopes)
+      const reader = await issueKey(pool, tenantId, userId, ['forms:read'])
+      const writer = await issueKey(pool, tenantId, userId, ['forms:create'])
+      const field = { kind: 'field', type: 'core-fields/text', typeVersion: 1, props: {}, label: { en: 'Title' },
+        layout: { span: 12 }, key: 'title' }
+      let generationCalls = 0
+      const gateway: NonNullable<NonNullable<Parameters<typeof createMcpRoutes>[4]>['gateway']> = {
+        async *chat() {
+          generationCalls++
+          yield { type: 'toolCall', id: 'mcp-fixture', name: 'propose_changes', inputDelta: JSON.stringify({
+            summary: 'Build intake form', ops: [{ kind: 'node.insert', parent: { page: 'pg_01' }, index: 0,
+              descendants: [], node: { ...field, id: '$new:title' } }],
+          }) }
+          yield { type: 'done' }
+        },
+      }
+
+      await withMcpApp(pool, owner.token, async ({ callRpc }) => {
+        await pool.query(`INSERT INTO core.tenant_plugins (tenant_id,plugin_id,enabled)
+          VALUES ($1,'mcp',true), ($1,'core-fields',true)`, [tenantId])
+        const tool = (name: string, input: object = {}, token?: string) =>
+          callRpc({ id: 8, method: 'tools/call', params: { name, arguments: input } }, token)
+        expect(await tool('list_form_workspaces')).toMatchObject({ result: { structuredContent: { items: [{ id: workspaceId }] } } })
+        expect(await tool('list_form_workspaces', {}, reader.token)).toMatchObject({ error: { code: -32602 } })
+
+        const base = emptySchema('en')
+        const schema = { ...base, pages: base.pages.map(page => ({ ...page, children: ['nd_01'] })), nodes: {
+          nd_01: { ...field, id: 'nd_01', sensitive: true, logic: { default: '"Private form fixture"' } },
+        } }
+        const create = { title: 'Imported intake', workspaceId, idempotencyKey: 'import-intake', source: { kind: 'schema', schema } }
+        expect(await tool('create_form', create, reader.token)).toMatchObject({ error: { code: -32602 } })
+        expect(await tool('create_form', { ...create, workspaceId: newId('ws') })).toMatchObject({
+          result: { isError: true, structuredContent: { error: 'workspace.not_found' } },
+        })
+        const [created, replay] = await Promise.all([tool('create_form', create), tool('create_form', create)])
+        const { id } = v.object({ result: v.object({ structuredContent: v.object({ id: v.string() }) }) }).parse(created).result.structuredContent
+        expect(created).toEqual(replay)
+        expect(JSON.stringify(created)).not.toContain('Private form fixture')
+        expect(await tool('create_form', { ...create, title: 'Different title' })).toMatchObject({
+          result: { isError: true, structuredContent: { error: 'conflict.idempotency_key' } },
+        })
+        const publication = { formId: id, expectedDraftRev: 0, idempotencyKey: 'publish-intake' }
+        expect(await tool('publish_form', publication, writer.token)).toMatchObject({ error: { code: -32602 } })
+        expect(await tool('publish_form', { ...publication, expectedDraftRev: 1 })).toMatchObject({
+          result: { isError: true, structuredContent: { error: 'conflict.stale' } },
+        })
+        const published = await tool('publish_form', publication)
+        expect(published).toMatchObject({ result: { structuredContent: { formId: id, version: 1, draftRev: 0 } } })
+        expect(published).toEqual(await tool('publish_form', publication))
+        expect(JSON.stringify(published)).not.toContain('Private form fixture')
+        expect(await pool.query('SELECT version FROM core.form_versions WHERE tenant_id = $1 AND form_id = $2', [tenantId, id]))
+          .toEqual([{ version: 1 }])
+
+        const describe = { title: 'Generated intake', workspaceId, idempotencyKey: 'generate-intake',
+          source: { kind: 'description', prompt: 'Create a form with a title.' } }
+        expect(await tool('create_form', describe, writer.token)).toMatchObject({
+          result: { isError: true, structuredContent: { error: 'auth.forbidden' } },
+        })
+        expect(generationCalls).toBe(0)
+        const generated = await tool('create_form', describe)
+        expect(generated).toMatchObject({ result: { structuredContent: { title: 'Generated intake', draftRev: 1 } } })
+        expect(generated).toEqual(await tool('create_form', describe))
+        expect(generationCalls).toBe(1)
+        expect(await pool.query('SELECT status FROM core.forms WHERE tenant_id = $1 AND title = $2', [tenantId, describe.title]))
+          .toEqual([{ status: 'draft' }])
+      }, undefined, { gateway }, true)
+    })
+  })
+
 
 function getForm(formId: string, input: { version?: number; includeSchema?: boolean } = {}) {
   return { id: 4, method: 'tools/call', params: { name: 'get_form', arguments: { formId, ...input } } }
@@ -204,17 +296,21 @@ async function withMcpApp(pool: DatabasePool, key: string, run: (fixture: {
   callRpc: (rpc: object, token?: string) => Promise<unknown>
   app: ReturnType<typeof createHttpApp>
   sessions: ReturnType<typeof createIdentitySessions>
-}) => Promise<void>, content?: Pick<TenantContentRouter, 'read'>) {
+}) => Promise<void>, content?: Pick<TenantContentRouter, 'read'> & Partial<Pick<TenantContentRouter, 'write'>>,
+  authoring?: Parameters<typeof createMcpRoutes>[4], fields = false) {
   const directory = await mkdtemp(join(tmpdir(), 'wrongform-mcp-'))
   try {
     await mkdir(join(directory, 'node_modules', '@wrongform'), { recursive: true })
-    await symlink(fileURLToPath(new URL('../../../plugins/mcp/', import.meta.url)), join(directory, 'node_modules', plugin.package), 'junction')
-    await writeFile(join(directory, 'wrongform.plugins.lock.json'), JSON.stringify({ version: 1, plugins: {
-      [plugin.id]: { package: plugin.package, version: plugin.version, trust: plugin.trust, permissions: [] },
-    } }))
+    const plugins = [plugin, ...(fields ? [{ id: 'core-fields', package: '@wrongform/plugin-core-fields', version: '0.33.0', trust: 'core' as const }] : [])]
+    for (const entry of plugins) {
+      await symlink(fileURLToPath(new URL('../../../plugins/' + entry.id + '/', import.meta.url)), join(directory, 'node_modules', entry.package), 'junction')
+    }
+    await writeFile(join(directory, 'wrongform.plugins.lock.json'), JSON.stringify({ version: 1, plugins: Object.fromEntries(
+      plugins.map(({ id, ...entry }) => [id, { ...entry, permissions: [] }]),
+    ) }))
     const database = identityDatabase(pool, ['jobs', 'outbox', 'migrations', 'plugins', 'tenancy'])
-    const kernel = await createWrongformKernel({ directory, database, installationPool: pool, plugins: [plugin],
-      corePackages: new Map([[plugin.id, plugin.package]]), hookLogger: { warn() {}, error() {} } })
+    const kernel = await createWrongformKernel({ directory, database, installationPool: pool, plugins,
+      corePackages: new Map(plugins.map(entry => [entry.id, entry.package])), hookLogger: { warn() {}, error() {} } })
     try {
       expect(kernel.plugins.status(plugin.id)?.state).toBe('ready')
       const { resolvePermissions } = kernel.authorization ?? expect.unreachable('Missing permission resolver')
@@ -225,7 +321,7 @@ async function withMcpApp(pool: DatabasePool, key: string, run: (fixture: {
         routes: createMcpRoutes(kernel, () => {
           const transport = kernel.services.use('mcp.streamable-http')
           return typeof transport === 'function' ? transport as ReturnType<Parameters<typeof createMcpRoutes>[1]> : undefined
-        }, async () => origin, content),
+        }, async () => origin, content, authoring),
       })
       const post: Post = async (rpc, token = key, extra = {}) => app.fetch(new Request(path, { method: 'POST', headers: {
         accept, 'content-type': 'application/json', ...(token && { authorization: `Bearer ${token}` }), ...extra,

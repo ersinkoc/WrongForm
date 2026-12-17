@@ -124,11 +124,57 @@ interface McpRequestServices {
     }>;
     readonly listForms?: (input: McpFormListInput) => Promise<McpFormListResult>;
     readonly getForm?: (input: McpFormSnapshotInput) => Promise<McpFormSnapshot | null>;
+    readonly listFormWorkspaces?: (input: McpFormListInput) => Promise<McpToolOutcome<McpFormWorkspaceList>>;
+    readonly createForm?: (input: McpFormCreationInput) => Promise<McpToolOutcome<McpFormCreated>>;
+    readonly publishForm?: (input: McpFormPublicationInput) => Promise<McpToolOutcome<McpFormPublished>>;
 }
 type McpTransport = (headers: Headers, services: McpRequestServices) => Promise<Response>;
+interface McpFormCreationInput {
+    readonly title: string;
+    readonly workspaceId: string;
+    readonly idempotencyKey: string;
+    readonly source: {
+        readonly kind: 'schema';
+        readonly schema: unknown;
+    } | {
+        readonly kind: 'description';
+        readonly prompt: string;
+        readonly locale?: string;
+        readonly mode?: 'single' | 'wizard';
+    };
+}
+interface McpFormPublicationInput {
+    readonly formId: string;
+    readonly expectedDraftRev: number;
+    readonly idempotencyKey: string;
+    readonly notes?: string;
+}
+type McpToolOutcome<Result> = Result | {
+    readonly error: string;
+};
+interface McpFormWorkspaceList {
+    readonly items: readonly {
+        readonly id: string;
+        readonly name: string;
+    }[];
+    readonly nextCursor: string | null;
+}
+interface McpFormCreated {
+    readonly id: string;
+    readonly title: string;
+    readonly workspaceId: string;
+    readonly draftRev: number;
+}
+interface McpFormPublished {
+    readonly id: string;
+    readonly formId: string;
+    readonly version: number;
+    readonly draftRev: number;
+    readonly publishedAt: string;
+}
 
 export { HookName, VldSchema, definePlugin, readServerEvents, readStorageParts };
-export type { FormProofChallenge, FormProofFactory, FormProofScope, FormProofSolution, FormSubmissionGuard, McpFormList, McpFormListInput, McpFormListItem, McpFormListResult, McpFormSnapshot, McpFormSnapshotInput, McpRequestServices, McpTransport, PluginConfigScope, PluginContribution, PluginEntry, PluginManifest, PluginPermission, PluginSecretDefinition, PluginTrust, ServerEvent };
+export type { FormProofChallenge, FormProofFactory, FormProofScope, FormProofSolution, FormSubmissionGuard, McpFormCreated, McpFormCreationInput, McpFormList, McpFormListInput, McpFormListItem, McpFormListResult, McpFormPublicationInput, McpFormPublished, McpFormSnapshot, McpFormSnapshotInput, McpFormWorkspaceList, McpRequestServices, McpToolOutcome, McpTransport, PluginConfigScope, PluginContribution, PluginEntry, PluginManifest, PluginPermission, PluginSecretDefinition, PluginTrust, ServerEvent };
 ```
 
 ## `@wrongform/plugin-sdk/client`

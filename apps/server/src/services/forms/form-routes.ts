@@ -1,5 +1,5 @@
 import { v } from '@oxog/vld'
-import { can, WfError } from '@wrongform/kernel'
+import { WfError } from '@wrongform/kernel'
 import type { SqlExecutor, TenantContentRouter, WrongformKernel } from '@wrongform/kernel'
 import {
   createFormSchema, duplicateFormSchema, formIdSchema, formListRecordSchema, formMetadataSchema, formStatusSchema, formsPageSchema, formWorkspaceOptionSchema,
@@ -9,9 +9,6 @@ import { workspaceIdSchema } from '../../api/schemas/tenant-workspaces.js'
 import { formThemeOptionSchema, formThemeOptionsPageSchema, selectedFormThemeSchema, themeIdSchema } from '../../api/schemas/themes.js'
 import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
 import type { HttpParameter, HttpRoute } from '../../http/route.js'
-import { createAiGenerationDraft } from '../ai/builder-generation.js'
-import { linkDigitizedForm, readDigitizeProposalForCreation } from '../ai/digitize/jobs.js'
-import { initializeAiDraft } from '../drafts/draft-service.js'
 import { loadDraft } from '../drafts/draft-history.js'
 import { idempotencyKey, replayCreation } from '../tenancy/creation-requests.js'
 import { page, pagination, paging } from '../tenancy/pagination.js'
@@ -19,8 +16,9 @@ import { checkRevision, etagHeader, ifMatch } from '../tenancy/record-revision.j
 import type { TenantManagementKernel } from '../tenancy/tenant-management.js'
 import { blocksManualRemoval, legalHoldConflict } from '../legal-hold/removal.js'
 import { allowedFormWorkspaces, requireFormPermission, requireFormWorkspace, withFormReadScope, withFormScope } from './form-access.js'
-import { formColumns, formTag, insertForm, insertNamedDraft, loadForm, readForm, updateForm } from './form-records.js'
+import { formColumns, formTag, insertNamedDraft, loadForm, readForm, updateForm } from './form-records.js'
 import { prepareFormWorkspace } from './form-workspace.js'
+import { createFormWriter } from './form-creation.js'
 
 const collectionPath = '/api/v1/forms'
 const workspacesCollection = 'form-workspaces'
@@ -70,11 +68,27 @@ export function createFormList(kernel: TenantManagementKernel, router?: Pick<Ten
   }
 }
 
+export function createFormWorkspaceList(kernel: TenantManagementKernel) {
+  const withScope = withFormScope(kernel)
+  return async (request: Request) => {
+    const { limit, after } = pagination(request, workspacesCollection, workspaceIdSchema)
+    const rows = await withScope((tx, scope) => tx.query(`
+      SELECT id, name FROM core.workspaces WHERE tenant_id = $1 AND archived_at IS NULL
+        AND ($2::text[] IS NULL OR id = ANY($2)) AND ($3::text IS NULL OR id > $3)
+      ORDER BY id LIMIT $4
+    `, [scope.tenantId, allowedFormWorkspaces(scope, 'forms:create'), after, limit + 1]))
+    const options = rows.map(row => formWorkspaceOptionSchema.parse(row))
+    return page(workspacesCollection, options, limit)
+  }
+}
+
 export function createFormRoutes(kernel: FormKernel, router?: Pick<TenantContentRouter, 'read' | 'write'>): readonly HttpRoute[] {
   const withScope = withFormScope(kernel)
   const write = withFormScope(kernel, router)
   const read = withFormReadScope(kernel, router)
   const listForms = createFormList(kernel, router)
+  const createForm = createFormWriter(kernel, router)
+  const listWorkspaces = createFormWorkspaceList(kernel)
   return [{
     path: collectionPath, method: 'get', operationId: 'listForms', summary: 'List readable forms',
     authentication: 'required', parameters: filters, responses: { 200: { description: 'Forms page', schema: formsPageSchema } },
@@ -86,14 +100,7 @@ export function createFormRoutes(kernel: FormKernel, router?: Pick<TenantContent
     authentication: 'required', parameters: paging,
     responses: { 200: { description: 'Workspace options page', schema: formWorkspaceOptionsSchema } },
     async handler({ request }) {
-      const { limit, after } = pagination(request, workspacesCollection, workspaceIdSchema)
-      const rows = await withScope((tx, scope) => tx.query(`
-        SELECT id, name FROM core.workspaces WHERE tenant_id = $1 AND archived_at IS NULL
-          AND ($2::text[] IS NULL OR id = ANY($2)) AND ($3::text IS NULL OR id > $3)
-        ORDER BY id LIMIT $4
-      `, [scope.tenantId, allowedFormWorkspaces(scope, 'forms:create'), after, limit + 1]))
-      const options = rows.map(row => formWorkspaceOptionSchema.parse(row))
-      return jsonResponse(page(workspacesCollection, options, limit), 200, noStore)
+      return jsonResponse(await listWorkspaces(request), 200, noStore)
     },
   }, {
     path: `${collectionPath}/readable-workspaces`, method: 'get', operationId: 'listReadableFormWorkspaces', summary: 'List locations with readable forms',
@@ -115,35 +122,7 @@ export function createFormRoutes(kernel: FormKernel, router?: Pick<TenantContent
     authentication: 'required', parameters: [idempotencyKey], body: createFormSchema, maxBodyBytes: 1_048_576,
     responses: { 201: { description: 'Form created', schema: formMetadataSchema, headers: etagHeader }, 402: { description: 'Organization form limit reached' } },
   }, async ({ request }, input) => {
-    const form = await write(async (tx, scope, authority) => {
-      await prepareFormWorkspace(tx, authority, scope, 'forms:create', input.workspaceId)
-      const from = input.from
-      if (from && ('aiProposal' in from || 'digitizeJobId' in from) && !can(scope.permissions, 'ai:use')) {
-        throw new WfError('auth.forbidden', 'AI permission is required in this organization')
-      }
-      return replayCreation(tx, { tenantId: scope.tenantId, actorId: scope.actor.id, operation: 'form.create' },
-        request.headers.get('idempotency-key'), [input.title, input.workspaceId, JSON.stringify(input.from ?? null)], formMetadataSchema, async () => {
-          let created
-          if (from && ('aiProposal' in from || 'digitizeJobId' in from)) {
-            const job = 'digitizeJobId' in from ? await readDigitizeProposalForCreation(tx, scope, input.workspaceId, from.digitizeJobId) : undefined
-            if (job?.appliedFormId) {
-              const existing = await loadForm(tx, scope, job.appliedFormId, 'forms:create')
-              if (existing.workspaceId !== input.workspaceId) throw new WfError('conflict.stale', 'The digitized form workspace has changed')
-              return existing
-            }
-            const proposal = 'aiProposal' in from ? from.aiProposal : job?.proposal
-            if (!proposal) throw new WfError('ai.not_found', 'The digitization proposal was not found')
-            const { base, transaction } = proposal
-            const schema = createAiGenerationDraft(base.locale, base.mode, base.pageId)
-            const form = await insertNamedDraft(tx, scope, input, schema, authority)
-            await initializeAiDraft(kernel, tx, scope, form.id, { schema, rev: 0, workspaceId: form.workspaceId, title: form.title }, transaction, authority)
-            if ('digitizeJobId' in from) await linkDigitizedForm(tx, scope, { id: from.digitizeJobId, formId: form.id })
-            created = await loadForm(tx, scope, form.id, 'forms:create')
-          } else created = await insertForm(tx, scope, input, from, authority)
-          await tx.emit('form.created', { title: created.title, workspaceId: created.workspaceId }, { subject: { type: 'form', id: created.id } })
-          return created
-        })
-    })
+    const form = await createForm(input, request.headers.get('idempotency-key'))
     return jsonResponse(form, 201, { ...noStore, ETag: formTag(form) })
   }), jsonBodyRoute({
     path: `${formPath}/duplicate`, method: 'post', operationId: 'duplicateForm', summary: 'Copy an existing draft into a new form',

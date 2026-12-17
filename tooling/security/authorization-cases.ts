@@ -50,6 +50,13 @@ export const authorizationCases = [
     operations: ['callMcp', 'readMcpStream', 'closeMcpSession'],
   },
   {
+    id: 'mcp-form-authoring-contract',
+    file: 'packages/postgres/src/mcp.integration.test.ts',
+    title: 'creates and publishes revision-pinned MCP forms with permission and replay checks',
+    scenario: 'Separate create, publish and AI key scopes, writable workspace selection, idempotent creation and publication, and stale revision rejection.',
+    operations: ['callMcp'],
+  },
+  {
     id: 'tenant-key-contract',
     file: 'packages/postgres/src/tenant-api-keys.integration.test.ts',
     title: 'issues tenant keys, protects their replay and resolves the current effective scopes',

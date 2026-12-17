@@ -40,6 +40,50 @@ export interface McpRequestServices {
   readonly readPayload: () => Promise<{ readonly ok: true; readonly value: unknown } | { readonly ok: false }>
   readonly listForms?: (input: McpFormListInput) => Promise<McpFormListResult>
   readonly getForm?: (input: McpFormSnapshotInput) => Promise<McpFormSnapshot | null>
+  readonly listFormWorkspaces?: (input: McpFormListInput) => Promise<McpToolOutcome<McpFormWorkspaceList>>
+  readonly createForm?: (input: McpFormCreationInput) => Promise<McpToolOutcome<McpFormCreated>>
+  readonly publishForm?: (input: McpFormPublicationInput) => Promise<McpToolOutcome<McpFormPublished>>
 }
 
 export type McpTransport = (headers: Headers, services: McpRequestServices) => Promise<Response>
+
+export interface McpFormCreationInput {
+  readonly title: string
+  readonly workspaceId: string
+  readonly idempotencyKey: string
+  readonly source: { readonly kind: 'schema'; readonly schema: unknown } | {
+    readonly kind: 'description'
+    readonly prompt: string
+    readonly locale?: string
+    readonly mode?: 'single' | 'wizard'
+  }
+}
+
+export interface McpFormPublicationInput {
+  readonly formId: string
+  readonly expectedDraftRev: number
+  readonly idempotencyKey: string
+  readonly notes?: string
+}
+
+export type McpToolOutcome<Result> = Result | { readonly error: string }
+
+export interface McpFormWorkspaceList {
+  readonly items: readonly { readonly id: string; readonly name: string }[]
+  readonly nextCursor: string | null
+}
+
+export interface McpFormCreated {
+  readonly id: string
+  readonly title: string
+  readonly workspaceId: string
+  readonly draftRev: number
+}
+
+export interface McpFormPublished {
+  readonly id: string
+  readonly formId: string
+  readonly version: number
+  readonly draftRev: number
+  readonly publishedAt: string
+}

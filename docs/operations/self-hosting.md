@@ -68,6 +68,8 @@ Enable **MCP integration** under the organization's **Settings → Plugins**. Cr
 
 Use `get_form` with a form ID to read its draft. Include a version number to read the matching publication. Clients can discover current drafts and publications as resources, and open historical publications through the version URI template. Sensitive form definitions are excluded from both the description and schema snapshot. [Form resource decision](../adr/1384-mcp-form-resources.md)
 
+With the `forms:create` scope, use `list_form_workspaces` to choose a destination and `create_form` to save a draft from a schema. A description requires `ai:use` and an organization Builder AI provider. A key with `forms:publish` can publish the reviewed draft revision through `publish_form`. Reuse the same idempotency key and input when retrying a create or publish call. [Authoring decision](../adr/1385-mcp-form-creation-and-publication.md)
+
 ### Form confirmation redirects
 
 Automatic redirects can target the installation and the verified organization origin serving the submission. To keep an existing external HTTPS destination, add its exact origin to `security.confirmationRedirectOrigins` before upgrading. In Compose, set `WRONGFORM_SECURITY_CONFIRMATION_REDIRECT_ORIGINS='["https://receipts.example.test","https://partner.example.test:8443"]'` and recreate the app container. In Helm, put the array in the installation configuration and roll out the API pods. A destination removed from the list falls back to a confirmation message, including on requests that replay a stored receipt. [Confirmation redirect policy](../adr/1178-allowlist-public-confirmation-redirects.md)

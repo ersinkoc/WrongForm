@@ -1,4 +1,5 @@
 import { formRestoreResultSchema, restoreFormSchema } from '@wrongform/builder-core'
+import type { FormPublicationInput } from '@wrongform/builder-core'
 import type { TenantContentRouter, WrongformKernel } from '@wrongform/kernel'
 import { formPublicationSchema, publishFormSchema } from '../../api/schemas/form-publication.js'
 import { formIdSchema } from '../../api/schemas/forms.js'
@@ -11,9 +12,26 @@ import { loadForm } from './form-records.js'
 import { publishForm } from './publish.js'
 import { createFormVersionRoutes } from './version-routes.js'
 
-export function createFormPublicationRoutes(kernel: Pick<WrongformKernel, 'requests' | 'events' | 'hooks' | 'registries' | 'enabledTenantPlugins'>,
-  maximumNewRuleDays?: number, router?: Pick<TenantContentRouter, 'read'> & Partial<Pick<TenantContentRouter, 'write'>>): readonly HttpRoute[] {
+type PublicationKernel = Pick<WrongformKernel, 'requests' | 'events' | 'hooks' | 'registries' | 'enabledTenantPlugins'>
+
+export function createFormPublisher(kernel: PublicationKernel, maximumNewRuleDays?: number,
+  router?: Partial<Pick<TenantContentRouter, 'write'>>) {
   const withScope = withFormScope(kernel, router)
+  return (formId: string, input: FormPublicationInput, key: string | null) =>
+    withScope(async (tx, scope, authority) => {
+      if (key !== null) {
+        const form = await loadForm(tx, scope, formId, 'forms:publish')
+        if (tx !== authority) await requireFormWorkspace(authority, scope, 'forms:publish', form.workspaceId)
+      }
+      return replayCreation(tx, { tenantId: scope.tenantId, actorId: scope.actor.id, operation: 'form.publish' },
+        key, [formId, input.expectedDraftRev ?? null, input.notes ?? null], formPublicationSchema,
+        () => publishForm(tx, scope, kernel, formId, input, maximumNewRuleDays, authority))
+    })
+}
+
+export function createFormPublicationRoutes(kernel: PublicationKernel,
+  maximumNewRuleDays?: number, router?: Pick<TenantContentRouter, 'read'> & Partial<Pick<TenantContentRouter, 'write'>>): readonly HttpRoute[] {
+  const publish = createFormPublisher(kernel, maximumNewRuleDays, router)
   const drafts = createDraftService(kernel, router)
   return [jsonBodyRoute({
     path: '/api/v1/forms/{id}/publish', method: 'post', operationId: 'publishForm', summary: 'Publish an immutable version of the saved draft',
@@ -23,16 +41,7 @@ export function createFormPublicationRoutes(kernel: Pick<WrongformKernel, 'reque
     responses: { 201: { description: 'Published form version', schema: formPublicationSchema } },
   }, async ({ request, params }, input) => {
     const formId = formIdSchema.parse(params.id)
-    const key = request.headers.get('idempotency-key')
-    const result = await withScope(async (tx, scope, authority) => {
-      if (key !== null) {
-        const form = await loadForm(tx, scope, formId, 'forms:publish')
-        if (tx !== authority) await requireFormWorkspace(authority, scope, 'forms:publish', form.workspaceId)
-      }
-      return replayCreation(tx, { tenantId: scope.tenantId, actorId: scope.actor.id, operation: 'form.publish' },
-        key, [formId, input.expectedDraftRev ?? null, input.notes ?? null], formPublicationSchema,
-        () => publishForm(tx, scope, kernel, formId, input, maximumNewRuleDays, authority))
-    })
+    const result = await publish(formId, input, request.headers.get('idempotency-key'))
     return jsonResponse(result, 201, { 'Cache-Control': 'no-store' })
   }), jsonBodyRoute({
     path: '/api/v1/forms/{id}/restore', method: 'post', operationId: 'restoreFormVersion', summary: 'Restore a published version into the draft',
