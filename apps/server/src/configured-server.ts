@@ -202,6 +202,7 @@ import { createSessionManagementRoutes } from './services/identity/session-manag
 import { createSetupRoutes } from './services/identity/setup-http.js'
 import { activeTotpProvider, createTotpRoutes, createTotpStatusRoute } from './services/identity/totp-http.js'
 import { createPlatformPluginRoutes } from './services/plugins/platform-plugins.js'
+import { createAdminPagesRoute } from './services/plugins/admin-pages.js'
 import { createTenantPluginRoutes } from './services/plugins/tenant-plugins.js'
 import { createTenantApiKeyRoutes } from './services/tenancy/api-key-routes.js'
 import { registerTenantInvitationDelivery } from './services/tenancy/invitation-delivery.js'
@@ -800,7 +801,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
             } }),
           }),
           ...createPlatformJobRoutes({ kernel, deliveries, queue }), ...createAiPriceRoutes(database, kernel), createPlatformAiUsageRoute(database, kernel),
-          ...createPlatformPluginRoutes(kernel), ...createTenantPluginRoutes(kernel),
+          ...createPlatformPluginRoutes(kernel), ...createTenantPluginRoutes(kernel), createAdminPagesRoute(kernel),
           ...createResponseExportRoutes({ kernel, storage, masterKey, publicUrl: config.publicUrl,
             ...(options.tenantContent && { content: options.tenantContent }) }),
           createDocumentDraftPreviewRoute(kernel, storage, options.tenantContent), createDocumentDraftTemplateOptionsRoute(kernel, options.tenantContent),

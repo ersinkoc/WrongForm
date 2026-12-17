@@ -1,8 +1,9 @@
 import { I18nProvider } from '@oxog/i18n-react'
+import { resolveText } from '@wrongform/plugin-sdk/client'
 import { WrongformApiError } from '@wrongform/sdk'
 import type { AccountProfile } from '@wrongform/sdk'
 import { BuildingIcon, Button, CheckIcon, FileIcon, FolderIcon, GridIcon, LayersIcon, MailIcon, NumberIcon, PulseIcon, setStyleNonce, ShieldIcon, ToggleIcon, UsersIcon } from '@wrongform/ui'
-import { lazy, StrictMode, Suspense, useEffect, useEffectEvent, useState } from 'react'
+import { lazy, StrictMode, Suspense, useCallback, useEffect, useEffectEvent, useState } from 'react'
 import type { ComponentType } from 'react'
 import { createRoot } from 'react-dom/client'
 import '@wrongform/ui/tokens.css'
@@ -47,6 +48,7 @@ const Themes = lazy(() => import('./pages/settings/themes/index.js'))
 const Domains = lazy(() => import('./pages/settings/domains/index.js'))
 const Datasets = lazy(() => import('./pages/settings/datasets/index.js'))
 const Scripts = lazy(() => import('./pages/settings/scripts/index.js'))
+const ExtensionPage = lazy(() => import('./pages/settings/extension-page.js'))
 const Plugins = lazy(() => import('./pages/settings/plugins.js'))
 const Audit = lazy(() => import('./pages/settings/audit.js'))
 const Privacy = lazy(() => import('./pages/settings/privacy/index.js'))
@@ -161,6 +163,15 @@ function Admin() {
   const client = useApi()
   const [session, retry] = useResource(client.profile)
   const profile = session.kind === 'ready' ? session.value : null
+  const { pathname } = url
+  const tenantId = profile?.activeTenantId
+  const platformPath = pathname === platformHomePath || pathname.startsWith(platformHomePath + '/')
+  const extensionRoute = pathname.startsWith('/admin/extensions/')
+  const catalogPath = extensionRoute || matchPath('/admin/settings/plugins', pathname) ? pathname : null
+  const [extensionCatalog] = useResource(useCallback(async signal => {
+    if (!tenantId || platformPath) return null
+    return { pathname: catalogPath, catalog: await client.adminPages(signal) }
+  }, [client, tenantId, platformPath, catalogPath]))
   const refreshSession = useEffectEvent(retry)
   useEffect(() => {
     if (profile) return watchAdminSession(document.body, profile, client.profile, () => refreshSession())
@@ -171,7 +182,6 @@ function Admin() {
   }, [accountLocale, setLocale])
   useEffect(() => { document.documentElement.lang = locale }, [locale])
 
-  const { pathname } = url
   if (matchPath('/admin/invitations/accept', pathname)) {
     return <PublicFrame signedIn={profile !== null}><Suspense fallback={<Loading />}><Invitation token={url.hash.slice(1)} signedIn={profile !== null} /></Suspense></PublicFrame>
   }
@@ -197,7 +207,7 @@ function Admin() {
 
   const current = pages.find(page => matchPath(page.path, pathname))
   const platform = current?.group === 'platform' && profile.user.isPlatformAdmin
-  const organizationRoute = current?.group !== 'platform' && (current?.path === homePath || current?.permission)
+  const organizationRoute = extensionRoute || current?.group !== 'platform' && (current?.path === homePath || current?.permission)
   const organization = url.searchParams.get('organization') ?? ''
   const slug = organizationSlug(organization)
   if (organizationRoute && (slug || /^tnt_[0-9A-HJKMNP-TV-Z]{26}$/u.test(organization))) {
@@ -219,7 +229,15 @@ function Admin() {
     return <PublicFrame signedIn><WorkspaceEntry profile={profile} destination={pathname + url.search + url.hash} /></PublicFrame>
   }
   const accessible = pages.filter(page => allowed(profile, page) && (page.group === 'account' || (page.group === 'platform') === platform))
-  const visible = accessible.filter(page => page.navigation !== false)
+  const result = extensionCatalog.kind === 'ready' ? extensionCatalog.value : null
+  const extensions = result && result.catalog.tenantId === tenantId && !platform ? result.catalog.pages : []
+  const extension = extensionRoute && result?.pathname === pathname ? extensions.find(page => matchPath(page.path, pathname)) : undefined
+  const visible: NavigationPage[] = accessible.filter(page => page.navigation !== false)
+  for (const { path, id, nav } of extensions) {
+    if (nav) visible.push({ path, label: 'navigation.plugins', icon: LayersIcon,
+      displayLabel: resolveText(nav.label, locale, 'en') || Object.values(nav.label)[0] || id,
+      ...(path.split('/')[4] === 'settings' && { group: 'organization' as const }) })
+  }
   const Page = current?.component
   const content = Page ? <Page /> : <Overview profile={profile} pages={visible} platform={platform} />
   const overviewPath = platform ? platformHomePath : homePath
@@ -233,7 +251,10 @@ function Admin() {
   }
   return <AppShell profile={profile} pages={visible} pathname={pathname} platform={platform}>
     <Suspense fallback={<Loading />}>
-      {!current || !accessible.includes(current) ? <>
+      {extensionRoute && extensionCatalog.kind !== 'error' && tenantId && result?.pathname !== pathname ? <Loading />
+      : extension ? <TenantScope profile={profile}><ExtensionPage key={tenantId + extension.path + extension.moduleUrl} page={extension} /></TenantScope>
+      : extensionRoute && extensionCatalog.kind === 'error' ? <RequestError error={extensionCatalog.error} />
+      : !current || !accessible.includes(current) ? <>
         <PageHeading>{t(current ? 'app.noAccess' : 'app.notFound')}</PageHeading><Link href={overviewPath}>{t('app.backHome')}</Link>
       </> : platform ? content : <TenantScope profile={profile}>{content}</TenantScope>}
     </Suspense>

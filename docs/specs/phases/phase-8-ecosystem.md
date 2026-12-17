@@ -164,6 +164,7 @@ interface SigningProviderDef {
 ### 2.8 Eklenti ekosistemi
 
 - **Genişletme noktalarının son hali:** `adminPages` (tenant ayarlarına ve ana gezinmeye sayfa), `inboxActions`, `dashboardWidgets`, `builderPanels`; her biri için örnek eklenti `plugins/examples/*`. Gelen kutusu örneği seçilen yanıt sayısını inceleme sınırıyla karşılaştırır ve yerelleştirilmiş sonucu döndürür (ADR 1427).
+- Yönetim sayfası örneği, kuruluş düzeyinde form düzenleme izni olan üyeye yerelleştirilmiş yayın kontrol listesi sunar. Yönetim kabuğu etkin eklentinin doğrulanmış bileşenini kendi URL alanında açar (ADR 1431).
 - **Dizin sitesi** (`apps/plugins-site`): npm'de `wrongform-plugin` anahtar kelimeli paketlerin listesi, manifest bilgileri (izinler, katkılar), uyumluluk matrisi (gece CI işi: listedeki her eklenti en güncel kernel'e karşı conformance'tan geçiriliyor), npm provenance rozeti.
 - **SDK 1.0:** public API incelemesi (`packages/plugin-sdk/api.md` üzerinden), `@deprecated` öğelerin kaldırılması, semver ve deprecation politikası dokümanı (`docs/plugin-sdk/versioning.md`), 1.x boyunca kırıcı değişiklik yok.
 
@@ -669,7 +670,7 @@ Bölümler: Başlarken, Form oluşturma, Kurallar (ifade dili referansı, `05`'t
 
 ### P8-T12 — Genişletme noktalarının son hali ve örnek eklentiler
 - [ ] Durum
-- Bağımlılık: P8-T03, P8-T12a, P8-T12b
+- Bağımlılık: P8-T03, P8-T12a, P8-T12b, P8-T12c
 - Referans: §2.8, `06 §4`
 - Dosyalar: `plugins/examples/{admin-page,inbox-action,dashboard-widget,builder-panel}/*`
 - İş: dört örnek, her registry için dokümantasyon sayfası.
@@ -690,6 +691,14 @@ Bölümler: Başlarken, Form oluşturma, Kurallar (ifade dili referansı, `05`'t
 - Dosyalar: düzenleyici kataloğu, SDK panel tipi, yönetim modül yükleyicisi, builder paneli, `plugins/examples/builder-panel/*` ve editör testi
 - Kabul kriterleri: Etkin ve beyan edilmiş panel, form düzenleme izni olan üyeye masaüstünde ve mobilde açılır. Panel güncel sayfayı ve seçimi görür. Panel hatası editörü kesmez. Örnek paket üretim ve Vite düzenleyicisinde yüklenir ve uyumluluk denetiminden geçer.
 - Doğrulama: PostgreSQL ve Chromium üretim ile Vite düzenleyicisinde masaüstü ve 390 piksel mobil sekmeleri, sağlayıcı kapatmayı ve salt okunur erişimi doğruladı. Panelin hata sınırı ve taslaktan ayrılmış kopyası tarayıcı testinde geçti. Örnek paket conformance, SDK API raporu ve `pnpm verify` geçti.
+
+### P8-T12c — Yönetim kabuğunda eklenti sayfası aç
+- [x] Durum
+- Bağımlılık: P1-T19b, P1-T22c, P2-T08aa
+- Referans: §2.8, `06 §4`, `07 §4.2`, ADR 1431
+- Dosyalar: yönetim eklenti kataloğu, SDK sayfa sözleşmesi, yönetim kabuğu, `plugins/examples/admin-page/*` ve yönetim tarayıcı testi
+- Kabul kriterleri: Etkin eklentinin yetkili kuruluş üyesi sayfayı menüden ve doğrudan bağlantıdan açar. Yetkisiz veya etkinleştirmemiş kuruluşta menü ve sayfa görünmez. Kayıt veya render hatasında yönetim kabuğu kullanılabilir kalır. Örnek paket üretim ve Vite ortamında doğrulanır ve uyumluluk denetiminden geçer.
+- Doğrulama: PostgreSQL ve Chromium ile üretim ve Vite ortamında menü, doğrudan URL, kuruluş yetkisi, devre dışı bırakma, modül yükleme ve bileşen hatası senaryoları geçti. Düzenleyici paneli testleri, örnek paket uyumluluk denetimi, SDK API raporu ve `pnpm verify` geçti.
 
 ### P8-T13 — Eklenti dizini ve uyumluluk matrisi
 - [ ] Durum

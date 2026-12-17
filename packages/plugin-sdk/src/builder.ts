@@ -1,5 +1,5 @@
 import type { FormContributionRegistries } from './define.js'
-import type { BuilderLintDef, BuilderPanelDef, BuilderPanelProps, NamedComponentRegistry } from './extensions.js'
+import type { AdminPageProps, BuilderLintDef, BuilderPanelDef, BuilderPanelProps, NamedComponentRegistry } from './extensions.js'
 import type { FieldNode, FormSchema, Text } from '@wrongform/schema'
 import type { PdfElementMetadata, PdfOverlayFontFamily, PdfOverlayInfo } from './providers.js'
 import type { ClientComponent, LocaleRegistry, PluginSetup } from './types.js'
@@ -173,7 +173,7 @@ export interface BuilderContext {
   }
   readonly authProviders: NamedComponentRegistry
   readonly workflowSteps: { register(definition: { readonly name: string; readonly component: ClientComponent<WorkflowInspectorProps> }): void }
-  readonly adminPages: { register<Props>(definition: { readonly id: string; readonly component: ClientComponent<Props> }): void }
+  readonly adminPages: { register<Props = AdminPageProps>(definition: { readonly id: string; readonly component: ClientComponent<Props> }): void }
   readonly inboxActions: NamedComponentRegistry
   readonly dashboardWidgets: {
     register<Config, Result>(definition: {

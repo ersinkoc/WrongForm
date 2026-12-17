@@ -690,6 +690,7 @@
   "app.retry": "Try again",
   "app.continue": "Continue",
   "app.more": "Load more",
+  "app.extensionUnavailable": "This extension page is unavailable.",
   "app.notFound": "Page not found",
   "app.noAccess": "You don’t have access to this page",
   "app.backHome": "Back to overview",

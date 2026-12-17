@@ -109,8 +109,8 @@ export function Overview({ profile, pages, platform }: {
     {membership && canReadOrganization && <OrganizationMetrics workspaces={pages.some(page => page.path === '/admin/settings/workspaces')} />}
       {shortcuts.length > 0 && <Card className={styles.panel}>
         <PanelHeading title={t('home.quickAccess')} />
-        <ul className={styles.shortcuts}>{shortcuts.map(({ path, label, icon: Icon }) => <li key={path}>
-          <Link href={path}><Icon width={17} height={17} /><span>{t(label)}</span><ChevronEndIcon width={15} height={15} /></Link>
+        <ul className={styles.shortcuts}>{shortcuts.map(({ path, label, displayLabel, icon: Icon }) => <li key={path}>
+          <Link href={path}><Icon width={17} height={17} /><span>{displayLabel ?? t(label)}</span><ChevronEndIcon width={15} height={15} /></Link>
         </li>)}</ul>
       </Card>}
   </div>

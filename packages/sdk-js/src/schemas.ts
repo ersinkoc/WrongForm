@@ -378,3 +378,12 @@ export type PlatformPlan = v.infer<typeof platformPlanSchema>
 export type PlatformPlugin = v.infer<typeof platformPlugin>
 export type PlatformDelivery = v.infer<typeof platformDelivery>
 export type PlatformQueue = v.infer<typeof platformQueue>
+
+export const adminPageCatalog = v.object({
+  tenantId: v.string(),
+  pages: v.array(v.object({
+    id: v.string(), pluginId: pluginIdSchema, path: v.string(), title: textSchema, moduleUrl: v.string(),
+    nav: v.object({ label: textSchema, order: v.number().int().exactOptional() }).exactOptional(),
+  })),
+})
+export type AdminPage = v.infer<typeof adminPageCatalog>['pages'][number]

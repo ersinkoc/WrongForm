@@ -26,6 +26,10 @@ export interface AiToolDef<Input = unknown, Output = unknown> {
   run(input: NoInfer<Input>, context: AiToolContext): Promise<Output>
 }
 
+export interface AdminPageProps {
+  readonly locale: string
+}
+
 export interface AdminPageDef {
   readonly id: string
   readonly path: string

@@ -14,6 +14,7 @@ import styles from './app.module.css'
 export interface NavigationPage {
   readonly path: string
   readonly label: Message
+  readonly displayLabel?: string
   readonly icon: ComponentType<IconProps>
   readonly group?: 'organization' | 'platform' | 'account'
   readonly activeFor?: string
@@ -135,7 +136,7 @@ function Navigation({ pages, pathname, onNavigate }: {
           const { path, label: link, icon: Icon } = entry
           return <li key={path}>
             <Link href={path} onClick={onNavigate} aria-current={isActive(entry, pathname) ? 'page' : undefined}>
-              <Icon width={17} height={17} /><span>{t(link)}</span>
+              <Icon width={17} height={17} /><span>{entry.displayLabel ?? t(link)}</span>
             </Link>
           </li>
         })}</ul>
@@ -214,7 +215,7 @@ export function AppShell({ profile, pages, pathname, platform, children }: {
             </Dialog.Content>
           </Dialog.Root>
           <span className="min-w-0 truncate">{name}</span>
-          {current && current.label !== 'navigation.home' && <span className={styles.crumbPage}>{t(current.label)}</span>}
+          {current && current.label !== 'navigation.home' && <span className={styles.crumbPage}>{current.displayLabel ?? t(current.label)}</span>}
         </div>
         {!platform && profile.memberships.length > 1 && <Field className={styles.tenantSwitcher} label={t('navigation.tenant')}>{control =>
           <Select value={profile.activeTenantId ?? ''} placeholder={t('navigation.chooseTenant')} disabled={busy} triggerProps={control}

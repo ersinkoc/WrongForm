@@ -1,3 +1,5 @@
+import { adminPageCatalog } from './schemas.js'
+export type { AdminPage } from './schemas.js'
 import { workflowAnalyticsListSchema, workflowAnalyticsSchema } from '@wrongform/schema'
 import { dashboardSchema, dashboardScopeOptionsSchema, dashboardsPageSchema, dashboardWidgetResultSchema } from '@wrongform/schema'
 import { dashboardReportRecipientsSchema, dashboardReportScheduleStateSchema } from '@wrongform/schema'
@@ -905,6 +907,7 @@ function createManagementClient(options: WrongformClientOptions, send: ReturnTyp
     tenantSmtpSettings: (signal?: AbortSignal) => revision(send('/tenant/notifications/smtp', 'GET', undefined, signal), tenantSmtpSchema),
     updateTenantSmtpSettings: (input: TenantSmtpPatch, etag: string) => update('/tenant/notifications/smtp', tenantSmtpSchema, input, etag),
     usage: (signal?: AbortSignal) => json(send('/tenant/usage', 'GET', undefined, signal), usageSchema),
+    adminPages: (signal?: AbortSignal) => json(send('/admin-pages', 'GET', undefined, signal), adminPageCatalog),
     builderCatalog: (workspaceId: string, signal?: AbortSignal) =>
       json(send(`/registry?${new URLSearchParams({ workspaceId })}`, 'GET', undefined, signal), builderCatalog),
     createBlock: (input: BlockWrite, key: string, signal?: AbortSignal) =>

@@ -388,6 +388,7 @@ Yönetim denetimi ve önizleme atanmış taslak, blok, veri kümesi, medya ve et
 | `GET/POST /api/v1/workspaces/:id/grants`, `GET/PATCH/DELETE /api/v1/workspaces/:id/grants/:grantId` | `workspaces:manage` |
 | `GET/POST /api/v1/api-keys`, `DELETE /api/v1/api-keys/:id` | Tenant oturumu ve `apikeys:manage` |
 | `GET /api/v1/plugins`, `GET /api/v1/plugins/:id` | `plugins:read` — kurulu eklentiler, tenant'ta etkinlik, config şeması (JSON Schema) |
+| `GET /api/v1/admin-pages` | Kuruluş üyesinin yönetim oturumu — `{ tenantId, pages }`. Etkin ve doğrulanmış builder paketi olan, sayfanın kuruluş düzeyindeki yetkisini karşılayan kayıtları döndürür. Her kayıt `pluginId, id, path, title, moduleUrl, nav?` taşır. Yanıt saklanmaz. Bkz. ADR 1431. |
 | `PATCH /api/v1/plugins/:id` | `plugins:manage` — `{ enabled, config }` |
 | `PUT /api/v1/plugins/:id/secrets/:name` | `plugins:manage` |
 | `GET/POST/PATCH/DELETE /api/v1/themes` | `themes:manage` (Faz 3) |

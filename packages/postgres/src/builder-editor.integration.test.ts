@@ -23,6 +23,7 @@ import { withTestDatabase } from './test-database.js'
 
 const fields = { id: 'core-fields', package: '@wrongform/plugin-core-fields', version: '0.33.0', trust: 'core' } as const
 const display = { id: 'core-display', package: '@wrongform/plugin-core-display', version: '0.3.0', trust: 'core' } as const
+const adminPageExample = { id: 'example-admin-page', package: '@wrongform/plugin-example-admin-page', version: '0.1.0', trust: 'platform' } as const
 const panelExample = { id: 'example-builder-panel', package: '@wrongform/plugin-example-builder-panel', version: '0.1.0', trust: 'platform' } as const
 const coreLints = { id: 'core-lints', package: '@wrongform/plugin-core-lints', version: '0.1.0', trust: 'core' } as const
 const validators = { id: 'core-validators', package: '@wrongform/plugin-core-validators', version: '0.5.0', trust: 'core' } as const
@@ -3610,6 +3611,7 @@ const editorCases = [
   ['production', 'tenant validator'], ['vite', 'tenant validator'],
   ['production', 'scripted response'], ['vite', 'scripted response'],
   ['production', 'builder panels'], ['vite', 'builder panels'],
+  ['production', 'extension administration page'], ['vite', 'extension administration page'],
 ] as const
 
 const partition = process.env.WRONGFORM_DB_EDITOR_PARTITION
@@ -3626,11 +3628,14 @@ editorTest('opens, edits and reloads a real form in the %s builder (%s)', async 
     const digitizes = scenario === 'pdf digitization' || scenario === 'scan digitization' || scenario === 'docx digitization'
     const needsMedia = scenario === 'inspector coverage' || scenario === 'content blocks' || digitizes
     const plugins = [...(mode === 'production' ? [fields, functions, localeDefaults, display, validators] : [fields, localeDefaults, display, validators]),
-      ...(needsMedia ? [storageLocal] : []), ...(scenario === 'suggestions' ? [coreLints] : []), ...(scenario === 'builder panels' ? [panelExample] : [])]
+      ...(needsMedia ? [storageLocal] : []), ...(scenario === 'suggestions' ? [coreLints] : []), ...(scenario === 'builder panels' ? [panelExample] : []),
+      ...(scenario === 'extension administration page' ? [adminPageExample] : [])]
     await mkdir(join(directory, 'node_modules', '@wrongform'), { recursive: true })
-    await Promise.all(plugins.map(plugin =>
-      symlink(fileURLToPath(new URL(plugin.id === panelExample.id ? '../../../plugins/examples/builder-panel/' : `../../../plugins/${plugin.id}/`, import.meta.url)), join(directory, 'node_modules', plugin.package), 'junction'),
-    ))
+    await Promise.all(plugins.map(plugin => {
+      const packageDirectory = plugin.id.startsWith('example-') ? 'examples/' + plugin.id.slice('example-'.length) : plugin.id
+      return symlink(fileURLToPath(new URL(`../../../plugins/${packageDirectory}/`, import.meta.url)),
+        join(directory, 'node_modules', plugin.package), 'junction')
+    }))
     const locked = Object.fromEntries(plugins.map(({ id, ...plugin }) => [id, { ...plugin, permissions: [] }]))
     await writeFile(join(directory, 'wrongform.plugins.lock.json'), JSON.stringify({ version: 1, plugins: locked }))
 
@@ -3722,6 +3727,59 @@ editorTest('opens, edits and reloads a real form in the %s builder (%s)', async 
           } catch (error) {
             const state = await page.locator('body').innerText({ timeout: 3000 })
             throw new Error([new URL(page.url()).pathname, state, ...errors, ...startupFailures].join('\n'), { cause: error })
+          }
+          if (scenario === 'extension administration page') {
+            const path = '/admin/extensions/example-admin-page/settings/form-checklist'
+            const getCatalog = () => page.request.get(origin + '/api/v1/admin-pages')
+            const link = page.getByRole('navigation', { name: 'Administration' }).getByRole('link', { name: 'Form checklist', exact: true })
+            const content = page.getByText('Preview the form and check required fields.', { exact: true })
+            const setPermissions = (names: readonly string[]) => pool.query(
+              'UPDATE core.roles SET permissions = $3 WHERE tenant_id = $1 AND id = $2', [tenantId, roleId, names])
+            const unprivileged = await getCatalog()
+            expect(await unprivileged.json()).toEqual({ tenantId, pages: [] })
+            await page.goto(origin + path)
+            await browserExpect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible()
+
+            await setPermissions(['forms:edit'])
+            await page.goto(origin + '/admin/forms')
+            const visible = await getCatalog()
+            expect(visible.headers()['cache-control']).toBe('no-store')
+            expect(await visible.json()).toMatchObject({ tenantId, pages: [{ pluginId: adminPageExample.id, path }] })
+            await browserExpect(link).toBeVisible()
+            const module = /\/_plugins\/example-admin-page\/.*\/builder\.js/u
+            const broken = (route: Route) => route.request().method() === 'HEAD'
+              ? route.fulfill({ status: 503 }) : route.continue()
+            await page.route(module, broken)
+            await link.click()
+            await browserExpect(page.getByRole('alert')).toHaveText('This extension page is unavailable.')
+            await browserExpect(page.getByRole('navigation', { name: 'Administration' })).toBeVisible()
+            await page.unroute(module, broken)
+            await page.getByRole('button', { name: 'Try again', exact: true }).click()
+            await browserExpect(content).toBeVisible()
+            await page.reload()
+            await browserExpect(content).toBeVisible()
+            const failingComponent = (route: Route) => route.request().method() === 'GET'
+              ? route.fulfill({ contentType: 'text/javascript', body: `
+                  export default ({ adminPages }) => adminPages.register({
+                    id: 'form-checklist',
+                    component: () => { throw new Error('Example render failure') },
+                  });
+                ` }) : route.continue()
+            await page.route(module, failingComponent)
+            await page.reload()
+            await browserExpect(page.getByRole('alert')).toHaveText('This extension page is unavailable.')
+            await browserExpect(link).toBeVisible()
+            await page.unroute(module, failingComponent)
+            await page.reload()
+            await browserExpect(content).toBeVisible()
+
+            await pool.query('UPDATE core.tenant_plugins SET enabled = false WHERE tenant_id = $1 AND plugin_id = $2', [tenantId, adminPageExample.id])
+            await page.reload()
+            await browserExpect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible()
+            await browserExpect(link).toHaveCount(0)
+            expect(await (await getCatalog()).json()).toEqual({ tenantId, pages: [] })
+            expect(errors).toEqual([])
+            return
           }
           if (scenario === 'scripted response') {
             await checkScriptedResponseEditor(page, pool, origin, tenantId, formId, mode)

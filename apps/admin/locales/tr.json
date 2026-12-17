@@ -690,6 +690,7 @@
   "app.retry": "Tekrar dene",
   "app.continue": "Devam et",
   "app.more": "Daha fazla göster",
+  "app.extensionUnavailable": "Bu eklenti sayfası şu anda kullanılamıyor.",
   "app.notFound": "Sayfa bulunamadı",
   "app.noAccess": "Bu sayfaya erişim izniniz yok",
   "app.backHome": "Genel bakışa dön",

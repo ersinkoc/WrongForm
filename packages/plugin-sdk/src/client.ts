@@ -7,7 +7,7 @@ export * from './builder.js'
 export * from './print.js'
 export * from './define.js'
 export type * from './types.js'
-export type { BuilderLintContext, BuilderLintDef, BuilderPanelDef, BuilderPanelProps, NamedComponentRegistry } from './extensions.js'
+export type { AdminPageProps, BuilderLintContext, BuilderLintDef, BuilderPanelDef, BuilderPanelProps, NamedComponentRegistry } from './extensions.js'
 export type { PaymentIntent, PdfElementMetadata, PdfElementRenderModel, PrintModel } from './providers.js'
 
 export { addressMetadata, localeFieldData, phoneMetadata } from '@wrongform/schema'
