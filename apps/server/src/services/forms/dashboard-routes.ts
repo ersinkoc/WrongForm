@@ -1,11 +1,14 @@
 import { v } from '@oxog/vld'
-import { dashboardDefinitionSchema, dashboardIdSchema, dashboardSchema, dashboardSummarySchema, dashboardsPageSchema, newId, WfError } from '@wrongform/kernel'
+import { can, dashboardDefinitionSchema, dashboardIdSchema, dashboardSchema, dashboardSummarySchema, dashboardsPageSchema, newId, WfError } from '@wrongform/kernel'
 import type { Dashboard, DashboardDefinition, SqlExecutor, TenantContentRouter, WrongformKernel } from '@wrongform/kernel'
-import { analyticsVersionSchema, dashboardSavedViewConfigSchema, dashboardScopeKindSchema, dashboardScopeOptionSchema, dashboardScopeOptionsSchema, dashboardWidgetIdSchema,
+import { analyticsVersionSchema, dashboardAskConfigSchema, dashboardSavedViewConfigSchema, dashboardScopeKindSchema, dashboardScopeOptionSchema, dashboardScopeOptionsSchema, dashboardWidgetIdSchema,
   dashboardWidgetResultSchema, nodeIdSchema, readTenantPermissions } from '@wrongform/kernel'
 import { formIdSchema } from '../../api/schemas/forms.js'
 import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
 import type { HttpParameter, HttpRoute } from '../../http/route.js'
+import { readPinnedAggregate } from '../ai/ask.js'
+import { openAggregatePlan } from '../ai/pinned-aggregate.js'
+import type { AggregatePinKeys } from '../ai/pinned-aggregate.js'
 import { canonicalJsonHash } from '../canonical-json.js'
 import { effectivePluginInstallations } from '../plugins/effective-installations.js'
 import { readDashboardSavedView } from '../submissions/list.js'
@@ -16,6 +19,8 @@ import { tenantManagement } from '../tenancy/tenant-management.js'
 import type { ManagementScope, TenantManagementKernel } from '../tenancy/tenant-management.js'
 import { loadAnalyticsWorkflow, readWorkflowAnalytics } from '../workflow/analytics.js'
 import { readDashboardFormMetrics } from './dashboard-form-metrics.js'
+import { requireFormPermission } from './form-access.js'
+import type { FormScope } from './form-access.js'
 import { loadForm } from './form-records.js'
 import { readFormResponseDistribution } from './response-distributions.js'
 
@@ -82,21 +87,47 @@ function currentWidget(kernel: DashboardKernel, enabled: Awaited<ReturnType<type
   return provider && installation && kernel.isCurrentPlugin?.(provider.pluginId, installation.candidate) ? provider : undefined
 }
 
-async function validateWidgets(kernel: DashboardKernel, authority: SqlExecutor, tenantId: string, definition: DashboardDefinition, previous?: DashboardDefinition) {
+async function loadDashboardSourceForm(tx: SqlExecutor, authority: SqlExecutor, scope: FormScope, formId: string, workspaceId?: string) {
+  const form = await loadForm(tx, scope, formIdSchema.parse(formId), 'analytics:read', false, authority)
+  if (workspaceId && workspaceId !== form.workspaceId) throw unavailableWidget()
+  return form
+}
+
+async function pinnedQuestion(tx: SqlExecutor, authority: SqlExecutor, scope: FormScope, config: unknown,
+  ownerId: string, workspaceId: string | undefined, pinKeys: AggregatePinKeys | undefined) {
+  const source = dashboardAskConfigSchema.safeParse(config)
+  if (!source.success || !can(scope.permissions, 'ai:use')) return
+  const { formId, pin } = source.data
+  const recipe = openAggregatePlan(pinKeys, scope.tenantId, formId, pin)
+  if (!recipe || recipe.ownerId !== ownerId) return
+  const form = await loadDashboardSourceForm(tx, authority, scope, formId, workspaceId)
+  requireFormPermission(scope, 'submissions:read', form.workspaceId)
+  if (form.currentVersionId !== recipe.versionId || form.workspaceId !== recipe.workspaceId) return
+  return { form, recipe }
+}
+
+async function validateWidgets(kernel: DashboardKernel, tx: SqlExecutor, authority: SqlExecutor, scope: ManagementScope,
+  definition: DashboardDefinition, pinKeys?: AggregatePinKeys, previous?: DashboardDefinition) {
   const existing = new Map<string, string>(previous?.widgets.map((widget: DashboardWidget) => [widget.id, canonicalJsonHash(widget)]))
   const changed: readonly DashboardWidget[] = definition.widgets.filter((widget: DashboardWidget) => existing.get(widget.id) !== canonicalJsonHash(widget))
   if (changed.length === 0) return
-  const enabled = await effectivePluginInstallations(authority, tenantId)
+  const enabled = await effectivePluginInstallations(authority, scope.tenantId)
   for (const widget of changed) {
     const provider = currentWidget(kernel, enabled, widget.type)
     if (!provider?.configSchema.safeParse(widget.config).success) {
       throw new WfError('validation.dashboard_widget', 'Choose an available widget with valid configuration')
     }
+    if (widget.type === 'analytics/ask') {
+      const permissions = await readTenantPermissions(authority, scope.actor.id, scope.tenantId)
+      const current = permissions && await pinnedQuestion(tx, authority, { ...scope, permissions, locale: kernel.requests.require().locale },
+        widget.config, scope.actor.id, definition.workspaceId, pinKeys)
+      if (!current) throw new WfError('validation.dashboard_question', 'Ask the question again before adding it to this dashboard')
+    }
   }
 }
 
 async function queryDashboardWidget(kernel: DashboardKernel, tx: SqlExecutor, authority: SqlExecutor, scope: ManagementScope,
-  dashboard: Dashboard, id: string, request: Request) {
+  dashboard: Dashboard, id: string, request: Request, pinKeys?: AggregatePinKeys) {
   const widget: DashboardWidget | undefined = dashboard.definition.widgets.find((item: DashboardWidget) => item.id === id)
   if (!widget) throw unavailableWidget()
   const enabled = await effectivePluginInstallations(authority, scope.tenantId)
@@ -110,9 +141,7 @@ async function queryDashboardWidget(kernel: DashboardKernel, tx: SqlExecutor, au
   const formScope = { ...scope, permissions, locale }
   async function loadSourceForm(formId: string) {
     signal.throwIfAborted()
-    const form = await loadForm(tx, formScope, formIdSchema.parse(formId), 'analytics:read', false, authority)
-    if (dashboard.definition.workspaceId && dashboard.definition.workspaceId !== form.workspaceId) throw unavailableWidget()
-    return form
+    return loadDashboardSourceForm(tx, authority, formScope, formId, dashboard.definition.workspaceId)
   }
   try {
     const result = await provider.query(widget.config, {
@@ -149,20 +178,31 @@ async function queryDashboardWidget(kernel: DashboardKernel, tx: SqlExecutor, au
       signal.throwIfAborted()
       return dashboardWidgetResultSchema.parse({ kind: 'saved-view', formId, viewId, title: form.title, ...preview })
     }
+    if (widget.type === 'analytics/ask') {
+      signal.throwIfAborted()
+      const current = await pinnedQuestion(tx, authority, formScope, result, dashboard.createdBy, dashboard.definition.workspaceId, pinKeys)
+      if (!current) throw unavailableWidget()
+      const { form, recipe: { question, query, title, chart, versionId, workspaceId } } = current
+      const report = await readPinnedAggregate(tx, authority, kernel, { tenantId: scope.tenantId, formId: form.id, versionId, workspaceId }, locale, query)
+      signal.throwIfAborted()
+      return dashboardWidgetResultSchema.parse({ kind: 'ask', formTitle: form.title, question, title, chart, ...report })
+    }
     const parsed = dashboardWidgetResultSchema.safeParse(result)
-    if (!parsed.success || parsed.data.kind === 'saved-view') throw unavailableWidget()
+    if (!parsed.success || parsed.data.kind === 'saved-view' || parsed.data.kind === 'ask') throw unavailableWidget()
     return parsed.data
   } catch (error) {
     if (error instanceof WfError && (['forms.not_found', 'workflow.not_found', 'workspace.not_found', 'saved_views.not_found',
       'auth.forbidden', 'plugin.permission_denied'].includes(error.code) ||
-      (widget.type === 'analytics/saved-view' && error.code === 'validation.submission_query'))) {
+      (widget.type === 'analytics/saved-view' && error.code === 'validation.submission_query') ||
+      (widget.type === 'analytics/ask' && ['validation.submission_query', 'validation.submission_aggregate'].includes(error.code)))) {
       throw unavailableWidget()
     }
     throw error
   } finally { lifetime.abort() }
 }
 
-export function createDashboardRoutes(kernel: DashboardKernel, content?: Pick<TenantContentRouter, 'read' | 'write'>): readonly HttpRoute[] {
+export function createDashboardRoutes(kernel: DashboardKernel, content?: Pick<TenantContentRouter, 'read' | 'write'>,
+  pinKeys?: AggregatePinKeys): readonly HttpRoute[] {
   const authority = tenantManagement(kernel, 'analytics:manage', 'session')
   const { read, mutate } = tenantManagement(kernel, 'analytics:manage', 'session', content)
   return [{
@@ -190,7 +230,7 @@ export function createDashboardRoutes(kernel: DashboardKernel, content?: Pick<Te
       const widget = dashboardWidgetIdSchema.parse(params.widgetId)
       const result = await read(async (tx, scope, _, authority) => {
         const record = await readDashboard(tx, await dashboardAccess(authority, scope), id)
-        return queryDashboardWidget(kernel, tx, authority, scope, record, widget, request)
+        return queryDashboardWidget(kernel, tx, authority, scope, record, widget, request, pinKeys)
       })
       return jsonResponse(result, 200, noStore)
     },
@@ -229,7 +269,7 @@ export function createDashboardRoutes(kernel: DashboardKernel, content?: Pick<Te
       await validateTargets(authority, await dashboardAccess(authority, scope), definition)
       return replayCreation(tx, { tenantId: scope.tenantId, actorId: scope.actor.id, operation: 'dashboard.create' },
         request.headers.get('idempotency-key'), [canonicalJsonHash(definition)], dashboardSchema, async () => {
-          await validateWidgets(kernel, authority, scope.tenantId, definition)
+          await validateWidgets(kernel, tx, authority, scope, definition, pinKeys)
           const [stored] = await tx.query(`INSERT INTO plugin_analytics.dashboards (id, tenant_id, definition, created_by)
             VALUES ($1,$2,$3,$4) RETURNING ${columns}, definition`, [newId('dsh'), scope.tenantId, definition, scope.actor.id])
           return dashboardRecord(stored)
@@ -248,7 +288,7 @@ export function createDashboardRoutes(kernel: DashboardKernel, content?: Pick<Te
       if (current.createdBy !== scope.actor.id) throw new WfError('auth.forbidden', 'Only the dashboard owner can make changes')
       checkRevision(request, etag(current))
       await validateTargets(authority, access, definition)
-      await validateWidgets(kernel, authority, scope.tenantId, definition, current.definition)
+      await validateWidgets(kernel, tx, authority, scope, definition, pinKeys, current.definition)
       const [stored] = await tx.query(`UPDATE plugin_analytics.dashboards SET definition = $3, revision = revision + 1, updated_at = clock_timestamp()
         WHERE tenant_id = $1 AND id = $2 AND created_by = $4 RETURNING ${columns}, definition`, [scope.tenantId, id, definition, scope.actor.id])
       return dashboardRecord(stored)

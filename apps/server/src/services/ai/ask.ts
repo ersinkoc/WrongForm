@@ -20,6 +20,8 @@ import { readSubmissionPublication } from '../submissions/query-catalog.js'
 import { aggregatePeriodSchema, applyAggregatePeriod } from './aggregate-period.js'
 import { aggregatePlanVersion } from './aggregate-plan-prompt.js'
 import type { AiGatewayScope, createAiGateway } from './gateway.js'
+import { sealAggregatePlan } from './pinned-aggregate.js'
+import type { AggregatePinKeys } from './pinned-aggregate.js'
 import { loadPrompt } from './versioned-prompt.js'
 
 type Json = v.infer<ReturnType<typeof v.json>>
@@ -155,8 +157,15 @@ function columns(query: AggregateQuery, catalog: SubmissionAggregateCatalog, loc
   ]
 }
 
+export async function readPinnedAggregate(tx: SqlExecutor, authority: SqlExecutor, kernel: AskKernel,
+  form: SubmissionAggregateScope & { versionId: string }, locale: string, query: AggregateQuery) {
+  const { catalog, fallback } = await publishedCatalog(tx, authority, kernel, form, locale)
+  const result = await readSubmissionAggregate(tx, form, catalog, query)
+  return { ...result, columns: columns(query, catalog, locale, fallback) }
+}
+
 export function createAskAggregateRoute(kernel: AskKernel, gateway: Gateway, database?: Pick<DatabasePools, 'withTenantReplica'>,
-  content?: Pick<TenantContentReader, 'read'>): HttpRoute {
+  content?: Pick<TenantContentReader, 'read'>, pinKeys?: AggregatePinKeys): HttpRoute {
   const withScope = withFormReadScope(kernel, content)
   return jsonBodyRoute({
     path: '/api/v1/forms/{id}/ai/ask', method: 'post', operationId: 'askFormAggregate',
@@ -217,9 +226,9 @@ export function createAskAggregateRoute(kernel: AskKernel, gateway: Gateway, dat
           sql => readSubmissionAggregate(sql, currentForm, publication.catalog, query))
         return { ...result, columns: columns(query, publication.catalog, locale, publication.fallback) }
       })
-      return { chart, title, table }
+      return { chart, title, table, query }
     }
-    const { chart, title, table } = await readPlan(planContext(catalog, fallback)).catch(async (error: unknown) => {
+    const { chart, title, table, query } = await readPlan(planContext(catalog, fallback)).catch(async (error: unknown) => {
       const correction = error instanceof InvalidAggregatePlan ? 'schema'
         : error instanceof CorrectableAggregateOperands ? 'operands' : undefined
       if (!correction) throw error
@@ -232,8 +241,17 @@ export function createAskAggregateRoute(kernel: AskKernel, gateway: Gateway, dat
     })
     const { answer } = await requestStructured(gateway, scope, 'answer', answerSchema,
       { question, locale, table }, request.signal)
-    await withScope(async (tx, current, authority) => authorizedForm(tx, authority, current, formId, form))
+    const pin = await withScope(async (tx, current, authority) => {
+      const { workspaceId, versionId } = await authorizedForm(tx, authority, current, formId, form)
+      if (pinKeys && current.actor.kind === 'user' && can(current.permissions, 'analytics:manage') &&
+        can(current.permissions, 'analytics:read', { workspaceId })) {
+        const analytics = (await effectivePluginInstallations(authority, current.tenantId)).get('analytics')
+        if (analytics && kernel.isCurrentPlugin?.('analytics', analytics.candidate)) {
+          return sealAggregatePlan(pinKeys, current.tenantId, formId, { question, query, chart, title, workspaceId, versionId, ownerId: current.actor.id })
+        }
+      }
+    })
     request.signal.throwIfAborted()
-    return jsonResponse(askAggregateResponseSchema.parse({ title, chart, answer, ...table }), 200, { 'Cache-Control': 'no-store' })
+    return jsonResponse(askAggregateResponseSchema.parse({ title, chart, answer, ...table, ...(pin && { pin }) }), 200, { 'Cache-Control': 'no-store' })
   })
 }

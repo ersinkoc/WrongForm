@@ -239,7 +239,7 @@ function Inbox({ id, initialView, linkedResponseId, closeLinkedResponse, selecte
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-3">
         <div ref={heading} tabIndex={-1} className={styles.heading}><PageHeading>{t('inbox.title')}</PageHeading></div>
         <div className="flex flex-wrap items-center gap-2">
-          {catalog && canAsk && <AskPanel formId={id} />}
+          {catalog && canAsk && <AskPanel formId={id} workspaceId={catalog.form.workspaceId} />}
           {catalog && canCreateDocumentBatch && filter && !hasListFilters && <DocumentBatchAction formId={id} selection={{ filter }} onRequested={selectBatch} />}
           {catalog && canExport && (!hasListFilters || selectedExport) && <ResponseExports key={selectedExport ?? 'response-exports'} formId={id} columns={columns}
             {...(filter && { filter })} {...(selectedExport && { selectedExport })} onClose={closeExport} onRequested={watchExport} />}

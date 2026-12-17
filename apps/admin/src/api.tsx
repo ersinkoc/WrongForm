@@ -116,6 +116,7 @@ function errorKey(error: unknown): Message {
     case 'job.not_found': return 'error.deliveryGone'
     case 'validation.plugin_config': return 'error.pluginConfig'
     case 'validation.submission_bulk': return 'inbox.bulkRejected'
+    case 'validation.dashboard_question': return 'dashboards.questionStale'
     case 'validation.export_columns': return 'export.invalidColumns'
     case 'validation.inbox_action_params': return 'inbox.pluginInvalidParams'
     case 'inbox_actions.not_found':

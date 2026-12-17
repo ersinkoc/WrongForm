@@ -1067,7 +1067,7 @@ Toplu belge isteği tek bir formda 1–1.000 güncel yanıtı numara sırasıyla
 | `POST /api/v1/forms/:id/ai/lint` | `ai:use` + `forms:edit` |
 | `POST /api/v1/submissions/:id/ai/:feature` | `ai:use` — `extract` \| `summarize` \| `classify` |
 | `POST /api/v1/forms/:id/ai/rule` | Kuruluşta `ai:use` ve çalışma alanında `forms:edit`. `{ nodeId, setting, rev, instruction }` → `{ rev, expression, explanation }`. |
-| `POST /api/v1/forms/:id/ai/ask` | Kuruluşta `ai:use` ve formun çalışma alanında `submissions:read` — `{ question }` → `{ title, chart, answer, columns, rows, suppressed }` |
+| `POST /api/v1/forms/:id/ai/ask` | Kuruluşta `ai:use` ve formun çalışma alanında `submissions:read` — `{ question }` → `{ title, chart, answer, columns, rows, suppressed, pin? }` |
 | `GET /api/v1/ai/jobs/:id` | `ai:use` |
 | `GET/PATCH /api/v1/ai/settings` | `tenant:read` ile oku, `tenant:manage` oturumuyla güncelle |
 | `POST /api/v1/ai/connection?feature=…` | `tenant:manage` oturumu ile varsayılan veya belirtilen özelliğin kayıtlı model bağlantısını denetle |
@@ -1277,6 +1277,8 @@ Pano bileşeni ucu yalnız kayıtlı yapılandırmayı çalıştırır. İlk yan
 `workflow` yanıtı form adını `title` alanında, iş akışı adını `name` alanında ve sabit yayın için dönem ile adım metriklerini iş akışı raporuyla aynı biçimde döndürür. Kaynak iş akışı kayıtlı forma ait olmalıdır (ADR 1419).
 
 `saved-view` yanıtı kayıtlı görünümün adını, kullanılabilir kolonları ve en çok on yanıt önizlemesini döndürür. Pano kapsamı, görünüm sahipliği, form çalışma alanında güncel analitik ve yanıt okuma izinleri uygulanır. Sonuçta fazladan eşleşme olup olmadığı `hasMore` ile bildirilir (ADR 1420).
+
+`ask` yanıtı sabit soruyu, form ve sonuç başlığını, uygun grafik türünü, kolonları ve güncel maskeli toplamları döndürür. `pin` zarfı, soruyu çalıştıran yetkili kuruluş üyesine verilir ve kayıtta yalnız o üye kullanabilir. Okumada görüntüleyenin güncel yetkileri ve kaynak yayın doğrulanır (ADR 1422).
 
 Form hunisi ve alan raporu varsayılan olarak dün biten son 30 UTC gününü okur. `from` ve `to` birlikte verilirse iki sınır da dahildir ve en fazla 366 tamamlanmış günü kapsar. `version` pozitif yayın numarasıdır. Huni sayı, günlük seri, yayın, dil ve cihaz kırılımlarını içerir. Alan ucu sayfa ve alan sayaçlarıyla toplam süreleri döndürür. Her iki uç formun çalışma alanında `analytics:read` ister (ADR 1372).
 

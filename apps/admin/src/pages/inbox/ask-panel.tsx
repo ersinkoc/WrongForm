@@ -1,20 +1,21 @@
 import { WrongformApiError } from '@wrongform/sdk'
-import type { AskAggregateResponse } from '@wrongform/sdk'
+import type { AskAggregateResponse, DashboardAsk } from '@wrongform/sdk'
 import { AggregateChart, Button, Dialog, Field, IconButton, Tabs, Textarea } from '@wrongform/ui'
 import { CloseIcon, PulseIcon } from '@wrongform/ui/icons'
 import { useEffect, useRef, useState } from 'react'
 import { RequestError, useApi } from '../../api.js'
 import { useMessages } from '../../i18n.js'
 import styles from './ask-panel.module.css'
+import { PinAskResult } from './pin-ask-result.js'
 
-export function AskPanel({ formId }: { readonly formId: string }) {
+export function AskPanel({ formId, workspaceId }: { readonly formId: string; readonly workspaceId?: string }) {
   const { t } = useMessages()
   const [open, setOpen] = useState(false)
   return <Dialog.Root open={open} onOpenChange={setOpen}>
     <Dialog.Trigger asChild><Button variant="secondary">
       <PulseIcon width={16} height={16} />{t('inbox.ask.title')}
     </Button></Dialog.Trigger>
-    {open && <AskDialog formId={formId} />}
+    {open && <AskDialog formId={formId} {...(workspaceId && { workspaceId })} />}
   </Dialog.Root>
 }
 
@@ -22,7 +23,7 @@ type AskState = { kind: 'idle' | 'loading' }
   | { kind: 'ready'; value: AskAggregateResponse }
   | { kind: 'error'; error: unknown }
 
-function AskDialog({ formId }: { readonly formId: string }) {
+function AskDialog({ formId, workspaceId }: { readonly formId: string; readonly workspaceId?: string }) {
   const { t } = useMessages()
   const api = useApi()
   const field = useRef<HTMLTextAreaElement>(null)
@@ -88,7 +89,11 @@ function AskDialog({ formId }: { readonly formId: string }) {
         </div>
       </form>
       {state.kind === 'error' && <AskError error={state.error} />}
-      {state.kind === 'ready' && <AskResult result={state.value} />}
+      {state.kind === 'ready' && <>
+        <AskResult result={state.value} />
+        {state.value.pin && <PinAskResult key={state.value.pin.ciphertext} formId={formId} pin={state.value.pin}
+          {...(workspaceId && { workspaceId })} />}
+      </>}
     </div>
   </Dialog.Content>
 }
@@ -109,9 +114,9 @@ function AskError({ error }: { readonly error: unknown }) {
   return <RequestError error={error} />
 }
 
-function AskResult({ result }: { readonly result: AskAggregateResponse }) {
+export function AskResult({ result }: { readonly result: AskAggregateResponse | DashboardAsk }) {
   const { t, locale } = useMessages()
-  const { title, answer, chart, columns, rows, suppressed } = result
+  const { title, chart, columns, rows, suppressed } = result
   const numbers = new Intl.NumberFormat(locale, { maximumSignificantDigits: 15 })
   function formatCell(value: boolean | number | string | null | undefined) {
     if (typeof value === 'number') return numbers.format(value)
@@ -143,7 +148,7 @@ function AskResult({ result }: { readonly result: AskAggregateResponse }) {
   return <section className="grid min-w-0 gap-3 rounded-xl border border-(--wf-color-border) px-3 py-3 sm:px-4 sm:py-4">
     <div className="grid min-w-0 gap-1">
       <h3 className="m-0 text-base font-semibold [overflow-wrap:anywhere]">{title}</h3>
-      <p className="m-0 text-sm wrap-anywhere whitespace-pre-wrap text-(--wf-color-muted)" role="status">{answer}</p>
+      {'answer' in result && <p className="m-0 text-sm wrap-anywhere whitespace-pre-wrap text-(--wf-color-muted)" role="status">{result.answer}</p>}
     </div>
     {hasChart
       ? <Tabs.Root defaultValue="chart">

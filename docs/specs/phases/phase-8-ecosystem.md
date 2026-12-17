@@ -67,6 +67,8 @@ Alan dağılımı, seçildiği andaki yayın numarasına sabitlenmiş uygun bir 
 
 Kayıtlı görünüm kartı, seçilen görünümün güncel sorgusundan gelen ilk on yanıtı gösterir. Görünen kolonlar ve satır önizlemeleri gelen kutusunun kurallarını kullanır. Karttan aynı kayıtlı sorguyla gelen kutusu açılabilir (ADR 1420).
 
+Gelen kutusunda yanıtlanan soru, şifrelenmiş sorgu planı ve yayın bağıyla panoya sabitlenebilir. Pano kartı açıldığında güncel yetkiler ve toplama maskelemesi uygulanır. Sonuç yeniden hesaplanır ve model çağrısı yapılmaz (ADR 1422).
+
 ### 2.3 MCP server (`mcp` eklentisi)
 
 - Taşıma: `/api/v1/plugins/mcp/mcp` üzerinde durumsuz Streamable HTTP ve vld doğrulamalı JSON-RPC. Her istek etkin kuruluş eklentisi ve geçerli tenant API anahtarı gerektirir. İlk `list_forms` aracı mevcut REST sorgusunu ve sayfalamayı kullanır. Bkz. ADR 1383.
@@ -257,7 +259,7 @@ Bölümler: Başlarken, Form oluşturma, Kurallar (ifade dili referansı, `05`'t
 
 ### P8-T03 — Dashboard'lar
 - [ ] Durum
-- Bağımlılık: P8-T02, P8-T03i
+- Bağımlılık: P8-T02, P8-T03j
 - Referans: §2.2
 - Dosyalar: `plugins/analytics/src/dashboards/*`
 - İş: `dashboardWidgets` registry'si, çekirdek widget'lar, grid editör (dragkit), paylaşım, zamanlanmış PDF rapor.
@@ -325,6 +327,13 @@ Bölümler: Başlarken, Form oluşturma, Kurallar (ifade dili referansı, `05`'t
 - Referans: §2.2, Faz 3 §2.7, `06`, `07 §4.10`, ADR 1420
 - Dosyalar: pano ve yanıt listesi sorguları, pano şemaları, analitik eklentisi, yönetim panosu ve gelen kutusu
 - Kabul kriterleri: Pano sahibi bir formun kayıtlı görünümünü ekler. Kart en çok on satırda seçili kolonları, güncel filtreyi ve sıralamayı uygular. Bağlantı aynı görünümü gelen kutusunda açar. Pano paylaşımı kişisel görünümü veya yanıt izinlerini genişletmez. Korunan alanlar yanıt önizlemesine girmez.
+
+### P8-T03j — Yanıt sorusunu panoya sabitle
+- [x] Durum
+- Bağımlılık: P8-T03i, P5-T11d
+- Referans: §2.2, Faz 5 §2.4.g, `06`, `07 §4.8`, `07 §4.10`, ADR 0602, ADR 1422
+- Dosyalar: gelen kutusu soru rotası ve arayüzü, pano rotası ve kartı, analitik eklentisi, ortak şemalar ve SDK
+- Kabul kriterleri: Yetkili pano sahibi başarılı bir soruyu pano seçerek sabitler. Kart aynı yayın ve planda güncel maskeli sonuçları model çağrısı yapmadan gösterir. Başka üyenin veya kuruluşun planı eklenemez. Yetki iptalinde, kaynak yayın değişiminde veya değiştirilmiş planla sonuç okunamaz.
 
 ### P8-T04a — MCP taşıması ve form listesi
 - [x] Durum

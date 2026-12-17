@@ -831,7 +831,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
           ...(analyticsAvailable ? [
             ...createFormAnalyticsRoutes(kernel, options.tenantContent), createFormResponseDistributionsRoute(kernel, options.tenantContent),
             ...createWorkflowAnalyticsRoutes(kernel, options.tenantContent),
-            ...createDashboardRoutes(kernel, options.tenantContent),
+            ...createDashboardRoutes(kernel, options.tenantContent, secretKeys),
           ] : []), ...createWorkflowDefinitionRoutes(kernel, options.tenantContent, slack),
           createWorkflowSimulationRoute(kernel, options.tenantContent), createWorkflowCatalogueRoute(kernel, options.tenantContent, slack),
           createWorkflowMemberRoute(kernel, options.tenantContent), ...createResponseWorkflowRoutes(kernel, options.tenantContent),
@@ -851,7 +851,9 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
           ...createInboxActionRoutes(kernel, options.tenantContent),
           ...createSavedViewRoutes(kernel, options.tenantContent), ...createFormLinkRoutes(kernel, config.publicUrl,
             platformNotify && { notify: platformNotify, ready: platformNotificationsAvailable }, options.tenantContent),
-          ...createBuilderAiRoutes(kernel, tenantAi, options.tenantContent), createAskAggregateRoute(kernel, tenantAi, database, options.tenantContent), ...createFormCommentRoutes(kernel, options.tenantContent), ...createDraftRoutes(kernel, options.tenantContent),
+          ...createBuilderAiRoutes(kernel, tenantAi, options.tenantContent),
+          createAskAggregateRoute(kernel, tenantAi, database, options.tenantContent, analyticsAvailable ? secretKeys : undefined),
+          ...createFormCommentRoutes(kernel, options.tenantContent), ...createDraftRoutes(kernel, options.tenantContent),
           ...createBuilderCatalogRoutes(kernel, responseRetentionMaxDays, options.tenantContent),
           ...createFormPublicationRoutes(kernel, responseRetentionMaxDays, options.tenantContent), ...createBlockRoutes(kernel, options.tenantContent), ...createTemplateRoutes(kernel, options.tenantContent)],
       })

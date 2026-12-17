@@ -1,7 +1,10 @@
+import { fileURLToPath } from 'node:url'
 import { v } from '@oxog/vld'
-import { createIdentitySessions, createWrongformKernel, emptySchema, newId, parsePluginManifest, runCoreMigrations } from '@wrongform/kernel'
-import type { AiChatRequest, AiChunk, DatabasePool, TenantContentReader } from '@wrongform/kernel'
-import { createAskAggregateRoute, createHttpApp, createSessionAuthenticator, createTenantAi } from '@wrongform/server'
+import { askAggregateResponseSchema } from '@wrongform/builder-core/query'
+import { createIdentitySessions, createWrongformKernel, dashboardAskConfigSchema, dashboardSchema, emptySchema, newId, parsePluginManifest,
+  runMigrations, SecretKeyRing } from '@wrongform/kernel'
+import type { AiChatRequest, AiChunk, DatabasePool, TenantContentRouter } from '@wrongform/kernel'
+import { createAskAggregateRoute, createDashboardRoutes, createHttpApp, createSessionAuthenticator, createTenantAi, sessionCookies } from '@wrongform/server'
 import { expect, test, vi } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { identityDatabase } from './identity-test-fixture.js'
@@ -12,6 +15,10 @@ const plan = { mode: 'breakdown', query: { groupBy: [{ field: 'status' }], metri
 const answer = { answer: 'Three responses are new. Small groups were omitted.' }
 const provider = 'fixture-ai'
 const canary = 'private-ask-canary@example.test'
+const origin = 'https://forms.example.test'
+const question = 'How many responses are in each status?'
+const analytics = { id: 'analytics', version: '0.1.0', dependsOn: {} }
+const migrations = { plugins: [{ manifest: analytics, packageDirectory: fileURLToPath(new URL('../../../plugins/analytics', import.meta.url)) }] }
 
 test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each(['shared', 'assigned'] as const)(
   'authorizes and runs both aggregate model stages through the tenant gateway (%s)', { timeout: 25_000 }, async mode => {
@@ -22,13 +29,13 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each(['shared', 'assign
   })
 
 async function exerciseAsk(pool: DatabasePool, authority: DatabasePool) {
-  await runCoreMigrations(authority)
+  await runMigrations(authority, migrations)
   const masterKey = Buffer.alloc(32, 63)
   const { database, tenantId, roleId, formId, cookie, csrfToken } = await seedRealtimeForm(authority, masterKey)
-  let content: Pick<TenantContentReader, 'read'> | undefined
+  let content: Pick<TenantContentRouter, 'read' | 'write'> | undefined
   const assign = (value: string) => authority.query('UPDATE core.tenants SET db_target = $2 WHERE id = $1', [tenantId, value])
   if (pool !== authority) {
-    await runCoreMigrations(pool)
+    await runMigrations(pool, migrations)
     const [original] = await authority.query('SELECT workspace_id FROM core.forms WHERE tenant_id = $1 AND id = $2', [tenantId, formId])
     const workspaceId = v.string().parse(original?.workspace_id)
     await assign('dedicated:ask-fixture')
@@ -38,10 +45,13 @@ async function exerciseAsk(pool: DatabasePool, authority: DatabasePool) {
     await pool.query(`INSERT INTO core.forms (id,tenant_id,workspace_id,slug,title,status,draft_schema,created_by)
       VALUES ($1,$2,$3,'assigned-form','Assigned form','draft',$4,'fixture')`, [formId, tenantId, workspaceId, emptySchema('en')])
     const target = identityDatabase(pool)
-    content = { async read(id, primary, run) {
-      const [tenant] = await primary.query('SELECT db_target FROM core.tenants WHERE id = $1', [id])
-      return tenant?.db_target === 'shared' ? run(primary) : target.withTenant(id, run, { snapshot: true })
-    } }
+    content = {
+      async read(id, primary, run) {
+        const [tenant] = await primary.query('SELECT db_target FROM core.tenants WHERE id = $1', [id])
+        return tenant?.db_target === 'shared' ? run(primary) : target.withTenant(id, run, { snapshot: true })
+      },
+      async write(id, _primary, run) { return target.withTenant(id, run) },
+    }
   }
 
   const schema = emptySchema('en')
@@ -67,7 +77,7 @@ async function exerciseAsk(pool: DatabasePool, authority: DatabasePool) {
   `, [Array.from({ length: 5 }, () => newId('sub')), tenantId, formId, versionId, canary])
   const setPermissions = (permissions: string[]) =>
     authority.query('UPDATE core.roles SET permissions = $3 WHERE tenant_id = $1 AND id = $2', [tenantId, roleId, permissions])
-  const configured = ['ai:use', 'submissions:read']
+  const configured = ['ai:use', 'submissions:read', 'analytics:read', 'analytics:manage']
   await setPermissions(configured)
   await authority.query("UPDATE core.plans SET limits = '{\"aiTokensPerMonth\":200000}' WHERE id = 'realtime-test'")
   await authority.query("UPDATE core.tenants SET settings = $2::jsonb WHERE id = $1", [tenantId, {
@@ -75,6 +85,9 @@ async function exerciseAsk(pool: DatabasePool, authority: DatabasePool) {
   }])
   await authority.query("INSERT INTO core.plugin_installations (plugin_id, version, status, trust, manifest) VALUES ($1,'1.0.0','installed','core','{}')", [provider])
   await authority.query('INSERT INTO core.tenant_plugins (tenant_id, plugin_id, enabled) VALUES ($1,$2,true)', [tenantId, provider])
+  await authority.query(`INSERT INTO core.plugin_installations (plugin_id,version,trust,manifest,status,candidate_digest)
+    VALUES ('analytics','0.1.0','core','{}','installed','pinned-question-fixture')`)
+  await authority.query("INSERT INTO core.tenant_plugins (tenant_id,plugin_id,enabled) VALUES ($1,'analytics',true)", [tenantId])
 
   const kernel = await createWrongformKernel({ directory: process.cwd(), database, plugins: [], hookLogger: { warn() {}, error() {} } })
   try {
@@ -96,23 +109,36 @@ async function exerciseAsk(pool: DatabasePool, authority: DatabasePool) {
     kernel.registries.aiProviders.registerForReload(provider, {
       name: 'chat', configSchema: v.strictObject({}), async listModels() { return [{ id: 'fixture', jsonSchema: true, local }] }, chat,
     })
+    kernel.registries.dashboardWidgets.registerForReload('analytics', {
+      name: 'ask', label: { en: 'Pinned question' }, icon: 'chart', defaultSize: { w: 8, h: 5 }, configSchema: dashboardAskConfigSchema,
+      async query(config) { return config },
+    })
     const sessions = createIdentitySessions(database, { masterKey })
+    const pinKeys = new SecretKeyRing(1, [{ version: 1, key: masterKey }])
+    const reviewer = newId('usr')
+    await authority.query("INSERT INTO core.users (id,name,email) VALUES ($1,'Dashboard reviewer','ask-reviewer@example.test')", [reviewer])
+    await authority.query("INSERT INTO core.memberships (id,tenant_id,user_id,role_id,status) VALUES ($1,$2,$3,$4,'active')", [newId('mem'), tenantId, reviewer, roleId])
+    const reviewerSession = await sessions.issue(reviewer, { mfaSatisfied: false })
+    await sessions.switchTenant(reviewerSession, tenantId)
+    const reviewerCookie = sessionCookies(reviewerSession).map(item => item.split(';', 1)[0]).join('; ')
     const { resolvePermissions } = kernel.authorization ?? expect.unreachable('Expected authorization')
     const replicaSelected = vi.fn()
+    const dashboardKernel = { ...kernel, isCurrentPlugin: (id: string, digest: string) => id === 'analytics' && digest === 'pinned-question-fixture' }
     const app = createHttpApp({
       version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
-      security: { requests: kernel.requests, authenticate: createSessionAuthenticator({ sessions, resolvePermissions }) },
-      routes: [createAskAggregateRoute(kernel, createTenantAi({ database, kernel }), {
+      security: { requests: kernel.requests, publicUrl: origin, authenticate: createSessionAuthenticator({ sessions, resolvePermissions }) },
+      routes: [createAskAggregateRoute(dashboardKernel, createTenantAi({ database, kernel }), {
         async withTenantReplica(tenant, run, options) {
           replicaSelected(tenant, options?.requireCurrent, Boolean(options?.primary))
           return { value: await database.withTenant(tenant, run, { snapshot: true }) }
         },
-      }, content)],
+      }, content, pinKeys),
+      ...createDashboardRoutes(dashboardKernel, content, pinKeys)],
     })
-    const path = `https://forms.example.test/api/v1/forms/${formId}/ai/ask`
-    const ask = (question = 'How many responses are in each status?') => app.fetch(new Request(path, {
-      method: 'POST', headers: { Cookie: cookie, 'X-WF-CSRF': csrfToken, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ question }),
+    const path = `${origin}/api/v1/forms/${formId}/ai/ask`
+    const ask = (input = question) => app.fetch(new Request(path, {
+      method: 'POST', headers: { Cookie: cookie, origin, 'X-WF-CSRF': csrfToken, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ question: input }),
     }))
 
     await setPermissions(['ai:use'])
@@ -130,7 +156,8 @@ async function exerciseAsk(pool: DatabasePool, authority: DatabasePool) {
     const success = await ask()
     expect(success.status).toBe(200)
     expect(success.headers.get('cache-control')).toBe('no-store')
-    expect(await success.json()).toMatchObject({
+    const successfulAnswer = askAggregateResponseSchema.parse(await success.json())
+    expect(successfulAnswer).toMatchObject({
       title: plan.title, chart: 'bar', answer: answer.answer, suppressed: true, rows: [{ status: 'New', total: 3 }],
       columns: [{ key: 'status', role: 'dimension' }, { key: 'total', role: 'metric' }],
     })
@@ -157,6 +184,42 @@ async function exerciseAsk(pool: DatabasePool, authority: DatabasePool) {
     `, [tenantId])).toEqual([
       { prompt_id: 'data.ask.answer', prompt_version: 1 }, { prompt_id: 'data.ask.plan', prompt_version: 7 },
     ])
+
+    const sealed = successfulAnswer.pin ?? expect.unreachable('Expected an authorized pin')
+    expect(JSON.stringify(sealed)).not.toContain(question)
+    const dashboards = origin + '/api/v1/dashboards'
+    const pinDashboard = (pin: typeof sealed, activeCookie = cookie, token = csrfToken) => app.fetch(new Request(dashboards, {
+      method: 'POST', headers: { cookie: activeCookie, origin, 'X-WF-CSRF': token, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 'Team metrics', visibility: { kind: 'tenant' },
+        layout: [{ widgetId: 'question', x: 0, y: 0, w: 8, h: 5 }],
+        widgets: [{ id: 'question', type: 'analytics/ask', config: { formId, pin } }] }),
+    }))
+    const forged = { ...sealed, ciphertext: (sealed.ciphertext.startsWith('A') ? 'B' : 'A') + sealed.ciphertext.slice(1) }
+    expect((await pinDashboard(forged)).status).toBe(422)
+    expect((await pinDashboard(sealed, reviewerCookie, reviewerSession.csrfToken)).status).toBe(422)
+    const pinned = await pinDashboard(sealed)
+    expect(pinned.status, await pinned.clone().text()).toBe(201)
+    const saved = await pinned.json()
+    expect(JSON.stringify(saved)).not.toMatch(/How many responses|private-ask-canary|Responses by status/)
+    const dashboard = dashboards + '/' + dashboardSchema.parse(saved).id
+    const getPinned = () => app.fetch(new Request(dashboard + '/widgets/question', { headers: { cookie: reviewerCookie } }))
+    const card = await getPinned()
+    expect(card.status, await card.clone().text()).toBe(200)
+    expect(await card.json()).toMatchObject({ kind: 'ask', title: plan.title, question, suppressed: true, rows: [{ status: 'New', total: 3 }] })
+    const changeStatus = (status: string) => pool.query('UPDATE core.submissions SET status = $3 WHERE tenant_id = $1 AND form_id = $2 AND number = 4',
+      [tenantId, formId, status])
+    await changeStatus('new')
+    expect(await (await getPinned()).json()).toMatchObject({ suppressed: true, rows: [{ status: 'New', total: 4 }] })
+    await changeStatus('closed')
+    await setPermissions(configured.filter(permission => permission !== 'ai:use'))
+    expect((await app.fetch(new Request(dashboard, { headers: { cookie: reviewerCookie } }))).status).toBe(200)
+    expect((await getPinned()).status).toBe(404)
+    await setPermissions(configured)
+    await publish(newerVersion)
+    expect((await getPinned()).status).toBe(404)
+    expect((await pinDashboard(sealed)).status).toBe(422)
+    await publish(versionId)
+    expect(chat).toHaveBeenCalledTimes(2)
 
     produce = [{ ...plan, query: { ...plan.query, groupBy: [{ field: 'respondentEmail' }] } }]
     const disallowed = await ask()

@@ -5,6 +5,7 @@ import type { CSSProperties } from 'react'
 import { collectPages, RequestError, useAction, useApi, useResource, useWorkspacePermission } from '../../api.js'
 import { useMessages } from '../../i18n.js'
 import { WorkflowMetrics } from '../forms/analytics/workflows.js'
+import { AskResult } from '../inbox/ask-panel.js'
 import { DistributionWidget, FunnelWidget, metricLabels, SeriesWidget } from './charts.js'
 import { firstFreeCell } from './grid.js'
 import type { DashboardCell } from './grid.js'
@@ -32,6 +33,13 @@ function WidgetValue({ data, locale }: { readonly data: DashboardWidgetResult; r
     case 'distribution': return <DistributionWidget data={data} />
     case 'metric': return <MetricValue metric={data} locale={locale} />
     case 'saved-view': return <SavedViewWidget data={data} />
+    case 'ask': return <div className="grid min-w-0 gap-4">
+      <header className="grid gap-1">
+        <h2 className="m-0 wrap-anywhere text-base font-semibold">{data.question}</h2>
+        <p className="m-0 wrap-anywhere text-sm text-(--wf-color-muted)">{data.formTitle}</p>
+      </header>
+      <AskResult result={data} />
+    </div>
     case 'workflow': return <div className="grid min-w-0 gap-4">
       <header className="grid gap-1">
         <h2 className="m-0 wrap-anywhere text-base font-semibold">{data.name}</h2>

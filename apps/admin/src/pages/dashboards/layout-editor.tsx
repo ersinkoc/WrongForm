@@ -135,6 +135,7 @@ function LayoutDialog({ record, onChange, onSaved }: EditorProps & { readonly on
     if (widget?.type === 'analytics/distribution') return t('dashboards.distribution')
     if (widget?.type === 'analytics/workflow') return t('dashboards.workflow')
     if (widget?.type === 'analytics/saved-view') return t('dashboards.savedView')
+    if (widget?.type === 'analytics/ask') return t('dashboards.pinnedQuestion')
     const config = widget?.config
     const metric = config && typeof config === 'object' && 'metric' in config ? config.metric : undefined
     return metric === 'views' || metric === 'starts' || metric === 'submissions' ? t(metricLabels[metric]) : t('dashboards.card')
