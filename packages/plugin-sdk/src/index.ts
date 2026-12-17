@@ -28,3 +28,5 @@ export { workflowTaskDecisionSchema as mcpTaskDecisionSchema, workflowTaskFilter
 export { querySchema as mcpSubmissionQuerySchema } from '@wrongform/schema/query'
 export { aggregateQuerySchema as mcpSubmissionAggregateSchema } from '@wrongform/schema'
 export { createSubmissionNoteSchema as mcpSubmissionNoteSchema, documentTemplateIdSchema as mcpDocumentTemplateIdSchema, patchSubmissionMetadataSchema as mcpSubmissionMetadataSchema } from '@wrongform/schema/inbox'
+
+export { normalizeJsonSchema } from '@wrongform/schema'

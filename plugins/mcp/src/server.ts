@@ -1,5 +1,5 @@
 import { v } from '@oxog/vld'
-import { defineServer, mcpDocumentTemplateIdSchema, mcpSubmissionAggregateSchema, mcpSubmissionMetadataSchema, mcpSubmissionNoteSchema, mcpSubmissionQuerySchema, mcpTaskDecisionSchema, mcpTaskFiltersSchema, mcpTaskIdSchema } from '@wrongform/plugin-sdk'
+import { defineServer, mcpDocumentTemplateIdSchema, mcpSubmissionAggregateSchema, mcpSubmissionMetadataSchema, mcpSubmissionNoteSchema, mcpSubmissionQuerySchema, mcpTaskDecisionSchema, mcpTaskFiltersSchema, mcpTaskIdSchema, normalizeJsonSchema } from '@wrongform/plugin-sdk'
 import type { McpRequestServices, McpTransport } from '@wrongform/plugin-sdk'
 
 const current = '2026-07-28'
@@ -67,11 +67,11 @@ const submissionId = v.string().regex(/^sub_[0-9A-HJKMNP-TV-Z]{1,26}$/u)
 const completeTaskArguments = mcpTaskDecisionSchema.omit({ values: true }).extend({ taskId: mcpTaskIdSchema })
 const listMyTasksTool = {
   name: 'list_my_tasks', description: 'List the authenticated member’s workflow tasks for the current organization.',
-  inputSchema: mcpTaskFiltersSchema.toJSONSchema(), annotations: { readOnlyHint: true },
+  inputSchema: normalizeJsonSchema(mcpTaskFiltersSchema.toJSONSchema()), annotations: { readOnlyHint: true },
 }
 const completeTaskTool = {
   name: 'complete_task', description: 'Submit a decision for an open task assigned to the authenticated member.',
-  inputSchema: completeTaskArguments.toJSONSchema(), annotations: { idempotentHint: true },
+  inputSchema: normalizeJsonSchema(completeTaskArguments.toJSONSchema()), annotations: { idempotentHint: true },
 }
 const generateDocumentArguments = v.strictObject({
   submissionId, templateId: mcpDocumentTemplateIdSchema.exactOptional(), idempotencyKey,
@@ -88,51 +88,51 @@ const submissionUpdateArguments = v.union([metadataUpdateArguments, noteArgument
 const aggregateArguments = v.strictObject({ formId: formIdSchema, query: mcpSubmissionAggregateSchema })
 const generateDocumentTool = {
   name: 'generate_document', description: 'Queue a private PDF for a response using its default or a selected template.',
-  inputSchema: generateDocumentArguments.toJSONSchema(), annotations: { idempotentHint: true },
+  inputSchema: normalizeJsonSchema(generateDocumentArguments.toJSONSchema()), annotations: { idempotentHint: true },
 }
 const querySubmissionsTool = {
   name: 'query_submissions', description: 'List responses with an optional filter, sort, preview columns, and page cursor.',
-  inputSchema: submissionQueryArguments.toJSONSchema(), annotations: { readOnlyHint: true },
+  inputSchema: normalizeJsonSchema(submissionQueryArguments.toJSONSchema()), annotations: { readOnlyHint: true },
 }
 const getSubmissionTool = {
   name: 'get_submission', description: 'Read the non-sensitive response values and response status for a submission.',
-  inputSchema: getSubmissionArguments.toJSONSchema(), annotations: { readOnlyHint: true },
+  inputSchema: normalizeJsonSchema(getSubmissionArguments.toJSONSchema()), annotations: { readOnlyHint: true },
 }
 const updateSubmissionTool = {
   name: 'update_submission', description: 'Change response status, tags or assignee with a current revision tag, or add an idempotent team note with comment permission.',
-  inputSchema: { type: 'object', anyOf: [metadataUpdateArguments.toJSONSchema(), noteArguments.toJSONSchema()] }, annotations: { idempotentHint: true },
+  inputSchema: normalizeJsonSchema({ type: 'object', anyOf: [metadataUpdateArguments.toJSONSchema(), noteArguments.toJSONSchema()] }), annotations: { idempotentHint: true },
 }
 const aggregateSubmissionsTool = {
   name: 'aggregate_submissions', description: 'Summarize responses with grouped counts or numeric measures. Small groups are hidden.',
-  inputSchema: aggregateArguments.toJSONSchema(), annotations: { readOnlyHint: true },
+  inputSchema: normalizeJsonSchema(aggregateArguments.toJSONSchema()), annotations: { readOnlyHint: true },
 }
 const listFormsTool = {
   name: 'list_forms', description: 'List forms the organization API key can read.',
-  inputSchema: listFormsArguments.toJSONSchema(), annotations: { readOnlyHint: true },
+  inputSchema: normalizeJsonSchema(listFormsArguments.toJSONSchema()), annotations: { readOnlyHint: true },
 }
 const getFormTool = {
   name: 'get_form', description: 'Read an authorized form draft or numbered published version.',
-  inputSchema: getFormArguments.toJSONSchema(), annotations: { readOnlyHint: true },
+  inputSchema: normalizeJsonSchema(getFormArguments.toJSONSchema()), annotations: { readOnlyHint: true },
 }
 const listWorkspacesTool = {
   name: 'list_form_workspaces', description: 'List workspaces where the organization API key can create a form.',
-  inputSchema: listFormsArguments.toJSONSchema(), annotations: { readOnlyHint: true },
+  inputSchema: normalizeJsonSchema(listFormsArguments.toJSONSchema()), annotations: { readOnlyHint: true },
 }
 const createFormTool = {
   name: 'create_form', description: 'Create a form draft from a schema or a description. Use a unique idempotency key for each draft.',
-  inputSchema: formCreationArguments.toJSONSchema(), annotations: { idempotentHint: true },
+  inputSchema: normalizeJsonSchema(formCreationArguments.toJSONSchema()), annotations: { idempotentHint: true },
 }
 const publishFormTool = {
   name: 'publish_form', description: 'Publish an existing saved draft at the specified revision. Use a unique idempotency key for each publication.',
-  inputSchema: formPublicationArguments.toJSONSchema(), annotations: { idempotentHint: true },
+  inputSchema: normalizeJsonSchema(formPublicationArguments.toJSONSchema()), annotations: { idempotentHint: true },
 }
 const proposeFormChangesTool = {
   name: 'propose_form_changes', description: 'Validate draft operations and preview their differences at an exact revision.',
-  inputSchema: proposalArguments.toJSONSchema(), annotations: { readOnlyHint: true },
+  inputSchema: normalizeJsonSchema(proposalArguments.toJSONSchema()), annotations: { readOnlyHint: true },
 }
 const applyFormChangesTool = {
   name: 'apply_form_changes', description: 'Save the same operations approved in a form change preview.',
-  inputSchema: applyArguments.toJSONSchema(), annotations: { idempotentHint: true },
+  inputSchema: normalizeJsonSchema(applyArguments.toJSONSchema()), annotations: { idempotentHint: true },
 }
 const resourceTemplates = [
   { uriTemplate: 'wrongform://forms/{id}/schema', name: 'form-draft', title: 'Form draft', mimeType: 'application/json' },

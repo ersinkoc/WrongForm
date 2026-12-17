@@ -326,3 +326,5 @@ export { workflowAssigneeSchema, notificationIdSchema, workflowFailureNoticeTarg
 export { workflowActionContextSchema, workflowActionDecisionSchema, workflowActionInputSchema, workflowActionSummaryKeysSchema, workflowActionSummaryValueSchema } from '@wrongform/schema'
 export { workflowTrackingResponseSchema, workflowTrackingStepSchema } from '@wrongform/schema'
 export { workflowAnalyticsListSchema, workflowAnalyticsSchema } from '@wrongform/schema'
+
+export { normalizeJsonSchema } from '@wrongform/schema'

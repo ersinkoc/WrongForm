@@ -3,12 +3,13 @@ import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { createApiKeyToken, createIdentitySessions, createRateLimiter, createWrongformKernel, emptySchema, newId, runCoreMigrations } from '@wrongform/kernel'
-import type { DatabasePool, TenantContentRouter } from '@wrongform/kernel'
-import { createDocumentRenderRoutes, createHttpApp, createMcpRoutes, createSessionAuthenticator, createTenantAuthenticator, sessionCookies } from '@wrongform/server'
+import { createApiKeyToken, createIdentitySessions, createRateLimiter, createWrongformKernel, emptySchema, newId, ResponseKeyRing, runCoreMigrations, TenantResponseKeyStore } from '@wrongform/kernel'
+import type { DatabasePool, FormSubmissionGuard, TenantContentRouter } from '@wrongform/kernel'
+import { createDocumentRenderRoutes, createHttpApp, createMcpRoutes, createProtectedResponseValues, createRespondentStartRoute, createRespondentSubmitRoute, createSessionAuthenticator, createTenantAuthenticator, sessionCookies } from '@wrongform/server'
 import { expect, test, vi } from 'vitest'
 import { seedRealtimeFormRows } from './draft-realtime-test-fixture.js'
 import { identityDatabase } from './identity-test-fixture.js'
+import { runMcpInteropClient } from './mcp-interop-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
 
 const origin = new URL('https://mcp.example.test')
@@ -712,6 +713,112 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('requires the MCP key c
     }))
   })
 
+for (const client of ['claude', 'sdk'] as const) {
+  const enabled = client === 'claude' ? process.env.WRONGFORM_MCP_CLAUDE === '1' : Boolean(process.env.WRONGFORM_MCP_SDK_DIRECTORY)
+  test.runIf(enabled && process.env.WRONGFORM_DATABASE_TESTS === '1')('runs the MCP authoring and respondent journey with ' + client,
+    { timeout: 150_000 }, async () => {
+      await withTestDatabase(async ({ pool }) => {
+        await runCoreMigrations(pool)
+        const { tenantId, roleId, userId } = await seedRealtimeFormRows(pool)
+        const scopes = ['forms:read', 'forms:create', 'forms:edit', 'forms:publish', 'ai:use', 'submissions:read', 'submissions:read_sensitive']
+        await pool.query('UPDATE core.roles SET permissions = $3 WHERE tenant_id = $1 AND id = $2', [tenantId, roleId, scopes])
+        const key = await issueKey(pool, tenantId, userId, scopes)
+        const redactedAnswer = 'Synthetic protected response canary'
+        const redactedLabel = 'Synthetic protected label canary'
+        const field = { kind: 'field', type: 'core-fields/text', typeVersion: 1, props: {}, layout: { span: 12 } }
+        let generationCalls = 0
+        const gateway: NonNullable<NonNullable<Parameters<typeof createMcpRoutes>[4]>['gateway']> = {
+          async *chat() {
+            generationCalls++
+            const nodes = [
+              { ...field, id: '$new:public_note', key: 'public_note', label: { en: 'Public note' } },
+              { ...field, id: '$new:private_answer', key: 'private_answer', label: { en: redactedLabel }, sensitive: true },
+            ]
+            yield { type: 'toolCall', id: 'mcp-interop', name: 'propose_changes', inputDelta: JSON.stringify({
+              summary: 'Create a public note and a private note', ops: nodes.map((node, index) => ({
+                kind: 'node.insert', parent: { page: 'pg_01' }, index, descendants: [], node,
+              })),
+            }) }
+            yield { type: 'done' }
+          },
+        }
+
+        await withMcpApp(pool, key.token, async ({ app }) => {
+          await pool.query(`INSERT INTO core.tenant_plugins (tenant_id,plugin_id,enabled)
+            VALUES ($1,'mcp',true), ($1,'core-fields',true)`, [tenantId])
+          const calls = new Set<string>()
+          let createdForm: string | undefined
+          let responseId: string | undefined
+          let queriedResponse = false
+          const identity = v.object({ id: v.string() })
+          const publication = v.object({ formId: v.string() })
+          const receipts = v.object({ submissionId: v.string() })
+          const request = (route: string, input: object, bearer?: string) => app.fetch(new Request(new URL(route, origin), {
+            method: 'POST', headers: { 'content-type': 'application/json', ...(bearer && { authorization: `Bearer ${bearer}` }) },
+            body: JSON.stringify(input),
+          }))
+          await runMcpInteropClient({ client, app, path, key: key.token,
+            inspect(body) {
+              for (const canary of [redactedAnswer, redactedLabel, 'private_answer']) {
+                expect(body.includes(canary), 'MCP response disclosed a protected fixture').toBe(false)
+              }
+            },
+            async afterTool(name, result) {
+              calls.add(name)
+              if (name === 'create_form') createdForm = identity.parse(result).id
+              if (name === 'publish_form' && !responseId) {
+                const { formId } = publication.parse(result)
+                expect(formId).toBe(createdForm)
+                const [published] = await pool.query(`SELECT f.slug, fv.schema->'pages'->0->>'id' AS "pageId" FROM core.forms f
+                  JOIN core.form_versions fv ON fv.tenant_id = f.tenant_id AND fv.form_id = f.id AND fv.id = f.current_version_id
+                  WHERE f.tenant_id = $1 AND f.id = $2`, [tenantId, formId])
+                const { slug, pageId } = v.object({ slug: v.string(), pageId: v.string() }).parse(published)
+                const start = await request('/api/public/v1/sessions', { link: { tenantSlug: 'realtime-test', slug } })
+                expect(start.status, `Public session start (${start.status})`).toBe(201)
+                const { sessionToken, bootstrap } = v.object({ sessionToken: v.string(),
+                  bootstrap: v.object({ session: identity }) }).parse(await start.json())
+                const submit = await request('/api/public/v1/sessions/' + bootstrap.session.id + '/submit', {
+                  values: { public_note: 'Visible acceptance answer', private_answer: redactedAnswer },
+                  visitedPages: [pageId], clientDurationMs: 2000,
+                }, sessionToken)
+                const submitted = await submit.json()
+                const problem = v.object({ code: v.string().exactOptional() }).safeParse(submitted)
+                expect(submit.status, `Public response submission: ${problem.data?.code ?? submit.status}`).toBe(200)
+                responseId = receipts.parse(submitted).submissionId
+              }
+              if (name === 'query_submissions') {
+                const page = v.object({ items: v.array(v.object({ id: v.string(), cells: v.record(v.string(), v.unknown()) })) }).parse(result)
+                expect(page.items).toMatchObject([{ id: responseId, cells: { 'values.public_note': 'Visible acceptance answer' } }])
+                queriedResponse = true
+              }
+              if (name === 'get_submission') {
+                expect(result).toMatchObject({ id: responseId, values: { public_note: 'Visible acceptance answer' } })
+              }
+            },
+          })
+          for (const name of ['create_form', 'get_form', 'propose_form_changes', 'apply_form_changes', 'publish_form',
+            'query_submissions', 'get_submission']) expect(calls.has(name), name).toBe(true)
+          expect(generationCalls).toBe(1)
+          expect(queriedResponse).toBe(true)
+          expect(createdForm).toBeDefined()
+          const [published] = await pool.query(`SELECT f.status, fv.schema FROM core.forms f
+            JOIN core.form_versions fv ON fv.tenant_id = f.tenant_id AND fv.form_id = f.id AND fv.id = f.current_version_id
+            WHERE f.tenant_id = $1 AND f.id = $2`, [tenantId, createdForm ?? null])
+          expect(published?.status).toBe('published')
+          const schema = v.object({ nodes: v.record(v.string(), v.unknown()) }).parse(published?.schema)
+          expect(Object.values(schema.nodes)).toContainEqual(expect.objectContaining({
+            key: 'public_note', label: { en: 'Reviewed public note' },
+          }))
+          expect(await pool.query("SELECT actor_id FROM core.form_ops WHERE tenant_id = $1 AND form_id = $2 AND source = 'mcp'",
+            [tenantId, createdForm ?? null])).toEqual([{ actor_id: key.id }])
+          expect(await pool.query(`SELECT s."values", s.encrypted_values IS NOT NULL AS protected
+            FROM core.submissions s WHERE tenant_id = $1 AND form_id = $2 AND id = $3`,
+          [tenantId, createdForm ?? null, responseId ?? null])).toEqual([{ values: { public_note: 'Visible acceptance answer' }, protected: true }])
+        }, undefined, { gateway, draftReviewKey: new Uint8Array(32).fill(38), respondents: true }, true)
+      })
+    })
+}
+
 function submissionTool(name: string, input: object) {
   return { id: 8, method: 'tools/call', params: { name, arguments: input } }
 }
@@ -775,6 +882,7 @@ async function withMcpApp(pool: DatabasePool, key: string, run: (fixture: {
   sessions: ReturnType<typeof createIdentitySessions>
 }) => Promise<void>, content?: Pick<TenantContentRouter, 'read'> & Partial<Pick<TenantContentRouter, 'write'>>,
   options?: Omit<NonNullable<Parameters<typeof createMcpRoutes>[4]>, 'workflow'> & {
+    readonly respondents?: boolean
     readonly workflowInvoke?: NonNullable<NonNullable<Parameters<typeof createMcpRoutes>[4]>['workflow']>['invoke']
   }, fields = false) {
   const directory = await mkdtemp(join(tmpdir(), 'wrongform-mcp-'))
@@ -783,13 +891,14 @@ async function withMcpApp(pool: DatabasePool, key: string, run: (fixture: {
     const documents = options?.documentStorageAvailable === true
     const plugins = [plugin,
       ...(fields ? [{ id: 'core-fields', package: '@wrongform/plugin-core-fields', version: '0.33.0', trust: 'core' as const }] : []),
+      ...(options?.respondents ? [{ id: 'antiabuse', package: '@wrongform/plugin-antiabuse', version: '0.1.0', trust: 'core' as const }] : []),
       ...(documents ? [{ id: 'pdf-chromium', package: '@wrongform/plugin-pdf-chromium', version: '0.1.0', trust: 'core' as const }] : []),
     ]
     for (const entry of plugins) {
       await symlink(fileURLToPath(new URL('../../../plugins/' + entry.id + '/', import.meta.url)), join(directory, 'node_modules', entry.package), 'junction')
     }
     await writeFile(join(directory, 'wrongform.plugins.lock.json'), JSON.stringify({ version: 1, plugins: Object.fromEntries(
-      plugins.map(({ id, ...entry }) => [id, { ...entry, permissions: [] }]),
+      plugins.map(({ id, ...entry }) => [id, { ...entry, permissions: id === 'antiabuse' ? ['storage:own'] : [] }]),
     ) }))
     const database = identityDatabase(pool, ['jobs', 'outbox', 'migrations', 'plugins', 'tenancy'])
     const kernel = await createWrongformKernel({ directory, database, installationPool: pool, plugins,
@@ -801,13 +910,23 @@ async function withMcpApp(pool: DatabasePool, key: string, run: (fixture: {
     try {
       expect(kernel.plugins.status(plugin.id)?.state).toBe('ready')
       const { resolvePermissions } = kernel.authorization ?? expect.unreachable('Missing permission resolver')
-      const sessions = createIdentitySessions(database, { masterKey: new Uint8Array(32).fill(25) })
+      const masterKey = new Uint8Array(32).fill(25)
+      const sessions = createIdentitySessions(database, { masterKey })
+      const protection = options?.respondents
+        ? createProtectedResponseValues(new TenantResponseKeyStore(new ResponseKeyRing(1, [{ version: 1, key: masterKey }]))) : undefined
+      const guard = options?.respondents ? kernel.services.use('antiabuse.submit') : undefined
+      if (options?.respondents && typeof guard !== 'function') throw new Error('Expected the form submission guard')
+      const respondentRoutes = protection && typeof guard === 'function' ? [
+        createRespondentStartRoute({ database, kernel }),
+        createRespondentSubmitRoute({ database, kernel, masterKey, publicUrl: origin, protection, guard: guard as FormSubmissionGuard }),
+      ] : []
       const documentContent = content?.write ? { read: content.read, write: content.write } : undefined
       const app = createHttpApp({
         version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
         security: { requests: kernel.requests, publicUrl: origin.href, authenticate: createTenantAuthenticator({ database, sessions, resolvePermissions }) },
-        ...(documents && { rateLimiter: createRateLimiter(database, { secret: new Uint8Array(32).fill(26) }) }),
+        ...((documents || options?.respondents) && { rateLimiter: createRateLimiter(database, { secret: new Uint8Array(32).fill(26) }) }),
         routes: [
+          ...respondentRoutes,
           ...createMcpRoutes(kernel, () => {
             const transport = kernel.services.use('mcp.streamable-http')
             return typeof transport === 'function' ? transport as ReturnType<Parameters<typeof createMcpRoutes>[1]> : undefined

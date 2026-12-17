@@ -62,3 +62,16 @@ test('negotiates the legacy version and separates notification acceptance from e
   const broken = await handleMcp(new Headers({ accept }), { readPayload: async () => ({ ok: false }) })
   expect(await broken.json()).toMatchObject({ error: { code: -32700 } })
 })
+
+test('advertises valid JSON Schema 2020-12 tuples in response query tools', async () => {
+  const response = await handleMcp(new Headers({ accept }), {
+    readPayload: async () => ({ ok: true, value: { ...call, method: 'tools/list', params: {} } }),
+    querySubmissions: async () => ({ items: [], fields: [], nextCursor: null }),
+    aggregateSubmissions: async () => ({ rows: [], suppressed: false }),
+  })
+  const catalogue = await response.text()
+  for (const name of ['query_submissions', 'aggregate_submissions']) expect(catalogue).toContain(name)
+  expect(catalogue).not.toContain('"items":[')
+  expect(catalogue.match(/"prefixItems":/gu)).toHaveLength(2)
+  expect(catalogue).toContain('"minItems":2,"maxItems":2')
+})

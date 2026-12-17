@@ -294,10 +294,10 @@ Bölümler: Başlarken, Form oluşturma, Kurallar (ifade dili referansı, `05`'t
 - Kabul kriterleri: Anahtarın sahibi geçerli kuruluş oturumu ve CSRF ile kendi görevlerini görür. Aynı işlem güncel atama ve karar kurallarını uygular ve üye kimliğine yazılır. Diğer üyeler ile oturumsuz veya geçersiz istekler görev işlemlerine erişemez. Atanmış hedefte karar ve olay bir kez kaydedilir.
 
 ### P8-T04 — MCP server
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P8-T04f, P8-T04g, P8-T04h
-- Referans: §2.3
-- Dosyalar: `plugins/mcp/*`, `docs/adr/*-mcp-transport.md`
+- Referans: §2.3, `07`, ADR 1383, ADR 1391
+- Dosyalar: `plugins/mcp/*`, MCP PostgreSQL entegrasyonu ve dış istemci test sürücüleri, ADR 1391
 - İş: taşıma, kimlik, araçlar, kaynaklar, audit.
 - Kabul kriterleri: Claude ve en az bir başka MCP istemcisiyle E2E: açıklamadan form oluşturma, değişiklik önerme ve uygulama, submission sorgulama; sensitive alan hiçbir araçtan dönmez.
 

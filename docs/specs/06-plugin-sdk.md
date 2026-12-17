@@ -489,6 +489,8 @@ Cephe (facade) arayüzleri ilgili fazın tasarım bölümünde tanımlanır. Tü
 
 Yerleşik MCP eklentisinin `mcp.streamable-http` servisi `McpTransport` tipini uygular. Sunucu yalnız MCP başlıklarını, boyut sınırı olan gövde okuyucusunu ve geçerli API anahtarının kullanabileceği işlemleri verir. `McpRequestServices.listForms` varsa mevcut form erişim politikasıyla sayfalanmış üstveri döner. Bkz. [ADR 1383](../adr/1383-mcp-transport.md).
 
+`normalizeJsonSchema(schema, path?)`, vld çıktısındaki tuple anahtarlarını JSON Schema 2020-12 biçimine çevirir ve özyinelemeli referansları korur. `path` verilirse yerel referanslar şemanın yerleştirileceği JSON Pointer konumuna bağlanır. MCP araç kataloğu ve OpenAPI aynı işlevi kullanır. Bkz. [ADR 1391](../adr/1391-mcp-client-acceptance.md).
+
 `McpRequestServices.getForm` varsa taslağı veya numaralı yayımı okur. Sonuçta kaynak revizyonu, builder açıklaması ve hassas node'lardan arındırılmış şema vardır. Eklenti özeti ve kaynak içeriğini aynı sonuçtan üretir. Bkz. [ADR 1384](../adr/1384-mcp-form-resources.md).
 
 `McpRequestServices.querySubmissions`, `getSubmission` ve `aggregateSubmissions` güncel yanıt okuma yetkisine bağlıdır. SDK, bu araçlar için çekirdeğin `Query` ve `AggregateQuery` şemalarını dışa aktarır. Yanıt sonuçlarında hassas değerler ve yanıtlayan kimliği yer almaz.
