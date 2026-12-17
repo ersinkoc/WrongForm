@@ -2,8 +2,9 @@ import assert from 'node:assert/strict'
 import { execFile, spawn } from 'node:child_process'
 import { createHmac } from 'node:crypto'
 import { once } from 'node:events'
-import { mkdir, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
+import { createServer as createHttpsServer } from 'node:https'
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { promisify } from 'node:util'
@@ -17,6 +18,11 @@ const jobId = 'doc_' + '1'.repeat(26)
 const revisionTag = '"' + 'a'.repeat(64) + '"'
 const apiKey = 'wf_live_fixture'
 const home = process.env.HOME
+const taskId = 'wft_' + '1'.repeat(26)
+const tenantId = 'tnt_' + '2'.repeat(26)
+const sessionToken = 'a'.repeat(42) + 'A'
+const csrfToken = 'b'.repeat(42) + 'E'
+const expiredSession = 'c'.repeat(42) + 'I'
 const triggerId = 'wrongform-trigger'
 const endpointId = 'whk_' + '0'.repeat(26)
 const signingSecret = 'a'.repeat(43)
@@ -34,12 +40,23 @@ const actions = [
   ['Get PDF Job', { operation: 'getDocumentJob', jobId: '={{$json.id}}' }],
   ['Reject Redirect', { operation: 'getSubmission', submissionId: 'sub_02' }],
 ]
-const nodes = [starter, ...actions.map(([name, parameters], index) => ({
+const responseNodes = actions.map(([name, parameters], index) => ({
   id: 'action-' + index, name, parameters, position: [(index + 1) * 220, 0],
   type: 'n8n-nodes-wrongform.wrongForm', typeVersion: 1,
   ...(name === 'Reject Redirect' && { onError: 'continueRegularOutput' }),
   credentials: credentialReference,
-}))]
+}))
+const taskNode = (id, name, credentialId, index) => ({
+  id, name, parameters: { taskId, decision: 'done', options: { values: '{"quantity":2}', revisionTag, comment: 'Checked' } },
+  position: [(responseNodes.length + index) * 220, 0],
+  type: 'n8n-nodes-wrongform.wrongFormTask', typeVersion: 1,
+  onError: 'continueRegularOutput',
+  credentials: { wrongFormMemberSession: { id: credentialId, name } },
+})
+const nodes = [starter, ...responseNodes,
+  taskNode('complete-task', 'Complete Member Task', 'member-fixture', 1),
+  taskNode('expired-member', 'Reject Expired Member', 'expired-fixture', 2),
+]
 const connections = Object.fromEntries(nodes.slice(0, -1).map((node, index) => [
   node.name, { main: [[{ node: nodes[index + 1].name, type: 'main', index: 0 }]] },
 ]))
@@ -106,6 +123,32 @@ const server = createServer(async (request, response) => {
   }
 })
 
+let completedTasks = 0
+let rejectedSessions = 0
+const memberServer = createHttpsServer({
+  key: await readFile('/fixture/fixture.key'), cert: await readFile('/fixture/fixture.crt'),
+}, async (request, response) => {
+  try {
+    assert.equal(request.headers.authorization, undefined)
+    assert.equal(request.method + ' ' + request.url, 'POST /api/v1/tasks/' + taskId + '/complete')
+    assert.equal(request.headers['x-wf-tenant'], tenantId)
+    assert.equal(request.headers['x-wf-csrf'], csrfToken)
+    assert.equal(request.headers['if-match'], revisionTag)
+    assert.deepEqual(await requestBody(request), { decision: 'done', values: { quantity: 2 }, comment: 'Checked' })
+    if (request.headers.cookie === '__Host-wf_session=' + expiredSession + '; __Host-wf_csrf=' + csrfToken) {
+      rejectedSessions++
+      response.writeHead(401).end()
+      return
+    }
+    assert.equal(request.headers.cookie, '__Host-wf_session=' + sessionToken + '; __Host-wf_csrf=' + csrfToken)
+    completedTasks++
+    response.writeHead(204).end()
+  } catch (error) {
+    failures.push(error)
+    response.writeHead(500).end()
+  }
+})
+
 async function requestBody(request) {
   const fragments = []
   for await (const fragment of request) fragments.push(fragment)
@@ -166,6 +209,8 @@ async function until(check) {
 try {
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
   const baseUrl = 'http://127.0.0.1:' + server.address().port
+  await new Promise(resolve => memberServer.listen(0, '127.0.0.1', resolve))
+  const memberUrl = 'https://127.0.0.1:' + memberServer.address().port
   const packages = join(home, '.n8n', 'nodes')
   await mkdir(packages, { recursive: true })
   await run('npm', ['install', '--offline', '--ignore-scripts', '--no-audit', '/fixture/node.tgz'], { cwd: packages })
@@ -173,6 +218,11 @@ try {
     id: credentialId, name: 'WrongForm fixture', type: 'wrongFormApi', data: { baseUrl, apiKey },
   }, {
     id: 'fixture-webhook', name: 'Fixture Webhook', type: 'wrongFormWebhook', data: { webhookId: endpointId, signingSecret },
+  }, {
+    id: 'member-fixture', name: 'Complete Member Task', type: 'wrongFormMemberSession', data: { baseUrl: memberUrl, tenantId, sessionToken, csrfToken },
+  }, {
+    id: 'expired-fixture', name: 'Reject Expired Member', type: 'wrongFormMemberSession',
+    data: { baseUrl: memberUrl, tenantId, sessionToken: expiredSession, csrfToken },
   }]))
   await writeFile('/tmp/wf-workflow.json', JSON.stringify({
     id: workflowId, name: 'WrongForm smoke', active: false, settings: { executionOrder: 'v1' }, nodes, connections,
@@ -182,9 +232,16 @@ try {
   const { stdout } = await run('n8n', ['execute', '--id=' + workflowId, '--rawOutput'], { maxBuffer: 1024 * 1024 })
   assert.match(stdout, /"status"\s*:\s*"ready"/u)
   assert.match(stdout, /WrongForm request failed \(HTTP 302\)/u)
+  assert.match(stdout, /"taskId"\s*:\s*"wft_[01]+"/u)
+  assert.match(stdout, /"status"\s*:\s*"completed"/u)
+  assert.match(stdout, /WrongForm request failed \(HTTP 401\)/u)
+  assert.equal(stdout.includes(sessionToken), false)
+  assert.equal(stdout.includes(csrfToken), false)
+  assert.equal(completedTasks, 1)
+  assert.equal(rejectedSessions, 1)
   assert.deepEqual(failures, [])
   assert.equal(apiCalls.length, 6)
-  console.info('n8n loaded the packed WrongForm actions, ran all five REST operations, and blocked a redirect')
+  console.info('n8n ran the response and PDF actions, blocked a redirect, completed a member task, and rejected an expired session')
   await writeFile('/tmp/wf-trigger.json', JSON.stringify({
     id: triggerId, name: 'WrongForm signed trigger smoke', active: false, settings: { executionOrder: 'v1' },
     nodes: triggerNodes, connections: { 'WrongForm Trigger': { main: [[{ node: 'Read Event Response', type: 'main', index: 0 }]] } },
@@ -198,4 +255,5 @@ try {
   throw error
 } finally {
   server.close()
+  memberServer.close()
 }

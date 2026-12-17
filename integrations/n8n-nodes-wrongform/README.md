@@ -1,7 +1,7 @@
 # WrongForm for n8n
 
 Use WrongForm in self-hosted n8n to start workflows from signed events, read
-responses, update metadata, and queue PDF generation. The nodes use the existing
+responses, update metadata, queue PDF generation, and complete assigned tasks. The nodes use the existing
 WrongForm REST API and an organization API key.
 
 ## Install from this repository
@@ -53,9 +53,30 @@ connect the **Get Response** action and use `{{$json.subject.id}}` as the
 response ID. WrongForm may retry delivery. Use the event's `id` as a
 deduplication key when downstream actions must run only once.
 
+## Complete an assigned member task
+
+Add **WrongForm Task** to send a decision to an open task assigned to the
+signed-in organization member.
+
+1. Sign in to WrongForm using the member’s usual sign-in method and select the
+   organization that owns the task.
+2. In n8n, select **WrongForm Member Session**. Enter the installation’s HTTPS
+   origin, the active organization ID, and the session and CSRF cookie values
+   from the same authenticated session. Integrations that already authenticate
+   with the [WrongForm HTTP API](https://github.com/ersinkoc/WrongForm/blob/main/docs/specs/07-api.md#41-oturum-ve-kimlik-faz-1-faz-7)
+   can use the cookie pair issued by that sign-in. Keep both values in the
+   n8n credential.
+3. Obtain the task ID from the member’s `GET /api/v1/tasks` result, choose a
+   decision, and provide any comment required by the task. For tasks that allow response edits, include the changed fields under
+   **Response Values** and use the revision tag from **Get Response**.
+4. Run the node. It returns the task ID and `completed` after WrongForm accepts
+   the decision. Sign in again and update the credential when the member
+   session expires.
+
 ## Run the container smoke test
 
 Run `bash integrations/n8n-nodes-wrongform/test/smoke.sh` from the repository
-root with Docker available. It installs the tarball in a disposable n8n
+root with Docker and OpenSSL available. It installs the tarball in a disposable n8n
 container, runs all five actions against a local REST fixture, and verifies a
-signed webhook reaches a downstream node.
+signed webhook reaches a downstream node. It also checks task completion over
+HTTPS and an expired member session.

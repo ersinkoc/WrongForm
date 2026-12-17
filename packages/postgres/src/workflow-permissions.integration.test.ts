@@ -113,13 +113,15 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('separates workflow man
           createWorkflowTaskDecisionRoute(kernel, invoke), createWorkflowBatchApprovalRoute(kernel, invoke),
         ],
       })
-      async function signIn(userId: string, tenantId: string) {
+      async function signIn(userId: string, tenantId: string, revoke = false) {
         const session = await sessions.issue(userId, { mfaSatisfied: false })
         await sessions.switchTenant(session, tenantId)
+        if (revoke) expect(await sessions.revoke(session.token)).toBe(true)
         const cookie = sessionCookies(session).map(value => value.split(';', 1)[0]).join('; ')
-        return async (path: string, status: number, method = 'GET', body?: object) => {
+        return async (path: string, status: number, method = 'GET', body?: object, headers?: Record<string, string>) => {
           const response = await app.fetch(new Request(publicUrl + '/api/v1' + path, { method,
-            headers: { cookie, 'X-WF-CSRF': session.csrfToken, ...(body && { 'Content-Type': 'application/json' }) },
+            headers: { cookie, 'X-WF-CSRF': session.csrfToken, 'X-WF-Tenant': tenantId,
+              ...(body && { 'Content-Type': 'application/json' }), ...headers },
             ...(body && { body: JSON.stringify(body) }),
           }))
           expect(response.status, method + ' ' + path).toBe(status)
@@ -192,6 +194,12 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('separates workflow man
             await request(ownTask + '/reassign', 204, 'POST', { userId: current.owner.id })
             await request(ownTask + '/complete', 404, 'POST', approve)
             await ownerRequest(ownTask + '/reassign', 204, 'POST', { userId: user.id })
+          }
+          if (user.key === 'owner') {
+            const revoked = await signIn(user.id, current.tenantId, true)
+            await revoked(ownTask + '/complete', 401, 'POST', approve)
+            await request(ownTask + '/complete', 403, 'POST', approve, { 'X-WF-CSRF': 'invalid' })
+            await request(ownTask + '/complete', 409, 'POST', approve, { 'X-WF-Tenant': other.tenantId })
           }
           await request(ownTask + '/complete', 204, 'POST', approve)
           await request('/tasks/approve-batch', 204, 'POST', { taskIds: [user.batch.id] })

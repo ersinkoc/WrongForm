@@ -161,7 +161,7 @@ interface SigningProviderDef {
 - İş akışındaki Slack bildirimi kuruluş kanalını kullanır. Yayıncıda kuruluş eklenti yönetimi ile çalışma alanı akış yönetimi ve yanıt okuma yetkileri gerekir. Worker yetkileri, etkin kanalı ve çalıştırmanın güncel adımını doğrular. Slack başarı yanıtı `sent`, teslim edilemeyen bildirim `failed` sonucunu üretir (ADR 1381).
 - Teams Workflows, kapatılan Office 365 Connectors’ın yerine önerilen webhook teslim yoludur. Kuruluş sırrında saklanan imzalı Power Automate URL’sine yalnız kayıt referanslarını içeren Adaptive Card gider. HTTP kabulü Power Automate akışının isteği aldığını gösterir (önerilen ADR 1382).
 - `sheets-google`: tenant OAuth bağlantısı, form başına hedef sayfa ve kolon eşlemesi, `submission.created`'da satır ekleme, `submission.updated`'da satır güncelleme (submission id kolonuyla), oran sınırı ve retry.
-- n8n düğümü: ayrı paket `integrations/n8n-nodes-wrongform` (n8n'in kendi paket yapısıyla): tetikleyici (webhook kaydı API'si ile), aksiyonlar (submission sorgula/güncelle, belge üret, görev tamamla). İlk aksiyon düğümü kuruluş API anahtarıyla yanıt sayfalarını ve ayrıntılarını okur, ETag ile üstveri günceller ve PDF işi başlatır veya durumunu okur (ADR 1443). Tetikleyici, n8n üretim URL’sine ayrılmış webhook kaydını mevcut API’den doğrular ve yalnız ham gövdenin süreli imzası geçerliyse olayı akışa verir. Kuruluş yöneticisi kayıt kapsamını ve etkinliğini yönetir. Yönetim ekranı kayıt kimliğini kopyalanabilir biçimde gösterir (ADR 1444).
+- n8n düğümü: ayrı paket `integrations/n8n-nodes-wrongform` (n8n'in kendi paket yapısıyla): tetikleyici (webhook kaydı API'si ile), aksiyonlar (submission sorgula/güncelle, belge üret, görev tamamla). İlk aksiyon düğümü kuruluş API anahtarıyla yanıt sayfalarını ve ayrıntılarını okur, ETag ile üstveri günceller ve PDF işi başlatır veya durumunu okur (ADR 1443). Tetikleyici, n8n üretim URL’sine ayrılmış webhook kaydını mevcut API’den doğrular ve yalnız ham gövdenin süreli imzası geçerliyse olayı akışa verir. Kuruluş yöneticisi kayıt kapsamını ve etkinliğini yönetir. Yönetim ekranı kayıt kimliğini kopyalanabilir biçimde gösterir (ADR 1444). Üye görevi ayrı bir n8n düğümünde HTTPS üzerinden etkin kuruluş oturumu ve CSRF kanıtıyla mevcut karar ucuna gönderilir. Sunucu aynı atama, yetki ve karar kurallarını uygular (ADR 1445).
 
 ### 2.8 Eklenti ekosistemi
 
@@ -691,13 +691,22 @@ WFX referansı, `05`'teki grameri, standart işlev imzalarını, operatör önce
 - Kabul kriterleri: n8n yalnız mevcut kuruluşun doğru URL ve kimlikteki kaydını kullanır. İmza özgün baytlarla doğrulanır. Geçersiz veya süresi geçmiş istekler akış başlatmaz. Gerçek n8n konteynerinde kayıtlı tetikleyici imzalı form olayını izleyen düğüme aktarır.
 - Doğrulama: n8n 2.50.15 konteyneri değiştirilmiş gövdeyi reddetti ve geçerli olayı yanıt okuma düğümüne aktardı. Kuruluş ve anahtar kapsamı gerçek PostgreSQL ile, webhook kimliği yönetim ekranında Chromium ile doğrulandı. Temiz dondurulmuş kurulum ve `pnpm verify --maxWorkers=2` geçti.
 
+### P8-T11c — n8n üye görevini tamamla
+- [x] Durum
+- Bağımlılık: P6-T04b, P6-T04d, P8-T11a
+- Referans: §2.7, `07 §1–2`, `07 §4.9`, ADR 0747, ADR 1445
+- Dosyalar: `integrations/n8n-nodes-wrongform/*`, PostgreSQL görev yetkisi testi
+- Kabul kriterleri: n8n seçilen kuruluştaki etkin üye oturumunu kullanır. Karar, yorum ve gerekiyorsa revizyonlu alan değerleri mevcut göreve yazılır. Atanmamış, süresi dolmuş veya farklı kuruluştaki kimlik kararı yazamaz. Oturum kanıtı çıktı ve hata metninde görünmez. Gerçek n8n konteynerinde görev yanıtı başarı ve oturum kaybı senaryolarıyla doğrulanır.
+- Doğrulama: n8n 2.50.15 HTTPS provası tamamlama, revizyonlu alanlar ve süresi dolan oturumu geçti. Dokuz PostgreSQL senaryosu atama, kuruluş, iptal ve karar kurallarını doğruladı. `pnpm verify --maxWorkers=2` genel koşusunda 3.289 test geçti. Ana makinenin izleyici kotasına takılan CLI testi aynı Node sürümündeki ayrı konteynerde geçti.
+
 ### P8-T11 — n8n düğümü
-- [ ] Durum
-- Bağımlılık: P8-T10, P8-T11a, P8-T11b
+- [x] Durum
+- Bağımlılık: P8-T11a, P8-T11b, P8-T11c
 - Referans: §2.7
 - Dosyalar: `integrations/n8n-nodes-wrongform/*`
 - İş: tetikleyici ve aksiyon düğümleri, kimlik bilgisi tipi.
 - Kabul kriterleri: n8n container'ında örnek iş akışı çalışır.
+- Doğrulama: Kurulan paket aynı provada yanıt, PDF ve görev aksiyonlarını çalıştırdı. Yayımlanmış ikinci iş akışında imzalı webhook yanıt okuma düğümünü çağırdı.
 
 ### P8-T12 — Genişletme noktalarının son hali ve örnek eklentiler
 - [ ] Durum

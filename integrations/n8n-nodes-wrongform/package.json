@@ -11,8 +11,8 @@
   "n8n": {
     "n8nNodesApiVersion": 1,
     "strict": true,
-    "credentials": ["dist/WrongFormApi.credentials.js", "dist/WrongFormWebhook.credentials.js"],
-    "nodes": ["dist/WrongForm.node.js", "dist/WrongFormTrigger.node.js"]
+    "credentials": ["dist/WrongFormApi.credentials.js", "dist/WrongFormWebhook.credentials.js", "dist/WrongFormMemberSession.credentials.js"],
+    "nodes": ["dist/WrongForm.node.js", "dist/WrongFormTrigger.node.js", "dist/WrongFormTask.node.js"]
   },
   "scripts": {
     "build": "tsup",
