@@ -61,6 +61,9 @@ export { dashboardFormConfigSchema, dashboardMetricConfigSchema, dashboardMetric
 export type { DashboardFunnel, DashboardMetric, DashboardSeries, DashboardWidgetResult } from './dashboards.js'
 export { dashboardAskConfigSchema, dashboardDistributionConfigSchema, dashboardSavedViewConfigSchema, dashboardSavedViewLimit, dashboardWorkflowConfigSchema } from './dashboards.js'
 export type { DashboardAsk, DashboardDistribution, DashboardSavedView, DashboardWorkflow } from './dashboards.js'
+export { dashboardReportRecipientIdSchema, dashboardReportRecipientKindSchema, dashboardReportRecipientsSchema,
+  dashboardReportScheduleSchema, dashboardReportScheduleStateSchema } from './dashboards.js'
+export type { DashboardReportRecipientKind, DashboardReportSchedule, DashboardReportScheduleState } from './dashboards.js'
 export type { FormChoiceDistribution } from './analytics.js'
 
 export { normalizeJsonSchema } from './json-schema.js'

@@ -831,7 +831,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
           ...(analyticsAvailable ? [
             ...createFormAnalyticsRoutes(kernel, options.tenantContent), createFormResponseDistributionsRoute(kernel, options.tenantContent),
             ...createWorkflowAnalyticsRoutes(kernel, options.tenantContent),
-            ...createDashboardRoutes(kernel, options.tenantContent, secretKeys),
+            ...createDashboardRoutes(kernel, options.tenantContent, secretKeys, { clock: queue, available: false }),
           ] : []), ...createWorkflowDefinitionRoutes(kernel, options.tenantContent, slack),
           createWorkflowSimulationRoute(kernel, options.tenantContent), createWorkflowCatalogueRoute(kernel, options.tenantContent, slack),
           createWorkflowMemberRoute(kernel, options.tenantContent), ...createResponseWorkflowRoutes(kernel, options.tenantContent),

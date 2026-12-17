@@ -425,17 +425,17 @@ export type ExportFormat = v.infer<typeof exportFormatSchema>
 
 export const exportScheduleIdSchema = v.string().regex(/^esc_[0-9A-HJKMNP-TV-Z]{26}$/u)
 const scheduleName = v.string().trim().min(1).max(120).refine(value => !value.includes('\0'), 'Invalid schedule name.')
-const scheduleCron = v.string().trim().max(120).regex(/^[\w*?,/#L-]+(?:[ \t]+[\w*?,/#L-]+){4}$/u)
-const scheduleZone = v.string().trim().max(80).regex(/^[A-Za-z][A-Za-z0-9._+-]*(?:\/[A-Za-z0-9._+-]+)*$/u)
+export const scheduleCronSchema = v.string().trim().max(120).regex(/^[\w*?,/#L-]+(?:[ \t]+[\w*?,/#L-]+){4}$/u)
+export const scheduleZoneSchema = v.string().trim().max(80).regex(/^[A-Za-z][A-Za-z0-9._+-]*(?:\/[A-Za-z0-9._+-]+)*$/u)
 const scheduleRecipients = v.array(submissionAssigneeIdSchema).min(1).max(20)
   .refine(ids => new Set(ids).size === ids.length, 'Choose distinct recipients.')
 const exportScheduleFields = {
-  name: scheduleName, cron: scheduleCron, timeZone: scheduleZone, format: exportFormatSchema,
+  name: scheduleName, cron: scheduleCronSchema, timeZone: scheduleZoneSchema, format: exportFormatSchema,
   query: scheduledExportQuerySchema, recipientIds: scheduleRecipients,
 }
 export const createExportScheduleSchema = v.strictObject({ ...exportScheduleFields, enabled: v.boolean().exactOptional() })
 const exportSchedulePatch = v.strictObject({
-  name: scheduleName.exactOptional(), cron: scheduleCron.exactOptional(), timeZone: scheduleZone.exactOptional(),
+  name: scheduleName.exactOptional(), cron: scheduleCronSchema.exactOptional(), timeZone: scheduleZoneSchema.exactOptional(),
   format: exportFormatSchema.exactOptional(), query: scheduledExportQuerySchema.exactOptional(),
   recipientIds: scheduleRecipients.exactOptional(), enabled: v.boolean().exactOptional(),
 })

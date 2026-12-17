@@ -7,6 +7,7 @@ import { PageHeading } from '../../page-heading.js'
 import { dashboardDetailPattern, dashboardPath, dashboardsPath, Link, matchPath, navigate, useRoute } from '../../router.js'
 import { EditDashboardLayout } from './layout-editor.js'
 import { AddWidget, DashboardMetrics } from './metrics.js'
+import { DashboardReportScheduleControl } from './report-schedule.js'
 import { DashboardSettings } from './settings.js'
 
 function Visibility({ kind }: { readonly kind: Dashboard['definition']['visibility']['kind'] }) {
@@ -112,6 +113,7 @@ function DashboardView({ initial }: { readonly initial: Revision<Dashboard> }) {
       </div>
       {owner && <div className="flex flex-wrap gap-2">
         <DashboardSettings record={record} onChange={setRecord} />
+        <DashboardReportScheduleControl dashboardId={record.value.id} />
         <EditDashboardLayout record={record} onChange={setRecord} />
         <AddWidget record={record} onChange={setRecord} />
       </div>}

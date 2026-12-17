@@ -1,15 +1,15 @@
-import type { Cond, CreateExportSchedule, ExportFormat, ExportSchedule, QueryField, Revision, SubmissionAssignee } from '@wrongform/sdk'
+import type { Cond, CreateExportSchedule, ExportFormat, ExportSchedule, QueryField, Revision } from '@wrongform/sdk'
 import { WrongformApiError } from '@wrongform/sdk'
 import { Badge, Button, Checkbox, Field, Input, Select, Skeleton } from '@wrongform/ui'
-import { AddIcon, CalendarIcon, CloseIcon } from '@wrongform/ui/icons'
-import { useCallback, useDeferredValue, useEffect, useId, useMemo, useState } from 'react'
+import { AddIcon, CalendarIcon } from '@wrongform/ui/icons'
+import { useCallback, useId, useState } from 'react'
 import { RequestError, useAction, useApi, useCreationKey, useResource } from '../../api.js'
 import { useMessages } from '../../i18n.js'
 import type { Message } from '../../i18n.js'
+import { ScheduleRecipients } from '../../schedule-recipients.js'
+import { readTiming, weekdays, writeTiming } from '../../schedule-timing.js'
 
 type Formats = readonly ExportFormat[]
-type Frequency = 'daily' | 'weekly' | 'custom'
-const weekdays = ['1', '2', '3', '4', '5', '6', '0'] as const
 const formatsMessage = { csv: 'export.csv', json: 'export.json', xlsx: 'export.xlsx', zip: 'export.zip' } as const
 const formatTitle = { csv: 'CSV', json: 'JSON', xlsx: 'XLSX', zip: 'ZIP' } as const
 
@@ -21,19 +21,6 @@ interface ScheduleContext {
 }
 
 type Editor = { kind: 'new' } | { kind: 'edit'; record: Revision<ExportSchedule> }
-
-function readTiming(cron?: string): { frequency: Frequency; time: string; weekday: string } {
-  const match = /^(\d{1,2}) (\d{1,2}) \* \* (\*|[0-6])$/u.exec(cron ?? '')
-  if (!match) return { frequency: cron ? 'custom' : 'daily', time: '09:00', weekday: '1' }
-  const [, minutes = '0', hours = '9', day = '*'] = match
-  return { frequency: day === '*' ? 'daily' : 'weekly', time: `${hours.padStart(2, '0')}:${minutes.padStart(2, '0')}`, weekday: day === '*' ? '1' : day }
-}
-
-function writeTiming(frequency: Frequency, time: string, weekday: string, custom: string) {
-  if (frequency === 'custom') return custom.trim()
-  const [hours, minutes] = time.split(':').map(Number)
-  return hours === undefined || minutes === undefined ? '' : `${minutes} ${hours} * * ${frequency === 'weekly' ? weekday : '*'}`
-}
 
 export function ScheduledExports(context: ScheduleContext) {
   const { formId, formats } = context
@@ -134,6 +121,8 @@ function ScheduleEditor({ formId, formats, filter, columns, editor, onCancel, on
   const client = useApi()
   const action = useAction()
   const makeKey = useCreationKey()
+  const loadRecipients = useCallback((search: string, cursor: string | null, signal: AbortSignal) =>
+    client.exportScheduleRecipients(formId, search, cursor, signal), [client, formId])
   const current = editor.kind === 'edit' ? editor.record.value : undefined
   const initial = readTiming(current?.cron)
   const [name, setName] = useState(current?.name ?? '')
@@ -212,7 +201,7 @@ function ScheduleEditor({ formId, formats, filter, columns, editor, onCancel, on
       <Checkbox checked={visibleColumns} disabled={action.busy} onCheckedChange={value => setVisibleColumns(value === true)} />
       {t('export.visibleColumns')}
     </label>}
-    <ScheduleRecipients formId={formId} selected={recipients} onChange={setRecipients} disabled={action.busy} />
+    <ScheduleRecipients loadPage={loadRecipients} selected={recipients} onChange={setRecipients} disabled={action.busy} />
     {issueMessage ? <p className="m-0 text-sm text-(--wf-color-danger)" role="alert">{t(issueMessage)}</p> : <RequestError error={action.error} />}
     <div className="sticky bottom-0 z-10 flex flex-wrap justify-end gap-2 border-t border-(--wf-color-border) bg-(--wf-color-surface) py-3">
       {stale && current && <Button variant="secondary" onClick={() => void action.run(async () => {
@@ -222,69 +211,4 @@ function ScheduleEditor({ formId, formats, filter, columns, editor, onCancel, on
       <Button type="submit" disabled={!canSave}>{t('exportSchedule.save')}</Button>
     </div>
   </form>
-}
-
-function ScheduleRecipients({ formId, selected, onChange, disabled }: { readonly formId: string; readonly selected: readonly string[];
-  readonly onChange: (selected: readonly string[]) => void; readonly disabled: boolean }) {
-  const { t } = useMessages()
-  const [input, setInput] = useState('')
-  const [names, setNames] = useState<ReadonlyMap<string, string>>(new Map())
-  const search = useDeferredValue(input.trim())
-  const label = useId()
-  const remember = useCallback((items: ReadonlyMap<string, string>) => setNames(previous => new Map([...previous, ...items])), [])
-  return <section aria-labelledby={label} className="grid min-w-0 gap-2.5 rounded-2xl bg-(--wf-color-background) p-3.5">
-    <h4 id={label} className="m-0 text-sm font-semibold">{t('exportSchedule.recipients')}</h4>
-    {selected.length > 0 && <ul className="m-0 flex list-none flex-wrap gap-1.5 p-0">{selected.map(id => {
-      const name = names.get(id) ?? t('exportSchedule.memberRef', { ref: id.slice(-6) })
-      return <li key={id} className="max-w-full"><button type="button" className="flex max-w-full items-center gap-1.5 rounded-full border border-(--wf-color-border) bg-(--wf-color-surface) px-2.5 py-1 text-xs focus-visible:outline-2"
-        aria-label={t('exportSchedule.remove', { name })} disabled={disabled} onClick={() => onChange(selected.filter(value => value !== id))}>
-        <span className="truncate">{name}</span><CloseIcon width={12} height={12} aria-hidden="true" />
-      </button></li>
-    })}</ul>}
-    <Field label={t('exportSchedule.search')}>{control => <Input {...control} type="search" value={input} disabled={disabled}
-      maxLength={120} autoComplete="off" onChange={event => setInput(event.currentTarget.value)} />}</Field>
-    <RecipientOptions key={search} formId={formId} search={search} selected={selected} disabled={disabled} onChange={onChange}
-      onRead={remember} />
-    {selected.length === 20 && <p className="m-0 text-xs text-(--wf-color-muted)">{t('exportSchedule.limit')}</p>}
-  </section>
-}
-
-function RecipientOptions({ formId, search, selected, disabled, onChange, onRead }: { readonly formId: string; readonly search: string;
-  readonly selected: readonly string[]; readonly disabled: boolean; readonly onChange: (selected: readonly string[]) => void;
-  readonly onRead: (items: ReadonlyMap<string, string>) => void }) {
-  const { t } = useMessages()
-  const client = useApi()
-  const [cursors, setCursors] = useState<readonly (string | null)[]>([null])
-  const cursor = cursors.at(-1) ?? null
-  const load = useCallback((signal: AbortSignal) => client.exportScheduleRecipients(formId, search, cursor, signal), [client, formId, search, cursor])
-  const [result, reload] = useResource(load)
-  const page = result.kind === 'ready' ? result.value : undefined
-  const labels = useMemo(() => recipientLabels(page?.items ?? []), [page])
-  useEffect(() => { if (labels.size) onRead(labels) }, [labels, onRead])
-  if (result.kind === 'loading') return <div role="status" aria-label={t('app.loading')}><Skeleton className="h-10 rounded-lg" /></div>
-  if (result.kind === 'error') return <div className="grid justify-items-start gap-2">
-    <RequestError error={result.error} /><Button variant="secondary" onClick={reload}>{t('app.retry')}</Button>
-  </div>
-  if (!page?.items.length) return <p className="m-0 text-sm text-(--wf-color-muted)" role="status">{t('exportSchedule.noRecipients')}</p>
-  return <>
-    <ul className="m-0 grid max-h-36 list-none gap-0.5 overflow-auto p-0">{page.items.map(member => {
-      const checked = selected.includes(member.id)
-      const name = labels.get(member.id) ?? member.name
-      return <li key={member.id}><label className="flex min-w-0 cursor-pointer items-center gap-2.5 rounded-lg px-1.5 py-1.5 text-sm hover:bg-(--wf-color-surface)">
-        <Checkbox checked={checked} disabled={disabled || (!checked && selected.length >= 20)}
-          onCheckedChange={value => onChange(value === true ? [...selected, member.id] : selected.filter(id => id !== member.id))} />
-        <span className="wrap-anywhere">{name}</span>
-      </label></li>
-    })}</ul>
-    {(cursors.length > 1 || page.nextCursor) && <nav className="flex justify-end gap-2" aria-label={t('exportSchedule.recipients')}>
-      {cursors.length > 1 && <Button variant="secondary" disabled={disabled} onClick={() => { setCursors(previous => previous.slice(0, -1)); reload() }}>{t('inbox.previous')}</Button>}
-      {page.nextCursor && <Button variant="secondary" disabled={disabled} onClick={() => { setCursors(previous => [...previous, page.nextCursor]); reload() }}>{t('inbox.next')}</Button>}
-    </nav>}
-  </>
-}
-
-function recipientLabels(items: readonly SubmissionAssignee[]) {
-  const counts = new Map<string, number>()
-  for (const member of items) counts.set(member.name, (counts.get(member.name) ?? 0) + 1)
-  return new Map(items.map(member => [member.id, (counts.get(member.name) ?? 0) > 1 ? `${member.name} · ${member.id.slice(-6)}` : member.name]))
 }

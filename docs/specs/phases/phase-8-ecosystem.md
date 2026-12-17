@@ -34,7 +34,7 @@ interface Dashboard {
   visibility: { kind: 'private' } | { kind: 'roles'; roleKeys: string[] } | { kind: 'tenant' }
   layout: Array<{ widgetId: string; x: number; y: number; w: number; h: number }>   // 12 kolon grid
   widgets: Array<{ id: string; type: string; config: unknown }>
-  schedule?: { cron: string; recipients: AssigneeSpec[]; format: 'pdf' | 'link' }
+  schedule?: { cron: string; timeZone: string; enabled: boolean; recipients: AssigneeSpec[]; format: 'pdf' | 'link' }
 }
 
 interface DashboardWidgetDef<C> {
@@ -48,7 +48,7 @@ interface DashboardWidgetDef<C> {
 Çekirdek widget'lar: KPI sayısı, zaman serisi, alan dağılımı (bar/pasta), huni, kayıtlı görünüm tablosu, `data.ask` sonucu (sabitlenmiş soru), workflow metrikleri. Grafikler Faz 5'teki `packages/ui/src/charts/*`. Zamanlanmış rapor: dashboard renderer sidecar ile PDF'e basılıp e-postalanır.
 
 ```sql
-plugin_analytics.dashboards (id text PK, tenant_id text NOT NULL, definition jsonb NOT NULL, created_by text NOT NULL, revision bigint NOT NULL DEFAULT 1, created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now())
+plugin_analytics.dashboards (id text PK, tenant_id text NOT NULL, definition jsonb NOT NULL, created_by text NOT NULL, revision bigint NOT NULL DEFAULT 1, created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now(), report_schedule jsonb, report_schedule_revision bigint NOT NULL DEFAULT 1, next_report_at timestamptz)
 ```
 
 Her widget 12 kolonlu, en çok 256 satırlı gridde bir konum taşır. En fazla 48 widget saklanır. Kimlikler ve paylaşım rol anahtarları benzersizdir. Kutular grid dışına taşamaz ve çakışamaz. Pano kayıtları kuruluşla birlikte atanmış veritabanına taşınır (ADR 1411).
@@ -68,6 +68,8 @@ Alan dağılımı, seçildiği andaki yayın numarasına sabitlenmiş uygun bir 
 Kayıtlı görünüm kartı, seçilen görünümün güncel sorgusundan gelen ilk on yanıtı gösterir. Görünen kolonlar ve satır önizlemeleri gelen kutusunun kurallarını kullanır. Karttan aynı kayıtlı sorguyla gelen kutusu açılabilir (ADR 1420).
 
 Gelen kutusunda yanıtlanan soru, şifrelenmiş sorgu planı ve yayın bağıyla panoya sabitlenebilir. Pano kartı açıldığında güncel yetkiler ve toplama maskelemesi uygulanır. Sonuç yeniden hesaplanır ve model çağrısı yapılmaz (ADR 1422).
+
+Pano sahibi rapor biçimini, saat dilimini ve alıcıları yönetir. Statik üye veya rol alıcıları panonun görünürlüğüyle sınırlandırılır. Program duraklatıldığında ayarlar saklanır. Etkin programın sonraki zamanı mevcut cron saatiyle hesaplanır (ADR 1423).
 
 ### 2.3 MCP server (`mcp` eklentisi)
 
@@ -259,7 +261,7 @@ Bölümler: Başlarken, Form oluşturma, Kurallar (ifade dili referansı, `05`'t
 
 ### P8-T03 — Dashboard'lar
 - [ ] Durum
-- Bağımlılık: P8-T02, P8-T03j
+- Bağımlılık: P8-T02, P8-T03l
 - Referans: §2.2
 - Dosyalar: `plugins/analytics/src/dashboards/*`
 - İş: `dashboardWidgets` registry'si, çekirdek widget'lar, grid editör (dragkit), paylaşım, zamanlanmış PDF rapor.
@@ -334,6 +336,19 @@ Bölümler: Başlarken, Form oluşturma, Kurallar (ifade dili referansı, `05`'t
 - Referans: §2.2, Faz 5 §2.4.g, `06`, `07 §4.8`, `07 §4.10`, ADR 0602, ADR 1422
 - Dosyalar: gelen kutusu soru rotası ve arayüzü, pano rotası ve kartı, analitik eklentisi, ortak şemalar ve SDK
 - Kabul kriterleri: Yetkili pano sahibi başarılı bir soruyu pano seçerek sabitler. Kart aynı yayın ve planda güncel maskeli sonuçları model çağrısı yapmadan gösterir. Başka üyenin veya kuruluşun planı eklenemez. Yetki iptalinde, kaynak yayın değişiminde veya değiştirilmiş planla sonuç okunamaz.
+
+### P8-T03k — Pano raporunun zamanını ve alıcılarını yönet
+- [x] Durum
+- Bağımlılık: P8-T03j, P3-T10c3a1
+- Referans: §2.2, `07 §4.10`, ADR 0443, ADR 1423
+- Dosyalar: analitik pano migration'ı, program şemaları, API, SDK ve yönetim diyaloğu
+- Kabul kriterleri: Yalnız pano sahibi programı okur, kaydeder ve duraklatır. Üye ve rol seçimi güncel pano görünürlüğüne uyar. Geçersiz cron, saat dilimi, alıcı ve eski ETag reddedilir. Etkinleştirilen program sunucu saatinden sonraki zamanı alır.
+
+### P8-T03l — Zamanlanmış pano raporunu PDF ve e-postayla teslim et
+- [ ] Durum
+- Bağımlılık: P8-T03k, P3-T10c3a2, P4-T02c
+- Referans: §2.2, `06`, `07 §4.10`, ADR 1423
+- Kabul kriterleri: Süresi gelen program aynı çalışma için alıcı başına tek teslim planlar. Pano ve kaynak izinleri güncel üyelikle doğrulanır. Yetkili alıcı PDF'i alır veya seçildiyse oturum gerektiren pano bağlantısını açar. Yetkisi kaldırılan alıcıya rapor gönderilmez.
 
 ### P8-T04a — MCP taşıması ve form listesi
 - [x] Durum

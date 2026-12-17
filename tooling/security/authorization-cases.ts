@@ -4,7 +4,8 @@ export const authorizationCases = [
     file: 'packages/postgres/src/dashboard-permissions.integration.test.ts',
     title: 'enforces dashboard management and sharing for every default role in two organizations',
     scenario: 'Tenant management permission, owner edits, role and organization sharing, workspace visibility and revision safety.',
-    operations: ['listDashboards', 'listDashboardScopeOptions', 'getDashboard', 'getDashboardWidget', 'createDashboard', 'updateDashboard'],
+    operations: ['listDashboards', 'listDashboardScopeOptions', 'getDashboard', 'getDashboardWidget', 'createDashboard', 'updateDashboard',
+      'getDashboardReportSchedule', 'listDashboardReportRecipients', 'updateDashboardReportSchedule'],
   },
   {
     id: 'default-role-contract',

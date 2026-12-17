@@ -113,6 +113,9 @@ export { dashboardScopeKindSchema, dashboardScopeOptionSchema, dashboardScopeOpt
 export { dashboardAskConfigSchema, dashboardMetricSchema, dashboardSavedViewConfigSchema, dashboardSavedViewLimit,
   dashboardWidgetIdSchema, dashboardWidgetResultSchema, sealedAggregatePlanSchema } from '@wrongform/schema'
 export type { SealedAggregatePlan } from '@wrongform/schema'
+export { dashboardReportRecipientIdSchema, dashboardReportRecipientKindSchema, dashboardReportRecipientsSchema,
+  dashboardReportScheduleSchema, dashboardReportScheduleStateSchema } from '@wrongform/schema'
+export type { DashboardReportSchedule } from '@wrongform/schema'
 export { themeImageIdSchema, themeTokensSchema } from '@wrongform/schema'
 export { displayPrintBlockSchema, fieldPrintTableSchema, fieldPrintValueSchema } from '@wrongform/schema'
 export { webhookEventSchema } from '@wrongform/schema'

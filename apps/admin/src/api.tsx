@@ -117,6 +117,9 @@ function errorKey(error: unknown): Message {
     case 'validation.plugin_config': return 'error.pluginConfig'
     case 'validation.submission_bulk': return 'inbox.bulkRejected'
     case 'validation.dashboard_question': return 'dashboards.questionStale'
+    case 'validation.dashboard_report_cron': return 'exportSchedule.invalidTime'
+    case 'validation.dashboard_report_recipients': return 'dashboards.reportInvalidRecipients'
+    case 'conflict.dashboard_report_unavailable': return 'dashboards.reportDeliveryUnavailable'
     case 'validation.export_columns': return 'export.invalidColumns'
     case 'validation.inbox_action_params': return 'inbox.pluginInvalidParams'
     case 'inbox_actions.not_found':

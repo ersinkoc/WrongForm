@@ -1,7 +1,7 @@
 import { v } from '@oxog/vld'
 import { aggregateReportSchema, askAggregateInputSchema, sealedAggregatePlanSchema } from './aggregate-ask.js'
 import { analyticsDaySchema, analyticsVersionSchema, formAnalyticsTotalsSchema, formChoiceDistributionSchema } from './analytics.js'
-import { savedViewIdSchema, submissionListItemSchema, submissionQueryFieldSchema } from './inbox.js'
+import { savedViewIdSchema, scheduleCronSchema, scheduleZoneSchema, submissionAssigneeIdSchema, submissionListItemSchema, submissionQueryFieldSchema } from './inbox.js'
 import { formSettingsSchema, nodeIdSchema } from './validators.js'
 import { workflowAnalyticsSchema } from './workflow-analytics.js'
 import { workflowIdSchema } from './workflow-primitives.js'
@@ -78,6 +78,27 @@ export const dashboardScopeOptionsSchema = v.strictObject({
 })
 export type DashboardScopeKind = v.infer<typeof dashboardScopeKindSchema>
 export type DashboardScopeOptions = v.infer<typeof dashboardScopeOptionsSchema>
+
+export const dashboardReportRecipientKindSchema = v.enum(['user', 'role'])
+const reportRecipient = v.discriminatedUnion('kind', [
+  v.strictObject({ kind: v.literal('user'), userId: submissionAssigneeIdSchema }),
+  v.strictObject({ kind: v.literal('role'), roleKey, mode: v.literal('each') }),
+])
+export const dashboardReportScheduleSchema = v.strictObject({
+  cron: scheduleCronSchema, timeZone: scheduleZoneSchema, format: v.enum(['pdf', 'link']), enabled: v.boolean(),
+  recipients: v.array(reportRecipient).min(1).max(20).refine(items =>
+    new Set(items.map(item => item.kind === 'user' ? item.userId : item.roleKey)).size === items.length, 'Choose distinct recipients.'),
+})
+export const dashboardReportScheduleStateSchema = v.strictObject({
+  schedule: dashboardReportScheduleSchema.nullable(), nextAt: v.iso.datetime().nullable(), available: v.boolean(),
+})
+export const dashboardReportRecipientIdSchema = v.union([submissionAssigneeIdSchema, roleKey])
+export const dashboardReportRecipientsSchema = v.strictObject({
+  items: v.array(v.strictObject({ id: dashboardReportRecipientIdSchema, name: v.string() })), nextCursor: v.string().nullable(),
+})
+export type DashboardReportRecipientKind = v.infer<typeof dashboardReportRecipientKindSchema>
+export type DashboardReportSchedule = v.infer<typeof dashboardReportScheduleSchema>
+export type DashboardReportScheduleState = v.infer<typeof dashboardReportScheduleStateSchema>
 
 const metric = v.enum(['views', 'starts', 'submissions'])
 export const dashboardFormConfigSchema = v.strictObject({

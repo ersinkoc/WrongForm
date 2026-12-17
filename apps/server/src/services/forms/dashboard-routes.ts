@@ -19,6 +19,8 @@ import { tenantManagement } from '../tenancy/tenant-management.js'
 import type { ManagementScope, TenantManagementKernel } from '../tenancy/tenant-management.js'
 import { loadAnalyticsWorkflow, readWorkflowAnalytics } from '../workflow/analytics.js'
 import { readDashboardFormMetrics } from './dashboard-form-metrics.js'
+import { createDashboardScheduleRoutes } from './dashboard-scheduling.js'
+import type { DashboardReportScheduling } from './dashboard-scheduling.js'
 import { requireFormPermission } from './form-access.js'
 import type { FormScope } from './form-access.js'
 import { loadForm } from './form-records.js'
@@ -202,10 +204,15 @@ async function queryDashboardWidget(kernel: DashboardKernel, tx: SqlExecutor, au
 }
 
 export function createDashboardRoutes(kernel: DashboardKernel, content?: Pick<TenantContentRouter, 'read' | 'write'>,
-  pinKeys?: AggregatePinKeys): readonly HttpRoute[] {
+  pinKeys?: AggregatePinKeys, scheduling?: DashboardReportScheduling): readonly HttpRoute[] {
   const authority = tenantManagement(kernel, 'analytics:manage', 'session')
   const { read, mutate } = tenantManagement(kernel, 'analytics:manage', 'session', content)
-  return [{
+  const scheduleRoutes = scheduling ? createDashboardScheduleRoutes(kernel, scheduling, async (tx, authority, scope, id, lock) => {
+    const dashboard = await readDashboard(tx, await dashboardAccess(authority, scope), id, lock)
+    if (dashboard.createdBy !== scope.actor.id) throw new WfError('auth.forbidden', 'Only the dashboard owner can manage its report')
+    return dashboard
+  }, content) : []
+  return [...scheduleRoutes, {
     path: `${path}/options`, method: 'get', operationId: 'listDashboardScopeOptions', summary: 'List active dashboard sharing targets',
     authentication: 'required', parameters: [...paging, { name: 'kind', in: 'query', required: true, schema: dashboardScopeKindSchema }],
     responses: { 200: { description: 'Dashboard sharing targets', schema: dashboardScopeOptionsSchema } },

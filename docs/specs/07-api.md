@@ -1280,6 +1280,8 @@ Pano bileşeni ucu yalnız kayıtlı yapılandırmayı çalıştırır. İlk yan
 
 `ask` yanıtı sabit soruyu, form ve sonuç başlığını, uygun grafik türünü, kolonları ve güncel maskeli toplamları döndürür. `pin` zarfı, soruyu çalıştıran yetkili kuruluş üyesine verilir ve kayıtta yalnız o üye kullanabilir. Okumada görüntüleyenin güncel yetkileri ve kaynak yayın doğrulanır (ADR 1422).
 
+`GET /api/v1/dashboards/{id}/schedule` pano sahibine programı, etkinleştirme olanağını ve sonraki çalışmayı döndürür. `PUT` aynı kaynakta güncel `If-Match` ile programı kaydeder veya duraklatır. `GET .../schedule/recipients` etkin üye ve rolleri `kind` ve ad aramasıyla sayfalar. Görünürlük ve etkin kuruluş üyeliği her kayıtta doğrulanır (ADR 1423).
+
 Form hunisi ve alan raporu varsayılan olarak dün biten son 30 UTC gününü okur. `from` ve `to` birlikte verilirse iki sınır da dahildir ve en fazla 366 tamamlanmış günü kapsar. `version` pozitif yayın numarasıdır. Huni sayı, günlük seri, yayın, dil ve cihaz kırılımlarını içerir. Alan ucu sayfa ve alan sayaçlarıyla toplam süreleri döndürür. Her iki uç formun çalışma alanında `analytics:read` ister (ADR 1372).
 
 Seçimli yanıt raporu tek yayımlanmış sürümü okur. `version` verilmezse güncel yayın, `field` verilmezse ilk uygun seçimli alan kullanılır. Yanıt `{ version, fields, distribution }` biçimindedir. Yalnız tanımlı seçenek etiketleri ve maskelenmiş sayılar gönderilir. Kaydedilmiş yanıt bir seçeneğe en fazla bir kez katkı verir. Bu rapora tarih ya da yanıt koşulu uygulanmaz (ADR 1373).

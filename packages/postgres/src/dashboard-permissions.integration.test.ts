@@ -1,9 +1,11 @@
 import { fileURLToPath } from 'node:url'
 import { v } from '@oxog/vld'
-import { createIdentitySessions, createWrongformKernel, emptySchema, newId, runMigrations, systemRolePermissions } from '@wrongform/kernel'
+import { createIdentitySessions, createWrongformKernel, dashboardReportRecipientsSchema, dashboardReportScheduleStateSchema, emptySchema, newId,
+  runMigrations, systemRolePermissions } from '@wrongform/kernel'
 import { createDashboardRoutes, createHttpApp, createSessionAuthenticator, sessionCookies } from '@wrongform/server'
 import { expect, test } from 'vitest'
 import { identityDatabase } from './identity-test-fixture.js'
+import { PostgresJobQueue } from './pg-boss.js'
 import { withTestDatabase } from './test-database.js'
 
 const origin = 'https://dashboards.example.test'
@@ -47,9 +49,12 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('enforces dashboard man
       }
       const { resolvePermissions } = kernel.authorization ?? expect.unreachable('Expected authorization')
       const sessions = createIdentitySessions(database, { masterKey: key })
+      const clock = new PostgresJobQueue('postgres://fixture:fixture@127.0.0.1:1/fixture', () => {})
+      const delivery = { clock, available: true }
       const app = createHttpApp({ version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
         security: { requests: kernel.requests, publicUrl: origin, authenticate: createSessionAuthenticator({ sessions, resolvePermissions }) },
-        routes: createDashboardRoutes({ ...kernel, isCurrentPlugin: (id, candidate) => id === 'analytics' && candidate === 'dashboard-fixture' }),
+        routes: createDashboardRoutes({ ...kernel, isCurrentPlugin: (id, candidate) => id === 'analytics' && candidate === 'dashboard-fixture' },
+          undefined, undefined, delivery),
       })
       async function actor(tenantId: string, roleId: string, handle: string) {
         const id = newId('usr')
@@ -132,6 +137,8 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('enforces dashboard man
             expect(next.items.map(item => item.id)).toEqual(['owner', 'reviewer', 'viewer'])
           }
           expect((await member(path)).status).toBe(manages ? 200 : 403)
+          expect((await member(path + '/schedule')).status).toBe(role === 'owner' ? 200 : 403)
+          expect((await member(path + '/schedule/recipients?kind=user')).status).toBe(role === 'owner' ? 200 : 403)
           const metric = await member(path + '/widgets/total')
           expect(metric.status).toBe(manages ? 200 : 403)
           if (manages) expect(await metric.json()).toMatchObject({ kind: 'metric', title: 'Support form', value: 7 })
@@ -205,6 +212,47 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('enforces dashboard man
       const mismatchedScope = await owner(route, 'POST', { ...definition, workspaceId: separateWorkspace, ...widgetDefinition(first.formId) })
       expect(mismatchedScope.status).toBe(201)
       expect((await owner(route + '/' + await getId(mismatchedScope) + '/widgets/total')).status).toBe(404)
+
+      const schedulePath = roleRestricted + '/schedule'
+      const draft = await owner(schedulePath)
+      expect(draft.status).toBe(200)
+      expect(dashboardReportScheduleStateSchema.parse(await draft.json())).toEqual({ schedule: null, nextAt: null, available: true })
+      const administrators = await owner(schedulePath + '/recipients?kind=role&q=adm')
+      expect(administrators.status).toBe(200)
+      expect(dashboardReportRecipientsSchema.parse(await administrators.json()).items).toEqual([{ id: 'admin', name: 'admin' }])
+      const invitedTargets = await owner(schedulePath + '/recipients?kind=user&limit=1&q=first-admin')
+      const recipient = dashboardReportRecipientsSchema.parse(await invitedTargets.json()).items[0] ?? expect.unreachable('Expected a dashboard viewer')
+      const hiddenTargets = await owner(schedulePath + '/recipients?kind=user&q=another-owner')
+      expect(dashboardReportRecipientsSchema.parse(await hiddenTargets.json()).items).toEqual([])
+      const plan = { cron: '0 9 * * 1', timeZone: 'Europe/Tallinn', format: 'pdf', enabled: true,
+        recipients: [{ kind: 'user', userId: recipient.id }, { kind: 'role', roleKey: 'admin', mode: 'each' }] }
+      const revision = { 'If-Match': getTag(draft) }
+      expect((await admin(schedulePath, 'PUT', plan, revision)).status).toBe(403)
+      expect((await owner(schedulePath, 'PUT', { ...plan, cron: '90 9 * * 1' }, revision)).status).toBe(422)
+      expect((await owner(schedulePath, 'PUT', { ...plan, timeZone: 'Wrong/Zone' }, revision)).status).toBe(422)
+      expect((await owner(schedulePath, 'PUT', { ...plan, recipients: [{ kind: 'role', roleKey: 'editor', mode: 'each' }] }, revision)).status).toBe(422)
+      const activated = await owner(schedulePath, 'PUT', plan, revision)
+      expect(activated.status, await activated.clone().text()).toBe(200)
+      const scheduled = dashboardReportScheduleStateSchema.parse(await activated.json())
+      expect(scheduled.schedule).toEqual(plan)
+      expect(scheduled.nextAt).toMatch(/T0[67]:00:00/u)
+      const weekday = new Intl.DateTimeFormat('en', { weekday: 'long', timeZone: plan.timeZone })
+      expect(weekday.format(new Date(scheduled.nextAt ?? ''))).toBe('Monday')
+      expect((await owner(schedulePath, 'PUT', { ...plan, enabled: false }, revision)).status).toBe(409)
+      const beforeVisibility = await owner(roleRestricted)
+      expect((await owner(roleRestricted, 'PATCH', { ...definition, workspaceId: first.workspaceId, ...widgetDefinition(first.formId) },
+        { 'If-Match': getTag(beforeVisibility) })).status).toBe(200)
+      expect((await owner(schedulePath, 'PUT', { ...plan, enabled: false }, { 'If-Match': getTag(activated) })).status).toBe(409)
+      const latest = await owner(schedulePath)
+      const paused = await owner(schedulePath, 'PUT', { ...plan, enabled: false }, { 'If-Match': getTag(latest) })
+      expect(paused.status, await paused.clone().text()).toBe(200)
+      expect(await paused.json()).toMatchObject({ nextAt: null, schedule: { ...plan, enabled: false } })
+      expect((await (second.members.get('owner') ?? expect.unreachable())(schedulePath)).status).toBe(404)
+      delivery.available = false
+      const unavailable = await owner(schedulePath)
+      expect(await unavailable.clone().json()).toMatchObject({ available: false, nextAt: null })
+      expect((await owner(schedulePath, 'PUT', plan, { 'If-Match': getTag(unavailable) })).status).toBe(409)
+
       await pool.query("UPDATE core.tenant_plugins SET enabled = false WHERE tenant_id = $1 AND plugin_id = 'analytics'", [first.tenantId])
       expect((await owner(metricPath)).status).toBe(404)
       await pool.query('UPDATE core.workspaces SET archived_at = clock_timestamp() WHERE tenant_id = $1 AND id = $2', [first.tenantId, first.workspaceId])
