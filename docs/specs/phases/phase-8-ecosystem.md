@@ -609,9 +609,17 @@ WFX referansı, `05`'teki grameri, standart işlev imzalarını, operatör önce
 - Kabul kriterleri: HPP V3 imzası geçersizse sağlayıcıya erişilmez. İmzalı checkout okumasında ödeme kimliği, durum, tutar ve para birimi doğrulanır. Risk incelemesindeki başarı bildirimi yeniden denenebilir. Yalnız aynı kuruluş ve ödeme kaydına ait terminal bildirim bir kez kaydedilir. Bildirim form yanıtı oluşturmaz.
 - Doğrulama: Paketli sağlayıcı ve PostgreSQL kabul testi, önceki imza sürümünü ve değiştirilen belirteci reddetti. Bekleyen risk sonucu yeniden denenebildi. Yanlış sağlayıcı kimliği ve tutar olay üretmedi. Tekrarlanan teslim aynı kaydı korudu. İmzalı hata ve tahsilat olayları yanıt oluşturmadan kaydedildi.
 
+### P8-T06h — iyzico iadesini yönetim akışına bağla
+- [x] Durum
+- Bağımlılık: P8-T06g, P8-T05hb
+- Referans: §2.4, `06`, `07`, ADR 1455
+- Dosyalar: `plugins/payment-iyzico/src`, PostgreSQL ödeme kabul testi ve ağ bağlantıları kılavuzu
+- Kabul kriterleri: Aynı ödeme ve hesap için imzalı checkout ile sağlayıcının tek kalemli iade defteri eşleşir. Kuruluş yöneticisi doğrulanan bakiye içinde tam ve kısmi iade yapabilir. Harici iadeler bakiyeyi azaltır. İmzalı sonuç alınırsa tekrar mevcut makbuzu döndürür. Yanıt kaybolursa yerel rezervasyon korunur ve hiçbir anahtar ikinci sağlayıcı iadesi oluşturmaz.
+- Doğrulama: Paketli sağlayıcı ve PostgreSQL provasında harici iade bakiyeyi azalttı. Yönetim API'si 125 ve 400 kuruşluk iadeleri kaydetti ve önceki makbuzu yeniden kullandı. Kayıp yanıtta süresi dolan kayıt korundu. Aynı veya farklı anahtarla ikinci mutasyon engellendi.
+
 ### P8-T06 — `payment-iyzico`
 - [ ] Durum
-- Bağımlılık: P8-T05, P8-T06g
+- Bağımlılık: P8-T05, P8-T06h
 - Referans: §2.4
 - Dosyalar: `plugins/payment-iyzico/*`
 - İş: checkout form entegrasyonu, callback ve doğrulama, iade.

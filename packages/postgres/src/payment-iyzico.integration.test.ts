@@ -1,10 +1,10 @@
-import { createHmac, randomBytes } from 'node:crypto'
+import { createHmac, randomBytes, randomUUID } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { v } from '@oxog/vld'
 import { standardFunctions } from '@wrongform/engine'
 import { createIdentitySessions, createRateLimiter, createServerContext, createWrongformKernel, emptySchema, formSchema, newId, parsePluginManifest,
   runCoreMigrations, SecretKeyRing } from '@wrongform/kernel'
-import { createFormPublicationRoutes, createHttpApp, createPaymentWebhookRoute, createSessionAuthenticator, createRespondentPaymentIntentRoute, createRespondentSubmitRoute, identifyAccessLink,
+import { createFormPublicationRoutes, createHttpApp, createPaymentRefundRoute, createPaymentWebhookRoute, createSessionAuthenticator, createSubmissionDetailRoute, createRespondentPaymentIntentRoute, createRespondentSubmitRoute, identifyAccessLink,
   postRespondentCheckoutReturnRoute, respondentCheckoutReturnRoute, startRespondentSession } from '@wrongform/server'
 import { expect, test } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
@@ -20,8 +20,10 @@ const secretKey = 'sandbox-fixture-signing-key'
 const token = 'sandbox-checkout-fixture-token'
 const hostedUrl = 'https://sandbox-cpp.iyzipay.com/?token=' + token
 
-test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('verifies iyzico notifications and form submission through the packaged provider',
-  { timeout: 35_000 }, async () => {
+test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each([
+  { outcome: 'confirmed', loseRefundReply: false }, { outcome: 'interrupted', loseRefundReply: true },
+])('verifies iyzico payment and $outcome refunds through the packaged provider',
+  { timeout: 35_000 }, async ({ loseRefundReply }) => {
     const directory = new URL('../../../plugins/payment-iyzico/dist/', import.meta.url)
     const manifest = parsePluginManifest(JSON.parse(await readFile(new URL('plugin.json', directory), 'utf8')))
     const bundle: unknown = await import(/* @vite-ignore */ new URL('server.js', directory).href)
@@ -30,7 +32,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('verifies iyzico notifi
       await runCoreMigrations(pool)
       const masterKey = randomBytes(32)
       const { database, tenantId, formId, roleId, cookie, csrfToken } = await seedRealtimeForm(pool, masterKey)
-      await pool.query("UPDATE core.roles SET permissions = array_append(permissions, 'forms:publish') WHERE tenant_id = $1 AND id = $2", [tenantId, roleId])
+      await pool.query("UPDATE core.roles SET permissions = permissions || ARRAY['forms:publish','tenant:manage','submissions:read'] WHERE tenant_id = $1 AND id = $2", [tenantId, roleId])
       for (const [id, version] of Object.entries(versions)) {
         await pool.query("INSERT INTO core.plugin_installations (plugin_id,version,trust,manifest,status) VALUES ($1,$2,'core','{}','installed')", [id, version])
         await pool.query('INSERT INTO core.tenant_plugins (tenant_id,plugin_id,enabled) VALUES ($1,$2,true)', [tenantId, id])
@@ -59,6 +61,10 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('verifies iyzico notifi
         let fraudStatus = 0
         let providerPaymentId = '12345'
         let price = 5.25
+        let checkoutReference = ''
+        let reportPaymentId = 12345
+        let refundPosts = 0
+        const reportedRefunds: { refundTxId: number; refundConversationId?: string; refundPrice: number; refundStatus: number; currencyCode: string }[] = []
         const signature = (input: string) => createHmac('sha256', secretKey).update(input).digest('hex')
         const { events, fields, paymentProviders } = plugin.context
         await setup({ events, fields, paymentProviders, secrets: plugin.context.secrets, net: {
@@ -67,17 +73,42 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('verifies iyzico notifi
             expect(target.origin).toBe('https://sandbox-api.iyzipay.com')
             const headers = new Headers(init?.headers)
             const nonce = headers.get('x-iyzi-rnd') ?? expect.unreachable('Missing nonce')
-            const raw = String(init?.body)
+            const raw = String(init?.body ?? '')
             const envelope = 'apiKey:' + apiKey + '&randomKey:' + nonce + '&signature:' + signature(nonce + target.pathname + raw)
             expect(headers.get('authorization')).toBe('IYZWSv2 ' + Buffer.from(envelope).toString('base64'))
+            if (target.pathname === '/v2/reporting/payment/details') {
+              expect(init?.method).toBe('GET')
+              expect(init?.body).toBeUndefined()
+              expect(Object.fromEntries(target.searchParams)).toEqual({ locale: 'tr', paymentId: '12345' })
+              const refunded = reportedRefunds.reduce((sum, refund) => sum + refund.refundPrice, 0)
+              return Response.json({ status: 'success', payments: [{ paymentId: reportPaymentId, paymentStatus: 1, fraudStatus: 1,
+                paymentRefundStatus: refunded === 0 ? 'NOT_REFUNDED' : refunded === price ? 'TOTALLY_REFUNDED' : 'PARTIALLY_REFUNDED',
+                basketId: checkoutReference, paymentConversationId: checkoutReference, currency: 'TRY', price, paidPrice: price,
+                itemTransactions: [{ paidPrice: price, refunds: reportedRefunds }],
+              }] })
+            }
             const request: unknown = JSON.parse(raw)
             const { conversationId } = v.object({ conversationId: v.string() }).parse(request)
             if (target.pathname === '/payment/iyzipos/checkoutform/initialize/auth/ecom') {
               initializations++
+              checkoutReference = conversationId
               expect(request).toMatchObject({ price: '5.25', paidPrice: '5.25', callbackUrl: origin.href + 'payments/checkout/return',
                 buyer: { name: buyer.buyer_name, surname: buyer.buyer_surname, identityNumber: buyer.identity_number, email: buyer.email } })
               return Response.json({ status: 'success', conversationId, token, tokenExpireTime: 1800, paymentPageUrl: hostedUrl,
                 signature: signature(conversationId + ':' + token) })
+            }
+            if (target.pathname === '/v2/payment/refund') {
+              refundPosts++
+              expect(init?.method).toBe('POST')
+              const { price: refundPrice } = v.object({ price: v.string() }).parse(request)
+              expect(request).toEqual({ locale: 'tr', paymentId: '12345', currency: 'TRY', conversationId,
+                price: refundPosts === 1 ? '1.25' : '4.00' })
+              expect(conversationId).toMatch(/^prf_/u)
+              reportedRefunds.push({ refundTxId: 10000 + refundPosts, refundConversationId: conversationId,
+                refundPrice: Number(refundPrice), refundStatus: 1, currencyCode: 'TRY' })
+              if (loseRefundReply) throw new Error('The recorded refund reply was lost')
+              return Response.json({ status: 'success', conversationId, paymentId: '12345', price: Number(refundPrice), currency: 'TRY',
+                signature: signature(['12345', String(Number(refundPrice)), 'TRY', conversationId].join(':')) })
             }
             retrieves++
             expect(target.pathname).toBe('/payment/iyzipos/checkoutform/auth/ecom/detail')
@@ -104,7 +135,8 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('verifies iyzico notifi
           security: { requests: kernel.requests, authenticate: createSessionAuthenticator({ sessions, resolvePermissions }) }, rateLimiter: createRateLimiter(database, { secret: masterKey }),
           routes: [...createFormPublicationRoutes(core), createRespondentPaymentIntentRoute({ database, kernel: core, secretKeys, publicUrl: origin }),
             createRespondentSubmitRoute({ database, kernel: core, masterKey, paymentKeys: secretKeys, publicUrl: origin, guard: () => 'allow' }),
-            createPaymentWebhookRoute({ database, kernel: core }), respondentCheckoutReturnRoute, postRespondentCheckoutReturnRoute],
+            createPaymentWebhookRoute({ database, kernel: core }), createPaymentRefundRoute(core), createSubmissionDetailRoute(core),
+            respondentCheckoutReturnRoute, postRespondentCheckoutReturnRoute],
         })
         const saveDraft = (draft: Readonly<Record<string, unknown>>) => pool.query(
           'UPDATE core.forms SET draft_schema = $3 WHERE tenant_id = $1 AND id = $2', [tenantId, formId, draft])
@@ -191,10 +223,48 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('verifies iyzico notifi
           .toEqual(['captured', 'failed'].map(status => ({ type: 'payment-iyzico.payment.' + status,
             data: { paymentId: paymentIntentId, submissionId: null, amountMinor: 525, currency: 'TRY' } })))
         expect(await pool.query('SELECT id FROM core.submissions WHERE tenant_id = $1', [tenantId])).toEqual([])
-        expect((await submit()).status).toBe(200)
+        const submitted = await submit()
+        expect(submitted.status).toBe(200)
+        const { submissionId } = v.object({ submissionId: v.string() }).parse(await submitted.json())
         expect((await submit()).status).toBe(402)
         const rows = await pool.query('SELECT id FROM core.submissions WHERE tenant_id = $1', [tenantId])
-        expect(rows).toHaveLength(1)
+        expect(rows).toEqual([{ id: submissionId }])
+        const responsePath = '/api/v1/submissions/' + submissionId
+        const refund = (amountMinor: number | null, key = randomUUID()) => app.fetch(new Request(new URL(responsePath + '/payment/refunds', origin), {
+          method: 'POST', headers: { Cookie: cookie, 'X-WF-CSRF': csrfToken, 'Content-Type': 'application/json', 'Idempotency-Key': key },
+          body: JSON.stringify({ amountMinor }),
+        }))
+        reportPaymentId = 67890
+        expect((await refund(125)).status).toBe(503)
+        reportPaymentId = 12345
+        reportedRefunds.push({ refundTxId: 1, refundPrice: 0.5, refundStatus: 1, currencyCode: 'TRY' })
+        expect((await refund(500)).status).toBe(409)
+        reportedRefunds.pop()
+        expect(refundPosts).toBe(0)
+        const key = randomUUID()
+        const issued = await refund(125, key)
+        if (loseRefundReply) {
+          expect(issued.status).toBe(503)
+          await pool.query("UPDATE core.payment_refunds SET claim_until = statement_timestamp() - interval '1 second' WHERE tenant_id = $1", [tenantId])
+          expect((await refund(125, key)).status).toBe(409)
+          expect((await refund(125)).status).toBe(409)
+          expect(refundPosts).toBe(1)
+          expect(await pool.query('SELECT status, create_is_idempotent FROM core.payment_refunds WHERE tenant_id = $1', [tenantId]))
+            .toEqual([{ status: 'reserved', create_is_idempotent: false }])
+          return
+        }
+        expect(issued.status, await issued.clone().text()).toBe(200)
+        const partial: unknown = await issued.json()
+        expect(partial).toEqual({ refundId: expect.stringMatching(/^prf_/u), amountMinor: 125, currency: 'TRY', status: 'succeeded' })
+        expect(await (await refund(125, key)).json()).toEqual(partial)
+        const remaining = await refund(null)
+        expect(remaining.status).toBe(200)
+        expect(await remaining.json()).toMatchObject({ amountMinor: 400, currency: 'TRY', status: 'succeeded' })
+        expect((await refund(1)).status).toBe(409)
+        expect(refundPosts).toBe(2)
+        const detail = await app.fetch(new Request(new URL(responsePath, origin), { headers: { Cookie: cookie } }))
+        expect(detail.status).toBe(200)
+        expect(await detail.json()).toMatchObject({ payment: { amountMinor: 525, currency: 'TRY', refundedMinor: 525, status: 'refunded' } })
       } finally { await kernel.stop() }
     })
   })

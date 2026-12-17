@@ -54,8 +54,8 @@ The kernel checks these named host permissions for plugin HTTP requests. The sha
 | `notify-slack` | `network:hooks.slack.com` | Opted-in Slack notices with response or task references. |
 | `notify-sms-netgsm` | `network:ext-api.netgsm.com.tr` | Netgsm message delivery. |
 | `notify-sms-twilio` | `network:api.twilio.com` | Twilio message delivery. |
-| `payment-iyzico` | `network:api.iyzipay.com` | Open live hosted checkout and read the matching payment with the organization’s live credentials. |
-| `payment-iyzico` | `network:sandbox-api.iyzipay.com` | Open sandbox hosted checkout and read the matching test payment with the organization’s sandbox credentials. |
+| `payment-iyzico` | `network:api.iyzipay.com` | Open live hosted checkout, verify the payment, and read and submit refunds with the organization’s live credentials. |
+| `payment-iyzico` | `network:sandbox-api.iyzipay.com` | Open sandbox hosted checkout, verify the test payment, and read and submit test refunds with the organization’s sandbox credentials. |
 | `payment-stripe` | `network:api.stripe.com` | Create Checkout Sessions and read the matching payment and charge using the enabled organization's Stripe credential. |
 
 Stripe's hosted payment page opens in the participant's browser at `checkout.stripe.com`. It returns to the installation's fixed HTTPS checkout return page. Form answers and WrongForm session credentials stay with the original form tab. [Stripe checkout design](../adr/1396-keep-respondent-checkout-in-the-form-session.md)
@@ -67,5 +67,7 @@ For payment notifications, configure Stripe's webhook endpoint as `https://<inst
 For iyzico, enable **iyzico Checkout** in the organization plugin settings and save the API and secret keys for the selected mode. Sandbox is the initial mode. Set the installation's public HTTPS URL. Add an iyzico payment field in the form editor. In **Field options → Buyer details**, select the sensitive source fields for the eight buyer details, apply the options, and publish the form. [Checkout setup design](../adr/1452-bundle-the-iyzico-checkout-provider.md)
 
 For iyzico payment notifications, configure `https://<installation>/api/public/v1/payments/<organization-id>/payment-iyzico/webhook` for the selected merchant environment. Enable HPP V3 signing with iyzico. WrongForm verifies the signature with that environment's existing merchant secret and confirms the status directly with iyzico. [iyzico webhook guide](https://docs.iyzico.com/en/advanced/webhook) · [Notification design](../adr/1454-verify-iyzico-hosted-payment-notifications.md)
+
+Organization managers can open the captured response in the inbox and confirm a refund in the payment tab. The same merchant account must have access to Transaction Details so WrongForm can verify the remaining balance. If the refund response is lost, the reservation keeps the payment from being refunded again while the transaction is reconciled. [iyzico refund design](../adr/1455-connect-iyzico-administrator-refunds.md)
 
 Use the enabled rows to set deployment firewall rules. Helm can enforce separate API and worker egress rules, including a scoped worker exception to the release renderer. Installation-specific rules cover Compose, the proxy and auxiliary services. Allow package and image registry connections for the build or provisioning machines when they need to fetch dependencies or images. [Helm egress guide](../../deploy/helm/wrongform/README.md#restrict-api-and-worker-egress) · [Self-hosting guide](self-hosting.md)

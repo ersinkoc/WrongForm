@@ -8,6 +8,7 @@ const environments = {
 const initializePath = '/payment/iyzipos/checkoutform/initialize/auth/ecom'
 const retrievePath = '/payment/iyzipos/checkoutform/auth/ecom/detail'
 const refundPath = '/v2/payment/refund'
+const reportPath = '/v2/reporting/payment/details'
 const maximumMinor = 999_999_999_999
 const encoder = new TextEncoder()
 
@@ -16,7 +17,7 @@ const credentialsSchema = v.strictObject({
   secretKey: v.string().min(1).max(512),
 })
 const reference = v.string().regex(/^pmt_[0-9A-HJKMNP-TV-Z]{26}$/u)
-const refundReference = v.string().regex(/^prf_[0-9A-HJKMNP-TV-Z]{26}$/u)
+export const refundReference = v.string().regex(/^prf_[0-9A-HJKMNP-TV-Z]{26}$/u)
 const paymentId = v.string().regex(/^\d{1,64}$/u)
 export const checkoutTokenSchema = v.string().min(1).max(128).regex(/^[A-Za-z0-9_-]+$/u)
 const currency = v.enum(['TRY', 'USD', 'EUR', 'GBP', 'NOK', 'CHF'])
@@ -60,6 +61,22 @@ const retrieveResponse = v.object({
 const refundResponse = v.object({
   status: v.literal('success'), conversationId: refundReference, paymentId, price: decimal, currency, signature: signatureHex,
 })
+const reportedRefund = v.object({
+  refundTxId: paymentId, refundConversationId: v.string().max(512).nullish(),
+  refundPrice: decimal, refundStatus: v.literal(1), currencyCode: currency,
+})
+const paymentReport = v.object({
+  status: v.literal('success'),
+  payments: v.tuple([v.object({
+    paymentId, paymentConversationId: reference, basketId: reference, paymentStatus: v.literal(1), fraudStatus: v.literal(1),
+    currency, price: decimal, paidPrice: decimal,
+    paymentRefundStatus: v.enum(['NOT_REFUNDED', 'PARTIALLY_REFUNDED', 'TOTALLY_REFUNDED']),
+    cancels: v.array(v.unknown()).max(0).nullish(),
+    itemTransactions: v.tuple([v.object({ paidPrice: decimal, refunds: v.array(reportedRefund).max(10_000).nullish() })]),
+  })]),
+})
+const reportInput = checkoutQuoteSchema.extend({ paymentId })
+const exactFields = new Set(['price', 'paidPrice', 'refundPrice', 'paymentId', 'refundTxId'])
 const failureResponse = v.object({ status: v.literal('failure') })
 
 function providerFailure(): never {
@@ -110,19 +127,22 @@ export function createIyzicoCheckout(net: PluginNetContext, mode: keyof typeof e
   const { apiKey, secretKey } = credentialsSchema.parse(credentials)
   const signingKey = crypto.subtle.importKey('raw', encoder.encode(secretKey), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign', 'verify'])
 
-  async function post(path: typeof initializePath | typeof retrievePath | typeof refundPath, payload: object, signal: AbortSignal): Promise<unknown> {
+  async function send(path: typeof initializePath | typeof retrievePath | typeof refundPath | typeof reportPath,
+    signal: AbortSignal, payload: object | URLSearchParams): Promise<unknown> {
     try {
-      const body = JSON.stringify(payload)
+      const read = payload instanceof URLSearchParams
+      const body = read ? '' : JSON.stringify(payload)
       const nonce = encodeHex(crypto.getRandomValues(new Uint8Array(16)))
       const digest = await crypto.subtle.sign('HMAC', await signingKey, encoder.encode(nonce + path + body))
       const authorization = btoa('apiKey:' + apiKey + '&randomKey:' + nonce + '&signature:' + encodeHex(new Uint8Array(digest)))
-      const response = await net.fetch(api + path, { method: 'POST', signal, redirect: 'error', body, headers: {
+      const response = await net.fetch(api + path + (read ? '?' + payload : ''), {
+        method: read ? 'GET' : 'POST', signal, redirect: 'error', ...(read ? {} : { body }), headers: {
         Authorization: 'IYZWSv2 ' + authorization, 'X-Iyzi-Rnd': nonce, 'Content-Type': 'application/json',
       } })
       if (!response.ok) return providerFailure()
-      // Keep fractional digits as received, before JSON converts them to binary floating point.
+      // Preserve exact decimal amounts and numeric identifiers from the original JSON.
       return JSON.parse(await response.text(), (key, value: unknown, context?: { readonly source?: string }): unknown =>
-        typeof value === 'number' && (key === 'price' || key === 'paidPrice') ? context?.source : value)
+        typeof value === 'number' && exactFields.has(key) ? context?.source : value)
     } catch {
       return providerFailure()
     }
@@ -132,7 +152,7 @@ export function createIyzicoCheckout(net: PluginNetContext, mode: keyof typeof e
     const parsed = checkoutLookupSchema.safeParse(input)
     if (!parsed.success) return providerFailure()
     const { reference, token, locale } = parsed.data
-    const raw = await post(retrievePath, { locale, conversationId: reference, token }, signal)
+    const raw = await send(retrievePath, signal, { locale, conversationId: reference, token })
     if (failureResponse.safeParse(raw).success) return { status: 'unconfirmed' as const }
     const response = retrieveResponse.safeParse(raw)
     if (!response.success) return providerFailure()
@@ -151,6 +171,32 @@ export function createIyzicoCheckout(net: PluginNetContext, mode: keyof typeof e
 
   return {
     readCheckout,
+    async refundLedger(input: v.infer<typeof reportInput>, signal: AbortSignal) {
+      const { locale, paymentId, reference, currency, amountMinor } = reportInput.parse(input)
+      const response = paymentReport.safeParse(await send(reportPath, signal, new URLSearchParams({ locale, paymentId })))
+      if (!response.success) return providerFailure()
+      const [payment] = response.data.payments
+      const [item] = payment.itemTransactions
+      if (payment.paymentId !== paymentId || payment.paymentConversationId !== reference || payment.basketId !== reference ||
+          payment.currency !== currency || [payment.price, payment.paidPrice, item.paidPrice].some(price => toMinor(price) !== amountMinor)) {
+        return providerFailure()
+      }
+
+      const seen = new Set<string>()
+      let refundedMinor = 0
+      const entries = (item.refunds ?? []).map(refund => {
+        const amount = toMinor(refund.refundPrice)
+        if (refund.currencyCode !== currency || amount <= 0 || seen.has(refund.refundTxId)) return providerFailure()
+        seen.add(refund.refundTxId)
+        refundedMinor += amount
+        if (refundedMinor > amountMinor) return providerFailure()
+        return { refundId: refund.refundConversationId, amountMinor: amount }
+      })
+      const expectedStatus = refundedMinor === 0 ? 'NOT_REFUNDED' : refundedMinor === amountMinor ? 'TOTALLY_REFUNDED' : 'PARTIALLY_REFUNDED'
+      if (payment.paymentRefundStatus !== expectedStatus) return providerFailure()
+      return { refundedMinor, entries }
+    },
+
     async verifyNotification(notification: NonNullable<Awaited<ReturnType<typeof parseHostedNotification>>>) {
       const { signature, iyziEventType, iyziPaymentId, token, paymentConversationId, status } = notification
       return verifySignature(await signingKey, signature, secretKey + iyziEventType + iyziPaymentId + token + paymentConversationId + status)
@@ -163,11 +209,11 @@ export function createIyzicoCheckout(net: PluginNetContext, mode: keyof typeof e
       const callbackUrl = new URL(parsed.data.callbackUrl)
       if (callbackUrl.protocol !== 'https:' || callbackUrl.username || callbackUrl.password || callbackUrl.hash) return providerFailure()
       const price = toDecimal(amountMinor)
-      const response = initializeResponse.safeParse(await post(initializePath, {
+      const response = initializeResponse.safeParse(await send(initializePath, signal, {
         locale, currency, price, paidPrice: price, conversationId: reference, basketId: reference,
         callbackUrl: callbackUrl.href, buyer, billingAddress, enabledInstallments: [1],
         basketItems: [{ id: reference, name: description, price, itemType: 'VIRTUAL', category1: 'Services' }],
-      }, signal))
+      }))
       if (!response.success) return providerFailure()
       const { conversationId, token, signature, paymentPageUrl, tokenExpireTime } = response.data
       const page = new URL(paymentPageUrl)
@@ -192,9 +238,9 @@ export function createIyzicoCheckout(net: PluginNetContext, mode: keyof typeof e
       const parsed = refundInputSchema.safeParse(input)
       if (!parsed.success) return providerFailure()
       const { amountMinor, currency, reference, paymentId, locale } = parsed.data
-      const response = refundResponse.safeParse(await post(refundPath, {
+      const response = refundResponse.safeParse(await send(refundPath, signal, {
         paymentId, locale, currency, conversationId: reference, price: toDecimal(amountMinor),
-      }, signal))
+      }))
       if (!response.success) return providerFailure()
       const result = response.data
       if (result.paymentId !== paymentId || result.conversationId !== reference ||

@@ -1,7 +1,7 @@
 import { v } from '@oxog/vld'
 import { defineServer } from '@wrongform/plugin-sdk'
 import type { PaymentCheckoutAccount, PaymentProviderDef, PluginNetContext, PluginSecretContext } from '@wrongform/plugin-sdk'
-import { createIyzicoCheckout, checkoutQuoteSchema, checkoutTokenSchema, parseHostedNotification } from './checkout.js'
+import { createIyzicoCheckout, checkoutQuoteSchema, checkoutTokenSchema, parseHostedNotification, refundReference } from './checkout.js'
 import { iyzicoConfig } from './config.js'
 import type { IyzicoConfig } from './config.js'
 import { paymentField } from './field.js'
@@ -46,8 +46,43 @@ export function createIyzicoProvider(net: PluginNetContext, secrets: Pick<Plugin
     async checkoutAccount(config, signal): Promise<PaymentCheckoutAccount> {
       const { binding, checkout } = await openCheckout(config, signal)
       const { language } = config
+      async function paymentDetails(intentId: string, signal: AbortSignal) {
+        const [reference, token, currency, amount] = intentLocator.parse(intentId.split('.'))
+        const quote = { reference, currency, amountMinor: Number(amount), locale: language }
+        return { quote, result: await checkout.retrieve({ ...quote, token }, signal) }
+      }
+
+      async function capturedPayment(intentId: string, signal: AbortSignal) {
+        const { quote, result } = await paymentDetails(intentId, signal)
+        return result.status === 'captured' ? { ...quote, paymentId: result.paymentId } : null
+      }
+
       return {
         binding, createIsIdempotent: false,
+        refunds: {
+          createIsIdempotent: false,
+          async refundable(intentId, signal) {
+            const payment = await capturedPayment(intentId, signal)
+            if (!payment) return null
+            const { refundedMinor } = await checkout.refundLedger(payment, signal)
+            return { capturedMinor: payment.amountMinor, refundedMinor, currency: payment.currency }
+          },
+          async create(intentId, input, signal) {
+            const payment = await capturedPayment(intentId, signal)
+            if (!payment || input.currency !== payment.currency || input.amountMinor > payment.amountMinor) return unavailable()
+            const { reference, status } = await checkout.refund({ ...input, currency: payment.currency, paymentId: payment.paymentId, locale: language }, signal)
+            return { refundId: reference, amountMinor: input.amountMinor, currency: payment.currency, status }
+          },
+          async read(intentId, refundId, signal) {
+            if (!refundReference.safeParse(refundId).success) return unavailable()
+            const payment = await capturedPayment(intentId, signal)
+            if (!payment) return unavailable()
+            const { entries } = await checkout.refundLedger(payment, signal)
+            const [entry, ...duplicates] = entries.filter(refund => refund.refundId === refundId)
+            if (!entry || duplicates.length) return unavailable()
+            return { refundId, amountMinor: entry.amountMinor, currency: payment.currency, status: 'succeeded' }
+          },
+        },
         async createIntent(input, signal) {
           const quote = checkoutQuoteSchema.parse({ reference: input.reference, currency: input.currency,
             amountMinor: input.amountMinor, locale: language })
@@ -67,10 +102,8 @@ export function createIyzicoProvider(net: PluginNetContext, secrets: Pick<Plugin
           }
         },
         async getIntent(intentId, signal) {
-          const [reference, token, currency, amount] = intentLocator.parse(intentId.split('.'))
-          const amountMinor = Number(amount)
-          const result = await checkout.retrieve({ reference, token, currency, amountMinor, locale: language }, signal)
-          return { status: result.status === 'unconfirmed' ? 'pending' : result.status, currency, amountMinor }
+          const { quote, result } = await paymentDetails(intentId, signal)
+          return { status: result.status === 'unconfirmed' ? 'pending' : result.status, currency: quote.currency, amountMinor: quote.amountMinor }
         },
       }
     },

@@ -246,6 +246,8 @@ iyzico, HPP V3 imzasını etkin ortamın sırrıyla doğrular ve checkout sonucu
 
 İade desteği olan sağlayıcı `PaymentCheckoutAccount.refunds` altında tahsil edilen ve iade edilen tutarları okur, sabit `reference` ile iade başlatır ve sağlayıcı iade kimliğiyle durumu sorgular. Tüm işlemler aynı hesap ve kimlik bilgisi anlık görüntüsünü kullanır. `PaymentRefunds.createIsIdempotent` varsayılan olarak `true` değerindedir ve en az 24 saat sağlayıcı tekrar koruması gerektirir. `false` bildiren checkout ve iade katkıları bir rezervasyonda en fazla bir oluşturma çağrısı alır. Başarılı okumalar ve makbuz tekrarları korunur. Bkz. [ADR 1448](../adr/1448-preserve-single-attempt-payment-reservations.md) ve [ADR 1398](../adr/1398-reserve-administrator-refunds.md).
 
+iyzico, imzalı checkout sonucunu kuruluş hesabındaki Transaction Details kaydıyla eşleştirir. Tek kalem için başarılı iade kayıtlarını toplar ve sağlayıcının bakiye durumuyla karşılaştırır. Refund V2 isteğindeki yerel referans sağlayıcıda ilişkilendirme içindir. İade her rezervasyon için en fazla bir kez gönderilir. Bkz. [ADR 1455](../adr/1455-connect-iyzico-administrator-refunds.md).
+
 `SigningProviderDef.sign(pdf, input, config, signal)` son PDF baytlarını üretir. Belge işçisi etkin sağlayıcının kuruluş yapılandırmasını doğrular ve zaman sınırlı iptal sinyali geçirir. Görünür imza dikdörtgeni PDF noktası, sayfa numarası bir tabanlıdır. Bkz. [ADR 1403](../adr/1403-version-document-signing-policy.md).
 
 `BuilderLintDef.run(schema, context?)` isteğe bağlı `context.isPii(type, version)` ile editöre gelen etkin alan kataloğunun tam sürümündeki PII işaretini sorgulayabilir. Önceki tek parametreli katkılar aynı biçimde çalışır.

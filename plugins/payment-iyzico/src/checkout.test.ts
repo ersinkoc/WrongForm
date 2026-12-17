@@ -164,3 +164,29 @@ test.each([
   await expect(checkout.refund(refund, signal)).rejects.toThrow('iyzico Checkout could not be verified')
   expect(fetch).toHaveBeenCalledTimes(1)
 })
+
+const ledgerInput = { ...quote, locale: 'tr' as const, paymentId: '12345' }
+const ledgerRefund = { refundTxId: 12345001, refundPrice: 1.25, refundStatus: 1, currencyCode: 'TRY', refundConversationId: refund.reference }
+const ledgerItem = { paidPrice: 5.25, refunds: [ledgerRefund] }
+const ledgerPayment = { paymentId: 12345, paymentConversationId: quote.reference, basketId: quote.reference, paymentStatus: 1,
+  fraudStatus: 1, currency: 'TRY', price: 5.25, paidPrice: 5.25, paymentRefundStatus: 'PARTIALLY_REFUNDED', itemTransactions: [ledgerItem] }
+
+test('reads exact minor units and the original refund reference from the iyzico ledger', async () => {
+  const { checkout } = checkoutFixture({ status: 'success', payments: [ledgerPayment] })
+  await expect(checkout.refundLedger(ledgerInput, signal)).resolves.toEqual({
+    refundedMinor: 125, entries: [{ refundId: refund.reference, amountMinor: 125 }],
+  })
+})
+
+test.each([
+  ['different basket', { basketId: 'pmt_01HF7YAT00H2JB9MADD7CVFRYS' }],
+  ['cancelled payment', { cancels: [{ refundPrice: 5.25 }] }],
+  ['multiple items', { itemTransactions: [ledgerItem, ledgerItem] }],
+  ['duplicated refund', { itemTransactions: [{ ...ledgerItem, refunds: [ledgerRefund, ledgerRefund] }] }],
+  ['unsettled refund', { itemTransactions: [{ ...ledgerItem, refunds: [{ ...ledgerRefund, refundStatus: 0 }] }] }],
+  ['different refund currency', { itemTransactions: [{ ...ledgerItem, refunds: [{ ...ledgerRefund, currencyCode: 'EUR' }] }] }],
+  ['inconsistent total', { paymentRefundStatus: 'TOTALLY_REFUNDED' }],
+] as const)('rejects a refund ledger for %s', async (_label, payment) => {
+  const { checkout } = checkoutFixture({ status: 'success', payments: [{ ...ledgerPayment, ...payment }] })
+  await expect(checkout.refundLedger(ledgerInput, signal)).rejects.toThrow('iyzico Checkout could not be verified')
+})

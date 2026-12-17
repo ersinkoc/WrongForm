@@ -768,6 +768,8 @@ Caddy izin sorgusu `GET /api/internal/tls/allowed?domain=<hostname>` yalnız öz
 
 `POST /api/v1/submissions/:id/payment/refunds/:refundId/refresh` aynı yönetim yetkilerini ve boş JSON nesnesini ister. Kaydedilmiş sağlayıcı iadesini özgün hesap üzerinden okur ve aynı makbuzu döndürür. Sonuçlanan kayıtlar doğrudan döner. Sağlayıcı kimliği henüz kaydedilmemiş rezervasyon 409 döndürür. Bkz. [ADR 1400](../adr/1400-confirm-inbox-refunds.md).
 
+iyzico iadesinde doğrulanan bakiye, sağlayıcı panelinden yapılmış iadeleri de içerir. Tutarsız bir sağlayıcı kaydıyla iade oluşturulamaz. Refund V2 sonucu kesinleşmezse aynı ödeme için açık rezervasyon korunur. Bkz. [ADR 1455](../adr/1455-connect-iyzico-administrator-refunds.md).
+
 ### 4.6 Submission'lar (Faz 3)
 
 `GET /api/v1/forms/:id/submissions` için `includePaymentStatus=true` satırlara `paymentStatus`, sayfaya `hasPayments` ekler. `paymentStatus=none|authorized|captured|partially_refunded|refunded` sonucu sayfalamadan önce süzer, aynı alanları ekler ve imleci seçilen ödeme durumuna bağlar. Durum, yanıt detayındaki kayıtlı ödeme hesabıyla aynıdır. Bkz. [ADR 1401](../adr/1401-filter-inbox-payment-status.md).
