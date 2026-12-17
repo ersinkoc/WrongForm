@@ -152,6 +152,7 @@ compose exec -T app wrongform plugins list --database-url-file "$installation" |
     ["core-validators", []],
     ["exports-core", []],
     ["kms-local", []],
+    ["locale-de", []],
     ["locale-ee", []],
     ["locale-en", []],
     ["locale-tr", []],

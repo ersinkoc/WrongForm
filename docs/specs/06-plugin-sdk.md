@@ -36,7 +36,7 @@ Yazma kilidi alındığında dağıtım artefaktları aynı `dist` dizininde ge�
 
 `wrongform-plugin check` kaynak manifest, dağıtım manifesti ve bundle SHA-256 değerlerini eşleştirir. Ardından dağıtım girişlerini gerçek conformance denetiminde çalıştırır.
 
-`wrongform-plugin new <id> --template <field|country|provider|workflow-step>` yeni bir dizin oluşturur. `--directory` üst dizini seçer. WrongForm çalışma alanında `pnpm plugin:new <id>` varsayılan olarak `plugins/` altına yazar ve SDK bağımlılığını workspace üzerinden bağlar. `--directory` bu varsayılanı değiştirebilir. `build`, `check` ve `dev` için `--directory` eklenti kökünü seçer. `check --fixture <dosya>` platform config'i ve şemadan üretilemeyen conformance örneklerini bir JSON nesnesinden okur. `dev` kaynak değişikliğinde bundle ve SRI'ları yeniden üretir.
+`wrongform-plugin new <id> --template <field|country|locale|provider|workflow-step>` yeni bir dizin oluşturur. `--directory` üst dizini seçer. WrongForm çalışma alanında `pnpm plugin:new <id>` varsayılan olarak `plugins/` altına yazar ve SDK bağımlılığını workspace üzerinden bağlar. `--directory` bu varsayılanı değiştirebilir. `build`, `check` ve `dev` için `--directory` eklenti kökünü seçer. `check --fixture <dosya>` platform config'i ve şemadan üretilemeyen conformance örneklerini bir JSON nesnesinden okur. `dev` kaynak değişikliğinde bundle ve SRI'ları yeniden üretir. `locale` şablonunda adres ve telefon metadatası, yazar uygun ülke değerlerini doldurduktan sonra kaydedilir.
 
 ## 2. Manifest
 
@@ -703,6 +703,8 @@ Varsayılan telefon kataloğu ortak `+1` planındaki bölgeleri ulusal alan kodl
 Alan tanımı `pluginDependencies(props, fieldData)` ile kullandığı etkin katkıların eklenti kimliklerini bildirir. Yayın bu kimlikleri sürüm kilidine ekler. `check` alan yoluna bağlı bir kod ve isteğe bağlı mesaj döndürebilir.
 
 Estonya paketi de aynı SDK kayıtlarını kullanır. `locale-ee/isikukood` hassas kişisel kod alanı, `ee.birthDateFromIsikukood` ve `ee.sexFromIsikukood` çevrimdışı WFX fonksiyonlarıdır. `locale-ee/gdpr-notice` ve `locale-ee/gdpr-consent` bağımsız Estonca ve İngilizce uyarlama şablonlarıdır. Bkz. [ADR 1377](../adr/1377-offline-estonian-form-locale.md).
+
+Almanya paketi `locale-de/steuer-id`, `locale-de/ust-idnr` ve `locale-de/plz` alanlarını, Alman adres ve telefon biçimlerini, Almanca mesajları ve bağımsız DSGVO bilgilendirme ile onay şablonlarını kaydeder. Bkz. [ADR 1378](../adr/1378-german-locale-and-locale-scaffold.md).
 
 ## 12. Örnek: `locale-tr` sunucu girişi
 

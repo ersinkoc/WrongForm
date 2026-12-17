@@ -1,0 +1,16 @@
+import { defineRuntime } from '@wrongform/plugin-sdk/client'
+import { field } from './field.js'
+import type { Props } from './field.js'
+import { registerLocales } from './locales.js'
+
+export default defineRuntime(ctx => {
+  ctx.fields.register(field)
+  ctx.fields.registerRenderer<Props, string>('sample-identifier', ({
+    control, ids, value, state, mode, onChange, onBlur,
+  }) => (
+    <input {...control} id={ids.input} aria-labelledby={ids.label} value={value ?? ''} autoComplete="off"
+      disabled={!state.enabled} readOnly={state.readonly || mode !== 'fill'}
+      onChange={event => onChange(event.currentTarget.value)} onBlur={onBlur} />
+  ))
+  registerLocales(ctx.locales)
+})

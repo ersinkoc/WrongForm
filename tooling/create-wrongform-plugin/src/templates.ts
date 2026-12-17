@@ -1,6 +1,7 @@
+import { readFile } from 'node:fs/promises'
 import type { PluginContribution, PluginEntry } from '@wrongform/plugin-sdk'
 
-export const templateNames = ['field', 'country', 'provider', 'workflow-step'] as const
+export const templateNames = ['field', 'country', 'locale', 'provider', 'workflow-step'] as const
 export type TemplateName = (typeof templateNames)[number]
 
 interface Template {
@@ -9,7 +10,7 @@ interface Template {
   readonly sources: Readonly<Record<string, string>>
 }
 
-export function pluginTemplate(name: TemplateName, id: string): Template {
+export async function pluginTemplate(name: TemplateName, id: string): Promise<Template> {
   switch (name) {
     case 'field': return {
       contributes: ['fields'],
@@ -79,6 +80,17 @@ export default defineServer(ctx => {
 })
 `,
       },
+    }
+    case 'locale': {
+      const location = new URL('../templates/locale/', import.meta.url)
+      const files = ['field.ts', 'messages.ts', 'locales.ts', 'consent.ts', 'server.ts', 'runtime.tsx', 'builder.ts'] as const
+      return {
+        contributes: ['fields', 'locales', 'blocks'],
+        entries: { server: './src/server.ts', runtime: './src/runtime.tsx', builder: './src/builder.ts' },
+        sources: Object.fromEntries(await Promise.all(files.map(async file => [
+          `src/${file}`, (await readFile(new URL(`${file}.txt`, location), 'utf8')).replaceAll('__PLUGIN_ID__', id),
+        ]))),
+      }
     }
     case 'provider': return {
       contributes: ['storage'], entries: { server: './src/server.ts' },

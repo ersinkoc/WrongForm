@@ -114,6 +114,7 @@ interface SigningProviderDef {
 - `locale-ee`: `isikukood` (checksum, doğum tarihi ve cinsiyet çıkarımı `ee.birthDateFromIsikukood`), Estonya adres formatı, telefon metadatası, `et` mesajları, GDPR blokları; opsiyonel: Smart-ID / Mobile-ID ile respondent kimlik doğrulaması (doğrulama kanalı olarak; `respondent_sessions.verified.identity`).
 - `locale-ee/isikukood` hassas metin alanıdır. 1–6 önekleri, Gregoryen takvim tarihi ve iki aşamalı mod-11 kontrol hanesi istemci ve sunucuda aynı şekilde doğrulanır. `ee.birthDateFromIsikukood` ve `ee.sexFromIsikukood` geçersiz girdide `null` döndürür; geçerli girdide sırasıyla ISO tarih ve kodda kayıtlı `male` / `female` değeri üretilir. Paket standart dağıtımda yer alır ve yeni kuruluşlarda etkinleştirilir (ADR 1377).
 - `locale-de`: Steuer-ID (checksum), USt-IdNr (biçim), PLZ, Alman adres formatı, `de` mesajları, DSGVO blokları.
+- `locale-de/steuer-id` hassas metin alanı 11 rakam, sıfır olmayan ilk hane ve MOD 11,10 kontrol hanesi ister. `locale-de/ust-idnr`, `DE` ve dokuz rakam biçimini doğrular. `locale-de/plz` ve Almanya adres biçimi baştaki sıfırı koruyan beş rakam kabul eder. Paket standart dağıtımda yer alır ve yeni kuruluşlarda etkinleştirilir (ADR 1378).
 - `tooling/create-wrongform-plugin/templates/locale`: kimlik numarası tipi, adres formatı, telefon metadatası, onay blokları ve mesaj dosyası içeren şablon; README'de "yeni ülke paketi nasıl yazılır" rehberi.
 
 ### 2.7 Entegrasyonlar
@@ -268,12 +269,12 @@ Bölümler: Başlarken, Form oluşturma, Kurallar (ifade dili referansı, `05`'t
 - Kabul kriterleri: Eklenti conformance kontrolü, her iki checksum ağırlığı ve sıfır kalan durumu, geçersiz tarihler, hassas alan etiketi ve Estonya iletişim katkıları doğrulanır.
 
 ### P8-T09 — `locale-de` ve ülke paketi şablonu
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P8-T08
-- Referans: §2.6
-- Dosyalar: `plugins/locale-de/*`, `tooling/create-wrongform-plugin/templates/locale/*`
+- Referans: §2.6, `06 §1, §11–12`, ADR 1378
+- Dosyalar: `plugins/locale-de/*`, `tooling/create-wrongform-plugin/templates/locale/*`, CLI, dağıtım ve kuruluş varsayılanları, README
 - İş: Alman paketi, şablon ve rehber.
-- Kabul kriterleri: Şablondan üretilen boş ülke paketi conformance'tan geçer.
+- Kabul kriterleri: Steuer-ID kontrol hanesi, USt-IdNr biçimi ve baştaki sıfırlı PLZ doğrulanır. Oluşturulan ülke paketi değişiklik yapılmadan derlenir ve conformance denetiminden geçer.
 
 ### P8-T10 — Slack, Teams, Google Sheets
 - [ ] Durum

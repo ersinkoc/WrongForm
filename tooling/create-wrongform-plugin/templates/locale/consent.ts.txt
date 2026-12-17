@@ -1,0 +1,14 @@
+import { defineBlock } from '@wrongform/plugin-sdk/client'
+
+export const consent = defineBlock({
+  name: 'sample-consent', category: 'privacy', label: { en: 'Sample consent choice' },
+  ai: { description: 'Adapt the placeholders for the organization and have legal counsel review before publishing.' },
+  fragment: {
+    rootIds: ['nd_01'],
+    nodes: {
+      nd_01: { id: 'nd_01', kind: 'field', type: 'core-fields/checkbox', typeVersion: 1, key: 'sample_consent',
+        layout: { span: 12 }, label: { en: 'Consent choice' },
+        props: { text: { en: 'I consent to [Processing activity] for [Purpose].' } } },
+    },
+  },
+})

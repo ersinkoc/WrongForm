@@ -26,7 +26,7 @@ async function installedVersion(name: string): Promise<string> {
 export async function scaffoldPlugin(options: ScaffoldOptions): Promise<string> {
   const { author, workspace } = options
   const id = pluginIdSchema.parse(options.id)
-  const template = pluginTemplate(options.template, id)
+  const template = await pluginTemplate(options.template, id)
   const toolMetadata = new URL('../package.json', import.meta.url)
   const toolVersion = metadataSchema.parse(JSON.parse(await readFile(toolMetadata, 'utf8'))).version
   const dependency = (name: string) => workspace ? 'workspace:*' : installedVersion(name)

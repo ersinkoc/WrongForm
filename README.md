@@ -62,6 +62,19 @@ pnpm build
 
 Use `pnpm dev:services` for the PostgreSQL and Mailpit fixtures used by integration tests. Run `pnpm test:db` with that PostgreSQL service available. [Repository working rules](AGENTS.md)
 
+## Write a country plugin
+
+Generate a locale starter from the workspace root. Replace `xx` with the lowercase country code.
+
+```sh
+pnpm plugin:new locale-xx --template locale
+pnpm install
+pnpm --filter wrongform-plugin-locale-xx build
+pnpm --filter wrongform-plugin-locale-xx check
+```
+
+Add your identifier rule in `src/field.ts`, verified address and phone formats in `src/locales.ts`, and translations in `src/messages.ts`. Customize the consent block in `src/consent.ts` before using it. Run the generated conformance test with `pnpm --filter wrongform-plugin-locale-xx test`. The built-in German and Estonian packages show complete examples. [Plugin SDK](docs/specs/06-plugin-sdk.md)
+
 ## Architecture and documentation
 
 WrongForm is a TypeScript monorepo built around a small kernel that manages plugins, permissions, and persistence. Field types, storage adapters, and AI providers are delivered as plugins. The shared form engine evaluates rules on the server and in the browser. The React administration and respondent apps use Tailwind CSS, and the administration UI uses Radix primitives. PostgreSQL stores tenant data and the job queue.

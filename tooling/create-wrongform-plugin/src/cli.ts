@@ -37,7 +37,7 @@ app.command('new')
   .describe('Create a plugin project')
   .argument('<id>', 'Plugin identifier')
   .option('--directory <path>', 'Parent directory', { default: workspaceRoot ?? process.cwd() })
-  .option('--template <name>', 'field, country, provider or workflow-step', { default: 'field' })
+  .option('--template <name>', 'field, country, locale, provider or workflow-step', { default: 'field' })
   .option('--author <name>', 'Plugin author', { default: 'WrongForm plugin author' })
   .option('--workspace', 'Use local WrongForm workspace packages')
   .action(async ({ args, options }) => {

@@ -1,0 +1,7 @@
+export const messages: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+  en: {
+    'form.addressCountry': 'Country or territory',
+    'form.chooseAddressCountry': 'Choose a country or territory',
+    'form.addressUnavailable': 'Address options are unavailable for this field.',
+  },
+}

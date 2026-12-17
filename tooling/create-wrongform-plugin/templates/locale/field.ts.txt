@@ -1,0 +1,13 @@
+import { v } from '@oxog/vld'
+import { defineFieldType } from '@wrongform/plugin-sdk/client'
+
+const propsSchema = v.strictObject({})
+const valueSchema = v.string()
+export type Props = v.infer<typeof propsSchema>
+
+export const field = defineFieldType<Props, string>({
+  name: 'sample-identifier', version: 1, kind: 'field', category: 'locale', icon: 'text', pii: true,
+  label: { en: 'Sample local identifier' }, propsSchema, defaultProps: {}, exprType: 'string',
+  valueSchema: () => valueSchema, normalize: value => typeof value === 'string' ? value.trim() : '',
+  ai: { description: 'Sample local identifier. Implement the country-specific validation before use.' },
+})

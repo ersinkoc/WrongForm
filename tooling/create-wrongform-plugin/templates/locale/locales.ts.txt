@@ -1,0 +1,10 @@
+import type { AddressFormatDef, LocaleRegistry, PhoneMetaDef } from '@wrongform/plugin-sdk/client'
+import { messages } from './messages.js'
+
+const formats: { readonly address?: AddressFormatDef; readonly phone?: PhoneMetaDef } = {}
+
+export function registerLocales(locales: LocaleRegistry) {
+  if (formats.address) locales.registerAddressFormat(formats.address)
+  if (formats.phone) locales.registerPhoneMeta(formats.phone)
+  for (const [locale, dictionary] of Object.entries(messages)) locales.registerMessages(locale, dictionary)
+}

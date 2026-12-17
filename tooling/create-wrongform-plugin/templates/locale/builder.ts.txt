@@ -1,0 +1,7 @@
+import { defineBuilder } from '@wrongform/plugin-sdk/client'
+import { field } from './field.js'
+
+export default defineBuilder(ctx => {
+  ctx.fields.register(field)
+  ctx.palette.add({ type: '__PLUGIN_ID__/sample-identifier', group: 'locale', keywords: ['identifier'] })
+})

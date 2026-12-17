@@ -15,6 +15,7 @@ async function withCli(run: (directory: string, executable: string) => Promise<v
   const directory = await mkdtemp(join(tmpdir(), 'wrongform-cli-'))
   try {
     await symlink(fileURLToPath(new URL('../node_modules', import.meta.url)), join(directory, 'node_modules'), 'junction')
+    await symlink(fileURLToPath(new URL('../templates', import.meta.url)), join(directory, 'templates'), 'junction')
     await writeFile(join(directory, 'package.json'), '{"type":"module","version":"0.0.0"}')
     await mkdir(join(directory, 'dist'))
     const executable = join(directory, 'dist', 'cli.js')
@@ -42,6 +43,12 @@ test('runs new, build and check for every template through the CLI', async () =>
       const checked = await invoke('check', '--directory', path)
       expect(checked.stdout).toContain('Plugin conformance passed')
       const manifest = await readFile(join(path, 'wrongform.plugin.ts'), 'utf8')
+      if (template === 'locale') {
+        expect(manifest).toContain('"./src/runtime.tsx"')
+        await expect(readFile(join(path, 'src', 'locales.ts'), 'utf8')).resolves.toContain('registerPhoneMeta')
+        await expect(readFile(join(path, 'src', 'messages.ts'), 'utf8')).resolves.toContain('form.addressCountry')
+        await expect(readFile(join(path, 'src', 'consent.ts'), 'utf8')).resolves.toContain('core-fields/checkbox')
+      }
       await expect(invoke('new', id, '--workspace')).rejects.toMatchObject({ code: 1 })
       expect(await readFile(join(path, 'wrongform.plugin.ts'), 'utf8')).toBe(manifest)
     }))

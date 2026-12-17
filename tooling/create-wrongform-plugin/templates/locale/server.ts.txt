@@ -1,0 +1,10 @@
+import { defineServer } from '@wrongform/plugin-sdk'
+import { consent } from './consent.js'
+import { field } from './field.js'
+import { registerLocales } from './locales.js'
+
+export default defineServer(ctx => {
+  ctx.fields.register(field)
+  ctx.blocks.register(consent)
+  registerLocales(ctx.locales)
+})

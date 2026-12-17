@@ -133,6 +133,12 @@
       "trust": "core",
       "permissions": []
     },
+    "locale-de": {
+      "package": "@wrongform/plugin-locale-de",
+      "version": "0.1.0",
+      "trust": "core",
+      "permissions": []
+    },
     "locale-ee": {
       "package": "@wrongform/plugin-locale-ee",
       "version": "0.1.0",
