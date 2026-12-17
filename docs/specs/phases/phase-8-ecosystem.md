@@ -301,9 +301,16 @@ Bölümler: Başlarken, Form oluşturma, Kurallar (ifade dili referansı, `05`'t
 - İş: taşıma, kimlik, araçlar, kaynaklar, audit.
 - Kabul kriterleri: Claude ve en az bir başka MCP istemcisiyle E2E: açıklamadan form oluşturma, değişiklik önerme ve uygulama, submission sorgulama; sensitive alan hiçbir araçtan dönmez.
 
+### P8-T05a — Yayımlanmış formdan ödeme tutarını hesapla
+- [x] Durum
+- Bağımlılık: P8-T00
+- Referans: §2.4, `06`, `07`, ADR 1392
+- Dosyalar: ödeme şemaları, eklenti katkısı, kural motorunun gönderim görünümü, yanıt oturumu rotası ve PostgreSQL entegrasyonu
+- Kabul kriterleri: Etkin yanıt oturumu yalnız kendi yayımlanmış formundan hesaplanan tutarı alır. Yalnız gönderim yolundaki görünür ve etkin tek ödeme alanı geçerlidir. Tutar pozitif, güvenli tam sayı ve desteklenen para birimindedir. İstek üstverisi ödeme tutarını belirleyemez.
+
 ### P8-T05 — Ödeme çekirdeği ve `payment-stripe`
 - [ ] Durum
-- Bağımlılık: P8-T00
+- Bağımlılık: P8-T05a
 - Referans: §2.4
 - Dosyalar: `packages/plugin-sdk/src/payments.ts`, `apps/server/src/services/payments/*`, `plugins/payment-stripe/*`
 - İş: registry, intent ucu, submit doğrulaması, webhook'lar, iade aksiyonu, CSP genişletmesi.

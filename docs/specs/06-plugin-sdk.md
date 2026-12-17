@@ -199,6 +199,8 @@ Tekrar içindeki doğrulamada `FieldValidationContext.siblingValues?.()` aynı g
 | `httpRoutes` | server | `route(method, path, handler, opts)` | `/api/v1/plugins/<id>/...` altında |
 | `jobs` | server | `define(name, schema, handler, opts)` | |
 
+Ödeme eklentisi kendi `payment-<sağlayıcı>/payment` alanında `paymentFieldPropsSchema` ve `expressions: { amount: 'money' }` kullanır. Form tutarı motor tarafından hesaplanır. Sunucu aktif alanı sahibi olan eklentinin kayıtlı ödeme sağlayıcısına bağlar. Bkz. [ADR 1392](../adr/1392-bind-form-payment-quotes.md).
+
 `BuilderLintDef.run(schema, context?)` isteğe bağlı `context.isPii(type, version)` ile editöre gelen etkin alan kataloğunun tam sürümündeki PII işaretini sorgulayabilir. Önceki tek parametreli katkılar aynı biçimde çalışır.
 
 `workflowSteps.register(def)` bir VLD config şeması, ayrıştırılabilir varsayılan config, kategori, ilan edilen sonuçlar ve `enter` işlevi alır. Akış bağlamı anlık görüntüde ifade değerlendirmesi ve mevcut akış zamanından sabit süre hesabı sağlar. `durationMilliseconds` ve `workflowStepIdSchema` saf motor ile ortak doğrulamayı sağlar. Adımın `canWait` ve `branches(config)` metaverisi yayımlama denetimine girer. Ayrım ve birleşme sonuçları saf motor tarafından işlenir. Builder bileşeni etkin adım yapılandırması ile okunabilir dal ve alan seçenekleri alır ve değişiklikleri konağa verir. Bkz. [ADR 0734](../adr/0734-workflow-step-inspector-contract.md). Bkz. [ADR 0728](../adr/0728-workflow-control-step-context.md).

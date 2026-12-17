@@ -127,6 +127,7 @@ import { createRespondentDatasetRoute } from './services/respondent/session-data
 import { startAnalyticsRollupWorker } from './services/respondent/analytics-rollup.js'
 import { startAnalyticsPartitionWorker } from './services/respondent/analytics-partitions.js'
 import { createRespondentAnalyticsRoute } from './services/respondent/session-analytics-route.js'
+import { createRespondentPaymentQuoteRoute } from './services/payments/quote-route.js'
 import { createRespondentDraftRoute } from './services/respondent/session-draft-route.js'
 import { createRespondentEditRoutes } from './services/submissions/respondent-edit.js'
 import { createRespondentSubmitRoute } from './services/submissions/submission-route.js'
@@ -731,6 +732,8 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
           createRespondentRemoteValidatorRoute({ database, kernel, contactKeys: responseKeys, ...(options.tenantContent && { content: options.tenantContent }) }),
           createRespondentDatasetRoute({ database, kernel, contactKeys: responseKeys, ...(options.tenantContent && { content: options.tenantContent }) }),
           createRespondentDataSourceRoute({ database, kernel, contactKeys: responseKeys, ...(options.tenantContent && { content: options.tenantContent }) }),
+          createRespondentPaymentQuoteRoute({ database, kernel, contactKeys: responseKeys,
+            ...(options.tenantContent && { content: options.tenantContent }) }),
           createRespondentSubmitRoute({ database, kernel, masterKey, protection: responseValues, contactKeys: responseKeys, publicUrl: new URL(config.publicUrl), documentsAvailable: storage !== undefined,
             ...(config.security.confirmationRedirectOrigins && { confirmationRedirectOrigins: config.security.confirmationRedirectOrigins }),
             ...(submissionGuard && { guard: submissionGuard }), ...(telemetry && { rejectedSpam: telemetry.rejectSubmissionSpam }),

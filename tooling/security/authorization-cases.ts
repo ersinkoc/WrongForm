@@ -591,6 +591,13 @@ export const authorizationCases = [
       'validateRespondentField', 'readRespondentOptions', 'readRespondentDatasetOptions', 'submitRespondentForm'],
   },
   {
+    id: 'respondent-payment-quote-contract',
+    file: 'packages/postgres/src/payment-quote.integration.test.ts',
+    title: 'quotes a published payment from the authorized respondent path and values',
+    scenario: 'A bound respondent session supplies the published form, active field path and authoritative quote without trusting an injected amount.',
+    operations: ['quoteRespondentPayment'],
+  },
+  {
     id: 'respondent-analytics-authority-matrix-contract',
     file: 'packages/postgres/src/respondent-analytics.integration.test.ts',
     title: 'stores authorized analytics metadata for the pinned publication',

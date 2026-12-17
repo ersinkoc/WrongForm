@@ -105,8 +105,12 @@ test('server replay discards hidden, disabled, excess repeat and skipped page da
   expect(engine(schema, { initialValues: values }).collectSubmission().error).toContainEqual(expect.objectContaining({
     code: 'core.page_unvisited', path: ['pg_03'],
   }))
-  expect(engine(schema, { mode: 'submission', initialValues: values }).collectSubmission().data)
-    .toEqual({ switcher: 'done', derived: 'done-kept', rows: [{ name: 'Ada' }] })
+  const submission = createSubmissionFormEngine(engineInput(schema, { initialValues: values }))
+  expect(submission.collectSubmission().data).toEqual({ switcher: 'done', derived: 'done-kept', rows: [{ name: 'Ada' }] })
+  expect(submission.getActiveSubmission()?.values).toEqual({ switcher: 'done', derived: 'done-kept', rows: [{ name: 'Ada' }] })
+  expect(submission.getActiveSubmission()?.fields.map(({ node, context }) => [node.key, context.path])).toEqual([
+    ['switcher', ['switcher']], ['derived', ['derived']], ['name', ['rows', 0, 'name']],
+  ])
 })
 
 test('uses server-owned prefill and URL inputs for computed answers', () => {

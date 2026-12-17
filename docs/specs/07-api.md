@@ -755,6 +755,8 @@ Doğrulama, doğru kanıtı bulduğunda güncel ETag'i döndürür ve `verifiedA
 
 Caddy izin sorgusu `GET /api/internal/tls/allowed?domain=<hostname>` yalnız özel TLS dinleyicisinde vardır. İç ağdan gelen doğrulanmış ve etkin alan adı isteği gövdesiz `200`, diğerleri gövdesiz `404` alır. Sorgu, sertifika durumunu güncellemez. Bkz. [ADR 0409](../adr/0409-private-tls-permission-listener.md).
 
+`POST /api/public/v1/sessions/:id/payments/quote` oturumun Bearer kanıtıyla `{ values }` alır. Sunucu, oturumun sabit yayınında gönderim yolundaki tek etkin ödeme alanını değerlendirir ve `{ fieldId, fieldPath, provider, amountMinor, currency, mode, description }` döndürür. Geçersiz fiyat veya alan seçimi 422, kullanılamayan katkı 503 verir. Bkz. [ADR 1392](../adr/1392-bind-form-payment-quotes.md).
+
 ### 4.6 Submission'lar (Faz 3)
 
 Yanıt düzenleyicisi atanmış özgün yayımı, yanıt değerlerini ve sabit veri seçeneklerini kullanır. Durum, atama, etiket, değer ve zaman çizelgesi aynı hedef işleminde yazılır. Atanacak üyeler, etkin eklentiler, şifreleme ve hassas okuma denetimi birincilden çözülür. Bkz. [ADR 1017](../adr/1017-route-managed-response-edits.md).

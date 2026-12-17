@@ -328,3 +328,5 @@ export { workflowTrackingResponseSchema, workflowTrackingStepSchema } from '@wro
 export { workflowAnalyticsListSchema, workflowAnalyticsSchema } from '@wrongform/schema'
 
 export { normalizeJsonSchema } from '@wrongform/schema'
+
+export { paymentFieldPropsSchema, paymentQuoteAmountSchema } from '@wrongform/schema'
