@@ -183,6 +183,8 @@ Bölümler: Başlarken, Form oluşturma, Kurallar (ifade dili referansı, `05`'t
 
 API referansı, paketli sunucunun aynı CI koşusunda ürettiği OpenAPI belgesinden beslenir. Arama yöntem, yol, açıklama ve işlem kimliğini kapsar. İşlem kimliği doğrudan bölüm bağlantısıdır. Arayüz İngilizce ve Türkçedir. Dışa aktarılan belge indirilebilir (ADR 1438).
 
+SDK referansı, yayımlanan SDK girişlerinin TypeScript deklarasyonlarından üretilir. Dışa aktarılan ad, erişilebilir girişler ve ilgili deklarasyon birlikte gösterilir. Referans arama, giriş filtresi ve doğrudan bağlantı sunar (ADR 1439).
+
 ## 3. Görevler
 
 ### P8-T00 — Faz 8 geliştirmesini başlat
@@ -789,9 +791,17 @@ API referansı, paketli sunucunun aynı CI koşusunda ürettiği OpenAPI belgesi
 - Kabul kriterleri: Paketli OpenAPI belgesindeki her HTTP işlemi statik sitede bulunur. Arama ve bölüm bağlantıları mobilde ve klavyeyle çalışır. İstek ve yanıt sözleşmesi, kimlik doğrulama kapısı ve ham OpenAPI belgesi erişilebilir. Paketli dağıtımla aynı CI koşusu statik çıktıyı üretir.
 - Doğrulama: Paketli belgedeki 472 işlemin tamamı üretim sayfasında listelendi. Chromium 390 pikselde aramayı, klavyeyle seçimi, doğrudan bağlantıyı ve dil geçişini doğruladı. Axe bulgu vermedi. İndirilen OpenAPI kaynak belgeyle bayt düzeyinde eşleşti. `pnpm verify` ve `actionlint` geçti.
 
+### P8-T15b — Yayımlanan deklarasyonlardan SDK referansını üret
+- [x] Durum
+- Bağımlılık: P8-T14a, P8-T14b, P8-T15a
+- Referans: §2.9, `06`, ADR 1436, ADR 1439
+- Dosyalar: `apps/docs/*`, `.github/workflows/ci.yml`
+- Kabul kriterleri: Ana SDK ve `/client` girişlerinin dışa aktardığı her ad referansta yer alır. Paylaşılan tanımlar bir kez görünür ve erişilebilir tüm girişleri gösterir. Takma adlar aranabilir ve doğrudan bağlanabilir. Derleme ürünü TypeScript deklarasyonlarını gösterir. Sayfa İngilizce ve Türkçe gezinme sunar.
+- Doğrulama: Katalog, ana girişte 382 ve istemci girişinde 124 dışa aktarım adı için derlenen deklarasyonlarla birebir eşleşti. 11 takma ad dahil 382 benzersiz giriş doğrulandı. Mobil Chromium, gezinme, giriş filtresi, arama ve doğrudan bağlantıyı sınadı. Axe, `pnpm verify` ve `actionlint` geçti.
+
 ### P8-T15 — Dokümantasyon sitesi
 - [ ] Durum
-- Bağımlılık: P8-T14, P8-T15a
+- Bağımlılık: P8-T14, P8-T15a, P8-T15b
 - Referans: §2.9
 - Dosyalar: `apps/docs/*`
 - İş: tüm bölümler, iki dil, referansların üretimi, arama.

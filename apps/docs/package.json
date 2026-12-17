@@ -8,7 +8,7 @@
     "dev": "vite",
     "preview": "vite preview",
     "typecheck": "node ../../node_modules/typescript-native/bin/tsc --noEmit",
-    "lint": "eslint src vite.config.ts"
+    "lint": "eslint src scripts vite.config.ts"
   },
   "dependencies": {
     "@oxog/vld": "3.3.3",
@@ -18,9 +18,11 @@
   },
   "devDependencies": {
     "@playwright/test": "1.65.1",
+    "@wrongform/plugin-sdk": "workspace:*",
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
     "axe-core": "4.14.1",
+    "typescript": "6.0.3",
     "vite": "8.4.0"
   }
 }

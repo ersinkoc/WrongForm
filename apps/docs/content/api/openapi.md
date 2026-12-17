@@ -40,7 +40,7 @@ The generator supports object properties, unions, tuples, and local schema refer
 Build the static reference from the downloaded document. The site provides search, operation links, and the original OpenAPI download.
 
 ```sh
-pnpm exec turbo run build --filter=@wrongform/ui
+pnpm exec turbo run build --filter=@wrongform/ui --filter=@wrongform/plugin-sdk
 WRONGFORM_DOCS_OPENAPI="$PWD/wrongform.openapi.json" pnpm --filter @wrongform/docs build
 pnpm --filter @wrongform/docs preview --host 127.0.0.1 --port 4176
 ```

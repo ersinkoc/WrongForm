@@ -18,6 +18,7 @@
 .brand { color: var(--wf-color-text); font-size: 1.25rem; font-weight: 750; letter-spacing: -0.05em; text-decoration: none; }
 .topLinks > a { color: var(--wf-color-muted); font-size: 0.875rem; text-decoration: none; }
 .topLinks > a:hover { text-decoration: underline; }
+.topLinks > a[aria-current] { color: var(--wf-color-primary); font-weight: 650; }
 .languages { gap: 0.2rem; padding: 0.25rem; border-radius: 0.55rem; background: var(--wf-color-background); }
 .languages a { padding: 0.25rem 0.55rem; border-radius: 0.35rem; font-size: 0.75rem; font-weight: 650; text-decoration: none; }
 .languages a[aria-current] { background: var(--wf-color-surface); color: var(--wf-color-text); }
@@ -39,6 +40,10 @@
 .endpointList a:focus-visible { outline-offset: -2px; }
 .endpointLabel { display: grid; gap: 0.22rem; min-inline-size: 0; }
 .endpointLabel code { overflow: hidden; color: var(--wf-color-muted); font-size: 0.72rem; white-space: nowrap; text-overflow: ellipsis; }
+.sdkList a { grid-template-columns: minmax(0, 1fr); }
+.sdkList .endpointLabel { grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 0.5rem; }
+.sdkList .endpointLabel code { color: var(--wf-color-text); font-size: 0.82rem; }
+.sdkList .endpointLabel span { color: var(--wf-color-muted); font-size: 0.72rem; }
 .method { inline-size: fit-content; color: var(--wf-color-primary); background: color-mix(in srgb, currentColor 9%, transparent); border-radius: 0.3rem; padding: 0.23rem 0.4rem; font-size: 0.6875rem; font-weight: 700; }
 .method[data-method='POST'] { color: var(--wf-color-success); }
 .method[data-method='DELETE'] { color: var(--wf-color-danger); }
@@ -50,6 +55,8 @@
 .operationId, .muted, .auth dt { font-size: 0.875rem; color: var(--wf-color-muted); overflow-wrap: anywhere; }
 .auth { margin: 1rem 0 0; }
 .auth dd { margin: 0.2rem 0 0; font-weight: 620; }
+.auth div + div { margin-block-start: 0.8rem; }
+.exportDescription { white-space: pre-wrap; overflow-wrap: anywhere; }
 .section { display: grid; gap: 0.65rem; border-block-start: 1px solid color-mix(in srgb, var(--wf-color-border) 35%, transparent); }
 .section h3 { margin: 0 0 0.25rem; font-size: 1.15rem; }
 .response, .media { display: grid; gap: 0.5rem; min-inline-size: 0; }
@@ -62,6 +69,8 @@
 .schema { max-block-size: 24rem; max-inline-size: 100%; margin: 0; overflow: auto; padding: 0.75rem; background: var(--wf-color-background); font-size: 0.8rem; }
 
 @media (max-width: 46rem) {
+  .topLinks { gap: 0.55rem; }
+  .topLinks > a { font-size: 0.8125rem; }
   .layout { grid-template-columns: minmax(0, 1fr); }
   .sidebar { position: static; }
   .endpointList { max-block-size: 12.5rem; }

@@ -3,12 +3,13 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium, expect as browserExpect } from '@playwright/test'
-import type { Browser } from '@playwright/test'
+import type { Browser, Page } from '@playwright/test'
 import axe from 'axe-core'
 import { build, preview } from 'vite'
 import type { PreviewServer } from 'vite'
 import { expect, test, vi } from 'vitest'
 import { parseHttpReference } from './http-reference-data.js'
+import { parseSdkReference } from './sdk-reference-data.js'
 
 declare global { interface Window { axe?: typeof axe } }
 
@@ -24,7 +25,17 @@ const fixture = {
   },
 }
 
-test('builds a searchable, keyboard usable reference with deep links and the original OpenAPI document', async () => {
+async function checkAccessibility(page: Page) {
+  await page.addScriptTag({ content: axe.source })
+  const violations = await page.evaluate(async () => {
+    if (!window.axe) throw new Error('Accessibility checks did not load')
+    const { violations } = await window.axe.run({ runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'] })
+    return violations.map(({ id, nodes }) => ({ id, targets: nodes.map(node => node.target) }))
+  })
+  expect(violations).toEqual([])
+}
+
+test('builds HTTP and SDK references with searchable entries and direct links', async () => {
   const root = fileURLToPath(new URL('../', import.meta.url))
   const directory = await mkdtemp(join(tmpdir(), 'wrongform-http-reference-'))
   const outDir = join(directory, 'site')
@@ -41,6 +52,7 @@ test('builds a searchable, keyboard usable reference with deep links and the ori
     vi.stubEnv('NODE_ENV', 'production')
     try { await build({ root, build: { outDir, emptyOutDir: false }, logLevel: 'silent' }) } finally { vi.unstubAllEnvs() }
     expect(await readFile(join(outDir, 'openapi.json'), 'utf8')).toBe(original)
+    const sdk = parseSdkReference(JSON.parse(await readFile(join(outDir, 'sdk-reference.json'), 'utf8')))
     server = await preview({ root, build: { outDir }, preview: { host: '127.0.0.1', port: 0 }, logLevel: 'silent' })
     const address = server.httpServer.address()
     if (!address || typeof address === 'string') throw new Error('Reference preview did not open a TCP port')
@@ -70,13 +82,27 @@ test('builds a searchable, keyboard usable reference with deep links and the ori
     await page.goto(`${url}api.html?lang=tr#createForm`)
     await browserExpect(page.getByRole('heading', { name: create.summary, exact: true })).toBeVisible()
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390)
-    await page.addScriptTag({ content: axe.source })
-    const violations = await page.evaluate(async () => {
-      if (!window.axe) throw new Error('Accessibility checks did not load')
-      const { violations } = await window.axe.run({ runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'] })
-      return violations.map(({ id, nodes }) => ({ id, targets: nodes.map(node => node.target) }))
-    })
-    expect(violations).toEqual([])
+    await checkAccessibility(page)
+
+    await page.getByRole('link', { name: 'Eklenti SDK’sı' }).click()
+    await browserExpect(page.getByRole('heading', { name: 'Eklenti SDK referansı' })).toBeVisible()
+    await page.getByRole('link', { name: 'EN', exact: true }).click()
+    const exports = page.getByRole('navigation', { name: 'SDK exports' })
+    await browserExpect(exports.getByRole('link')).toHaveCount(sdk.entries.length)
+    await page.getByRole('combobox', { name: 'Package entry' }).click()
+    await page.getByRole('option', { name: '@wrongform/plugin-sdk/client', exact: true }).click()
+    await browserExpect(exports.getByRole('link')).toHaveCount(sdk.entries.filter(entry => entry.imports.includes('@wrongform/plugin-sdk/client')).length)
+    await page.getByRole('searchbox', { name: 'Search SDK exports' }).fill('BuilderContext')
+    await browserExpect(exports.getByRole('link')).toHaveCount(1)
+    await exports.getByRole('link').click()
+    await browserExpect(page).toHaveURL(/#BuilderContext$/u)
+    await browserExpect(page.getByRole('main').locator('pre')).toContainText('interface BuilderContext')
+    await browserExpect(page.getByRole('main').getByText('@wrongform/plugin-sdk/client', { exact: true })).toBeVisible()
+    await page.goto(`${url}sdk.html?lang=tr#mcpSubmissionQuerySchema`)
+    await browserExpect(page.getByRole('heading', { name: 'mcpSubmissionQuerySchema', exact: true })).toBeVisible()
+    await browserExpect(page.getByRole('link', { name: 'SDK kataloğunu indir' })).toHaveAttribute('href', './sdk-reference.json')
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390)
+    await checkAccessibility(page)
     expect(errors).toEqual([])
   } finally {
     try { await browser?.close() } finally {

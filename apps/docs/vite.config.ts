@@ -1,46 +1,55 @@
+import { existsSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vite'
 import type { Plugin } from 'vite'
+import { buildSdkReference } from './scripts/sdk-reference.js'
 import { parseHttpReference } from './src/http-reference-data.js'
+import { parseSdkReference } from './src/sdk-reference-data.js'
 
-function packagedOpenApi(): Plugin {
-  const source = process.env.WRONGFORM_DOCS_OPENAPI
-  let contract: string | undefined
-  async function load() {
-    if (!source || contract) return contract
-    const json = await readFile(source, 'utf8')
-    parseHttpReference(JSON.parse(json))
-    contract = json
-    return contract
-  }
+function referenceAsset(fileName: string, load: () => Promise<string | undefined>): Plugin {
   return {
-    name: 'wrongform-packaged-openapi',
+    name: `wrongform-reference:${fileName}`,
     async configureServer(server) {
       const json = await load()
       if (!json) return
-      server.middlewares.use('/openapi.json', (_request, response) => {
+      server.middlewares.use(`/${fileName}`, (_request, response) => {
         response.setHeader('content-type', 'application/json; charset=utf-8')
         response.end(json)
       })
     },
     async generateBundle() {
       const json = await load()
-      if (json) this.emitFile({ type: 'asset', fileName: 'openapi.json', source: json })
+      if (json) this.emitFile({ type: 'asset', fileName, source: json })
     },
   }
 }
 
-export default defineConfig({
+const sdk = new URL('../../packages/plugin-sdk/', import.meta.url)
+
+export default defineConfig(({ command }) => ({
   base: './',
-  plugins: [packagedOpenApi()],
+  plugins: [
+    referenceAsset('openapi.json', async () => {
+      const source = process.env.WRONGFORM_DOCS_OPENAPI
+      if (!source) return undefined
+      const json = await readFile(source, 'utf8')
+      parseHttpReference(JSON.parse(json))
+      return json
+    }),
+    referenceAsset('sdk-reference.json', async () => {
+      if (command === 'serve' && !existsSync(new URL('dist/index.d.ts', sdk))) return undefined
+      return JSON.stringify(parseSdkReference(await buildSdkReference(sdk)))
+    }),
+  ],
   build: {
     rolldownOptions: {
       input: {
         gallery: fileURLToPath(new URL('index.html', import.meta.url)),
         api: fileURLToPath(new URL('api.html', import.meta.url)),
+        sdk: fileURLToPath(new URL('sdk.html', import.meta.url)),
       },
-      // The gallery is a client-only application, including the Radix primitives.
+      // These pages use client-only React and Radix primitives.
       checks: { moduleLevelDirective: false },
       output: {
         strictExecutionOrder: true,
@@ -50,4 +59,4 @@ export default defineConfig({
       },
     },
   },
-})
+}))
