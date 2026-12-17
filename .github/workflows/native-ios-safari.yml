@@ -10,6 +10,7 @@ on:
         options:
           - macos-15-intel
           - macos-15
+          - macos-26
   push:
     branches: [main]
     paths:
@@ -31,10 +32,11 @@ permissions:
 jobs:
   safari-ios-16:
     name: Safari on iOS 16.0
-    runs-on: ${{ inputs.runner == 'macos-15' && 'macos-15' || 'macos-15-intel' }}
+    runs-on: ${{ inputs.runner == 'macos-26' && 'macos-26' || inputs.runner == 'macos-15' && 'macos-15' || 'macos-15-intel' }}
     timeout-minutes: 35
     env:
-      DEVELOPER_DIR: /Applications/Xcode_16.4.app/Contents/Developer
+      DEVELOPER_DIR: ${{ inputs.runner == 'macos-26' && '/Applications/Xcode_26.6.app/Contents/Developer' || '/Applications/Xcode_16.4.app/Contents/Developer' }}
+      EXPECTED_ARCHITECTURE: ${{ (inputs.runner == 'macos-15' || inputs.runner == 'macos-26') && 'arm64' || 'x64' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -50,8 +52,13 @@ jobs:
         run: |
           brew install postgresql@19 caddy mailpit
           printf '%s/bin\n' "$(brew --prefix postgresql@19)" >> "$GITHUB_PATH"
-      - name: Enable the bundled Safari driver
-        run: sudo /usr/bin/safaridriver --enable
+      - name: Record the toolchain and enable the bundled Safari driver
+        run: |
+          test "$(node -p 'process.arch')" = "$EXPECTED_ARCHITECTURE"
+          sw_vers -productVersion
+          xcodebuild -version
+          /usr/bin/safaridriver --version
+          sudo /usr/bin/safaridriver --enable
       - name: Build the installation
         run: pnpm exec turbo run build --filter=@wrongform/deployment --filter=@wrongform/admin --filter=@wrongform/runtime --filter=@wrongform/sdk
       - name: Install the iOS 16.0 Simulator runtime
@@ -60,7 +67,6 @@ jobs:
         id: iphone-journey
         shell: bash
         env:
-          EXPECTED_ARCHITECTURE: ${{ inputs.runner == 'macos-15' && 'arm64' || 'x64' }}
           WRONGFORM_NATIVE_IOS_DIAGNOSTICS: ${{ runner.temp }}/wrongform-ios-simulator
         run: |
           report="$RUNNER_TEMP/wrongform-native-ios-safari.json"

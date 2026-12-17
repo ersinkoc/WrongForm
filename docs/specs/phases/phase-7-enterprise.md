@@ -4943,6 +4943,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Yalnız koşunun aygıtını kapatma ve silme komutlarına ayrı ayrı 30 saniye verilir. Kapatma tamamlanmazsa silme denenir. Silme başarısız olursa yeni aygıt oluşturulmaz. Yedek aygıtı başlatma komutu 60 saniye ile sınırlıdır. `Booted` beklerken tek durum sorgusu en fazla 10 saniye sürer ve sorgular için toplam üç dakika ayrılır. Süresi dolan aşama günlüğe yazılır. Uygulama yalnız başarılı açılış denetiminden sonra başlar.
 - Yerel doğrulama: 75 hedefli test geçti. Dört senaryo kapatma, silme, yedek aygıtı başlatma ve durum sorgusu zaman aşımlarında doğru aşamanın kaydedildiğini ve koşunun kapsamına ait aygıtlarla sınırlı kaldığını doğruladı. [Önceki Intel koşusu](https://github.com/ersinkoc/WrongForm/actions/runs/49947804329/job/153951805854)
 
+### P7-T16grah — iOS 16.0 provasını macOS 26 ARM64 imajında dene
+
+- [ ] Durum
+- Bağımlılık: P7-T16gr, P7-T16grae, P7-T16grag
+- Referans: `00 §6`, ADR 1291, ADR 1333, ADR 1350
+- Dosyalar: `.github/workflows/native-ios-safari.yml`
+- Kabul kriterleri: Elle seçilen macOS 26 ARM64 koşucusu imajdaki Xcode 26.6 ile gerçek iOS 16.0 çalışma ortamını kurar ve mevcut Safari form provasını çalıştırır. İşletim sistemi, Xcode ve SafariDriver sürümleri günlüğe yazılır. Başarı için ARM64, 320–430 piksel görünüm, tarayıcıdan PDF bırakma ve bir kalıcı yanıt doğrulanır. `push` tetiklemesinde macOS 15 Intel ve Xcode 16.4 kullanılır.
+
 ### P7-T16grf — Aygıtı Simulator uygulamasıyla başlat
 
 - [x] Durum
