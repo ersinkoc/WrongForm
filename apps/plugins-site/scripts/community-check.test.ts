@@ -21,7 +21,7 @@ test('allows an isolated checker to read only its deployment and archive mounts'
 })
 
 test.runIf(process.env.WRONGFORM_COMMUNITY_INTEGRATION === '1')('checks a real bundle in Docker and rejects an early successful exit', async () => {
-  const verifier = createCommunityChecker(true)
+  const verifier = createCommunityChecker(true, true)
   const root = await mkdtemp(join(tmpdir(), 'wrongform-community-case-'))
   const example = fileURLToPath(new URL('../../../plugins/examples/dashboard-widget/dist/', import.meta.url))
   const dist = join(root, 'package/dist')

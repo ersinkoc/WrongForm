@@ -25,7 +25,7 @@ export function communityRunnerArgs(name: string, checker: string, archive: stri
   ]
 }
 
-export function createCommunityChecker(enabled: boolean): { readonly check: CommunityCheck; close(): Promise<void> } {
+export function createCommunityChecker(enabled: boolean, requireRunner = false): { readonly check: CommunityCheck; close(): Promise<void> } {
   let temporary: string | undefined
   let checker: Promise<string | undefined> | undefined
   async function prepare() {
@@ -39,7 +39,13 @@ export function createCommunityChecker(enabled: boolean): { readonly check: Comm
       await chmod(target, 0o755)
       await mkdir(join(target, 'work'))
       return target
-    } catch { return undefined }
+    } catch (error) {
+      if (requireRunner) {
+        const output = typeof error === 'object' && error !== null && 'stdout' in error ? String(error.stdout) : ''
+        throw new Error(`Could not prepare the community checker. ${output}`, { cause: error })
+      }
+      return undefined
+    }
   }
 
   return {
@@ -60,14 +66,18 @@ export function createCommunityChecker(enabled: boolean): { readonly check: Comm
         return stdout.split(/\r?\n/u).includes('wrongform-conformance:' + receipt) ? 'passed' : 'failed'
       } catch (error) {
         const status = typeof error === 'object' && error !== null && 'code' in error ? error.code : undefined
-        return status === 125 || status === 126 || status === 127 || status === 'ENOENT' ? 'untested' : 'failed'
+        if (status === 125 || status === 126 || status === 127 || status === 'ENOENT') {
+          if (requireRunner) throw new Error(`Could not start the community checker container (${status}).`)
+          return 'untested'
+        }
+        return 'failed'
       } finally {
         await run('docker', ['container', 'rm', '--force', name], { timeout: 8_000 }).catch(() => undefined)
         await rm(input, { force: true })
       }
     },
     async close() {
-      await checker
+      await checker?.catch(() => undefined)
       if (temporary) await rm(temporary, { recursive: true, force: true })
     },
   }
