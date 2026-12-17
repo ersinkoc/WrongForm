@@ -187,16 +187,16 @@ export function createDocumentRenderJob({ database, kernel, storage, publicUrl, 
         const { record, scope, provider, signer, selection, images, verification, verificationOrigin, template, overlayFile, enabled, logo, source } = prepared
         const { model, fieldDefinitions, publication } = source
         const verificationUrl = verificationOrigin ? new URL('/v/' + verification, verificationOrigin).href : undefined
-        const bytes = await kernel.requests.run(scope, async () => {
+        const renderedDocument = await kernel.requests.run(scope, async () => {
           const { submissionId, templateId, templateVersion, fileId } = record
           const updated = await prepareDocumentModel(kernel.hooks, model, { id: templateId, version: templateVersion, kind: template.kind }, scope)
           signal.throwIfAborted()
           const output = { id: documentId, submissionId, templateId, templateVersion, fileId }
           async function finalize(result: Uint8Array, archival = false) {
             const finalized = await finalizeDocumentBytes(kernel.hooks, result, output, scope, archival)
-            return template.sign && signer
-              ? signDocumentBytes(kernel.configurations, tenantId, finalized, template.sign, signer, signal)
-              : finalized
+            if (!template.sign || !signer) return { bytes: finalized }
+            const bytes = await signDocumentBytes(kernel.configurations, tenantId, finalized, template.sign, signer, signal)
+            return { bytes, signatureRecordedAt: new Date().toISOString() }
           }
           if (template.kind === 'overlay') {
             if (!overlayFile) throw new WfError('documents.not_found', 'The PDF source was not found')
@@ -244,7 +244,9 @@ export function createDocumentRenderJob({ database, kernel, storage, publicUrl, 
               throw new WfError('conflict.stale', 'The PDF source has changed')
             }
           }
-          await publishDocumentOutput(tx, storage, { ...record, tenantId, documentId, verifyCode: verification }, bytes, signal, authority)
+          const { bytes, signatureRecordedAt } = renderedDocument
+          await publishDocumentOutput(tx, storage, { ...record, tenantId, documentId, verifyCode: verification,
+            ...(signatureRecordedAt && { signatureRecordedAt }) }, bytes, signal, authority)
           await tx.query("UPDATE core.document_render_jobs SET status = 'ready', completed_at = clock_timestamp() WHERE tenant_id = $1 AND id = $2",
             [tenantId, documentId])
           await sendReceiptRequest(tx, job, record.submissionId, record.receiptEmailEventId)

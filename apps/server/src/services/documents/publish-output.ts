@@ -26,6 +26,7 @@ interface DocumentTarget {
   readonly templateVersion: number
   readonly requestedAt: Date
   readonly verifyCode?: string
+  readonly signatureRecordedAt?: string
 }
 
 export async function publishDocumentOutput(tx: OutboxTransaction, storage: { readonly name: string; readonly driver: StorageDriver },
@@ -80,9 +81,10 @@ export async function publishDocumentOutput(tx: OutboxTransaction, storage: { re
   `, [fileId, tenantId, storage.name, storageKey, filename, pdfMime, bytes.length, sha256, documentId])
 
   await tx.query(`
-    INSERT INTO core.documents (id, tenant_id, submission_id, template_id, template_version, file_id, sha256, verify_code)
-    VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
-  `, [documentId, tenantId, submissionId, templateId, templateVersion, fileId, sha256, verifyCode])
+    INSERT INTO core.documents (id, tenant_id, submission_id, template_id, template_version, file_id, sha256, verify_code, signed)
+    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
+  `, [documentId, tenantId, submissionId, templateId, templateVersion, fileId, sha256, verifyCode,
+    target.signatureRecordedAt ? { recordedAt: target.signatureRecordedAt } : null])
   signal.throwIfAborted()
   const storedHash = await storeCanonicalFile(storage.driver, { storageKey, size: bytes.length, mime: pdfMime },
     new ReadableStream({ start(controller) { controller.enqueue(bytes); controller.close() } }))

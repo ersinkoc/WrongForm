@@ -156,7 +156,7 @@ export const authorizationCases = [
     operations: ['listDocumentTemplates', 'getDocumentTemplate', 'createDocumentTemplate', 'publishDocumentTemplateVersion',
       'archiveDocumentTemplate', 'restoreDocumentTemplate', 'renderDocumentTemplatePreview',
       'generateSubmissionDocument', 'regenerateSubmissionDocument', 'getDocumentRenderJob', 'previewStoredDocument', 'revokeDocument',
-      'listDraftPrintTemplates', 'listDocumentPdfElements', 'renderDraftPrintPreview', 'listPdfOverlaySources',
+      'listDraftPrintTemplates', 'listDocumentPdfElements', 'listDocumentSigningProviders', 'renderDraftPrintPreview', 'listPdfOverlaySources',
       'uploadPdfOverlaySource', 'inspectPdfOverlaySource', 'previewPdfOverlayPage'],
   },
   {

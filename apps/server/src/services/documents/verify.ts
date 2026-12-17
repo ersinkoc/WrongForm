@@ -12,6 +12,7 @@ import { documentVerificationCode } from './verification-code.js'
 
 const sha256 = v.string().regex(/^[0-9a-f]{64}$/u)
 const status = v.enum(['valid', 'revoked'])
+const recordedSigningTime = v.iso.datetime()
 const metadata = v.strictObject({
   tenantName: v.string(),
   formTitle: v.string(),
@@ -19,9 +20,11 @@ const metadata = v.strictObject({
   createdAt: v.iso.datetime(),
   sha256,
   status,
+  signatureRecordedAt: recordedSigningTime.exactOptional(),
   logoUrl: v.string().exactOptional(),
 })
-const metadataRow = metadata.omit({ logoUrl: true }).extend({ createdAt: v.date(), formId: v.string() })
+const metadataRow = metadata.omit({ logoUrl: true, signatureRecordedAt: true })
+  .extend({ createdAt: v.date(), formId: v.string(), recordedAt: v.string().nullable() })
 const checkInput = v.strictObject({ sha256 })
 const checkResult = v.strictObject({ matches: v.boolean(), status })
 const noStore = { 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow' }
@@ -48,16 +51,19 @@ async function readVerification(database: DatabasePools, event: HttpRequest, inc
     const read = async (sql: SqlExecutor) => {
       const [stored] = await sql.query(`
         SELECT f.title AS "formTitle", f.id AS "formId", s.number::float8 AS "submissionNumber",
-          d.created_at AS "createdAt", d.sha256, CASE WHEN d.revoked_at IS NULL THEN 'valid' ELSE 'revoked' END AS status
+          d.created_at AS "createdAt", d.sha256, d.signed ->> 'recordedAt' AS "recordedAt",
+          CASE WHEN d.revoked_at IS NULL THEN 'valid' ELSE 'revoked' END AS status
         FROM core.documents d
         JOIN core.submissions s ON s.tenant_id = d.tenant_id AND s.id = d.submission_id
         JOIN core.forms f ON f.tenant_id = s.tenant_id AND f.id = s.form_id AND f.deleted_at IS NULL
         WHERE d.tenant_id = $1 AND d.verify_code = $2 AND d.id = $3 AND s.deleted_at IS NULL AND s.anonymized_at IS NULL
       `, [tenantId, code.data, documentId])
       if (!stored) throw notFound()
-      const { formId, createdAt, ...record } = metadataRow.parse({ ...stored, tenantName: tenant.name })
+      const { formId, createdAt, recordedAt, ...record } = metadataRow.parse({ ...stored, tenantName: tenant.name })
+      const signature = recordedSigningTime.safeParse(recordedAt)
       const logo = includeLogo ? await readDocumentLogo(sql, tenantId, formId) : undefined
-      return { document: { ...record, createdAt: createdAt.toISOString() }, logo, code: code.data }
+      return { document: { ...record, createdAt: createdAt.toISOString(), ...(signature.success && { signatureRecordedAt: signature.data }) },
+        logo, code: code.data }
     }
     return content ? content.read(tenantId, authority, read) : read(authority)
   })

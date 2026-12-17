@@ -7,7 +7,7 @@ import { promisify } from 'node:util'
 import { v } from '@oxog/vld'
 import { createIdentitySessions, createRateLimiter, createServerContext, createWrongformKernel, emptySchema, newId, parsePluginManifest,
   runCoreMigrations, runtimeConfigSchema, SecretKeyRing } from '@wrongform/kernel'
-import { createDocumentRenderJob, createDocumentRenderRoutes, createDocumentSigningProvidersRoute, createDocumentTemplateRoutes, createHttpApp, createLocalStorage,
+import { createDocumentRenderJob, createDocumentRenderRoutes, createDocumentSigningProvidersRoute, createDocumentTemplateRoutes, createDocumentVerifyRoutes, createHttpApp, createLocalStorage,
   createTenantAuthenticator, createTenantPluginRoutes } from '@wrongform/server'
 import { expect, test, vi } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
@@ -83,7 +83,8 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('pins the signing polic
           resolvePermissions: authorization.resolvePermissions }) },
         rateLimiter: createRateLimiter(database, { secret: masterKey }),
         routes: [...createDocumentRenderRoutes({ kernel, storageAvailable: true }), ...createDocumentTemplateRoutes(kernel, storage),
-          createDocumentSigningProvidersRoute(kernel), ...createTenantPluginRoutes({ ...kernel, configurations: core.configurations })],
+          createDocumentSigningProvidersRoute(kernel), ...createTenantPluginRoutes({ ...kernel, configurations: core.configurations }),
+          ...createDocumentVerifyRoutes(database)],
       })
       const write = (path: string, body: object, etag?: string) => app.fetch(new Request(publicUrl + path, {
         method: etag ? 'PATCH' : 'POST', body: JSON.stringify(body), headers: { cookie, origin: publicUrl, 'x-wf-csrf': csrfToken,
@@ -193,6 +194,23 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('pins the signing polic
       const verification = await run('pdfsig', ['-nocert', '-no-ocsp', 'signed.pdf'])
       expect(verification.stdout).toMatch(/WrongForm worker fixture/u)
       expect(verification.stdout).toMatch(/Signature is Valid/u)
+      async function publicVerification(documentId: string) {
+        const [location] = await pool.query('SELECT verify_code FROM core.document_verification_locations WHERE tenant_id = $1 AND document_id = $2',
+          [tenantId, documentId])
+        return app.fetch(new Request(publicUrl + '/api/public/v1/verify/' + v.string().parse(location?.verify_code)))
+      }
+      const signedVerification = await publicVerification(signedLocally)
+      expect(signedVerification.status).toBe(200)
+      const signedMetadata: unknown = await signedVerification.json()
+      const { signatureRecordedAt } = v.object({ signatureRecordedAt: v.iso.datetime() }).parse(signedMetadata)
+      expect(signedMetadata).toEqual({
+        tenantName: expect.any(String), formTitle: expect.any(String), submissionNumber: 1, createdAt: expect.any(String),
+        status: 'valid', sha256: localFiles[0]?.sha256, signatureRecordedAt,
+      })
+      expect(await (await publicVerification(unsigned)).json()).not.toHaveProperty('signatureRecordedAt')
+      expect((await publicVerification(missingIdentity)).status).toBe(404)
+      await pool.query('UPDATE core.documents SET revoked_at = clock_timestamp() WHERE tenant_id = $1 AND id = $2', [tenantId, signedLocally])
+      expect(await (await publicVerification(signedLocally)).json()).toMatchObject({ status: 'revoked', signatureRecordedAt })
       await pool.query("UPDATE core.roles SET permissions = array_remove(permissions, 'documents:manage') WHERE tenant_id = $1 AND id = $2",
         [tenantId, roleId])
       expect((await providers()).status).toBe(403)

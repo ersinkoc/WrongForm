@@ -970,7 +970,7 @@ Güncel SDK, makbuz PDF’sinin imzasını sabit indirme adresine başlıkta ile
 | `GET/HEAD /api/v1/documents/:id/content` | `submissions:read` ve `documents:read` — PDF akışı ya da üstveri. İsteğe bağlı `tenant` etkin kuruluşla eşleşir. |
 | `POST /api/v1/documents/:id/regenerate` | `submissions:read`, `documents:read`, `documents:generate` — aynı şablon sürümüyle yeni iş, `Idempotency-Key` |
 | `POST /api/v1/documents/:id/revoke` | `submissions:read`, `documents:read`, `documents:manage` — `{ reason }` → `{ id, revokedAt }` |
-| `GET /api/public/v1/verify/:verifyCode` | — | `{ tenantName, formTitle, submissionNumber, createdAt, sha256, status, logoUrl? }` |
+| `GET /api/public/v1/verify/:verifyCode` | — | `{ tenantName, formTitle, submissionNumber, createdAt, sha256, status, logoUrl?, signatureRecordedAt? }` |
 | `POST /api/public/v1/verify/:verifyCode/check` | — | `{ sha256 }` → `{ matches, status }` |
 | `GET /api/public/v1/verify/:verifyCode/logo?exp=…&sig=…` | 5 dk imza | Aynı formun atanmış temasındaki temiz logo |
 
@@ -1033,6 +1033,8 @@ PDF üretiminde iş kimliği hazır belgenin kimliğidir ve `Location` iş durum
 Doğrulama uçları kurulum alanında oturumsuz çalışır ve aynı istemci IP kotasını paylaşır (10 dakikada 30 istek). Kod tam 10 büyük Crockford Base32 karakteri, SHA-256 ise 64 küçük onaltılık karakterdir. Durum `valid` veya `revoked` olur. İptal edilen belgenin özeti eşleşebilir ve durum iptal edilmiş olarak kalır. Bilinmeyen veya hatalı kodlar, etkin olmayan tenant'lar ve silinen ya da arındırılan yanıtlar `404` döndürür. Sonuçlar önbelleğe alınmaz. Bkz. [ADR 0500](../adr/0500-public-document-verification.md).
 
 `GET /v/:verifyCode` doğrulama uygulamasını sunar. Üstveri ve sonuç aynı kökenli doğrulama uçlarından okunur. Tarayıcı seçilen PDF üzerinde yerel SHA-256 hesaplar ve `/check` ucuna yalnız özetini gönderir. Arayüz geçerli, iptal edilmiş, bulunamayan, uyuşmayan ve kota bekleyen durumları ayırır. Bkz. [ADR 0501](../adr/0501-document-verification-page.md).
+
+`signatureRecordedAt`, belge işçisinin imzaladığı PDF'nin yayımlanması sırasında kurulumda kaydedilen zamandır. Alan yalnız imza kaydı olan belgelerde bulunur. İptal durumu ve özet karşılaştırması ayrı değerlendirilir. Bkz. [ADR 1409](../adr/1409-record-published-pdf-signatures.md).
 
 Varsa `logoUrl`, aynı kökende beş dakikalık imzalı bir görsel yoludur. İmza doğrulama koduna ve atanmış logonun bütünlük kaydına bağlıdır. Arındırma, tenant askısı, tema veya logo değişikliği bağlantının kullanımını sona erdirir. Bkz. [ADR 0503](../adr/0503-document-verification-logo.md).
 

@@ -112,10 +112,11 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('verifies a moved PDF a
         await target.query(`INSERT INTO core.files (id,tenant_id,adapter,storage_key,name,mime,size,sha256,status,owner_type,owner_id)
           VALUES ($1,$2,'local',$3,'assigned.pdf','application/pdf',$4,$5,'clean','document',$6)`,
         [assignedFile, tenantId, `t/${tenantId}/2026/03/${assignedFile}`, bytes.length, sha256, assignedOnly])
-        await target.query(`INSERT INTO core.documents (id,tenant_id,submission_id,template_id,template_version,file_id,sha256,verify_code,created_at)
-          VALUES ($1,$2,$3,$4,1,$5,$6,$7,$8)`, [assignedOnly, tenantId, submission, template, assignedFile, sha256, reserved, createdAt])
+        await target.query(`INSERT INTO core.documents (id,tenant_id,submission_id,template_id,template_version,file_id,sha256,verify_code,created_at,signed)
+          VALUES ($1,$2,$3,$4,1,$5,$6,$7,$8,$9)`, [assignedOnly, tenantId, submission, template, assignedFile, sha256, reserved, createdAt,
+          { recordedAt: createdAt }])
         expect(await source.query('SELECT id FROM core.documents WHERE tenant_id = $1 AND id = $2', [tenantId, assignedOnly])).toEqual([])
-        expect(await (await request(assignedPath)).json()).toMatchObject({ status: 'valid', submissionNumber: 2, sha256 })
+        expect(await (await request(assignedPath)).json()).toMatchObject({ status: 'valid', submissionNumber: 2, sha256, signatureRecordedAt: createdAt })
         expect(await database.withTenant(newId('tnt'), tx => tx.query(
           'SELECT document_id FROM core.document_verification_locations WHERE verify_code = $1', [reserved]))).toEqual([])
         await expect(source.query(`INSERT INTO core.document_verification_locations (tenant_id, document_id, verify_code) VALUES ($1,$2,$3)`,

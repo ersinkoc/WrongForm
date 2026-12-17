@@ -15,6 +15,7 @@ const divider = 'border-solid border-0 border-t border-[var(--wf-color-border)]'
 
 export function VerificationPage({ code, language }: { readonly code: string; readonly language: VerificationLanguage }) {
   const copy = verificationMessages[language]
+  const dateTime = new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeStyle: 'short' })
   const [load, setLoad] = useState<LoadState>({ kind: 'loading' })
   const [comparison, setComparison] = useState<ComparisonState>('idle')
   const [retry, setRetry] = useState(0)
@@ -81,8 +82,14 @@ export function VerificationPage({ code, language }: { readonly code: string; re
           <dl className="m-0 grid gap-x-6 gap-y-4 sm:grid-cols-2">
             <div><dt className={`text-sm ${muted}`}>{copy.response}</dt><dd className="m-0 font-medium">#{load.record.submissionNumber}</dd></div>
             <div><dt className={`text-sm ${muted}`}>{copy.created}</dt><dd className="m-0 font-medium"><time dateTime={load.record.createdAt}>
-              {new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(load.record.createdAt))}
+              {dateTime.format(new Date(load.record.createdAt))}
             </time></dd></div>
+            {load.record.signatureRecordedAt && <div className="sm:col-span-2">
+              <dt className={`text-sm ${muted}`}>{copy.signed}</dt>
+              <dd className="m-0 font-medium"><time dateTime={load.record.signatureRecordedAt}>
+                {dateTime.format(new Date(load.record.signatureRecordedAt))}
+              </time></dd>
+            </div>}
             <div className="sm:col-span-2"><dt className={`text-sm ${muted}`}>{copy.fingerprint}</dt>
               <dd className="m-0"><code className="mt-1 block rounded-lg bg-[var(--wf-color-background)] px-3 py-2 font-mono text-xs leading-relaxed break-all">{load.record.sha256}</code></dd>
             </div>

@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { v } from '@oxog/vld'
 import { createIdentitySessions, createRateLimiter, createWrongformKernel, emptySchema, newId, runCoreMigrations, systemRolePermissions } from '@wrongform/kernel'
 import {
-  createDocumentDraftPreviewRoute, createDocumentDraftTemplateOptionsRoute, createDocumentPdfElementsRoute,
+  createDocumentDraftPreviewRoute, createDocumentDraftTemplateOptionsRoute, createDocumentPdfElementsRoute, createDocumentSigningProvidersRoute,
   createDocumentReadRoutes, createDocumentRenderRoutes, createDocumentTemplateRoutes, createHttpApp, createLocalStorage,
   createPdfOverlaySourceRoutes, createPublishedTemplatePreviewRoute, createSessionAuthenticator, sessionCookies,
 } from '@wrongform/server'
@@ -53,6 +53,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('separates PDF template
           render: async () => pdf, rasterize: async () => [{ page: 1, widthPt: 595, heightPt: 842, png }] })
         kernel.registries.pdfElements.registerForReload('pdf-chromium', { name: 'note', label: { en: 'Note' }, icon: 'file',
           defaultProps: {}, propsSchema: v.strictObject({}), render: () => '<p>Note</p>' })
+        kernel.registries.signingProviders.registerForReload('pdf-chromium', { name: 'fixture', configSchema: v.strictObject({}), sign: async () => pdf })
         kernel.registries.pdfLayouts.registerForReload('pdf-designer', { name: 'designed', definitionSchema: v.strictObject({ text: v.string() }),
           plan: () => ({ publishedFileIds: [], tenantLogo: false, verification: false }),
           render: () => ({ html: '<p>Fixture</p>', paper: 'A4', orientation: 'portrait',
@@ -66,7 +67,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('separates PDF template
           rateLimiter: createRateLimiter(database, { secret: masterKey }),
           routes: [
             ...createDocumentTemplateRoutes(active, storage), createPublishedTemplatePreviewRoute(active, storage),
-            createDocumentDraftPreviewRoute(active, storage), createDocumentPdfElementsRoute(active),
+            createDocumentDraftPreviewRoute(active, storage), createDocumentPdfElementsRoute(active), createDocumentSigningProvidersRoute(active),
             createDocumentDraftTemplateOptionsRoute(active), ...createPdfOverlaySourceRoutes({ kernel: active, storage, scanFiles: false }),
             ...createDocumentRenderRoutes({ kernel: active, storageAvailable: true }),
             ...createDocumentReadRoutes({ kernel: active, storage, masterKey, publicUrl }),
@@ -170,6 +171,9 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('separates PDF template
             const elements = await request(current.draftPath + '/pdf-elements', designs ? 200 : 403)
             if (designs) expect(await elements.json()).toMatchObject({ items: [{ name: 'pdf-chromium/note' }] })
             await request(other.draftPath + '/pdf-elements', 404)
+            const signing = await request(current.draftPath + '/signing-providers', designs ? 200 : 403)
+            if (designs) expect(await signing.json()).toEqual({ items: ['pdf-chromium/fixture'] })
+            await request(other.draftPath + '/signing-providers', 404)
             const knownSource = current.sources + '/' + current.overlayFile
             const sourceList = await request(current.sources, designs ? 200 : 403)
             const uploaded = await request(current.sources, designs ? 201 : 403, 'POST', sourcePdf, uploadHeaders)
