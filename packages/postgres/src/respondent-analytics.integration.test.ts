@@ -69,7 +69,8 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('stores authorized anal
       })
       function post(session: typeof enabled, suffix: string, body: object, headers?: Record<string, string>) {
         return app.fetch(new Request(new URL(`/api/public/v1/sessions/${session.session.id}/${suffix}`, publicUrl), {
-          method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + session.token, ...headers },
+          method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + session.token,
+            'User-Agent': 'Android Mobile browser fixture', ...headers },
           body: JSON.stringify(body),
         }))
       }
@@ -101,12 +102,14 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('stores authorized anal
       expect((await post(enabled, 'events', { events: [{ kind: 'submit' }] }, { 'Sec-GPC': '1' })).status).toBe(204)
 
       const rows = await pool.query(`
-        SELECT kind, page_id, node_id, duration_ms, had_error, session_id, form_version_id, tableoid::regclass::text AS partition
+        SELECT kind, page_id, node_id, duration_ms, had_error, session_id, form_version_id, locale, device, tableoid::regclass::text AS partition
         FROM plugin_analytics.events WHERE tenant_id = $1 ORDER BY kind
       `, [tenantId])
       expect(rows.map(row => row.kind)).toEqual(['field_blur', 'page_enter', 'start', 'submit', 'view', 'view', 'view'])
-      expect(rows[0]).toMatchObject({ node_id: visible, duration_ms: 120, had_error: false })
+      expect(rows[0]).toMatchObject({ node_id: visible, duration_ms: 120, had_error: false, locale: 'en', device: 'mobile' })
       expect(rows[1]).toMatchObject({ page_id: pageId })
+      expect(rows.filter(row => row.locale === 'und' && row.device === 'unknown').map(row => row.kind))
+        .toEqual(['submit', 'view', 'view'])
       expect(rows.every(row => row.session_id === enabled.session.id && row.form_version_id === versionId
         && /^plugin_analytics\.events_\d{6}$/u.test(String(row.partition)))).toBe(true)
       await database.withTenant(newId('tnt'), async tx => {

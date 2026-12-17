@@ -37,7 +37,10 @@ function fixture(row: { db_target: unknown } | null = { db_target: 'dedicated:te
       if (statement.includes('SELECT tenant_id, target_ref')) return owner ? [owner] : []
       if (statement.includes('FROM core.schema_migrations')) return database === 'primary' ? ledgers.primary : ledgers.dedicated
       if (statement.includes('FROM pg_catalog.pg_class AS relation')) {
-        if (pluginStorage === 'analytics') return [{ schema: 'plugin_analytics', name: 'events', tenantPolicy: true, foreignKeys: [] }]
+        if (pluginStorage === 'analytics') {
+          return ['events', 'rollup_state', 'rollup_days', 'daily_form', 'daily_page', 'daily_field']
+            .map(name => ({ schema: 'plugin_analytics', name, tenantPolicy: true, foreignKeys: [] }))
+        }
         if (pluginStorage) return [{ schema: 'plugin_antiabuse', name: 'kv', tenantPolicy: true, foreignKeys: [] }]
         return [{ schema: 'core', name: 'forms', tenantPolicy: true, foreignKeys: [] }]
       }
@@ -298,7 +301,8 @@ test.each([false, 'analytics'] as const)('copies scoped analytics events when in
   await expect(copyTenantEvents(primary, tenantId, 'tenant-a', targets, driver)).resolves.toEqual({
     tenantId, reference: 'tenant-a', tables: {
       outbox: 0, event_deliveries: 0, event_consumptions: 0,
-      ...(analytics && { 'plugin_analytics.events': 0 }),
+      ...(analytics && { 'plugin_analytics.events': 0, 'plugin_analytics.rollup_state': 0, 'plugin_analytics.rollup_days': 0,
+        'plugin_analytics.daily_form': 0, 'plugin_analytics.daily_page': 0, 'plugin_analytics.daily_field': 0 }),
     },
   })
   const read = statements.find(({ database, statement }) => database === 'primary'

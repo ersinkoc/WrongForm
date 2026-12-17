@@ -120,6 +120,7 @@ import { createRespondentProofRoute } from './services/respondent/pow-routes.js'
 import { createRuntimeResumeRoutes } from './services/respondent/runtime-resume-routes.js'
 import { createRespondentDataSourceRoute } from './services/respondent/session-data-source-route.js'
 import { createRespondentDatasetRoute } from './services/respondent/session-dataset-route.js'
+import { startAnalyticsRollupWorker } from './services/respondent/analytics-rollup.js'
 import { createRespondentAnalyticsRoute } from './services/respondent/session-analytics-route.js'
 import { createRespondentDraftRoute } from './services/respondent/session-draft-route.js'
 import { createRespondentEditRoutes } from './services/submissions/respondent-edit.js'
@@ -383,6 +384,10 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
       ...(options.development !== undefined && { development: options.development }),
     })
     startedKernel = kernel
+    const analytics = kernel.plugins.status('analytics')?.state === 'ready'
+      && config.plugins.some(plugin => plugin.id === 'analytics' && plugin.trust === 'core')
+      ? kernel.services.use('analytics.select-events') : undefined
+    const analyticsAvailable = typeof analytics === 'function'
     const keyRing = new ResponseKeyRing(1, [{ version: 1, key: masterKey }])
     const useLocalProvider = config.plugins.some(plugin => plugin.id === 'kms-local' && plugin.trust === 'core')
       && kernel.plugins.status('kms-local')?.state === 'ready'
@@ -483,6 +488,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
         report: () => hookLogger.error({}, 'Export schedule transaction failed'),
       }), database),
       startNightlyAudit: () => startNightlyAuditWorker(queue, database),
+      startAnalyticsRollup: () => startAnalyticsRollupWorker(queue, database, analyticsAvailable, options.tenantContent),
       startPartitionMaintenance: () => startMonthlyPartitionMaintenance(queue, database,
         table => hookLogger.error({ table }, 'Monthly partition maintenance failed')),
       startResponseKeyMaintenance: () => startResponseKeyMaintenance(queue, database, responseKeys,
@@ -646,10 +652,6 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
       }) : []
       const proof = configuredFormProof(kernel, config, masterKey)
       const submissionGuard = configuredFormSubmissionGuard(kernel, config)
-      const analytics = kernel.plugins.status('analytics')?.state === 'ready'
-        && config.plugins.some(plugin => plugin.id === 'analytics' && plugin.trust === 'core')
-        ? kernel.services.use('analytics.select-events') : undefined
-      const analyticsAvailable = typeof analytics === 'function'
       const endpoint = config.telemetry?.otlpEndpoint
       if (endpoint) telemetry = createHttpTelemetry(endpoint, kernelVersion, () => hookLogger.warn({}, 'HTTP telemetry export failed'))
       const tenantNetwork = createTenantNetworkPolicy(database, sessionTtlHours)

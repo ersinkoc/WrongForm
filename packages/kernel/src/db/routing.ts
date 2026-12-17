@@ -239,10 +239,21 @@ export async function copyTenantEvents(primary: DatabasePools, tenantId: string,
   targets: WrongformConfig['databaseTargets'], driver: DatabaseDriver) {
   return withTenantMoveCopy(primary, tenantId, reference, targets, driver, async ({ source, targetAuthority, inventory }) => {
     const tables = await copyEventState(source, targetAuthority, tenantId)
+    const analyticsTables = [
+      ['events', ['occurred_at', 'id']],
+      ['rollup_state', ['tenant_id']],
+      ['rollup_days', ['day']],
+      ['daily_form', ['day', 'form_id', 'form_version_id', 'locale', 'device']],
+      ['daily_page', ['day', 'form_id', 'form_version_id', 'page_id']],
+      ['daily_field', ['day', 'form_id', 'form_version_id', 'node_id']],
+    ] as const
     if (inventory.some(({ schema, name }) => schema === 'plugin_analytics' && name === 'events')) {
-      tables['plugin_analytics.events'] = await copyTenantTable(source, targetAuthority, tenantId, {
-        schema: 'plugin_analytics', name: 'events', keys: ['occurred_at', 'id'],
-      })
+      await targetAuthority.query('SELECT plugin_analytics.lock_tenant_copy()')
+      for (const [name, keys] of analyticsTables) {
+        tables[`plugin_analytics.${name}`] = await copyTenantTable(source, targetAuthority, tenantId, {
+          schema: 'plugin_analytics', name, keys, targetLocked: true,
+        })
+      }
     }
     return { tenantId, reference, tables }
   })
