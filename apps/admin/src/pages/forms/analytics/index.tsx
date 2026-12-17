@@ -8,6 +8,7 @@ import { PageHeading } from '../../../page-heading.js'
 import { formAnalyticsPattern, formDetailsPath, Link, matchPath, useRoute } from '../../../router.js'
 
 import { ResponseDistributions } from './distributions.js'
+import { WorkflowAnalyticsPanel } from './workflows.js'
 
 const dayMs = 86_400_000
 const stages = ['views', 'starts', 'submissions'] as const
@@ -51,7 +52,7 @@ export function FormAnalyticsReport({ formId }: { readonly formId: string }) {
         <PageHeading>{t('analytics.title')}</PageHeading>
         {data && <p className="m-0 break-words text-(--wf-color-muted)">{data.funnel.title}</p>}
       </div>
-      {data && <div className={activeTab === 'responses' ? 'grid gap-3' : 'grid grid-cols-2 gap-3'}>
+      {data && activeTab !== 'workflows' && <div className={activeTab === 'responses' ? 'grid gap-3' : 'grid grid-cols-2 gap-3'}>
         {activeTab !== 'responses' && <Field label={t('analytics.period')}>{control => <Select triggerProps={control} value={period} onValueChange={setPeriod}
           options={['7', '30', '90'].map(days => ({ value: days, label: t('analytics.days', { days }) }))} />}</Field>}
         <Field label={t('analytics.publication')}>{control => <Select triggerProps={control} value={version} onValueChange={setVersion}
@@ -65,7 +66,7 @@ export function FormAnalyticsReport({ formId }: { readonly formId: string }) {
       ? <Card><p className="m-0">{t('analytics.unavailable')}</p></Card>
       : <><RequestError error={result.error} /><Button className="justify-self-start" variant="secondary" onClick={reload}>{t('app.retry')}</Button></>)}
     {data && <>
-      {activeTab !== 'responses' && <p className="m-0 text-sm text-(--wf-color-muted)">{t('analytics.range', {
+      {activeTab !== 'responses' && activeTab !== 'workflows' && <p className="m-0 text-sm text-(--wf-color-muted)">{t('analytics.range', {
         from: formatDay(locale, data.funnel.from), to: formatDay(locale, data.funnel.to),
       })}</p>}
       <Tabs.Root value={activeTab} onValueChange={setTab} className="grid min-w-0 gap-4">
@@ -73,12 +74,14 @@ export function FormAnalyticsReport({ formId }: { readonly formId: string }) {
           <Tabs.Trigger value="overview">{t('analytics.overview')}</Tabs.Trigger>
           <Tabs.Trigger value="fields">{t('analytics.pageAndFields')}</Tabs.Trigger>
           {data.funnel.responsesAvailable && <Tabs.Trigger value="responses">{t('analytics.responses')}</Tabs.Trigger>}
+          <Tabs.Trigger value="workflows">{t('analytics.workflows')}</Tabs.Trigger>
         </Tabs.List>
         <Tabs.Content value="overview" className="grid min-w-0 gap-4"><Overview report={data.funnel} /></Tabs.Content>
         <Tabs.Content value="fields" className="grid min-w-0 gap-4"><Interactions report={data.fields} /></Tabs.Content>
         {data.funnel.responsesAvailable && <Tabs.Content value="responses">
           <ResponseDistributions key={version} formId={formId} {...(version !== allVersions && { version: Number(version) })} />
         </Tabs.Content>}
+        <Tabs.Content value="workflows"><WorkflowAnalyticsPanel key={formId} formId={formId} /></Tabs.Content>
       </Tabs.Root>
     </>}
   </div>

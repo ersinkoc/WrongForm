@@ -50,3 +50,5 @@ export { passkeyAuthenticationOptionsSchema, passkeyChallengeSchema, passkeyIdSc
 export type { PasskeyAuthenticationOptions, PasskeyList, PasskeyRegistrationOptions, PasskeySummary } from './passkey.js'
 export { analyticsDaySchema, analyticsDeviceSchema, analyticsVersionSchema, formAnalyticsFieldsSchema, formAnalyticsFunnelSchema, formAnalyticsResponsesSchema, formAnalyticsTotalsSchema, respondentAnalyticsBatchSchema, selectPublishedAnalyticsEvents } from './analytics.js'
 export type { FormAnalyticsFields, FormAnalyticsFunnel, FormAnalyticsResponses, RespondentAnalyticsEvent } from './analytics.js'
+export { workflowAnalyticsListSchema, workflowAnalyticsSchema } from './workflow-analytics.js'
+export type { WorkflowAnalytics, WorkflowAnalyticsList } from './workflow-analytics.js'

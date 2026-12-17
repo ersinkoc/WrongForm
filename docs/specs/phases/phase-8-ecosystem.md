@@ -189,9 +189,16 @@ Bölümler: Başlarken, Form oluşturma, Kurallar (ifade dili referansı, `05`'t
 - Dosyalar: seçimli yanıt raporu API'si, SDK, yönetim ekranı ve testler
 - Kabul kriterleri: Yalnız yetkili kullanıcı, tek yayının tanımlı seçenekleri için toplu sayıları görür. Tekrarlanan seçimler yanıt başına bir kez sayılır. Küçük gruplar maskelenir. Silinmiş, anonimleştirilmiş ve korunan yanıt değerleri rapora girmez.
 
+### P8-T02c — İş akışı analitiğini göster
+- [x] Durum
+- Bağımlılık: P8-T02a
+- Referans: §2.1, `07 §4.10`, ADR 1374
+- Dosyalar: iş akışı zaman kaydı, analitik API ve SDK, iş akışı raporu ve testler
+- Kabul kriterleri: Yayımlanmış iş akışında adım süreleri, onay/red, SLA ihlalleri ve bekleyen adım yaşları çalışma alanı yetkisiyle okunur. Ölçüm bulunmayan eski adımlar süre hesaplamasına girmez.
+
 ### P8-T02 — Form ve workflow analitiği arayüzü
 - [ ] Durum
-- Bağımlılık: P8-T01, P8-T02b
+- Bağımlılık: P8-T01, P8-T02b, P8-T02c
 - Referans: §2.1, `07 §4.10`
 - Dosyalar: `plugins/analytics/src/builder/*`, `apps/admin/src/pages/forms/analytics/*`
 - İş: huni, alan tablosu, dağılımlar, versiyon karşılaştırması, workflow metrikleri.

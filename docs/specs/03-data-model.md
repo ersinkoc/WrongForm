@@ -702,6 +702,7 @@ core.workflow_runs (
   submission_id text NOT NULL, trigger_key text NOT NULL,
   status text NOT NULL CHECK (status IN ('running','waiting','completed','cancelled','failed')),
   state jsonb NOT NULL,                -- aktif adımlar, değişkenler, geçmiş özeti
+  step_started_at jsonb NOT NULL DEFAULT '{}', -- tamamlanan token kimliğine göre giriş zamanı (ADR 1374)
   started_at timestamptz NOT NULL DEFAULT now(), completed_at timestamptz
 )
 core.workflow_tasks (

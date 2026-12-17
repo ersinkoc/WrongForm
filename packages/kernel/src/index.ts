@@ -320,3 +320,4 @@ export type { AiUsageGroup, AiUsageReport, PlatformAiUsageReport } from '@wrongf
 export { workflowAssigneeSchema, notificationIdSchema, workflowFailureNoticeTargetSchema, workflowNoticeTargetSchema, workflowNotificationKindSchema, workflowNotificationPreferencesPatchSchema, workflowNotificationPreferencesSchema, workflowNotificationSchema, workflowNotificationTargetSchema, workflowNotificationsSchema } from '@wrongform/schema'
 export { workflowActionContextSchema, workflowActionDecisionSchema, workflowActionInputSchema, workflowActionSummaryKeysSchema, workflowActionSummaryValueSchema } from '@wrongform/schema'
 export { workflowTrackingResponseSchema, workflowTrackingStepSchema } from '@wrongform/schema'
+export { workflowAnalyticsListSchema, workflowAnalyticsSchema } from '@wrongform/schema'

@@ -67,14 +67,17 @@ export const workflowRuns = core.table('workflow_runs', {
   state: jsonObject('state').notNull(),
   startedAt: timestamptz('started_at').notNull().default(sql`statement_timestamp()`),
   completedAt: timestamptz('completed_at'),
+  stepStartedAt: jsonObject('step_started_at').notNull().default(sql`'{}'::jsonb`),
 }, table => [
   check('workflow_runs_trigger_key_check', sql`length(${table.triggerKey}) > 0`),
   check('workflow_runs_status_check', sql`${table.status} IN ('running', 'waiting', 'completed', 'cancelled', 'failed')`),
+  check('workflow_runs_step_started_at_check', sql`jsonb_typeof(${table.stepStartedAt}) = 'object'`),
   check('workflow_runs_state_check', sql`jsonb_typeof(${table.state}) = 'object'`),
   unique('workflow_runs_tenant_id_id_key').on(table.tenantId, table.id),
   unique('workflow_runs_tenant_id_workflow_id_trigger_key_key').on(table.tenantId, table.workflowId, table.triggerKey),
   foreignKey({ name: 'workflow_runs_tenant_id_workflow_id_workflow_version_fkey', columns: [table.tenantId, table.workflowId, table.workflowVersion],
     foreignColumns: [workflowVersions.tenantId, workflowVersions.workflowId, workflowVersions.version] }),
+  index('workflow_runs_analytics_idx').on(table.tenantId, table.workflowId, table.workflowVersion, table.completedAt),
   index('workflow_runs_submission_idx').on(table.tenantId, table.submissionId, table.startedAt),
   tenantPolicy(table.tenantId),
 ]).enableRLS()

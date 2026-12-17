@@ -1,6 +1,7 @@
 import { describe, expect, test, vi } from 'vitest'
 import type { SqlExecutor } from '@wrongform/kernel'
 import { initialRunState } from '@wrongform/workflow-engine'
+import type { RunState } from '@wrongform/workflow-engine'
 import { advanceWorkflowRun, enqueueWorkflowInput } from './advance-job.js'
 
 const scope = { tenantId: 'tenant', runId: 'run' }
@@ -33,7 +34,7 @@ describe('workflow work coordinator', () => {
       [{ kind: 'enterStep', stepId: 'st_start', tokenId: 'tok_1' }], occurredAt)
     expect(tx.query.mock.calls[2]?.[1]).toEqual(['tenant', 'run', {
       ...initialRunState(), entries: 1, tokens: [{ id: 'tok_1', stepId: 'st_start', status: 'active', enteredAt: occurredAt }],
-    }, 'running', null])
+    }, 'running', null, '{}'])
     expect(tx.query.mock.calls[3]?.[1]).toEqual(['tenant', 'run', 'start'])
   })
 
@@ -47,4 +48,20 @@ describe('workflow work coordinator', () => {
     await expect(advanceWorkflowRun(empty, scope, { evaluate: () => true, persist })).resolves.toBe(false)
     expect(persist).not.toHaveBeenCalled()
   })
+})
+
+test('keeps the original and earliest all-join entry times beside completed workflow history', async () => {
+  const startedAt = '2026-03-20T14:00:00Z'
+  const joinedAt = '2026-03-20T14:30:00Z'
+  const state: RunState = {
+    ...initialRunState(), entries: 4, forks: [{ id: 'tok_1', branches: ['st_left', 'st_right'] }],
+    tokens: [
+      { id: 'tok_3', stepId: 'st_start', enteredAt: startedAt, status: 'waiting', branchOf: 'tok_1', branch: 'st_left', join: 'all' },
+      { id: 'tok_4', stepId: 'st_start', enteredAt: joinedAt, status: 'active', branchOf: 'tok_1', branch: 'st_right' },
+    ],
+  }
+  const input = { kind: 'stepResult', tokenId: 'tok_4', result: { join: { mode: 'all', branches: ['st_left', 'st_right'] } } }
+  const tx = executor([[{ ...run, state }], [{ inputKey: 'joined', input: { occurredAt, input } }]])
+  await expect(advanceWorkflowRun(tx, scope, { evaluate: () => true, persist: async () => {} })).resolves.toBe(true)
+  expect(tx.query.mock.calls[2]?.[1]?.[5]).toBe(JSON.stringify({ tok_4: startedAt }))
 })

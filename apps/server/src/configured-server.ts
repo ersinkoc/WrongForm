@@ -63,6 +63,7 @@ import { startOrphanUploadCleanupWorker } from './services/files/upload-retentio
 import { createUploadStagingCleanup, startUploadStagingCleanupWorker } from './services/files/upload-staging-cleanup.js'
 import { createFormCommentRoutes } from './services/comments/comment-routes.js'
 import { createFormResponseDistributionsRoute } from './services/forms/response-distributions.js'
+import { createWorkflowAnalyticsRoutes } from './services/workflow/analytics.js'
 import { createFormAnalyticsRoutes } from './services/forms/analytics-routes.js'
 import { createFormRoutes } from './services/forms/form-routes.js'
 import { createWorkflowDelegationRoutes } from './services/workflow/delegation.js'
@@ -790,6 +791,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
           ...createFormRoutes(kernel, options.tenantContent),
           ...(analyticsAvailable ? [
             ...createFormAnalyticsRoutes(kernel, options.tenantContent), createFormResponseDistributionsRoute(kernel, options.tenantContent),
+            ...createWorkflowAnalyticsRoutes(kernel, options.tenantContent),
           ] : []), ...createWorkflowDefinitionRoutes(kernel, options.tenantContent),
           createWorkflowSimulationRoute(kernel, options.tenantContent), createWorkflowCatalogueRoute(kernel, options.tenantContent),
           createWorkflowMemberRoute(kernel, options.tenantContent), ...createResponseWorkflowRoutes(kernel, options.tenantContent),

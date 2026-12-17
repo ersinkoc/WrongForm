@@ -78,11 +78,25 @@ export async function advanceWorkflowRun(tx: SqlExecutor, scope: RunScope, opera
   const status = runStatus(next.state)
   const terminal = status === 'completed' || status === 'cancelled' || status === 'failed'
   const stateToSave = workflowRunStateSchema.parse(next.state)
+  const enteredAt: Record<string, string> = {}
+  for (const { tokenId, stepId } of next.state.history.slice(state.history.length)) {
+    const token = state.tokens.find(current => current.id === tokenId)
+    if (!token) continue
+    let first = token.enteredAt
+    if (token.branchOf) {
+      for (const branch of state.tokens) {
+        if (branch.branchOf === token.branchOf && branch.stepId === stepId && branch.join === 'all'
+          && Date.parse(branch.enteredAt) < Date.parse(first)) first = branch.enteredAt
+      }
+    }
+    enteredAt[tokenId] = first
+  }
   await operations.persist(tx, effectScope, next.effects, occurredAt)
   await tx.query(`
-    UPDATE core.workflow_runs SET state = $3::jsonb, status = $4, completed_at = $5::timestamptz
+    UPDATE core.workflow_runs SET state = $3::jsonb, status = $4, completed_at = $5::timestamptz,
+      step_started_at = step_started_at || $6::text::jsonb
     WHERE tenant_id = $1 AND id = $2
-  `, [...values, { ...stateToSave }, status, terminal ? occurredAt : null])
+  `, [...values, { ...stateToSave }, status, terminal ? occurredAt : null, JSON.stringify(enteredAt)])
   await tx.query(`
     UPDATE core.workflow_run_inputs SET processed_at = statement_timestamp()
     WHERE tenant_id = $1 AND run_id = $2 AND input_key = $3

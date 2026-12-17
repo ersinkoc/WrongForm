@@ -1,3 +1,6 @@
+import { workflowAnalyticsListSchema, workflowAnalyticsSchema } from '@wrongform/schema'
+import type { WorkflowAnalytics, WorkflowAnalyticsList } from '@wrongform/schema'
+export type { WorkflowAnalytics, WorkflowAnalyticsList } from '@wrongform/schema'
 import type { RespondentAnalyticsEvent } from '@wrongform/schema'
 import {
   responseWorkflowsSchema, workflowDraftSchema, workflowListSchema, workflowRunAcceptedSchema, workflowRunTimelineSchema,
@@ -207,7 +210,7 @@ interface FormAnalyticsFilter {
   readonly version?: number
 }
 
-function formAnalyticsPath(id: string, report: 'funnel' | 'fields' | 'responses', filter: FormAnalyticsFilter & { readonly field?: string }) {
+function formAnalyticsPath(id: string, report: 'funnel' | 'fields' | 'responses' | 'workflows', filter: FormAnalyticsFilter & { readonly field?: string }) {
   const params = new URLSearchParams()
   if (filter.from !== undefined) params.set('from', filter.from)
   if (filter.to !== undefined) params.set('to', filter.to)
@@ -277,7 +280,7 @@ export function createWrongformRequest(options: WrongformClientOptions = {}) {
     const csrf = method !== 'GET' && !respondent && !apiKey ? options.csrfToken?.() : undefined
     if (csrf) headers.set('X-WF-CSRF', csrf)
     if (input) headers.set('Content-Type', 'application/json')
-    if (options.tenantId && /^\/(?:tenant|members|roles|workspaces|api-keys|plugins|audit|forms|submissions|tasks|workflow-runs|documents|document-batches|exports|files|registry|ai|themes|webhooks|domains|datasets|gdpr-requests)(?:[/?]|$)/u.test(path)) headers.set('X-WF-Tenant', options.tenantId)
+    if (options.tenantId && /^\/(?:tenant|members|roles|workspaces|api-keys|plugins|audit|forms|submissions|tasks|workflows|workflow-runs|documents|document-batches|exports|files|registry|ai|themes|webhooks|domains|datasets|gdpr-requests)(?:[/?]|$)/u.test(path)) headers.set('X-WF-Tenant', options.tenantId)
     for (const [name, value] of Object.entries(extra ?? {})) headers.set(name, value)
     const request = options.fetch ?? globalThis.fetch
     const target = respondent || platform ? path : `/api/v1${path}`
@@ -1267,6 +1270,15 @@ function createManagementClient(options: WrongformClientOptions, send: ReturnTyp
       json(send(formAnalyticsPath(id, 'funnel', filter), 'GET', undefined, signal), formAnalyticsFunnelSchema),
     formAnalyticsFields: (id: string, filter: FormAnalyticsFilter = {}, signal?: AbortSignal): Promise<FormAnalyticsFields> =>
       json(send(formAnalyticsPath(id, 'fields', filter), 'GET', undefined, signal), formAnalyticsFieldsSchema),
+    formAnalyticsWorkflows: (id: string, signal?: AbortSignal): Promise<WorkflowAnalyticsList> =>
+      json(send(formAnalyticsPath(id, 'workflows', {}), 'GET', undefined, signal), workflowAnalyticsListSchema),
+    workflowAnalytics: (id: string, filter: { readonly version?: number; readonly days?: number } = {},
+      signal?: AbortSignal): Promise<WorkflowAnalytics> => {
+      const params = new URLSearchParams()
+      if (filter.version !== undefined) params.set('version', String(filter.version))
+      if (filter.days !== undefined) params.set('days', String(filter.days))
+      return json(send(`${resource('/workflows', id)}/analytics${params.size ? '?' + params : ''}`, 'GET', undefined, signal), workflowAnalyticsSchema)
+    },
     formAnalyticsResponses: (id: string, filter: { readonly version?: number; readonly field?: string } = {},
       signal?: AbortSignal): Promise<FormAnalyticsResponses> =>
       json(send(formAnalyticsPath(id, 'responses', filter), 'GET', undefined, signal), formAnalyticsResponsesSchema),

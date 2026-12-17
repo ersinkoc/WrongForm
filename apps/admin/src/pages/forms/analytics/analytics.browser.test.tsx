@@ -39,6 +39,12 @@ test('loads form analytics, filters the publication and displays field timings',
   vi.stubGlobal('fetch', vi.fn<typeof fetch>(async input => {
     const url = new URL(String(input), window.location.origin)
     urls.push(url)
+    if (url.pathname.endsWith('/workflows')) return Response.json({ items: [{ id: 'wfl_fixture', name: 'Application review', version: 2 }] })
+    if (url.pathname.endsWith('/analytics')) return Response.json({
+      name: 'Application review', version: 2, availableVersions: [2, 1], from: '2026-03-01T10:00:00Z', asOf: '2026-04-01T10:00:00Z',
+      steps: [{ id: 'st_review', name: 'Check documents', completed: 3, measured: 2, averageMs: 2_500, medianMs: 2_000,
+        approved: 2, rejected: 1, deadlines: 4, breaches: 1, waiting: 1, waitingUnderHour: 0, waitingUnderDay: 1, waitingDayOrMore: 0 }],
+    })
     if (url.pathname.endsWith('/responses')) {
       const fieldId = url.searchParams.get('field')
       return Response.json(fieldId === 'nd_2' ? {
@@ -69,5 +75,11 @@ test('loads form analytics, filters the publication and displays field timings',
     await page.getByRole('option', { name: 'Category' }).click()
     await expect.element(page.getByText('Support', { exact: true })).toBeVisible()
     expect(urls.filter(url => url.pathname.endsWith('/responses')).at(-1)?.search).toBe('?version=2&field=nd_2')
+    await page.getByRole('tab', { name: 'Workflows' }).click()
+    const workflow = page.getByRole('table', { name: 'Workflow steps' }).getByRole('row', { name: /Check documents/ })
+    await expect.element(workflow.getByRole('cell', { name: '2.5 sec' })).toBeVisible()
+    await expect.element(workflow.getByRole('cell', { name: '25%' })).toBeVisible()
+    await expect.element(page.getByText('1–24 hours · 1')).toBeVisible()
+    await expect.element(page.getByText('Duration statistics use steps with a recorded start time.')).toBeVisible()
   } finally { root.unmount(); host.remove(); vi.unstubAllGlobals() }
 })
