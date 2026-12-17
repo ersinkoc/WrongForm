@@ -320,6 +320,128 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('previews MCP edits and
     })
   })
 
+test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('restricts MCP response queries and aggregates to visible data',
+  { timeout: 45_000 }, async () => {
+    await withTestDatabase(async ({ pool }) => {
+      await runCoreMigrations(pool)
+      const { tenantId, formId, roleId, userId } = await seedRealtimeFormRows(pool)
+      const scopes = ['submissions:read', 'submissions:read_sensitive', 'forms:read']
+      await pool.query('UPDATE core.roles SET permissions = $3 WHERE tenant_id = $1 AND id = $2', [tenantId, roleId, scopes])
+      const key = await issueKey(pool, tenantId, userId, scopes)
+      const limited = await issueKey(pool, tenantId, userId, ['forms:read'])
+      const base = emptySchema('en')
+      const shape = { kind: 'field', type: 'core-fields/text', typeVersion: 1, props: {}, layout: { span: 12 } }
+      const root = { ...base, pages: base.pages.map(page => ({ ...page, children: ['nd_01', 'nd_02', 'nd_03'] })) }
+      const fields = {
+        nd_01: { ...shape, id: 'nd_01', key: 'public_field' },
+        nd_02: { ...shape, id: 'nd_02', key: 'protected_history' },
+        nd_03: { ...shape, id: 'nd_03', key: 'technical' },
+      }
+      const previous = newId('fv')
+      const current = newId('fv')
+      const historical = { ...root, nodes: {
+        ...fields,
+        nd_02: { ...fields.nd_02, sensitive: true },
+        nd_03: { ...fields.nd_03, kind: 'repeat', type: 'core-fields/repeat', children: ['nd_04', 'nd_05'] },
+        nd_04: { ...shape, id: 'nd_04', key: 'nested_secret', sensitive: true },
+        nd_05: { ...shape, id: 'nd_05', key: 'nested_public' },
+      } }
+      for (const [id, version, schema] of [[previous, 1, historical], [current, 2, { ...root, nodes: fields }]] as const) {
+        await pool.query(`INSERT INTO core.form_versions (id,tenant_id,form_id,version,schema,schema_hash,plugin_lock,draft_rev,published_by)
+          VALUES ($1,$2,$3,$4,$5,'fixture','{"core-fields":"0.33.0"}',0,$6)`, [id, tenantId, formId, version, schema, userId])
+      }
+      await pool.query("UPDATE core.forms SET current_version_id = $3, status = 'published' WHERE tenant_id = $1 AND id = $2",
+        [tenantId, formId, current])
+
+      async function answer(number: number, version: string, values: Record<string, unknown>, status = 'new') {
+        const id = newId('sub')
+        await pool.query(`INSERT INTO core.submissions (id,tenant_id,form_id,form_version_id,number,status,"values",meta,respondent_email)
+          VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb,'{"hidden":"meta-canary"}','identity-canary@example.test')`,
+        [id, tenantId, formId, version, number, status, values])
+        return id
+      }
+      const old = await answer(1, previous, { public_field: 'first', protected_history: 'previous-canary',
+        technical: [{ nested_secret: 'nested-canary', nested_public: 'visible child' }] }, 'reviewing')
+      const second = await answer(2, current, { public_field: 'second', protected_history: 'current-canary' })
+      await answer(3, current, { public_field: 'third' })
+      const last = await answer(4, current, { public_field: 'last' })
+      const foreignTenant = newId('tnt')
+      const foreignWorkspace = newId('ws')
+      const foreignForm = newId('frm')
+      const foreignVersion = newId('fv')
+      const foreignResponse = newId('sub')
+      await pool.query("INSERT INTO core.tenants (id,slug,name,plan_id,status) VALUES ($1,'mcp-foreign','Other','realtime-test','active')", [foreignTenant])
+      await pool.query("INSERT INTO core.workspaces (id,tenant_id,name) VALUES ($1,$2,'Other')", [foreignWorkspace, foreignTenant])
+      await pool.query(`INSERT INTO core.forms (id,tenant_id,workspace_id,title,slug,status,draft_schema,created_by)
+        VALUES ($1,$2,$3,'Other form','other-form','published',$4,$5)`, [foreignForm, foreignTenant, foreignWorkspace, base, userId])
+      await pool.query(`INSERT INTO core.form_versions (id,tenant_id,form_id,version,schema,schema_hash,plugin_lock,draft_rev,published_by)
+        VALUES ($1,$2,$3,1,$4,'fixture','{}',0,$5)`, [foreignVersion, foreignTenant, foreignForm, base, userId])
+      await pool.query('UPDATE core.forms SET current_version_id = $3 WHERE tenant_id = $1 AND id = $2', [foreignTenant, foreignForm, foreignVersion])
+      await pool.query(`INSERT INTO core.submissions (id,tenant_id,form_id,form_version_id,number,"values",meta)
+        VALUES ($1,$2,$3,$4,1,'{}','{}')`, [foreignResponse, foreignTenant, foreignForm, foreignVersion])
+
+      await withMcpApp(pool, key.token, async ({ callRpc }) => {
+        await pool.query(`INSERT INTO core.tenant_plugins (tenant_id,plugin_id,enabled)
+          VALUES ($1,'mcp',true), ($1,'core-fields',true)`, [tenantId])
+        const tool = (name: string, input: object, token?: string) =>
+          callRpc({ id: 8, method: 'tools/call', params: { name, arguments: input } }, token)
+        const listTools = { id: 1, method: 'tools/list' }
+        expect(await callRpc(listTools)).toMatchObject({ result: { tools: expect.arrayContaining(
+          ['aggregate_submissions', 'get_submission', 'query_submissions'].map(name => expect.objectContaining({ name }))),
+        } })
+        const query = { filter: { field: 'status', op: 'eq', value: 'new' },
+          sort: [{ field: 'number', dir: 'desc' }], columns: ['values.public_field'] }
+        const input = { formId, limit: 1, query }
+        expect(await tool('query_submissions', input, limited.token)).toMatchObject({ error: { code: -32602 } })
+        const result = await tool('query_submissions', input)
+        expect(result).toMatchObject({ result: { structuredContent: {
+          items: [{ id: last, number: 4, cells: { 'values.public_field': 'last' } }],
+        } } })
+        const cursorResult = v.object({ result: v.object({ structuredContent: v.object({ nextCursor: v.string() }) }) })
+        const cursor = cursorResult.parse(result).result.structuredContent.nextCursor
+        expect(await tool('query_submissions', { ...input, cursor })).toMatchObject({
+          result: { structuredContent: { items: [{ number: 3 }] } },
+        })
+        expect(JSON.stringify(result)).not.toMatch(/canary|respondentEmail|protected_history|technical/u)
+        for (const field of ['respondentEmail', 'values.protected_history', 'values.technical']) {
+          expect(await tool('query_submissions', { formId, query: { columns: [field] } })).toMatchObject({
+            result: { isError: true, structuredContent: { error: 'validation.submission_query' } },
+          })
+        }
+
+        for (const [id, values] of [[old, { public_field: 'first', technical: [{ nested_public: 'visible child' }] }],
+          [second, { public_field: 'second' }]] as const) {
+          const detail = await tool('get_submission', { submissionId: id })
+          expect(detail).toMatchObject({ result: { structuredContent: { id, version: id === old ? 1 : 2 } } })
+          const details = v.object({ result: v.object({ structuredContent: v.object({ values: v.unknown() }) }) })
+          expect(details.parse(detail).result.structuredContent.values).toEqual(values)
+          expect(JSON.stringify(detail)).not.toMatch(/canary|respondentEmail|encryptedValues/u)
+        }
+        for (const submissionId of [newId('sub'), foreignResponse]) {
+          expect(await tool('get_submission', { submissionId })).toMatchObject({
+            result: { isError: true, structuredContent: { error: 'submissions.not_found' } },
+          })
+        }
+
+        const metrics = [{ op: 'count', as: 'total' }]
+        for (const [name, query] of [['query_submissions', input.query], ['aggregate_submissions', { metrics }]] as const) {
+          expect(await tool(name, { formId: foreignForm, query })).toMatchObject({
+            result: { isError: true, structuredContent: { error: 'forms.not_found' } },
+          })
+        }
+        expect(await tool('aggregate_submissions', { formId, query: { groupBy: [{ field: 'status' }], metrics } })).toMatchObject({
+          result: { structuredContent: { rows: [{ status: 'New', total: 3 }], suppressed: true } },
+        })
+        expect(await tool('aggregate_submissions', { formId, query: { metrics,
+          filter: { field: 'values.protected_history', op: 'isNotEmpty' } } })).toMatchObject({
+          result: { isError: true, structuredContent: { error: 'validation.submission_aggregate' } },
+        })
+        await pool.query('UPDATE core.roles SET permissions = $3 WHERE tenant_id = $1 AND id = $2', [tenantId, roleId, ['forms:read']])
+        expect(await tool('query_submissions', input)).toMatchObject({ error: { code: -32602 } })
+      }, undefined, undefined, true)
+    })
+  })
+
 function getForm(formId: string, input: { version?: number; includeSchema?: boolean } = {}) {
   return { id: 4, method: 'tools/call', params: { name: 'get_form', arguments: { formId, ...input } } }
 }

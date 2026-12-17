@@ -165,52 +165,60 @@ async function workflowOptions(tx: SqlExecutor, tenantId: string, formId: string
   `, [tenantId, formId])
 }
 
+export function createSubmissionListReader(kernel: InboxKernel, database?: Pick<DatabasePools, 'withTenantReplica'>,
+  reader?: Pick<TenantContentReader, 'read'>, audience: 'rest' | 'mcp' = 'rest') {
+  const withScope = withFormReadScope(kernel, reader)
+  return async (id: string, request: Request) => {
+    const search = new URL(request.url).searchParams
+    const direct = requestQuery(search)
+    const selectedView = search.get('view')
+    const status = search.get('workflowStatus')
+    const step = search.get('workflowStep')
+    const workflow = { ...(status && { status: inboxWorkflowStatusSchema.parse(status) }), ...(step && { step: inboxWorkflowStepSchema.parse(step) }) }
+    const result = await withScope(async (content, scope, authority) => {
+      await setSubmissionQueryTimeout(content)
+      const form = await loadForm(content, scope, id, 'submissions:read')
+      if (content !== authority) await requireFormWorkspace(authority, scope, 'submissions:read', form.workspaceId)
+      if (status || step) requireFormPermission(scope, 'workflows:manage', form.workspaceId)
+      const read = async (tx: SqlExecutor) => {
+        if (tx !== content) await setSubmissionQueryTimeout(tx)
+        const preset = selectedView === null ? null : await readSavedView(tx, scope, form.id, savedViewIdSchema.parse(selectedView))
+        const query = { ...preset?.query, ...direct }
+        const hash = canonicalJsonHash({ filter: query.filter ?? null, sort: query.sort ?? [], version: form.currentVersionId,
+          view: preset ? [preset.id, preset.revision] : null, ...(audience === 'mcp' && { audience }), ...(status || step ? { workflow } : {}) })
+        const collection = `submissions/${id}/${hash.slice(0, 32)}`
+        const { limit, after } = pagination(request, collection, submissionIdSchema)
+        const { catalog, statuses, protectedFields } = await currentSubmissionQueryCatalog(tx, kernel, scope.tenantId, form.id, form.currentVersionId,
+          content === authority ? tx : authority, audience)
+        const pageScope = { tenantId: scope.tenantId, formId: form.id, workspaceId: form.workspaceId }
+        const latestNumber = await readLatestSubmissionNumber(tx, pageScope)
+        const rows = await readPage(tx, { ...pageScope, latestNumber }, {
+          query: audience === 'mcp' ? query : omitProtectedColumns(query, protectedFields), catalog, after, limit, workflow,
+          includeRespondentEmail: !protectedFields.has('respondentEmail'),
+        })
+        const fields = [...catalog].map(([field, column]) => ({
+          field, kind: column.kind, ...(column.storage !== 'column' && { label: column.label }),
+        }))
+        const workflowSteps = audience === 'rest' && can(scope.permissions, 'workflows:manage', { workspaceId: form.workspaceId })
+          ? await workflowOptions(tx, scope.tenantId, form.id) : undefined
+        return { ...page(collection, rows, limit), latestNumber, fields, ...(workflowSteps && { workflowSteps }), form: { id: form.id, title: form.title, workspaceId: form.workspaceId, statuses } }
+      }
+      return content === authority ? readFormData(database, authority, scope.tenantId, read) : read(content)
+    })
+    return submissionsPageSchema.parse(result)
+  }
+}
+
 export function createSubmissionListRoute(kernel: InboxKernel, database?: Pick<DatabasePools, 'withTenantReplica'>,
   reader?: Pick<TenantContentReader, 'read'>): HttpRoute {
-  const withScope = withFormReadScope(kernel, reader)
+  const list = createSubmissionListReader(kernel, database, reader)
   return {
     path: '/api/v1/forms/{id}/submissions', method: 'get', operationId: 'listFormSubmissions', summary: 'List form responses',
     authentication: 'required', parameters: [{ in: 'path', name: 'id', required: true, schema: formIdSchema }, ...paging, ...queryParameters],
     responses: { 200: { description: 'Response page and query fields', schema: submissionsPageSchema } },
     async handler({ request, params }) {
       const id = formIdSchema.parse(params.id)
-      const search = new URL(request.url).searchParams
-      const direct = requestQuery(search)
-      const selectedView = search.get('view')
-      const status = search.get('workflowStatus')
-      const step = search.get('workflowStep')
-      const workflow = { ...(status && { status: inboxWorkflowStatusSchema.parse(status) }), ...(step && { step: inboxWorkflowStepSchema.parse(step) }) }
-      const result = await withScope(async (content, scope, authority) => {
-        await setSubmissionQueryTimeout(content)
-        const form = await loadForm(content, scope, id, 'submissions:read')
-        if (content !== authority) await requireFormWorkspace(authority, scope, 'submissions:read', form.workspaceId)
-        if (status || step) requireFormPermission(scope, 'workflows:manage', form.workspaceId)
-        const read = async (tx: SqlExecutor) => {
-          if (tx !== content) await setSubmissionQueryTimeout(tx)
-          const preset = selectedView === null ? null : await readSavedView(tx, scope, form.id, savedViewIdSchema.parse(selectedView))
-          const query = { ...preset?.query, ...direct }
-          const hash = canonicalJsonHash({ filter: query.filter ?? null, sort: query.sort ?? [], version: form.currentVersionId,
-            view: preset ? [preset.id, preset.revision] : null, ...(status || step ? { workflow } : {}) })
-          const collection = `submissions/${id}/${hash.slice(0, 32)}`
-          const { limit, after } = pagination(request, collection, submissionIdSchema)
-          const { catalog, statuses, protectedFields } = await currentSubmissionQueryCatalog(tx, kernel, scope.tenantId, form.id, form.currentVersionId,
-            content === authority ? tx : authority)
-          const pageScope = { tenantId: scope.tenantId, formId: form.id, workspaceId: form.workspaceId }
-          const latestNumber = await readLatestSubmissionNumber(tx, pageScope)
-          const rows = await readPage(tx, { ...pageScope, latestNumber }, {
-            query: omitProtectedColumns(query, protectedFields), catalog, after, limit, workflow,
-            includeRespondentEmail: !protectedFields.has('respondentEmail'),
-          })
-          const fields = [...catalog].map(([field, column]) => ({
-            field, kind: column.kind, ...(column.storage !== 'column' && { label: column.label }),
-          }))
-          const workflowSteps = can(scope.permissions, 'workflows:manage', { workspaceId: form.workspaceId })
-            ? await workflowOptions(tx, scope.tenantId, form.id) : undefined
-          return { ...page(collection, rows, limit), latestNumber, fields, ...(workflowSteps && { workflowSteps }), form: { id: form.id, title: form.title, workspaceId: form.workspaceId, statuses } }
-        }
-        return content === authority ? readFormData(database, authority, scope.tenantId, read) : read(content)
-      })
-      return jsonResponse(submissionsPageSchema.parse(result), 200, { 'Cache-Control': 'no-store' })
+      return jsonResponse(await list(id, request), 200, { 'Cache-Control': 'no-store' })
     },
   }
 }

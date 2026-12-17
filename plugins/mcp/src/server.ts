@@ -1,5 +1,5 @@
 import { v } from '@oxog/vld'
-import { defineServer } from '@wrongform/plugin-sdk'
+import { defineServer, mcpSubmissionAggregateSchema, mcpSubmissionQuerySchema } from '@wrongform/plugin-sdk'
 import type { McpRequestServices, McpTransport } from '@wrongform/plugin-sdk'
 
 const current = '2026-07-28'
@@ -59,6 +59,24 @@ const proposalArguments = v.strictObject({
 const applyArguments = v.strictObject({
   ...formChangesShape, confirmation: v.string().min(1).max(1444), idempotencyKey,
 })
+const submissionQueryArguments = v.strictObject({
+  formId: formIdSchema, query: mcpSubmissionQuerySchema.exactOptional(),
+  limit: v.number().int().min(1).max(50).exactOptional(), cursor: cursorSchema.exactOptional(),
+})
+const getSubmissionArguments = v.strictObject({ submissionId: v.string().regex(/^sub_[0-9A-HJKMNP-TV-Z]{1,26}$/u) })
+const aggregateArguments = v.strictObject({ formId: formIdSchema, query: mcpSubmissionAggregateSchema })
+const querySubmissionsTool = {
+  name: 'query_submissions', description: 'List responses with an optional filter, sort, preview columns, and page cursor.',
+  inputSchema: submissionQueryArguments.toJSONSchema(), annotations: { readOnlyHint: true },
+}
+const getSubmissionTool = {
+  name: 'get_submission', description: 'Read the non-sensitive response values and response status for a submission.',
+  inputSchema: getSubmissionArguments.toJSONSchema(), annotations: { readOnlyHint: true },
+}
+const aggregateSubmissionsTool = {
+  name: 'aggregate_submissions', description: 'Summarize responses with grouped counts or numeric measures. Small groups are hidden.',
+  inputSchema: aggregateArguments.toJSONSchema(), annotations: { readOnlyHint: true },
+}
 const listFormsTool = {
   name: 'list_forms', description: 'List forms the organization API key can read.',
   inputSchema: listFormsArguments.toJSONSchema(), annotations: { readOnlyHint: true },
@@ -126,24 +144,41 @@ function toolContent(result: Record<string, unknown>) {
   return { content: [{ type: 'text', text: JSON.stringify(result) }], structuredContent: result }
 }
 
-function authoringResult(id: RpcId, result: Record<string, unknown>, modern: boolean) {
+function toolOutcome(id: RpcId, result: Record<string, unknown>, modern: boolean) {
   return resolveResult(id, typeof result.error === 'string'
     ? { content: [{ type: 'text', text: result.error }], structuredContent: result, isError: true }
     : toolContent(result), modern)
 }
 
 async function callTool(params: v.infer<typeof paramsSchema> | undefined, services: McpRequestServices, id: RpcId, modern: boolean) {
+  if (params?.name === querySubmissionsTool.name && services.querySubmissions) {
+    const parsed = submissionQueryArguments.safeParse(params.arguments)
+    if (!parsed.success) return fault(id, -32602, 'Invalid query_submissions arguments', 200)
+    const { formId, query, limit, cursor } = parsed.data
+    return toolOutcome(id, { ...await services.querySubmissions({ formId, ...(query !== undefined && { query }),
+      ...(limit !== undefined && { limit }), ...(cursor !== undefined && { cursor }) }) }, modern)
+  }
+  if (params?.name === getSubmissionTool.name && services.getSubmission) {
+    const parsed = getSubmissionArguments.safeParse(params.arguments)
+    if (!parsed.success) return fault(id, -32602, 'Invalid get_submission arguments', 200)
+    return toolOutcome(id, { ...await services.getSubmission(parsed.data.submissionId) }, modern)
+  }
+  if (params?.name === aggregateSubmissionsTool.name && services.aggregateSubmissions) {
+    const parsed = aggregateArguments.safeParse(params.arguments)
+    if (!parsed.success) return fault(id, -32602, 'Invalid aggregate_submissions arguments', 200)
+    return toolOutcome(id, { ...await services.aggregateSubmissions(parsed.data) }, modern)
+  }
   if (params?.name === proposeFormChangesTool.name && services.proposeFormChanges) {
     const parsed = proposalArguments.safeParse(params.arguments)
     if (!parsed.success) return fault(id, -32602, 'Invalid propose_form_changes arguments', 200)
     const { label, ...input } = parsed.data
-    return authoringResult(id, { ...await services.proposeFormChanges({ ...input, ...(label !== undefined && { label }) }) }, modern)
+    return toolOutcome(id, { ...await services.proposeFormChanges({ ...input, ...(label !== undefined && { label }) }) }, modern)
   }
   if (params?.name === applyFormChangesTool.name && services.applyFormChanges) {
     const parsed = applyArguments.safeParse(params.arguments)
     if (!parsed.success) return fault(id, -32602, 'Invalid apply_form_changes arguments', 200)
     const { label, ...input } = parsed.data
-    return authoringResult(id, { ...await services.applyFormChanges({ ...input, ...(label !== undefined && { label }) }) }, modern)
+    return toolOutcome(id, { ...await services.applyFormChanges({ ...input, ...(label !== undefined && { label }) }) }, modern)
   }
   if (params?.name === createFormTool.name && services.createForm) {
     const parsed = formCreationArguments.safeParse(params.arguments)
@@ -153,19 +188,19 @@ async function callTool(params: v.infer<typeof paramsSchema> | undefined, servic
       kind: source.kind, prompt: source.prompt, ...(source.locale !== undefined && { locale: source.locale }),
       ...(source.mode !== undefined && { mode: source.mode }),
     }
-    return authoringResult(id, { ...await services.createForm({ ...input, source: selected }) }, modern)
+    return toolOutcome(id, { ...await services.createForm({ ...input, source: selected }) }, modern)
   }
   if (params?.name === publishFormTool.name && services.publishForm) {
     const parsed = formPublicationArguments.safeParse(params.arguments)
     if (!parsed.success) return fault(id, -32602, 'Invalid publish_form arguments', 200)
     const { notes, ...input } = parsed.data
-    return authoringResult(id, { ...await services.publishForm({ ...input, ...(notes !== undefined && { notes }) }) }, modern)
+    return toolOutcome(id, { ...await services.publishForm({ ...input, ...(notes !== undefined && { notes }) }) }, modern)
   }
   if (params?.name === listWorkspacesTool.name && services.listFormWorkspaces) {
     const parsed = listFormsArguments.safeParse(params.arguments === undefined ? {} : params.arguments)
     if (!parsed.success) return fault(id, -32602, 'Invalid list_form_workspaces arguments', 200)
     const { limit, cursor } = parsed.data
-    return authoringResult(id, { ...await services.listFormWorkspaces({ ...(limit !== undefined && { limit }),
+    return toolOutcome(id, { ...await services.listFormWorkspaces({ ...(limit !== undefined && { limit }),
       ...(cursor !== undefined && { cursor }) }) }, modern)
   }
   if (params?.name === getFormTool.name && services.getForm) {
@@ -271,13 +306,16 @@ export const handleMcp: McpTransport = async (headers, services) => {
       break
     case 'tools/list':
       return resolveResult(id, { tools: [
+        ...(services.aggregateSubmissions ? [aggregateSubmissionsTool] : []),
         ...(services.applyFormChanges ? [applyFormChangesTool] : []),
         ...(services.createForm ? [createFormTool] : []),
         ...(services.getForm ? [getFormTool] : []),
+        ...(services.getSubmission ? [getSubmissionTool] : []),
         ...(services.listFormWorkspaces ? [listWorkspacesTool] : []),
         ...(services.listForms ? [listFormsTool] : []),
         ...(services.proposeFormChanges ? [proposeFormChangesTool] : []),
         ...(services.publishForm ? [publishFormTool] : []),
+        ...(services.querySubmissions ? [querySubmissionsTool] : []),
       ],
         ...(modern && privateUncached) }, modern)
     case 'tools/call':

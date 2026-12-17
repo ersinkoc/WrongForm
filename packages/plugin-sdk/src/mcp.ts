@@ -1,4 +1,6 @@
-import type { FormSchema, FormSchemaDiff } from '@wrongform/schema'
+import type { AggregateQuery, FormSchema, FormSchemaDiff, FormValues } from '@wrongform/schema'
+import type { SubmissionListItem, SubmissionSummary, SubmissionsPage } from '@wrongform/schema/inbox'
+import type { Query } from '@wrongform/schema/query'
 
 export interface McpFormListInput {
   readonly limit?: number
@@ -45,6 +47,9 @@ export interface McpRequestServices {
   readonly publishForm?: (input: McpFormPublicationInput) => Promise<McpToolOutcome<McpFormPublished>>
   readonly proposeFormChanges?: (input: McpFormProposalInput) => Promise<McpToolOutcome<McpFormProposal>>
   readonly applyFormChanges?: (input: McpApplyFormChangesInput) => Promise<McpToolOutcome<McpFormChangesApplied>>
+  readonly querySubmissions?: (input: McpSubmissionQueryInput) => Promise<McpToolOutcome<McpSubmissionPage>>
+  readonly getSubmission?: (id: string) => Promise<McpToolOutcome<McpSubmissionRecord>>
+  readonly aggregateSubmissions?: (input: McpSubmissionAggregateInput) => Promise<McpToolOutcome<McpSubmissionAggregate>>
 }
 
 export type McpTransport = (headers: Headers, services: McpRequestServices) => Promise<Response>
@@ -117,4 +122,27 @@ export interface McpFormChangesApplied {
   readonly formId: string
   readonly draftRev: number
   readonly applied: number
+}
+
+export interface McpSubmissionQueryInput extends McpFormListInput {
+  readonly formId: string
+  readonly query?: Query
+}
+
+export interface McpSubmissionPage {
+  readonly items: readonly Omit<SubmissionListItem, 'meta' | 'respondentEmail'>[]
+  readonly fields: SubmissionsPage['fields']
+  readonly nextCursor: string | null
+}
+
+export type McpSubmissionRecord = Omit<SubmissionSummary, 'meta' | 'respondentEmail'> & { readonly values: FormValues }
+
+export interface McpSubmissionAggregateInput {
+  readonly formId: string
+  readonly query: AggregateQuery
+}
+
+export interface McpSubmissionAggregate {
+  readonly rows: readonly Readonly<Record<string, string | number | boolean | null>>[]
+  readonly suppressed: boolean
 }

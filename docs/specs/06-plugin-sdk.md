@@ -491,6 +491,8 @@ Yerleşik MCP eklentisinin `mcp.streamable-http` servisi `McpTransport` tipini u
 
 `McpRequestServices.getForm` varsa taslağı veya numaralı yayımı okur. Sonuçta kaynak revizyonu, builder açıklaması ve hassas node'lardan arındırılmış şema vardır. Eklenti özeti ve kaynak içeriğini aynı sonuçtan üretir. Bkz. [ADR 1384](../adr/1384-mcp-form-resources.md).
 
+`McpRequestServices.querySubmissions`, `getSubmission` ve `aggregateSubmissions` güncel yanıt okuma yetkisine bağlıdır. SDK, bu araçlar için çekirdeğin `Query` ve `AggregateQuery` şemalarını dışa aktarır. Yanıt sonuçlarında hassas değerler ve yanıtlayan kimliği yer almaz.
+
 `listFormWorkspaces`, `createForm` ve `publishForm` yalnız ilgili API anahtarı izinlerine göre sağlanır. Yazma işlemleri başarılıysa taslak veya yayın üstverisi döndürür. Beklenen izin, doğrulama ve çakışma hataları sabit hata koduyla döner. Bkz. [ADR 1385](../adr/1385-mcp-form-creation-and-publication.md).
 
 `proposeFormChanges` kaydedilmiş taslak revizyonunda op listesini doğrular ve hassas alanları içermeyen fark ile imzalı onayı döndürür. `applyFormChanges` aynı op listesi ve onay ile tam revizyonu uygular. Sonuçta sadece form kimliği, revizyon ve kaydedilen işlem sayısı vardır. Bkz. [ADR 1386](../adr/1386-confirm-mcp-form-edits.md).

@@ -8,11 +8,12 @@ import { createMcpFormAuthoring, mcpToolOutcome } from './form-authoring.js'
 import type { McpAuthoringOptions } from './form-authoring.js'
 import { createMcpFormEdits } from './form-edits.js'
 import { createMcpFormSnapshots } from './form-snapshots.js'
+import { createMcpSubmissions } from './submissions.js'
 
 const path = '/api/v1/plugins/mcp/mcp' as const
 const headers = { 'Cache-Control': 'no-store' }
 
-type McpHost = Pick<WrongformKernel, 'requests' | 'events' | 'enabledTenantPlugins' | 'hooks' | 'registries'>
+type McpHost = Pick<WrongformKernel, 'requests' | 'events' | 'enabledTenantPlugins' | 'hooks' | 'registries' | 'isCurrentPlugin'>
 
 function pageRequest(request: Request, { limit, cursor }: McpFormListInput) {
   const url = new URL(request.url)
@@ -28,6 +29,7 @@ export function createMcpRoutes(kernel: McpHost, transport: () => McpTransport |
   const withScope = withFormScope(kernel)
   const list = createFormList(kernel, content)
   const getForm = createMcpFormSnapshots(kernel, content)
+  const submissions = createMcpSubmissions(kernel, content)
   const listWorkspaces = createFormWorkspaceList(kernel)
   const writable = content?.write ? { read: content.read, write: content.write } : undefined
   const authoring = !content || writable ? createMcpFormAuthoring(kernel, writable, options) : undefined
@@ -98,6 +100,7 @@ export function createMcpRoutes(kernel: McpHost, transport: () => McpTransport |
         }),
         ...(authoring && can(permissions, 'forms:publish') && { publishForm: authoring.publishForm }),
         ...(edits && can(permissions, 'forms:edit') && edits),
+        ...(can(permissions, 'submissions:read') && submissions),
       })
     },
   }, ...(['get', 'delete'] as const).map(method => ({

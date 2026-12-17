@@ -8,22 +8,26 @@ import { submissionQueryFields } from './query-fields.js'
 
 type CatalogKernel = Pick<WrongformKernel, 'registries' | 'isCurrentPlugin'>
 const edition = v.strictObject({ schema: v.unknown(), pluginLock: v.record(pluginIdSchema, versionSchema) })
-const protectedField = v.strictObject({ key: v.string(), email: v.boolean() })
+const protectedField = v.strictObject({ key: v.string(), email: v.boolean(), kind: v.enum(['field', 'repeat']) })
 
-export async function readProtectedQueryFields(tx: SqlExecutor, tenantId: string, formId: string): Promise<ReadonlySet<QueryField>> {
+export async function readProtectedQueryFields(tx: SqlExecutor, tenantId: string, formId: string,
+  audience: 'rest' | 'mcp' = 'rest'): Promise<ReadonlySet<QueryField>> {
   const rows = await tx.query(`
-    SELECT DISTINCT node.value->>'key' AS key, COALESCE(node.value->>'type' = 'core-fields/email', false) AS email
+    SELECT DISTINCT node.value->>'key' AS key, node.value->>'kind' AS kind,
+      COALESCE(node.value->>'type' = 'core-fields/email', false) AS email
     FROM core.form_versions fv
     CROSS JOIN LATERAL jsonb_each(
       CASE WHEN jsonb_typeof(fv.schema->'nodes') = 'object' THEN fv.schema->'nodes' ELSE '{}'::jsonb END
     ) node
-    WHERE fv.tenant_id = $1 AND fv.form_id = $2 AND node.value->>'kind' = 'field'
-      AND node.value->'sensitive' = 'true'::jsonb AND node.value->>'key' IS NOT NULL
-  `, [tenantId, formId])
+    WHERE fv.tenant_id = $1 AND fv.form_id = $2 AND node.value->>'key' IS NOT NULL
+      AND ((node.value->>'kind' = 'field' AND node.value->'sensitive' = 'true'::jsonb)
+        OR ($3::boolean AND node.value->>'kind' = 'repeat'))
+  `, [tenantId, formId, audience === 'mcp'])
   const protectedFields = new Set<QueryField>()
   for (const raw of rows) {
-    const { key, email } = protectedField.parse(raw)
+    const { key, email, kind } = protectedField.parse(raw)
     protectedFields.add(`values.${key}`)
+    if (audience === 'mcp' && kind === 'field') protectedFields.add(`values.${key}.$count`)
     if (email) protectedFields.add('respondentEmail')
   }
   return protectedFields
@@ -56,11 +60,17 @@ export async function readSubmissionPublication(tx: SqlExecutor, kernel: Catalog
   return { schema: migrated.data, fields: enabledFields(kernel.registries, available) }
 }
 
-export async function currentSubmissionQueryCatalog(tx: SqlExecutor, kernel: CatalogKernel, tenantId: string, formId: string, versionId: string | null, authority = tx) {
-  if (!versionId) return { catalog: submissionQueryFields(undefined, new Map()), statuses: [], protectedFields: new Set<QueryField>() }
+export async function currentSubmissionQueryCatalog(tx: SqlExecutor, kernel: CatalogKernel, tenantId: string, formId: string,
+  versionId: string | null, authority = tx, audience: 'rest' | 'mcp' = 'rest') {
+  const omitIdentity = audience === 'mcp' ? new Set<QueryField>(['respondentEmail']) : new Set<QueryField>()
+  if (!versionId) {
+    const catalog = new Map(submissionQueryFields(undefined, new Map()))
+    for (const field of omitIdentity) catalog.delete(field)
+    return { catalog, statuses: [], protectedFields: omitIdentity }
+  }
   const candidates = tx === authority ? undefined : await effectivePluginInstallations(authority, tenantId)
   const { schema, fields } = await readSubmissionPublication(tx, kernel, tenantId, formId, versionId, candidates)
-  const protectedFields = await readProtectedQueryFields(tx, tenantId, formId)
+  const protectedFields = new Set([...omitIdentity, ...await readProtectedQueryFields(tx, tenantId, formId, audience)])
   const catalog = new Map([...submissionQueryFields(schema, engineFields(fields))].filter(([field]) => !protectedFields.has(field)))
   return { catalog, statuses: schema.settings.statuses, protectedFields }
 }

@@ -64,6 +64,13 @@ export const authorizationCases = [
     operations: ['callMcp'],
   },
   {
+    id: 'mcp-submission-read-contract',
+    file: 'packages/postgres/src/mcp.integration.test.ts',
+    title: 'restricts MCP response queries and aggregates to visible data',
+    scenario: 'Current response scopes, protected historical values, repeat key reuse, query pagination and aggregate suppression.',
+    operations: ['callMcp'],
+  },
+  {
     id: 'tenant-key-contract',
     file: 'packages/postgres/src/tenant-api-keys.integration.test.ts',
     title: 'issues tenant keys, protects their replay and resolves the current effective scopes',

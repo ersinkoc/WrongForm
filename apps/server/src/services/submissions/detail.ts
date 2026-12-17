@@ -9,6 +9,7 @@ import { workspaceIdSchema } from '../../api/schemas/tenant-workspaces.js'
 import { jsonResponse } from '../../http/json.js'
 import type { HttpRoute } from '../../http/route.js'
 import { allowedFormWorkspaces, requireFormWorkspace, withFormReadScope } from '../forms/form-access.js'
+import type { FormScope } from '../forms/form-access.js'
 import { page, pagination, paging } from '../tenancy/pagination.js'
 import { etagHeader } from '../tenancy/record-revision.js'
 import { submissionRevisionSchema, submissionTag } from './metadata.js'
@@ -47,6 +48,29 @@ async function listEvents(tx: SqlExecutor, tenantId: string, id: string, collect
   }), limit)
 }
 
+export async function loadSubmissionDetail(tx: SqlExecutor, scope: FormScope, authority: SqlExecutor, id: string,
+  includePrivate = true) {
+  await setSubmissionQueryTimeout(tx)
+  const workspaces = allowedFormWorkspaces(scope, 'submissions:read')
+  const [raw] = await tx.query(`
+    SELECT ${submissionSummaryColumns(includePrivate)}, s.revision::text AS revision, s."values", CASE WHEN $4::boolean THEN s.meta ELSE '{}'::jsonb END AS "storedMeta",
+      fv.schema AS "formSchema", fv.plugin_lock AS "pluginLock", w.id AS "workspaceId",
+      CASE WHEN $4::boolean THEN s.encrypted_values END AS "encryptedValues", s.key_version AS "keyVersion"
+    FROM core.submissions s
+    JOIN core.forms f ON f.tenant_id = s.tenant_id AND f.id = s.form_id AND f.deleted_at IS NULL
+    JOIN core.workspaces w ON w.tenant_id = f.tenant_id AND w.id = f.workspace_id AND w.archived_at IS NULL
+    JOIN core.form_versions fv ON fv.tenant_id = s.tenant_id AND fv.form_id = s.form_id AND fv.id = s.form_version_id
+    WHERE s.tenant_id = $1 AND s.id = $2 AND s.deleted_at IS NULL AND ($3::text[] IS NULL OR w.id = ANY($3))
+  `, [scope.tenantId, id, workspaces, includePrivate])
+  if (!raw) throw new WfError('submissions.not_found', 'The response was not found')
+
+  const { formSchema, ...row } = stored.parse(raw)
+  if (tx !== authority) await requireFormWorkspace(authority, scope, 'submissions:read', row.workspaceId)
+  const schema = migrateSchema(formSchema)
+  if (!schema.success) throw new WfError('db.invalid_form_schema', 'The stored form schema is invalid')
+  return { row, schema }
+}
+
 export function createSubmissionDetailRoute(kernel: Pick<WrongformKernel, 'events' | 'requests'>, reader?: ResponseReader,
   content?: Pick<TenantContentReader, 'read'>): HttpRoute {
   const withScope = withFormReadScope(kernel, content)
@@ -59,23 +83,8 @@ export function createSubmissionDetailRoute(kernel: Pick<WrongformKernel, 'event
       const collection = `submission-events/${id}`
       const { limit, after } = pagination(request, collection, submissionEventIdSchema)
       const response = await withScope(async (tx, scope, authority) => {
-        await setSubmissionQueryTimeout(tx)
-        const workspaces = allowedFormWorkspaces(scope, 'submissions:read')
-        const [raw] = await tx.query(`
-          SELECT ${submissionSummaryColumns()}, s.revision::text AS revision, s."values", s.meta AS "storedMeta",
-            fv.schema AS "formSchema", fv.plugin_lock AS "pluginLock", w.id AS "workspaceId",
-            s.encrypted_values AS "encryptedValues", s.key_version AS "keyVersion"
-          FROM core.submissions s
-          JOIN core.forms f ON f.tenant_id = s.tenant_id AND f.id = s.form_id AND f.deleted_at IS NULL
-          JOIN core.workspaces w ON w.tenant_id = f.tenant_id AND w.id = f.workspace_id AND w.archived_at IS NULL
-          JOIN core.form_versions fv ON fv.tenant_id = s.tenant_id AND fv.form_id = s.form_id AND fv.id = s.form_version_id
-          WHERE s.tenant_id = $1 AND s.id = $2 AND s.deleted_at IS NULL AND ($3::text[] IS NULL OR w.id = ANY($3))
-        `, [scope.tenantId, id, workspaces])
-        if (!raw) throw new WfError('submissions.not_found', 'The response was not found')
-        const { values, encryptedValues, keyVersion, workspaceId, storedMeta, formSchema, pluginLock, revision, ...summary } = stored.parse(raw)
-        if (tx !== authority) await requireFormWorkspace(authority, scope, 'submissions:read', workspaceId)
-        const schema = migrateSchema(formSchema)
-        if (!schema.success) throw new WfError('db.invalid_form_schema', 'The stored form schema is invalid')
+        const { row, schema } = await loadSubmissionDetail(tx, scope, authority, id)
+        const { values, encryptedValues, keyVersion, workspaceId, storedMeta, pluginLock, revision, ...summary } = row
         const sensitiveAllowed = can(scope.permissions, 'submissions:read_sensitive', { workspaceId })
         const sensitiveFields = Object.values(schema.data.nodes).filter(node => node.kind === 'field').filter(node => node.sensitive)
         const sensitiveEmail = sensitiveFields.some(node => node.type === 'core-fields/email')

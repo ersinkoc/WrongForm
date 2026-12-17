@@ -65,10 +65,10 @@ plugin_analytics.dashboards (id text PK, tenant_id text NOT NULL, definition jso
 | `propose_form_changes` | `forms:edit` | Belirtilen taslak revizyonunda op listesi doğrulanır, hassas alanları içermeyen fark ve imzalı onay döner. |
 | `apply_form_changes` | `forms:edit` | Aynı işlemler onayla ve tam revizyon eşleşmesiyle `source: 'mcp'` işleminde kaydedilir. |
 | `publish_form` | `forms:publish` | İstemcinin belirttiği taslak revizyonunu yayımlar. |
-| `query_submissions` | `submissions:read` | Faz 3 sorgu dili; sensitive alanlar asla dönmez |
-| `get_submission` | `submissions:read` | |
+| `query_submissions` | `submissions:read` | Faz 3 sorgu diliyle korumalı alanları dışarıda bırakan sayfalama |
+| `get_submission` | `submissions:read` | Yanıtın özgün yayımına göre yalnız görünür alan değerleri |
 | `update_submission` | `submissions:edit` | durum, etiket, atama, not |
-| `aggregate_submissions` | `submissions:read` | `AggregateQuery` |
+| `aggregate_submissions` | `submissions:read` | `AggregateQuery`, yayımlanmış alanlar ve küçük grup gizleme |
 | `list_my_tasks`, `complete_task` | oturum sahibi kullanıcı (API anahtarını oluşturan) | |
 | `generate_document` | `documents:generate` | |
 
@@ -77,6 +77,7 @@ plugin_analytics.dashboards (id text PK, tenant_id text NOT NULL, definition jso
 - Tüm MCP çağrıları audit'e `actor.type = 'apiKey'`, `via: 'mcp'` ile yazılır.
 - Oluşturma ve yayımlama REST ile aynı işlem ve idempotency kayıtlarını kullanır. İki araçta da istemci işlem anahtarı verir. Sonuçta kayıt kimlikleri ve revizyon bilgisi yer alır (ADR 1385).
 - MCP düzenleme onayı 30 dakika geçerlidir ve API anahtarı, kuruluş, form, taslak revizyonu ile işlem içeriğine bağlanır. Önizleme taslağa yazmaz. Uygulama sırasında revizyon veya hook çıktısı değişirse işlem reddedilir (ADR 1386).
+- MCP yanıt araçları, anahtarın ek izinlerinden bağımsız olarak hassas değerleri ve dolduran kimliğini dışarıda bırakır. Herhangi bir yayımda hassas işaretlenen alanlar sorguya ve eski yanıtlara alınmaz. Yanıt listesi, tek yanıt ve toplamlar aynı kuruluş yerleşimini kullanır (ADR 1387).
 
 ### 2.4 Ödemeler
 
@@ -264,9 +265,16 @@ Bölümler: Başlarken, Form oluşturma, Kurallar (ifade dili referansı, `05`'t
 - Dosyalar: `plugins/mcp/*`, SDK sözleşmesi, ortak taslak servisi, MCP sunucu bağlayıcısı ve PostgreSQL entegrasyonu
 - Kabul kriterleri: Önizleme taslağı değiştirmez. Aynı yetkili API anahtarı değişmeden kalan işlemleri tam revizyonda bir kez uygular. Başka anahtar, değiştirilmiş girdi, süresi dolan onay ve eski revizyon reddedilir. Hassas alanlar önizlemede görünmez.
 
+### P8-T04e — MCP yanıt sorguları ve toplamlar
+- [x] Durum
+- Bağımlılık: P8-T04d
+- Referans: §2.3, `06`, `07`, Faz 3 sorgu dili, ADR 1387
+- Dosyalar: MCP eklentisi ve sunucu servisi, SDK sözleşmesi, ortak yanıt sorgu servisleri ve PostgreSQL entegrasyonu
+- Kabul kriterleri: Yetkili istemci yanıtları filtreleyebilir ve sayfalayabilir, tek yanıt okuyabilir ve güvenli toplam alabilir. Önceki sürümde hassas olan anahtarlar, eski tekrar alanları, korumalı değerler ve diğer kuruluş verileri sonuçlara sızmaz.
+
 ### P8-T04 — MCP server
 - [ ] Durum
-- Bağımlılık: P8-T04d
+- Bağımlılık: P8-T04e
 - Referans: §2.3
 - Dosyalar: `plugins/mcp/*`, `docs/adr/*-mcp-transport.md`
 - İş: taşıma, kimlik, araçlar, kaynaklar, audit.

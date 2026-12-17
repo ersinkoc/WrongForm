@@ -72,6 +72,8 @@ With the `forms:create` scope, use `list_form_workspaces` to choose a destinatio
 
 With the `forms:edit` scope, call `propose_form_changes` with the saved draft revision and the proposed operations. Review the returned diff, then call `apply_form_changes` with the same operations and label, the returned confirmation, and an idempotency key. A confirmation lasts 30 minutes. Create another preview if the draft changes. [Edit confirmation decision](../adr/1386-confirm-mcp-form-edits.md)
 
+With the `submissions:read` scope, use `query_submissions` to filter, sort, and page through responses, `get_submission` to read visible answers, and `aggregate_submissions` for counts and other measures. These tools omit respondent identity and protected answers. Aggregates suppress small groups.
+
 ### Form confirmation redirects
 
 Automatic redirects can target the installation and the verified organization origin serving the submission. To keep an existing external HTTPS destination, add its exact origin to `security.confirmationRedirectOrigins` before upgrading. In Compose, set `WRONGFORM_SECURITY_CONFIRMATION_REDIRECT_ORIGINS='["https://receipts.example.test","https://partner.example.test:8443"]'` and recreate the app container. In Helm, put the array in the installation configuration and roll out the API pods. A destination removed from the list falls back to a confirmation message, including on requests that replay a stored receipt. [Confirmation redirect policy](../adr/1178-allowlist-public-confirmation-redirects.md)
