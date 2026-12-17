@@ -57,6 +57,8 @@ esac
     expect(certificate.checkIP('127.0.0.1')).toBe('127.0.0.1')
     expect(certificate.checkIP('127.0.0.2')).toBeUndefined()
     expect(certificate.keyUsage).toContain('1.3.6.1.5.5.7.3.1')
-    expect(await readFile(caddyConfig, 'utf8')).toContain('servers {\n    protocols h1 h2\n  }')
+    const config = await readFile(caddyConfig, 'utf8')
+    expect(config).toContain('servers {\n    protocols h1 h2\n  }')
+    expect(config).toContain('transport http {\n      keepalive 4s\n    }')
   } finally { await rm(directory, { recursive: true, force: true }) }
 })

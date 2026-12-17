@@ -4615,6 +4615,7 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Dağıtım, ayrı veritabanı ve OpenAPI yetki kanıtı geçti. ARM64 ve Intel akışları birer kalıcı yanıt verdi. Her iki rapor Safari 27.2 gösterdiği için genel CI, ardışık Safari sürümü denetiminde kaldı. [GitHub kanıtı](https://github.com/ersinkoc/WrongForm/actions/runs/49774362317)
 - `ced4765c` koşusunda iki mimaride de Safari 27.2 birer yanıt kaydetti. ZAP raporunda orta ve yüksek bulgu yok ve yayımlanmış 445 OpenAPI işleminin tamamında yetki kanıtı var. CI yalnız ardışık Safari ana sürümleri adımında kaldı. [GitHub kanıtı](https://github.com/ersinkoc/WrongForm/actions/runs/49815936399/job/153501384898)
 - `961ad867` koşusunda 19 iş geçti. ARM64 ve Intel raporlarında Safari 27.2 birer yanıt kaydetti. Birleşik kontrol ardışık Safari ana sürümleri adımında durdu. Güncel uygulamanın gerçek Safari 26 doğrulaması için kullanılabilir bir koşucu bekleniyor. [GitHub kanıtı](https://github.com/ersinkoc/WrongForm/actions/runs/49925606567/job/153894357283)
+- Apple'ın Sequoia için Safari 26.6.1 dağıtımı, hedef birimdeki etkin ve bekleyen WebKit çerçevelerinin sürümlerini denetler. Aynı veya daha yeni WebKit bulunduğunda hedef birim denetimi kurulum hatası verir. [Apple dağıtım tanımı](https://swdist.apple.com/content/downloads/12/20/140-79446-A_WLCAU1QGJT/4052afep8j2bk88w59sl238x1rartjy93h/140-79446.English.dist)
 
 ### P7-T16gpa — Intel Safari oturumunu bağımsız doğrula
 
@@ -4894,13 +4895,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 
 ### P7-T16grad — iPhone metin girişinde temizlemeden kalan içeriği seç
 
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T16grx, P7-T16graa
 - Referans: `00 §6`, ADR 1304, ADR 1336, ADR 1345, ADR 1346
 - Dosyalar: `apps/admin/test/e2e/native-webdriver{.ts,.test.ts}`
 - Kabul kriterleri: Yalnız iPhone provasının odak denetimli metin alanlarında, WebDriver temizleme komutundan sonra içerik kalırsa tüm içerik seçilir ve seçim aralığı doğrulanır. Seçim sağlanamazsa tuş komutu gönderilmez. Değerin tamamı doğrulanır ve iki deneme sınırı korunur. İki deneme de başarısız olursa tanı, temizlemeden ve tuşlardan sonra kalan metin uzunluğunu, yazımdan sonraki odak ve belge bağlantısı durumunu ve tuş komutu sayısını kaydeder. Alan değeri ve beklenen metin günlüğe yazılmaz. Başarılı girişler ve diğer tarayıcılar bu tanıyı üretmez.
 - Yerel doğrulama: 70 WebDriver ve başlatıcı testi geçti. WebKit 16.0, kalan metnin tamamının seçildiğini, doğru metinle değiştirildiğini ve boş, odağını kaybetmiş alanın tanıda ayırt edildiğini doğruladı. Birim testi iki denemenin gözlemlerinin değerler yazılmadan kaydedildiğini doğruladı.
 - Intel tekrarında iOS 16.0 iş deneyimi adımına ulaştı. `Şirket` alanı iki denemeden sonra boş kaldı. [GitHub kanıtı](https://github.com/ersinkoc/WrongForm/actions/runs/49925606554/artifacts/17062825803)
+- `28a11849` üzerindeki Intel iOS Safari 16.0 koşusu iki iş deneyimi alanının tam değerini doğruladı ve 390 piksel görünümde e-posta doğrulaması, PDF yüklemesi, açık rıza ve bir kalıcı yanıtla tamamlandı. [Koşu](https://github.com/ersinkoc/WrongForm/actions/runs/49944065046/job/153939189036) · [Rapor](https://github.com/ersinkoc/WrongForm/actions/runs/49944065046/artifacts/17067358085)
 
 ### P7-T16gre — iOS simülatörü veri geçişi hatasında dur
 
@@ -4919,6 +4921,16 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Dosyalar: `tooling/browser-tests/run-native-ios-safari{.sh,.test.ts}`
 - Kabul kriterleri: `Booted` durumuna ulaşmış iOS 16.0 aygıtının `bootstatus` komutuna en fazla sekiz dakika verilir. Süre dolarsa günlük, açılış aşamasını ve zaman aşımını gösterir. Safari başlatılmaz ve yalnızca koşunun açtığı aygıt kapatılıp silinir. Komutun kendi hata kodu korunur ve tanınan veri geçişi hatasının mevcut tekrar yolu çalışır.
 - Yerel doğrulama: 71 hedefli test geçti. Test, asılı kalan komut ile alt sürecin sonlandırıldığını, önceki açılış çıktısının korunduğunu, Safari'nin başlatılmadığını ve geçici aygıtın temizlendiğini doğruladı. [Önceki Intel koşusu](https://github.com/ersinkoc/WrongForm/actions/runs/49935966263/job/153911398182)
+- `28a11849` üzerindeki Intel çalıştırıcısında `bootstatus` yaklaşık 79 saniyede tamamlandı. Aynı koşu yerel Safari'yi açıp yayımlanmış formdan bir kalıcı yanıt aldı. [GitHub doğrulaması](https://github.com/ersinkoc/WrongForm/actions/runs/49944065046/job/153939189036)
+
+### P7-T16graf — Caddy'nin boş upstream bağlantı süresini Node ile uyumlu tut
+
+- [x] Durum
+- Bağımlılık: P7-T16ay, P7-T16grn
+- Referans: `01 §3`, ADR 1348
+- Dosyalar: `deploy/caddy/{Caddyfile,upstream-transport.caddy,upstream-permission.caddy,smoke-hsts.sh}`, `tooling/browser-tests/run-native-safari{.sh,.test.ts}`
+- Kabul kriterleri: Paketlenen Caddy'nin normal HTTP ve doğrulanmış HTTPS upstream bağlantıları ile tarayıcı provasının yerel upstream bağlantıları en fazla dört saniye boş saklanır. Sertifika izin dinleyicisinin HTTPS taşıması da aynı süreyi kullanır. Yeni bir yükleme POST isteği süresi dolan bir bağlantıyı kullanmadan uygulamaya ulaşır. İstek otomatik yinelenmez ve mevcut sertifika doğrulaması korunur.
+- Yerel doğrulama: Her iki paketli Caddy provası geçti. Node 26.13.1 ile gerçek soket provasındaki iki yakın GET, aynı bağlantıyı kullandı. 4,4 saniye sonra gönderilen POST yeni bir bağlantı açtı ve uygulamaya bir kez ulaştı. 71 hedefli tarayıcı başlatıcı ve WebDriver testi geçti.
 
 ### P7-T16grf — Aygıtı Simulator uygulamasıyla başlat
 

@@ -20,10 +20,17 @@ http:// {
 	respond "HTTPS is required." 400
 }
 
+(wrongform_transport) {
+	transport http {
+		keepalive 4s
+		import /etc/caddy/transport/*.caddy
+	}
+}
+
 (wrongform_app) {
 	reverse_proxy {$WRONGFORM_CADDY_UPSTREAM:app:3000} {
 		header_up Host {hostport}
-		import /etc/caddy/transport/*.caddy
+		import wrongform_transport
 	}
 }
 

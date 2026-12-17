@@ -1,4 +1,2 @@
-transport http {
-	tls_trust_pool file /run/secrets/wrongform-upstream-ca
-	tls_server_name app
-}
+tls_trust_pool file /run/secrets/wrongform-upstream-ca
+tls_server_name app

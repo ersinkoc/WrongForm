@@ -5,7 +5,8 @@ directory=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 project="wrongform-hsts-$(date +%s)-$$"
 mode=${1:-}
 case "$mode" in
-  ''|--upstream-tls) ;;
+  '') expected_proxies=2 ;;
+  --upstream-tls) expected_proxies=3 ;;
   *) printf 'Usage: %s [--upstream-tls]\n' "$0" >&2; exit 2 ;;
 esac
 state=$(mktemp -d)
@@ -52,6 +53,24 @@ if [ -n "${WRONGFORM_IMAGE:-}" ]; then
 else
   compose up -d --build --wait --wait-timeout 90 caddy
 fi
+
+compose exec -T caddy caddy adapt --config /etc/caddy/Caddyfile --adapter caddyfile > "$state/proxy.json"
+compose exec -T app node --input-type=module -e '
+  import assert from "node:assert/strict"
+  import { readFileSync } from "node:fs"
+  const pending = [JSON.parse(readFileSync(0, "utf8"))]
+  let proxies = 0
+  while (pending.length) {
+    const value = pending.pop()
+    if (!value || typeof value !== "object") continue
+    if (value.handler === "reverse_proxy") {
+      assert.equal(value.transport?.keep_alive?.idle_timeout, 4_000_000_000)
+      proxies++
+    }
+    pending.push(...Object.values(value))
+  }
+  assert.ok(proxies >= Number(process.argv[1]))
+' "$expected_proxies" < "$state/proxy.json"
 
 for attempt in 1 2 3 4 5 6 7 8 9 10; do
   if compose exec -T caddy cat /data/caddy/pki/authorities/local/root.crt > "$state/ca.crt" 2>/dev/null; then break; fi

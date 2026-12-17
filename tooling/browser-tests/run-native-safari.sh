@@ -80,7 +80,11 @@ cat >"$work/Caddyfile" <<EOF
 $origin {
   bind 127.0.0.1
   tls "$work/tls.crt" "$work/tls.key"
-  reverse_proxy 127.0.0.1:$app_port
+  reverse_proxy 127.0.0.1:$app_port {
+    transport http {
+      keepalive 4s
+    }
+  }
 }
 EOF
 
