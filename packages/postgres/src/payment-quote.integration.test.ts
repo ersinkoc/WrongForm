@@ -1,7 +1,7 @@
 import { v } from '@oxog/vld'
 import { standardFunctions } from '@wrongform/engine'
 import { createRateLimiter, createWrongformKernel, emptySchema, newId, paymentFieldPropsSchema, runCoreMigrations, SecretKeyRing } from '@wrongform/kernel'
-import { createHttpApp, createRespondentPaymentIntentRoute, createRespondentPaymentQuoteRoute, createRespondentSubmitRoute, identifyAccessLink, respondentCheckoutReturnRoute, startRespondentSession } from '@wrongform/server'
+import { createHttpApp, createRespondentPaymentIntentRoute, createRespondentPaymentQuoteRoute, createRespondentSubmitRoute, identifyAccessLink, postRespondentCheckoutReturnRoute, respondentCheckoutReturnRoute, startRespondentSession } from '@wrongform/server'
 import { expect, test } from 'vitest'
 import { seedRealtimeFormRows } from './draft-realtime-test-fixture.js'
 import { identityDatabase } from './identity-test-fixture.js'
@@ -115,7 +115,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('quotes and verifies a 
           rateLimiter: createRateLimiter(database, { secret: new Uint8Array(32).fill(17) }),
           routes: [createRespondentPaymentQuoteRoute({ database, kernel: paymentKernel }),
             createRespondentPaymentIntentRoute({ database, kernel: paymentKernel, secretKeys, publicUrl: new URL('https://installation.example.test') }),
-            respondentCheckoutReturnRoute,
+            respondentCheckoutReturnRoute, postRespondentCheckoutReturnRoute,
             createRespondentSubmitRoute({ database, kernel: paymentKernel, masterKey, paymentKeys: secretKeys,
               publicUrl: new URL('https://forms.example.test'), guard: () => 'allow' })],
         })
@@ -190,6 +190,19 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('quotes and verifies a 
         expect(reservation).toEqual({ version: 1, ciphertext: expect.stringMatching(/^[0-9a-f]+$/u) })
         expect(reservation?.ciphertext).not.toContain(Buffer.from(values.name).toString('hex'))
 
+        const postedReturn = await app.fetch(new Request(
+          'https://installation.example.test/payments/checkout/return?next=https://other.example.test/', {
+            method: 'POST',
+            headers: { Origin: 'https://sandbox-cpp.iyzipay.com' },
+            body: new URLSearchParams({ token: 'untrusted-checkout-token', status: 'paid' }),
+          }))
+        expect(postedReturn.status).toBe(303)
+        expect(postedReturn.headers.get('location')).toBe('/payments/checkout/return')
+        expect(postedReturn.headers.get('cache-control')).toBe('no-store')
+        expect(postedReturn.headers.get('referrer-policy')).toBe('no-referrer')
+        expect(await postedReturn.text()).toBe('')
+        expect((await app.fetch(new Request(new URL(postedReturn.headers.get('location') ?? '', 'https://installation.example.test')))).status).toBe(200)
+        expect(await pool.query('SELECT payment_id FROM core.payment_provider_events WHERE tenant_id = $1', [tenantId])).toEqual([])
         const returnPage = await app.fetch(new Request('https://forms.example.test/payments/checkout/return?status=paid&checkout=unexpected', {
           headers: { 'Accept-Language': 'tr' },
         }))

@@ -610,7 +610,7 @@ export const authorizationCases = [
     file: 'packages/postgres/src/payment-quote.integration.test.ts',
     title: 'quotes and verifies a published payment for the authorized respondent session',
     scenario: 'The issuing respondent session binds quotes and checkout. Submission checks the current provider amount and status, consumes one payment and replays its saved receipt.',
-    operations: ['quoteRespondentPayment', 'createRespondentPaymentIntent', 'submitRespondentForm', 'returnFromRespondentCheckout'],
+    operations: ['quoteRespondentPayment', 'createRespondentPaymentIntent', 'submitRespondentForm', 'returnFromRespondentCheckout', 'returnFromHostedCheckoutPost'],
   },
   {
     id: 'default-role-payment-refund-contract',

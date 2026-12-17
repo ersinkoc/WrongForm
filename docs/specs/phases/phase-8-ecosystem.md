@@ -577,9 +577,17 @@ WFX referansı, `05`'teki grameri, standart işlev imzalarını, operatör önce
 - Dosyalar: ödeme alanı şeması ve SDK, checkout ve yanıt uçları, ödeme rezervasyonu ve PostgreSQL testleri
 - Kabul kriterleri: Yalnız sağlayıcının istediği ve yayımlanmış ödeme alanına eşlenmiş etkin hassas metin yanıtları sağlayıcının oluşturma çağrısına girer. Fiyat yanıtı bu değerleri içermez. Eksik eşleme veya etkin olmayan kaynak checkout açmaz. Alıcı değişikliği aynı fiyat için ikinci checkout açmaz ve mevcut ödeme ile gönderime izin vermez.
 
+### P8-T06d — Ödeme sayfasının POST dönüşünü karşıla
+- [x] Durum
+- Bağımlılık: P8-T06b
+- Referans: §2.4, `07`, ADR 1451
+- Dosyalar: checkout dönüş ucu, sunucu rotaları, ödeme kabul testi ve yetki matrisi
+- Kabul kriterleri: Sağlayıcının sekmede gönderdiği POST, sabit form dönüş sayfasına 303 döndürür. Gönderilen token, durum ve yönlendirme adresi yanıta veya ödeme durumuna girmez.
+- Doğrulama: PostgreSQL kabul testi dış origin’den gelen POST’u, sabit 303 adresini ve değişmeyen ödeme olaylarını doğruladı. Yetki kanıtı testleri geçti.
+
 ### P8-T06 — `payment-iyzico`
 - [ ] Durum
-- Bağımlılık: P8-T05, P8-T06c
+- Bağımlılık: P8-T05, P8-T06c, P8-T06d
 - Referans: §2.4
 - Dosyalar: `plugins/payment-iyzico/*`
 - İş: checkout form entegrasyonu, callback ve doğrulama, iade.
