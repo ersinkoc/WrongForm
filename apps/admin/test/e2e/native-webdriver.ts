@@ -394,6 +394,7 @@ export class NativePage {
         return state
       }
       let state = await waitForValue()
+      let commands = entries.length
       if (attempt === 1 && text.length > 0 && state.length === text.length * 2 && state.focused && state.connected) {
         const selected = await this.script(`
           const [control, expected] = arguments
@@ -404,11 +405,28 @@ export class NativePage {
         `, [element, text])
         if (selected === true) {
           await this.request(target + '/value', 'POST', { text: '\uE003' })
+          commands++
+          state = await waitForValue()
+        }
+      }
+      if (attempt === 1 && state.focused && state.connected && state.length > 0 && state.length < text.length) {
+        const missing = [...text.slice(state.length)]
+        if (missing.length <= 32 && await this.script(`
+          const [control, expected, length] = arguments
+          if (!control.isConnected || document.activeElement !== control ||
+            control.value !== expected.slice(0, length) || control.selectionStart === null) return false
+          control.setSelectionRange(length, length)
+          return control.selectionStart === length && control.selectionEnd === length
+        `, [element, text, state.length]) === true) {
+          for (const character of missing) {
+            await this.request(target + '/value', 'POST', { text: character === ' ' ? '\uE00D' : character })
+          }
+          commands += missing.length
           state = await waitForValue()
         }
       }
       if (state.matches) return
-      observed.push({ afterClear, afterTyping: state.length, focused: state.focused, connected: state.connected, commands: entries.length })
+      observed.push({ afterClear, afterTyping: state.length, focused: state.focused, connected: state.connected, commands })
     }
     if (observed.length > 0) process.stderr.write(`Incomplete iPhone text entry: ${JSON.stringify(observed)}\n`)
     throw new Error(`WebDriver did not enter the expected input for ${label ?? selector}`)

@@ -5089,6 +5089,16 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Dosyalar: katılımcı modül başlatıcısı ve derlemesi, paketlenmiş test ve iOS CI tanısı
 - Kabul kriterleri: Yükleyici doğrulanmış import map ile giriş modülünü açıkça başlatır. Eksik ya da değiştirilmiş bütünlük reddedilir. Başlangıç hatasında yerelleştirilmiş yeniden yükleme eylemi vardır. Mevcut gzip sınırı ve gerçek iOS 16.0 form akışı doğrulanır.
 - Yerel kanıt: Chromium paketlenmiş formu yerel ve uyumluluk yollarında gönderdi. Eksik giriş veya bağımlılık bütünlüğü ve değiştirilmiş giriş reddedildi. Yükleme hatasında Türkçe yeniden yükleme eylemi doğrulandı. Geciken yükleme uyarıdan sonra tamamlandı. Üretim JavaScript'i 119.227 bayt gzip, mobil Lighthouse LCP ortancası 755 ms.
+- GitHub'daki iOS 16.0 koşusunda uyumluluk yükleyicisi tamamlandı ve form iş deneyimi adımına ilerledi. SafariDriver, şirket alanında beklenen metnin ilk beş karakterini bıraktı. Kalıcı yanıt doğrulaması açık. [iPhone tanısı](https://github.com/ersinkoc/WrongForm/actions/runs/50105862031/artifacts/17144420856)
+
+### P7-T16grat — iPhone provasındaki doğrulanmış metin başlangıcını tamamla
+
+- [x] Durum
+- Bağımlılık: P7-T16graj
+- Referans: `00 §6`, ADR 1304, ADR 1346, ADR 1421
+- Dosyalar: `apps/admin/test/e2e/native-webdriver{.ts,.test.ts}`
+- Kabul kriterleri: İkinci deneme sonrasında belgede ve odakta kalan iPhone alanı beklenen değerin boş olmayan başlangıcını içeriyorsa, imleç sonda doğrulanır. En fazla 32 eksik karakter bir kez yerel WebDriver tuşlarıyla gönderilir. Boş, uyuşmayan veya odağı kaybolan alan için ek tuş gönderilmez. Provaya yalnız tam değer eşleşirse devam edilir.
+- Yerel kanıt: 93 WebDriver ve simülatör başlatıcı testi geçti. Beklenen başlangıç korundu, eksik boşluk yerel Space tuşuyla gönderildi ve yanlış başlangıçta ek tuş gönderilmedi.
 
 ### P7-T16grb — Katılımcı ve ortak tarayıcı derleme hedefini sabitle
 

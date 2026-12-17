@@ -566,6 +566,39 @@ test.each([true, false])('uses one native Backspace only for a verified second c
   } finally { write.mockRestore() }
 })
 
+test.each([true, false])('finishes native iPhone text only when the partial value is the exact prefix (%s)', async prefixMatches => {
+  vi.useFakeTimers()
+  const { page, command, read } = fixture([], true)
+  const text = 'Örnek Şirket'
+  const suffix = ['\uE00D', 'Ş', 'i', 'r', 'k', 'e', 't']
+  read.mockImplementation((script, args) => {
+    if (args?.[1] === true) return Promise.resolve(0)
+    if (script.includes('expected.slice(0, length)')) return Promise.resolve(prefixMatches)
+    const retried = command.mock.calls.some(([route]) => route === '/element/second/value')
+    const complete = command.mock.calls.some(([, , body]) => body?.text === '\uE00D')
+    return Promise.resolve({ matches: complete, length: complete ? text.length : retried ? 5 : 0, focused: retried, connected: true })
+  })
+  const write = vi.spyOn(process.stderr, 'write').mockImplementation(() => true)
+  try {
+    const fill = page.fillCharacters('input', text, 'Şirket', { focusBeforeInput: true })
+    const outcome = prefixMatches ? expect(fill).resolves.toBeUndefined() : expect(fill).rejects.toThrow('WebDriver did not enter the expected input for Şirket')
+    await vi.advanceTimersByTimeAsync(1_600)
+    await outcome
+    expect(read).toHaveBeenCalledWith(expect.stringContaining('control.setSelectionRange(length, length)'), [expect.any(Object), text, 5])
+    expect(command.mock.calls).toEqual([
+      ['/element/first/clear', 'POST', {}],
+      ['/element/first/value', 'POST', { text }],
+      ['/element/second/clear', 'POST', {}],
+      ...[...text, ...(prefixMatches ? suffix : [])].map(character => ['/element/second/value', 'POST', { text: character }]),
+    ])
+    if (prefixMatches) expect(write).not.toHaveBeenCalled()
+    else expect(write).toHaveBeenCalledWith(expect.not.stringContaining(text))
+  } finally {
+    vi.useRealTimers()
+    write.mockRestore()
+  }
+})
+
 test('reports incomplete focused iPhone input without logging the typed or expected text', async () => {
   const { page, read, locate } = fixture([
     5, { matches: false, length: 4, focused: false, connected: true },
