@@ -52,7 +52,7 @@ export function useReferenceAnchor(hash: string, selectedId?: string) {
 }
 
 export function ReferenceShell({ locale, section, title, subtitle, download, anchor, children }: {
-  readonly locale: Locale; readonly section: 'guides' | 'http' | 'sdk'; readonly title: string;
+  readonly locale: Locale; readonly section: 'guides' | 'http' | 'sdk' | 'wfx'; readonly title: string;
   readonly subtitle?: string | undefined; readonly download?: { readonly label: string; readonly href: string } | undefined;
   readonly anchor?: string | undefined; readonly children: ReactNode;
 }) {
@@ -69,6 +69,7 @@ export function ReferenceShell({ locale, section, title, subtitle, download, anc
           <a className={styles.brand} href={`./?lang=${locale}`}>WrongForm</a>
           <nav className={styles.topLinks} aria-label={t.navigation}>
             <a href={`./?lang=${locale}`} aria-current={section === 'guides' ? 'page' : undefined}>{t.guides}</a>
+            <a href={`./wfx.html?lang=${locale}`} aria-current={section === 'wfx' ? 'page' : undefined}>WFX</a>
             <a href={`./api.html?lang=${locale}`} aria-current={section === 'http' ? 'page' : undefined}>{t.http}</a>
             <a href={`./sdk.html?lang=${locale}`} aria-current={section === 'sdk' ? 'page' : undefined}>{t.sdk}</a>
             <a href="./components.html">{t.gallery}</a>

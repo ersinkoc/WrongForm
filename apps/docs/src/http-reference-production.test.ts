@@ -10,6 +10,7 @@ import type { PreviewServer } from 'vite'
 import { expect, test, vi } from 'vitest'
 import { parseHttpReference } from './http-reference-data.js'
 import { parseSdkReference } from './sdk-reference-data.js'
+import { parseWfxReference } from './wfx-reference-data.js'
 
 declare global { interface Window { axe?: typeof axe } }
 
@@ -35,7 +36,7 @@ async function checkAccessibility(page: Page) {
   expect(violations).toEqual([])
 }
 
-test('builds HTTP and SDK references with searchable entries and direct links', async () => {
+test('builds HTTP, SDK and WFX references with searchable entries and direct links', async () => {
   const root = fileURLToPath(new URL('../', import.meta.url))
   const directory = await mkdtemp(join(tmpdir(), 'wrongform-http-reference-'))
   const outDir = join(directory, 'site')
@@ -53,6 +54,7 @@ test('builds HTTP and SDK references with searchable entries and direct links', 
     try { await build({ root, build: { outDir, emptyOutDir: false }, logLevel: 'silent' }) } finally { vi.unstubAllEnvs() }
     expect(await readFile(join(outDir, 'openapi.json'), 'utf8')).toBe(original)
     const sdk = parseSdkReference(JSON.parse(await readFile(join(outDir, 'sdk-reference.json'), 'utf8')))
+    const wfx = parseWfxReference(JSON.parse(await readFile(join(outDir, 'wfx-reference.json'), 'utf8')))
     server = await preview({ root, build: { outDir }, preview: { host: '127.0.0.1', port: 0 }, logLevel: 'silent' })
     const address = server.httpServer.address()
     if (!address || typeof address === 'string') throw new Error('Reference preview did not open a TCP port')
@@ -103,6 +105,30 @@ test('builds HTTP and SDK references with searchable entries and direct links', 
     await browserExpect(page.getByRole('link', { name: 'SDK kataloğunu indir' })).toHaveAttribute('href', './sdk-reference.json')
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390)
     await checkAccessibility(page)
+
+    await page.getByRole('link', { name: 'WFX', exact: true }).click()
+    await browserExpect(page.getByRole('heading', { name: 'WFX ifade referansı' })).toBeVisible()
+    const functions = page.getByRole('navigation', { name: 'Standart işlevler' })
+    await browserExpect(functions.getByRole('link')).toHaveCount(wfx.functions.length)
+    const functionSearch = page.getByRole('searchbox', { name: 'WFX işlevlerini ara' })
+    await functionSearch.fill('sum')
+    await browserExpect(functions.getByRole('link')).toHaveCount(1)
+    await functionSearch.press('Tab')
+    await browserExpect(functions.getByRole('link', { name: 'sum', exact: true })).toBeFocused()
+    await page.keyboard.press('Enter')
+    await browserExpect(page).toHaveURL(/#function-sum$/u)
+    await browserExpect(page.getByRole('main').locator('pre')).toContainText('sum(list, expr?) → number')
+    await page.getByRole('link', { name: 'EN', exact: true }).click()
+    await browserExpect(page).toHaveURL(/\?lang=en#function-sum$/u)
+    await browserExpect(page.getByRole('heading', { name: 'WFX expression reference' })).toBeVisible()
+    await page.getByRole('link', { name: 'Operator precedence' }).click()
+    await browserExpect(page.getByRole('table')).toHaveAttribute('aria-labelledby', 'wfx-operators-title')
+    await browserExpect(page.getByRole('table').getByRole('row')).toHaveCount(wfx.operators.length + 1)
+    await browserExpect(page.getByRole('table').getByText('||', { exact: true })).toBeVisible()
+    await page.goto(`${url}wfx.html?lang=tr#grammar`)
+    await browserExpect(page.getByRole('main').locator('pre')).toContainText('list_literal')
+    await checkAccessibility(page)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390)
     expect(errors).toEqual([])
   } finally {
     try { await browser?.close() } finally {

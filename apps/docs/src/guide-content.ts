@@ -1,6 +1,6 @@
 export type GuideLocale = 'en' | 'tr'
 type Localized<Value> = Readonly<Record<GuideLocale, Value>>
-export type GuideTarget = `#${string}` | './api.html' | './sdk.html' | './components.html' | `repo:${string}`
+export type GuideTarget = `#${string}` | './api.html' | './sdk.html' | './components.html' | './wfx.html' | `repo:${string}`
 
 export interface GuideSection {
   readonly id: string
@@ -84,7 +84,7 @@ export const guides: readonly Guide[] = [
           ['Rules use effective values from the current form scope. In a repeating section, $item and $index identify the current row. The server evaluates the rules again at submission and removes values from hidden or disabled fields.'],
           ['Kurallar, geçerli form kapsamındaki etkin değerleri kullanır. Tekrarlanan bölümlerde $item ve $index geçerli satırı belirtir. Sunucu, gönderim sırasında kuralları yeniden değerlendirir ve gizli veya devre dışı alan değerlerini çıkarır.'],
         ),
-        links: [link('repo:docs/specs/05-expression-language.md', 'Expression syntax, operators and standard functions', 'İfade sözdizimi, operatörler ve standart işlevler')],
+        links: [link('./wfx.html', 'WFX expression reference', 'WFX ifade referansı'), link('repo:docs/specs/05-expression-language.md', 'Full expression language specification', 'İfade dili belirtiminin tamamı')],
       },
     ],
   },

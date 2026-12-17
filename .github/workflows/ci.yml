@@ -291,7 +291,7 @@ jobs:
           name: wrongform-authorization-input-openapi
           path: ${{ runner.temp }}/wrongform-openapi.json
           if-no-files-found: error
-      - name: Build and verify the handbook and references
+      - name: Build and verify the handbook and HTTP, SDK and WFX references
         env:
           WRONGFORM_DOCS_OPENAPI: ${{ runner.temp }}/wrongform-openapi.json
         run: |

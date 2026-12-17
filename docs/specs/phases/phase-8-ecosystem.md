@@ -187,6 +187,8 @@ SDK referansı, yayımlanan SDK girişlerinin TypeScript deklarasyonlarından ü
 
 İngilizce ve Türkçe rehberler aynı kimlik ve bölüm bağlantılarını paylaşır. Rehber dizini seçili dilde içerik arar. Derleme, rehber bağlantılarını ve işaret edilen depo dosyalarını doğrular (ADR 1440).
 
+WFX referansı, `05`'teki grameri, standart işlev imzalarını, operatör önceliklerini, bağlamı, tipleri ve sınırları kullanır. Standart işlev adları derlenen SDK kataloğuyla karşılaştırılır. İşlevler aranabilir ve doğrudan bağlanabilir (ADR 1441).
+
 ## 3. Görevler
 
 ### P8-T00 — Faz 8 geliştirmesini başlat
@@ -791,7 +793,7 @@ SDK referansı, yayımlanan SDK girişlerinin TypeScript deklarasyonlarından ü
 - Referans: §2.9, `07`, ADR 0067, ADR 1438
 - Dosyalar: `apps/docs/*`, `.github/workflows/ci.yml`
 - Kabul kriterleri: Paketli OpenAPI belgesindeki her HTTP işlemi statik sitede bulunur. Arama ve bölüm bağlantıları mobilde ve klavyeyle çalışır. İstek ve yanıt sözleşmesi, kimlik doğrulama kapısı ve ham OpenAPI belgesi erişilebilir. Paketli dağıtımla aynı CI koşusu statik çıktıyı üretir.
-- Doğrulama: Paketli belgedeki 472 işlemin tamamı üretim sayfasında listelendi. Chromium 390 pikselde aramayı, klavyeyle seçimi, doğrudan bağlantıyı ve dil geçişini doğruladı. Axe bulgu vermedi. İndirilen OpenAPI kaynak belgeyle bayt düzeyinde eşleşti. `pnpm verify` ve `actionlint` geçti.
+- Doğrulama: Paketli belgedeki 472 işlemin tamamı üretim sayfasında listelendi. Chromium 390 pikselde aramayı, klavyeyle seçimi, doğrudan bağlantıyı ve dil geçişini doğruladı. Axe bulgu vermedi. İndirilen OpenAPI kaynak belgeyle bayt düzeyinde eşleşti. `pnpm verify` ve `actionlint` geçti. [GitHub dokümantasyon çıktısı](https://github.com/ersinkoc/WrongForm/actions/runs/50153418463/artifacts/17160659234)
 
 ### P8-T15b — Yayımlanan deklarasyonlardan SDK referansını üret
 - [x] Durum
@@ -809,9 +811,17 @@ SDK referansı, yayımlanan SDK girişlerinin TypeScript deklarasyonlarından ü
 - Kabul kriterleri: Ana sayfadan tüm ürün başlıkları, HTTP ve SDK referansları ve bileşen galerisi açılır. Başlangıç, form, kurallar, belge, akış, AI, yönetim, güvenlik, kurulum ve ülke paketleri için iki dilde uygulanabilir rehberler vardır. Rehber araması, dil değişimi ve bölüm bağlantıları tarayıcıda doğrulanır. Derleme ölü rehber bağlantılarını reddeder.
 - Doğrulama: 12 rehberin 16 bölümü, 27 bağlantısı ve 16 depo kaynağı doğrulandı. Mobil Chromium rehber aramasını, klavye seçimini, Türkçe bölüm bağlantısını ve eski galeri yönlendirmesini sınadı. Axe, `pnpm verify` ve `actionlint` geçti.
 
+### P8-T15d — WFX referansını ifade dili belirtiminden üret
+- [x] Durum
+- Bağımlılık: P8-T15c, P8-T14a
+- Referans: §2.9, `05 §2–§8`, ADR 1441
+- Dosyalar: `apps/docs/*`, `.github/workflows/ci.yml`
+- Kabul kriterleri: Gramer, operatör önceliği, bağlam, tipler, sınırlar ve standart işlev imzaları `05`'ten statik çıktıya üretilir. Belgelenen ve SDK'da kayıtlı işlev adları birebir eşleşir. İşlev araması, doğrudan bağlantılar ve iki dilli gezinme çalışır.
+- Doğrulama: 54 işlev adı derlenen SDK ile birebir eşleşti. 9 öncelik düzeyi, 22 bağlam kaydı, 11 tip ve 5 değerlendirme sınırı üretildi. Mobil Chromium, klavye aramasını, dil geçişini, doğrudan bağlantıyı ve operatör tablosunu doğruladı. Axe, `pnpm verify` ve `actionlint` geçti.
+
 ### P8-T15 — Dokümantasyon sitesi
 - [ ] Durum
-- Bağımlılık: P8-T14, P8-T15a, P8-T15b, P8-T15c
+- Bağımlılık: P8-T14, P8-T15a, P8-T15b, P8-T15c, P8-T15d
 - Referans: §2.9
 - Dosyalar: `apps/docs/*`
 - İş: tüm bölümler, iki dil, referansların üretimi, arama.

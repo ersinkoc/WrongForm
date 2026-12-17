@@ -1,0 +1,10 @@
+.topics { display: flex; flex-wrap: wrap; gap: 0.3rem; padding-block-end: 0.65rem; }
+.topics a { border-radius: 0.35rem; padding: 0.3rem 0.45rem; color: var(--wf-color-text); font-size: 0.82rem; text-decoration: none; }
+.topics a:hover, .topics a[aria-current] { color: var(--wf-color-primary); background: var(--wf-color-background); text-decoration: underline; }
+.tableScroll { min-inline-size: 0; overflow-x: auto; }
+.table { inline-size: 100%; border-collapse: collapse; text-align: start; }
+.table th, .table td { border-block-end: 1px solid color-mix(in srgb, var(--wf-color-border) 35%, transparent); text-align: start; vertical-align: top; padding: 0.65rem; overflow-wrap: anywhere; }
+.table thead { background: var(--wf-color-background); }
+.table tbody th { font-weight: 600; }
+.table code { color: var(--wf-color-primary); font-size: 0.9em; }
+.note { margin: 0; }

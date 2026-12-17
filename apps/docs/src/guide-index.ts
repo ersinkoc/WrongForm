@@ -1,6 +1,6 @@
 import type { Guide, GuideLocale, GuideTarget } from './guide-content.js'
 
-const pages = new Set(['./api.html', './sdk.html', './components.html'])
+const pages = new Set(['./api.html', './sdk.html', './components.html', './wfx.html'])
 const slug = /^[a-z][a-z0-9-]*$/u
 const repoPath = /^(?:[\w.-]+\/)*[\w.-]+\.md$/u
 

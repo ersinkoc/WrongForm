@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vite'
 import type { Plugin } from 'vite'
 import { buildSdkReference } from './scripts/sdk-reference.js'
+import { assertWfxCoverage, extractWfxReference } from './scripts/wfx-reference.js'
 import { guides } from './src/guide-content.js'
 import { validateGuideLinks } from './src/guide-index.js'
 import { parseHttpReference } from './src/http-reference-data.js'
@@ -51,6 +52,15 @@ export default defineConfig(({ command }) => ({
       if (command === 'serve' && !existsSync(new URL('dist/index.d.ts', sdk))) return undefined
       return JSON.stringify(parseSdkReference(await buildSdkReference(sdk)))
     }),
+    referenceAsset('wfx-reference.json', async () => {
+      const source = await readFile(new URL('docs/specs/05-expression-language.md', repository), 'utf8')
+      const reference = extractWfxReference(source)
+      if (command === 'build' || existsSync(new URL('dist/index.js', sdk))) {
+        const { standardFunctions } = await import('@wrongform/plugin-sdk')
+        assertWfxCoverage(reference, standardFunctions.map(({ name }) => name))
+      }
+      return JSON.stringify(reference)
+    }),
   ],
   build: {
     rolldownOptions: {
@@ -59,6 +69,7 @@ export default defineConfig(({ command }) => ({
         gallery: fileURLToPath(new URL('components.html', import.meta.url)),
         api: fileURLToPath(new URL('api.html', import.meta.url)),
         sdk: fileURLToPath(new URL('sdk.html', import.meta.url)),
+        wfx: fileURLToPath(new URL('wfx.html', import.meta.url)),
       },
       // These pages use client-only React and Radix primitives.
       checks: { moduleLevelDirective: false },
