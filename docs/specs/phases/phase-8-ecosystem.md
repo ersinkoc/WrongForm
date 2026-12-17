@@ -161,7 +161,7 @@ interface SigningProviderDef {
 - İş akışındaki Slack bildirimi kuruluş kanalını kullanır. Yayıncıda kuruluş eklenti yönetimi ile çalışma alanı akış yönetimi ve yanıt okuma yetkileri gerekir. Worker yetkileri, etkin kanalı ve çalıştırmanın güncel adımını doğrular. Slack başarı yanıtı `sent`, teslim edilemeyen bildirim `failed` sonucunu üretir (ADR 1381).
 - Teams Workflows, kapatılan Office 365 Connectors’ın yerine önerilen webhook teslim yoludur. Kuruluş sırrında saklanan imzalı Power Automate URL’sine yalnız kayıt referanslarını içeren Adaptive Card gider. HTTP kabulü Power Automate akışının isteği aldığını gösterir (önerilen ADR 1382).
 - `sheets-google`: tenant OAuth bağlantısı, form başına hedef sayfa ve kolon eşlemesi, `submission.created`'da satır ekleme, `submission.updated`'da satır güncelleme (submission id kolonuyla), oran sınırı ve retry.
-- n8n düğümü: ayrı paket `integrations/n8n-nodes-wrongform` (n8n'in kendi paket yapısıyla): tetikleyici (webhook kaydı API'si ile), aksiyonlar (submission sorgula/güncelle, belge üret, görev tamamla).
+- n8n düğümü: ayrı paket `integrations/n8n-nodes-wrongform` (n8n'in kendi paket yapısıyla): tetikleyici (webhook kaydı API'si ile), aksiyonlar (submission sorgula/güncelle, belge üret, görev tamamla). İlk aksiyon düğümü kuruluş API anahtarıyla yanıt sayfalarını ve ayrıntılarını okur, ETag ile üstveri günceller ve PDF işi başlatır veya durumunu okur (ADR 1443).
 
 ### 2.8 Eklenti ekosistemi
 
@@ -675,9 +675,17 @@ WFX referansı, `05`'teki grameri, standart işlev imzalarını, operatör önce
 - İş: kanallar, OAuth bağlantısı ve eşleme, senkron.
 - Kabul kriterleri: Sahte HTTP sunucularıyla testler; Sheets oran sınırında veri kaybı yok.
 
+### P8-T11a — n8n yanıt ve belge aksiyonları
+- [x] Durum
+- Bağımlılık: P3-T08e1a, P8-T04f, P8-T04g
+- Referans: §2.7, `07 §4.6–4.7`, ADR 1388, ADR 1389, ADR 1443
+- Dosyalar: `integrations/n8n-nodes-wrongform/*`, workspace lockfile
+- Kabul kriterleri: Paket n8n tarafından yüklenir. Girdi başına bir yanıt veya sayfa döner. Güncelleme okunan ETag'i, PDF işi isteğe bağlı tekrar anahtarını taşır. Sunucu kapsam ve tenant kurallarını uygular. Bearer anahtarı yönlendirmeye gönderilmez.
+- Doğrulama: Paket n8n 2.50.15 konteynerine kuruldu. Beş REST aksiyonu ve yönlendirmenin izlenmediği aynı örnek iş akışında doğrulandı. Dört PostgreSQL yetki senaryosu ve `pnpm verify` geçti.
+
 ### P8-T11 — n8n düğümü
 - [ ] Durum
-- Bağımlılık: P8-T10
+- Bağımlılık: P8-T10, P8-T11a
 - Referans: §2.7
 - Dosyalar: `integrations/n8n-nodes-wrongform/*`
 - İş: tetikleyici ve aksiyon düğümleri, kimlik bilgisi tipi.

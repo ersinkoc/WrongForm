@@ -1,0 +1,26 @@
+{
+  "name": "n8n-nodes-wrongform",
+  "version": "0.1.0",
+  "description": "Use WrongForm responses and PDF jobs in n8n workflows",
+  "license": "MIT",
+  "type": "module",
+  "engines": { "node": ">=24" },
+  "repository": { "type": "git", "url": "https://github.com/ersinkoc/WrongForm.git", "directory": "integrations/n8n-nodes-wrongform" },
+  "keywords": ["n8n-community-node-package", "wrongform"],
+  "files": ["dist"],
+  "n8n": {
+    "n8nNodesApiVersion": 1,
+    "strict": true,
+    "credentials": ["dist/WrongFormApi.credentials.js"],
+    "nodes": ["dist/WrongForm.node.js"]
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint src"
+  },
+  "devDependencies": {
+    "n8n-workflow": "2.50.8",
+    "typescript": "6.0.3"
+  }
+}
