@@ -23,6 +23,12 @@ test('serves the plugin directory and filters real outcomes on a narrow screen',
     await build({ root, build: { outDir, emptyOutDir: false }, logLevel: 'silent' })
     const shared = { version: '0.1.0', engine: '^0.0.0', permissions: [] }
     await writeFile(join(outDir, 'plugin-catalog.json'), JSON.stringify({
+      registry: { state: 'checked', items: [
+        { name: '@example/team-note', version: '1.0.0', description: 'Published notes', provenance: 'verified',
+          manifest: { title: { en: 'Published team note' }, description: { en: 'Published notes' }, engine: '^0.0.0',
+            contributions: ['dashboardWidgets'], permissions: [] } },
+        { name: 'another-plugin', version: '2.0.0', description: 'Other package', provenance: 'unverified' },
+      ] },
       kernel: '0.0.0', checkedAt: '2026-03-16T08:30:12Z', items: [
         { ...shared, id: 'auth-totp', name: '@wrongform/plugin-auth-totp', title: { en: 'Authenticator app' }, description: { en: 'TOTP management.' },
           contributions: ['authProviders'], permissions: ['identity:totp'], source: 'plugins/auth-totp', compatible: true },
@@ -55,6 +61,15 @@ test('serves the plugin directory and filters real outcomes on a narrow screen',
     await browserExpect(page.getByText('No plugins match your filters.')).toBeVisible()
     await page.getByRole('button', { name: 'Clear filters' }).click()
     await browserExpect(page.getByRole('article')).toHaveCount(2)
+    await page.getByRole('tab', { name: 'Workspace' }).focus()
+    await page.keyboard.press('ArrowRight')
+    const verified = page.getByRole('article').filter({ hasText: 'Published team note' })
+    await browserExpect(verified.getByText('Provenance verified', { exact: true })).toBeVisible()
+    await browserExpect(verified.getByRole('link', { name: 'npm release for @example/team-note' }))
+      .toHaveAttribute('href', 'https://www.npmjs.com/package/@example/team-note/v/1.0.0')
+    await page.getByRole('combobox', { name: 'Provenance' }).press('Enter')
+    await page.getByRole('option', { name: 'Provenance verified', exact: true }).click()
+    await browserExpect(page.getByRole('article')).toHaveCount(1)
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390)
 
     await page.addScriptTag({ content: axe.source })

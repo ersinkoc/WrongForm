@@ -1,7 +1,7 @@
-import { ChevronEndIcon, Badge, Button, Card, Field, Input, LayersIcon, SearchIcon, Select, themeAttributes } from '@wrongform/ui'
+import { ChevronEndIcon, Badge, Button, Card, Field, Input, LayersIcon, SearchIcon, Select, Tabs, themeAttributes } from '@wrongform/ui'
 import { useEffect, useState } from 'react'
 import { catalogSchema } from './catalog.js'
-import type { Catalog, CatalogEntry } from './catalog.js'
+import type { Catalog, CatalogEntry, RegistryCatalog, RegistryEntry } from './catalog.js'
 import styles from './directory.module.css'
 
 const sourceRoot = 'https://github.com/ersinkoc/WrongForm/tree/main/'
@@ -28,6 +28,16 @@ function PluginCard({ entry }: { readonly entry: CatalogEntry }) {
       <p className={styles.packageName}>{name}</p>
     </div>
     <p className={styles.description}>{english(description)}</p>
+    <ManifestDetails contributions={contributions} permissions={permissions} />
+    <footer className={styles.cardFooter}>
+      <span>v{version} · Kernel {engine}</span>
+      <a href={sourceRoot + source} aria-label={`Source for ${english(title, name)}`}>Source <ChevronEndIcon width={15} height={15} /></a>
+    </footer>
+  </Card>
+}
+
+function ManifestDetails({ contributions, permissions }: Pick<CatalogEntry, 'contributions' | 'permissions'>) {
+  return <>
     {!!contributions.length && <ul className={styles.chips} aria-label="Contributions">
       {contributions.map(value => <li key={value}>{kindLabel(value)}</li>)}
     </ul>}
@@ -36,11 +46,59 @@ function PluginCard({ entry }: { readonly entry: CatalogEntry }) {
       {permissions.length ? <ul>{permissions.map(permission => <li key={permission}><code>{permission}</code></li>)}</ul>
         : <p>No permissions declared.</p>}
     </details>
+  </>
+}
+
+const provenanceLabels = {
+  verified: 'Provenance verified', absent: 'No provenance', unverified: 'Provenance unverified',
+} as const
+
+function RegistryCard({ entry }: { readonly entry: RegistryEntry }) {
+  const title = entry.manifest ? english(entry.manifest.title, entry.name) : entry.name
+  return <Card role="article" className={styles.card}>
+    <header className={styles.cardHeader}>
+      <span className={styles.icon}><LayersIcon width={20} height={20} /></span>
+      <Badge tone={entry.provenance === 'verified' ? 'success' : 'neutral'}>{provenanceLabels[entry.provenance]}</Badge>
+    </header>
+    <div><h2>{title}</h2><p className={styles.packageName}>{entry.name}</p></div>
+    <p className={styles.description}>{entry.manifest ? english(entry.manifest.description, entry.description) : entry.description}</p>
+    {entry.manifest ? <ManifestDetails contributions={entry.manifest.contributions} permissions={entry.manifest.permissions} />
+      : <p className={styles.description}>Distribution manifest unavailable.</p>}
     <footer className={styles.cardFooter}>
-      <span>v{version} · Kernel {engine}</span>
-      <a href={sourceRoot + source} aria-label={`Source for ${english(title, name)}`}>Source <ChevronEndIcon width={15} height={15} /></a>
+      <span>v{entry.version}{entry.manifest ? ' · Kernel ' + entry.manifest.engine : ''}</span>
+      <a href={`https://www.npmjs.com/package/${entry.name}/v/${encodeURIComponent(entry.version)}`} aria-label={`npm release for ${entry.name}`}>
+        npm release <ChevronEndIcon width={15} height={15} />
+      </a>
     </footer>
   </Card>
+}
+
+function RegistryDirectory({ registry }: { readonly registry: RegistryCatalog | undefined }) {
+  const [query, setQuery] = useState('')
+  const [provenance, setProvenance] = useState('all')
+  if (!registry || registry.state === 'unavailable') return <p role="status">The npm catalog is unavailable.</p>
+  const words = query.toLowerCase().trim().split(/\s+/u).filter(Boolean)
+  const entries = registry.items.filter(entry => {
+    const metadata = entry.manifest
+    const searchable = [entry.name, entry.description, metadata && english(metadata.title),
+      ...(metadata?.contributions.map(kindLabel) ?? []), ...(metadata?.permissions ?? [])].join(' ').toLowerCase()
+    return (provenance === 'all' || entry.provenance === provenance) && words.every(word => searchable.includes(word))
+  })
+  return <>
+    {registry.state === 'partial' && <p role="status">The npm catalog contains partial results.</p>}
+    {!registry.items.length ? <p>No npm releases currently carry the <code>wrongform-plugin</code> keyword.</p> : <>
+      <p className={styles.description}>Compatibility has not been tested for these releases.</p>
+      <div className={styles.filters}>
+        <Field label="Search npm releases">{control => <Input {...control} type="search" value={query} onChange={event => setQuery(event.target.value)} />}</Field>
+        <Field label="Provenance">{control => <Select triggerProps={control} value={provenance} onValueChange={setProvenance}
+          options={[{ value: 'all', label: 'All outcomes' }, ...Object.entries(provenanceLabels).map(([value, label]) => ({ value, label }))]} />}</Field>
+      </div>
+      <p className={styles.count} role="status">{entries.length} {entries.length === 1 ? 'release' : 'releases'}</p>
+      {entries.length ? <div className={styles.grid}>{entries.map(entry => <RegistryCard key={entry.name} entry={entry} />)}</div>
+        : <div className={styles.empty}><p>No npm releases match your filters.</p>
+          <Button variant="secondary" onClick={() => { setQuery(''); setProvenance('all') }}>Clear filters</Button></div>}
+    </>}
+  </>
 }
 
 type Load = { readonly kind: 'loading' | 'error' } | { readonly kind: 'ready'; readonly catalog: Catalog }
@@ -84,7 +142,7 @@ export function Directory() {
       <section className={styles.hero}>
         <div>
           <h1>Plugin directory</h1>
-          <p>Find workspace plugins by capability and see how their built packages conform to WrongForm.</p>
+          <p>Browse workspace conformance results and releases published on npm.</p>
         </div>
         {catalog && <div className={styles.snapshot}>
           <Badge tone={passed === packages.length ? 'success' : 'danger'}>{passed} of {packages.length} passed</Badge>
@@ -97,22 +155,29 @@ export function Directory() {
         <p role="alert">The plugin catalog could not be loaded.</p>
         <Button onClick={() => { setLoad({ kind: 'loading' }); setAttempt(value => value + 1) }}>Try again</Button>
       </div>}
-      {catalog && <>
-        <div className={styles.filters}>
-          <Field label="Search plugins">{control => <div className={styles.search}>
-            <SearchIcon width={18} height={18} />
-            <Input {...control} type="search" value={query} onChange={event => setQuery(event.target.value)} />
-          </div>}</Field>
-          <Field label="Contribution">{control => <Select triggerProps={control} value={kind} onValueChange={setKind}
-            options={[{ value: 'all', label: 'All contributions' }, ...kinds.map(value => ({ value, label: kindLabel(value) }))]} />}</Field>
-          <Field label="Conformance">{control => <Select triggerProps={control} value={status} onValueChange={setStatus}
-            options={[{ value: 'all', label: 'All outcomes' }, { value: 'passed', label: 'Passed' }, { value: 'failed', label: 'Failed' }]} />}</Field>
-        </div>
-        <p className={styles.count} role="status">{entries.length} {entries.length === 1 ? 'plugin' : 'plugins'}</p>
-        {entries.length ? <div className={styles.grid}>{entries.map(entry => <PluginCard key={entry.name} entry={entry} />)}</div>
-          : <div className={styles.empty}><p>No plugins match your filters.</p>
-            <Button variant="secondary" onClick={() => { setQuery(''); setKind('all'); setStatus('all') }}>Clear filters</Button></div>}
-      </>}
+      {catalog && <Tabs.Root defaultValue="workspace">
+        <Tabs.List className={styles.tabs} aria-label="Plugin catalogs">
+          <Tabs.Trigger value="workspace">Workspace</Tabs.Trigger>
+          <Tabs.Trigger value="npm">npm releases</Tabs.Trigger>
+        </Tabs.List>
+        <Tabs.Content value="workspace">
+          <div className={styles.filters}>
+            <Field label="Search plugins">{control => <div className={styles.search}>
+              <SearchIcon width={18} height={18} />
+              <Input {...control} type="search" value={query} onChange={event => setQuery(event.target.value)} />
+            </div>}</Field>
+            <Field label="Contribution">{control => <Select triggerProps={control} value={kind} onValueChange={setKind}
+              options={[{ value: 'all', label: 'All contributions' }, ...kinds.map(value => ({ value, label: kindLabel(value) }))]} />}</Field>
+            <Field label="Conformance">{control => <Select triggerProps={control} value={status} onValueChange={setStatus}
+              options={[{ value: 'all', label: 'All outcomes' }, { value: 'passed', label: 'Passed' }, { value: 'failed', label: 'Failed' }]} />}</Field>
+          </div>
+          <p className={styles.count} role="status">{entries.length} {entries.length === 1 ? 'plugin' : 'plugins'}</p>
+          {entries.length ? <div className={styles.grid}>{entries.map(entry => <PluginCard key={entry.name} entry={entry} />)}</div>
+            : <div className={styles.empty}><p>No plugins match your filters.</p>
+              <Button variant="secondary" onClick={() => { setQuery(''); setKind('all'); setStatus('all') }}>Clear filters</Button></div>}
+        </Tabs.Content>
+        <Tabs.Content value="npm"><RegistryDirectory registry={catalog.registry} /></Tabs.Content>
+      </Tabs.Root>}
     </main>
   </div>
 }

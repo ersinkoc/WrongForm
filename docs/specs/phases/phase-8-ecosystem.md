@@ -169,6 +169,7 @@ interface SigningProviderDef {
 - Yönetim sayfası örneği, kuruluş düzeyinde form düzenleme izni olan üyeye yerelleştirilmiş yayın kontrol listesi sunar. Yönetim kabuğu etkin eklentinin doğrulanmış bileşenini kendi URL alanında açar (ADR 1431).
 - **Dizin sitesi** (`apps/plugins-site`): npm'de `wrongform-plugin` anahtar kelimeli paketlerin listesi, manifest bilgileri (izinler, katkılar), uyumluluk matrisi (gece CI işi: listedeki her eklenti en güncel kernel'e karşı conformance'tan geçiriliyor), npm provenance rozeti.
 - Çalışma alanı dizini, birinci parti dağıtımların gerçek conformance sonuçlarını kernel sürümü ve kontrol zamanı ile statik çıktıya ekler. Gece koşusu başarısız paketleri sonuçta görünür tutar ve çıktı GitHub Actions artifact'ı olarak saklanır (ADR 1433).
+- npm görünümü `wrongform-plugin` etiketli sürümlerin doğrulanmış arşiv bildirgelerini okur. Provenance rozeti kabul edilmiş SLSA kaynak beyanını ve aynı sürümün SHA-512 eşleşmesini gerektirir. npm taraması paket kodunu çalıştırmaz. Sonuçta topluluk uyumluluğu ayrı bir doğrulama olarak görünür (ADR 1434).
 - **SDK 1.0:** public API incelemesi (`packages/plugin-sdk/api.md` üzerinden), `@deprecated` öğelerin kaldırılması, semver ve deprecation politikası dokümanı (`docs/plugin-sdk/versioning.md`), 1.x boyunca kırıcı değişiklik yok.
 
 ### 2.9 Dokümantasyon sitesi (`apps/docs`)
@@ -727,9 +728,17 @@ Bölümler: Başlarken, Form oluşturma, Kurallar (ifade dili referansı, `05`'t
 - Kabul kriterleri: Derlenmiş birinci parti paketlerin ve örneklerin her biri için manifest izinleri, katkıları ve gerçek conformance sonucu yayımlanabilir statik katalogda görünür. Arama ve filtreler klavye ve dar ekranda kullanılabilir. Gece işi başarısız paketi katalogda işaretler ve başarısız olur. npm keşfi, provenance ve sitenin yayını ana görevin kapsamındadır.
 - Doğrulama: 46 dağıtımın tamamı güncel kernel üzerinde conformance'tan geçti. Chromium, 390 pikselde aramayı, filtreyi, klavye erişimini, izin görünümünü ve başarısız durum etiketini doğruladı. Erişilebilirlik denetimi ve `pnpm verify` geçti. [GitHub uyumluluk çıktısında](https://github.com/ersinkoc/WrongForm/actions/runs/50141135873) 46 paketin tamamı başarılı.
 
+### P8-T13b — npm paketlerini ve doğrulanmış yayın kaynağını dizine ekle
+- [x] Durum
+- Bağımlılık: P8-T13a
+- Referans: §2.8, `06 §10`, ADR 1434
+- Dosyalar: `apps/plugins-site/*`
+- Kabul kriterleri: Dizin npm anahtar kelime aramasını sayfalar. Tam paket sürümüne bağlanır ve SHA-512 ile doğrulanmış dağıtım bildirgesinden katkı ve izinleri gösterir. SLSA kaynak beyanı npm tarafından doğrulanıp sürüm özetiyle eşleşirse provenance rozeti gösterilir. Boş, kısmi veya ulaşılamayan taramalar arayüzde ayırt edilir. Paketler kurulmaz ve paket kodu çalıştırılmaz.
+- Doğrulama: Sayfalama, dağıtım bildirgesi ve bütünlük hatası, imzalanmış tür ve özet eşleşmesi ile npm sekmesinin klavye ve mobil akışı test edildi. npm CLI, kamuya açık `semver@7.8.5` sürümünde gerçek SLSA beyanını doğruladı. Gerçek WrongForm anahtar kelime taraması sıfır sonuçla tamamlandı. `pnpm verify` geçti.
+
 ### P8-T13 — Eklenti dizini ve uyumluluk matrisi
 - [ ] Durum
-- Bağımlılık: P8-T12, P8-T13a
+- Bağımlılık: P8-T12, P8-T13a, P8-T13b
 - Referans: §2.8
 - Dosyalar: `apps/plugins-site/*`, `.github/workflows/plugin-compat.yml`
 - İş: statik site üretimi, npm taraması, gece uyumluluk koşusu, rozetler.

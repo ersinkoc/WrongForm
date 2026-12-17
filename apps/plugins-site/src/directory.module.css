@@ -100,3 +100,6 @@
   .filters { grid-template-columns: minmax(0, 1fr); gap: .75rem; }
   .wrap { inline-size: calc(100% - 2rem); }
 }
+
+.tabs { margin-block-end: 1rem; }
+.tabs + [role='tabpanel'] > .description { margin-block-end: 1rem; }
