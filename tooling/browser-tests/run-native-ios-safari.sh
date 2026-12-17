@@ -98,12 +98,20 @@ cleanup() {
 trap cleanup EXIT
 boot_log=$(mktemp "${TMPDIR:-/tmp}/wrongform-ios-boot.XXXXXX")
 developer_dir=${DEVELOPER_DIR:-$(xcode-select -p)}
+boot_with_simctl=${WRONGFORM_NATIVE_IOS_BOOT_WITH_SIMCTL:-0}
+open_simulator_window() {
+  run_simulator_command 'window launch' 30000 \
+    open -a "$developer_dir/Applications/Simulator.app" --args -CurrentDeviceUDID "$device"
+}
 for attempt in 1 2; do
   device=$(xcrun simctl create 'WrongForm Safari iOS 16.0' "$device_type" "$runtime")
-  if [[ $attempt == 1 ]]; then
-    open -a "$developer_dir/Applications/Simulator.app" --args -CurrentDeviceUDID "$device"
-  else
+  if [[ $attempt == 2 ]]; then
     run_simulator_command 'replacement boot' 60000 xcrun simctl boot "$device"
+  elif [[ $boot_with_simctl == 1 ]]; then
+    printf 'Booting the test iPhone with simctl before opening Simulator.\n'
+    run_simulator_command 'initial boot' 60000 xcrun simctl boot "$device"
+  else
+    open_simulator_window
   fi
   wait_for_booted_device "$device"
   run_simulator_command 'boot status' 480000 xcrun simctl bootstatus "$device" 2>&1 | tee "$boot_log"
@@ -113,6 +121,9 @@ for attempt in 1 2; do
   remove_device
   printf 'Retrying the iOS 16.0 boot on a new Simulator device.\n'
 done
+if [[ $boot_with_simctl == 1 ]]; then
+  open_simulator_window
+fi
 xcrun simctl launch "$device" com.apple.mobilesafari
 if WRONGFORM_NATIVE_IOS_DEVICE="$device" bash tooling/browser-tests/run-native-safari.sh "$report" 2>&1 | tee "$boot_log"; then
   exit 0

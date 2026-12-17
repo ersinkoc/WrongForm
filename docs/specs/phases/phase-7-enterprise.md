@@ -4942,6 +4942,8 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Dosyalar: `tooling/browser-tests/run-native-ios-safari{.sh,.test.ts}`
 - Kabul kriterleri: Yalnız koşunun aygıtını kapatma ve silme komutlarına ayrı ayrı 30 saniye verilir. Kapatma tamamlanmazsa silme denenir. Silme başarısız olursa yeni aygıt oluşturulmaz. Yedek aygıtı başlatma komutu 60 saniye ile sınırlıdır. `Booted` beklerken tek durum sorgusu en fazla 10 saniye sürer ve sorgular için toplam üç dakika ayrılır. Süresi dolan aşama günlüğe yazılır. Uygulama yalnız başarılı açılış denetiminden sonra başlar.
 - Yerel doğrulama: 75 hedefli test geçti. Dört senaryo kapatma, silme, yedek aygıtı başlatma ve durum sorgusu zaman aşımlarında doğru aşamanın kaydedildiğini ve koşunun kapsamına ait aygıtlarla sınırlı kaldığını doğruladı. [Önceki Intel koşusu](https://github.com/ersinkoc/WrongForm/actions/runs/49947804329/job/153951805854)
+- `845aa83f` üzerindeki Intel koşusunda durum sorguları üç dakikalık pencere sonunda durdu. Kapatma komutunun süre sınırı da günlüğe yazıldı. İş Safari'yi başlatmadan kontrollü olarak sonlandı. [GitHub kanıtı](https://github.com/ersinkoc/WrongForm/actions/runs/49956134697/job/153979654764)
+- `cd40d1a8` üzerindeki Intel koşusunda `Data Migration Failed` durumunu kapatma ve silme zaman aşımları izledi. Silme tamamlanamayınca ikinci aygıt oluşturulmadı ve Safari başlatılmadı. [GitHub kanıtı](https://github.com/ersinkoc/WrongForm/actions/runs/49954905378/job/153975576555)
 
 ### P7-T16grah — iOS 16.0 provasını macOS 26 ARM64 imajında dene
 
@@ -4950,6 +4952,16 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Referans: `00 §6`, ADR 1291, ADR 1333, ADR 1350
 - Dosyalar: `.github/workflows/native-ios-safari.yml`
 - Kabul kriterleri: Elle seçilen macOS 26 ARM64 koşucusu imajdaki Xcode 26.6 ile gerçek iOS 16.0 çalışma ortamını kurar ve mevcut Safari form provasını çalıştırır. İşletim sistemi, Xcode ve SafariDriver sürümleri günlüğe yazılır. Başarı için ARM64, 320–430 piksel görünüm, tarayıcıdan PDF bırakma ve bir kalıcı yanıt doğrulanır. `push` tetiklemesinde macOS 15 Intel ve Xcode 16.4 kullanılır.
+- İlk macOS 26 ARM64 koşusu Xcode 26.6 ile iOS 16.0 (20A360) çalışma ortamını kurdu. Aygıt, üç dakikalık süre içinde `Booted` durumuna ulaşmadı. [GitHub kanıtı](https://github.com/ersinkoc/WrongForm/actions/runs/49956149180/job/153979709267)
+
+### P7-T16grai — macOS 26 provasının iPhone aygıtını doğrudan başlat
+
+- [ ] Durum
+- Bağımlılık: P7-T16grag
+- Referans: `00 §6`, ADR 1313, ADR 1351
+- Dosyalar: `.github/workflows/native-ios-safari.yml`, `tooling/browser-tests/run-native-ios-safari{.sh,.test.ts}`
+- Kabul kriterleri: Yalnız elle seçilen macOS 26 denemesinde ilk aygıtı `simctl boot` başlatır. Açılış komutuna 60 saniye verilir. Aygıtın açılış denetimi tamamlanınca Simulator penceresi aynı aygıtla açılır ve MobileSafari başlar. Pencereyi açan komut en fazla 30 saniye sürer. Başlangıç hatasında form provası çalışmaz. macOS 15 koşuları ilk aygıtı Simulator penceresinden açar.
+- Yerel doğrulama: İş akışı ve kabuk sözdizimi denetimleri ile 77 hedefli test geçti. Yeni senaryolar başarılı doğrudan açılışın komut sırasını ve `simctl boot` hatasında pencere ile Safari'nin açılmadığını doğruladı.
 
 ### P7-T16grf — Aygıtı Simulator uygulamasıyla başlat
 
