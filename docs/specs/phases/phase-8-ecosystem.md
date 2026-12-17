@@ -238,9 +238,16 @@ Bölümler: Başlarken, Form oluşturma, Kurallar (ifade dili referansı, `05`'t
 - Dosyalar: iş akışı zaman kaydı, analitik API ve SDK, iş akışı raporu ve testler
 - Kabul kriterleri: Yayımlanmış iş akışında adım süreleri, onay/red, SLA ihlalleri ve bekleyen adım yaşları çalışma alanı yetkisiyle okunur. Ölçüm bulunmayan eski adımlar süre hesaplamasına girmez.
 
+### P8-T02d — Form raporlarını ham olaylardan doğrula
+- [x] Durum
+- Bağımlılık: P8-T01d, P8-T02a
+- Referans: §2.1, `07 §4.10`, ADR 1371, ADR 1372
+- Dosyalar: `packages/postgres/src/form-analytics.integration.test.ts`
+- Kabul kriterleri: Gerçek günlük toplama işçisi iki yayının ham olaylarından huni, dil, cihaz, sayfa ve alan raporlarını besler. Aynı oturumun tekrarları sayaçları şişirmez. Geç gelen tamamlanma, yeniden toplamada yalnız ilgili yayının gönderim ve terk sonuçlarını günceller.
+
 ### P8-T02 — Form ve workflow analitiği arayüzü
 - [ ] Durum
-- Bağımlılık: P8-T01, P8-T02b, P8-T02c
+- Bağımlılık: P8-T01, P8-T02b, P8-T02c, P8-T02d
 - Referans: §2.1, `07 §4.10`
 - Dosyalar: `plugins/analytics/src/builder/*`, `apps/admin/src/pages/forms/analytics/*`
 - İş: huni, alan tablosu, dağılımlar, versiyon karşılaştırması, workflow metrikleri.

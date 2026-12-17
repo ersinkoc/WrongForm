@@ -1,6 +1,7 @@
 import { fileURLToPath } from 'node:url'
 import { createIdentitySessions, createWrongformKernel, emptySchema, newId, runMigrations } from '@wrongform/kernel'
-import { createFormAnalyticsRoutes, createHttpApp, createSessionAuthenticator } from '@wrongform/server'
+import type { JobExecution } from '@wrongform/kernel'
+import { createFormAnalyticsRoutes, createHttpApp, createSessionAuthenticator, startAnalyticsRollupWorker } from '@wrongform/server'
 import { expect, test } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
@@ -11,7 +12,7 @@ const analytics = {
 }
 const day = '2026-03-05'
 
-test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('returns published analytics only in an authorized workspace', { timeout: 25_000 }, async () => {
+test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('reconciles analytics with raw interactions under publication and workspace filters', { timeout: 25_000 }, async () => {
   await withTestDatabase(async ({ pool }) => {
     await runMigrations(pool, { plugins: [analytics] })
     const masterKey = Buffer.alloc(32, 127)
@@ -24,6 +25,13 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('returns published anal
     const pageId = newId('pg')
     const nodeId = newId('nd')
     const versions = [newId('fv'), newId('fv')] as const
+    const abandoned = [newId('rs'), newId('rs')] as const
+    function append(version: string, session: string, time: string, events: readonly object[], locale = 'en', device = 'desktop') {
+      return database.withTenant(tenantId, tx => tx.query(
+        'SELECT plugin_analytics.append_events($1, $2, $3, $4, $5, $6::text::jsonb, $7, $8)',
+        [tenantId, formId, version, session, new Date(day + time), JSON.stringify(events), locale, device],
+      ))
+    }
     await pool.query("INSERT INTO core.tenants (id, slug, name, status, plan_id) VALUES ($1, 'other-team', 'Other team', 'active', 'realtime-test')", [otherTenant])
     await pool.query("INSERT INTO core.workspaces (id, tenant_id, name) VALUES ($1,$2,'Restricted'), ($3,$4,'Other')",
       [hidden, tenantId, otherWorkspace, otherTenant])
@@ -47,20 +55,27 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('returns published anal
         INSERT INTO core.form_versions (id, tenant_id, form_id, version, schema, schema_hash, plugin_lock, draft_rev, published_by)
         VALUES ($1, $2, $3, $4, $5::jsonb, 'fixture', '{}', 0, 'test')
       `, [version, tenantId, formId, index + 1, schema])
-      await pool.query(`
-        INSERT INTO plugin_analytics.daily_form (tenant_id, day, form_id, form_version_id, locale, device, views, starts, submissions)
-        VALUES ($1, $2, $3, $4, 'en', 'desktop', $5, 2, 1)
-      `, [tenantId, day, formId, version, index + 2])
-      await pool.query(`
-        INSERT INTO plugin_analytics.daily_page (tenant_id, day, form_id, form_version_id, page_id, entries, exits, duration_ms, abandons)
-        VALUES ($1, $2, $3, $4, $5, 1, 1, 500, 1)
-      `, [tenantId, day, formId, version, pageId])
-      await pool.query(`
-        INSERT INTO plugin_analytics.daily_field (tenant_id, day, form_id, form_version_id, node_id,
-          focuses, blurs, duration_ms, error_blurs, validation_errors, abandons)
-        VALUES ($1, $2, $3, $4, $5, 1, 1, 200, 1, 1, 1)
-      `, [tenantId, day, formId, version, nodeId])
+      const session = abandoned[index] ?? expect.unreachable('Expected one abandoned session per publication')
+      await append(version, session, 'T10:00:00Z', [
+        { kind: 'view' }, { kind: 'view' }, { kind: 'start' }, { kind: 'start' }, { kind: 'page_enter', pageId },
+        { kind: 'field_focus', nodeId }, { kind: 'field_blur', nodeId, durationMs: 200, hadError: true },
+        { kind: 'validation_error', nodeId, code: 'core.required' }, { kind: 'page_leave', pageId, durationMs: 500 },
+        { kind: 'abandon', pageId },
+      ])
+      await append(version, newId('rs'), 'T11:00:00Z', [{ kind: 'view' }, { kind: 'start' }, { kind: 'submit' }, { kind: 'submit' }])
     }
+    await append(versions[1], newId('rs'), 'T12:00:00Z', [{ kind: 'view' }], 'tr', 'mobile')
+    let handleRollup: ((job: JobExecution) => Promise<void>) | undefined
+    const stopWorker = await startAnalyticsRollupWorker({
+      async ensureQueue() {},
+      async configureCron() {},
+      async work(_queue, handle) {
+        handleRollup = handle
+        return async () => {}
+      },
+    }, database, true)
+    const run = handleRollup ?? expect.unreachable('Expected a daily rollup job')
+    const rollup = () => run({ id: 'form-analytics', data: { kind: 'cron' }, signal: new AbortController().signal })
     const kernel = await createWrongformKernel({ directory: process.cwd(), database, plugins: [], hookLogger: { warn() {}, error() {} } })
     try {
       const { resolvePermissions } = kernel.authorization ?? expect.unreachable('Missing tenant authorization')
@@ -85,6 +100,8 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('returns published anal
       expect((await get('funnel?from=2025-01-01&to=2026-03-05')).status).toBe(422)
       expect((await get('fields?from=2026-03-05')).status).toBe(422)
       expect((await get('funnel?' + dates + '&version=2147483648')).status).toBe(422)
+      expect(await (await get('funnel?' + dates)).json()).toMatchObject({ totals: { views: 0, starts: 0, submissions: 0 } })
+      await rollup()
       const response = await get('funnel?' + dates)
       expect(response.status, await response.clone().text()).toBe(200)
       expect(response.headers.get('cache-control')).toBe('no-store')
@@ -92,8 +109,8 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('returns published anal
         title: 'Realtime form', from: day, to: day, totals: { views: 5, starts: 4, submissions: 2 },
         days: [{ day, views: 5, starts: 4, submissions: 2 }], availableVersions: [2, 1],
         versions: [{ version: 2, views: 3, starts: 2, submissions: 1 }, { version: 1, views: 2, starts: 2, submissions: 1 }],
-        devices: [{ device: 'desktop', views: 5, starts: 4, submissions: 2 }],
-        locales: [{ locale: 'en', views: 5, starts: 4, submissions: 2 }],
+        devices: [{ device: 'desktop', views: 4, starts: 4, submissions: 2 }, { device: 'mobile', views: 1, starts: 0, submissions: 0 }],
+        locales: [{ locale: 'en', views: 4, starts: 4, submissions: 2 }, { locale: 'tr', views: 1, starts: 0, submissions: 0 }],
       })
       expect(await (await get('funnel?' + dates + '&version=1')).json()).toMatchObject({ totals: { views: 2, starts: 2, submissions: 1 } })
       expect(await (await get('fields?' + dates)).json()).toMatchObject({
@@ -103,6 +120,24 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('returns published anal
       expect(await (await get('fields?' + dates + '&version=1')).json()).toMatchObject({
         fields: [{ id: nodeId, label: 'Full name', focuses: 1, durationMs: 200 }],
       })
-    } finally { await kernel.stop() }
+
+      await append(versions[1], abandoned[1], 'T13:00:00Z', [{ kind: 'submit' }])
+      await rollup()
+      await rollup()
+      expect(await (await get('funnel?' + dates)).json()).toMatchObject({
+        totals: { views: 5, starts: 4, submissions: 3 },
+        versions: [{ version: 2, submissions: 2 }, { version: 1, submissions: 1 }],
+      })
+      expect(await (await get('fields?' + dates + '&version=2')).json()).toMatchObject({
+        pages: [{ id: pageId, entries: 1, exits: 1, durationMs: 500, abandons: 0 }],
+        fields: [{ id: nodeId, focuses: 1, blurs: 1, durationMs: 200, errorBlurs: 1, validationErrors: 1, abandons: 0 }],
+      })
+      expect(await (await get('fields?' + dates + '&version=1')).json()).toMatchObject({
+        pages: [{ id: pageId, abandons: 1 }], fields: [{ id: nodeId, abandons: 1 }],
+      })
+    } finally {
+      await stopWorker()
+      await kernel.stop()
+    }
   })
 })
