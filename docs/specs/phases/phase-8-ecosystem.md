@@ -601,9 +601,17 @@ WFX referansı, `05`'teki grameri, standart işlev imzalarını, operatör önce
 - Kabul kriterleri: Editörde her alıcı girdisine hassas, tekrarsız metin alanı seçilir. Seçimler alan kimlikleriyle kaydedilir ve alanın adı değişse de korunur. Eksik eşleme veya kullanılabilirliğini yitirmiş alan yayını engeller. Yayımlanmış doğru eşleme önceki checkout akışını çalıştırır.
 - Doğrulama: Chromium provası seçimleri ve yeniden açılan eşlemeyi doğruladı. PostgreSQL provasında eksik ve hassas olmayan kaynaklar yayını engelledi. Doğru eşleme yayımlandı ve iyzico ödeme akışı tek yanıtla tamamlandı. Fragment testleri kopyalanan alan kimliklerinin güncellendiğini doğruladı.
 
+### P8-T06g — iyzico ödeme bildirimlerini doğrula
+- [x] Durum
+- Bağımlılık: P8-T06f
+- Referans: §2.4, `06`, `07`, ADR 1454
+- Dosyalar: `plugins/payment-iyzico/src`, paketli PostgreSQL ödeme testi ve ağ bağlantıları kılavuzu
+- Kabul kriterleri: HPP V3 imzası geçersizse sağlayıcıya erişilmez. İmzalı checkout okumasında ödeme kimliği, durum, tutar ve para birimi doğrulanır. Risk incelemesindeki başarı bildirimi yeniden denenebilir. Yalnız aynı kuruluş ve ödeme kaydına ait terminal bildirim bir kez kaydedilir. Bildirim form yanıtı oluşturmaz.
+- Doğrulama: Paketli sağlayıcı ve PostgreSQL kabul testi, önceki imza sürümünü ve değiştirilen belirteci reddetti. Bekleyen risk sonucu yeniden denenebildi. Yanlış sağlayıcı kimliği ve tutar olay üretmedi. Tekrarlanan teslim aynı kaydı korudu. İmzalı hata ve tahsilat olayları yanıt oluşturmadan kaydedildi.
+
 ### P8-T06 — `payment-iyzico`
 - [ ] Durum
-- Bağımlılık: P8-T05, P8-T06f
+- Bağımlılık: P8-T05, P8-T06g
 - Referans: §2.4
 - Dosyalar: `plugins/payment-iyzico/*`
 - İş: checkout form entegrasyonu, callback ve doğrulama, iade.

@@ -39,8 +39,14 @@ const initializeInputSchema = checkoutQuoteSchema.extend({
   }),
 })
 const retrieveInputSchema = checkoutQuoteSchema.extend({ token: checkoutTokenSchema })
+const checkoutLookupSchema = checkoutQuoteSchema.pick({ reference: true, locale: true }).extend({ token: checkoutTokenSchema })
 const refundInputSchema = checkoutQuoteSchema.extend({ reference: refundReference, paymentId })
 const signatureHex = v.string().regex(/^[a-f0-9]{64}$/iu)
+const notificationWord = v.string().regex(/^[A-Z_]{1,48}$/u)
+const hostedNotification = v.object({
+  iyziEventType: notificationWord, iyziPaymentId: paymentId, token: checkoutTokenSchema,
+  paymentConversationId: reference, status: notificationWord,
+})
 const initializeResponse = v.object({
   status: v.literal('success'), conversationId: reference, token: checkoutTokenSchema, signature: signatureHex,
   paymentPageUrl: v.string().max(2048).url(), tokenExpireTime: v.number().int().min(1).max(86_400),
@@ -64,9 +70,24 @@ function encodeHex(bytes: Uint8Array): string {
   return Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('')
 }
 
-function verifySignature(key: CryptoKey, signature: string, fields: readonly string[]) {
+function verifySignature(key: CryptoKey, signature: string, message: string) {
   const bytes = Uint8Array.from({ length: 32 }, (_, index) => Number.parseInt(signature.slice(index * 2, index * 2 + 2), 16))
-  return crypto.subtle.verify('HMAC', key, bytes, encoder.encode(fields.join(':')))
+  return crypto.subtle.verify('HMAC', key, bytes, encoder.encode(message))
+}
+
+export async function parseHostedNotification(request: Request) {
+  const signature = signatureHex.safeParse(request.headers.get('x-iyz-signature-v3'))
+  if (!signature.success) return
+  let raw: unknown
+  try {
+    raw = JSON.parse(await request.text(), (key, value: unknown, context?: { readonly source?: string }): unknown =>
+      key === 'iyziPaymentId' && typeof value === 'number' ? context?.source : value)
+  } catch {
+    return
+  }
+  const notification = hostedNotification.safeParse(raw)
+  if (!notification.success) return
+  return { ...notification.data, signature: signature.data.toLowerCase() }
 }
 
 function normalizePrice(price: string) {
@@ -107,7 +128,34 @@ export function createIyzicoCheckout(net: PluginNetContext, mode: keyof typeof e
     }
   }
 
+  async function readCheckout(input: v.infer<typeof checkoutLookupSchema>, signal: AbortSignal) {
+    const parsed = checkoutLookupSchema.safeParse(input)
+    if (!parsed.success) return providerFailure()
+    const { reference, token, locale } = parsed.data
+    const raw = await post(retrievePath, { locale, conversationId: reference, token }, signal)
+    if (failureResponse.safeParse(raw).success) return { status: 'unconfirmed' as const }
+    const response = retrieveResponse.safeParse(raw)
+    if (!response.success) return providerFailure()
+    const result = response.data
+    const amountMinor = toMinor(result.price)
+    if (result.conversationId !== reference || result.basketId !== reference || result.token !== token ||
+        amountMinor <= 0 || toMinor(result.paidPrice) !== amountMinor ||
+        !await verifySignature(await signingKey, result.signature, [
+          result.paymentStatus, result.paymentId, result.currency, result.basketId, result.conversationId,
+          normalizePrice(result.paidPrice), normalizePrice(result.price), token,
+        ].join(':'))) return providerFailure()
+    const status = result.paymentStatus === 'FAILURE' || result.fraudStatus === -1 ? 'failed' :
+      result.fraudStatus === 0 ? 'pending' : 'captured'
+    return { status, paymentId: result.paymentId, currency: result.currency, amountMinor } as const
+  }
+
   return {
+    readCheckout,
+    async verifyNotification(notification: NonNullable<Awaited<ReturnType<typeof parseHostedNotification>>>) {
+      const { signature, iyziEventType, iyziPaymentId, token, paymentConversationId, status } = notification
+      return verifySignature(await signingKey, signature, secretKey + iyziEventType + iyziPaymentId + token + paymentConversationId + status)
+    },
+
     async initialize(input: v.infer<typeof initializeInputSchema>, signal: AbortSignal) {
       const parsed = initializeInputSchema.safeParse(input)
       if (!parsed.success) return providerFailure()
@@ -126,7 +174,7 @@ export function createIyzicoCheckout(net: PluginNetContext, mode: keyof typeof e
       if (conversationId !== reference || page.origin !== checkout || page.pathname !== '/' ||
           page.username || page.password || page.hash || page.searchParams.has('iframe') ||
           page.searchParams.getAll('token').length !== 1 || page.searchParams.get('token') !== token ||
-          !await verifySignature(await signingKey, signature, [conversationId, token])) return providerFailure()
+          !await verifySignature(await signingKey, signature, conversationId + ':' + token)) return providerFailure()
       return { token, paymentPageUrl: page.href, expiresInSeconds: tokenExpireTime }
     },
 
@@ -134,20 +182,10 @@ export function createIyzicoCheckout(net: PluginNetContext, mode: keyof typeof e
       const parsed = retrieveInputSchema.safeParse(input)
       if (!parsed.success) return providerFailure()
       const { reference, token, locale, currency, amountMinor } = parsed.data
-      const raw = await post(retrievePath, { locale, conversationId: reference, token }, signal)
-      if (failureResponse.safeParse(raw).success) return { status: 'unconfirmed' as const }
-      const response = retrieveResponse.safeParse(raw)
-      if (!response.success) return providerFailure()
-      const result = response.data
-      if (result.conversationId !== reference || result.basketId !== reference || result.token !== token ||
-          result.currency !== currency || toMinor(result.price) !== amountMinor || toMinor(result.paidPrice) !== amountMinor ||
-          !await verifySignature(await signingKey, result.signature, [
-            result.paymentStatus, result.paymentId, result.currency, result.basketId, result.conversationId,
-            normalizePrice(result.paidPrice), normalizePrice(result.price), token,
-          ])) return providerFailure()
-      if (result.paymentStatus === 'FAILURE' || result.fraudStatus === -1) return { status: 'failed' as const, paymentId: result.paymentId }
-      if (result.fraudStatus === 0) return { status: 'pending' as const, paymentId: result.paymentId }
-      return { status: 'captured' as const, paymentId: result.paymentId }
+      const result = await readCheckout({ reference, token, locale }, signal)
+      if (result.status === 'unconfirmed') return result
+      if (result.currency !== currency || result.amountMinor !== amountMinor) return providerFailure()
+      return { status: result.status, paymentId: result.paymentId }
     },
 
     async refund(input: v.infer<typeof refundInputSchema>, signal: AbortSignal) {
@@ -163,7 +201,7 @@ export function createIyzicoCheckout(net: PluginNetContext, mode: keyof typeof e
           result.currency !== currency || toMinor(result.price) !== amountMinor ||
           !await verifySignature(await signingKey, result.signature, [
             result.paymentId, normalizePrice(result.price), result.currency, result.conversationId,
-          ])) return providerFailure()
+          ].join(':'))) return providerFailure()
       return { reference, status: 'succeeded' as const }
     },
   }

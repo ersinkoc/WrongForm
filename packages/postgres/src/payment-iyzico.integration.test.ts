@@ -4,7 +4,7 @@ import { v } from '@oxog/vld'
 import { standardFunctions } from '@wrongform/engine'
 import { createIdentitySessions, createRateLimiter, createServerContext, createWrongformKernel, emptySchema, formSchema, newId, parsePluginManifest,
   runCoreMigrations, SecretKeyRing } from '@wrongform/kernel'
-import { createFormPublicationRoutes, createHttpApp, createSessionAuthenticator, createRespondentPaymentIntentRoute, createRespondentSubmitRoute, identifyAccessLink,
+import { createFormPublicationRoutes, createHttpApp, createPaymentWebhookRoute, createSessionAuthenticator, createRespondentPaymentIntentRoute, createRespondentSubmitRoute, identifyAccessLink,
   postRespondentCheckoutReturnRoute, respondentCheckoutReturnRoute, startRespondentSession } from '@wrongform/server'
 import { expect, test } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
@@ -20,7 +20,7 @@ const secretKey = 'sandbox-fixture-signing-key'
 const token = 'sandbox-checkout-fixture-token'
 const hostedUrl = 'https://sandbox-cpp.iyzipay.com/?token=' + token
 
-test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('submits a form only after the packaged iyzico provider verifies capture',
+test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('verifies iyzico notifications and form submission through the packaged provider',
   { timeout: 35_000 }, async () => {
     const directory = new URL('../../../plugins/payment-iyzico/dist/', import.meta.url)
     const manifest = parsePluginManifest(JSON.parse(await readFile(new URL('plugin.json', directory), 'utf8')))
@@ -57,9 +57,11 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('submits a form only af
         let initializations = 0
         let retrieves = 0
         let fraudStatus = 0
+        let providerPaymentId = '12345'
+        let price = 5.25
         const signature = (input: string) => createHmac('sha256', secretKey).update(input).digest('hex')
-        const { fields, paymentProviders } = plugin.context
-        await setup({ fields, paymentProviders, secrets: plugin.context.secrets, net: {
+        const { events, fields, paymentProviders } = plugin.context
+        await setup({ events, fields, paymentProviders, secrets: plugin.context.secrets, net: {
           fetch: async (url: string, init?: RequestInit) => {
             const target = new URL(url)
             expect(target.origin).toBe('https://sandbox-api.iyzipay.com')
@@ -80,9 +82,10 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('submits a form only af
             retrieves++
             expect(target.pathname).toBe('/payment/iyzipos/checkoutform/auth/ecom/detail')
             expect(request).toMatchObject({ token })
-            return Response.json({ status: 'success', paymentStatus: 'SUCCESS', paymentId: '12345', fraudStatus, currency: 'TRY', token,
-              basketId: conversationId, conversationId, price: '5.2500', paidPrice: 5.25,
-              signature: signature(['SUCCESS', '12345', 'TRY', conversationId, conversationId, '5.25', '5.25', token].join(':')) })
+            const paymentStatus = fraudStatus === -1 ? 'FAILURE' : 'SUCCESS'
+            return Response.json({ status: 'success', paymentStatus, paymentId: providerPaymentId, fraudStatus, currency: 'TRY', token,
+              basketId: conversationId, conversationId, price: price.toFixed(4), paidPrice: price,
+              signature: signature([paymentStatus, providerPaymentId, 'TRY', conversationId, conversationId, String(price), String(price), token].join(':')) })
           },
         } })
         plugin.seal()
@@ -101,7 +104,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('submits a form only af
           security: { requests: kernel.requests, authenticate: createSessionAuthenticator({ sessions, resolvePermissions }) }, rateLimiter: createRateLimiter(database, { secret: masterKey }),
           routes: [...createFormPublicationRoutes(core), createRespondentPaymentIntentRoute({ database, kernel: core, secretKeys, publicUrl: origin }),
             createRespondentSubmitRoute({ database, kernel: core, masterKey, paymentKeys: secretKeys, publicUrl: origin, guard: () => 'allow' }),
-            respondentCheckoutReturnRoute, postRespondentCheckoutReturnRoute],
+            createPaymentWebhookRoute({ database, kernel: core }), respondentCheckoutReturnRoute, postRespondentCheckoutReturnRoute],
         })
         const saveDraft = (draft: Readonly<Record<string, unknown>>) => pool.query(
           'UPDATE core.forms SET draft_schema = $3 WHERE tenant_id = $1 AND id = $2', [tenantId, formId, draft])
@@ -151,9 +154,43 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('submits a form only af
         }))
         expect(returned.status).toBe(303)
         expect(retrieves).toBe(0)
+        const notice = { iyziEventType: 'CHECKOUT_FORM_AUTH', iyziPaymentId: 12345, token,
+          paymentConversationId: paymentIntentId, status: 'SUCCESS', iyziReferenceCode: 'delivery-one' }
+        const signNotice = (status: string) => signature(secretKey + notice.iyziEventType + '12345' + token + paymentIntentId + status)
+        const notify = (body: object, proof: string, header = 'X-IYZ-SIGNATURE-V3') => app.fetch(new Request(
+          new URL(`/api/public/v1/payments/${tenantId}/${pluginId}/webhook`, origin), {
+            method: 'POST', headers: { 'Content-Type': 'application/json', [header]: proof }, body: JSON.stringify(body),
+          }))
+        const eventRows = () => pool.query(`SELECT status, amount_minor::int AS amount, currency FROM core.payment_provider_events
+          WHERE tenant_id = $1 AND payment_id = $2 ORDER BY status`, [tenantId, paymentIntentId])
+        expect((await notify({ ...notice, token: 'other-checkout' }, signNotice('SUCCESS'))).status).toBe(401)
+        expect((await notify(notice, signNotice('SUCCESS'), 'X-IYZ-SIGNATURE-V2')).status).toBe(401)
+        expect(retrieves).toBe(0)
+        expect((await notify(notice, signNotice('SUCCESS'))).status).toBe(503)
+        expect(await eventRows()).toEqual([])
         const submit = () => post('submit', { values: buyer, visitedPages: [pageId], clientDurationMs: 200, paymentIntentId })
         expect((await submit()).status).toBe(402)
+        fraudStatus = -1
+        expect((await notify({ ...notice, status: 'FAILURE' }, signNotice('FAILURE'))).status).toBe(204)
+        expect(await eventRows()).toEqual([{ status: 'failed', amount: 525, currency: 'TRY' }])
         fraudStatus = 1
+        providerPaymentId = '67890'
+        expect((await notify(notice, signNotice('SUCCESS'))).status).toBe(204)
+        providerPaymentId = '12345'
+        price = 6.25
+        expect((await notify(notice, signNotice('SUCCESS'))).status).toBe(204)
+        expect(await eventRows()).toEqual([{ status: 'failed', amount: 525, currency: 'TRY' }])
+        price = 5.25
+        expect((await notify(notice, signNotice('SUCCESS'))).status).toBe(204)
+        expect((await notify({ ...notice, iyziPaymentId: '12345', iyziReferenceCode: 'different' }, signNotice('SUCCESS').toUpperCase())).status).toBe(204)
+        expect(await eventRows()).toEqual([
+          { status: 'captured', amount: 525, currency: 'TRY' }, { status: 'failed', amount: 525, currency: 'TRY' },
+        ])
+        expect(await pool.query(`SELECT type, payload->'data' AS data FROM core.outbox
+          WHERE tenant_id = $1 AND type IN ('payment-iyzico.payment.captured', 'payment-iyzico.payment.failed') ORDER BY type`, [tenantId]))
+          .toEqual(['captured', 'failed'].map(status => ({ type: 'payment-iyzico.payment.' + status,
+            data: { paymentId: paymentIntentId, submissionId: null, amountMinor: 525, currency: 'TRY' } })))
+        expect(await pool.query('SELECT id FROM core.submissions WHERE tenant_id = $1', [tenantId])).toEqual([])
         expect((await submit()).status).toBe(200)
         expect((await submit()).status).toBe(402)
         const rows = await pool.query('SELECT id FROM core.submissions WHERE tenant_id = $1', [tenantId])

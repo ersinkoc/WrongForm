@@ -1,7 +1,7 @@
 import { v } from '@oxog/vld'
 import { defineServer } from '@wrongform/plugin-sdk'
 import type { PaymentCheckoutAccount, PaymentProviderDef, PluginNetContext, PluginSecretContext } from '@wrongform/plugin-sdk'
-import { createIyzicoCheckout, checkoutQuoteSchema, checkoutTokenSchema } from './checkout.js'
+import { createIyzicoCheckout, checkoutQuoteSchema, checkoutTokenSchema, parseHostedNotification } from './checkout.js'
 import { iyzicoConfig } from './config.js'
 import type { IyzicoConfig } from './config.js'
 import { paymentField } from './field.js'
@@ -11,24 +11,41 @@ const intentLocator = v.tuple([
   checkoutQuoteSchema.shape.reference, checkoutTokenSchema, checkoutQuoteSchema.shape.currency,
   v.string().regex(/^[1-9]\d{0,11}$/u),
 ])
+const paymentNoticeData = v.strictObject({
+  paymentId: checkoutQuoteSchema.shape.reference, submissionId: v.string().nullable(),
+  amountMinor: checkoutQuoteSchema.shape.amountMinor, currency: checkoutQuoteSchema.shape.currency,
+})
 const encoder = new TextEncoder()
 
 function unavailable(): never {
   throw new Error('iyzico Checkout is unavailable')
 }
 
+function checkoutLocator(reference: string, token: string, currency: string, amountMinor: number) {
+  return [reference, token, currency, String(amountMinor)].join('.')
+}
+
+async function digestString(value: string) {
+  const digest = await crypto.subtle.digest('SHA-256', encoder.encode(value))
+  return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('')
+}
+
 export function createIyzicoProvider(net: PluginNetContext, secrets: Pick<PluginSecretContext, 'get'>): PaymentProviderDef<IyzicoConfig> {
+  async function openCheckout({ mode, language }: IyzicoConfig, signal: AbortSignal) {
+    signal.throwIfAborted()
+    const [apiKey, secretKey] = await Promise.all([secrets.get(`${mode}-api-key`), secrets.get(`${mode}-secret-key`)])
+    if (!apiKey || !secretKey) return unavailable()
+    const binding = await digestString(JSON.stringify([mode, language, apiKey, secretKey]))
+    return { binding, checkout: createIyzicoCheckout(net, mode, { apiKey, secretKey }) }
+  }
+
   return {
     name: 'checkout', configSchema: iyzicoConfig, runtimeComponent: 'payment',
     currencies: ['TRY', 'USD', 'EUR', 'GBP', 'NOK', 'CHF'],
     checkoutDataKeys: Object.keys(buyerFieldLabels), checkoutDataSchema: validatedBuyer,
-    async checkoutAccount({ mode, language }, signal): Promise<PaymentCheckoutAccount> {
-      signal.throwIfAborted()
-      const [apiKey, secretKey] = await Promise.all([secrets.get(`${mode}-api-key`), secrets.get(`${mode}-secret-key`)])
-      if (!apiKey || !secretKey) return unavailable()
-      const digest = await crypto.subtle.digest('SHA-256', encoder.encode(JSON.stringify([mode, language, apiKey, secretKey])))
-      const binding = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('')
-      const checkout = createIyzicoCheckout(net, mode, { apiKey, secretKey })
+    async checkoutAccount(config, signal): Promise<PaymentCheckoutAccount> {
+      const { binding, checkout } = await openCheckout(config, signal)
+      const { language } = config
       return {
         binding, createIsIdempotent: false,
         async createIntent(input, signal) {
@@ -45,7 +62,7 @@ export function createIyzicoProvider(net: PluginNetContext, secrets: Pick<Plugin
             billingAddress: { contactName: name + ' ' + surname, address, city, country },
           }, signal)
           return {
-            intentId: [quote.reference, hosted.token, quote.currency, String(quote.amountMinor)].join('.'),
+            intentId: checkoutLocator(quote.reference, hosted.token, quote.currency, quote.amountMinor),
             client: { kind: 'redirect', url: hosted.paymentPageUrl }, expiresAt: new Date(Date.now() + hosted.expiresInSeconds * 1000).toISOString(),
           }
         },
@@ -57,11 +74,30 @@ export function createIyzicoProvider(net: PluginNetContext, secrets: Pick<Plugin
         },
       }
     },
+    async handleWebhook(request, config) {
+      const notification = await parseHostedNotification(request)
+      if (!notification) return { kind: 'invalid' }
+      const { binding, checkout } = await openCheckout(config, request.signal)
+      if (!await checkout.verifyNotification(notification)) return { kind: 'invalid' }
+      const { iyziEventType, iyziPaymentId, paymentConversationId: paymentId, token, status } = notification
+      if (iyziEventType !== 'CHECKOUT_FORM_AUTH' || (status !== 'SUCCESS' && status !== 'FAILURE')) return { kind: 'ignored' }
+
+      const result = await checkout.readCheckout({ reference: paymentId, token, locale: config.language }, request.signal)
+      if (status === 'SUCCESS' && (result.status === 'unconfirmed' || result.status === 'pending')) return unavailable()
+      if (result.status !== (status === 'SUCCESS' ? 'captured' : 'failed') || result.paymentId !== iyziPaymentId) return { kind: 'ignored' }
+      const { amountMinor, currency } = result
+      return {
+        kind: 'verified', binding, deliveryId: await digestString(notification.signature), paymentId,
+        providerIntentId: checkoutLocator(paymentId, token, currency, amountMinor),
+        status: result.status, currency, amountMinor, originalAmountMinor: amountMinor,
+      }
+    },
   }
 }
 
 export default defineServer(ctx => {
   ctx.fields.register(paymentField)
+  for (const status of ['captured', 'failed']) ctx.events.define(`payment.${status}`, 1, paymentNoticeData)
   ctx.paymentProviders.register(createIyzicoProvider({
     fetch: (url, init) => ctx.net.fetch(url, init),
   }, {
