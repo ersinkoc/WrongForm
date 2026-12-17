@@ -1,5 +1,12 @@
 export const authorizationCases = [
   {
+    id: 'default-role-extension-catalog-contract',
+    file: 'packages/postgres/src/extension-catalog-permissions.integration.test.ts',
+    title: 'enforces extension catalog permissions for every default role in two organizations',
+    scenario: 'Two organizations and all default roles, live sessions, workspace-only grants, permission revocation and active plugin state.',
+    operations: ['listAdminPages', 'listDashboardWidgetTypes'],
+  },
+  {
     id: 'default-role-dashboard-management-contract',
     file: 'packages/postgres/src/dashboard-permissions.integration.test.ts',
     title: 'enforces dashboard management and sharing for every default role in two organizations',

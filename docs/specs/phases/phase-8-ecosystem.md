@@ -673,7 +673,7 @@ Bölümler: Başlarken, Form oluşturma, Kurallar (ifade dili referansı, `05`'t
 
 ### P8-T12 — Genişletme noktalarının son hali ve örnek eklentiler
 - [ ] Durum
-- Bağımlılık: P8-T03, P8-T12a, P8-T12b, P8-T12c, P8-T12d
+- Bağımlılık: P8-T03, P8-T12a, P8-T12b, P8-T12c, P8-T12d, P8-T12e
 - Referans: §2.8, `06 §4`
 - Dosyalar: `plugins/examples/{admin-page,inbox-action,dashboard-widget,builder-panel}/*`
 - İş: dört örnek, her registry için dokümantasyon sayfası.
@@ -711,13 +711,21 @@ Bölümler: Başlarken, Form oluşturma, Kurallar (ifade dili referansı, `05`'t
 - Kabul kriterleri: Pano sahibi etkin bir eklentinin bileşenini seçer, ayarlarını kaydeder ve boyutuna göre yerleştirir. Diğer üyeler mevcut paylaşım kurallarıyla okur. Etkin olmayan eklenti yeni bileşen sunmaz ve kayıtlı sorgusu çalışmaz. PDF düz metin özetini gösterir. Örnek paket üretim ve Vite ortamında çalışır ve uyumluluk denetiminden geçer.
 - Doğrulama: PostgreSQL ve Chromium ile üretim ve Vite ortamında seçim, yapılandırma, varsayılan yerleşim, yeniden açma, bileşen hatasında özet ve kapatma senaryoları geçti. A4 metni, sonuç boyutu, pano paylaşım izinleri, örnek paket uyumluluğu, SDK API raporu ve `pnpm verify` geçti.
 
+### P8-T12e — Katalog uçlarının paketlenmiş yetki kanıtını bağla
+- [x] Durum
+- Bağımlılık: P8-T12c, P8-T12d
+- Referans: `07 §4.2 ve §4.10`, ADR 1225
+- Dosyalar: genel PostgreSQL entegrasyon paketi ve OpenAPI yetki kanıtı eşlemesi
+- Kabul kriterleri: Derlenmiş eklenti katalogları oturumsuz isteği reddeder. Etkin kuruluşun geçerli yetkisi, çalışma alanı kapsamı, kuruluş sınırı ve eklenti kapatma gerçek HTTP sınamasında doğrulanır. Her iki operasyon, iki kuruluşta beş varsayılan rolün tamamı için başarılı sınama raporundan yetki kanıtı alır.
+- Doğrulama: Genel PostgreSQL parçasına giren canlı HTTP sınaması geçti. CI'dan alınan paketli OpenAPI ile önceki geçerli sonuçlar ve yeni yerel sınama sonucu birleştirildi. Operasyon eşlemesi ve rol matrisleri 472 işlem için doğrulandı. `pnpm verify` geçti.
+
 ### P8-T13a — Yerel eklenti dizinini ve gece uyumluluk çıktısını üret
 - [x] Durum
 - Bağımlılık: P8-T12a, P8-T12b, P8-T12c, P8-T12d
 - Referans: §2.8, `06 §10`, ADR 1433
 - Dosyalar: `apps/plugins-site/*`, `.github/workflows/plugin-compat.yml`, paket komutu ve TOTP conformance fixture'ı
 - Kabul kriterleri: Derlenmiş birinci parti paketlerin ve örneklerin her biri için manifest izinleri, katkıları ve gerçek conformance sonucu yayımlanabilir statik katalogda görünür. Arama ve filtreler klavye ve dar ekranda kullanılabilir. Gece işi başarısız paketi katalogda işaretler ve başarısız olur. npm keşfi, provenance ve sitenin yayını ana görevin kapsamındadır.
-- Doğrulama: 46 dağıtımın tamamı güncel kernel üzerinde conformance'tan geçti. Chromium, 390 pikselde aramayı, filtreyi, klavye erişimini, izin görünümünü ve başarısız durum etiketini doğruladı. Erişilebilirlik denetimi ve `pnpm verify` geçti.
+- Doğrulama: 46 dağıtımın tamamı güncel kernel üzerinde conformance'tan geçti. Chromium, 390 pikselde aramayı, filtreyi, klavye erişimini, izin görünümünü ve başarısız durum etiketini doğruladı. Erişilebilirlik denetimi ve `pnpm verify` geçti. [GitHub uyumluluk çıktısında](https://github.com/ersinkoc/WrongForm/actions/runs/50141135873) 46 paketin tamamı başarılı.
 
 ### P8-T13 — Eklenti dizini ve uyumluluk matrisi
 - [ ] Durum
