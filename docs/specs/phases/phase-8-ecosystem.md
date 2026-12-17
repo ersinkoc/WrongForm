@@ -63,6 +63,8 @@ Pano sahibi kartları tam hücrelere sürükleyebilir veya odaklanan kartı ok t
 
 Zaman serisi aynı UTC dönemi için seçilen metriğin 30 günlük değerini, etkinliksiz günlerde sıfırla gösterir. Huni aynı kaynağın görüntüleme, başlatma ve gönderim toplamlarını sırasıyla gösterir. Bir önceki aşamanın sayısı sıfırsa oran gösterilmez (ADR 1416).
 
+Alan dağılımı, seçildiği andaki yayın numarasına sabitlenmiş uygun bir seçim alanının dağılımını çubuk veya pasta olarak gösterir. Kaynak form için hem `analytics:read` hem `submissions:read` gerekir. Form raporundaki küçük grup maskelemesi aynen uygulanır. Pasta grafik yalnız görünen seçenek sayılarını kullanır ve bu kapsam başlıkta belirtilir (ADR 1417).
+
 ### 2.3 MCP server (`mcp` eklentisi)
 
 - Taşıma: `/api/v1/plugins/mcp/mcp` üzerinde durumsuz Streamable HTTP ve vld doğrulamalı JSON-RPC. Her istek etkin kuruluş eklentisi ve geçerli tenant API anahtarı gerektirir. İlk `list_forms` aracı mevcut REST sorgusunu ve sayfalamayı kullanır. Bkz. ADR 1383.
@@ -246,7 +248,7 @@ Bölümler: Başlarken, Form oluşturma, Kurallar (ifade dili referansı, `05`'t
 
 ### P8-T03 — Dashboard'lar
 - [ ] Durum
-- Bağımlılık: P8-T02, P8-T03f
+- Bağımlılık: P8-T02, P8-T03g
 - Referans: §2.2
 - Dosyalar: `plugins/analytics/src/dashboards/*`
 - İş: `dashboardWidgets` registry'si, çekirdek widget'lar, grid editör (dragkit), paylaşım, zamanlanmış PDF rapor.
@@ -293,6 +295,13 @@ Bölümler: Başlarken, Form oluşturma, Kurallar (ifade dili referansı, `05`'t
 - Referans: §2.2, `06`, `07 §4.10`, ADR 1416
 - Dosyalar: widget analitik bağlamı, analitik eklentisi, pano şemaları, API ve yönetim bileşenleri
 - Kabul kriterleri: Pano sahibi iki grafiği kaydeder. Zaman serisinin gün ve toplamları gerçek analitik verisiyle eşleşir. Huni aynı dönemin üç aşamasını ve tanımlı oranlarını gösterir. Kaynak yetkisi kaldırıldığında grafik verisi sunulmaz.
+
+### P8-T03g — Maskelenmiş seçim dağılımını panoya ekle
+- [x] Durum
+- Bağımlılık: P8-T03f, P8-T02b
+- Referans: §2.2, `06`, `07 §4.10`, ADR 1373, ADR 1417
+- Dosyalar: ortak yanıt dağılımı sorgusu, pano SDK bağlamı, analitik eklentisi ve yönetim grafiği
+- Kabul kriterleri: Sahip uygun yayımlanmış alanı ve grafik türünü seçer. Kayıt yeni yayımdan etkilenmez. Maskeli sayılar grafik hesabına girmez. Kaynak yanıtlara erişim kaldırıldığında pano grafiği okunamaz.
 
 ### P8-T04a — MCP taşıması ve form listesi
 - [x] Durum

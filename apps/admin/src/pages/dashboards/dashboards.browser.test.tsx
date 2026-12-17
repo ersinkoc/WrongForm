@@ -14,6 +14,8 @@ const otherId = 'usr_00000000000000000000000002'
 const dashboardId = 'dsh_00000000000000000000000001'
 const workspaceId = 'ws_00000000000000000000000001'
 const formId = 'frm_00000000000000000000000001'
+const fieldId = 'nd_01'
+const choiceCounts = [{ label: 'Normal', count: 29 }, { label: 'High', count: 8 }, { label: 'Critical', count: null }, { label: 'Other', count: null }]
 const base = '/api/v1/dashboards'
 const createdAt = '2026-12-03T08:30:00Z'
 const profile: AccountProfile = {
@@ -44,6 +46,10 @@ test('creates dashboard widgets, saves role sharing and preserves edits when a w
       return Response.json({ items: [{ id: formId, workspaceId, title: 'Help requests', slug: 'help', status: 'published',
         draftRev: 1, currentVersionId: 'version', themeId: null, createdBy: userId, createdAt, updatedAt: createdAt }], nextCursor: null })
     }
+    if (url.pathname === '/api/v1/forms/' + formId + '/analytics/responses') {
+      return Response.json({ version: 3, fields: [{ id: 'nd_02', label: 'Team' }, { id: fieldId, label: 'Urgency' }],
+        distribution: { fieldId: 'nd_02', multiple: false, choices: choiceCounts } })
+    }
     if (url.pathname === base + '/options') {
       return Response.json({ items: url.searchParams.get('kind') === 'roles' ? [{ id: 'admin', name: 'Administrator' }]
         : [{ id: workspaceId, name: 'Support' }], nextCursor: null })
@@ -59,7 +65,7 @@ test('creates dashboard widgets, saves role sharing and preserves edits when a w
       return Response.json(saved, { status: 201, headers: { ETag: tag } })
     }
     if (url.pathname.startsWith(widgetApi)) {
-      const widgets: readonly { readonly id: string; readonly type: string }[] = saved?.definition.widgets ?? []
+      const widgets: readonly { readonly id: string; readonly type: string; readonly config?: unknown }[] = saved?.definition.widgets ?? []
       const widget = widgets.find(item => url.pathname === widgetApi + item.id)
       const period = { title: 'Help requests', from: '2026-11-03', to: '2026-12-02' }
       if (widget?.type === 'analytics/count') return Response.json({ kind: 'metric', metric: 'submissions', value: 42, ...period })
@@ -70,6 +76,10 @@ test('creates dashboard widgets, saves role sharing and preserves edits when a w
         return Response.json({ kind: 'series', metric: 'submissions', points, ...period })
       }
       if (widget?.type === 'analytics/funnel') return Response.json({ kind: 'funnel', totals: { views: 160, starts: 80, submissions: 42 }, ...period })
+      if (widget?.type === 'analytics/distribution') {
+        return Response.json({ kind: 'distribution', title: 'Help requests', fieldLabel: 'Urgency', fieldId, version: 3, chart: 'pie',
+          multiple: false, choices: choiceCounts })
+      }
       return Response.json({ code: 'dashboard.widget.not_found' }, { status: 404 })
     }
     expect(url.pathname).toBe(base + '/' + dashboardId)
@@ -85,9 +95,11 @@ test('creates dashboard widgets, saves role sharing and preserves edits when a w
       const updated = body as Dashboard['definition']
       if (updated.widgets.length > saved.definition.widgets.length) {
         const added = saved.definition.widgets.length
-        const type = ['count', 'trend', 'funnel'][added] ?? expect.unreachable('Unexpected widget')
+        const type = ['count', 'trend', 'funnel', 'distribution'][added] ?? expect.unreachable('Unexpected widget')
         const widget = updated.widgets.at(-1) ?? expect.unreachable('Expected the new widget')
-        expect(widget).toEqual({ id: expect.any(String), type: 'analytics/' + type, config: { formId, ...(type !== 'funnel' && { metric: 'submissions' }) } })
+        const config = type === 'distribution' ? { formId, fieldId, version: 3, chart: 'pie' }
+          : type === 'funnel' ? { formId } : { formId, metric: 'submissions' }
+        expect(widget).toEqual({ id: expect.any(String), type: 'analytics/' + type, config })
         expect(updated.layout.at(-1)).toMatchObject({ widgetId: widget.id, w: type === 'count' ? 4 : 6, h: type === 'count' ? 2 : 4 })
         expect(updated.widgets.slice(0, -1)).toEqual(saved.definition.widgets)
         const revision = String(Number(saved.revision) + 1)
@@ -108,7 +120,7 @@ test('creates dashboard widgets, saves role sharing and preserves edits when a w
     await page.getByRole('textbox', { name: 'Dashboard name' }).fill('Support overview')
     await page.getByRole('button', { name: 'Create dashboard' }).click()
     await expect.element(page.getByRole('heading', { name: 'Support overview' })).toBeVisible()
-    async function addWidget(type?: string) {
+    async function addWidget(type?: string, distribution?: { readonly field: string; readonly chart: string }) {
       await page.getByRole('button', { name: 'Add widget' }).click()
       const widget = page.getByRole('dialog', { name: 'Add widget' })
       await widget.getByRole('combobox', { name: 'Source form' }).click()
@@ -116,6 +128,12 @@ test('creates dashboard widgets, saves role sharing and preserves edits when a w
       if (type) {
         await widget.getByRole('combobox', { name: 'Widget type' }).click()
         await page.getByRole('option', { name: type }).click()
+      }
+      if (distribution) {
+        await widget.getByRole('combobox', { name: 'Field', exact: true }).click()
+        await page.getByRole('option', { name: distribution.field }).click()
+        await widget.getByRole('combobox', { name: 'Chart style' }).click()
+        await page.getByRole('option', { name: distribution.chart }).click()
       }
       await widget.getByRole('button', { name: 'Add widget' }).click()
       await expect.element(widget).not.toBeInTheDocument()
@@ -131,6 +149,12 @@ test('creates dashboard widgets, saves role sharing and preserves edits when a w
     const funnel = page.getByRole('list', { name: 'Conversion funnel' })
     await expect.element(funnel.getByText('50% of previous stage')).toBeVisible()
     await expect.element(funnel.getByText('52.5% of previous stage')).toBeVisible()
+    await addWidget('Choice distribution', { field: 'Urgency', chart: 'Pie chart' })
+    const distribution = page.getByRole('region', { name: 'Urgency' })
+    const pie = distribution.getByRole('img', { name: 'Visible choices only' })
+    await expect.element(pie).toBeVisible()
+    await expect.element(pie).not.toHaveTextContent(/Critical/u)
+    await expect.element(distribution.getByRole('listitem').filter({ hasText: 'Critical' }).getByText('Masked', { exact: true })).toBeVisible()
     await page.getByRole('button', { name: 'Dashboard settings' }).click()
     await page.getByRole('textbox', { name: 'Dashboard name' }).fill('Support metrics')
     await page.getByRole('combobox', { name: 'Workspace' }).click()

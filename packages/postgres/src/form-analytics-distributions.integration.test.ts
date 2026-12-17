@@ -1,25 +1,29 @@
 import { fileURLToPath } from 'node:url'
-import { createIdentitySessions, createWrongformKernel, emptySchema, newId, runCoreMigrations } from '@wrongform/kernel'
-import { createFormResponseDistributionsRoute, createHttpApp, createSessionAuthenticator } from '@wrongform/server'
+import { createIdentitySessions, createWrongformKernel, emptySchema, newId, runMigrations } from '@wrongform/kernel'
+import { createDashboardRoutes, createFormResponseDistributionsRoute, createHttpApp, createSessionAuthenticator } from '@wrongform/server'
 import { expect, test } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
 
 const plugin = { id: 'core-fields', package: '@wrongform/plugin-core-fields', version: '0.33.0', trust: 'core' } as const
+const analytics = { id: 'analytics', package: '@wrongform/plugin-analytics', version: '0.1.0', trust: 'core' } as const
 const directory = fileURLToPath(new URL('../../../deploy', import.meta.url))
 
 test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('shows only masked counts for current authorized choice response cohorts', { timeout: 30_000 }, async () => {
   await withTestDatabase(async ({ pool }) => {
-    await runCoreMigrations(pool)
+    await runMigrations(pool, { plugins: [{ manifest: { ...analytics, dependsOn: {} },
+      packageDirectory: fileURLToPath(new URL('../../../plugins/analytics', import.meta.url)) }] })
     const masterKey = Buffer.alloc(32, 127)
-    const { database, tenantId, formId, roleId, cookie } = await seedRealtimeForm(pool, masterKey)
+    const { database, tenantId, formId, roleId, cookie, csrfToken } = await seedRealtimeForm(pool, masterKey)
     const kernel = await createWrongformKernel({
-      directory, database, installationPool: pool, plugins: [plugin], corePackages: new Map([[plugin.id, plugin.package]]),
+      directory, database, installationPool: pool, plugins: [plugin, analytics],
+      corePackages: new Map([[plugin.id, plugin.package], [analytics.id, analytics.package]]),
       hookLogger: { warn() {}, error() {} },
     })
     try {
       expect(kernel.plugins.status(plugin.id)?.state).toBe('ready')
-      await pool.query('INSERT INTO core.tenant_plugins (tenant_id, plugin_id, enabled) VALUES ($1,$2,true)', [tenantId, plugin.id])
+      expect(kernel.plugins.status(analytics.id)?.state).toBe('ready')
+      await pool.query('INSERT INTO core.tenant_plugins (tenant_id, plugin_id, enabled) VALUES ($1,$2,true),($1,$3,true)', [tenantId, plugin.id, analytics.id])
       const [version, previous] = [newId('fv'), newId('fv')]
       const [single, double, repeat, multi, sensitive, excluded] = [
         newId('nd'), newId('nd'), newId('nd'), newId('nd'), newId('nd'), newId('nd'),
@@ -69,8 +73,9 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('shows only masked coun
       const { resolvePermissions } = kernel.authorization ?? expect.unreachable('Missing tenant authorization')
       const app = createHttpApp({
         version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
-        security: { requests: kernel.requests, authenticate: createSessionAuthenticator({ sessions: createIdentitySessions(database, { masterKey }), resolvePermissions }) },
-        routes: [createFormResponseDistributionsRoute(kernel)],
+        security: { requests: kernel.requests, publicUrl: 'https://forms.example.test',
+          authenticate: createSessionAuthenticator({ sessions: createIdentitySessions(database, { masterKey }), resolvePermissions }) },
+        routes: [createFormResponseDistributionsRoute(kernel), ...createDashboardRoutes(kernel)],
       })
       const get = (search = '') => app.fetch(new Request(`https://forms.example.test/api/v1/forms/${formId}/analytics/responses${search}`,
         { headers: { cookie } }))
@@ -98,6 +103,31 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('shows only masked coun
       expect((await get('?field=' + sensitive)).status).toBe(404)
       expect((await get('?field=' + excluded)).status).toBe(404)
       expect((await get('?from=2020-01-01')).status).toBe(422)
+      const origin = 'https://forms.example.test'
+      const dashboards = '/api/v1/dashboards'
+      await pool.query("UPDATE core.roles SET permissions = array_append(permissions, 'analytics:manage') WHERE tenant_id = $1 AND id = $2", [tenantId, roleId])
+      const created = await app.fetch(new Request(origin + dashboards, {
+        method: 'POST', headers: { cookie, origin, 'X-WF-CSRF': csrfToken, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: 'Choices', visibility: { kind: 'tenant' },
+          widgets: [{ id: 'choice', type: 'analytics/distribution', config: { formId, fieldId: single, version: 2, chart: 'pie' } },
+            { id: 'protected', type: 'analytics/distribution', config: { formId, fieldId: sensitive, version: 2, chart: 'bar' } }],
+          layout: [{ widgetId: 'choice', x: 0, y: 0, w: 6, h: 4 }, { widgetId: 'protected', x: 6, y: 0, w: 6, h: 4 }],
+        }),
+      }))
+      expect(created.status, await created.clone().text()).toBe(201)
+      const widgetPath = created.headers.get('Location') + '/widgets/'
+      const widget = (id: string) => app.fetch(new Request(origin + widgetPath + id, { headers: { cookie } }))
+      const expected = { kind: 'distribution', title: 'Realtime form', fieldLabel: 'Preference', fieldId: single, version: 2, chart: 'pie', multiple: false,
+        choices: [{ label: 'COMMON', count: 4 }, { label: 'SECOND', count: 3 }, { label: 'RARE', count: null }, { label: 'EMPTY', count: null }] }
+      const distribution = await widget('choice')
+      expect(distribution.headers.get('cache-control')).toBe('private, no-store')
+      expect(await distribution.json()).toEqual(expected)
+      expect((await widget('protected')).status).toBe(404)
+      await pool.query('UPDATE core.forms SET current_version_id = $3 WHERE tenant_id = $1 AND id = $2', [tenantId, formId, previous])
+      expect(await (await widget('choice')).json()).toEqual(expected)
+      await pool.query("UPDATE core.roles SET permissions = array_remove(permissions, 'submissions:read') WHERE tenant_id = $1 AND id = $2", [tenantId, roleId])
+      expect((await app.fetch(new Request(origin + created.headers.get('Location'), { headers: { cookie } }))).status).toBe(200)
+      expect((await widget('choice')).status).toBe(404)
     } finally { await kernel.stop() }
   })
 })

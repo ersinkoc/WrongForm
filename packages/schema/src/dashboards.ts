@@ -1,5 +1,6 @@
 import { v } from '@oxog/vld'
-import { analyticsDaySchema, formAnalyticsTotalsSchema } from './analytics.js'
+import { analyticsDaySchema, analyticsVersionSchema, formAnalyticsTotalsSchema, formChoiceDistributionSchema } from './analytics.js'
+import { nodeIdSchema } from './validators.js'
 
 const columns = 12
 const rows = 256
@@ -89,10 +90,16 @@ const series = v.strictObject({
   points: v.array(v.strictObject({ day: analyticsDaySchema, value })).length(30),
 })
 const funnel = v.strictObject({ kind: v.literal('funnel'), totals: formAnalyticsTotalsSchema, ...period })
-export const dashboardWidgetResultSchema = v.discriminatedUnion('kind', [dashboardMetricSchema, series, funnel])
+const chart = v.enum(['bar', 'pie'])
+export const dashboardDistributionConfigSchema = dashboardFormConfigSchema.extend({ version: analyticsVersionSchema, fieldId: nodeIdSchema, chart })
+const distribution = formChoiceDistributionSchema.extend({
+  kind: v.literal('distribution'), title: v.string(), fieldLabel: v.string(), version: analyticsVersionSchema, chart,
+})
+export const dashboardWidgetResultSchema = v.discriminatedUnion('kind', [dashboardMetricSchema, series, funnel, distribution])
   .refine(result => result.kind !== 'series' || (result.points[0]?.day === result.from && result.points.at(-1)?.day === result.to &&
     result.points.every(({ day }, index) => Date.parse(day) === Date.parse(result.from) + index * 86_400_000)), 'Expected consecutive dates for the chart period.')
 export type DashboardMetric = v.infer<typeof dashboardMetricSchema>
 export type DashboardSeries = v.infer<typeof series>
 export type DashboardFunnel = v.infer<typeof funnel>
-export type DashboardWidgetResult = DashboardMetric | DashboardSeries | DashboardFunnel
+export type DashboardDistribution = v.infer<typeof distribution>
+export type DashboardWidgetResult = DashboardMetric | DashboardSeries | DashboardFunnel | DashboardDistribution

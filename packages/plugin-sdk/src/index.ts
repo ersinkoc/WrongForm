@@ -23,6 +23,7 @@ export type * from './form-proof.js'
 export { readStorageParts } from './storage-parts.js'
 export { selectPublishedAnalyticsEvents } from '@wrongform/schema'
 export { dashboardFormConfigSchema, dashboardMetricConfigSchema } from '@wrongform/schema'
+export { dashboardDistributionConfigSchema } from '@wrongform/schema'
 export type * from './mcp.js'
 export { workflowTaskDecisionSchema as mcpTaskDecisionSchema, workflowTaskFiltersSchema as mcpTaskFiltersSchema,
   workflowTaskIdSchema as mcpTaskIdSchema } from '@wrongform/schema'

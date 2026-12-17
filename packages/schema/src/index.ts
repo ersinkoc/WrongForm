@@ -59,6 +59,9 @@ export { dashboardScopeKindSchema, dashboardScopeOptionSchema, dashboardScopeOpt
 export type { DashboardScopeKind, DashboardScopeOptions } from './dashboards.js'
 export { dashboardFormConfigSchema, dashboardMetricConfigSchema, dashboardMetricSchema, dashboardWidgetIdSchema, dashboardWidgetResultSchema } from './dashboards.js'
 export type { DashboardFunnel, DashboardMetric, DashboardSeries, DashboardWidgetResult } from './dashboards.js'
+export { dashboardDistributionConfigSchema } from './dashboards.js'
+export type { DashboardDistribution } from './dashboards.js'
+export type { FormChoiceDistribution } from './analytics.js'
 
 export { normalizeJsonSchema } from './json-schema.js'
 

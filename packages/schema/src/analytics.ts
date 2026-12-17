@@ -72,14 +72,17 @@ export const formAnalyticsFieldsSchema = v.strictObject({
 export type FormAnalyticsFunnel = v.infer<typeof formAnalyticsFunnelSchema>
 export type FormAnalyticsFields = v.infer<typeof formAnalyticsFieldsSchema>
 
+export const formChoiceDistributionSchema = v.strictObject({
+  fieldId: nodeIdSchema,
+  multiple: v.boolean(),
+  choices: v.array(v.strictObject({ label: v.string(), count: count.nullable() })),
+})
+
 export const formAnalyticsResponsesSchema = v.strictObject({
   version: analyticsVersionSchema.nullable(),
   fields: v.array(v.strictObject({ id: nodeIdSchema, label: v.string() })),
-  distribution: v.strictObject({
-    fieldId: nodeIdSchema,
-    multiple: v.boolean(),
-    choices: v.array(v.strictObject({ label: v.string(), count: count.nullable() })),
-  }).nullable(),
+  distribution: formChoiceDistributionSchema.nullable(),
 })
 
+export type FormChoiceDistribution = v.infer<typeof formChoiceDistributionSchema>
 export type FormAnalyticsResponses = v.infer<typeof formAnalyticsResponsesSchema>

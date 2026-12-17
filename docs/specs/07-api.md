@@ -1272,6 +1272,8 @@ Pano bileşeni ucu yalnız kayıtlı yapılandırmayı çalıştırır. İlk yan
 
 `series` yanıtı aynı dönem için `metric` ve tarih sıralı `points: [{ day, value }]` döndürür. `funnel` yanıtı `totals: { views, starts, submissions }` döndürür. İki yanıt da `title`, `from` ve `to` alanlarını taşır (ADR 1416).
 
+`distribution` yanıtı form adı, alan etiketi, sabit yayın, grafik türü, `multiple` ve `choices: [{ label, count }]` içerir. Kaynakta ayrıca `submissions:read` gerekir. Maske altındaki sayılar `null` kalır (ADR 1417).
+
 Form hunisi ve alan raporu varsayılan olarak dün biten son 30 UTC gününü okur. `from` ve `to` birlikte verilirse iki sınır da dahildir ve en fazla 366 tamamlanmış günü kapsar. `version` pozitif yayın numarasıdır. Huni sayı, günlük seri, yayın, dil ve cihaz kırılımlarını içerir. Alan ucu sayfa ve alan sayaçlarıyla toplam süreleri döndürür. Her iki uç formun çalışma alanında `analytics:read` ister (ADR 1372).
 
 Seçimli yanıt raporu tek yayımlanmış sürümü okur. `version` verilmezse güncel yayın, `field` verilmezse ilk uygun seçimli alan kullanılır. Yanıt `{ version, fields, distribution }` biçimindedir. Yalnız tanımlı seçenek etiketleri ve maskelenmiş sayılar gönderilir. Kaydedilmiş yanıt bir seçeneğe en fazla bir kez katkı verir. Bu rapora tarih ya da yanıt koşulu uygulanmaz (ADR 1373).

@@ -11,6 +11,7 @@ import { effectivePluginInstallations } from '../plugins/effective-installations
 import { minimumGroupSize } from '../submissions/aggregate-compiler.js'
 import { readProtectedQueryFields, readSubmissionPublication } from '../submissions/query-catalog.js'
 import { requireFormPermission, withFormReadScope } from './form-access.js'
+import type { FormScope } from './form-access.js'
 import { loadForm } from './form-records.js'
 
 type Kernel = Pick<WrongformKernel, 'events' | 'requests' | 'registries' | 'isCurrentPlugin'>
@@ -111,6 +112,33 @@ async function readChoices(tx: SqlExecutor, tenantId: string, formId: string, wo
   return { fieldId: field.id, multiple: field.multiple, choices }
 }
 
+export async function readFormResponseDistribution(tx: SqlExecutor, authority: SqlExecutor, kernel: Kernel, scope: FormScope,
+  form: { readonly id: string; readonly workspaceId: string; readonly currentVersionId: string | null }, version: number | null, fieldId: string | null) {
+  requireFormPermission(scope, 'submissions:read', form.workspaceId)
+  const requested = version === null ? null : analyticsVersionSchema.safeParse(version)
+  if (requested && !requested.success) throw new WfError('validation.analytics_version', 'Enter a valid publication number')
+  const [row] = await tx.query(`
+    SELECT fv.id, fv.version FROM core.form_versions fv
+    WHERE fv.tenant_id = $1 AND fv.form_id = $2
+      AND CASE WHEN $3::integer IS NULL THEN fv.id = $4 ELSE fv.version = $3 END
+  `, [scope.tenantId, form.id, requested?.data ?? null, form.currentVersionId])
+  if (!row) {
+    if (version !== null || fieldId !== null) throw new WfError('forms.not_found', 'The publication was not found')
+    return { version: null, fields: [], distribution: null }
+  }
+  const edition = v.strictObject({ id: v.string(), version: analyticsVersionSchema }).parse(row)
+  const installed = tx === authority ? undefined : await effectivePluginInstallations(authority, scope.tenantId)
+  const publication = await readSubmissionPublication(tx, kernel, scope.tenantId, form.id, edition.id, installed)
+  const candidates = publication.schema.settings.analytics.enabled
+    ? choiceFields(publication, await readProtectedQueryFields(tx, scope.tenantId, form.id), scope.locale) : []
+  const selected = fieldId === null ? candidates[0] : candidates.find(({ id }) => id === fieldId)
+  if (!selected && fieldId !== null) throw new WfError('forms.not_found', 'The analytics field was not found')
+  return {
+    version: edition.version, fields: candidates.map(({ id, label }) => ({ id, label })),
+    distribution: selected ? await readChoices(tx, scope.tenantId, form.id, form.workspaceId, edition.id, version === null, selected) : null,
+  }
+}
+
 export function createFormResponseDistributionsRoute(kernel: Kernel, content?: Pick<TenantContentReader, 'read'>): HttpRoute {
   const read = withFormReadScope(kernel, content)
   return {
@@ -132,29 +160,7 @@ export function createFormResponseDistributionsRoute(kernel: Kernel, content?: P
       const fieldId = filters.get('field')
       const result = await read(async (tx, scope, authority) => {
         const form = await loadForm(tx, scope, formId, 'analytics:read', false, authority)
-        requireFormPermission(scope, 'submissions:read', form.workspaceId)
-        const version = requested === null ? null : analyticsVersionSchema.safeParse(Number(requested))
-        if (version && !version.success) throw new WfError('validation.analytics_version', 'Enter a valid publication number')
-        const [row] = await tx.query(`
-          SELECT fv.id, fv.version FROM core.form_versions fv
-          WHERE fv.tenant_id = $1 AND fv.form_id = $2
-            AND CASE WHEN $3::integer IS NULL THEN fv.id = $4 ELSE fv.version = $3 END
-        `, [scope.tenantId, formId, version?.data ?? null, form.currentVersionId])
-        if (!row) {
-          if (requested !== null || fieldId !== null) throw new WfError('forms.not_found', 'The publication was not found')
-          return { version: null, fields: [], distribution: null }
-        }
-        const edition = v.strictObject({ id: v.string(), version: analyticsVersionSchema }).parse(row)
-        const installed = tx === authority ? undefined : await effectivePluginInstallations(authority, scope.tenantId)
-        const publication = await readSubmissionPublication(tx, kernel, scope.tenantId, formId, edition.id, installed)
-        const candidates = publication.schema.settings.analytics.enabled
-          ? choiceFields(publication, await readProtectedQueryFields(tx, scope.tenantId, formId), scope.locale) : []
-        const selected = fieldId === null ? candidates[0] : candidates.find(({ id }) => id === fieldId)
-        if (!selected && fieldId !== null) throw new WfError('forms.not_found', 'The analytics field was not found')
-        return {
-          version: edition.version, fields: candidates.map(({ id, label }) => ({ id, label })),
-          distribution: selected ? await readChoices(tx, scope.tenantId, formId, form.workspaceId, edition.id, requested === null, selected) : null,
-        }
+        return readFormResponseDistribution(tx, authority, kernel, scope, form, requested === null ? null : Number(requested), fieldId)
       })
       return jsonResponse(formAnalyticsResponsesSchema.parse(result), 200, { 'Cache-Control': 'no-store' })
     },

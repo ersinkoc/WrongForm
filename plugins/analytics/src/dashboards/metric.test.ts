@@ -16,7 +16,7 @@ test('registers a form KPI for each interaction total', async () => {
       for (const metric of ['views', 'starts', 'submissions']) {
         const config = definition.configSchema.safeParse({ formId, metric })
         if (!config.success) expect.unreachable('Expected valid widget configuration')
-        results.push(definition.query(config.data, { formMetrics, tenantId: 'tenant', locale: 'en', signal: new AbortController().signal }))
+        results.push(definition.query(config.data, { formMetrics, formChoiceDistribution: vi.fn(), tenantId: 'tenant', locale: 'en', signal: new AbortController().signal }))
       }
     },
   })

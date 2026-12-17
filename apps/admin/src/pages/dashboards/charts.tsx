@@ -1,6 +1,7 @@
-import type { DashboardFunnel, DashboardSeries } from '@wrongform/sdk'
+import type { DashboardDistribution, DashboardFunnel, DashboardSeries } from '@wrongform/sdk'
 import { AggregateChart } from '@wrongform/ui'
 import { useMessages } from '../../i18n.js'
+import { ChoiceCounts } from '../forms/analytics/choice-counts.js'
 
 export const metricLabels = { views: 'analytics.views', starts: 'analytics.starts', submissions: 'analytics.submissions' } as const
 const stages = ['views', 'starts', 'submissions'] as const
@@ -67,4 +68,23 @@ export function FunnelWidget({ data }: { readonly data: DashboardFunnel }) {
       })}
     </ol>
   </div>
+}
+
+export function DistributionWidget({ data }: { readonly data: DashboardDistribution }) {
+  const { t, locale } = useMessages()
+  const number = new Intl.NumberFormat(locale)
+  const visible = data.choices.flatMap(({ label, count }) => count === null ? [] : [{ label, value: count }])
+  const pie = data.chart === 'pie'
+  return <section className="grid min-w-0 content-start gap-3" aria-label={data.fieldLabel}>
+    <header className="grid gap-1">
+      <h2 className="m-0 wrap-anywhere text-base font-semibold">{data.fieldLabel}</h2>
+      <p className="m-0 wrap-anywhere text-sm text-(--wf-color-muted)">{data.title}</p>
+      <p className="m-0 text-xs text-(--wf-color-muted)">{t('analytics.responsesScope', { version: data.version })}</p>
+    </header>
+    {pie && visible.some(point => point.value > 0) && <>
+      <p className="m-0 text-sm text-(--wf-color-muted)">{t(data.multiple ? 'dashboards.visibleSelections' : 'dashboards.visibleChoices')}</p>
+      <AggregateChart kind="pie" title={t('dashboards.visibleChoices')} points={visible} formatNumber={number.format} />
+    </>}
+    <ChoiceCounts choices={data.choices} bars={!pie} />
+  </section>
 }

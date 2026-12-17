@@ -132,6 +132,7 @@ function LayoutDialog({ record, onChange, onSaved }: EditorProps & { readonly on
     const widget = widgets.find(item => item.id === id)
     if (widget?.type === 'analytics/funnel') return t('dashboards.funnel')
     if (widget?.type === 'analytics/trend') return t('dashboards.trend')
+    if (widget?.type === 'analytics/distribution') return t('dashboards.distribution')
     const config = widget?.config
     const metric = config && typeof config === 'object' && 'metric' in config ? config.metric : undefined
     return metric === 'views' || metric === 'starts' || metric === 'submissions' ? t(metricLabels[metric]) : t('dashboards.card')

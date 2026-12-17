@@ -1,5 +1,5 @@
 import type { ContributionIssue } from '@wrongform/engine'
-import type { FormAnalyticsFunnel, FormSchema, NodeType, Text } from '@wrongform/schema'
+import type { FormAnalyticsFunnel, FormChoiceDistribution, FormSchema, NodeType, Text } from '@wrongform/schema'
 import type { AiFeature } from './ai.js'
 import type { ClientComponent, VldSchema } from './types.js'
 
@@ -39,6 +39,10 @@ export interface WidgetQueryContext {
   readonly locale: string
   readonly signal: AbortSignal
   formMetrics(formId: string): Promise<Pick<FormAnalyticsFunnel, 'title' | 'from' | 'to' | 'totals' | 'days'>>
+  formChoiceDistribution(formId: string, version: number, fieldId: string): Promise<FormChoiceDistribution & {
+    readonly title: string
+    readonly fieldLabel: string
+  }>
 }
 
 export interface DashboardWidgetDef<Config = unknown, Result = unknown> {

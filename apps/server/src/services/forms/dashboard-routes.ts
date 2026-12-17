@@ -1,8 +1,8 @@
 import { v } from '@oxog/vld'
 import { dashboardDefinitionSchema, dashboardIdSchema, dashboardSchema, dashboardSummarySchema, dashboardsPageSchema, newId, WfError } from '@wrongform/kernel'
 import type { Dashboard, DashboardDefinition, SqlExecutor, TenantContentRouter, WrongformKernel } from '@wrongform/kernel'
-import { dashboardScopeKindSchema, dashboardScopeOptionSchema, dashboardScopeOptionsSchema, dashboardWidgetIdSchema,
-  dashboardWidgetResultSchema, readTenantPermissions } from '@wrongform/kernel'
+import { analyticsVersionSchema, dashboardScopeKindSchema, dashboardScopeOptionSchema, dashboardScopeOptionsSchema, dashboardWidgetIdSchema,
+  dashboardWidgetResultSchema, nodeIdSchema, readTenantPermissions } from '@wrongform/kernel'
 import { formIdSchema } from '../../api/schemas/forms.js'
 import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
 import type { HttpParameter, HttpRoute } from '../../http/route.js'
@@ -15,6 +15,7 @@ import { tenantManagement } from '../tenancy/tenant-management.js'
 import type { ManagementScope, TenantManagementKernel } from '../tenancy/tenant-management.js'
 import { readDashboardFormMetrics } from './dashboard-form-metrics.js'
 import { loadForm } from './form-records.js'
+import { readFormResponseDistribution } from './response-distributions.js'
 
 type DashboardKernel = TenantManagementKernel & Pick<WrongformKernel, 'registries' | 'isCurrentPlugin'>
 type DashboardWidget = { readonly id: string; readonly type: string; readonly config?: unknown }
@@ -105,16 +106,28 @@ async function queryDashboardWidget(kernel: DashboardKernel, tx: SqlExecutor, au
   const lifetime = new AbortController()
   const signal = AbortSignal.any([request.signal, lifetime.signal])
   const formScope = { ...scope, permissions, locale }
+  async function loadSourceForm(formId: string) {
+    signal.throwIfAborted()
+    const form = await loadForm(tx, formScope, formIdSchema.parse(formId), 'analytics:read', false, authority)
+    if (dashboard.definition.workspaceId && dashboard.definition.workspaceId !== form.workspaceId) throw unavailableWidget()
+    return form
+  }
   try {
     const result = await provider.query(widget.config, {
       tenantId: scope.tenantId, locale, signal,
       async formMetrics(formId) {
-        signal.throwIfAborted()
-        const form = await loadForm(tx, formScope, formIdSchema.parse(formId), 'analytics:read', false, authority)
-        if (dashboard.definition.workspaceId && dashboard.definition.workspaceId !== form.workspaceId) throw unavailableWidget()
+        const form = await loadSourceForm(formId)
         const report = await readDashboardFormMetrics(tx, scope.tenantId, form.id, scope.now)
         signal.throwIfAborted()
         return { title: form.title, ...report }
+      },
+      async formChoiceDistribution(formId, version, fieldId) {
+        const form = await loadSourceForm(formId)
+        const result = await readFormResponseDistribution(tx, authority, kernel, formScope, form, analyticsVersionSchema.parse(version), nodeIdSchema.parse(fieldId))
+        signal.throwIfAborted()
+        const field = result.fields.find(item => item.id === fieldId)
+        if (!result.distribution || !field) throw unavailableWidget()
+        return { ...result.distribution, title: form.title, fieldLabel: field.label }
       },
     })
     const parsed = dashboardWidgetResultSchema.safeParse(result)
