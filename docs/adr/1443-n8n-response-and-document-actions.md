@@ -18,7 +18,8 @@ with metadata updates and pass through the optional PDF idempotency key.
 Keep workflow decisions and webhook registration in P8-T11.
 
 Build synchronous ESM for the Node 24+ n8n loader. Use the host’s workflow types
-at build time and ship no n8n implementation or runtime dependency.
+at build time and ship no n8n implementation or runtime dependency. Explicitly
+deny the native install scripts pulled in by the host type dependency.
 
 ## Consequences
 

@@ -9,7 +9,10 @@ packages:
 
 allowBuilds:
   "@oxog/kairos": false
+  cpu-features: false
   esbuild: true
+  isolated-vm: false
+  ssh2: false
 
 minimumReleaseAgeExclude:
   - "@oxog/filekit@1.2.3"
