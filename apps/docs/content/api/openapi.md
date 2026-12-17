@@ -35,6 +35,18 @@ Query parameters use their HTTP string representation. The SDK converts applicat
 
 The generator supports object properties, unions, tuples, and local schema references. WrongForm validates constraints such as lengths and patterns when it receives a request. After upgrading your installation, download its updated API document, regenerate the declarations, and type-check your client.
 
+## Browse the reference
+
+Build the static reference from the downloaded document. The site provides search, operation links, and the original OpenAPI download.
+
+```sh
+pnpm exec turbo run build --filter=@wrongform/ui
+WRONGFORM_DOCS_OPENAPI="$PWD/wrongform.openapi.json" pnpm --filter @wrongform/docs build
+pnpm --filter @wrongform/docs preview --host 127.0.0.1 --port 4176
+```
+
+Open `http://127.0.0.1:4176/api.html`. You can link directly to an operation with its ID, such as `api.html#listFormSubmissions`.
+
 ## Authentication gates
 
 The OpenAPI document includes the `x-wrongform-authentication` field on each operation.

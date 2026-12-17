@@ -31,6 +31,7 @@ export function Gallery() {
           <div className={styles.headerInner}>
             <a className={styles.wordmark} href="#gallery-main">WrongForm</a>
             <div className={styles.toolbar}>
+              <a href="./api.html?lang=tr">HTTP API</a>
               <div className={styles.mode}>
                 <Select options={modes} value={mode} triggerProps={{ 'aria-label': 'Renk modu' }} onValueChange={value => {
                   const selected = modes.find(option => option.value === value)

@@ -352,6 +352,9 @@ importers:
 
   apps/docs:
     dependencies:
+      '@oxog/vld':
+        specifier: 3.3.3
+        version: 3.3.3
       '@wrongform/ui':
         specifier: workspace:*
         version: link:../../packages/ui

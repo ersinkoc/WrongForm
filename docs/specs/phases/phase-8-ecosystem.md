@@ -181,6 +181,8 @@ Faz 1'deki bileşen galerisi bu uygulamanın ilk sayfasıdır. Bileşen örnekle
 
 Bölümler: Başlarken, Form oluşturma, Kurallar (ifade dili referansı, `05`'ten üretilir), Belgeler, Workflow, AI, Yönetim, Güvenlik, Kurulum (Compose, Helm, custom domain, yedekleme), API referansı (OpenAPI'den), Eklenti geliştirme (rehberler + SDK referansı tiplerden üretilir), Ülke paketleri. Diller: `tr`, `en`.
 
+API referansı, paketli sunucunun aynı CI koşusunda ürettiği OpenAPI belgesinden beslenir. Arama yöntem, yol, açıklama ve işlem kimliğini kapsar. İşlem kimliği doğrudan bölüm bağlantısıdır. Arayüz İngilizce ve Türkçedir. Dışa aktarılan belge indirilebilir (ADR 1438).
+
 ## 3. Görevler
 
 ### P8-T00 — Faz 8 geliştirmesini başlat
@@ -779,9 +781,17 @@ Bölümler: Başlarken, Form oluşturma, Kurallar (ifade dili referansı, `05`'t
 - İş: API incelemesi, isim tutarlılığı, deprecation temizliği, `06-plugin-sdk.md`'nin koda göre son güncellemesi.
 - Kabul kriterleri: `api.md` ile `06-plugin-sdk.md` arasında tutarsızlık yok (otomatik karşılaştırma scripti); 1.0.0 etiketi.
 
+### P8-T15a — Paketli OpenAPI belgesinden HTTP referansını üret
+- [x] Durum
+- Bağımlılık: P7-T16dd, P8-T12e
+- Referans: §2.9, `07`, ADR 0067, ADR 1438
+- Dosyalar: `apps/docs/*`, `.github/workflows/ci.yml`
+- Kabul kriterleri: Paketli OpenAPI belgesindeki her HTTP işlemi statik sitede bulunur. Arama ve bölüm bağlantıları mobilde ve klavyeyle çalışır. İstek ve yanıt sözleşmesi, kimlik doğrulama kapısı ve ham OpenAPI belgesi erişilebilir. Paketli dağıtımla aynı CI koşusu statik çıktıyı üretir.
+- Doğrulama: Paketli belgedeki 472 işlemin tamamı üretim sayfasında listelendi. Chromium 390 pikselde aramayı, klavyeyle seçimi, doğrudan bağlantıyı ve dil geçişini doğruladı. Axe bulgu vermedi. İndirilen OpenAPI kaynak belgeyle bayt düzeyinde eşleşti. `pnpm verify` ve `actionlint` geçti.
+
 ### P8-T15 — Dokümantasyon sitesi
 - [ ] Durum
-- Bağımlılık: P8-T14
+- Bağımlılık: P8-T14, P8-T15a
 - Referans: §2.9
 - Dosyalar: `apps/docs/*`
 - İş: tüm bölümler, iki dil, referansların üretimi, arama.
