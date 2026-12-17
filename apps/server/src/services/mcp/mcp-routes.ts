@@ -4,6 +4,7 @@ import { readJsonPayload } from '../../http/json.js'
 import type { HttpRequest, HttpRoute } from '../../http/route.js'
 import { withFormScope } from '../forms/form-access.js'
 import { createFormList } from '../forms/form-routes.js'
+import { createMcpFormSnapshots } from './form-snapshots.js'
 
 const path = '/api/v1/plugins/mcp/mcp' as const
 const headers = { 'Cache-Control': 'no-store' }
@@ -14,6 +15,7 @@ export function createMcpRoutes(kernel: McpHost, transport: () => McpTransport |
   resolveOrigin: () => Promise<URL>, content?: Pick<TenantContentRouter, 'read'>): readonly HttpRoute[] {
   const withScope = withFormScope(kernel)
   const list = createFormList(kernel, content)
+  const getForm = createMcpFormSnapshots(kernel, content)
 
   async function authorize({ request }: HttpRequest) {
     if (kernel.requests.require().actor?.kind !== 'apiKey') throw new WfError('auth.forbidden', 'A tenant API key is required')
@@ -61,6 +63,7 @@ export function createMcpRoutes(kernel: McpHost, transport: () => McpTransport |
           }
         },
         ...(mayList && {
+          getForm,
           async listForms({ limit, cursor }: McpFormListInput) {
             const url = new URL(request.url)
             url.search = ''

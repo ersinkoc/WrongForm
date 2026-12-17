@@ -59,7 +59,7 @@ plugin_analytics.dashboards (id text PK, tenant_id text NOT NULL, definition jso
 | Araç | Kapsam | Not |
 | --- | --- | --- |
 | `list_forms` | `forms:read` | |
-| `get_form` | `forms:read` | `describeForm` çıktısı + isteğe bağlı tam şema |
+| `get_form` | `forms:read` | Taslak veya seçilen yayının `describeForm` çıktısı ve isteğe bağlı şema. Hassas işaretli node'lar çıkarılır. |
 | `create_form` | `forms:create` | Açıklamadan (builder AI döngüsü) veya şemadan |
 | `propose_form_changes` | `forms:edit` | Op listesi; doğrulanır, uygulanmaz, önizleme diff'i döner |
 | `apply_form_changes` | `forms:edit` | `source: 'mcp'` transaction |
@@ -72,6 +72,7 @@ plugin_analytics.dashboards (id text PK, tenant_id text NOT NULL, definition jso
 | `generate_document` | `documents:generate` | |
 
 - Kaynaklar (resources): `wrongform://forms/{id}/schema`, `wrongform://forms/{id}/versions/{v}`.
+- Kaynak listesi okunabilir formların taslaklarını ve varsa güncel yayımlarını sayfalar. Şablonlar numaralı eski yayımları da adresler. Araç ve kaynak aynı yetkili şema görünümünü kullanır. Hassas node'lar ve bunların sayfa ve kapsayıcı çocuk listesindeki başvuruları çıkarılır (ADR 1384).
 - Tüm MCP çağrıları audit'e `actor.type = 'apiKey'`, `via: 'mcp'` ile yazılır.
 
 ### 2.4 Ödemeler
@@ -239,9 +240,16 @@ Bölümler: Başlarken, Form oluşturma, Kurallar (ifade dili referansı, `05`'t
 - Dosyalar: `plugins/mcp/*`, SDK taşıma sözleşmesi, sunucu bağlayıcısı, form liste servisi ve dağıtım
 - Kabul kriterleri: Modern istemci keşfedebilir, önceki sürümde istemci bağlantı kurabilir. Araç listesi ve çağrı `forms:read` kapsamına uyar. Form sayfaları ve denetim kaydı doğru kuruluşa aittir.
 
+### P8-T04b — MCP form bilgisi ve şema kaynakları
+- [x] Durum
+- Bağımlılık: P8-T04a
+- Referans: §2.3, `04 §3, §6`, `06`, `07`, ADR 1384
+- Dosyalar: `plugins/mcp/*`, SDK taşıma sözleşmesi, sunucu MCP servisi ve PostgreSQL entegrasyonu
+- Kabul kriterleri: Yayın numarası sabit sürümü açar. Yetkisiz ve farklı kuruluşa ait içerik görünmez. Ortak ve atanmış veritabanı yönlendirmesi ile hassas alanların araç ve kaynak çıktısından çıkarılması doğrulanır.
+
 ### P8-T04 — MCP server
 - [ ] Durum
-- Bağımlılık: P8-T04a
+- Bağımlılık: P8-T04b
 - Referans: §2.3
 - Dosyalar: `plugins/mcp/*`, `docs/adr/*-mcp-transport.md`
 - İş: taşıma, kimlik, araçlar, kaynaklar, audit.

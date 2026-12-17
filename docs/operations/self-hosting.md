@@ -66,6 +66,8 @@ Workflow authors with plugin management and workspace response read access can a
 
 Enable **MCP integration** under the organization's **Settings → Plugins**. Create a tenant API key with the `forms:read` scope and configure the MCP client's Streamable HTTP URL as `https://<your-installation>/api/v1/plugins/mcp/mcp`. Set `Authorization: Bearer <tenant-api-key>` through the client's secret configuration. Use `list_forms` to read form metadata in pages. The organization audit log records authenticated requests as `mcp.request`. [Transport decision](../adr/1383-mcp-transport.md)
 
+Use `get_form` with a form ID to read its draft. Include a version number to read the matching publication. Clients can discover current drafts and publications as resources, and open historical publications through the version URI template. Sensitive form definitions are excluded from both the description and schema snapshot. [Form resource decision](../adr/1384-mcp-form-resources.md)
+
 ### Form confirmation redirects
 
 Automatic redirects can target the installation and the verified organization origin serving the submission. To keep an existing external HTTPS destination, add its exact origin to `security.confirmationRedirectOrigins` before upgrading. In Compose, set `WRONGFORM_SECURITY_CONFIRMATION_REDIRECT_ORIGINS='["https://receipts.example.test","https://partner.example.test:8443"]'` and recreate the app container. In Helm, put the array in the installation configuration and roll out the API pods. A destination removed from the list falls back to a confirmation message, including on requests that replay a stored receipt. [Confirmation redirect policy](../adr/1178-allowlist-public-confirmation-redirects.md)

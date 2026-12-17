@@ -6,14 +6,16 @@ const current = '2026-07-28'
 const legacy = ['2025-11-25', '2025-06-18', '2025-03-26']
 const versions = [current, ...legacy]
 const serverInfo = { name: 'wrongform', title: 'WrongForm', version: '0.1.0' }
-const capabilities = { tools: {} }
 const privateUncached = { ttlMs: 0, cacheScope: 'private' }
 const transportHeaders = { 'Cache-Control': 'no-store' }
 
+const cursorSchema = v.string().max(160).regex(/^[A-Za-z0-9_-]+$/u)
+const resourcePageArguments = v.object({ cursor: cursorSchema.exactOptional() })
 const paramsSchema = v.object({
   _meta: v.object({ 'io.modelcontextprotocol/protocolVersion': v.string().max(64).exactOptional() }).exactOptional(),
   name: v.string().max(128).exactOptional(), uri: v.string().max(4096).exactOptional(),
   protocolVersion: v.string().max(64).exactOptional(), arguments: v.unknown().exactOptional(),
+  cursor: v.unknown().exactOptional(),
 })
 const envelope = v.strictObject({
   jsonrpc: v.literal('2.0'),
@@ -23,12 +25,27 @@ const envelope = v.strictObject({
 })
 const listFormsArguments = v.strictObject({
   limit: v.number().int().min(1).max(100).exactOptional(),
-  cursor: v.string().max(160).regex(/^[A-Za-z0-9_-]+$/u).exactOptional(),
+  cursor: cursorSchema.exactOptional(),
+})
+const publishedVersion = v.number().int().min(1).max(2_147_483_647)
+const getFormArguments = v.strictObject({
+  formId: v.string().regex(/^frm_[0-9A-HJKMNP-TV-Z]{26}$/u),
+  version: publishedVersion.exactOptional(),
+  includeSchema: v.boolean().exactOptional(),
 })
 const listFormsTool = {
   name: 'list_forms', description: 'List forms the organization API key can read.',
   inputSchema: listFormsArguments.toJSONSchema(), annotations: { readOnlyHint: true },
 }
+const getFormTool = {
+  name: 'get_form', description: 'Read an authorized form draft or numbered published version.',
+  inputSchema: getFormArguments.toJSONSchema(), annotations: { readOnlyHint: true },
+}
+const resourceTemplates = [
+  { uriTemplate: 'wrongform://forms/{id}/schema', name: 'form-draft', title: 'Form draft', mimeType: 'application/json' },
+  { uriTemplate: 'wrongform://forms/{id}/versions/{v}', name: 'form-version', title: 'Published form version', mimeType: 'application/json' },
+]
+const formUri = /^wrongform:\/\/forms\/(frm_[0-9A-HJKMNP-TV-Z]{26})\/(?:schema|versions\/([1-9][0-9]{0,9}))$/u
 
 type RpcId = v.infer<typeof envelope>['id'] | null
 const metadata = { 'io.modelcontextprotocol/serverInfo': serverInfo }
@@ -59,7 +76,20 @@ function acceptsJsonAndEvents(accept: string): boolean {
   return media.includes('application/json') && media.includes('text/event-stream')
 }
 
+function toolContent(result: Record<string, unknown>) {
+  return { content: [{ type: 'text', text: JSON.stringify(result) }], structuredContent: result }
+}
+
 async function callTool(params: v.infer<typeof paramsSchema> | undefined, services: McpRequestServices, id: RpcId, modern: boolean) {
+  if (params?.name === getFormTool.name && services.getForm) {
+    const input = getFormArguments.safeParse(params.arguments)
+    if (!input.success) return fault(id, -32602, 'Invalid get_form arguments', 200)
+    const { formId, version, includeSchema } = input.data
+    const result = await services.getForm({ formId, ...(version !== undefined && { version }) })
+    if (!result) return resolveResult(id, { content: [{ type: 'text', text: 'Form snapshot not found' }], isError: true }, modern)
+    const { schema, ...information } = result
+    return resolveResult(id, toolContent(includeSchema ? { ...information, schema } : information), modern)
+  }
   if (params?.name !== listFormsTool.name || !services.listForms) return fault(id, -32602, 'Unknown tool', 200)
   const input = listFormsArguments.safeParse(params.arguments === undefined ? {} : params.arguments)
   if (!input.success) return fault(id, -32602, 'Invalid list_forms arguments', 200)
@@ -69,7 +99,43 @@ async function callTool(params: v.infer<typeof paramsSchema> | undefined, servic
     const text = result.error === 'invalidCursor' ? 'Invalid form pagination cursor' : 'Form read access is required'
     return resolveResult(id, { content: [{ type: 'text', text }], isError: true }, modern)
   }
-  return resolveResult(id, { content: [{ type: 'text', text: JSON.stringify(result) }], structuredContent: result }, modern)
+  return resolveResult(id, toolContent({ items: result.items, nextCursor: result.nextCursor }), modern)
+}
+
+async function listResources(cursor: unknown, services: McpRequestServices, id: RpcId, modern: boolean) {
+  const cache = modern ? privateUncached : {}
+  if (!services.getForm || !services.listForms) return resolveResult(id, { resources: [], ...cache }, modern)
+  const parsed = resourcePageArguments.safeParse(cursor === undefined ? {} : { cursor })
+  if (!parsed.success) return fault(id, -32602, 'Invalid resource cursor', 200)
+  const page = await services.listForms(parsed.data.cursor === undefined ? {} : { cursor: parsed.data.cursor })
+  if ('error' in page) {
+    return page.error === 'invalidCursor' ? fault(id, -32602, 'Invalid resource cursor', 200)
+      : resolveResult(id, { resources: [], ...cache }, modern)
+  }
+  const resources = page.items.flatMap(({ id: formId, title, currentVersion }) => {
+    const prefix = 'wrongform://forms/' + formId
+    const draft = { uri: prefix + '/schema', name: formId, title, mimeType: 'application/json' }
+    return currentVersion === null ? [draft] : [draft, {
+      ...draft, uri: prefix + '/versions/' + currentVersion,
+      name: formId + '-v' + currentVersion, title: title + ' (v' + currentVersion + ')',
+    }]
+  })
+  return resolveResult(id, { resources, ...(page.nextCursor !== null && { nextCursor: page.nextCursor }), ...cache }, modern)
+}
+
+async function readResource(uri: string | undefined, services: McpRequestServices, id: RpcId, modern: boolean) {
+  if (uri === undefined) return fault(id, -32602, 'Missing resource URI', 200)
+  const match = formUri.exec(uri)
+  const formId = match?.[1]
+  const version = match?.[2] === undefined ? undefined : Number(match[2])
+  if (!formId || !services.getForm || (version !== undefined && !publishedVersion.safeParse(version).success)) {
+    return fault(id, -32002, 'Resource not found', 200)
+  }
+  const result = await services.getForm({ formId, ...(version !== undefined && { version }) })
+  if (!result) return fault(id, -32002, 'Resource not found', 200)
+  const { title, source, schema, redacted } = result
+  const contents = [{ uri, mimeType: 'application/json', text: JSON.stringify({ formId, title, source, schema, redacted }) }]
+  return resolveResult(id, { contents, ...(modern && privateUncached) }, modern)
 }
 
 export const handleMcp: McpTransport = async (headers, services) => {
@@ -82,6 +148,7 @@ export const handleMcp: McpTransport = async (headers, services) => {
   if (!request) return fault(null, -32600, 'Invalid request', 400)
 
   const { id, method, params } = request
+  const capabilities = { tools: {}, ...(services.getForm && { resources: {} }) }
   const bodyVersion = params?._meta?.['io.modelcontextprotocol/protocolVersion']
   const headerVersion = headers.get('mcp-protocol-version')
   const modern = bodyVersion !== undefined || (headerVersion !== null && !legacy.includes(headerVersion))
@@ -116,9 +183,16 @@ export const handleMcp: McpTransport = async (headers, services) => {
       if (!modern) return resolveResult(id, {}, false)
       break
     case 'tools/list':
-      return resolveResult(id, { tools: services.listForms ? [listFormsTool] : [], ...(modern && privateUncached) }, modern)
+      return resolveResult(id, { tools: [...(services.getForm ? [getFormTool] : []), ...(services.listForms ? [listFormsTool] : [])],
+        ...(modern && privateUncached) }, modern)
     case 'tools/call':
       return callTool(params, services, id, modern)
+    case 'resources/list':
+      return listResources(params?.cursor, services, id, modern)
+    case 'resources/templates/list':
+      return resolveResult(id, { resourceTemplates: services.getForm ? resourceTemplates : [], ...(modern && privateUncached) }, modern)
+    case 'resources/read':
+      return readResource(params?.uri, services, id, modern)
   }
   return fault(id, -32601, 'Method not found', modern ? 404 : 200)
 }

@@ -22,6 +22,8 @@ OIDC oturumunda `/api/v1/me` yalnız giriş yapılan kuruluşun üyeliğini dön
 
 `POST /api/v1/plugins/mcp/mcp` açık MCP eklentisi ve etkin kuruluş Bearer API anahtarı ile JSON-RPC isteklerini kabul eder. Gövde en fazla 64 KiB, `Accept` ise `application/json` ve `text/event-stream` içerir. MCP 2026-07-28 isteklerinde protokol, yöntem ve varsa araç adı başlıkları gövdeyle eşleşir. Önceki sürümlerin `initialize` çağrıları aynı uçta çalışır. `GET` ve `DELETE` 405 döner. `list_forms` yalnız `forms:read` kapsamıyla görünür ve çağrılır. Araç `{ items, nextCursor }` biçiminde sayfalanmış form üstverisi döndürür. Bkz. [ADR 1383](../adr/1383-mcp-transport.md).
 
+`get_form`, `formId` ve isteğe bağlı `version` ile taslağı veya sabit yayımlanmış sürümü seçer. `includeSchema: true` açıklamaya şema görünümünü ekler. `resources/list` güncel form kaynaklarını sayfalar. `resources/read`, `wrongform://forms/{id}/schema` ve `wrongform://forms/{id}/versions/{v}` adreslerinden aynı izinlerle okur. Hassas olarak işaretlenmiş node'lar çıkarıldığında sonuçta `redacted: true` yer alır. Bkz. [ADR 1384](../adr/1384-mcp-form-resources.md).
+
 ## 2. Ortak kurallar
 
 Sabit biçimli özel görsel, PDF ve DOCX yüklemelerinde `X-WF-Filename` uzantısı, `Content-Type` ve içerikten saptanan tür aynı biçimi göstermelidir. Uzantı büyük/küçük harfe duyarsızdır. PNG için `.png`, JPEG için `.jpg`, `.jpeg`, `.jpe` ve `.jfif`, WebP için `.webp`, PDF için `.pdf`, DOCX için `.docx` kabul edilir. Desteklenmeyen `Content-Type` için 415 döner. Uzantı veya içerik uyuşmazlığı özel depoya yazımdan önce `422 validation.upload_type` olarak döner. [Yükleme politikası](../security/file-uploads.md) · [ADR 1151](../adr/1151-validate-typed-upload-extensions.md)
