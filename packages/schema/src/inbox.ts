@@ -67,12 +67,18 @@ const publication = v.strictObject({
   id: versionIdSchema, version: v.number().int().positive(), schema: formSchema, pluginLock: v.record(pluginIdSchema, v.string().min(1)),
 })
 const paymentAmount = v.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER)
+export const paymentRefundIdSchema = v.string().regex(/^prf_[0-9A-HJKMNP-TV-Z]{26}$/u)
+export const paymentRefundReceiptSchema = v.strictObject({
+  refundId: paymentRefundIdSchema, amountMinor: paymentAmount.positive(), currency: v.string().regex(/^[A-Z]{3}$/u),
+  status: v.enum(['pending', 'succeeded', 'failed']),
+})
+export type PaymentRefundReceipt = v.infer<typeof paymentRefundReceiptSchema>
 export const submissionPaymentSchema = v.strictObject({
-  amountMinor: paymentAmount.positive(), currency: v.string().regex(/^[A-Z]{3}$/u),
+  amountMinor: paymentRefundReceiptSchema.shape.amountMinor, currency: paymentRefundReceiptSchema.shape.currency,
   status: v.enum(['authorized', 'captured', 'partially_refunded', 'refunded']),
   refundedMinor: paymentAmount,
   refunds: v.array(v.strictObject({
-    refundId: v.string().regex(/^prf_[0-9A-HJKMNP-TV-Z]{26}$/u), amountMinor: paymentAmount.positive(),
+    refundId: paymentRefundIdSchema, amountMinor: paymentAmount.positive(),
     status: v.enum(['reserved', 'pending', 'succeeded', 'failed']), createdAt: v.iso.datetime(),
   })).max(20),
 })

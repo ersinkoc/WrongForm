@@ -19,7 +19,7 @@ export type { WorkflowActionContext, WorkflowActionInput, WorkflowNotificationPr
 export type { ResponseWorkflows, WorkflowRunTimeline, WorkflowSimulationInput, WorkflowSimulationResult,
   WorkflowStep, WorkflowStepCatalogue, WorkflowTaskDecision, WorkflowTaskFilters, WorkflowTaskList } from '@wrongform/workflow-engine'
 import { v } from '@oxog/vld'
-import type { SubmissionAssignee, SubmissionsPage, WorkflowInboxFilter } from '@wrongform/schema/inbox'
+import type { PaymentRefundReceipt, SubmissionAssignee, SubmissionsPage, WorkflowInboxFilter } from '@wrongform/schema/inbox'
 import { completedRespondentValidation, respondentBootstrap, respondentOptions, respondentPaymentIntent, respondentProofChallenge, respondentSubmissionReceipt, respondentVerification, startedRespondent } from './respondent-schemas.js'
 import type { RespondentDraft, RespondentProofChallenge, RespondentSubmissionInput, VerificationChannel } from './respondent-schemas.js'
 import { aiFormReview, aiRuleProposal, aiTemplateProposal, aiTranslationProposal, aiUsageReportSchema, askAggregateResponseSchema, builderChatThreadPageSchema, builderChatThreadSchema, builderChatTranscriptSchema, checkStructural,
@@ -76,7 +76,7 @@ export type { AccountProfile, AuditEntry, JsonValue, LoginResult, OidcProviderIn
 export type { TenantSmtpSettings } from './schemas.js'
 export { webhookEventTypes } from '@wrongform/schema'
 export type { WebhookEventType } from '@wrongform/schema'
-export type { DocumentRevocationInput, RespondentReceiptDocument, ResponseDocument, SubmissionPayment, WorkflowInboxFilter } from '@wrongform/schema/inbox'
+export type { DocumentRevocationInput, PaymentRefundReceipt, RespondentReceiptDocument, ResponseDocument, SubmissionPayment, WorkflowInboxFilter } from '@wrongform/schema/inbox'
 export type { WebhookAttempt, WebhookDelivery, WebhookDeliveryDetail, WebhookInput, WebhookSettings, WebhookUpdate } from './webhook-settings.js'
 export type { TenantApiKey, TenantMember, TenantRole, Workspace, WorkspaceGrant, WrongformFieldIssue } from './schemas.js'
 export type { ReadableFormWorkspace } from './schemas.js'
@@ -1185,6 +1185,16 @@ function createManagementClient(options: WrongformClientOptions, send: ReturnTyp
     async submissionRevision(id: string, signal?: AbortSignal): Promise<Revision<SubmissionDetail>> {
       const { submissionDetailSchema } = await import('@wrongform/schema/inbox')
       return revision(send(resource('/submissions', id), 'GET', undefined, signal), submissionDetailSchema)
+    },
+    async refundSubmissionPayment(id: string, amountMinor: number | null, key: string, signal?: AbortSignal): Promise<PaymentRefundReceipt> {
+      const { paymentRefundReceiptSchema } = await import('@wrongform/schema/inbox')
+      return json(send(resource('/submissions', id) + '/payment/refunds', 'POST', { amountMinor }, signal,
+        { headers: { 'Idempotency-Key': key } }), paymentRefundReceiptSchema)
+    },
+    async refreshSubmissionRefund(id: string, refundId: string, signal?: AbortSignal): Promise<PaymentRefundReceipt> {
+      const { paymentRefundReceiptSchema, paymentRefundIdSchema } = await import('@wrongform/schema/inbox')
+      const path = resource(resource('/submissions', id) + '/payment/refunds', paymentRefundIdSchema.parse(refundId))
+      return json(send(path + '/refresh', 'POST', {}, signal), paymentRefundReceiptSchema)
     },
     previewSubmissionAnalysis(id: string, input: SubmissionAnalysisPreviewRequest, etag: string, signal?: AbortSignal): Promise<SubmissionAnalysisPreview> {
       return json(send(resource('/submissions', id) + '/ai/preview', 'POST', submissionAnalysisPreviewRequestSchema.parse(input), signal,

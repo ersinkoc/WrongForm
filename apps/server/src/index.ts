@@ -198,7 +198,7 @@ export { createPaymentIntentStore } from './services/payments/intent-store.js'
 export { createRespondentPaymentIntentRoute } from './services/payments/intent-route.js'
 export { respondentCheckoutReturnRoute } from './services/payments/return-route.js'
 export { createPaymentWebhookRoute } from './services/payments/webhook-route.js'
-export { createPaymentRefundRoute } from './services/payments/refund-route.js'
+export { createPaymentRefundRefreshRoute, createPaymentRefundRoute } from './services/payments/refund-route.js'
 export { createRespondentSubmitRoute } from './services/submissions/submission-route.js'
 export { createSubmissionWriter } from './services/submissions/submission-write.js'
 

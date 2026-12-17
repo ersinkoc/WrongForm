@@ -131,7 +131,7 @@ import { createRespondentPaymentQuoteRoute } from './services/payments/quote-rou
 import { createRespondentPaymentIntentRoute } from './services/payments/intent-route.js'
 import { respondentCheckoutReturnRoute } from './services/payments/return-route.js'
 import { createPaymentWebhookRoute } from './services/payments/webhook-route.js'
-import { createPaymentRefundRoute } from './services/payments/refund-route.js'
+import { createPaymentRefundRefreshRoute, createPaymentRefundRoute } from './services/payments/refund-route.js'
 import { createRespondentDraftRoute } from './services/respondent/session-draft-route.js'
 import { createRespondentEditRoutes } from './services/submissions/respondent-edit.js'
 import { createRespondentSubmitRoute } from './services/submissions/submission-route.js'
@@ -843,7 +843,8 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
             ...createPrivacyDownloadRoutes({ kernel, storage, masterKey, publicUrl: config.publicUrl,
               ...(options.tenantContent && { content: options.tenantContent }) })] : []),
           createSubmissionBulkRoute(kernel, options.tenantContent), createSubmissionAssigneesRoute(kernel, options.tenantContent),
-          createPaymentRefundRoute(kernel, options.tenantContent), ...createInboxActionRoutes(kernel, options.tenantContent),
+          createPaymentRefundRoute(kernel, options.tenantContent), createPaymentRefundRefreshRoute(kernel, options.tenantContent),
+          ...createInboxActionRoutes(kernel, options.tenantContent),
           ...createSavedViewRoutes(kernel, options.tenantContent), ...createFormLinkRoutes(kernel, config.publicUrl,
             platformNotify && { notify: platformNotify, ready: platformNotificationsAvailable }, options.tenantContent),
           ...createBuilderAiRoutes(kernel, tenantAi, options.tenantContent), createAskAggregateRoute(kernel, tenantAi, database, options.tenantContent), ...createFormCommentRoutes(kernel, options.tenantContent), ...createDraftRoutes(kernel, options.tenantContent),

@@ -601,8 +601,8 @@ export const authorizationCases = [
     id: 'default-role-payment-refund-contract',
     file: 'packages/postgres/src/payment-refund.integration.test.ts',
     title: 'authorizes and records idempotent full and partial response refunds',
-    scenario: 'An authenticated organization manager reserves a verified response refund. Editors and invalid CSRF requests are rejected and a provider retry uses the original refund reference.',
-    operations: ['refundSubmissionPayment'],
+    scenario: 'An authenticated organization manager reserves a verified response refund or reads the existing provider refund. Editors, invalid CSRF requests and mismatched provider accounts are rejected.',
+    operations: ['refundSubmissionPayment', 'refreshSubmissionRefund'],
   },
   {
     id: 'payment-provider-webhook-authority-matrix-contract',

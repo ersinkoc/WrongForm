@@ -1,4 +1,5 @@
 import { v } from '@oxog/vld'
+import { paymentRefundIdSchema } from '@wrongform/builder-core/query'
 import { appendAudit, can, paymentQuoteAmountSchema, WfError } from '@wrongform/kernel'
 import type { SqlExecutor, TenantContentRouter, WrongformKernel } from '@wrongform/kernel'
 import { submissionIdSchema } from '../../api/schemas/submissions.js'
@@ -10,7 +11,7 @@ import type { FormScope } from '../forms/form-access.js'
 import { effectivePluginInstallations } from '../plugins/effective-installations.js'
 import { runPublishedContribution } from '../respondent/published-contributions.js'
 import { paymentProviderBinding } from './provider-account.js'
-import { completeRefund, providerRefund, readRefund, refundKeySchema, refundReceipt, reserveRefund, toRefundReceipt } from './refund-store.js'
+import { completeRefund, providerRefund, readRefund, readRefundById, refundKeySchema, refundReceipt, reserveRefund, toRefundReceipt } from './refund-store.js'
 import type { RefundBalance, RefundScope } from './refund-store.js'
 
 const payment = paymentQuoteAmountSchema.extend({
@@ -18,6 +19,11 @@ const payment = paymentQuoteAmountSchema.extend({
 })
 const balance = paymentQuoteAmountSchema.extend({ refundedMinor: v.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER) })
 const input = v.strictObject({ amountMinor: paymentQuoteAmountSchema.shape.amountMinor.nullable() })
+type RefundKernel = Pick<WrongformKernel, 'events' | 'isCurrentPlugin' | 'registries' | 'requests'> & {
+  readonly configurations: Pick<WrongformKernel['configurations'], 'forTenant'>
+}
+type RefundContent = Pick<TenantContentRouter, 'write'>
+type RefundPayment = v.infer<typeof payment>
 
 async function loadRefundPayment(tx: SqlExecutor, scope: FormScope, authority: SqlExecutor, submissionId: string, lock = false) {
   if (scope.actor.kind !== 'user' || !can(scope.permissions, 'tenant:manage')) {
@@ -44,10 +50,43 @@ function providerUnavailable(): never {
   throw new WfError('plugin.unavailable', 'The payment provider could not complete the refund request')
 }
 
-export function createPaymentRefundRoute(kernel: Pick<WrongformKernel, 'events' | 'isCurrentPlugin' | 'registries' | 'requests'> & {
-  readonly configurations: Pick<WrongformKernel['configurations'], 'forTenant'>
-},
-  content?: Pick<TenantContentRouter, 'write'>): HttpRoute {
+async function selectProvider(kernel: RefundKernel, authority: SqlExecutor, tenantId: string, current: RefundPayment) {
+  const provider = kernel.registries.paymentProviders.get(current.provider)
+  if (!provider) return providerUnavailable()
+  const selected = (await effectivePluginInstallations(authority, tenantId)).get(provider.pluginId)
+  if (!selected || !kernel.isCurrentPlugin?.(provider.pluginId, selected.candidate)) return providerUnavailable()
+  return { provider, selected }
+}
+
+function providerRunner(signal: AbortSignal) {
+  return <Result>(call: (signal: AbortSignal) => Promise<Result>) => runPublishedContribution(signal, 10_000, call).catch(providerUnavailable)
+}
+
+async function openRefunds(kernel: RefundKernel, request: Request, tenantId: string, current: RefundPayment,
+  { provider, selected }: Awaited<ReturnType<typeof selectProvider>>) {
+  const run = providerRunner(request.signal)
+  const account = await run(async signal => provider.checkoutAccount(
+    provider.configSchema.parse(await kernel.configurations.forTenant(provider.pluginId, tenantId)), signal))
+  if (!account.refunds || paymentProviderBinding(tenantId, current.provider, selected.version, account.binding) !== current.binding) {
+    return providerUnavailable()
+  }
+  return { run, refunds: account.refunds }
+}
+
+function refundResponse(receipt: v.infer<typeof refundReceipt>) {
+  return jsonResponse(receipt, 200, { 'Cache-Control': 'no-store' })
+}
+
+async function saveProviderRefund(kernel: RefundKernel, content: RefundContent | undefined, scope: FormScope, paymentId: string,
+  refund: Parameters<typeof completeRefund>[2], value: unknown) {
+  const result = providerRefund.safeParse(value)
+  const outbox = kernel.events.outbox
+  if (!result.success || !outbox) return providerUnavailable()
+  const record = (tx: SqlExecutor) => completeRefund(tx, [scope.tenantId, paymentId], refund, result.data)
+  return refundResponse(await outbox.transaction(scope, authority => content ? content.write(scope.tenantId, authority, record) : record(authority)))
+}
+
+export function createPaymentRefundRoute(kernel: RefundKernel, content?: RefundContent): HttpRoute {
   const withScope = withFormScope(kernel, content)
   return jsonBodyRoute({
     path: '/api/v1/submissions/{id}/payment/refunds', method: 'post', operationId: 'refundSubmissionPayment',
@@ -64,30 +103,17 @@ export function createPaymentRefundRoute(kernel: Pick<WrongformKernel, 'events' 
     const submissionId = submissionIdSchema.parse(params.id)
     const requestKey = refundKeySchema.parse(request.headers.get('idempotency-key'))
     const requestHash = canonicalJsonHash([requestKey])
-    const reply = (receipt: v.infer<typeof refundReceipt>) => jsonResponse(receipt, 200, { 'Cache-Control': 'no-store' })
     const initial = await withScope(async (tx, scope, authority) => {
       const current = await loadRefundPayment(tx, scope, authority, submissionId)
       const refundScope: RefundScope = [scope.tenantId, current.id, requestHash]
       const previous = await readRefund(tx, refundScope, requested)
       if (previous?.status === 'failed' || previous?.status === 'succeeded') return { receipt: toRefundReceipt(previous) }
-      const provider = kernel.registries.paymentProviders.get(current.provider)
-      if (!provider) return providerUnavailable()
-      const selected = (await effectivePluginInstallations(authority, scope.tenantId)).get(provider.pluginId)
-      if (!selected || !kernel.isCurrentPlugin?.(provider.pluginId, selected.candidate)) return providerUnavailable()
-      return { current, previous, scope, refundScope, provider, selected }
+      return { current, previous, scope, refundScope, ...await selectProvider(kernel, authority, scope.tenantId, current) }
     })
-    if ('receipt' in initial) return reply(initial.receipt)
+    if ('receipt' in initial) return refundResponse(initial.receipt)
     const { current, scope, refundScope, provider, selected, previous } = initial
 
-    async function run<Result>(call: (signal: AbortSignal) => Promise<Result>) {
-      return runPublishedContribution(request.signal, 10_000, call).catch(providerUnavailable)
-    }
-    const account = await run(async signal => provider.checkoutAccount(
-      provider.configSchema.parse(await kernel.configurations.forTenant(provider.pluginId, scope.tenantId)), signal))
-    const refunds = account.refunds
-    if (!refunds || paymentProviderBinding(scope.tenantId, current.provider, selected.version, account.binding) !== current.binding) {
-      return providerUnavailable()
-    }
+    const { run, refunds } = await openRefunds(kernel, request, scope.tenantId, current, initial)
     let snapshot: RefundBalance | undefined
     if (!previous) {
       const funds = await run(signal => refunds.refundable(current.providerIntentId, signal))
@@ -115,17 +141,42 @@ export function createPaymentRefundRoute(kernel: Pick<WrongformKernel, 'events' 
       })
       return reserved
     })
-    if (reserved.status === 'succeeded' || reserved.status === 'failed') return reply(toRefundReceipt(reserved))
+    if (reserved.status === 'succeeded' || reserved.status === 'failed') return refundResponse(toRefundReceipt(reserved))
     const posted = await run(signal => reserved.providerRefundId
       ? refunds.read(current.providerIntentId, reserved.providerRefundId, signal)
       : refunds.create(current.providerIntentId, { reference: reserved.refundId, amountMinor: reserved.amountMinor, currency: reserved.currency }, signal))
-    const result = providerRefund.safeParse(posted)
-    if (!result.success) return providerUnavailable()
-    const outbox = kernel.events.outbox
-    if (!outbox) return providerUnavailable()
-    const receipt = await outbox.transaction(scope, authority => content
-      ? content.write(scope.tenantId, authority, tx => completeRefund(tx, refundScope, reserved, result.data))
-      : completeRefund(authority, refundScope, reserved, result.data))
-    return reply(receipt)
+    return saveProviderRefund(kernel, content, scope, current.id, reserved, posted)
+  })
+}
+
+export function createPaymentRefundRefreshRoute(kernel: RefundKernel, content?: RefundContent): HttpRoute {
+  const withScope = withFormScope(kernel, content)
+  return jsonBodyRoute({
+    path: '/api/v1/submissions/{id}/payment/refunds/{refundId}/refresh', method: 'post', operationId: 'refreshSubmissionRefund',
+    summary: 'Check the provider status of a recorded refund', authentication: 'required',
+    parameters: [{ in: 'path', name: 'id', required: true, schema: submissionIdSchema },
+      { in: 'path', name: 'refundId', required: true, schema: paymentRefundIdSchema }],
+    body: v.strictObject({}), maxBodyBytes: 64,
+    responses: {
+      200: { description: 'Recorded refund state', schema: refundReceipt }, 403: { description: 'Refund authority is required' },
+      404: { description: 'No accessible refund on the response' }, 409: { description: 'The provider refund ID is not yet available' },
+      503: { description: 'The payment provider or refund storage is unavailable' },
+    },
+  }, async ({ request, params }) => {
+    const id = submissionIdSchema.parse(params.id)
+    const refundId = paymentRefundIdSchema.parse(params.refundId)
+    const initial = await withScope(async (tx, scope, authority) => {
+      const current = await loadRefundPayment(tx, scope, authority, id)
+      const refund = await readRefundById(tx, [scope.tenantId, current.id], refundId)
+      if (!refund) throw new WfError('payment.not_found', 'The response has no matching refund')
+      if (refund.status === 'succeeded' || refund.status === 'failed') return { receipt: toRefundReceipt(refund) }
+      if (!refund.providerRefundId) throw new WfError('conflict.refund_pending', 'The provider refund ID is not yet available')
+      return { current, refund, providerRefundId: refund.providerRefundId, scope, ...await selectProvider(kernel, authority, scope.tenantId, current) }
+    })
+    if ('receipt' in initial) return refundResponse(initial.receipt)
+    const { current, refund, scope, providerRefundId } = initial
+    const { run, refunds } = await openRefunds(kernel, request, scope.tenantId, current, initial)
+    const result = await run(signal => refunds.read(current.providerIntentId, providerRefundId, signal))
+    return saveProviderRefund(kernel, content, scope, current.id, refund, result)
   })
 }

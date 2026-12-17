@@ -130,6 +130,7 @@ function SubmissionContent({ id, linkedNote, linkedTask, editableStatuses, canCo
   const client = useApi()
   const canHide = onHidden !== undefined
   const canAnalyze = useTenantPermissions().includes('ai:use')
+  const canRefund = useTenantPermissions().includes('tenant:manage')
   const load = useCallback(async (signal: AbortSignal) => canHide || canAnalyze
     ? client.submissionRevision(id, signal) : { value: await client.submission(id, null, signal), etag: null }, [client, id, canHide, canAnalyze])
   const [resource, reload] = useResource(load)
@@ -172,7 +173,7 @@ function SubmissionContent({ id, linkedNote, linkedTask, editableStatuses, canCo
     </div>
     <Tabs.Content value="answers"><SnapshotAnswers detail={detail} /></Tabs.Content>
     <Tabs.Content value="files"><Attachments files={detail.files} /></Tabs.Content>
-    {detail.payment && <Tabs.Content value="payment"><PaymentPanel payment={detail.payment} /></Tabs.Content>}
+    {detail.payment && <Tabs.Content value="payment"><PaymentPanel id={id} payment={detail.payment} canRefund={canRefund} onReload={reload} /></Tabs.Content>}
     {showAnalysis && etag && <Tabs.Content value="analysis"><AiPanel key={etag} detail={detail} etag={etag} onReload={reload}
       {...(canEditValues && { onReview: (selection: ExtractionReview) => {
         setReview(selection)

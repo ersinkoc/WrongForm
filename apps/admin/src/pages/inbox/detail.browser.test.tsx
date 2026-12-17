@@ -117,10 +117,90 @@ test('shows the recorded payment and refund history when opening a paid response
       await expect.element(panel.getByText(/EUR\s+12\.00/)).toBeVisible()
       await expect.element(panel.getByText('Pending with provider')).toBeVisible()
       await expect.element(panel.getByText('Completed', { exact: true })).toBeVisible()
+      await expect.element(panel.getByRole('button', { name: 'Refund payment' })).not.toBeInTheDocument()
+      await expect.element(panel.getByRole('button', { name: 'Check status' })).not.toBeInTheDocument()
       expect(fetch).toHaveBeenCalledTimes(opening)
       await dialog.getByRole('button', { name: 'Close', exact: true }).click()
       await expect.element(dialog).not.toBeInTheDocument()
     }
+  } finally {
+    root.unmount()
+    host.remove()
+    vi.unstubAllGlobals()
+  }
+})
+
+test('confirms exact partial and full refunds and rechecks pending state after reopening', async () => {
+  const refundId = 'prf_' + '1'.repeat(26)
+  const paymentPath = '/api/v1/submissions/' + id + '/payment/refunds'
+  const manager = { ...profile, permissions: { ...profile.permissions, tenant: ['submissions:read', 'tenant:manage'] } }
+  const submissions: { body: unknown; key: string | null }[] = []
+  let refundStatus = ''
+  let total = 0
+  let checks = 0
+  const fetch = vi.fn<typeof globalThis.fetch>(async (url, init) => {
+    if (url === paymentPath) {
+      expect(init?.method).toBe('POST')
+      submissions.push({ body: JSON.parse(String(init?.body)), key: new Headers(init?.headers).get('idempotency-key') })
+      if (submissions.length === 1) return Response.json({ code: 'plugin.unavailable' }, { status: 503 })
+      if (submissions.length === 2) {
+        refundStatus = 'pending'
+        return Response.json({ refundId, amountMinor: 425, status: refundStatus, currency: 'EUR' })
+      }
+      total = 1200
+      return Response.json({ refundId: 'prf_' + '2'.repeat(26), amountMinor: 775, status: 'succeeded', currency: 'EUR' })
+    }
+    if (url === paymentPath + '/' + refundId + '/refresh') {
+      expect(init?.method).toBe('POST')
+      checks++
+      total = 425
+      refundStatus = 'succeeded'
+      return Response.json({ refundId, amountMinor: 425, status: refundStatus, currency: 'EUR' })
+    }
+    return Response.json({
+      ...record, meta, values: {}, events: [], files: [], nextEventCursor: null,
+      publication: { id: versionId, version: 1, schema: snapshot, pluginLock: {} },
+      payment: { amountMinor: 1200, currency: 'EUR', status: total === 1200 ? 'refunded' : total ? 'partially_refunded' : 'captured',
+        refundedMinor: total, refunds: refundStatus ? [{ refundId, amountMinor: 425, status: refundStatus, createdAt: at }] : [] },
+    })
+  })
+  vi.stubGlobal('fetch', fetch)
+  const host = document.createElement('main')
+  document.body.append(host)
+  const root = createRoot(host)
+  try {
+    flushSync(() => root.render(<I18nProvider i18n={createAdminI18n('en')}><TenantScope profile={manager}>
+      <TestInbox />
+    </TenantScope></I18nProvider>))
+    const open = page.getByRole('button', { name: 'Open response' })
+    const drawer = page.getByRole('dialog', { name: 'Response 2' })
+    const payment = drawer.getByRole('tabpanel', { name: 'Payment' })
+    await open.click()
+    await drawer.getByRole('tab', { name: 'Payment' }).click()
+    await payment.getByRole('button', { name: 'Refund payment' }).click()
+    const confirmation = page.getByRole('dialog', { name: 'Refund payment' })
+    await confirmation.getByRole('combobox').click()
+    await page.getByRole('option', { name: 'Partial refund' }).click()
+    await confirmation.getByRole('textbox', { name: 'Refund amount (EUR)' }).fill('4.25')
+    const partial = confirmation.getByRole('button', { name: /Refund EUR\s+4\.25/ })
+    await partial.click()
+    await expect.element(confirmation.getByRole('alert')).toBeVisible()
+    await partial.click()
+    await expect.element(payment.getByText('Pending with provider')).toBeVisible()
+    expect(submissions[0]).toEqual({ body: { amountMinor: 425 }, key: expect.any(String) })
+    expect(submissions[1]).toEqual(submissions[0])
+    await drawer.getByRole('button', { name: 'Close', exact: true }).click()
+    await open.click()
+    await drawer.getByRole('tab', { name: 'Payment' }).click()
+    await payment.getByRole('button', { name: 'Check status' }).click()
+    await expect.element(payment.getByText('Partially refunded', { exact: true })).toBeVisible()
+    expect(checks).toBe(1)
+    expect(submissions).toHaveLength(2)
+    await payment.getByRole('button', { name: 'Refund payment' }).click()
+    await confirmation.getByRole('button', { name: /Refund EUR\s+7\.75/ }).click()
+    await expect.element(payment.getByText('Refunded', { exact: true })).toBeVisible()
+    expect(submissions[2]).toEqual({ body: { amountMinor: 775 }, key: expect.any(String) })
+    expect(submissions[2]?.key).not.toBe(submissions[1]?.key)
   } finally {
     root.unmount()
     host.remove()

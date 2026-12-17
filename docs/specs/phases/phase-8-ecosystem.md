@@ -358,12 +358,19 @@ Bölümler: Başlarken, Form oluşturma, Kurallar (ifade dili referansı, `05`'t
 - Dosyalar: yanıt detay sözleşmesi ve hizmeti, gelen kutusu ödeme sekmesi ve testleri
 - Kabul kriterleri: Yanıtı okuyabilen üye kayıtlı ödeme durumunu, para birimini ve son iadeleri görür. Toplam aynı işlemi iki defa saymaz. Sağlayıcı referansları yanıta girmez. Ödeme yoksa sekme gösterilmez.
 
-### P8-T05h — Gelen kutusunda ödeme durumunu filtrele ve iade işlemini yönet
-- [ ] Durum
+### P8-T05hb — Gelen kutusundan iadeyi onayla ve durumunu kontrol et
+- [x] Durum
 - Bağımlılık: P8-T05ha
-- Referans: §2.4, `07`, ADR 1398
-- Dosyalar: gelen kutusu liste ve detay ekranı, ödeme görünümü, iade onayı ve istemci SDK'sı
-- Kabul kriterleri: Ödeme durumu listede görünür ve filtrelenebilir. Yetkili kullanıcı tutarı ve para birimini görerek tam veya kısmi iadeyi onaylar. Bekleyen iadenin durumu yeni mali işlem oluşturmadan kontrol edilebilir. Sayfa yeniden açıldığında kayıtlı iade durumu görünür.
+- Referans: §2.4, `07`, ADR 1400
+- Dosyalar: ödeme görünümü, iade onayı, iade servisi, istemci SDK'sı ve testler
+- Kabul kriterleri: Yetkili kullanıcı tutarı ve para birimini görerek tam veya kısmi iadeyi onaylar. Sağlayıcıda bekleyen iade, sayfa yeniden açıldığında yerel kimliğiyle kontrol edilir. Kontrol yeni iade oluşturmaz.
+
+### P8-T05h — Gelen kutusunda ödeme durumunu listele ve filtrele
+- [ ] Durum
+- Bağımlılık: P8-T05hb
+- Referans: §2.4, `07`, ADR 1399
+- Dosyalar: gelen kutusu liste ekranı, ödeme durumu sorgusu ve istemci SDK'sı
+- Kabul kriterleri: Ödeme durumu listede görünür ve filtrelenebilir. Filtre sayfalama boyunca korunur.
 
 ### P8-T05 — Ödeme çekirdeği ve `payment-stripe`
 - [ ] Durum

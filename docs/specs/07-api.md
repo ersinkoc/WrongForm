@@ -763,6 +763,8 @@ Caddy izin sorgusu `GET /api/internal/tls/allowed?domain=<hostname>` yalnız öz
 
 `POST /api/v1/submissions/:id/payment/refunds` etkin yönetim oturumu, kuruluş düzeyinde `tenant:manage` ve çalışma alanında `submissions:read` ister. `Idempotency-Key` zorunludur. `{ amountMinor: null }` doğrulanmış kalan tutarı, pozitif bir tam sayı kısmi tutarı iade eder. Yanıt `{ refundId, amountMinor, currency, status }` döndürür. `pending` durumunda aynı anahtar ve gövdeyle tekrar çağrı güncel sonucu alır. Uyuşmayan anahtar, tutar veya tamamlanmamış başka işlem 409 döndürür. Bkz. [ADR 1398](../adr/1398-reserve-administrator-refunds.md).
 
+`POST /api/v1/submissions/:id/payment/refunds/:refundId/refresh` aynı yönetim yetkilerini ve boş JSON nesnesini ister. Kaydedilmiş sağlayıcı iadesini özgün hesap üzerinden okur ve aynı makbuzu döndürür. Sonuçlanan kayıtlar doğrudan döner. Sağlayıcı kimliği henüz kaydedilmemiş rezervasyon 409 döndürür. Bkz. [ADR 1400](../adr/1400-confirm-inbox-refunds.md).
+
 ### 4.6 Submission'lar (Faz 3)
 
 `GET /api/v1/submissions/:id`, doğrulanmış ödeme bağlıysa `payment` alanı döndürür. Alan tahsilat veya provizyon durumunu, tutar ve para birimini, toplam onaylanmış iadeyi ve açık kayıt öncelikli en son 20 iade isteğini içerir. Okuma, yanıtın çalışma alanı yetkisiyle atanmış veritabanında yapılır. Sağlayıcı çağrısı yapmaz. ETag yanıt düzenleme revizyonunu temsil eder. Bkz. [ADR 1399](../adr/1399-show-recorded-response-payments.md).

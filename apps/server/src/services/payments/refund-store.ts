@@ -1,15 +1,12 @@
 import { randomUUID } from 'node:crypto'
 import { v } from '@oxog/vld'
+import { paymentRefundReceiptSchema as refundReceipt } from '@wrongform/builder-core/query'
 import { newId, paymentQuoteAmountSchema, WfError } from '@wrongform/kernel'
 import type { SqlExecutor } from '@wrongform/kernel'
 
 export const refundKeySchema = v.string().min(16).max(128).regex(/^[!-~]+$/u)
-const refundIdSchema = v.string().regex(/^prf_[0-9A-HJKMNP-TV-Z]{26}$/u)
-const currency = paymentQuoteAmountSchema.shape.currency
 const amount = paymentQuoteAmountSchema.shape.amountMinor
-const refundStatus = v.enum(['pending', 'succeeded', 'failed'])
-
-export const refundReceipt = v.strictObject({ refundId: refundIdSchema, amountMinor: amount, currency, status: refundStatus })
+export { refundReceipt }
 export const providerRefund = refundReceipt.extend({ refundId: v.string().min(1).max(256) })
 const storedRefund = refundReceipt.omit({ status: true }).extend({
   status: v.enum(['reserved', 'pending', 'succeeded', 'failed']),
@@ -19,14 +16,21 @@ type StoredRefund = v.infer<typeof storedRefund>
 export interface RefundBalance {
   capturedMinor: v.infer<typeof amount>
   refundedMinor: number
-  currency: v.infer<typeof currency>
+  currency: v.infer<typeof refundReceipt.shape.currency>
 }
 
 const columns = `id AS "refundId", amount_minor::float8 AS "amountMinor", currency, status, requested_minor::float8 AS "requestedMinor",
   provider_refund_id AS "providerRefundId", claim_token AS "claimToken"`
 const scopeFilter = 'tenant_id = $1 AND payment_id = $2 AND request_key_hash = $3'
+const idFilter = 'tenant_id = $1 AND payment_id = $2 AND id = $3'
 
+type PaymentScope = readonly [tenantId: string, paymentId: string]
 export type RefundScope = readonly [tenantId: string, paymentId: string, requestKeyHash: string]
+
+export async function readRefundById(tx: SqlExecutor, scope: PaymentScope, id: string): Promise<StoredRefund | null> {
+  const [row] = await tx.query(`SELECT ${columns} FROM core.payment_refunds WHERE ${idFilter}`, [...scope, id])
+  return row ? storedRefund.parse(row) : null
+}
 
 export async function readRefund(tx: SqlExecutor, scope: RefundScope, requested: number | null): Promise<StoredRefund | null> {
   const [row] = await tx.query(`SELECT ${columns} FROM core.payment_refunds WHERE ${scopeFilter}`, scope)
@@ -67,18 +71,18 @@ export async function reserveRefund(tx: SqlExecutor, scope: RefundScope, request
   return storedRefund.parse(saved)
 }
 
-export async function completeRefund(tx: SqlExecutor, scope: RefundScope, reserved: StoredRefund, result: v.infer<typeof providerRefund>) {
+export async function completeRefund(tx: SqlExecutor, scope: PaymentScope, reserved: StoredRefund, result: v.infer<typeof providerRefund>) {
   if (result.amountMinor !== reserved.amountMinor || result.currency !== reserved.currency ||
       (reserved.providerRefundId !== null && result.refundId !== reserved.providerRefundId)) {
     throw new WfError('plugin.unavailable', 'The provider refund did not match the recorded request')
   }
   const [saved] = await tx.query(`
-    UPDATE core.payment_refunds SET status = $5, provider_refund_id = $6, claim_token = NULL, claim_until = NULL
-    WHERE ${scopeFilter} AND id = $4 AND (
-      (status = 'reserved' AND claim_token = $7) OR (status = 'pending' AND provider_refund_id = $6)
+    UPDATE core.payment_refunds SET status = $4, provider_refund_id = $5, claim_token = NULL, claim_until = NULL
+    WHERE ${idFilter} AND (
+      (status = 'reserved' AND claim_token = $6) OR (status = 'pending' AND provider_refund_id = $5)
     )
     RETURNING ${columns}`, [...scope, reserved.refundId, result.status, result.refundId, reserved.claimToken])
-  const latest = saved ? storedRefund.parse(saved) : await readRefund(tx, scope, reserved.requestedMinor)
+  const latest = saved ? storedRefund.parse(saved) : await readRefundById(tx, scope, reserved.refundId)
   if (!latest || latest.status === 'reserved') throw new WfError('conflict.refund_pending', 'The refund request is still in progress')
   return toRefundReceipt(latest)
 }
