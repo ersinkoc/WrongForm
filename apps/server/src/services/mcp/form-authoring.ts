@@ -19,7 +19,7 @@ export interface McpAuthoringOptions {
   readonly draftReviewKey?: Uint8Array
 }
 
-const visibleError = /^(?:auth\.forbidden|(?:forms|workspace|submissions)\.not_found|(?:validation|conflict|quota|ai)\.[a-z_]+|http\.request_timeout)$/u
+const visibleError = /^(?:auth\.forbidden|(?:forms|workspace|submissions|documents)\.not_found|plugin\.unavailable|rate_limited|(?:validation|conflict|quota|ai)\.[a-z_]+|http\.request_timeout)$/u
 export async function mcpToolOutcome<Result>(run: () => Promise<Result>) {
   try { return await run() }
   catch (error) {

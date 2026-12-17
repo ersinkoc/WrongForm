@@ -2,6 +2,7 @@ import { appendAudit, can, WfError } from '@wrongform/kernel'
 import type { McpFormListInput, McpTransport, TenantContentRouter, WrongformKernel } from '@wrongform/kernel'
 import { readJsonPayload } from '../../http/json.js'
 import type { HttpRequest, HttpRoute } from '../../http/route.js'
+import { createDocumentRenderRequest, documentRenderRateLimit } from '../documents/render-routes.js'
 import { withFormScope } from '../forms/form-access.js'
 import { createFormList, createFormWorkspaceList } from '../forms/form-routes.js'
 import { createMcpFormAuthoring, mcpToolOutcome } from './form-authoring.js'
@@ -25,7 +26,7 @@ function pageRequest(request: Request, { limit, cursor }: McpFormListInput) {
 
 export function createMcpRoutes(kernel: McpHost, transport: () => McpTransport | undefined,
   resolveOrigin: () => Promise<URL>, content?: Pick<TenantContentRouter, 'read'> & Partial<Pick<TenantContentRouter, 'write'>>,
-  options: McpAuthoringOptions = {}): readonly HttpRoute[] {
+  options: McpAuthoringOptions & { readonly documentStorageAvailable?: boolean } = {}): readonly HttpRoute[] {
   const withScope = withFormScope(kernel)
   const list = createFormList(kernel, content)
   const getForm = createMcpFormSnapshots(kernel, content)
@@ -33,6 +34,8 @@ export function createMcpRoutes(kernel: McpHost, transport: () => McpTransport |
   const listWorkspaces = createFormWorkspaceList(kernel)
   const writable = content?.write ? { read: content.read, write: content.write } : undefined
   const updateSubmission = !content || writable ? createMcpSubmissionUpdater(kernel, writable) : undefined
+  const queueDocument = options.documentStorageAvailable && (!content || writable)
+    ? createDocumentRenderRequest({ kernel, storageAvailable: true, ...(writable && { content: writable }) }) : undefined
   const authoring = !content || writable ? createMcpFormAuthoring(kernel, writable, options) : undefined
   const edits = authoring && options.draftReviewKey && createMcpFormEdits(kernel, options.draftReviewKey, writable)
 
@@ -103,6 +106,14 @@ export function createMcpRoutes(kernel: McpHost, transport: () => McpTransport |
         ...(edits && can(permissions, 'forms:edit') && edits),
         ...(can(permissions, 'submissions:read') && submissions),
         ...(updateSubmission && can(permissions, 'submissions:edit') && { updateSubmission }),
+        ...(queueDocument && can(permissions, 'submissions:read') && can(permissions, 'documents:read')
+          && can(permissions, 'documents:generate') && {
+          generateDocument: input => mcpToolOutcome(async () => {
+            const rule = documentRenderRateLimit(kernel.requests.require())
+            if (rule) await event.consumeRateLimit(rule)
+            return queueDocument(input.submissionId, input.idempotencyKey, input.templateId)
+          }),
+        }),
       })
     },
   }, ...(['get', 'delete'] as const).map(method => ({

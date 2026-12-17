@@ -1,5 +1,5 @@
 import { v } from '@oxog/vld'
-import { defineServer, mcpSubmissionAggregateSchema, mcpSubmissionMetadataSchema, mcpSubmissionNoteSchema, mcpSubmissionQuerySchema } from '@wrongform/plugin-sdk'
+import { defineServer, mcpDocumentTemplateIdSchema, mcpSubmissionAggregateSchema, mcpSubmissionMetadataSchema, mcpSubmissionNoteSchema, mcpSubmissionQuerySchema } from '@wrongform/plugin-sdk'
 import type { McpRequestServices, McpTransport } from '@wrongform/plugin-sdk'
 
 const current = '2026-07-28'
@@ -64,6 +64,9 @@ const submissionQueryArguments = v.strictObject({
   limit: v.number().int().min(1).max(50).exactOptional(), cursor: cursorSchema.exactOptional(),
 })
 const submissionId = v.string().regex(/^sub_[0-9A-HJKMNP-TV-Z]{1,26}$/u)
+const generateDocumentArguments = v.strictObject({
+  submissionId, templateId: mcpDocumentTemplateIdSchema.exactOptional(), idempotencyKey,
+})
 const getSubmissionArguments = v.strictObject({ submissionId })
 const metadataUpdateArguments = v.strictObject({
   action: v.literal('metadata'), submissionId, revisionTag: v.string().regex(/^"[0-9a-f]{64}"$/u),
@@ -74,6 +77,10 @@ const noteArguments = v.strictObject({
 })
 const submissionUpdateArguments = v.union([metadataUpdateArguments, noteArguments])
 const aggregateArguments = v.strictObject({ formId: formIdSchema, query: mcpSubmissionAggregateSchema })
+const generateDocumentTool = {
+  name: 'generate_document', description: 'Queue a private PDF for a response using its default or a selected template.',
+  inputSchema: generateDocumentArguments.toJSONSchema(), annotations: { idempotentHint: true },
+}
 const querySubmissionsTool = {
   name: 'query_submissions', description: 'List responses with an optional filter, sort, preview columns, and page cursor.',
   inputSchema: submissionQueryArguments.toJSONSchema(), annotations: { readOnlyHint: true },
@@ -170,6 +177,12 @@ async function callTool(params: v.infer<typeof paramsSchema> | undefined, servic
     const { formId, query, limit, cursor } = parsed.data
     return toolOutcome(id, { ...await services.querySubmissions({ formId, ...(query !== undefined && { query }),
       ...(limit !== undefined && { limit }), ...(cursor !== undefined && { cursor }) }) }, modern)
+  }
+  if (params?.name === generateDocumentTool.name && services.generateDocument) {
+    const parsed = generateDocumentArguments.safeParse(params.arguments)
+    if (!parsed.success) return fault(id, -32602, 'Invalid generate_document arguments', 200)
+    const { templateId, ...input } = parsed.data
+    return toolOutcome(id, { ...await services.generateDocument({ ...input, ...(templateId !== undefined && { templateId }) }) }, modern)
   }
   if (params?.name === updateSubmissionTool.name && services.updateSubmission) {
     const parsed = submissionUpdateArguments.safeParse(params.arguments)
@@ -327,6 +340,7 @@ export const handleMcp: McpTransport = async (headers, services) => {
         ...(services.aggregateSubmissions ? [aggregateSubmissionsTool] : []),
         ...(services.applyFormChanges ? [applyFormChangesTool] : []),
         ...(services.createForm ? [createFormTool] : []),
+        ...(services.generateDocument ? [generateDocumentTool] : []),
         ...(services.getForm ? [getFormTool] : []),
         ...(services.getSubmission ? [getSubmissionTool] : []),
         ...(services.listFormWorkspaces ? [listWorkspacesTool] : []),

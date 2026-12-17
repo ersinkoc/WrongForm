@@ -1,7 +1,7 @@
 import { v } from '@oxog/vld'
 import { documentRenderAcceptedSchema, documentRenderStatusSchema, documentTemplateIdSchema, responseDocumentIdSchema, submissionIdSchema } from '@wrongform/builder-core/query'
 import { WfError } from '@wrongform/kernel'
-import type { TenantContentRouter, WrongformKernel } from '@wrongform/kernel'
+import type { RateLimitRule, RequestContext, TenantContentRouter, WrongformKernel } from '@wrongform/kernel'
 import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
 import type { HttpRoute } from '../../http/route.js'
 import { privateFileHeaders } from '../files/private-file-links.js'
@@ -14,45 +14,55 @@ import { requireDocumentSource, resolveDocumentProvider } from './render-jobs.js
 
 const renderInput = v.strictObject({ templateId: documentTemplateIdSchema.exactOptional() })
 const emptyRenderInput = v.strictObject({})
-const renderLimit: NonNullable<HttpRoute['rateLimit']> = (_request, { tenantId, actor }) => tenantId && actor
-  ? { namespace: 'document-render', subject: tenantId + ':' + actor.id, limit: 60, windowMs: 600_000 } : null
+export function documentRenderRateLimit({ tenantId, actor }: Pick<RequestContext, 'tenantId' | 'actor'>): RateLimitRule | null {
+  return tenantId && actor ? { namespace: 'document-render', subject: tenantId + ':' + actor.id, limit: 60, windowMs: 600_000 } : null
+}
 const originalDocument = v.strictObject({ submissionId: submissionIdSchema, templateId: documentTemplateIdSchema, version: v.number().int().positive() })
 const renderStatus = documentRenderStatusSchema.extend({ submissionId: submissionIdSchema })
 
-export function createDocumentRenderRoutes({ kernel, storageAvailable, content }: {
+interface DocumentRenderOptions {
   readonly kernel: Pick<WrongformKernel, 'events' | 'requests' | 'registries' | 'isCurrentPlugin'>
   readonly storageAvailable: boolean
   readonly content?: Pick<TenantContentRouter, 'read' | 'write'>
-}): readonly HttpRoute[] {
+}
+
+export function createDocumentRenderRequest({ kernel, storageAvailable, content }: DocumentRenderOptions) {
+  const mutate = withFormScope(kernel, content)
+  return (id: string, key: string | null, templateId?: string) => mutate(async (tx, scope, authority) => {
+    const { tenantId, actor, locale, now } = scope
+    const source = await requireDocumentSource(tx, scope, id, true, authority)
+    return replayCreation(tx, { tenantId, actorId: actor.id, operation: 'document.create' }, key,
+      [id, templateId ?? null], documentRenderAcceptedSchema, async () => {
+        if (!storageAvailable) throw new WfError('plugin.unavailable', 'PDF generation is unavailable')
+        const template = await chooseDocumentTemplate(tx, kernel, tenantId, source.formId, templateId ?? source.defaultTemplateId, source.formLocale, authority)
+        if (template.kind !== 'overlay' && !await resolveDocumentProvider(authority, kernel, tenantId)) {
+          throw new WfError('plugin.unavailable', 'PDF generation is unavailable')
+        }
+        return enqueueDocumentRender(tx, { ...source, submissionId: id }, { tenantId, actor, locale, now }, template)
+      })
+  })
+}
+
+export function createDocumentRenderRoutes(options: DocumentRenderOptions): readonly HttpRoute[] {
+  const { kernel, storageAvailable, content } = options
+  const queueRender = createDocumentRenderRequest(options)
   const mutate = withFormScope(kernel, content)
   const read = withFormReadScope(kernel, content)
   return [jsonBodyRoute({
     path: '/api/v1/submissions/{id}/documents', method: 'post', operationId: 'generateSubmissionDocument', summary: 'Queue a PDF for the response',
     authentication: 'required', parameters: [{ in: 'path', name: 'id', required: true, schema: submissionIdSchema }, idempotencyKey],
     body: renderInput, maxBodyBytes: 1024,
-    rateLimit: renderLimit,
+    rateLimit: (_request, scope) => documentRenderRateLimit(scope),
     responses: { 202: { description: 'Queued PDF generation', schema: documentRenderAcceptedSchema, headers: { Location: v.string() } } },
   }, async ({ request, params }, input) => {
     const id = submissionIdSchema.parse(params.id)
-    const accepted = await mutate(async (tx, scope, authority) => {
-      const { tenantId, actor, locale, now } = scope
-      const source = await requireDocumentSource(tx, scope, id, true, authority)
-      return replayCreation(tx, { tenantId, actorId: actor.id, operation: 'document.create' }, request.headers.get('idempotency-key'),
-        [id, input.templateId ?? null], documentRenderAcceptedSchema, async () => {
-          if (!storageAvailable) throw new WfError('plugin.unavailable', 'PDF generation is unavailable')
-          const template = await chooseDocumentTemplate(tx, kernel, tenantId, source.formId, input.templateId ?? source.defaultTemplateId, source.formLocale, authority)
-          if (template.kind !== 'overlay' && !await resolveDocumentProvider(authority, kernel, tenantId)) {
-            throw new WfError('plugin.unavailable', 'PDF generation is unavailable')
-          }
-          return enqueueDocumentRender(tx, { ...source, submissionId: id }, { tenantId, actor, locale, now }, template)
-        })
-    })
+    const accepted = await queueRender(id, request.headers.get('idempotency-key'), input.templateId)
     return jsonResponse(accepted, 202, { ...privateFileHeaders, Location: `/api/v1/document-jobs/${accepted.id}` })
   }), jsonBodyRoute({
     path: '/api/v1/documents/{id}/regenerate', method: 'post', operationId: 'regenerateSubmissionDocument',
     summary: 'Generate a new PDF with the selected document’s template version', authentication: 'required',
     parameters: [{ in: 'path', name: 'id', required: true, schema: responseDocumentIdSchema }, idempotencyKey],
-    body: emptyRenderInput, maxBodyBytes: 16, rateLimit: renderLimit,
+    body: emptyRenderInput, maxBodyBytes: 16, rateLimit: (_request, scope) => documentRenderRateLimit(scope),
     responses: { 202: { description: 'Queued PDF generation', schema: documentRenderAcceptedSchema, headers: { Location: v.string() } } },
   }, async ({ request, params }) => {
     const id = responseDocumentIdSchema.parse(params.id)

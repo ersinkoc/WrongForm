@@ -70,7 +70,7 @@ plugin_analytics.dashboards (id text PK, tenant_id text NOT NULL, definition jso
 | `update_submission` | `submissions:edit`; not için ayrıca `submissions:comment` | Durum, etiket ve atama için revizyonlu üstveri işlemi. Ekip notu için tekrarlanabilir ayrı işlem. |
 | `aggregate_submissions` | `submissions:read` | `AggregateQuery`, yayımlanmış alanlar ve küçük grup gizleme |
 | `list_my_tasks`, `complete_task` | oturum sahibi kullanıcı (API anahtarını oluşturan) | |
-| `generate_document` | `documents:generate` | |
+| `generate_document` | `submissions:read`, `documents:read`, `documents:generate` | Özel PDF işini sıralar, iş kimliği ve durumu döndürür. |
 
 - Kaynaklar (resources): `wrongform://forms/{id}/schema`, `wrongform://forms/{id}/versions/{v}`.
 - Kaynak listesi okunabilir formların taslaklarını ve varsa güncel yayımlarını sayfalar. Şablonlar numaralı eski yayımları da adresler. Araç ve kaynak aynı yetkili şema görünümünü kullanır. Hassas node'lar ve bunların sayfa ve kapsayıcı çocuk listesindeki başvuruları çıkarılır (ADR 1384).
@@ -279,9 +279,16 @@ Bölümler: Başlarken, Form oluşturma, Kurallar (ifade dili referansı, `05`'t
 - Dosyalar: MCP servisi ve eklentisi, SDK sözleşmesi, ortak yanıt üstverisi ve not servisleri, PostgreSQL entegrasyonu
 - Kabul kriterleri: Etkin çalışma alanı ve güncel izinler doğrulanır. Durum, atama ve etiketler aynı revizyonda kaydedilir. Eski revizyon reddedilir. Not kapsamı ayrıca doğrulanır ve aynı anahtar ikinci bir not yazmaz. Yazım sonucu hassas içerik veya not metni içermez.
 
+### P8-T04g — MCP ile yanıt PDF işini sırala
+- [x] Durum
+- Bağımlılık: P8-T04e
+- Referans: §2.3, `06`, `07 §4.7`, ADR 0554, ADR 1063, ADR 1389
+- Dosyalar: MCP servisi ve eklentisi, SDK sözleşmesi, ortak PDF isteği, dağıtılan sunucu ve PostgreSQL entegrasyonu
+- Kabul kriterleri: Yalnız yetkili API anahtarı etkin depolamayla yanıt PDF işini doğru veritabanına kaydeder. REST ile aynı girdi tekrar kaydını ve hız sınırını kullanır. Sonuçta yalnız iş kimliği ve durum vardır.
+
 ### P8-T04 — MCP server
 - [ ] Durum
-- Bağımlılık: P8-T04f
+- Bağımlılık: P8-T04f, P8-T04g
 - Referans: §2.3
 - Dosyalar: `plugins/mcp/*`, `docs/adr/*-mcp-transport.md`
 - İş: taşıma, kimlik, araçlar, kaynaklar, audit.

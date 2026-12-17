@@ -76,6 +76,8 @@ With the `submissions:read` scope, use `query_submissions` to filter, sort, and 
 
 Use `update_submission` with `submissions:edit` to change the status, tags, or assignee. Set `action` to `metadata` and include the revision tag from `get_submission`. To add a team note, use `action: "note"`, include an idempotency key, and grant the API key `submissions:comment` as well.
 
+Use `generate_document` with `submissions:read`, `documents:read`, and `documents:generate` to queue a private PDF. Pass a submission ID, an idempotency key, and an optional template ID. Check the returned job ID at `GET /api/v1/document-jobs/<id>` using the same API key. [Document generation decision](../adr/1389-mcp-response-pdf-jobs.md)
+
 ### Form confirmation redirects
 
 Automatic redirects can target the installation and the verified organization origin serving the submission. To keep an existing external HTTPS destination, add its exact origin to `security.confirmationRedirectOrigins` before upgrading. In Compose, set `WRONGFORM_SECURITY_CONFIRMATION_REDIRECT_ORIGINS='["https://receipts.example.test","https://partner.example.test:8443"]'` and recreate the app container. In Helm, put the array in the installation configuration and roll out the API pods. A destination removed from the list falls back to a confirmation message, including on requests that replay a stored receipt. [Confirmation redirect policy](../adr/1178-allowlist-public-confirmation-redirects.md)

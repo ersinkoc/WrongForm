@@ -50,6 +50,7 @@ export interface McpRequestServices {
   readonly querySubmissions?: (input: McpSubmissionQueryInput) => Promise<McpToolOutcome<McpSubmissionPage>>
   readonly updateSubmission?: (input: McpSubmissionUpdateInput) => Promise<McpToolOutcome<McpSubmissionUpdateResult>>
   readonly getSubmission?: (id: string) => Promise<McpToolOutcome<McpSubmissionRecord>>
+  readonly generateDocument?: (input: McpDocumentGenerationInput) => Promise<McpToolOutcome<McpDocumentQueued>>
   readonly aggregateSubmissions?: (input: McpSubmissionAggregateInput) => Promise<McpToolOutcome<McpSubmissionAggregate>>
 }
 
@@ -163,4 +164,15 @@ export interface McpSubmissionAggregateInput {
 export interface McpSubmissionAggregate {
   readonly rows: readonly Readonly<Record<string, string | number | boolean | null>>[]
   readonly suppressed: boolean
+}
+
+export interface McpDocumentGenerationInput {
+  readonly submissionId: string
+  readonly templateId?: string
+  readonly idempotencyKey: string
+}
+
+export interface McpDocumentQueued {
+  readonly id: string
+  readonly status: 'queued'
 }

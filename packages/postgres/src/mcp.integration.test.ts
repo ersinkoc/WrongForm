@@ -3,9 +3,9 @@ import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { createApiKeyToken, createIdentitySessions, createWrongformKernel, emptySchema, newId, runCoreMigrations } from '@wrongform/kernel'
+import { createApiKeyToken, createIdentitySessions, createRateLimiter, createWrongformKernel, emptySchema, newId, runCoreMigrations } from '@wrongform/kernel'
 import type { DatabasePool, TenantContentRouter } from '@wrongform/kernel'
-import { createHttpApp, createMcpRoutes, createTenantAuthenticator, sessionCookies } from '@wrongform/server'
+import { createDocumentRenderRoutes, createHttpApp, createMcpRoutes, createTenantAuthenticator, sessionCookies } from '@wrongform/server'
 import { expect, test, vi } from 'vitest'
 import { seedRealtimeFormRows } from './draft-realtime-test-fixture.js'
 import { identityDatabase } from './identity-test-fixture.js'
@@ -517,6 +517,87 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('updates MCP response m
     })
   })
 
+test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('queues authorized MCP PDFs with shared REST replay and rate limits',
+  { timeout: 45_000 }, async () => {
+    await withTestDatabase(async ({ pool: source }) => withTestDatabase(async ({ pool: assigned }) => {
+      await Promise.all([runCoreMigrations(source), runCoreMigrations(assigned)])
+      const { tenantId, formId, roleId, userId } = await seedRealtimeFormRows(source)
+      const [form] = await source.query('SELECT workspace_id FROM core.forms WHERE tenant_id = $1 AND id = $2', [tenantId, formId])
+      const workspaceId = v.string().parse(form?.workspace_id)
+      await source.query("UPDATE core.tenants SET db_target = 'dedicated:mcp-fixture' WHERE id = $1", [tenantId])
+      await assigned.query("INSERT INTO core.plans (id,name,limits) VALUES ('realtime-test','Assigned','{}')")
+      await assigned.query("INSERT INTO core.tenants (id,slug,name,plan_id,status) VALUES ($1,'assigned','Assigned','realtime-test','active')", [tenantId])
+      await assigned.query("INSERT INTO core.workspaces (id,tenant_id,name) VALUES ($1,$2,'Assigned')", [workspaceId, tenantId])
+      await assigned.query(`INSERT INTO core.forms (id,tenant_id,workspace_id,slug,title,status,draft_schema,created_by)
+        VALUES ($1,$2,$3,'assigned-form','Assigned form','draft',$4,$5)`, [formId, tenantId, workspaceId, emptySchema('en'), userId])
+      await seedSnapshots(assigned, tenantId, formId, userId)
+      const submissionId = await seedSubmission(assigned, tenantId, formId)
+      const scopes = ['submissions:read', 'documents:read', 'documents:generate']
+      await source.query('UPDATE core.roles SET permissions = $3 WHERE tenant_id = $1 AND id = $2', [tenantId, roleId, scopes])
+      const key = await issueKey(source, tenantId, userId, scopes)
+      const limited = await issueKey(source, tenantId, userId, scopes.filter(scope => scope !== 'documents:read'))
+      const other = await issueKey(source, tenantId, userId, scopes)
+      const database = identityDatabase(assigned)
+      const content: Pick<TenantContentRouter, 'read' | 'write'> = {
+        read: (id, _, run) => database.withTenant(id, run, { snapshot: true }),
+        write: (id, _, run) => database.withTenant(id, run),
+      }
+      const makeTool = (input: object) => submissionTool('generate_document', input)
+      const input = { submissionId, idempotencyKey: 'response-pdf' }
+      const listTools = { id: 1, method: 'tools/list' }
+      await withMcpApp(source, key.token, async ({ callRpc, app }) => {
+        await source.query(`INSERT INTO core.tenant_plugins (tenant_id,plugin_id,enabled)
+          VALUES ($1,'mcp',true), ($1,'pdf-chromium',true)`, [tenantId])
+        const tool = (args: object, token?: string) => callRpc(makeTool(args), token)
+        const rest = (token = key.token) => app.fetch(new Request(new URL('/api/v1/submissions/' + submissionId + '/documents', origin), {
+          method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json',
+            'idempotency-key': input.idempotencyKey }, body: '{}',
+        }))
+        expect(await tool(input, limited.token)).toMatchObject({ error: { code: -32602 } })
+        const toolList = v.object({ result: v.object({ tools: v.array(v.object({ name: v.string() })) }) })
+        expect(toolList.parse(await callRpc(listTools)).result.tools).toContainEqual({ name: 'generate_document' })
+        expect(toolList.parse(await callRpc(listTools, limited.token)).result.tools).not.toContainEqual({ name: 'generate_document' })
+        const shape = v.object({ result: v.object({ structuredContent: v.strictObject({ id: v.string(), status: v.literal('queued') }) }) })
+        const [created, replay] = await Promise.all([tool(input), tool(input)])
+        expect(replay).toEqual(created)
+        const job = shape.parse(created).result.structuredContent
+        const direct = await rest()
+        expect(direct.status).toBe(202)
+        expect(await direct.json()).toEqual(job)
+        const status = (token: string) => app.fetch(new Request(new URL('/api/v1/document-jobs/' + job.id, origin), {
+          headers: { authorization: `Bearer ${token}` },
+        }))
+        expect(await (await status(key.token)).json()).toEqual(job)
+        expect((await status(other.token)).status).toBe(404)
+        expect(await tool({ ...input, templateId: newId('dt') })).toMatchObject({
+          result: { isError: true, structuredContent: { error: 'conflict.idempotency_key' } },
+        })
+        expect(await tool({ ...input, submissionId: newId('sub') })).toMatchObject({
+          result: { isError: true, structuredContent: { error: 'submissions.not_found' } },
+        })
+        await source.query("UPDATE core.tenant_plugins SET enabled = false WHERE tenant_id = $1 AND plugin_id = 'pdf-chromium'", [tenantId])
+        expect(await tool({ ...input, idempotencyKey: 'provider-disabled' })).toMatchObject({
+          result: { isError: true, structuredContent: { error: 'plugin.unavailable' } },
+        })
+        // These successful REST replays and the earlier calls consume the same 60-request budget.
+        for (let i = 0; i < 54; i++) expect((await rest()).status).toBe(202)
+        expect(await tool(input)).toMatchObject({ result: { isError: true, structuredContent: { error: 'rate_limited' } } })
+        expect((await rest()).status).toBe(429)
+        const jobs = 'SELECT id, requested_by, requested_by_kind FROM core.document_render_jobs WHERE tenant_id = $1 AND submission_id = $2'
+        expect(await assigned.query(jobs, [tenantId, submissionId])).toEqual([{ id: job.id, requested_by: key.id, requested_by_kind: 'apiKey' }])
+        expect(await source.query(jobs, [tenantId, submissionId])).toEqual([])
+        expect(await assigned.query(`SELECT payload#>>'{subject,id}' AS id FROM core.outbox
+          WHERE tenant_id = $1 AND type = 'core.document_render_requested'`, [tenantId])).toEqual([{ id: job.id }])
+      }, content, { documentStorageAvailable: true })
+      await withMcpApp(source, key.token, async ({ callRpc }) => {
+        expect(await callRpc(makeTool(input))).toMatchObject({ error: { code: -32602 } })
+      }, { read: content.read }, { documentStorageAvailable: true })
+      await withMcpApp(source, key.token, async ({ callRpc }) => {
+        expect(await callRpc(makeTool(input))).toMatchObject({ error: { code: -32602 } })
+      }, content)
+    }))
+  })
+
 function submissionTool(name: string, input: object) {
   return { id: 8, method: 'tools/call', params: { name, arguments: input } }
 }
@@ -583,7 +664,11 @@ async function withMcpApp(pool: DatabasePool, key: string, run: (fixture: {
   const directory = await mkdtemp(join(tmpdir(), 'wrongform-mcp-'))
   try {
     await mkdir(join(directory, 'node_modules', '@wrongform'), { recursive: true })
-    const plugins = [plugin, ...(fields ? [{ id: 'core-fields', package: '@wrongform/plugin-core-fields', version: '0.33.0', trust: 'core' as const }] : [])]
+    const documents = authoring?.documentStorageAvailable === true
+    const plugins = [plugin,
+      ...(fields ? [{ id: 'core-fields', package: '@wrongform/plugin-core-fields', version: '0.33.0', trust: 'core' as const }] : []),
+      ...(documents ? [{ id: 'pdf-chromium', package: '@wrongform/plugin-pdf-chromium', version: '0.1.0', trust: 'core' as const }] : []),
+    ]
     for (const entry of plugins) {
       await symlink(fileURLToPath(new URL('../../../plugins/' + entry.id + '/', import.meta.url)), join(directory, 'node_modules', entry.package), 'junction')
     }
@@ -592,18 +677,28 @@ async function withMcpApp(pool: DatabasePool, key: string, run: (fixture: {
     ) }))
     const database = identityDatabase(pool, ['jobs', 'outbox', 'migrations', 'plugins', 'tenancy'])
     const kernel = await createWrongformKernel({ directory, database, installationPool: pool, plugins,
+      ...(documents && { pdfRendererTransport: {
+        async render() { throw new Error('The request must queue generation before rendering') },
+        async rasterize() { throw new Error('The request must not rasterize a document') },
+      } }),
       corePackages: new Map(plugins.map(entry => [entry.id, entry.package])), hookLogger: { warn() {}, error() {} } })
     try {
       expect(kernel.plugins.status(plugin.id)?.state).toBe('ready')
       const { resolvePermissions } = kernel.authorization ?? expect.unreachable('Missing permission resolver')
       const sessions = createIdentitySessions(database, { masterKey: new Uint8Array(32).fill(25) })
+      const documentContent = content?.write ? { read: content.read, write: content.write } : undefined
       const app = createHttpApp({
         version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
         security: { requests: kernel.requests, publicUrl: origin.href, authenticate: createTenantAuthenticator({ database, sessions, resolvePermissions }) },
-        routes: createMcpRoutes(kernel, () => {
-          const transport = kernel.services.use('mcp.streamable-http')
-          return typeof transport === 'function' ? transport as ReturnType<Parameters<typeof createMcpRoutes>[1]> : undefined
-        }, async () => origin, content, authoring),
+        ...(documents && { rateLimiter: createRateLimiter(database, { secret: new Uint8Array(32).fill(26) }) }),
+        routes: [
+          ...createMcpRoutes(kernel, () => {
+            const transport = kernel.services.use('mcp.streamable-http')
+            return typeof transport === 'function' ? transport as ReturnType<Parameters<typeof createMcpRoutes>[1]> : undefined
+          }, async () => origin, content, authoring),
+          ...(documents && (!content || documentContent)
+            ? createDocumentRenderRoutes({ kernel, storageAvailable: true, ...(documentContent && { content: documentContent }) }) : []),
+        ],
       })
       const post: Post = async (rpc, token = key, extra = {}) => app.fetch(new Request(path, { method: 'POST', headers: {
         accept, 'content-type': 'application/json', ...(token && { authorization: `Bearer ${token}` }), ...extra,

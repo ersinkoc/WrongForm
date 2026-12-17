@@ -78,6 +78,13 @@ export const authorizationCases = [
     operations: ['callMcp'],
   },
   {
+    id: 'mcp-document-queue-contract',
+    file: 'packages/postgres/src/mcp.integration.test.ts',
+    title: 'queues authorized MCP PDFs with shared REST replay and rate limits',
+    scenario: 'Live document scopes, requester-only status, assigned queue routing, and shared REST replay and rate limit.',
+    operations: ['callMcp'],
+  },
+  {
     id: 'tenant-key-contract',
     file: 'packages/postgres/src/tenant-api-keys.integration.test.ts',
     title: 'issues tenant keys, protects their replay and resolves the current effective scopes',
