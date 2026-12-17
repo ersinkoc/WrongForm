@@ -16,6 +16,7 @@ type Kernel = Pick<WrongformKernel, 'requests' | 'events' | 'hooks' | 'registrie
 export interface McpAuthoringOptions {
   readonly gateway?: Parameters<typeof createBuilderAiLoop>[0]['gateway']
   readonly maximumNewRuleDays?: number
+  readonly draftReviewKey?: Uint8Array
 }
 
 const visibleError = /^(?:auth\.forbidden|(?:forms|workspace)\.not_found|(?:validation|conflict|quota|ai)\.[a-z_]+|http\.request_timeout)$/u

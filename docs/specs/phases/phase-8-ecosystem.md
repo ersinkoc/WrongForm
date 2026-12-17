@@ -62,8 +62,8 @@ plugin_analytics.dashboards (id text PK, tenant_id text NOT NULL, definition jso
 | `get_form` | `forms:read` | Taslak veya seçilen yayının `describeForm` çıktısı ve isteğe bağlı şema. Hassas işaretli node'lar çıkarılır. |
 | `list_form_workspaces` | `forms:create` | Form açılabilecek çalışma alanları |
 | `create_form` | `forms:create` | Şema veya açıklamadan taslak oluşturur. Açıklama ayrıca `ai:use` gerektirir. |
-| `propose_form_changes` | `forms:edit` | Op listesi; doğrulanır, uygulanmaz, önizleme diff'i döner |
-| `apply_form_changes` | `forms:edit` | `source: 'mcp'` transaction |
+| `propose_form_changes` | `forms:edit` | Belirtilen taslak revizyonunda op listesi doğrulanır, hassas alanları içermeyen fark ve imzalı onay döner. |
+| `apply_form_changes` | `forms:edit` | Aynı işlemler onayla ve tam revizyon eşleşmesiyle `source: 'mcp'` işleminde kaydedilir. |
 | `publish_form` | `forms:publish` | İstemcinin belirttiği taslak revizyonunu yayımlar. |
 | `query_submissions` | `submissions:read` | Faz 3 sorgu dili; sensitive alanlar asla dönmez |
 | `get_submission` | `submissions:read` | |
@@ -76,6 +76,7 @@ plugin_analytics.dashboards (id text PK, tenant_id text NOT NULL, definition jso
 - Kaynak listesi okunabilir formların taslaklarını ve varsa güncel yayımlarını sayfalar. Şablonlar numaralı eski yayımları da adresler. Araç ve kaynak aynı yetkili şema görünümünü kullanır. Hassas node'lar ve bunların sayfa ve kapsayıcı çocuk listesindeki başvuruları çıkarılır (ADR 1384).
 - Tüm MCP çağrıları audit'e `actor.type = 'apiKey'`, `via: 'mcp'` ile yazılır.
 - Oluşturma ve yayımlama REST ile aynı işlem ve idempotency kayıtlarını kullanır. İki araçta da istemci işlem anahtarı verir. Sonuçta kayıt kimlikleri ve revizyon bilgisi yer alır (ADR 1385).
+- MCP düzenleme onayı 30 dakika geçerlidir ve API anahtarı, kuruluş, form, taslak revizyonu ile işlem içeriğine bağlanır. Önizleme taslağa yazmaz. Uygulama sırasında revizyon veya hook çıktısı değişirse işlem reddedilir (ADR 1386).
 
 ### 2.4 Ödemeler
 
@@ -256,9 +257,16 @@ Bölümler: Başlarken, Form oluşturma, Kurallar (ifade dili referansı, `05`'t
 - Dosyalar: `plugins/mcp/*`, SDK sözleşmesi, ortak form yazma servisleri, MCP sunucu bağlayıcısı ve PostgreSQL entegrasyonu
 - Kabul kriterleri: Yetkili istemci çalışma alanı seçer, şemadan veya AI açıklamasından taslak oluşturur ve beklenen revizyonu yayımlar. Yinelenen anahtar çift kayıt üretmez, farklı içerik ve eski revizyon reddedilir. Araç çıktısı hassas form verisi içermez.
 
+### P8-T04d — MCP form değişikliklerini önizle ve uygula
+- [x] Durum
+- Bağımlılık: P8-T04c
+- Referans: §2.3, `04 §13`, `06`, `07`, ADR 1386
+- Dosyalar: `plugins/mcp/*`, SDK sözleşmesi, ortak taslak servisi, MCP sunucu bağlayıcısı ve PostgreSQL entegrasyonu
+- Kabul kriterleri: Önizleme taslağı değiştirmez. Aynı yetkili API anahtarı değişmeden kalan işlemleri tam revizyonda bir kez uygular. Başka anahtar, değiştirilmiş girdi, süresi dolan onay ve eski revizyon reddedilir. Hassas alanlar önizlemede görünmez.
+
 ### P8-T04 — MCP server
 - [ ] Durum
-- Bağımlılık: P8-T04c
+- Bağımlılık: P8-T04d
 - Referans: §2.3
 - Dosyalar: `plugins/mcp/*`, `docs/adr/*-mcp-transport.md`
 - İş: taşıma, kimlik, araçlar, kaynaklar, audit.

@@ -1,4 +1,4 @@
-import type { FormSchema } from '@wrongform/schema'
+import type { FormSchema, FormSchemaDiff } from '@wrongform/schema'
 
 export interface McpFormListInput {
   readonly limit?: number
@@ -43,6 +43,8 @@ export interface McpRequestServices {
   readonly listFormWorkspaces?: (input: McpFormListInput) => Promise<McpToolOutcome<McpFormWorkspaceList>>
   readonly createForm?: (input: McpFormCreationInput) => Promise<McpToolOutcome<McpFormCreated>>
   readonly publishForm?: (input: McpFormPublicationInput) => Promise<McpToolOutcome<McpFormPublished>>
+  readonly proposeFormChanges?: (input: McpFormProposalInput) => Promise<McpToolOutcome<McpFormProposal>>
+  readonly applyFormChanges?: (input: McpApplyFormChangesInput) => Promise<McpToolOutcome<McpFormChangesApplied>>
 }
 
 export type McpTransport = (headers: Headers, services: McpRequestServices) => Promise<Response>
@@ -86,4 +88,33 @@ export interface McpFormPublished {
   readonly version: number
   readonly draftRev: number
   readonly publishedAt: string
+}
+
+export interface McpFormChanges {
+  readonly formId: string
+  readonly operations: readonly unknown[]
+  readonly label?: string
+}
+
+export interface McpFormProposalInput extends McpFormChanges {
+  readonly expectedDraftRev: number
+}
+
+export interface McpApplyFormChangesInput extends McpFormChanges {
+  readonly confirmation: string
+  readonly idempotencyKey: string
+}
+
+export interface McpFormProposal {
+  readonly confirmation: string
+  readonly expiresAt: string
+  readonly expectedDraftRev: number
+  readonly changes: FormSchemaDiff
+  readonly redacted: boolean
+}
+
+export interface McpFormChangesApplied {
+  readonly formId: string
+  readonly draftRev: number
+  readonly applied: number
 }

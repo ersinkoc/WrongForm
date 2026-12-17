@@ -19,7 +19,8 @@ function baseSchema(value: unknown) {
   return parsed.data
 }
 
-export async function loadDraft(tx: SqlExecutor, scope: FormScope, formId: string, write = false) {
+export async function loadDraft(tx: SqlExecutor, scope: FormScope, formId: string, write = false,
+  permission: 'forms:edit' | 'forms:read' = write ? 'forms:edit' : 'forms:read') {
   const [record] = await tx.query(`
     SELECT f.workspace_id AS "workspaceId", f.title, f.draft_rev::text AS rev, f.draft_schema AS schema
     FROM core.forms f
@@ -29,7 +30,7 @@ export async function loadDraft(tx: SqlExecutor, scope: FormScope, formId: strin
   `, [scope.tenantId, formId])
   if (!record) throw new WfError('forms.not_found', 'The form was not found')
   const row = storedDraft.parse(record)
-  requireFormPermission(scope, write ? 'forms:edit' : 'forms:read', row.workspaceId)
+  requireFormPermission(scope, permission, row.workspaceId)
   return { schema: baseSchema(row.schema), rev: revisionSchema.parse(Number(row.rev)), workspaceId: row.workspaceId, title: row.title }
 }
 

@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { createApiKeyToken, createIdentitySessions, createWrongformKernel, emptySchema, newId, runCoreMigrations } from '@wrongform/kernel'
 import type { DatabasePool, TenantContentRouter } from '@wrongform/kernel'
 import { createHttpApp, createMcpRoutes, createTenantAuthenticator, sessionCookies } from '@wrongform/server'
-import { expect, test } from 'vitest'
+import { expect, test, vi } from 'vitest'
 import { seedRealtimeFormRows } from './draft-realtime-test-fixture.js'
 import { identityDatabase } from './identity-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
@@ -252,6 +252,73 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('creates and publishes 
     })
   })
 
+test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('previews MCP edits and applies only confirmed operations at the saved revision',
+  { timeout: 45_000 }, async () => {
+    await withTestDatabase(async ({ pool }) => {
+      await runCoreMigrations(pool)
+      const { tenantId, formId, userId } = await seedRealtimeFormRows(pool)
+      await seedSnapshots(pool, tenantId, formId, userId)
+      const editor = await issueKey(pool, tenantId, userId, ['forms:edit'])
+      const other = await issueKey(pool, tenantId, userId, ['forms:edit'])
+      const reader = await issueKey(pool, tenantId, userId, ['forms:read'])
+      const confirmation = v.object({ result: v.object({ structuredContent: v.object({ confirmation: v.string() }) }) })
+      const draftRows = 'SELECT draft_rev::text AS rev FROM core.forms WHERE tenant_id = $1 AND id = $2'
+
+      await withMcpApp(pool, editor.token, async ({ callRpc }) => {
+        await pool.query(`INSERT INTO core.tenant_plugins (tenant_id,plugin_id,enabled)
+          VALUES ($1,'mcp',true), ($1,'core-fields',true)`, [tenantId])
+        const tool = (name: string, input: object, token?: string) =>
+          callRpc({ id: 8, method: 'tools/call', params: { name, arguments: input } }, token)
+        const proposal = { formId, expectedDraftRev: 6, label: 'Review form title field',
+          operations: [{ kind: 'node.set', nodeId: 'nd_02', path: ['label', 'en'], value: 'Reviewed public field' }] }
+        expect(await tool('propose_form_changes', proposal, reader.token)).toMatchObject({ error: { code: -32602 } })
+        const preview = await tool('propose_form_changes', proposal)
+        expect(preview).toMatchObject({ result: { structuredContent: { expectedDraftRev: 6, redacted: true, changes: {
+          nodes: [{ id: 'nd_02', kind: 'changed', label: { en: 'Reviewed public field' } }],
+        } } } })
+        expect(JSON.stringify(preview)).not.toContain('nd_03')
+        expect(JSON.stringify(preview)).not.toContain('Private default')
+        expect(await pool.query(draftRows, [tenantId, formId])).toEqual([{ rev: '6' }])
+
+        const key = confirmation.parse(preview).result.structuredContent.confirmation
+        const stalePreview = confirmation.parse(await tool('propose_form_changes', proposal)).result.structuredContent.confirmation
+        const apply = { formId, operations: proposal.operations, label: proposal.label, confirmation: key, idempotencyKey: 'reviewed-edit' }
+        for (const [changes, credential] of [[{}, other.token], [{ label: 'Changed label' }, editor.token],
+          [{ operations: [{ ...proposal.operations[0], value: 'Changed payload' }] }, editor.token],
+          [{ confirmation: key.replace(/\.[^.]+$/u, '.' + 'A'.repeat(43)) }, editor.token]] as const) {
+          expect(await tool('apply_form_changes', { ...apply, ...changes }, credential)).toMatchObject({
+            result: { isError: true, structuredContent: { error: 'validation.mcp_confirmation' } },
+          })
+        }
+        expect(await tool('propose_form_changes', { ...proposal, operations: [
+          { kind: 'node.unset', nodeId: 'nd_03', path: ['sensitive'] },
+        ] })).toMatchObject({ result: { isError: true, structuredContent: { error: 'validation.mcp_sensitive_node' } } })
+        expect(await tool('propose_form_changes', { ...proposal, operations: [
+          { kind: 'node.set', nodeId: 'nd_02', path: ['logic', 'visible'], value: 'unknown_referenced_field' },
+        ] })).toMatchObject({ result: { isError: true, structuredContent: { error: 'validation.mcp_draft_invalid' } } })
+
+        const [result, duplicate] = await Promise.all([tool('apply_form_changes', apply), tool('apply_form_changes', apply)])
+        expect(result).toMatchObject({ result: { structuredContent: { formId, draftRev: 7, applied: 1 } } })
+        expect(duplicate).toEqual(result)
+        expect(await tool('apply_form_changes', { ...apply, confirmation: stalePreview, idempotencyKey: 'stale-edit' })).toMatchObject({
+          result: { isError: true, structuredContent: { error: 'conflict.stale' } },
+        })
+        expect(await pool.query('SELECT source, actor_id FROM core.form_ops WHERE tenant_id = $1 AND form_id = $2', [tenantId, formId]))
+          .toEqual([{ source: 'mcp', actor_id: editor.id }])
+
+        const expiring = { ...proposal, expectedDraftRev: 7, operations: [{ ...proposal.operations[0], value: 'Another reviewed label' }] }
+        const expired = confirmation.parse(await tool('propose_form_changes', expiring)).result.structuredContent.confirmation
+        try {
+          vi.setSystemTime(new Date(Date.now() + 31 * 60 * 1000))
+          expect(await tool('apply_form_changes', { ...apply, operations: expiring.operations, confirmation: expired,
+            idempotencyKey: 'expired-edit' })).toMatchObject({
+            result: { isError: true, structuredContent: { error: 'validation.mcp_confirmation_expired' } },
+          })
+        } finally { vi.useRealTimers() }
+        expect(await pool.query(draftRows, [tenantId, formId])).toEqual([{ rev: '7' }])
+      }, undefined, { draftReviewKey: new Uint8Array(32).fill(38) }, true)
+    })
+  })
 
 function getForm(formId: string, input: { version?: number; includeSchema?: boolean } = {}) {
   return { id: 4, method: 'tools/call', params: { name: 'get_form', arguments: { formId, ...input } } }

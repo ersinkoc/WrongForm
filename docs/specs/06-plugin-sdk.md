@@ -493,6 +493,8 @@ Yerleşik MCP eklentisinin `mcp.streamable-http` servisi `McpTransport` tipini u
 
 `listFormWorkspaces`, `createForm` ve `publishForm` yalnız ilgili API anahtarı izinlerine göre sağlanır. Yazma işlemleri başarılıysa taslak veya yayın üstverisi döndürür. Beklenen izin, doğrulama ve çakışma hataları sabit hata koduyla döner. Bkz. [ADR 1385](../adr/1385-mcp-form-creation-and-publication.md).
 
+`proposeFormChanges` kaydedilmiş taslak revizyonunda op listesini doğrular ve hassas alanları içermeyen fark ile imzalı onayı döndürür. `applyFormChanges` aynı op listesi ve onay ile tam revizyonu uygular. Sonuçta sadece form kimliği, revizyon ve kaydedilen işlem sayısı vardır. Bkz. [ADR 1386](../adr/1386-confirm-mcp-form-edits.md).
+
 `ctx.exports.register` etkin eklentinin çıktı biçimini kaydeder. `ExportWriteInput` sıralı kolonları, eşzamansız satırları, isteğe bağlı dosyaları, `locale` dilini ve biçimin doğruladığı `options` değerini taşır. Yazıcı hedef akışı kapatır veya hata ile iptal eder. `ctx.exports.deflateRaw` ham Deflate baytlarını hedefin talebine bağlı olarak üretir. Okuma kesildiğinde giriş akışı kapanır. Opsiyonel `tables` akışı, kendi adı, kolonları ve satırları olan ek tablolar taşır. `ExportColumn.format` elektronik tablo için `date` veya `datetime` değerini alabilir. Özel veriye erişim ve kolon seçimi yazıcı çağrılmadan önce çekirdek işinde yapılır. Bkz. [ADR 0428](../adr/0428-streamed-export-formats.md).
 
 `exports-core/zip` varsayılan olarak `responses.csv` ve tekrar tablolarını CSV olarak yazar. `options.tableFormat` değeri `json` olduğunda aynı tablolar `responses.json` ve `.json` tekrar girdileri olarak biçimlenir. Eklenti iki biçimde de dosya akışlarını ZIP girdilerine ekler. Bkz. [ADR 0463](../adr/0463-json-tables-in-zip.md).

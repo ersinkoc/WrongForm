@@ -6,6 +6,7 @@ import { withFormScope } from '../forms/form-access.js'
 import { createFormList, createFormWorkspaceList } from '../forms/form-routes.js'
 import { createMcpFormAuthoring, mcpToolOutcome } from './form-authoring.js'
 import type { McpAuthoringOptions } from './form-authoring.js'
+import { createMcpFormEdits } from './form-edits.js'
 import { createMcpFormSnapshots } from './form-snapshots.js'
 
 const path = '/api/v1/plugins/mcp/mcp' as const
@@ -28,9 +29,9 @@ export function createMcpRoutes(kernel: McpHost, transport: () => McpTransport |
   const list = createFormList(kernel, content)
   const getForm = createMcpFormSnapshots(kernel, content)
   const listWorkspaces = createFormWorkspaceList(kernel)
-  const authoring = !content || content.write
-    ? createMcpFormAuthoring(kernel, content?.write ? { read: content.read, write: content.write } : undefined, options)
-    : undefined
+  const writable = content?.write ? { read: content.read, write: content.write } : undefined
+  const authoring = !content || writable ? createMcpFormAuthoring(kernel, writable, options) : undefined
+  const edits = authoring && options.draftReviewKey && createMcpFormEdits(kernel, options.draftReviewKey, writable)
 
   async function authorize({ request }: HttpRequest) {
     if (kernel.requests.require().actor?.kind !== 'apiKey') throw new WfError('auth.forbidden', 'A tenant API key is required')
@@ -96,6 +97,7 @@ export function createMcpRoutes(kernel: McpHost, transport: () => McpTransport |
           ...(authoring && { createForm: input => authoring.createForm(input, request.signal) }),
         }),
         ...(authoring && can(permissions, 'forms:publish') && { publishForm: authoring.publishForm }),
+        ...(edits && can(permissions, 'forms:edit') && edits),
       })
     },
   }, ...(['get', 'delete'] as const).map(method => ({

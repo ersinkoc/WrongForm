@@ -1,7 +1,7 @@
 import { isDeepStrictEqual } from 'node:util'
 import { v } from '@oxog/vld'
 import { apply, formRestoreResultSchema, planFormRestore, transactionSchema, transformTx } from '@wrongform/builder-core'
-import type { FormRestoreInput, NodeRegistry, Op, OpEnvelope, RevisionedOp, Transaction } from '@wrongform/builder-core'
+import type { FormRestoreInput, FormSchema, NodeRegistry, Op, OpEnvelope, RevisionedOp, Transaction } from '@wrongform/builder-core'
 import { migrateSchema, newId, WfError } from '@wrongform/kernel'
 import type { SqlExecutor, TenantContentRouter, WrongformKernel } from '@wrongform/kernel'
 import { draftEnvelopeSchema, draftRequestSchema, revisionSchema } from '../../api/schemas/drafts.js'
@@ -10,6 +10,7 @@ import { requireFormPermission, requireFormWorkspace, withFormReadScope, withFor
 import type { FormScope } from '../forms/form-access.js'
 import { replayCreation } from '../tenancy/creation-requests.js'
 import { checkDraftSchema } from '../builder-catalog/draft-check.js'
+import { activeDraftFunctions, activeDraftValidators, referencedDraftValidators } from '../scripts/draft-functions.js'
 import { loadDraft, publicHistory, readDraftHistory, restoreBase, resync } from './draft-history.js'
 import { draftReceiptIdentity, replayDraftReceipt, writeDraftReceipt } from './draft-receipts.js'
 import { draftNodeRegistry } from './draft-registry.js'
@@ -18,6 +19,39 @@ type DraftKernel = Pick<WrongformKernel, 'requests' | 'events' | 'hooks' | 'regi
 type Draft = Awaited<ReturnType<typeof loadDraft>>
 type CommitRow = RevisionedOp & { readonly inverse: readonly Op[] }
 const publishedSnapshot = v.strictObject({ version: v.number().int().positive(), schema: v.unknown() })
+
+function validateTransaction(request: DraftRequest) {
+  const { baseRev, tx: body } = request
+  const validated = transactionSchema.safeParse({ ...body, baseRev })
+  if (!validated.success) throw new WfError('validation.failed', 'The transaction failed validation', { issues: validated.error.issues })
+  if (validated.data.ops.some(({ op }) => op.kind === 'form.restore')) {
+    throw new WfError('validation.form_restore_route', 'The version restore route is required for this operation')
+  }
+  return validated.data
+}
+
+async function validateMcpChanges(tx: SqlExecutor, tenantId: string, before: FormSchema, after: FormSchema,
+  registries: DraftKernel['registries'], enabled: ReadonlySet<string>) {
+  if (isDeepStrictEqual(before, after)) throw new WfError('validation.mcp_no_changes', 'The proposal does not change the draft')
+  for (const node of Object.values(before.nodes)) {
+    if (node.kind !== 'field' || !node.sensitive) continue
+    const updated = after.nodes[node.id]
+    if (updated && (updated.kind !== 'field' || !updated.sensitive)) {
+      throw new WfError('validation.mcp_sensitive_node', 'A sensitive field must remain protected')
+    }
+  }
+  const functions = await activeDraftFunctions(tx, tenantId)
+  const needValidators = referencedDraftValidators(after).size > 0 || referencedDraftValidators(before).size > 0
+  const validators = needValidators ? await activeDraftValidators(tx, tenantId) : undefined
+  const errors = checkDraftSchema(after, registries, enabled, functions, validators).filter(issue => issue.severity === 'error')
+  if (!errors.length) return
+  const identity = ({ code, path }: (typeof errors)[number]) => JSON.stringify([code, path])
+  const existing = new Set(checkDraftSchema(before, registries, enabled, functions, validators)
+    .filter(issue => issue.severity === 'error').map(identity))
+  if (errors.some(issue => !existing.has(identity(issue)))) {
+    throw new WfError('validation.mcp_draft_invalid', 'The proposal introduces a form validation error')
+  }
+}
 
 function prepareCommit(initial: Draft, txId: string, ops: readonly OpEnvelope[], registry: NodeRegistry) {
   const rows: CommitRow[] = []
@@ -98,6 +132,23 @@ export function createDraftService(kernel: DraftKernel, router?: Pick<TenantCont
   const withScope = withFormScope(kernel, router)
   const read = withFormReadScope(kernel, router)
   return {
+    previewMcpTransaction(formId: string, request: DraftRequest) {
+      const input = validateTransaction(request)
+      return read(async (tx, scope, authority) => {
+        const draft = await loadDraft(tx, scope, formId, false, 'forms:edit')
+        if (tx !== authority) await requireFormWorkspace(authority, scope, 'forms:edit', draft.workspaceId)
+        if (draft.rev !== input.baseRev) throw new WfError('conflict.stale', 'The form draft has changed')
+        const enabled = await kernel.enabledTenantPlugins(scope.tenantId, authority)
+        const registry = draftNodeRegistry(kernel.registries, enabled)
+        const projected = transformTx(draft.schema, input, [], registry)
+        if (!projected.success) throw new WfError('validation.mcp_draft_invalid', 'An operation in the proposal is invalid')
+        const ops = projected.data.transaction.ops
+        if (!isDeepStrictEqual(ops, input.ops)) throw new WfError('conflict.mcp_proposal_changed', 'Validation changed the proposal')
+        const { schema } = prepareCommit(draft, input.txId, ops, registry)
+        await validateMcpChanges(tx, scope.tenantId, draft.schema, schema, kernel.registries, enabled)
+        return { before: draft.schema, after: schema }
+      })
+    },
     getDraft(formId: string) {
       return read(async (tx, scope) => {
         const { schema, rev } = await loadDraft(tx, scope, formId)
@@ -140,14 +191,10 @@ export function createDraftService(kernel: DraftKernel, router?: Pick<TenantCont
           })
       })
     },
-    submitTransaction(formId: string, request: DraftRequest, idempotencyKey: string | null = null): Promise<DraftReceipt> {
-      const { baseRev, tx: body } = request
-      const validated = transactionSchema.safeParse({ ...body, baseRev })
-      if (!validated.success) throw new WfError('validation.failed', 'The transaction failed validation', { issues: validated.error.issues })
-      const input = validated.data
-      if (input.ops.some(({ op }) => op.kind === 'form.restore')) {
-        throw new WfError('validation.form_restore_route', 'The version restore route is required for this operation')
-      }
+    submitTransaction(formId: string, request: DraftRequest, idempotencyKey: string | null = null,
+      validateReviewedMcp = false): Promise<DraftReceipt> {
+      const input = validateTransaction(request)
+      const { baseRev } = input
       const identity = draftReceiptIdentity(request, idempotencyKey)
       return withScope(async (tx, scope, authority) => {
         const draft = await loadDraft(tx, scope, formId, true)
@@ -180,6 +227,7 @@ export function createDraftService(kernel: DraftKernel, router?: Pick<TenantCont
         const transformed = envelopes.filter(({ opId, op }) => !isDeepStrictEqual(originals.get(opId), op)).map(({ opId }) => opId)
         if (exactRevision && transformed[0]) return reject({ opId: transformed[0], code: input.mode === 'compensation' ? 'compensation_modified' : 'transaction_modified' })
         const commit = prepareCommit(draft, input.txId, envelopes, registry)
+        if (validateReviewedMcp) await validateMcpChanges(tx, scope.tenantId, draft.schema, commit.schema, kernel.registries, enabled)
         await writeCommit(tx, scope, formId, input, commit)
         const receipt = { rev: commit.rev, applied: publicHistory(commit.rows), transformed, rejected: [] }
         await writeDraftReceipt(tx, scope, formId, identity, receipt)

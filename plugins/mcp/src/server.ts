@@ -49,6 +49,16 @@ const formPublicationArguments = v.strictObject({
   formId: formIdSchema, idempotencyKey, expectedDraftRev: v.number().int().min(0).max(Number.MAX_SAFE_INTEGER),
   notes: v.string().max(2000).exactOptional(),
 })
+const formChangesShape = {
+  formId: formIdSchema, operations: v.array(v.record(v.string(), v.json())).min(1).max(128),
+  label: v.string().max(200).exactOptional(),
+}
+const proposalArguments = v.strictObject({
+  ...formChangesShape, expectedDraftRev: formPublicationArguments.shape.expectedDraftRev,
+})
+const applyArguments = v.strictObject({
+  ...formChangesShape, confirmation: v.string().min(1).max(1444), idempotencyKey,
+})
 const listFormsTool = {
   name: 'list_forms', description: 'List forms the organization API key can read.',
   inputSchema: listFormsArguments.toJSONSchema(), annotations: { readOnlyHint: true },
@@ -68,6 +78,14 @@ const createFormTool = {
 const publishFormTool = {
   name: 'publish_form', description: 'Publish an existing saved draft at the specified revision. Use a unique idempotency key for each publication.',
   inputSchema: formPublicationArguments.toJSONSchema(), annotations: { idempotentHint: true },
+}
+const proposeFormChangesTool = {
+  name: 'propose_form_changes', description: 'Validate draft operations and preview their differences at an exact revision.',
+  inputSchema: proposalArguments.toJSONSchema(), annotations: { readOnlyHint: true },
+}
+const applyFormChangesTool = {
+  name: 'apply_form_changes', description: 'Save the same operations approved in a form change preview.',
+  inputSchema: applyArguments.toJSONSchema(), annotations: { idempotentHint: true },
 }
 const resourceTemplates = [
   { uriTemplate: 'wrongform://forms/{id}/schema', name: 'form-draft', title: 'Form draft', mimeType: 'application/json' },
@@ -115,6 +133,18 @@ function authoringResult(id: RpcId, result: Record<string, unknown>, modern: boo
 }
 
 async function callTool(params: v.infer<typeof paramsSchema> | undefined, services: McpRequestServices, id: RpcId, modern: boolean) {
+  if (params?.name === proposeFormChangesTool.name && services.proposeFormChanges) {
+    const parsed = proposalArguments.safeParse(params.arguments)
+    if (!parsed.success) return fault(id, -32602, 'Invalid propose_form_changes arguments', 200)
+    const { label, ...input } = parsed.data
+    return authoringResult(id, { ...await services.proposeFormChanges({ ...input, ...(label !== undefined && { label }) }) }, modern)
+  }
+  if (params?.name === applyFormChangesTool.name && services.applyFormChanges) {
+    const parsed = applyArguments.safeParse(params.arguments)
+    if (!parsed.success) return fault(id, -32602, 'Invalid apply_form_changes arguments', 200)
+    const { label, ...input } = parsed.data
+    return authoringResult(id, { ...await services.applyFormChanges({ ...input, ...(label !== undefined && { label }) }) }, modern)
+  }
   if (params?.name === createFormTool.name && services.createForm) {
     const parsed = formCreationArguments.safeParse(params.arguments)
     if (!parsed.success) return fault(id, -32602, 'Invalid create_form arguments', 200)
@@ -241,10 +271,12 @@ export const handleMcp: McpTransport = async (headers, services) => {
       break
     case 'tools/list':
       return resolveResult(id, { tools: [
+        ...(services.applyFormChanges ? [applyFormChangesTool] : []),
         ...(services.createForm ? [createFormTool] : []),
         ...(services.getForm ? [getFormTool] : []),
         ...(services.listFormWorkspaces ? [listWorkspacesTool] : []),
         ...(services.listForms ? [listFormsTool] : []),
+        ...(services.proposeFormChanges ? [proposeFormChangesTool] : []),
         ...(services.publishForm ? [publishFormTool] : []),
       ],
         ...(modern && privateUncached) }, modern)

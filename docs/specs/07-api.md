@@ -26,6 +26,8 @@ OIDC oturumunda `/api/v1/me` yalnız giriş yapılan kuruluşun üyeliğini dön
 
 `list_form_workspaces` form oluşturulabilen çalışma alanlarını sayfalar. `create_form`, `title`, `workspaceId`, `idempotencyKey` ve şema veya açıklama içeren `source` ister. Açıklama ile oluşturma `ai:use` iznini ve yapılandırılmış Builder AI sağlayıcısını kullanır. `publish_form`, `formId`, `expectedDraftRev`, `idempotencyKey` ve isteğe bağlı `notes` alır. Form taslak olarak oluşturulur. Yayın, belirtilen revizyona uygulanır. Bkz. [ADR 1385](../adr/1385-mcp-form-creation-and-publication.md).
 
+`propose_form_changes`, `formId`, `expectedDraftRev`, `operations` ve isteğe bağlı `label` alır. `apply_form_changes` aynı formu, işlem listesini ve etiketi, önizlemeden gelen `confirmation` ve istemci `idempotencyKey` değeriyle gönderir. Onay, çağrıyı yapan API anahtarına bağlanır ve 30 dakika sonra sona erer. Uygulama yalnız önizlenen revizyon üstünde yapılır. Bkz. [ADR 1386](../adr/1386-confirm-mcp-form-edits.md).
+
 ## 2. Ortak kurallar
 
 Sabit biçimli özel görsel, PDF ve DOCX yüklemelerinde `X-WF-Filename` uzantısı, `Content-Type` ve içerikten saptanan tür aynı biçimi göstermelidir. Uzantı büyük/küçük harfe duyarsızdır. PNG için `.png`, JPEG için `.jpg`, `.jpeg`, `.jpe` ve `.jfif`, WebP için `.webp`, PDF için `.pdf`, DOCX için `.docx` kabul edilir. Desteklenmeyen `Content-Type` için 415 döner. Uzantı veya içerik uyuşmazlığı özel depoya yazımdan önce `422 validation.upload_type` olarak döner. [Yükleme politikası](../security/file-uploads.md) · [ADR 1151](../adr/1151-validate-typed-upload-extensions.md)

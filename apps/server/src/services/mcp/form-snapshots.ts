@@ -7,10 +7,13 @@ import { requireFormWorkspace, withFormReadScope } from '../forms/form-access.js
 import { loadForm } from '../forms/form-records.js'
 import type { TenantManagementKernel } from '../tenancy/tenant-management.js'
 
-function projectSchema(schema: FormSchema) {
-  const hidden = new Set(Object.values(schema.nodes)
+export function sensitiveNodeIds(schema: FormSchema) {
+  return new Set(Object.values(schema.nodes)
     .filter(node => node.kind === 'field' && node.sensitive === true)
     .map(node => node.id))
+}
+
+export function projectSchema(schema: FormSchema, hidden: ReadonlySet<NodeId> = sensitiveNodeIds(schema)) {
   if (hidden.size === 0) return { schema, redacted: false }
   const visibleChildren = (children: readonly NodeId[]) => children.filter(id => !hidden.has(id))
   const nodes: [NodeId, Node][] = []

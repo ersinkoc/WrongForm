@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import type { StepContext as WorkflowStepContext, TaskRecord as WorkflowTaskRecord } from '@wrongform/plugin-sdk'
-import type { McpFormCreationInput, McpFormListInput, McpFormPublicationInput, McpFormSnapshot, McpFormSnapshotInput, McpTransport } from '@wrongform/plugin-sdk'
+import type { McpApplyFormChangesInput, McpFormChanges, McpFormCreationInput, McpFormListInput, McpFormProposalInput,
+  McpFormPublicationInput, McpFormSnapshot, McpFormSnapshotInput, McpTransport } from '@wrongform/plugin-sdk'
 import type { AiChatRequest, AiChunk, AiFeature, AiToolCall, ClamAvScan, ExportColumn, ExportFile, ExportRow, ExportTable, FormProofChallenge, FormProofFactory, FormProofScope, FormProofSolution, FormSubmissionGuard, MagicLinkIdentity, NotifyFacade, OllamaTransport, PdfRendererTransport, PluginLogger, PrintModel, StorageDriver, TotpProvider } from '@wrongform/plugin-sdk'
 import metadata from '../package.json' with { type: 'json' }
 import { RequestContextStore } from './context/request-context.js'
@@ -36,7 +37,8 @@ import { ServiceRegistry } from './services/registry.js'
 
 export * from './ids.js'
 export type { WorkflowStepContext, WorkflowTaskRecord }
-export type { McpFormCreationInput, McpFormListInput, McpFormPublicationInput, McpFormSnapshot, McpFormSnapshotInput, McpTransport }
+export type { McpApplyFormChangesInput, McpFormChanges, McpFormCreationInput, McpFormListInput, McpFormProposalInput,
+  McpFormPublicationInput, McpFormSnapshot, McpFormSnapshotInput, McpTransport }
 export type { AiChatRequest, AiChunk, AiFeature, AiToolCall, ClamAvScan, ExportColumn, ExportFile, ExportRow, ExportTable, FormProofChallenge, FormProofFactory, FormProofScope, FormProofSolution, FormSubmissionGuard, PrintModel, StorageDriver }
 export { createJsonLogWriter } from './logging/json-log-writer.js'
 export * from './errors.js'
