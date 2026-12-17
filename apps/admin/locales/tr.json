@@ -451,6 +451,8 @@
   "inbox.analysisReviewEmpty": "Bu öneriler düzenlenebilir alanlarda değişiklik oluşturmuyor.",
   "inbox.answers": "Yanıt",
   "inbox.paymentTab": "Ödeme",
+  "inbox.paymentStatus": "Ödeme durumu",
+  "inbox.paymentNone": "Ödeme yok",
   "inbox.paymentAmount": "Ödeme tutarı",
   "inbox.paymentRefundedTotal": "Toplam iade",
   "inbox.paymentAuthorized": "Provizyon alındı",

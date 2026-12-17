@@ -100,7 +100,7 @@ function DrawerContent({ item, pluginActions, onActionApplied, editableStatuses,
     </header>
     {message && <p className="mx-5 rounded-lg bg-(--wf-color-primary)/5 px-3 py-2 text-sm sm:mx-7" role="status">{message}</p>}
     <SubmissionContent key={revision + ':' + (linkedNote ?? linkedTask ?? '')} id={item.id} linkedNote={linkedNote} linkedTask={linkedTask} editableStatuses={editableStatuses} canComment={canComment} canReadDocuments={canReadDocuments} canRegenerateDocuments={canRegenerateDocuments} canManageWorkflows={canManageWorkflows}
-      onHidden={onHidden} onRestoreFocus={() => closeButton.current?.focus()}
+      onHidden={onHidden} onRestoreFocus={() => closeButton.current?.focus()} onPaymentUpdated={onActionApplied}
       onNoteAdded={() => setMessage(t('inbox.teamNoteAdded'))} onValuesSaved={() => {
         setMessage(t('inbox.responseValuesSaved'))
         onActionApplied?.()
@@ -111,7 +111,7 @@ function DrawerContent({ item, pluginActions, onActionApplied, editableStatuses,
   </>
 }
 
-function SubmissionContent({ id, linkedNote, linkedTask, editableStatuses, canComment, canReadDocuments, canRegenerateDocuments, canManageWorkflows, onNoteAdded, onMetadataSaved, onValuesSaved, onHidden, onRestoreFocus }: {
+function SubmissionContent({ id, linkedNote, linkedTask, editableStatuses, canComment, canReadDocuments, canRegenerateDocuments, canManageWorkflows, onNoteAdded, onMetadataSaved, onValuesSaved, onHidden, onRestoreFocus, onPaymentUpdated }: {
   readonly id: string
   readonly linkedNote: string | undefined
   readonly linkedTask: string | undefined
@@ -123,6 +123,7 @@ function SubmissionContent({ id, linkedNote, linkedTask, editableStatuses, canCo
   readonly onNoteAdded: () => void
   readonly onMetadataSaved: () => void
   readonly onValuesSaved: () => void
+  readonly onPaymentUpdated: (() => void) | undefined
   readonly onHidden: (() => void) | undefined
   readonly onRestoreFocus: () => void
 }) {
@@ -173,7 +174,8 @@ function SubmissionContent({ id, linkedNote, linkedTask, editableStatuses, canCo
     </div>
     <Tabs.Content value="answers"><SnapshotAnswers detail={detail} /></Tabs.Content>
     <Tabs.Content value="files"><Attachments files={detail.files} /></Tabs.Content>
-    {detail.payment && <Tabs.Content value="payment"><PaymentPanel id={id} payment={detail.payment} canRefund={canRefund} onReload={reload} /></Tabs.Content>}
+    {detail.payment && <Tabs.Content value="payment"><PaymentPanel id={id} payment={detail.payment} canRefund={canRefund}
+      onReload={() => { reload(); onPaymentUpdated?.() }} /></Tabs.Content>}
     {showAnalysis && etag && <Tabs.Content value="analysis"><AiPanel key={etag} detail={detail} etag={etag} onReload={reload}
       {...(canEditValues && { onReview: (selection: ExtractionReview) => {
         setReview(selection)

@@ -24,8 +24,13 @@ export const submissionSummarySchema = v.strictObject({
 export const submissionQueryFieldSchema = v.strictObject({
   field: queryFieldSchema, kind: v.enum(queryKinds), label: textSchema.exactOptional(),
 })
-export const submissionListItemSchema = submissionSummarySchema.extend({
+const recordedPaymentStates = ['authorized', 'captured', 'partially_refunded', 'refunded'] as const
+export const inboxPaymentStatusSchema = v.enum(['none', ...recordedPaymentStates])
+export type InboxPaymentStatus = v.infer<typeof inboxPaymentStatusSchema>
+export const submissionListItemSchema = v.strictObject({
+  ...submissionSummarySchema.shape,
   cells: v.record(v.string(), v.unknown()), truncatedColumns: v.array(queryFieldSchema),
+  paymentStatus: inboxPaymentStatusSchema.exactOptional(),
 })
 export const inboxWorkflowStatusSchema = v.enum(['running', 'waiting', 'completed', 'cancelled', 'failed'])
 export const inboxWorkflowStepSchema = v.string().regex(/^wfl_[0-9A-HJKMNP-TV-Z]{26}:st_[A-Za-z0-9_]{1,64}$/u)
@@ -37,6 +42,7 @@ export interface WorkflowInboxFilter {
 
 export const submissionsPageSchema = v.strictObject({
   workflowSteps: v.array(inboxWorkflowOption).exactOptional(),
+  hasPayments: v.boolean().exactOptional(),
   items: v.array(submissionListItemSchema), nextCursor: v.string().nullable(), fields: v.array(submissionQueryFieldSchema),
   latestNumber: latestSubmissionNumberSchema,
   form: v.strictObject({
@@ -75,7 +81,7 @@ export const paymentRefundReceiptSchema = v.strictObject({
 export type PaymentRefundReceipt = v.infer<typeof paymentRefundReceiptSchema>
 export const submissionPaymentSchema = v.strictObject({
   amountMinor: paymentRefundReceiptSchema.shape.amountMinor, currency: paymentRefundReceiptSchema.shape.currency,
-  status: v.enum(['authorized', 'captured', 'partially_refunded', 'refunded']),
+  status: v.enum(recordedPaymentStates),
   refundedMinor: paymentAmount,
   refunds: v.array(v.strictObject({
     refundId: paymentRefundIdSchema, amountMinor: paymentAmount.positive(),

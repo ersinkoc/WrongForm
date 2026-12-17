@@ -451,6 +451,8 @@
   "inbox.analysisReviewEmpty": "These suggestions do not change any available fields.",
   "inbox.answers": "Answers",
   "inbox.paymentTab": "Payment",
+  "inbox.paymentStatus": "Payment status",
+  "inbox.paymentNone": "No payment",
   "inbox.paymentAmount": "Payment amount",
   "inbox.paymentRefundedTotal": "Total refunded",
   "inbox.paymentAuthorized": "Authorized",

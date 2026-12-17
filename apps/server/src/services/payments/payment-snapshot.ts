@@ -1,28 +1,41 @@
 import { submissionPaymentSchema } from '@wrongform/builder-core/query'
+import { v } from '@oxog/vld'
 import type { SqlExecutor } from '@wrongform/kernel'
+
+export const paymentStateSql = `CASE
+  WHEN refunded.amount = p.amount_minor THEN 'refunded'
+  WHEN refunded.amount > 0 THEN 'partially_refunded'
+  WHEN p.mode = 'capture' OR provider.captured THEN 'captured'
+  ELSE 'authorized'
+END`
+
+export const paymentTotalsSql = `
+  CROSS JOIN LATERAL (
+    SELECT max(e.amount_minor) FILTER (WHERE e.status = 'refunded') AS refunded,
+      bool_or(e.status = 'captured') AS captured
+    FROM core.payment_provider_events e
+    WHERE e.tenant_id = p.tenant_id AND e.payment_id = p.id AND e.currency = p.currency
+  ) provider
+  CROSS JOIN LATERAL (
+    SELECT least(p.amount_minor, greatest(0, provider.refunded, sum(r.amount_minor))) AS amount
+    FROM core.payment_refunds r
+    WHERE r.tenant_id = p.tenant_id AND r.payment_id = p.id AND r.currency = p.currency AND r.status = 'succeeded'
+  ) refunded`
+
+export async function formHasPayments(tx: SqlExecutor, tenantId: string, formId: string) {
+  const [record] = await tx.query(`SELECT EXISTS (
+    SELECT 1 FROM core.payment_intents WHERE tenant_id = $1 AND form_id = $2 AND consumed_by IS NOT NULL
+  ) AS present`, [tenantId, formId])
+  return v.object({ present: v.boolean() }).parse(record).present
+}
 
 export async function readPaymentSnapshot(tx: SqlExecutor, tenantId: string, formId: string, submissionId: string) {
   const [record] = await tx.query(`
     SELECT p.amount_minor::float8 AS "amountMinor", p.currency, refunded.amount::float8 AS "refundedMinor",
-      CASE
-        WHEN refunded.amount = p.amount_minor THEN 'refunded'
-        WHEN refunded.amount > 0 THEN 'partially_refunded'
-        WHEN p.mode = 'capture' OR provider.captured THEN 'captured'
-        ELSE 'authorized'
-      END AS status,
+      ${paymentStateSql} AS status,
       coalesce(history.refunds, '[]'::jsonb) AS refunds
     FROM core.payment_intents p
-    CROSS JOIN LATERAL (
-      SELECT max(e.amount_minor) FILTER (WHERE e.status = 'refunded') AS refunded,
-        bool_or(e.status = 'captured') AS captured
-      FROM core.payment_provider_events e
-      WHERE e.tenant_id = p.tenant_id AND e.payment_id = p.id AND e.currency = p.currency
-    ) provider
-    CROSS JOIN LATERAL (
-      SELECT least(p.amount_minor, greatest(0, provider.refunded, sum(r.amount_minor))) AS amount
-      FROM core.payment_refunds r
-      WHERE r.tenant_id = p.tenant_id AND r.payment_id = p.id AND r.currency = p.currency AND r.status = 'succeeded'
-    ) refunded
+    ${paymentTotalsSql}
     CROSS JOIN LATERAL (
       SELECT jsonb_agg(jsonb_build_object(
         'refundId', id, 'amountMinor', amount_minor, 'status', status,

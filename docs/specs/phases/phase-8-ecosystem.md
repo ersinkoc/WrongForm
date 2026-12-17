@@ -366,9 +366,9 @@ Bölümler: Başlarken, Form oluşturma, Kurallar (ifade dili referansı, `05`'t
 - Kabul kriterleri: Yetkili kullanıcı tutarı ve para birimini görerek tam veya kısmi iadeyi onaylar. Sağlayıcıda bekleyen iade, sayfa yeniden açıldığında yerel kimliğiyle kontrol edilir. Kontrol yeni iade oluşturmaz.
 
 ### P8-T05h — Gelen kutusunda ödeme durumunu listele ve filtrele
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P8-T05hb
-- Referans: §2.4, `07`, ADR 1399
+- Referans: §2.4, `07`, ADR 1399, ADR 1401
 - Dosyalar: gelen kutusu liste ekranı, ödeme durumu sorgusu ve istemci SDK'sı
 - Kabul kriterleri: Ödeme durumu listede görünür ve filtrelenebilir. Filtre sayfalama boyunca korunur.
 

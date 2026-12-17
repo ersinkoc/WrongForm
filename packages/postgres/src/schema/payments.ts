@@ -27,6 +27,7 @@ export const paymentIntents = core.table('payment_intents', {
   unique('payment_intents_tenant_id_session_id_quote_hash_key').on(table.tenantId, table.sessionId, table.quoteHash),
   unique('payment_intents_tenant_id_provider_provider_intent_id_key').on(table.tenantId, table.provider, table.providerIntentId),
   unique('payment_intents_tenant_id_consumed_by_key').on(table.tenantId, table.consumedBy),
+  index('payment_intents_inbox_idx').on(table.tenantId, table.formId, table.consumedBy).where(sql`${table.consumedBy} IS NOT NULL`),
   check('payment_intents_id_check', sql`${table.id} ~ '^pmt_[0-9A-HJKMNP-TV-Z]{26}$'`),
   check('payment_intents_quote_hash_check', sql`${table.quoteHash} ~ '^[0-9a-f]{64}$'`),
   check('payment_intents_provider_binding_check', sql`${table.providerBinding} ~ '^[0-9a-f]{64}$'`),

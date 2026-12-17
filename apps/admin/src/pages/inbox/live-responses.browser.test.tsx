@@ -26,6 +26,61 @@ function row(number: number): SubmissionListItem {
   }
 }
 
+test('displays payment states and keeps the selected payment filter across result pages', async () => {
+  const requests: URL[] = []
+  const fetch = vi.fn<typeof globalThis.fetch>(async input => {
+    const url = new URL(String(input), location.origin)
+    if (url.pathname.endsWith('/views')) return Response.json({ items: [], nextCursor: null })
+    if (url.pathname.endsWith('/inbox-actions')) return Response.json({ items: [] })
+    requests.push(url)
+    const cursor = url.searchParams.get('cursor')
+    const filtered = url.searchParams.get('paymentStatus') === 'captured'
+    const listing: SubmissionsPage = {
+      latestNumber: 3, hasPayments: true,
+      form: { id: formId, title: 'Requests', workspaceId: 'ws_' + '1'.repeat(26), statuses: [] },
+      items: cursor ? [{ ...row(1), paymentStatus: 'captured' }] : filtered ? [{ ...row(2), paymentStatus: 'captured' }]
+        : [{ ...row(3), paymentStatus: 'refunded' }, { ...row(2), paymentStatus: 'captured' }],
+      fields: [{ field: 'number', kind: 'number' }], nextCursor: cursor ? null : 'next-response-page',
+    }
+    return Response.json(listing)
+  })
+  const host = document.createElement('main')
+  document.body.append(host)
+  const root = createRoot(host)
+  const original = window.location.href
+  vi.stubGlobal('fetch', fetch)
+  vi.stubGlobal('WebSocket', class { close() {} })
+  window.history.replaceState(null, '', formInboxPath(formId))
+  try {
+    flushSync(() => root.render(<I18nProvider i18n={createAdminI18n('en')}><TenantScope profile={profile}>
+      <FormInbox />
+    </TenantScope></I18nProvider>))
+    const table = page.getByRole('table', { name: 'Responses', exact: true })
+    await expect.element(table.getByRole('columnheader', { name: 'Payment status' })).toBeVisible()
+    await expect.element(table.getByText('Refunded', { exact: true })).toBeVisible()
+    expect(requests[0]?.searchParams.get('includePaymentStatus')).toBe('true')
+    const filter = page.getByRole('combobox', { name: 'Payment status' })
+    await filter.click()
+    await page.getByRole('option', { name: 'Paid', exact: true }).click()
+    await expect.element(table.getByText('Paid', { exact: true })).toBeVisible()
+    await expect.element(table.getByText('Refunded', { exact: true })).not.toBeInTheDocument()
+    await page.getByRole('button', { name: 'Next', exact: true }).click()
+    await expect.element(table.getByRole('button', { name: 'Response 1', exact: true })).toBeVisible()
+    expect(requests.at(-1)?.searchParams.get('paymentStatus')).toBe('captured')
+    expect(requests.at(-1)?.searchParams.get('cursor')).toBe('next-response-page')
+    await expect.element(filter).toHaveTextContent('Paid')
+    await filter.click()
+    await page.getByRole('option', { name: 'All statuses', exact: true }).click()
+    await expect.element(table.getByText('Refunded', { exact: true })).toBeVisible()
+    expect(requests.at(-1)?.searchParams.has('cursor')).toBe(false)
+  } finally {
+    root.unmount()
+    host.remove()
+    window.history.replaceState(null, '', original)
+    vi.unstubAllGlobals()
+  }
+})
+
 test('preserves the filter and selection until the user refreshes new responses', async () => {
   const sockets: NoticeSocket[] = []
   class NoticeSocket {

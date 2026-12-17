@@ -265,6 +265,7 @@ const coreFiles = [
   '0197_payment_intents.sql',
   '0198_payment_provider_events.sql',
   '0199_payment_refunds.sql',
+  '0200_payment_inbox_index.sql',
 ]
 
 test('uses the installed core baseline and records exact file checksums', async () => {

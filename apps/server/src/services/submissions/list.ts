@@ -1,6 +1,6 @@
 import { v } from '@oxog/vld'
-import { querySchema } from '@wrongform/builder-core/query'
-import type { Query, QueryField } from '@wrongform/builder-core/query'
+import { inboxPaymentStatusSchema, querySchema } from '@wrongform/builder-core/query'
+import type { InboxPaymentStatus, Query, QueryField } from '@wrongform/builder-core/query'
 import { can, WfError } from '@wrongform/kernel'
 import type { DatabasePools, SqlExecutor, SqlParameter, TenantContentReader, WrongformKernel } from '@wrongform/kernel'
 import { formIdSchema } from '../../api/schemas/forms.js'
@@ -11,6 +11,7 @@ import type { HttpParameter, HttpRoute } from '../../http/route.js'
 import { canonicalJsonHash } from '../canonical-json.js'
 import { readFormData, requireFormPermission, requireFormWorkspace, withFormReadScope } from '../forms/form-access.js'
 import { loadForm } from '../forms/form-records.js'
+import { formHasPayments, paymentStateSql, paymentTotalsSql } from '../payments/payment-snapshot.js'
 import { page, pagination, paging } from '../tenancy/pagination.js'
 import { compileSubmissionQuery, setSubmissionQueryTimeout } from './query-compiler.js'
 import type { SubmissionQueryField } from './query-fields.js'
@@ -30,9 +31,12 @@ const queryParameters: readonly HttpParameter[] = [
   { in: 'query', name: 'columns', required: false, schema: v.string().max(8_192) },
   { in: 'query', name: 'workflowStatus', required: false, schema: inboxWorkflowStatusSchema },
   { in: 'query', name: 'workflowStep', required: false, schema: inboxWorkflowStepSchema },
+  { in: 'query', name: 'includePaymentStatus', required: false, schema: v.enum(['true', 'false']) },
+  { in: 'query', name: 'paymentStatus', required: false, schema: inboxPaymentStatusSchema },
   { in: 'query', name: 'view', required: false, schema: savedViewIdSchema },
 ]
-const row = submissionSummaryRow.extend({ preview: v.record(v.string(), v.unknown()) })
+const row = submissionSummaryRow.extend({ preview: v.record(v.string(), v.unknown()), paymentStatus: inboxPaymentStatusSchema.exactOptional() })
+const responsePaymentScope = 'p.tenant_id = $1 AND p.form_id = $2 AND p.consumed_by = s.id'
 const versionJoin = `
   FROM core.submissions s
   JOIN core.form_versions fv ON fv.tenant_id = s.tenant_id AND fv.form_id = s.form_id AND fv.id = s.form_version_id`
@@ -94,7 +98,8 @@ function previewSql(columns: readonly QueryField[], catalog: QueryCatalog, bind:
 }
 
 async function readPage(tx: SqlExecutor, scope: { tenantId: string; formId: string; workspaceId: string; latestNumber: number },
-  view: { query: Query; catalog: QueryCatalog; after: string | null; limit: number; workflow: WorkflowInboxFilter; includeRespondentEmail: boolean }) {
+  view: { query: Query; catalog: QueryCatalog; after: string | null; limit: number; workflow: WorkflowInboxFilter; includeRespondentEmail: boolean;
+    paymentStatus: InboxPaymentStatus | undefined; hasPayments: boolean | undefined }) {
   const compiled = compileSubmissionQuery(view.query, view.catalog, [scope.tenantId, scope.formId, scope.workspaceId, scope.latestNumber])
   const parameters = compiled.parameters
   function bind(value: SqlParameter) {
@@ -133,17 +138,27 @@ async function readPage(tx: SqlExecutor, scope: { tenantId: string; formId: stri
           AND w.id || ':' || (token ->> 'stepId') = ${bind(step)}
       )` : ''}
   )` : ''
+  const { paymentStatus, hasPayments } = view
+  const paidFilter = paymentStatus !== undefined && paymentStatus !== 'none'
+  const paymentJoin = paidFilter ? `JOIN core.payment_intents p ON ${responsePaymentScope} ${paymentTotalsSql}` : ''
+  const paymentFilter = paidFilter ? `AND ${paymentStateSql} = ${bind(paymentStatus)}::text`
+    : paymentStatus === 'none' && hasPayments ? `AND NOT EXISTS (SELECT 1 FROM core.payment_intents p WHERE ${responsePaymentScope})` : ''
+  let paymentColumn = ''
+  if (paidFilter) paymentColumn = `, ${paymentStateSql} AS "paymentStatus"`
+  else if (hasPayments === false || paymentStatus === 'none') paymentColumn = `, 'none' AS "paymentStatus"`
+  else if (hasPayments) paymentColumn = `, coalesce((SELECT ${paymentStateSql} FROM core.payment_intents p ${paymentTotalsSql}
+    WHERE ${responsePaymentScope}), 'none') AS "paymentStatus"`
   const rows = await tx.query(`
     ${anchor}
-    SELECT ${submissionSummaryColumns(view.includeRespondentEmail)}, ${preview} AS preview
-    ${versionJoin} ${anchorJoin}
-    WHERE ${formScope} AND (${compiled.where}) ${workflow}
+    SELECT ${submissionSummaryColumns(view.includeRespondentEmail)}, ${preview} AS preview ${paymentColumn}
+    ${versionJoin} ${anchorJoin} ${paymentJoin}
+    WHERE ${formScope} AND (${compiled.where}) ${workflow} ${paymentFilter}
     ${seek}
     ORDER BY ${compiled.orderBy} LIMIT ${bind(view.limit + 1)}
   `, parameters)
   return rows.map(raw => {
-    const { preview, ...summary } = row.parse(raw)
-    return submissionListItemSchema.parse({ ...serializeSubmissionSummary(summary), ...preview })
+    const { preview, paymentStatus, ...summary } = row.parse(raw)
+    return submissionListItemSchema.parse({ ...serializeSubmissionSummary(summary), ...preview, ...(paymentStatus && { paymentStatus }) })
   })
 }
 
@@ -175,6 +190,9 @@ export function createSubmissionListReader(kernel: InboxKernel, database?: Pick<
     const status = search.get('workflowStatus')
     const step = search.get('workflowStep')
     const workflow = { ...(status && { status: inboxWorkflowStatusSchema.parse(status) }), ...(step && { step: inboxWorkflowStepSchema.parse(step) }) }
+    const requestedPayment = search.get('paymentStatus')
+    const paymentStatus = audience === 'rest' && requestedPayment !== null ? inboxPaymentStatusSchema.parse(requestedPayment) : undefined
+    const includePayments = audience === 'rest' && (paymentStatus !== undefined || search.get('includePaymentStatus') === 'true')
     const result = await withScope(async (content, scope, authority) => {
       await setSubmissionQueryTimeout(content)
       const form = await loadForm(content, scope, id, 'submissions:read')
@@ -185,23 +203,26 @@ export function createSubmissionListReader(kernel: InboxKernel, database?: Pick<
         const preset = selectedView === null ? null : await readSavedView(tx, scope, form.id, savedViewIdSchema.parse(selectedView))
         const query = { ...preset?.query, ...direct }
         const hash = canonicalJsonHash({ filter: query.filter ?? null, sort: query.sort ?? [], version: form.currentVersionId,
-          view: preset ? [preset.id, preset.revision] : null, ...(audience === 'mcp' && { audience }), ...(status || step ? { workflow } : {}) })
+          view: preset ? [preset.id, preset.revision] : null, ...(audience === 'mcp' && { audience }), ...(status || step ? { workflow } : {}),
+          ...(paymentStatus && { paymentStatus }) })
         const collection = `submissions/${id}/${hash.slice(0, 32)}`
         const { limit, after } = pagination(request, collection, submissionIdSchema)
         const { catalog, statuses, protectedFields } = await currentSubmissionQueryCatalog(tx, kernel, scope.tenantId, form.id, form.currentVersionId,
           content === authority ? tx : authority, audience)
         const pageScope = { tenantId: scope.tenantId, formId: form.id, workspaceId: form.workspaceId }
         const latestNumber = await readLatestSubmissionNumber(tx, pageScope)
+        const hasPayments = includePayments ? await formHasPayments(tx, scope.tenantId, form.id) : undefined
         const rows = await readPage(tx, { ...pageScope, latestNumber }, {
           query: audience === 'mcp' ? query : omitProtectedColumns(query, protectedFields), catalog, after, limit, workflow,
-          includeRespondentEmail: !protectedFields.has('respondentEmail'),
+          includeRespondentEmail: !protectedFields.has('respondentEmail'), paymentStatus, hasPayments,
         })
         const fields = [...catalog].map(([field, column]) => ({
           field, kind: column.kind, ...(column.storage !== 'column' && { label: column.label }),
         }))
         const workflowSteps = audience === 'rest' && can(scope.permissions, 'workflows:manage', { workspaceId: form.workspaceId })
           ? await workflowOptions(tx, scope.tenantId, form.id) : undefined
-        return { ...page(collection, rows, limit), latestNumber, fields, ...(workflowSteps && { workflowSteps }), form: { id: form.id, title: form.title, workspaceId: form.workspaceId, statuses } }
+        return { ...page(collection, rows, limit), latestNumber, fields, ...(workflowSteps && { workflowSteps }),
+          ...(hasPayments !== undefined && { hasPayments }), form: { id: form.id, title: form.title, workspaceId: form.workspaceId, statuses } }
       }
       return content === authority ? readFormData(database, authority, scope.tenantId, read) : read(content)
     })

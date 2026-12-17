@@ -1,4 +1,4 @@
-import type { Cond, InboxActionDescriptor, Query, QueryField, Revision, SavedView, SubmissionBulkResult, SubmissionListItem, SubmissionQueryField, SubmissionsPage } from '@wrongform/sdk'
+import type { Cond, InboxActionDescriptor, InboxPaymentStatus, Query, QueryField, Revision, SavedView, SubmissionBulkResult, SubmissionListItem, SubmissionQueryField, SubmissionsPage } from '@wrongform/sdk'
 import { Badge, Button, Checkbox, EmptyState, Field, Popover, Select, Skeleton, Table } from '@wrongform/ui'
 import type { TableColumn } from '@wrongform/ui'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -16,12 +16,14 @@ import { ExportNotices } from './export-notices.js'
 import { ResponseExports } from './exports.js'
 import { FilterDialog } from './filter.js'
 import { NewResponses, useResponseNotices } from './live-responses.js'
+import { PaymentStatusBadge, paymentLabels } from './payment-panel.js'
 import { PluginActions } from './plugin-actions.js'
 import { SavedViewControls } from './views.js'
 import styles from './list.module.css'
 
 const defaultColumns: QueryField[] = ['number', 'status', 'createdAt', 'respondentEmail']
 const allStatuses = '$all'
+const paymentStatuses = Object.keys(paymentLabels) as InboxPaymentStatus[]
 const fieldLabels = {
   number: 'inbox.number', status: 'inbox.status', createdAt: 'inbox.receivedAt', updatedAt: 'inbox.updatedAt',
   respondentEmail: 'inbox.email', assignee: 'inbox.assignee', tags: 'inbox.tags', version: 'inbox.version',
@@ -84,11 +86,12 @@ function Inbox({ id, linkedResponseId, closeLinkedResponse, selectedExport, clos
   const canAsk = useTenantPermissions().includes('ai:use')
   const canReadForms = useWorkspacePermission('forms:read')
   const [status, setStatus] = useState(allStatuses)
+  const [paymentStatus, setPaymentStatus] = useState<InboxPaymentStatus>()
   const [workflowStatus, setWorkflowStatus] = useState<WorkflowInboxFilter['status']>()
   const [workflowStep, setWorkflowStep] = useState<{ value: string; label: string }>()
   const [columns, setColumns] = useState<QueryField[]>(defaultColumns)
   const [cursors, setCursors] = useState<(string | null)[]>([null])
-  const [catalog, setCatalog] = useState<Pick<SubmissionsPage, 'fields' | 'form' | 'workflowSteps'>>()
+  const [catalog, setCatalog] = useState<Pick<SubmissionsPage, 'fields' | 'form' | 'workflowSteps' | 'hasPayments'>>()
   const canEditResponses = useWorkspacePermission('submissions:edit', catalog?.form.workspaceId)
   const canHideResponses = useWorkspacePermission('submissions:delete', catalog?.form.workspaceId)
   const [removalMessage, setRemovalMessage] = useState('')
@@ -143,13 +146,15 @@ function Inbox({ id, linkedResponseId, closeLinkedResponse, selectedExport, clos
   const workflow = useMemo<WorkflowInboxFilter>(() => ({ ...(workflowStatus && { status: workflowStatus }),
     ...(workflowStep && { step: workflowStep.value }) }), [workflowStatus, workflowStep])
   const hasWorkflowFilter = !!(workflow.status || workflow.step)
+  const hasListFilters = hasWorkflowFilter || paymentStatus !== undefined
   const stepOptions = (catalog?.workflowSteps ?? []).map(({ key, name, workflow }) => ({
     value: key, label: (name[locale] ?? name[locale.split('-')[0] ?? 'en'] ?? name.en ?? Object.values(name)[0] ?? key) + ' · ' + workflow,
   })).sort((left, right) => left.label.localeCompare(right.label, locale))
   if (workflowStep && !stepOptions.some(option => option.value === workflowStep.value)) stepOptions.push(workflowStep)
   const activeView = modified ? undefined : preset?.value.id
   const announce = useCallback((page: SubmissionsPage) => {
-    setCatalog({ fields: page.fields, form: page.form, ...(page.workflowSteps && { workflowSteps: page.workflowSteps }) })
+    setCatalog({ fields: page.fields, form: page.form, ...(page.workflowSteps && { workflowSteps: page.workflowSteps }),
+      ...(page.hasPayments !== undefined && { hasPayments: page.hasPayments }) })
     if (establishBaseline.current) {
       establishBaseline.current = false
       setBaseline(page.latestNumber)
@@ -173,11 +178,13 @@ function Inbox({ id, linkedResponseId, closeLinkedResponse, selectedExport, clos
     setStatus(allStatuses)
     setWorkflowStatus(undefined)
     setWorkflowStep(undefined)
+    setPaymentStatus(undefined)
     applyFilter(undefined)
   }
   function applyView(next: Revision<SavedView> | undefined) {
     setPreset(next)
     setStatus(allStatuses)
+    setPaymentStatus(undefined)
     setAdvanced(next?.value.query.filter)
     setSort(next?.value.query.sort)
     setColumns(next?.value.query.columns ?? defaultColumns)
@@ -218,8 +225,8 @@ function Inbox({ id, linkedResponseId, closeLinkedResponse, selectedExport, clos
         <div ref={heading} tabIndex={-1} className={styles.heading}><PageHeading>{t('inbox.title')}</PageHeading></div>
         <div className="flex flex-wrap items-center gap-2">
           {catalog && canAsk && <AskPanel formId={id} />}
-          {catalog && canCreateDocumentBatch && filter && !hasWorkflowFilter && <DocumentBatchAction formId={id} selection={{ filter }} onRequested={selectBatch} />}
-          {catalog && canExport && (!hasWorkflowFilter || selectedExport) && <ResponseExports key={selectedExport ?? 'response-exports'} formId={id} columns={columns}
+          {catalog && canCreateDocumentBatch && filter && !hasListFilters && <DocumentBatchAction formId={id} selection={{ filter }} onRequested={selectBatch} />}
+          {catalog && canExport && (!hasListFilters || selectedExport) && <ResponseExports key={selectedExport ?? 'response-exports'} formId={id} columns={columns}
             {...(filter && { filter })} {...(selectedExport && { selectedExport })} onClose={closeExport} onRequested={watchExport} />}
         </div>
       </div>
@@ -234,6 +241,11 @@ function Inbox({ id, linkedResponseId, closeLinkedResponse, selectedExport, clos
               value: key, label: label[locale] || Object.values(label)[0] || key,
             }))]} />}</Field>
         </div>
+        {(catalog?.hasPayments || paymentStatus) && <Field label={t('inbox.paymentStatus')} className="w-full max-w-48">{control =>
+          <Select triggerProps={control} value={paymentStatus ?? 'all'} options={[{ value: 'all', label: t('inbox.all') },
+            ...paymentStatuses.map(value => ({ value, label: t(paymentLabels[value]) }))]}
+            onValueChange={value => { setPaymentStatus(paymentStatuses.find(status => status === value)); setCursors([null]) }} />
+        }</Field>}
         {catalog && canManageWorkflows && <div className="flex flex-1 flex-wrap items-end gap-3">
           <Field label={t('inbox.workflowStatus')} className="w-full max-w-48">{control => <Select triggerProps={control}
             value={workflowStatus ?? 'all'} options={[{ value: 'all', label: t('inbox.all') },
@@ -262,11 +274,12 @@ function Inbox({ id, linkedResponseId, closeLinkedResponse, selectedExport, clos
       {views.kind === 'error' && <RequestError error={views.error} />}
       <RequestError error={selection.error} />
       {removalMessage && <p className="m-0 rounded-lg bg-(--wf-color-primary)/5 px-3 py-2 text-sm" role="status">{removalMessage}</p>}
-      <ResponsePage key={JSON.stringify([query, workflow, cursor, activeView, refreshVersion])} id={id} query={query} workflow={workflow} cursor={cursor} columns={columns}
+      <ResponsePage key={JSON.stringify([query, workflow, paymentStatus, cursor, activeView, refreshVersion])} id={id} query={query} workflow={workflow}
+        paymentStatus={paymentStatus} cursor={cursor} columns={columns}
         savedViewId={activeView} onLoaded={announce} onOpen={open} pluginActions={bulkActions} onExportRequested={watchExport} onDocumentBatch={selectBatch}
         onRestoreFocus={() => heading.current?.focus()}
         onPrevious={cursors.length > 1 ? () => setCursors(current => current.slice(0, -1)) : undefined}
-        onNext={next => setCursors(current => [...current, next])} onClear={filter || hasWorkflowFilter ? clearFilter : undefined} />
+        onNext={next => setCursors(current => [...current, next])} onClear={filter || hasListFilters ? clearFilter : undefined} />
     </div>
     <ExportNotices formId={id} exportIds={watchedExports} onDismiss={dismissExport} />
     <NewResponses count={newResponses} refreshing={refreshing} onRefresh={refreshResponses} />
@@ -353,10 +366,11 @@ function ColumnMenu({ fields, columns, onChange }: {
 
 type OpenRow = (item: SubmissionListItem, trigger: HTMLButtonElement) => void
 
-function ResponsePage({ id, query, workflow, cursor, columns, savedViewId, onLoaded, onOpen, onPrevious, onNext, onClear, onRestoreFocus, pluginActions, onExportRequested, onDocumentBatch }: {
+function ResponsePage({ id, query, workflow, paymentStatus, cursor, columns, savedViewId, onLoaded, onOpen, onPrevious, onNext, onClear, onRestoreFocus, pluginActions, onExportRequested, onDocumentBatch }: {
   readonly id: string
   readonly query: Query
   readonly workflow: WorkflowInboxFilter
+  readonly paymentStatus: InboxPaymentStatus | undefined
   readonly cursor: string | null
   readonly savedViewId: string | undefined
   readonly columns: readonly QueryField[]
@@ -373,7 +387,8 @@ function ResponsePage({ id, query, workflow, cursor, columns, savedViewId, onLoa
   const { t, locale } = useMessages()
   const client = useApi()
   const label = useFieldLabel()
-  const load = useCallback((signal: AbortSignal) => client.submissions(id, { ...query, workflow }, cursor, signal, savedViewId), [client, id, query, workflow, cursor, savedViewId])
+  const load = useCallback((signal: AbortSignal) => client.submissions(id, { ...query, workflow, includePaymentStatus: true,
+    ...(paymentStatus && { paymentStatus }) }, cursor, signal, savedViewId), [client, id, query, workflow, paymentStatus, cursor, savedViewId])
   const [state, reload] = useResource(load)
   const page = state.kind === 'ready' ? state.value : undefined
   const canEdit = useWorkspacePermission('submissions:edit', page?.form.workspaceId)
@@ -443,6 +458,9 @@ function ResponsePage({ id, query, workflow, cursor, columns, savedViewId, onLoa
     ...(id === 'status' && { width: '9rem' }),
     ...((id === 'createdAt' || id === 'updatedAt') && { width: '12rem' }),
   }))
+  if (state.value.hasPayments) tableColumns.push({
+    id: 'paymentStatus', header: t('inbox.paymentStatus'), cell: row => <PaymentStatusBadge status={row.paymentStatus ?? 'none'} />,
+  })
   if (canSelect) tableColumns.unshift({
     id: 'selection', width: '3.25rem', header: <span className="sr-only">{t('inbox.selectResponses')}</span>, cell: rowCheckbox,
   })
@@ -488,6 +506,10 @@ function ResponsePage({ id, query, workflow, cursor, columns, savedViewId, onLoa
             <Status status={row.status} statuses={state.value.form.statuses} />
           </div>
           <dl className="m-0 grid gap-1 text-sm">
+            {state.value.hasPayments && <div className="flex min-w-0 flex-wrap justify-between gap-x-3">
+              <dt className="text-(--wf-color-muted)">{t('inbox.paymentStatus')}</dt>
+              <dd className="m-0"><PaymentStatusBadge status={row.paymentStatus ?? 'none'} /></dd>
+            </div>}
             {active.filter(field => field !== 'number' && field !== 'status').map(field => (
               <div key={field} className="flex min-w-0 flex-wrap justify-between gap-x-3">
                 <dt className="text-(--wf-color-muted)">{label(field, fields.find(def => def.field === field))}</dt>

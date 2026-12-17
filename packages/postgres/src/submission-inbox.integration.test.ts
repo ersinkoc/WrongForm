@@ -15,10 +15,12 @@ const baseUrl = 'https://forms.example.test'
 const plugin = 'inbox-fixture'
 const inboxPage = v.object({
   form: v.object({ id: v.string(), title: v.string() }),
-  items: v.array(v.object({ id: v.string(), number: v.number(), cells: v.record(v.unknown()), truncatedColumns: v.array(v.string()) })),
+  items: v.array(v.object({ id: v.string(), number: v.number(), cells: v.record(v.unknown()), truncatedColumns: v.array(v.string()),
+    paymentStatus: v.string().exactOptional() })),
   fields: v.array(v.object({ field: v.string(), kind: v.string(), label: v.unknown().optional() })),
   latestNumber: v.number().int().nonnegative(),
   nextCursor: v.string().nullable(),
+  hasPayments: v.boolean().exactOptional(),
 })
 
 async function withInbox(run: (fixture: Awaited<ReturnType<typeof inboxFixture>>) => Promise<void>, port?: number) {
@@ -109,6 +111,63 @@ async function inboxFixture(pool: Parameters<typeof seedRealtimeForm>[0]) {
   return { pool, database, tenantId, kernel, formId, versionId, grant, grantWorkspace, anotherForm, list, detail, remove, response,
     replicaSelected, enableReplica() { replicaAvailable = true } }
 }
+
+runInPostgres('filters by recorded payment status before pagination and matches response details', async () => {
+  await withInbox(async ({ list, detail, grantWorkspace, pool, tenantId, formId, versionId, response }) => {
+    const unpaid = await response(1, {})
+    const firstPaid = await response(2, {})
+    const authorized = await response(3, {})
+    const lastPaid = await response(4, {})
+    const partial = await response(5, {})
+    const refunded = await response(6, {})
+    const optedIn = { includePaymentStatus: 'true', sort: '[{"field":"number","dir":"asc"}]' }
+    expect((await list(optedIn)).status).toBe(403)
+    await grantWorkspace()
+    const before = inboxPage.parse(await (await list(optedIn)).json())
+    expect(before.hasPayments).toBe(false)
+    expect(before.items.every(item => item.paymentStatus === 'none')).toBe(true)
+    async function payment(submissionId: string, mode = 'capture', cumulative?: number) {
+      const id = newId('pmt')
+      await pool.query(`
+        INSERT INTO core.payment_intents (id, tenant_id, session_id, form_id, form_version_id, quote_hash, provider,
+          provider_binding, amount_minor, currency, mode, provider_intent_id, client_ciphertext, client_key_version, expires_at, consumed_by)
+        VALUES ($1,$2,$3,$4,$5,repeat('a',64),'fixture/pay',repeat('b',64),1200,'EUR',$6,$1,decode('01','hex'),1,now(),$7)
+      `, [id, tenantId, newId('rs'), formId, versionId, mode, submissionId])
+      if (cumulative) await pool.query(`
+        INSERT INTO core.payment_provider_events (tenant_id, provider, delivery_id, payment_id, status, amount_minor, currency)
+        VALUES ($1,'fixture/pay',$2,$2,'refunded',$3,'EUR')
+      `, [tenantId, id, cumulative])
+    }
+    await payment(firstPaid)
+    await payment(authorized, 'authorize')
+    await payment(lastPaid)
+    await payment(partial, 'capture', 400)
+    await payment(refunded, 'capture', 1200)
+    const entire = inboxPage.parse(await (await list(optedIn)).json())
+    expect(entire.hasPayments).toBe(true)
+    expect(entire.items.map(item => [item.id, item.paymentStatus])).toEqual([
+      [unpaid, 'none'], [firstPaid, 'captured'], [authorized, 'authorized'], [lastPaid, 'captured'],
+      [partial, 'partially_refunded'], [refunded, 'refunded'],
+    ])
+    for (const [id, state] of [[authorized, 'authorized'], [partial, 'partially_refunded'], [refunded, 'refunded']] as const) {
+      expect(await (await detail(id)).json()).toMatchObject({ payment: { status: state } })
+    }
+    const filtered = { ...optedIn, paymentStatus: 'captured', limit: '1' }
+    const first = inboxPage.parse(await (await list(filtered)).json())
+    expect(first.items.map(item => item.id)).toEqual([firstPaid])
+    const cursor = first.nextCursor ?? expect.unreachable('Expected another paid response')
+    const second = inboxPage.parse(await (await list({ ...filtered, cursor })).json())
+    expect(second.items.map(item => item.id)).toEqual([lastPaid])
+    expect(second.nextCursor).toBeNull()
+    expect((await list({ ...filtered, cursor, paymentStatus: 'refunded' })).status).toBe(422)
+    expect((await list({ paymentStatus: 'unknown' })).status).toBe(422)
+    const without = inboxPage.parse(await (await list({ paymentStatus: 'none' })).json())
+    expect(without.items.map(item => [item.id, item.paymentStatus])).toEqual([[unpaid, 'none']])
+    const legacy = inboxPage.parse(await (await list()).json())
+    expect(legacy.hasPayments).toBeUndefined()
+    expect(legacy.items.every(item => item.paymentStatus === undefined)).toBe(true)
+  })
+}, databaseTestTimeoutMs)
 
 runInPostgres('lists only authorized live forms, with current publication fields and bounded preview cells', async () => {
   await withInbox(async ({ list, detail, grantWorkspace, anotherForm, pool, tenantId, formId, response, replicaSelected, enableReplica }) => {

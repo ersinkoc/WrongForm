@@ -1,13 +1,19 @@
-import { WrongformApiError, type SubmissionPayment } from '@wrongform/sdk'
+import { WrongformApiError, type InboxPaymentStatus, type SubmissionPayment } from '@wrongform/sdk'
 import { Badge, Button, Dialog, Field, Input, Select } from '@wrongform/ui'
 import { useRef, useState } from 'react'
 import { RequestError, useAction, useApi, useCreationKey } from '../../api.js'
 import { useMessages } from '../../i18n.js'
 
-const paymentLabels = {
+export const paymentLabels = {
+  none: 'inbox.paymentNone',
   authorized: 'inbox.paymentAuthorized', captured: 'inbox.paymentCaptured',
   partially_refunded: 'inbox.paymentPartiallyRefunded', refunded: 'inbox.paymentRefunded',
 } as const
+
+export function PaymentStatusBadge({ status }: { readonly status: InboxPaymentStatus }) {
+  const { t } = useMessages()
+  return <Badge tone={status === 'captured' ? 'success' : 'neutral'}>{t(paymentLabels[status])}</Badge>
+}
 const refundLabels = {
   reserved: 'inbox.paymentRefundReserved', pending: 'inbox.paymentRefundPending',
   succeeded: 'inbox.paymentRefundSucceeded', failed: 'inbox.paymentRefundFailed',
@@ -41,7 +47,7 @@ export function PaymentPanel({ id, payment, canRefund, onReload }: {
   return <section className="grid gap-5">
     <div className="rounded-2xl border border-(--wf-color-border)/60 p-4 sm:p-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <Badge tone={payment.status === 'captured' ? 'success' : 'neutral'}>{t(paymentLabels[payment.status])}</Badge>
+        <PaymentStatusBadge status={payment.status} />
         <div className="flex flex-wrap gap-2">
           {canRefund && <Button variant="ghost" disabled={check.busy} onClick={onReload}>{t('inbox.paymentRefreshResponse')}</Button>}
           {canStart && <Dialog.Root open={dialog} onOpenChange={open => {

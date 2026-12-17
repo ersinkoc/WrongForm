@@ -19,7 +19,7 @@ export type { WorkflowActionContext, WorkflowActionInput, WorkflowNotificationPr
 export type { ResponseWorkflows, WorkflowRunTimeline, WorkflowSimulationInput, WorkflowSimulationResult,
   WorkflowStep, WorkflowStepCatalogue, WorkflowTaskDecision, WorkflowTaskFilters, WorkflowTaskList } from '@wrongform/workflow-engine'
 import { v } from '@oxog/vld'
-import type { PaymentRefundReceipt, SubmissionAssignee, SubmissionsPage, WorkflowInboxFilter } from '@wrongform/schema/inbox'
+import type { InboxPaymentStatus, PaymentRefundReceipt, SubmissionAssignee, SubmissionsPage, WorkflowInboxFilter } from '@wrongform/schema/inbox'
 import { completedRespondentValidation, respondentBootstrap, respondentOptions, respondentPaymentIntent, respondentProofChallenge, respondentSubmissionReceipt, respondentVerification, startedRespondent } from './respondent-schemas.js'
 import type { RespondentDraft, RespondentProofChallenge, RespondentSubmissionInput, VerificationChannel } from './respondent-schemas.js'
 import { aiFormReview, aiRuleProposal, aiTemplateProposal, aiTranslationProposal, aiUsageReportSchema, askAggregateResponseSchema, builderChatThreadPageSchema, builderChatThreadSchema, builderChatTranscriptSchema, checkStructural,
@@ -76,7 +76,7 @@ export type { AccountProfile, AuditEntry, JsonValue, LoginResult, OidcProviderIn
 export type { TenantSmtpSettings } from './schemas.js'
 export { webhookEventTypes } from '@wrongform/schema'
 export type { WebhookEventType } from '@wrongform/schema'
-export type { DocumentRevocationInput, PaymentRefundReceipt, RespondentReceiptDocument, ResponseDocument, SubmissionPayment, WorkflowInboxFilter } from '@wrongform/schema/inbox'
+export type { DocumentRevocationInput, InboxPaymentStatus, PaymentRefundReceipt, RespondentReceiptDocument, ResponseDocument, SubmissionPayment, WorkflowInboxFilter } from '@wrongform/schema/inbox'
 export type { WebhookAttempt, WebhookDelivery, WebhookDeliveryDetail, WebhookInput, WebhookSettings, WebhookUpdate } from './webhook-settings.js'
 export type { TenantApiKey, TenantMember, TenantRole, Workspace, WorkspaceGrant, WrongformFieldIssue } from './schemas.js'
 export type { ReadableFormWorkspace } from './schemas.js'
@@ -190,6 +190,12 @@ export type CreateBulkFormLinks = Pick<FormLinkSettings, 'opensAt' | 'closesAt' 
 
 export interface TenantPluginPatch { readonly enabled?: boolean; readonly config?: Readonly<Record<string, JsonValue>> }
 export interface FormFilter { readonly q?: string; readonly status?: FormStatus; readonly workspaceId?: string; readonly limit?: number }
+export type SubmissionsListOptions = Query & {
+  readonly limit?: number
+  readonly workflow?: WorkflowInboxFilter
+  readonly includePaymentStatus?: boolean
+  readonly paymentStatus?: InboxPaymentStatus
+}
 export interface AuditFilter {
   readonly action?: string
   readonly actor?: { readonly type?: AuditEntry['actor']['type']; readonly id?: string }
@@ -915,7 +921,7 @@ function createManagementClient(options: WrongformClientOptions, send: ReturnTyp
       previewMedia(mediaPath('/forms', formId), fileId, signal),
     askAggregate: (formId: string, input: import('@wrongform/schema').AskAggregateInput, signal?: AbortSignal) =>
       json(send(`${resource('/forms', formId)}/ai/ask`, 'POST', input, signal), askAggregateResponseSchema),
-    async submissions(formId: string, view: Query & { readonly limit?: number; readonly workflow?: WorkflowInboxFilter } = {},
+    async submissions(formId: string, view: SubmissionsListOptions = {},
       cursor?: string | null, signal?: AbortSignal, savedViewId?: string): Promise<SubmissionsPage> {
       const query = new URLSearchParams()
       if (view.filter) query.set('filter', JSON.stringify(view.filter))
@@ -926,6 +932,8 @@ function createManagementClient(options: WrongformClientOptions, send: ReturnTyp
       if (savedViewId) query.set('view', savedViewId)
       if (view.workflow?.status) query.set('workflowStatus', view.workflow.status)
       if (view.workflow?.step) query.set('workflowStep', view.workflow.step)
+      if (view.includePaymentStatus) query.set('includePaymentStatus', 'true')
+      if (view.paymentStatus) query.set('paymentStatus', view.paymentStatus)
       const path = `${resource('/forms', formId)}/submissions${query.size ? '?' + query : ''}`
       const { submissionsPageSchema } = await import('@wrongform/schema/inbox')
       return json(send(path, 'GET', undefined, signal), submissionsPageSchema)
