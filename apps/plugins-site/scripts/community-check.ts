@@ -33,7 +33,7 @@ export function createCommunityChecker(enabled: boolean, requireRunner = false):
       await run('docker', ['image', 'inspect', image], { timeout: 10_000 })
       temporary = await mkdtemp(join(tmpdir(), 'wrongform-community-'))
       const target = join(temporary, 'checker')
-      await run('pnpm', ['--filter', '@wrongform/plugins-site', 'deploy', target, '--offline', '--ignore-scripts'], {
+      await run('pnpm', ['--filter', '@wrongform/plugins-site', 'deploy', target, '--prefer-offline', '--frozen-lockfile', '--ignore-scripts'], {
         cwd: root, timeout: 90_000, maxBuffer: 128 * 1024,
       })
       await chmod(target, 0o755)
@@ -67,7 +67,7 @@ export function createCommunityChecker(enabled: boolean, requireRunner = false):
       } catch (error) {
         const status = typeof error === 'object' && error !== null && 'code' in error ? error.code : undefined
         if (status === 125 || status === 126 || status === 127 || status === 'ENOENT') {
-          if (requireRunner) throw new Error(`Could not start the community checker container (${status}).`)
+          if (requireRunner) throw new Error(`Could not start the community checker container (${status}).`, { cause: error })
           return 'untested'
         }
         return 'failed'
