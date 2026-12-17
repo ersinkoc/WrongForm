@@ -22,6 +22,7 @@ test.each([
   { boot: 'Unconfirmed simulator state', bootExit: '0', stateUnavailable: true, replacement: 'Data Migration Failed', journey: 'success', diagnostics: false, expected: 1 },
   { boot: 'Unconfirmed simulator state', bootExit: '0', stateUnavailable: true, timeoutStage: 'deletion', journey: 'success', diagnostics: false, expected: 124 },
   { boot: 'Finished', bootExit: '0', directBoot: true, journey: 'success', diagnostics: false, expected: 0 },
+  { boot: 'Finished', bootExit: '0', directBoot: true, timeoutStage: 'MobileSafari launch', journey: 'success', diagnostics: false, expected: 124 },
   { boot: 'Data Migration Failed', bootExit: '0', directBoot: true, replacement: 'Finished', journey: 'success', diagnostics: false, expected: 0 },
   { boot: 'Monitored boot failed', bootExit: '76', directBoot: true, journey: 'success', diagnostics: false, expected: 76 },
   { boot: 'Finished', bootExit: '0', journey: 'success', diagnostics: false, expected: 0 },
@@ -69,6 +70,8 @@ case "$2" in
     exit "$WF_IOS_EXIT" ;;
   shutdown)
     if [[ "$WF_IOS_HANG" == shutdown && "$3" == fixture-device ]]; then /bin/sleep 10; fi ;;
+  launch)
+    if [[ "$WF_IOS_HANG" == 'MobileSafari launch' ]]; then /bin/sleep 10; fi ;;
   delete)
     if [[ "$WF_IOS_HANG" == deletion ]]; then /bin/sleep 10; fi ;;
   io) exit 3 ;;
@@ -95,7 +98,7 @@ if [[ "$WF_IOS_UNCONFIRMED" == 1 && "$3" == 'device state query' && "$*" == *'de
 fi
 if [[ "$3" == "$WF_IOS_HANG" ]]; then
   case "$3:$4" in
-    'boot status:480000'|'device state query:10000'|'shutdown:30000'|'deletion:30000'|'replacement boot:60000') ;;
+    'boot status:480000'|'device state query:10000'|'shutdown:30000'|'deletion:30000'|'replacement boot:60000'|'MobileSafari launch:180000') ;;
     *) exit 149 ;;
   esac
   mode=$1 input=$2 action=$3
@@ -142,7 +145,7 @@ exec "$WF_IOS_NODE" "$@"
       expect(calls).not.toContain('simctl list -j devices')
       expect(calls).not.toMatch(/^simctl boot /mu)
       if (bootExit === '0') {
-        expect(calls).toContain(`simctl bootstatus ${journeyDevice} -b\n${open}${journeyDevice}\njourney ${journeyDevice} `)
+        expect(calls).toContain(`simctl bootstatus ${journeyDevice} -b\n${open}${journeyDevice}\nsimctl launch ${journeyDevice} com.apple.mobilesafari\n`)
       } else {
         expect(calls).not.toContain(open)
       }
@@ -167,9 +170,13 @@ exec "$WF_IOS_NODE" "$@"
       expect(calls).not.toContain('simctl launch fixture-device')
     }
     if ((replacement ?? boot) === 'Finished') {
-      if (directBoot) expect(calls).not.toContain('simctl launch')
-      else expect(calls).toContain(`simctl launch ${journeyDevice} com.apple.mobilesafari`)
-      expect(calls).toContain(`journey ${journeyDevice} tooling/browser-tests/run-native-safari.sh ${report}`)
+      const launch = `simctl launch ${journeyDevice} com.apple.mobilesafari`
+      if (timeoutStage === 'MobileSafari launch') {
+        expect(calls).toContain(launch)
+        expect(calls).not.toContain(`journey ${journeyDevice}`)
+      } else {
+        expect(calls).toContain(`${launch}\njourney ${journeyDevice} tooling/browser-tests/run-native-safari.sh ${report}`)
+      }
     } else {
       expect(calls).not.toContain('simctl launch')
       expect(calls).not.toContain('journey fixture-device')

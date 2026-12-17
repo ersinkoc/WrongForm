@@ -134,7 +134,9 @@ done
 if [[ $boot_directly == 1 ]]; then
   open_simulator_window
 fi
-if [[ $boot_with_simctl != 1 ]]; then
+if [[ $boot_with_simctl == 1 ]]; then
+  run_simulator_command 'MobileSafari launch' 180000 xcrun simctl launch "$device" com.apple.mobilesafari
+else
   xcrun simctl launch "$device" com.apple.mobilesafari
 fi
 if WRONGFORM_NATIVE_IOS_DEVICE="$device" bash tooling/browser-tests/run-native-safari.sh "$report" 2>&1 | tee "$boot_log"; then
