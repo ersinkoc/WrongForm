@@ -1,12 +1,13 @@
 import { createHash } from 'node:crypto'
+import { fileURLToPath } from 'node:url'
 import { v } from '@oxog/vld'
 import { appendAudit, can, createIdentitySessions, createRateLimiter, createWrongformKernel, emptySchema, newId, ResponseKeyRing, runCoreMigrations, SecretKeyRing,
-  systemRolePermissions, TenantResponseKeyStore } from '@wrongform/kernel'
+  runMigrations, systemRolePermissions, TenantResponseKeyStore } from '@wrongform/kernel'
 import { createAuditRoute, createAuditVerificationRoute, createDocumentReadRoutes, createDraftRoutes, createFormCommentRoutes, createFormLinkRoutes, createFormPublicationRoutes, createFormRoutes,
-  createHttpApp, createLocalStorage, createProtectedResponseValues, createResponseExportRoutes, createSessionAuthenticator,
+  createFormAnalyticsRoutes, createFormResponseDistributionsRoute, createHttpApp, createLocalStorage, createProtectedResponseValues, createResponseExportRoutes, createSessionAuthenticator,
   createSessionManagementRoutes, createSubmissionDetailRoute, createSubmissionListRoute, createSubmissionMetadataRoute,
   createSubmissionNoteRoute, createTenantApiKeyRoutes, createTenantAuthenticator, createTenantMemberRoutes, createTenantRoleRoutes, createTenantSettingsRoutes, createTenantWorkspaceRoutes,
-  createWorkflowCatalogueRoute, createWorkflowDefinitionRoutes, createWorkflowMemberRoute, createWorkflowSimulationRoute, sessionCookies } from '@wrongform/server'
+  createWorkflowAnalyticsRoutes, createWorkflowCatalogueRoute, createWorkflowDefinitionRoutes, createWorkflowMemberRoute, createWorkflowSimulationRoute, sessionCookies } from '@wrongform/server'
 import { expect, test } from 'vitest'
 import { identityDatabase } from './identity-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
@@ -133,7 +134,10 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('enforces tenant and wo
 
 test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('enforces management and inbox permissions for every default role in both organizations', async () => {
   await withTestDatabase(async ({ pool }) => {
-    await runCoreMigrations(pool)
+    await runMigrations(pool, { plugins: [{
+      manifest: { id: 'analytics', version: '0.1.0', dependsOn: {} },
+      packageDirectory: fileURLToPath(new URL('../../../plugins/analytics', import.meta.url)),
+    }] })
     await pool.query("INSERT INTO core.plans (id, name, limits) VALUES ('role-contract', 'Role contract', '{}')")
     const roles = [
       { key: 'owner', manage: 200, create: 200, author: true, edit: 200, note: 201, export: 200, readSensitive: true, documents: 200 },
@@ -245,6 +249,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('enforces management an
           ...createSessionManagementRoutes({ sessions, resolvePermissions: authz.resolvePermissions }),
           ...createDraftRoutes(kernel), ...createFormPublicationRoutes(kernel),
           ...createFormCommentRoutes(kernel), ...createFormLinkRoutes(kernel, publicUrl),
+          ...createFormAnalyticsRoutes(kernel), createFormResponseDistributionsRoute(kernel), ...createWorkflowAnalyticsRoutes(kernel),
           ...createWorkflowDefinitionRoutes(kernel), createWorkflowCatalogueRoute(kernel), createWorkflowMemberRoute(kernel),
           createWorkflowSimulationRoute(kernel),
           ...createTenantMemberRoutes({ kernel }), ...createTenantRoleRoutes({ kernel }),
@@ -313,6 +318,20 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('enforces management an
 
           const form = '/forms/' + current.formId
           const foreignForm = '/forms/' + other.formId
+          for (const [path, foreignPath] of [
+            [form + '/analytics/funnel', foreignForm + '/analytics/funnel'],
+            [form + '/analytics/fields', foreignForm + '/analytics/fields'],
+            [form + '/analytics/responses', foreignForm + '/analytics/responses'],
+            [form + '/analytics/workflows', foreignForm + '/analytics/workflows'],
+            [`/workflows/${current.workflowId}/analytics`, `/workflows/${other.workflowId}/analytics`],
+          ] as const) {
+            const response = await request(path)
+            expect(response.status, account.key + ' ' + path).toBe(200)
+            await response.body?.cancel()
+            const denied = await request(foreignPath)
+            expect(denied.status, account.key + ' ' + foreignPath).toBe(404)
+            await denied.body?.cancel()
+          }
           const workflowPath = `${form}/workflows/${current.workflowId}`
           const foreignWorkflow = `${foreignForm}/workflows/${other.workflowId}`
           const workflowSave = { name: 'Updated fixture workflow', draft: workflow }

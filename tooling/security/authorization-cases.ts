@@ -3,7 +3,7 @@ export const authorizationCases = [
     id: 'default-role-contract',
     file: 'packages/postgres/src/permissions.integration.test.ts',
     title: 'enforces management and inbox permissions for every default role in both organizations',
-    scenario: 'Two organizations, five default roles, active workspace grants, organization switches, form lifecycle, workflow design, private PDFs, API keys and audit.',
+    scenario: 'Two organizations, five default roles, active workspace grants, organization switches, form lifecycle, workflow design, analytics, private PDFs, API keys and audit.',
     operations: ['getForm', 'listFormWorkspaceOptions', 'getTenantSettings', 'listTenantMembers', 'listTenantRoles',
       'getFormDraft', 'getFormOps', 'submitFormOps', 'listFormVersions', 'getFormVersion', 'createFormComment', 'listFormAccessLinks',
       'listSubmissionDocuments', 'getDocument', 'getDocumentLink', 'downloadDocument', 'getDocumentContent', 'headDocumentContent',
@@ -14,6 +14,7 @@ export const authorizationCases = [
       'createForm', 'duplicateForm', 'publishForm', 'compareFormVersions', 'restoreFormVersion', 'archiveForm',
       'listFormWorkflows', 'createFormWorkflow', 'getFormWorkflow', 'saveFormWorkflow', 'publishFormWorkflow', 'archiveFormWorkflow',
       'listFormWorkflowVersions', 'getFormWorkflowVersion', 'listFormWorkflowSteps', 'findWorkflowMembers', 'simulateFormWorkflow',
+      'getFormAnalyticsFunnel', 'getFormAnalyticsFields', 'getFormAnalyticsResponses', 'listFormAnalyticsWorkflows', 'getWorkflowAnalytics',
       'listFormSubmissions', 'getSubmission', 'updateSubmissionMetadata', 'addSubmissionNote', 'listFormResponseExports', 'getResponseExport'],
   },
   {
@@ -539,6 +540,13 @@ export const authorizationCases = [
     scenario: 'Two published organizations share a form slug. Bootstrap and each session proof bind the publication, locale, draft, private options, remote validation, and response. Management sessions and other respondents cannot act on it.',
     operations: ['startRespondentSession', 'readRespondentSession', 'setRespondentLocale', 'saveRespondentDraft',
       'validateRespondentField', 'readRespondentOptions', 'readRespondentDatasetOptions', 'submitRespondentForm'],
+  },
+  {
+    id: 'respondent-analytics-authority-matrix-contract',
+    file: 'packages/postgres/src/respondent-analytics.integration.test.ts',
+    title: 'stores authorized analytics metadata for the pinned publication',
+    scenario: 'Analytics requires the matching respondent bearer and binds events to the pinned form publication and session.',
+    operations: ['recordRespondentAnalytics'],
   },
   {
     id: 'respondent-bootstrap-contract',

@@ -98,6 +98,7 @@ export function requireOperationEvidence(input: unknown): void {
 const directoryPath = '/api/v1/plugins/auth-scim/v2'
 const publicCapabilityCases = new Set([
   'respondent-session-authority-matrix-contract',
+  'respondent-analytics-authority-matrix-contract',
   'respondent-proof-authority-matrix-contract',
   'respondent-contact-recovery-matrix-contract',
   'respondent-file-authority-matrix-contract',

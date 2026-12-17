@@ -74,6 +74,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('stores authorized anal
           body: JSON.stringify(body),
         }))
       }
+      expect((await post(enabled, 'events', { events: [{ kind: 'view' }] }, { Authorization: '' })).status).toBe(401)
       expect((await post(enabled, 'events', { events: [{ kind: 'view' }] }, { Authorization: 'Bearer ' + disabled.token })).status).toBe(401)
       const rejected = await post(enabled, 'events', { events: [{ kind: 'view', value: 'private-test-answer' }] })
       expect(rejected.status).toBe(422)
