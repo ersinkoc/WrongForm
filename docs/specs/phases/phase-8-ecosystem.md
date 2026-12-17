@@ -53,6 +53,8 @@ plugin_analytics.dashboards (id text PK, tenant_id text NOT NULL, definition jso
 
 Her widget 12 kolonlu, en çok 256 satırlı gridde bir konum taşır. En fazla 48 widget saklanır. Kimlikler ve paylaşım rol anahtarları benzersizdir. Kutular grid dışına taşamaz ve çakışamaz. Pano kayıtları kuruluşla birlikte atanmış veritabanına taşınır (ADR 1411).
 
+Pano yönetimi etkin kuruluş oturumu ve `analytics:manage` gerektirir. Oluşturan üye panoyu düzenler. Diğer yöneticiler kuruluşla veya güncel rolleriyle paylaşılan panoları okur. Yeni veya değişen widget yapılandırmaları etkin kayıtlı eklenti katkısına göre doğrulanır (ADR 1412).
+
 ### 2.3 MCP server (`mcp` eklentisi)
 
 - Taşıma: `/api/v1/plugins/mcp/mcp` üzerinde durumsuz Streamable HTTP ve vld doğrulamalı JSON-RPC. Her istek etkin kuruluş eklentisi ve geçerli tenant API anahtarı gerektirir. İlk `list_forms` aracı mevcut REST sorgusunu ve sayfalamayı kullanır. Bkz. ADR 1383.
@@ -236,7 +238,7 @@ Bölümler: Başlarken, Form oluşturma, Kurallar (ifade dili referansı, `05`'t
 
 ### P8-T03 — Dashboard'lar
 - [ ] Durum
-- Bağımlılık: P8-T02, P8-T03a
+- Bağımlılık: P8-T02, P8-T03b
 - Referans: §2.2
 - Dosyalar: `plugins/analytics/src/dashboards/*`
 - İş: `dashboardWidgets` registry'si, çekirdek widget'lar, grid editör (dragkit), paylaşım, zamanlanmış PDF rapor.
@@ -248,6 +250,13 @@ Bölümler: Başlarken, Form oluşturma, Kurallar (ifade dili referansı, `05`'t
 - Referans: §2.2, `06`, ADR 1411
 - Dosyalar: pano şeması, `dashboardWidgets` registry, analitik migration ve kuruluş taşıması
 - Kabul kriterleri: Paylaşım ve gridi doğrulayan şema hatalı yerleşimleri reddeder. Eklenti yalnız geçerli ve bildirilmiş widget'ları kaydeder. RLS pano kayıtlarını kuruluşla sınırlar. Atanmış veritabanına taşımada kayıtlar korunur.
+
+### P8-T03b — Pano oluşturma, listeleme ve paylaşım API'sini sun
+- [x] Durum
+- Bağımlılık: P8-T03a
+- Referans: §2.2, `07 §4.10`, ADR 1412
+- Dosyalar: pano yönetim API'si, ortak şemalar ve JS istemcisi
+- Kabul kriterleri: Özel, rol ve kuruluş paylaşımları güncel üyeliğe uyar. Arşivlenmiş çalışma alanındaki pano okunamaz. Oluşturma tekrarları tek kayıt üretir. Eski ETag ile güncelleme reddedilir. Tanımsız widget yapılandırmaları kaydedilmez.
 
 ### P8-T04a — MCP taşıması ve form listesi
 - [x] Durum

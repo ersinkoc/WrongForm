@@ -1,0 +1,129 @@
+import { fileURLToPath } from 'node:url'
+import { v } from '@oxog/vld'
+import { createIdentitySessions, createWrongformKernel, newId, runMigrations, systemRolePermissions } from '@wrongform/kernel'
+import { createDashboardRoutes, createHttpApp, createSessionAuthenticator, sessionCookies } from '@wrongform/server'
+import { expect, test } from 'vitest'
+import { identityDatabase } from './identity-test-fixture.js'
+import { withTestDatabase } from './test-database.js'
+
+const origin = 'https://dashboards.example.test'
+const route = '/api/v1/dashboards'
+const roles = ['owner', 'admin', 'editor', 'reviewer', 'viewer'] as const
+const analytics = { id: 'analytics', version: '0.1.0', dependsOn: {} }
+const definition = { name: 'Monthly report', visibility: { kind: 'private' }, widgets: [], layout: [] }
+const widgetDefinition = {
+  widgets: [{ id: 'total', type: 'analytics/count', config: { metric: 'submissions' } }],
+  layout: [{ widgetId: 'total', x: 0, y: 0, w: 4, h: 2 }],
+}
+
+test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('enforces dashboard management and sharing for every default role in two organizations', async () => {
+  await withTestDatabase(async ({ pool }) => {
+    await runMigrations(pool, { plugins: [{ manifest: analytics, packageDirectory: fileURLToPath(new URL('../../../plugins/analytics', import.meta.url)) }] })
+    const database = identityDatabase(pool)
+    const key = Buffer.alloc(32, 71)
+    const kernel = await createWrongformKernel({ directory: process.cwd(), database, plugins: [], hookLogger: { warn() {}, error() {} } })
+    try {
+      await pool.query("INSERT INTO core.plans (id,name,limits) VALUES ('dashboard-test','Test','{}')")
+      await pool.query(`INSERT INTO core.plugin_installations (plugin_id,version,trust,manifest,status,candidate_digest)
+        VALUES ('analytics','0.1.0','core','{}','installed','dashboard-fixture')`)
+      kernel.registries.dashboardWidgets.registerForReload('analytics', { name: 'count', icon: 'chart', label: { en: 'Count' },
+        defaultSize: { w: 4, h: 2 }, configSchema: v.strictObject({ metric: v.literal('submissions') }), query: async () => 0 })
+      const { resolvePermissions } = kernel.authorization ?? expect.unreachable('Expected authorization')
+      const sessions = createIdentitySessions(database, { masterKey: key })
+      const app = createHttpApp({ version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
+        security: { requests: kernel.requests, publicUrl: origin, authenticate: createSessionAuthenticator({ sessions, resolvePermissions }) },
+        routes: createDashboardRoutes({ ...kernel, isCurrentPlugin: (id, candidate) => id === 'analytics' && candidate === 'dashboard-fixture' }),
+      })
+      async function actor(tenantId: string, roleId: string, handle: string) {
+        const id = newId('usr')
+        await pool.query('INSERT INTO core.users (id,name,email) VALUES ($1,$2,$3)', [id, handle, handle + '@example.test'])
+        await pool.query("INSERT INTO core.memberships (id,tenant_id,user_id,role_id,status) VALUES ($1,$2,$3,$4,'active')", [newId('mem'), tenantId, id, roleId])
+        const session = await sessions.issue(id, { mfaSatisfied: false })
+        await sessions.switchTenant(session, tenantId)
+        const cookie = sessionCookies(session).map(value => value.split(';', 1)[0]).join('; ')
+        return (path = route, method = 'GET', body?: object, headers?: Record<string, string>) => app.fetch(new Request(origin + path, {
+          method, headers: { cookie, origin, 'X-WF-CSRF': session.csrfToken, ...(body && { 'Content-Type': 'application/json' }), ...headers },
+          ...(body && { body: JSON.stringify(body) }),
+        }))
+      }
+      async function organization(slug: string) {
+        const tenantId = newId('tnt')
+        const workspaceId = newId('ws')
+        await pool.query("INSERT INTO core.tenants (id,slug,name,status,plan_id) VALUES ($1,$2,$2,'active','dashboard-test')", [tenantId, slug])
+        await pool.query("INSERT INTO core.workspaces (id,tenant_id,name) VALUES ($1,$2,'Reports')", [workspaceId, tenantId])
+        await pool.query("INSERT INTO core.tenant_plugins (tenant_id,plugin_id,enabled) VALUES ($1,'analytics',true)", [tenantId])
+        const members = new Map<string, Awaited<ReturnType<typeof actor>>>()
+        const ids = new Map<string, string>()
+        for (const role of roles) {
+          const roleId = newId('rol')
+          await pool.query('INSERT INTO core.roles (id,tenant_id,key,name,permissions,is_system) VALUES ($1,$2,$3,$3,$4,true)',
+            [roleId, tenantId, role, systemRolePermissions[role]])
+          members.set(role, await actor(tenantId, roleId, slug + '-' + role))
+          ids.set(role, roleId)
+        }
+        return { tenantId, workspaceId, members, ids }
+      }
+      const teams = [await organization('first'), await organization('second')] as const
+      const [first, second] = teams
+      const anotherOwner = await actor(first.tenantId, first.ids.get('owner') ?? expect.unreachable(), 'another-owner')
+      const identity = v.object({ id: v.string() })
+      const page = v.object({ items: v.array(identity), nextCursor: v.string().nullable() })
+      const getId = async (response: Response) => identity.parse(await response.json()).id
+      const getTag = (response: Response) => response.headers.get('etag') ?? expect.unreachable('Expected the dashboard ETag')
+      expect((await app.fetch(new Request(origin + route))).status).toBe(401)
+      const created = new Map<string, string>()
+      for (const [current, foreign] of [[first, second], [second, first]] as const) {
+        const owner = current.members.get('owner') ?? expect.unreachable()
+        const creation = await owner(route, 'POST', { ...definition, workspaceId: current.workspaceId, ...widgetDefinition })
+        expect(creation.status, await creation.clone().text()).toBe(201)
+        const id = await getId(creation)
+        created.set(current.tenantId, id)
+        const path = route + '/' + id
+        const shared = { ...definition, workspaceId: current.workspaceId, ...widgetDefinition, visibility: { kind: 'roles', roleKeys: ['admin'] } }
+        const updated = await owner(path, 'PATCH', shared, { 'If-Match': getTag(creation) })
+        expect(updated.status).toBe(200)
+        for (const [role, member] of current.members) {
+          const manages = role === 'owner' || role === 'admin'
+          expect((await member()).status).toBe(manages ? 200 : 403)
+          expect((await member(path)).status).toBe(manages ? 200 : 403)
+          expect((await member(route, 'POST', definition)).status).toBe(manages ? 201 : 403)
+          expect((await member(path, 'PATCH', shared, { 'If-Match': getTag(updated) })).status).toBe(role === 'owner' ? 200 : 403)
+        }
+        expect((await (foreign.members.get('owner') ?? expect.unreachable())(path)).status).toBe(404)
+      }
+      const owner = first.members.get('owner') ?? expect.unreachable()
+      const admin = first.members.get('admin') ?? expect.unreachable()
+      const roleRestricted = route + '/' + created.get(first.tenantId)
+      expect((await anotherOwner(roleRestricted)).status).toBe(404)
+      expect(page.parse(await (await anotherOwner()).json()).items).toEqual([])
+
+      const replayKey = { 'Idempotency-Key': 'first-private-dashboard' }
+      const [privateOne, privateRetry] = await Promise.all([owner(route, 'POST', definition, replayKey), owner(route, 'POST', definition, replayKey)])
+      expect(privateOne.status).toBe(201)
+      const privateId = await getId(privateOne)
+      expect(await getId(privateRetry)).toBe(privateId)
+      expect((await owner(route, 'POST', { ...definition, name: 'Different' }, replayKey)).status).toBe(409)
+      const privatePath = route + '/' + privateId
+      expect((await admin(privatePath)).status).toBe(404)
+      const firstPage = page.parse(await (await owner(route + '?limit=1')).json())
+      expect(firstPage.items.map(item => item.id)).toHaveLength(1)
+      expect(firstPage.nextCursor).toBeTruthy()
+      expect(page.parse(await (await owner(route + '?limit=1&cursor=' + firstPage.nextCursor)).json()).items[0]?.id).not.toBe(firstPage.items[0]?.id)
+
+      const tag = { 'If-Match': getTag(privateOne) }
+      const shared = { ...definition, visibility: { kind: 'tenant' } }
+      const edits = await Promise.all([owner(privatePath, 'PATCH', shared, tag), owner(privatePath, 'PATCH', shared, tag)])
+      expect(edits.map(response => response.status).sort()).toEqual([200, 409])
+      expect((await admin(privatePath)).status).toBe(200)
+      expect((await anotherOwner(privatePath)).status).toBe(200)
+      expect((await owner(route, 'POST', { ...definition, ...widgetDefinition, widgets: [
+        { id: 'total', type: 'analytics/count', config: { metric: 'unknown' } },
+      ] })).status).toBe(422)
+      expect((await owner(route, 'POST', { ...definition, workspaceId: second.workspaceId })).status).toBe(422)
+      expect((await owner(route, 'POST', { ...definition, visibility: { kind: 'roles', roleKeys: ['missing'] } })).status).toBe(422)
+      await pool.query('UPDATE core.workspaces SET archived_at = clock_timestamp() WHERE tenant_id = $1 AND id = $2', [first.tenantId, first.workspaceId])
+      expect((await owner(roleRestricted)).status).toBe(404)
+      expect(page.parse(await (await owner()).json()).items.map(item => item.id)).not.toContain(created.get(first.tenantId))
+    } finally { await kernel.stop() }
+  })
+}, 35_000)

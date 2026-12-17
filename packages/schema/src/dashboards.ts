@@ -7,6 +7,7 @@ const widgetId = v.string().regex(/^[A-Za-z0-9][A-Za-z0-9_-]{0,62}$/u)
 const widgetType = v.string().regex(/^[a-z][a-z0-9-]{1,39}\/[a-z][a-z0-9-]{0,62}$/u)
 const workspaceId = v.string().regex(/^ws_[0-9A-HJKMNP-TV-Z]{26}$/u)
 const roleKey = v.string().regex(/^[a-z0-9][a-z0-9-]{1,47}$/u)
+const name = v.string().trim().min(1).max(160).regex(/^[^\p{Cc}]+$/u)
 
 export const dashboardWidgetSizeSchema = v.strictObject({
   w: v.number().int().min(1).max(columns),
@@ -33,7 +34,7 @@ function overlaps(left: v.infer<typeof box>, right: v.infer<typeof box>) {
 }
 
 export const dashboardDefinitionSchema = v.strictObject({
-  name: v.string().trim().min(1).max(160).regex(/^[^\p{Cc}]+$/u),
+  name,
   workspaceId: workspaceId.exactOptional(),
   visibility,
   layout: v.array(box).max(widgetLimit),
@@ -48,3 +49,17 @@ export const dashboardDefinitionSchema = v.strictObject({
     'Dashboard widgets cannot overlap.')
 
 export type DashboardDefinition = v.infer<typeof dashboardDefinitionSchema>
+
+export const dashboardIdSchema = v.string().regex(/^dsh_[0-9A-HJKMNP-TV-Z]{26}$/u)
+export const dashboardSchema = v.strictObject({
+  id: dashboardIdSchema,
+  definition: dashboardDefinitionSchema,
+  createdBy: v.string().regex(/^usr_[0-9A-HJKMNP-TV-Z]{26}$/u),
+  revision: v.string().regex(/^[1-9][0-9]{0,18}$/u),
+  createdAt: v.iso.datetime(),
+  updatedAt: v.iso.datetime(),
+})
+export const dashboardSummarySchema = dashboardSchema.omit({ definition: true }).extend({ name, workspaceId: workspaceId.exactOptional(), visibility })
+export const dashboardsPageSchema = v.strictObject({ items: v.array(dashboardSummarySchema), nextCursor: v.string().nullable() })
+export type Dashboard = v.infer<typeof dashboardSchema>
+export type DashboardsPage = v.infer<typeof dashboardsPageSchema>

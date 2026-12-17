@@ -66,6 +66,7 @@ import { createFormCommentRoutes } from './services/comments/comment-routes.js'
 import { createFormResponseDistributionsRoute } from './services/forms/response-distributions.js'
 import { createWorkflowAnalyticsRoutes } from './services/workflow/analytics.js'
 import { createFormAnalyticsRoutes } from './services/forms/analytics-routes.js'
+import { createDashboardRoutes } from './services/forms/dashboard-routes.js'
 import { createMcpRoutes } from './services/mcp/mcp-routes.js'
 import { createFormRoutes } from './services/forms/form-routes.js'
 import { createWorkflowDelegationRoutes } from './services/workflow/delegation.js'
@@ -830,6 +831,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
           ...(analyticsAvailable ? [
             ...createFormAnalyticsRoutes(kernel, options.tenantContent), createFormResponseDistributionsRoute(kernel, options.tenantContent),
             ...createWorkflowAnalyticsRoutes(kernel, options.tenantContent),
+            ...createDashboardRoutes(kernel, options.tenantContent),
           ] : []), ...createWorkflowDefinitionRoutes(kernel, options.tenantContent, slack),
           createWorkflowSimulationRoute(kernel, options.tenantContent), createWorkflowCatalogueRoute(kernel, options.tenantContent, slack),
           createWorkflowMemberRoute(kernel, options.tenantContent), ...createResponseWorkflowRoutes(kernel, options.tenantContent),

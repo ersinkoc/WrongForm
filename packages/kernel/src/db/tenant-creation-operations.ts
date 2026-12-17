@@ -4,7 +4,7 @@ export const tenantPrimaryCreationOperations = [
 ] as const
 
 export const tenantContentCreationOperations = [
-  'ai.digitize.docx', 'ai.digitize.image', 'ai.digitize.job', 'ai.digitize.source', 'block.create',
+  'ai.digitize.docx', 'ai.digitize.image', 'ai.digitize.job', 'ai.digitize.source', 'block.create', 'dashboard.create',
   'dataset.create', 'dataset.import', 'document.batch', 'document.create', 'document.overlay.upload',
   'document.regenerate', 'document_template.create', 'export.create', 'export.schedule.create',
   'form.comment.create', 'form.create', 'form.duplicate', 'form.link.bulk', 'form.link.create', 'form.media.upload',

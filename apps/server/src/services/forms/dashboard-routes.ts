@@ -1,0 +1,147 @@
+import { v } from '@oxog/vld'
+import { dashboardDefinitionSchema, dashboardIdSchema, dashboardSchema, dashboardSummarySchema, dashboardsPageSchema, newId, WfError } from '@wrongform/kernel'
+import type { Dashboard, DashboardDefinition, SqlExecutor, TenantContentRouter, WrongformKernel } from '@wrongform/kernel'
+import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
+import type { HttpParameter, HttpRoute } from '../../http/route.js'
+import { canonicalJsonHash } from '../canonical-json.js'
+import { effectivePluginInstallations } from '../plugins/effective-installations.js'
+import { idempotencyKey, replayCreation } from '../tenancy/creation-requests.js'
+import { page, pagination, paging } from '../tenancy/pagination.js'
+import { checkRevision, etagHeader, ifMatch, recordTag } from '../tenancy/record-revision.js'
+import { tenantManagement } from '../tenancy/tenant-management.js'
+import type { ManagementScope, TenantManagementKernel } from '../tenancy/tenant-management.js'
+
+type DashboardKernel = TenantManagementKernel & Pick<WrongformKernel, 'registries' | 'isCurrentPlugin'>
+type DashboardWidget = { readonly id: string; readonly type: string; readonly config?: unknown }
+const dashboardId: HttpParameter = { name: 'id', in: 'path', required: true, schema: dashboardIdSchema }
+const path = '/api/v1/dashboards'
+const itemPath = `${path}/{id}` as const
+const dates = { createdAt: v.date(), updatedAt: v.date() }
+const row = dashboardSchema.extend(dates)
+const summaryRow = dashboardSummarySchema.extend({ ...dates, workspaceId: v.string().nullable() })
+const accessRow = v.strictObject({ roleKey: v.string(), workspaceIds: v.array(v.string()) })
+const columns = 'id, created_by AS "createdBy", revision::text, created_at AS "createdAt", updated_at AS "updatedAt"'
+const visible = `tenant_id = $1 AND (definition->>'workspaceId' IS NULL OR definition->>'workspaceId' = ANY($3::text[]))
+  AND (created_by = $2 OR definition->'visibility'->>'kind' = 'tenant'
+    OR (definition->'visibility'->>'kind' = 'roles' AND (definition->'visibility'->'roleKeys') ? $4::text))`
+const noStore = { 'Cache-Control': 'private, no-store' }
+
+async function dashboardAccess(authority: SqlExecutor, scope: ManagementScope) {
+  const [record] = await authority.query(`
+    SELECT r.key AS "roleKey", ARRAY(SELECT w.id FROM core.workspaces w
+      WHERE w.tenant_id = $1 AND w.archived_at IS NULL) AS "workspaceIds"
+    FROM core.memberships m JOIN core.roles r ON r.tenant_id = m.tenant_id AND r.id = m.role_id
+    WHERE m.tenant_id = $1 AND m.user_id = $2 AND m.status = 'active' AND r.archived_at IS NULL
+  `, [scope.tenantId, scope.actor.id])
+  if (!record) throw new WfError('auth.forbidden', 'An active organization membership is required')
+  const { roleKey, workspaceIds } = accessRow.parse(record)
+  return [scope.tenantId, scope.actor.id, workspaceIds, roleKey] as const
+}
+
+function dashboardRecord(value: unknown): Dashboard {
+  const { createdAt, updatedAt, ...record } = row.parse(value)
+  return { ...record, createdAt: createdAt.toISOString(), updatedAt: updatedAt.toISOString() }
+}
+
+function etag(dashboard: Dashboard) {
+  return recordTag(['dashboard', dashboard.id, dashboard.revision])
+}
+
+async function readDashboard(tx: SqlExecutor, access: Awaited<ReturnType<typeof dashboardAccess>>, id: string, lock = false) {
+  const [record] = await tx.query(`SELECT ${columns}, definition FROM plugin_analytics.dashboards
+    WHERE ${visible} AND id = $5 ${lock ? 'FOR UPDATE' : ''}`, [...access, id])
+  if (!record) throw new WfError('dashboard.not_found', 'The dashboard was not found')
+  return dashboardRecord(record)
+}
+
+async function validateTargets(authority: SqlExecutor, access: Awaited<ReturnType<typeof dashboardAccess>>, definition: DashboardDefinition) {
+  const [tenantId, , workspaces] = access
+  if (definition.workspaceId && !workspaces.includes(definition.workspaceId)) {
+    throw new WfError('validation.dashboard_workspace', 'Choose an active workspace in this organization')
+  }
+  if (definition.visibility.kind === 'roles') {
+    const keys = definition.visibility.roleKeys
+    const roles = await authority.query('SELECT key FROM core.roles WHERE tenant_id = $1 AND key = ANY($2::text[]) AND archived_at IS NULL', [tenantId, keys])
+    if (roles.length !== keys.length) throw new WfError('validation.dashboard_roles', 'Choose active roles in this organization')
+  }
+}
+
+async function validateWidgets(kernel: DashboardKernel, authority: SqlExecutor, tenantId: string, definition: DashboardDefinition, previous?: DashboardDefinition) {
+  const existing = new Map<string, string>(previous?.widgets.map((widget: DashboardWidget) => [widget.id, canonicalJsonHash(widget)]))
+  const changed: readonly DashboardWidget[] = definition.widgets.filter((widget: DashboardWidget) => existing.get(widget.id) !== canonicalJsonHash(widget))
+  if (changed.length === 0) return
+  const enabled = await effectivePluginInstallations(authority, tenantId)
+  for (const widget of changed) {
+    const provider = kernel.registries.dashboardWidgets.get(widget.type)
+    const installation = provider && enabled.get(provider.pluginId)
+    if (!provider || !installation || !kernel.isCurrentPlugin?.(provider.pluginId, installation.candidate) ||
+        !provider.configSchema.safeParse(widget.config).success) {
+      throw new WfError('validation.dashboard_widget', 'Choose an available widget with valid configuration')
+    }
+  }
+}
+
+export function createDashboardRoutes(kernel: DashboardKernel, content?: Pick<TenantContentRouter, 'read' | 'write'>): readonly HttpRoute[] {
+  const { read, mutate } = tenantManagement(kernel, 'analytics:manage', 'session', content)
+  return [{
+    path, method: 'get', operationId: 'listDashboards', summary: 'List visible analytics dashboards',
+    authentication: 'required', parameters: paging, responses: { 200: { description: 'Dashboard summaries', schema: dashboardsPageSchema } },
+    async handler({ request }) {
+      const { limit, after } = pagination(request, 'dashboards', dashboardIdSchema)
+      const items = await read(async (tx, scope, _, authority) => {
+        const access = await dashboardAccess(authority, scope)
+        const rows = await tx.query(`SELECT ${columns}, definition->>'name' AS name,
+          definition->>'workspaceId' AS "workspaceId", definition->'visibility' AS visibility
+          FROM plugin_analytics.dashboards WHERE ${visible} AND ($5::text IS NULL OR id > $5) ORDER BY id LIMIT $6`, [...access, after, limit + 1])
+        return rows.map(raw => {
+          const { workspaceId, createdAt, updatedAt, ...entry } = summaryRow.parse(raw)
+          return { ...entry, ...(workspaceId && { workspaceId }), createdAt: createdAt.toISOString(), updatedAt: updatedAt.toISOString() }
+        })
+      })
+      return jsonResponse(dashboardsPageSchema.parse(page('dashboards', items, limit)), 200, noStore)
+    },
+  }, {
+    path: itemPath, method: 'get', operationId: 'getDashboard', summary: 'Read an analytics dashboard',
+    authentication: 'required', parameters: [dashboardId],
+    responses: { 200: { description: 'Dashboard definition', schema: dashboardSchema, headers: etagHeader } },
+    async handler({ params }) {
+      const id = dashboardIdSchema.parse(params.id)
+      const result = await read(async (tx, scope, _, authority) => readDashboard(tx, await dashboardAccess(authority, scope), id))
+      return jsonResponse(result, 200, { ...noStore, ETag: etag(result) })
+    },
+  }, jsonBodyRoute({
+    path, method: 'post', operationId: 'createDashboard', summary: 'Create an analytics dashboard',
+    authentication: 'required', parameters: [idempotencyKey], body: dashboardDefinitionSchema, maxBodyBytes: 65_536,
+    responses: { 201: { description: 'Dashboard created', schema: dashboardSchema, headers: { ...etagHeader, Location: v.string() } } },
+  }, async ({ request }, definition) => {
+    const result = await mutate(async (tx, scope, _, authority) => {
+      await validateTargets(authority, await dashboardAccess(authority, scope), definition)
+      return replayCreation(tx, { tenantId: scope.tenantId, actorId: scope.actor.id, operation: 'dashboard.create' },
+        request.headers.get('idempotency-key'), [canonicalJsonHash(definition)], dashboardSchema, async () => {
+          await validateWidgets(kernel, authority, scope.tenantId, definition)
+          const [stored] = await tx.query(`INSERT INTO plugin_analytics.dashboards (id, tenant_id, definition, created_by)
+            VALUES ($1,$2,$3,$4) RETURNING ${columns}, definition`, [newId('dsh'), scope.tenantId, definition, scope.actor.id])
+          return dashboardRecord(stored)
+        })
+    })
+    return jsonResponse(result, 201, { ...noStore, ETag: etag(result), Location: path + '/' + result.id })
+  }), jsonBodyRoute({
+    path: itemPath, method: 'patch', operationId: 'updateDashboard', summary: 'Save a dashboard definition and sharing rules',
+    authentication: 'required', parameters: [dashboardId, ifMatch], body: dashboardDefinitionSchema, maxBodyBytes: 65_536,
+    responses: { 200: { description: 'Dashboard updated', schema: dashboardSchema, headers: etagHeader } },
+  }, async ({ request, params }, definition) => {
+    const id = dashboardIdSchema.parse(params.id)
+    const result = await mutate(async (tx, scope, _, authority) => {
+      const access = await dashboardAccess(authority, scope)
+      const current = await readDashboard(tx, access, id, true)
+      if (current.createdBy !== scope.actor.id) throw new WfError('auth.forbidden', 'Only the dashboard owner can make changes')
+      checkRevision(request, etag(current))
+      await validateTargets(authority, access, definition)
+      await validateWidgets(kernel, authority, scope.tenantId, definition, current.definition)
+      const [stored] = await tx.query(`UPDATE plugin_analytics.dashboards SET definition = $3, revision = revision + 1, updated_at = clock_timestamp()
+        WHERE tenant_id = $1 AND id = $2 AND created_by = $4 RETURNING ${columns}, definition`, [scope.tenantId, id, definition, scope.actor.id])
+      return dashboardRecord(stored)
+    })
+    return jsonResponse(result, 200, { ...noStore, ETag: etag(result) })
+  })]
+}

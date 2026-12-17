@@ -1,4 +1,6 @@
 import { workflowAnalyticsListSchema, workflowAnalyticsSchema } from '@wrongform/schema'
+import { dashboardSchema, dashboardsPageSchema } from '@wrongform/schema'
+import type { Dashboard, DashboardDefinition, DashboardsPage } from '@wrongform/schema'
 import type { WorkflowAnalytics, WorkflowAnalyticsList } from '@wrongform/schema'
 export type { WorkflowAnalytics, WorkflowAnalyticsList } from '@wrongform/schema'
 import type { RespondentAnalyticsEvent } from '@wrongform/schema'
@@ -77,6 +79,7 @@ export type { TenantSmtpSettings } from './schemas.js'
 export { webhookEventTypes } from '@wrongform/schema'
 export type { WebhookEventType } from '@wrongform/schema'
 export type { DocumentRevocationInput, DocumentSigningPolicy, InboxPaymentStatus, PaymentRefundReceipt, RespondentReceiptDocument, ResponseDocument, SubmissionPayment, WorkflowInboxFilter } from '@wrongform/schema/inbox'
+export type { Dashboard, DashboardDefinition, DashboardsPage } from '@wrongform/schema'
 export type { WebhookAttempt, WebhookDelivery, WebhookDeliveryDetail, WebhookInput, WebhookSettings, WebhookUpdate } from './webhook-settings.js'
 export type { TenantApiKey, TenantMember, TenantRole, Workspace, WorkspaceGrant, WrongformFieldIssue } from './schemas.js'
 export type { ReadableFormWorkspace } from './schemas.js'
@@ -751,6 +754,19 @@ function createWorkflowDesignClient(send: ReturnType<typeof createWrongformReque
     saveFormWorkflow: (formId: string, workflowId: string, input: { readonly name: string; readonly draft: WorkflowDefinition },
       etag: string, signal?: AbortSignal): Promise<Revision<WorkflowDraft>> =>
       revision(send(resource(formWorkflows(formId), workflowId), 'PUT', input, signal, { headers: { 'If-Match': etag } }), workflowDraftSchema),
+  }
+}
+
+function createDashboardClient(send: ReturnType<typeof createWrongformRequest>) {
+  return {
+    dashboards: (cursor?: string | null, signal?: AbortSignal): Promise<DashboardsPage> =>
+      json(send(withCursor('/dashboards', cursor), 'GET', undefined, signal), dashboardsPageSchema),
+    dashboard: (id: string, signal?: AbortSignal): Promise<Revision<Dashboard>> =>
+      revision(send(resource('/dashboards', id), 'GET', undefined, signal), dashboardSchema),
+    createDashboard: (input: DashboardDefinition, key: string, signal?: AbortSignal): Promise<Revision<Dashboard>> =>
+      revision(send('/dashboards', 'POST', input, signal, { headers: { 'Idempotency-Key': key } }), dashboardSchema),
+    updateDashboard: (id: string, input: DashboardDefinition, etag: string, signal?: AbortSignal): Promise<Revision<Dashboard>> =>
+      revision(send(resource('/dashboards', id), 'PATCH', input, signal, { headers: { 'If-Match': etag } }), dashboardSchema),
   }
 }
 
@@ -1531,12 +1547,12 @@ export type WrongformClient = ReturnType<typeof createManagementClient> & Return
   & ReturnType<typeof createPasskeyClient> & ReturnType<typeof createOidcManagementClient> & ReturnType<typeof createSamlManagementClient>
   & ReturnType<typeof createScimManagementClient> & ReturnType<typeof createTenantSecuritySettingsClient> & ReturnType<typeof createTenantScriptClient>
   & ReturnType<typeof createLegalHoldClient> & ReturnType<typeof createFormEditorClient> & ReturnType<typeof createTenantRetentionPolicyClient>
-  & ReturnType<typeof createWorkflowDesignClient>
+  & ReturnType<typeof createWorkflowDesignClient> & ReturnType<typeof createDashboardClient>
 
 export function createWrongformClient(options: WrongformClientOptions = {}): WrongformClient {
   const send = createWrongformRequest(options)
   return Object.assign(createManagementClient(options, send), createAccountSecurityClient(send), createPasskeyClient(send),
     createOidcManagementClient(send), createSamlManagementClient(send), createScimManagementClient(send), createTenantSecuritySettingsClient(send),
     createTenantScriptClient(send), createLegalHoldClient(send), createFormEditorClient(send), createTenantRetentionPolicyClient(send),
-    createWorkflowDesignClient(send))
+    createWorkflowDesignClient(send), createDashboardClient(send))
 }
