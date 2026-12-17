@@ -35,7 +35,7 @@ test.each(['launch', 'openurl', 'success'] as const)('reports and bounds each iP
   })
   const output = vi.spyOn(process.stdout, 'write').mockImplementation(() => true)
   try {
-    const reopen = () => reopenIPhoneSafari('fixture-device', health, run)
+    const reopen = () => reopenIPhoneSafari('fixture-device', health, { run })
     if (failure === 'success') expect(reopen).not.toThrow()
     else expect(reopen).toThrow(stopped)
     expect(run.mock.calls).toEqual([
@@ -50,7 +50,7 @@ test.each(['launch', 'openurl', 'success'] as const)('reports and bounds each iP
 test('rejects a non-fixture address before restarting MobileSafari', () => {
   const run = vi.fn()
 
-  expect(() => reopenIPhoneSafari('fixture-device', 'http://example.test:6105/healthz', run))
+  expect(() => reopenIPhoneSafari('fixture-device', 'http://example.test:6105/healthz', { run }))
     .toThrow('Expected the iPhone loopback health page')
   expect(run).not.toHaveBeenCalled()
 })
@@ -71,7 +71,7 @@ test.each([
       .mockImplementationOnce(() => {})
       .mockImplementationOnce(() => { throw firstError })
     if (retryFails) run.mockImplementationOnce(() => { throw lastError })
-    const reopen = () => reopenIPhoneSafari('fixture-device', health, run)
+    const reopen = () => reopenIPhoneSafari('fixture-device', health, { run })
 
     if (retry && !retryFails) expect(reopen).not.toThrow()
     else expect(reopen).toThrow(retryFails ? lastError : firstError)
@@ -280,6 +280,28 @@ test.each([false, true])('preserves the native session result when cleanup also 
 })
 
 const iosAttachTimeout = 'The session timed out while connecting to a Safari instance and waiting for its RWIApplication to appear.'
+
+test.each([false, true])('keeps MobileSafari running for the final attachment attempt (warm-up fails %s)', async warmupFails => {
+  const health = 'http://127.0.0.1:6105/healthz'
+  const refused = () => Response.json({ value: { error: 'session not created', message: iosAttachTimeout } }, { status: 500 })
+  const driver = vi.fn<typeof fetch>().mockResolvedValueOnce(refused()).mockResolvedValueOnce(refused())
+    .mockResolvedValueOnce(Response.json({ value: {
+      sessionId: 'fixture', capabilities: { browserName: 'safari', browserVersion: '16.0', platformName: 'iOS' },
+    } })).mockResolvedValueOnce(Response.json({ value: null }))
+  const run = vi.fn<(args: readonly string[], timeout: number) => void>(() => {
+    expect(driver).toHaveBeenCalledTimes(2)
+    if (warmupFails) throw new Error('Loopback navigation timed out')
+  })
+  const work = vi.fn<() => Promise<void>>().mockResolvedValue(undefined)
+  vi.stubGlobal('fetch', driver)
+  try {
+    await expect(withSafari('http://127.0.0.1:6105', work, 'fixture-device',
+      () => reopenIPhoneSafari('fixture-device', health, { keepRunning: true, run }))).resolves.toBeUndefined()
+    expect(run).toHaveBeenCalledExactlyOnceWith(['simctl', 'openurl', 'fixture-device', health], 60_000)
+    expect(driver.mock.calls.filter(([, request]) => request?.method === 'POST')).toHaveLength(3)
+    expect(work).toHaveBeenCalledOnce()
+  } finally { vi.unstubAllGlobals() }
+})
 
 test.each([
   { device: 'fixture-device', code: 'session not created', message: iosAttachTimeout, retries: true, retrySucceeds: true },

@@ -4982,7 +4982,7 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 ### P7-T16grak — macOS 26 provasının sağlık sayfasını SafariDriver ile aç
 
 - [ ] Durum
-- Bağımlılık: P7-T16grh, P7-T16grai, P7-T16gram
+- Bağımlılık: P7-T16grh, P7-T16grai, P7-T16gram, P7-T16grao
 - Referans: `00 §6`, ADR 1315, ADR 1354, ADR 1358
 - Dosyalar: `tooling/browser-tests/run-native-{ios-safari,safari}.sh`, `tooling/browser-tests/run-native-ios-safari.test.ts`, `apps/admin/test/e2e/{company-native-safari.e2e,native-webdriver,native-webdriver.test}.ts`
 - Kabul kriterleri: macOS 26 koşusu ilk oturum isteğinden önce yerel sağlık yanıtını denetler, test sertifikasını kurar ve P7-T16gram ile MobileSafari'yi başlatır. SafariDriver oturum içinden aynı `127.0.0.1` sağlık sayfasına gider. Adres ve `status: ok` doğrulanınca HTTPS form akışı başlar. İlk oturum isteğinden önce `simctl openurl` çalışmaz. macOS 15 ilk sağlık sayfasını `simctl openurl` ile açar.
@@ -5001,13 +5001,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 
 ### P7-T16gram — macOS 26 simülatöründe oturum isteğinden önce Safari'yi başlat
 
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T16grai, P7-T16grag
 - Referans: `00 §6`, ADR 1352, ADR 1354, ADR 1358, ADR 1360
 - Dosyalar: `tooling/browser-tests/run-native-ios-safari{.sh,.test.ts}`, `.github/workflows/native-ios-safari.yml`
 - Kabul kriterleri: Doğrudan açılış ve Simulator penceresi sonrasında `simctl launch` aynı aygıtta MobileSafari'yi en fazla 18 dakika içinde başlatır. Yalnız elle seçilen macOS 26 işi 50 dakikaya kadar çalışır. Komut hatası veya zaman aşımında SafariDriver provasına geçilmez. Sağlık sayfası oturum içinden açılır. macOS 15 için 35 dakikalık iş sınırı, açılış ve sağlık sırası korunur.
 - Yerel doğrulama: 89 hedefli test geçti. İlk ve yedek doğrudan açılışlarda Safari komutu tarayıcı provasından önce çalıştı. MobileSafari zaman aşımında tarayıcı provası başlamadı.
 - `276eea89` üzerindeki ARM64 koşusunda simülatör açıldı. Safari başlatma komutu üç dakikalık önceki sınırda durdu ve SafariDriver aşamasına geçilmedi. [ARM64 koşusu](https://github.com/ersinkoc/WrongForm/actions/runs/49984027522/job/154071722499)
+- `e9c09cff` üzerindeki ARM64 koşusunda MobileSafari, simülatörün hazır oluşundan yaklaşık 11 dakika sonra süreç kimliğini döndürdü. Yerel sertifika kuruldu ve SafariDriver ilk oturum isteğini gönderdi. Sonraki bağlantı denemeleri ayrı oturum görevinde açık. [ARM64 başlangıç kanıtı](https://github.com/ersinkoc/WrongForm/actions/runs/49987331300/job/154082407619)
 
 ### P7-T16gran — Düz iPhone metin girişlerinin tam değerini doğrula
 
@@ -5017,6 +5018,15 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Dosyalar: `apps/admin/test/e2e/native-webdriver{.ts,.test.ts}`
 - Kabul kriterleri: iPhone provasındaki düz metin girişleri odak ve tam değer doğrulamasından geçer. Kimlik numarası ve adres alanları önce tam metin alır. Kısmi değer kalırsa mevcut süre sınırı ve tek karakter dizisi tekrarı kullanılır. Düz masaüstü girişinin komut sırası korunur. [iPhone alan tanısı](https://github.com/ersinkoc/WrongForm/actions/runs/49984019116/artifacts/17083954816)
 - Yerel doğrulama: 90 hedefli test geçti. İlk girişin yalnız bir karakter bıraktığı senaryoda tam değer, karakter tekrarı sonrasında doğrulandı. ARM64 başlatıcı testi 18 dakikalık süre sınırını denetledi.
+
+### P7-T16grao — macOS 26 oturum tekrarında çalışan Safari'yi koru
+
+- [ ] Durum
+- Bağımlılık: P7-T16gram, P7-T16grai
+- Referans: `00 §6`, ADR 1294, ADR 1354, ADR 1361
+- Dosyalar: `apps/admin/test/e2e/{company-native-safari.e2e,native-webdriver,native-webdriver.test}.ts`
+- Kabul kriterleri: macOS 26 oturumunda iki doğrulanmış tarayıcı bağlantı zaman aşımından sonra çalışan MobileSafari kapatılmaz. Aynı aygıtta yerel sağlık URL'si en fazla 60 saniye süren tek komutla açılmaya çalışılır. Komut sonucu günlüğe kaydedilir ve tek bir son SafariDriver isteği gönderilir. Oturumda adres ve `status: ok` yeniden doğrulanır. macOS 15 kurtarma yolu korunur.
+- Yerel doğrulama: 92 hedefli test geçti. Sağlık URL'si komutu başarıyla döndüğünde de hata verdiğinde de üçüncü oturum isteği gönderildi. Her iki durumda yalnız `simctl openurl` çağrıldı ve çalışan Safari yeniden başlatılmadı.
 
 ### P7-T16grf — Aygıtı Simulator uygulamasıyla başlat
 

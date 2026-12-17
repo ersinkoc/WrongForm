@@ -142,16 +142,27 @@ export async function openIPhoneHealthPage(page: NativePage, startupPage: string
   process.stdout.write('Loaded the loopback health page in iPhone Safari.\n')
 }
 
-export function reopenIPhoneSafari(deviceId: string, startupPage: string,
-  run: (args: readonly string[], timeout: number) => void = (args, timeout) => {
+export function reopenIPhoneSafari(deviceId: string, startupPage: string, {
+  keepRunning = false,
+  run = (args, timeout) => {
     execFileSync('xcrun', args, { timeout, stdio: 'pipe', env: { ...process.env, LC_ALL: 'C' } })
-  }) {
+  },
+}: { readonly keepRunning?: boolean; readonly run?: (args: readonly string[], timeout: number) => void } = {}) {
   const url = iPhoneHealthUrl(startupPage)
   const timeout = 60_000
+  const open = ['simctl', 'openurl', deviceId, url.href]
+  if (keepRunning) {
+    try {
+      run(open, timeout)
+      process.stdout.write('Asked the running MobileSafari to open the loopback health page.\n')
+    } catch {
+      process.stderr.write('Could not warm the running MobileSafari before the final session request.\n')
+    }
+    return
+  }
   process.stdout.write('Relaunching MobileSafari on the test simulator.\n')
   run(['simctl', 'launch', '--terminate-running-process', deviceId, 'com.apple.mobilesafari'], timeout)
   process.stdout.write('Opening the health page in restarted MobileSafari.\n')
-  const open = ['simctl', 'openurl', deviceId, url.href]
   try { run(open, timeout) }
   catch (error) {
     if (!(error instanceof Error) || !('status' in error) || typeof error.status !== 'number' || error.status === 0 ||
@@ -173,7 +184,7 @@ async function openSession(origin: string, alwaysMatch: Readonly<Record<string, 
   try { return await open() }
   catch (error) {
     if (!reopen || !isIPhoneAttachTimeout(error)) throw error
-    process.stderr.write('SafariDriver timed out again. Reopening MobileSafari before the final session request.\n')
+    process.stderr.write('SafariDriver timed out again. Preparing MobileSafari before the final session request.\n')
     try { reopen() }
     catch {
       process.stderr.write('Could not reopen the iPhone fixture.\n')

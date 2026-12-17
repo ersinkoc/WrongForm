@@ -236,10 +236,13 @@ if (firefox && geckodriver) {
 } else {
   const deviceId = process.env.WRONGFORM_NATIVE_IOS_DEVICE
   const startupPage = process.env.WRONGFORM_NATIVE_IOS_STARTUP_PAGE
-  const reopen = deviceId && startupPage ? () => reopenIPhoneSafari(deviceId, startupPage) : undefined
+  const healthThroughDriver = process.env.WRONGFORM_NATIVE_IOS_BOOT_WITH_SIMCTL === '1'
+  const reopen = deviceId && startupPage ? () => reopenIPhoneSafari(deviceId, startupPage, {
+    keepRunning: healthThroughDriver,
+  }) : undefined
   await verify(work => withSafari(driver.origin, work), 'safari', report,
     deviceId ? work => withSafari(driver.origin, async (page, version) => {
-      if (process.env.WRONGFORM_NATIVE_IOS_BOOT_WITH_SIMCTL === '1') {
+      if (healthThroughDriver) {
         if (!startupPage) throw new Error('Expected the iPhone loopback health page')
         await openIPhoneHealthPage(page, startupPage)
       }
