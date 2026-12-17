@@ -2552,6 +2552,8 @@
   "workflows.keepResponseStatus": "Keep current status",
   "workflows.issue.classificationLabelsRequired": "Publish classification labels for this form first.",
   "workflows.issue.inAppRecipientsRequired": "Choose organization members for this notification.",
+  "workflows.issue.invalidSlackNotification": "Select the Slack channel again to reset the notification settings.",
+  "workflows.issue.slackUnavailable": "Configure the organization Slack channel before publishing this workflow.",
   "workflows.issue.webhookFieldUnavailable": "Choose available non-sensitive fields for the webhook.",
   "workflows.issue.registeredWebhookRequired": "Select an active webhook registered for this form.",
   "workflows.issue.invalidEndStatus": "Choose an existing response status for this outcome.",

@@ -48,6 +48,7 @@ export const workflowStepCatalogueSchema = v.strictObject({
   statuses: v.array(v.strictObject({ key: v.string().min(1), label: textSchema })).exactOptional(),
   members: v.array(v.strictObject({ id: v.string().min(1), name: v.string() })).exactOptional(),
   webhooks: v.array(v.strictObject({ url: v.url(), name: v.string() })).exactOptional(),
+  slackAvailable: v.boolean().exactOptional(),
   roles: v.array(v.strictObject({ key: v.string().min(1), name: v.string() })).exactOptional(),
 })
 export type WorkflowStepCatalogue = v.infer<typeof workflowStepCatalogueSchema>

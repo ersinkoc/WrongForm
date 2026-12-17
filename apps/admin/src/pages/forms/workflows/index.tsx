@@ -31,6 +31,8 @@ const issueMessages = {
   'workflow.missing_start': 'workflows.issue.workflow.missing_start',
   'workflow.classification_labels_required': 'workflows.issue.classificationLabelsRequired',
   'workflow.member_recipients_required': 'workflows.issue.inAppRecipientsRequired',
+  'workflow.invalid_slack_notification': 'workflows.issue.invalidSlackNotification',
+  'workflow.slack_unavailable': 'workflows.issue.slackUnavailable',
   'workflow.webhook_field_unavailable': 'workflows.issue.webhookFieldUnavailable',
   'workflow.registered_webhook_required': 'workflows.issue.registeredWebhookRequired',
   'workflow.invalid_end_status': 'workflows.issue.invalidEndStatus',
@@ -346,6 +348,7 @@ function DraftSettings({ initial, catalogue, retryCatalogue, formId, workflowId,
           fields={catalogue.kind === 'ready' ? catalogue.value.fields : []}
           summaryFields={catalogue.kind === 'ready' ? catalogue.value.summaryFields : undefined}
           webhooks={catalogue.kind === 'ready' ? catalogue.value.webhooks : undefined}
+          slackAvailable={catalogue.kind === 'ready' ? catalogue.value.slackAvailable : undefined}
           statuses={catalogue.kind === 'ready' ? catalogue.value.statuses : undefined}
           members={catalogue.kind === 'ready' ? catalogue.value.members : undefined}
           roles={catalogue.kind === 'ready' ? catalogue.value.roles : undefined} change={updateStep} />

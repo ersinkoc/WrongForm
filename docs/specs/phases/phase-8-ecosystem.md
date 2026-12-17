@@ -122,6 +122,7 @@ interface SigningProviderDef {
 - `notify-slack`, `notify-teams`: gelen webhook ile kanal mesajları (yeni submission, görev atandı); bildirim kanalı olarak workflow `notify` adımında seçilebilir.
 - Slack taşıması `notify-slack/channel` katkısıdır. Yalnız standart `https://hooks.slack.com/services/…` hedefi ve önceden tanımlanan yanıt, görev ve iş akışı referansları geçerlidir. Kanal kimliği webhook tarafından belirlenir. Başarılı teslim `200 ok` yanıtını gerektirir (ADR 1379).
 - Slack yanıt ve görev bildirimleri kuruluşun `submissionNotices` ve `taskNotices` ayarlarıyla ayrı ayrı etkinleştirilir. İkisi de varsayılan kapalıdır. Hedef `webhook-url` kuruluş sırrından okunur. Outbox ortak ve atanmış veritabanlarında yalnız kayıt referanslarını ve yanıt sıra numarasını iletir (ADR 1380).
+- İş akışındaki Slack bildirimi kuruluş kanalını kullanır. Yayıncıda kuruluş eklenti yönetimi ile çalışma alanı akış yönetimi ve yanıt okuma yetkileri gerekir. Worker yetkileri, etkin kanalı ve çalıştırmanın güncel adımını doğrular. Slack başarı yanıtı `sent`, teslim edilemeyen bildirim `failed` sonucunu üretir (ADR 1381).
 - `sheets-google`: tenant OAuth bağlantısı, form başına hedef sayfa ve kolon eşlemesi, `submission.created`'da satır ekleme, `submission.updated`'da satır güncelleme (submission id kolonuyla), oran sınırı ve retry.
 - n8n düğümü: ayrı paket `integrations/n8n-nodes-wrongform` (n8n'in kendi paket yapısıyla): tetikleyici (webhook kaydı API'si ile), aksiyonlar (submission sorgula/güncelle, belge üret, görev tamamla).
 
@@ -292,9 +293,16 @@ Bölümler: Başlarken, Form oluşturma, Kurallar (ifade dili referansı, `05`'t
 - Dosyalar: Slack eklenti ayarları, sunucunun bildirim teslimi ve işçi kaydı
 - Kabul kriterleri: Yalnız etkin kuruluş ve etkin olay türü için güncel sır kullanılır. Atanmış hedefin işçisi yetki veritabanındaki ayarı ve sırrı okur. Yeni ve yeniden atanmış görevlerde alıcı verisi, yeni yanıtta alan değerleri teslim isteğine girmez.
 
+### P8-T10c — İş akışından Slack kanalına bildir
+- [x] Durum
+- Bağımlılık: P8-T10b
+- Referans: §2.7, `06`, `07`, ADR 1381
+- Dosyalar: iş akışı düzenleyicisi, katalog ve yayın uçları, outbox çalışanı ve entegrasyon testleri
+- Kabul kriterleri: Yalnız yetkili yayıncı yapılandırılmış kanalı seçebilir. Worker güncel izinleri ve etkin akışı denetler. Yanıt değerleri ve sırlar iş akışı olayına girmez. Gönderim sonucu akış dalını belirler.
+
 ### P8-T10 — Slack, Teams, Google Sheets
 - [ ] Durum
-- Bağımlılık: P8-T10b
+- Bağımlılık: P8-T10c
 - Referans: §2.7
 - Dosyalar: `plugins/notify-slack/*`, `plugins/notify-teams/*`, `plugins/sheets-google/*`
 - İş: kanallar, OAuth bağlantısı ve eşleme, senkron.

@@ -242,6 +242,7 @@ export { createWorkflowTrackingRecoveryRoute, registerWorkflowTrackingRecovery }
 
 export { planWorkflowWebhook, registerWorkflowWebhookDelivery } from './services/workflow/webhook-action.js'
 export { notifyWorkflowMembers } from './services/workflow/notify-action.js'
+export { registerWorkflowSlackDelivery } from './services/workflow/slack-action.js'
 export { createWorkflowClassificationJob, planWorkflowClassification, registerWorkflowClassificationRequests } from './services/workflow/classification-action.js'
 export { registerWorkflowRespondentStatus } from './services/notify/workflow-respondent-status.js'
 export { createSubmissionTrackingToken } from './services/submissions/submission-edit-token.js'

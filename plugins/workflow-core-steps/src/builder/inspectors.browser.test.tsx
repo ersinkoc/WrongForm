@@ -20,6 +20,38 @@ test('registers settings for all built-in workflow steps', () => {
     'notify', 'parallel', 'review', 'set-status', 'set-tags', 'set-values', 'task', 'wait', 'webhook'])
 })
 
+test('selects the ready Slack channel without keeping teammate recipients', async () => {
+  const component = components.get('notify')
+  if (!component) return expect.unreachable()
+  const host = document.createElement('div')
+  document.body.append(host)
+  const root = createRoot(host)
+  function Fixture({ available }: { readonly available: boolean }) {
+    const [config, onChange] = useState<WorkflowInspectorProps['config']>({
+      channel: 'email', template: 'workflow', recipients: [{ kind: 'role', roleKey: 'owner', mode: 'each' }],
+    })
+    return <><output>{JSON.stringify(config)}</output>{createElement(component as (input: WorkflowInspectorProps) => React.ReactNode, {
+      config, onChange, locale: 'en', fields: [], steps: [], slackAvailable: available,
+    })}</>
+  }
+  try {
+    root.render(<Fixture available={false} />)
+    const channel = page.getByRole('combobox', { name: 'Delivery channel' })
+    await channel.click()
+    await expect.element(page.getByRole('option', { name: 'Email' })).toBeVisible()
+    await expect.element(page.getByRole('option', { name: 'Slack' })).not.toBeInTheDocument()
+    await userEvent.keyboard('{Escape}')
+    root.render(<Fixture available />)
+    await channel.click()
+    await page.getByRole('option', { name: 'Slack' }).click()
+    await expect.poll(() => JSON.parse(host.querySelector('output')?.textContent ?? '{}')).toEqual({
+      channel: 'slack', template: 'workflow', recipients: [],
+    })
+    await expect.element(page.getByText('Sends to the Slack channel configured in organization settings.')).toBeVisible()
+    await expect.element(page.getByText('Notify teammates', { exact: true })).not.toBeInTheDocument()
+  } finally { root.unmount(); host.remove() }
+})
+
 test('uses labelled Radix controls to select branches and change the join mode', async () => {
   const component = components.get('join')
   if (!component) return expect.unreachable()

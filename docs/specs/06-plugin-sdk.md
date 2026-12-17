@@ -647,6 +647,8 @@ Sunucuya SMTP ayarı verildiğinde varsayılan seçim `notify-smtp/email` katkı
 
 Slack olay teslimleri etkin eklentiye, ilgili olay ayarına ve kuruluş sırrına bağlıdır. Eklentiler ayarlarında `submissionNotices` ve `taskNotices` ayrı seçeneklerdir. Outbox teslimi yalnız kayıt referanslarıyla çalışır. Bkz. [ADR 1380](../adr/1380-opt-in-to-slack-event-notices.md).
 
+İş akışı düzenleyicisi `WorkflowInspectorProps.slackAvailable` ile Slack kanalının seçilebilirliğini bildirir. Slack bildirim adımı sabit `workflow` şablonunu ve boş üye listesini kullanır. Bkz. [ADR 1381](../adr/1381-deliver-slack-workflow-notices.md).
+
 Ayar kurulumdan sonra kaydedilecekse sunucu bileşimi sabit `config` yerine eşzamansız `resolveConfig` okuyucusu verir. Kernel açılışta katkının hazır olduğunu doğrular. Kullanılabilirlik denetimi ve her teslim güncel ayarı okuyup şemayla doğrular. Okuyucu `undefined` dönerse e-posta teslimi kullanılamaz.
 
 ## 10. Plugin test kit (`@wrongform/testing`)

@@ -15,6 +15,8 @@ import { effectivePluginInstallations } from '../plugins/effective-installations
 import { activeWorkflowConditions } from '../scripts/workflow-conditions.js'
 import { checkWorkflowPublication } from './validation.js'
 import { activeWorkflowWebhook, registeredWebhookConfig } from './webhook-action.js'
+import { activeSlackWorkflowChannel } from '../notify/slack-delivery.js'
+import type { SlackDelivery } from '../notify/slack-delivery.js'
 import { workflowSummaryFields } from './action-summary.js'
 import { idempotencyKey, replayCreation } from '../tenancy/creation-requests.js'
 import { page, pagination, paging } from '../tenancy/pagination.js'
@@ -63,7 +65,7 @@ async function loadWorkflow(tx: SqlExecutor, tenantId: string, form: string, id:
 }
 
 export function createWorkflowDefinitionRoutes(kernel: TenantManagementKernel & Pick<WrongformKernel, 'registries'>,
-  content?: Pick<TenantContentRouter, 'read' | 'write'>): readonly HttpRoute[] {
+  content?: Pick<TenantContentRouter, 'read' | 'write'>, slack?: SlackDelivery): readonly HttpRoute[] {
   const writeScope = withFormScope(kernel, content)
   const readScope = withFormReadScope(kernel, content)
   return [{
@@ -210,8 +212,17 @@ export function createWorkflowDefinitionRoutes(kernel: TenantManagementKernel & 
         if (!can(scope.permissions, 'ai:use')) throw new WfError('auth.forbidden', 'AI permission is required in this organization')
       }
       for (const step of Object.values(checked.data.steps)) {
-        if (step.type === 'workflow-core-steps/notify' && step.config.channel === 'email') {
+        if (step.type === 'workflow-core-steps/notify' && (step.config.channel === 'email' || step.config.channel === 'slack')) {
           requireFormPermission(scope, 'submissions:read', form.workspaceId)
+          if (step.config.channel === 'slack') {
+            if (!can(scope.permissions, 'plugins:manage')) throw new WfError('auth.forbidden', 'Plugin management permission is required')
+            if (!await activeSlackWorkflowChannel(slack, authority, scope.tenantId)) {
+              const message = 'Configure the organization Slack channel before publishing this workflow'
+              throw new WfError('validation.workflow_publication', message, {
+                issues: [{ code: 'workflow.slack_unavailable', path: ['steps', step.id, 'config', 'channel'], message }],
+              })
+            }
+          }
         }
         if (step.type !== 'workflow-core-steps/webhook') continue
         requireFormPermission(scope, 'submissions:read', form.workspaceId)

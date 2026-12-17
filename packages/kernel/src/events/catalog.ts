@@ -156,6 +156,7 @@ const CORE_EVENTS: Readonly<Record<string, EventSchema>> = {
   'core.workflow.tracking_email_requested': v.strictObject({}),
   'core.workflow.respondent_status_requested': v.strictObject({ runId: nonEmpty, status: nonEmpty, revision: nonEmpty }),
   'core.workflow.webhook_requested': v.strictObject({ runId: nonEmpty, tokenId: nonEmpty }),
+  'core.workflow.slack_requested': v.strictObject({ tokenId: nonEmpty }),
   'core.workflow.classification_requested': v.strictObject({ runId: nonEmpty, tokenId: nonEmpty }),
   'core.workflow.member_digest_requested': v.strictObject({}),
   'core.workflow.member_in_app_requested': v.strictObject({ userId: v.string().regex(/^usr_[0-9A-HJKMNP-TV-Z]{26}$/u) }),

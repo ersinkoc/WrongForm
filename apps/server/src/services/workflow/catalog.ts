@@ -16,6 +16,8 @@ import { effectivePluginInstallations } from '../plugins/effective-installations
 import { eligibleSubmissionMembers, memberSearchSchema } from '../submissions/assignees.js'
 import type { TenantManagementKernel } from '../tenancy/tenant-management.js'
 import { workflowSummaryFields } from './action-summary.js'
+import { activeSlackWorkflowChannel } from '../notify/slack-delivery.js'
+import type { SlackDelivery } from '../notify/slack-delivery.js'
 
 const registeredStep = v.object({
   label: workflowStepCatalogueEntrySchema.shape.label, icon: workflowStepCatalogueEntrySchema.shape.icon,
@@ -54,7 +56,7 @@ export function workflowPalette(contributions: readonly unknown[], rawForm: unkn
 }
 
 export function createWorkflowCatalogueRoute(kernel: TenantManagementKernel & Pick<WrongformKernel, 'registries'>,
-  content?: Pick<TenantContentReader, 'read'>): HttpRoute {
+  content?: Pick<TenantContentReader, 'read'>, slack?: SlackDelivery): HttpRoute {
   const withScope = withFormReadScope(kernel, content)
   return {
     path: '/api/v1/forms/{id}/workflow-steps', method: 'get', operationId: 'listFormWorkflowSteps',
@@ -84,7 +86,12 @@ export function createWorkflowCatalogueRoute(kernel: TenantManagementKernel & Pi
         const enabled = new Set(installed.keys())
         const fields = engineFields(enabledFields(kernel.registries, enabled))
         const functions = new Map([...enabledFunctions(kernel.registries, enabled)].map(([name, entry]) => [name, entry.signature]))
-        return workflowStepCatalogueSchema.parse({ ...workflowPalette(steps, row?.schema, { fields, functions }), roles, members, ...(webhooks && { webhooks }) })
+        const slackAvailable = can(scope.permissions, 'plugins:manage') && can(scope.permissions, 'submissions:read', { workspaceId })
+          && Boolean(await activeSlackWorkflowChannel(slack, authority, scope.tenantId))
+        return workflowStepCatalogueSchema.parse({
+          ...workflowPalette(steps, row?.schema, { fields, functions }), roles, members,
+          ...(webhooks && { webhooks }), ...(slackAvailable && { slackAvailable }),
+        })
       })
       return jsonResponse(result, 200, { 'Cache-Control': 'no-store' })
     },

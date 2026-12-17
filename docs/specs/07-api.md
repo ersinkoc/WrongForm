@@ -1118,6 +1118,8 @@ Platform kullanım raporu `{ period, total, items, nextCursor }` döndürür. Ay
 
 ### 4.9 Workflow (Faz 6)
 
+Akış adım kataloğu, kuruluşun Slack kanalı hazırsa ve çağıranın kuruluş eklenti yönetimi ile çalışma alanı yanıt okuma yetkileri varsa `slackAvailable: true` döndürür. Slack bildirimli bir akışı yayımlamak aynı koşullara bağlıdır. Eksik Slack kurulumunda yayın `workflow.slack_unavailable` sorununu bildirir (ADR 1381).
+
 | Metot ve yol | İzin |
 | --- | --- |
 | `GET/POST /api/v1/forms/:id/workflows` | `workflows:manage` |

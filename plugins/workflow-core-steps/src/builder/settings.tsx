@@ -195,13 +195,21 @@ export const settings = {
   </>),
   'set-values': inspector(({ config, fields }, t, edit) =>
     <ExpressionMap label={t('Field values', 'Alan değerleri')} value={config.values} change={value => edit('values', value)} options={fields} t={t} />),
-  notify: inspector((props, t, edit) => <>
-    <ChoiceField label={t('Delivery channel', 'Gönderim kanalı')} value={props.config.channel}
-      options={[choice('in-app', t('In-app notification', 'Uygulama bildirimi')), choice('email', t('Email', 'E-posta'))]}
-      change={channel => props.onChange({ channel, template: 'workflow', recipients: props.config.recipients })} />
-    <AssigneesField label={t('Notify teammates', 'Ekip üyelerine bildir')} value={props.config.recipients}
-      change={value => edit('recipients', value)} t={t} directory={props} membersOnly />
-  </>),
+  notify: inspector((props, t, edit) => {
+    const slack = props.config.channel === 'slack'
+    const options = [choice('in-app', t('In-app notification', 'Uygulama bildirimi')), choice('email', t('Email', 'E-posta'))]
+    if (slack || props.slackAvailable) options.push(choice('slack', 'Slack'))
+    return <>
+      <ChoiceField label={t('Delivery channel', 'Gönderim kanalı')} value={props.config.channel} options={options}
+        change={channel => props.onChange({ channel, template: 'workflow', recipients: slack || channel === 'slack' ? [] : props.config.recipients })} />
+      {slack ? <p className="text-sm text-[var(--wf-muted-foreground)]">
+        {props.slackAvailable
+          ? t('Sends to the Slack channel configured in organization settings.', 'Kuruluş ayarlarında yapılandırılan Slack kanalına gönderir.')
+          : t('The Slack channel is unavailable. Check the organization plugin settings.', 'Slack kanalı kullanılamıyor. Kuruluşun eklenti ayarlarını kontrol edin.')}
+      </p> : <AssigneesField label={t('Notify teammates', 'Ekip üyelerine bildir')} value={props.config.recipients}
+        change={value => edit('recipients', value)} t={t} directory={props} membersOnly />}
+    </>
+  }),
   'generate-document': inspector(({ config }, t, edit) =>
     <TextField label={t('Document template ID (optional)', 'Belge şablonu kimliği (isteğe bağlı)')} value={config.templateId}
       change={value => edit('templateId', value || undefined)} />),

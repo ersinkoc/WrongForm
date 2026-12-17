@@ -9,7 +9,7 @@ import { enabledFields, enabledFunctions, engineFields } from '../builder-catalo
 import { tenantConditionExpressionSignature } from '../scripts/workflow-conditions.js'
 import type { WorkflowConditionLock } from '../scripts/workflow-conditions.js'
 import { workflowSummaryFields } from './action-summary.js'
-import { workflowMemberNotifyConfig } from './notify-action.js'
+import { workflowNotifyConfig } from './notify-action.js'
 
 type Form = v.infer<typeof formSchema>
 const names = v.array(v.string().min(1))
@@ -125,8 +125,11 @@ export function checkWorkflowPublication(workflow: WorkflowDefinition, form: For
     if (step.type === 'workflow-core-steps/ai-classify' && !classificationLabels.length) {
       diagnostics.push({ code: 'workflow.classification_labels_required', path: ['steps', step.id, 'config'] })
     }
-    if (step.type === 'workflow-core-steps/notify' && !workflowMemberNotifyConfig.safeParse(step.config).success) {
-      diagnostics.push({ code: 'workflow.member_recipients_required', path: ['steps', step.id, 'config', 'recipients'] })
+    if (step.type === 'workflow-core-steps/notify' && !workflowNotifyConfig.safeParse(step.config).success) {
+      const address = ['steps', step.id, 'config']
+      diagnostics.push(step.config.channel === 'slack'
+        ? { code: 'workflow.invalid_slack_notification', path: address }
+        : { code: 'workflow.member_recipients_required', path: [...address, 'recipients'] })
     }
     if (step.type !== 'workflow-core-steps/approval') continue
     const keys = workflowActionSummaryKeysSchema.safeParse(step.config.summaryKeys).data ?? []

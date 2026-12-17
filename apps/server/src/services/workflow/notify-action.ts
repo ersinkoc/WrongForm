@@ -4,20 +4,37 @@ import type { WorkflowStepContext } from '@wrongform/kernel'
 import { queueAssignedWorkflowInbox, queueWorkflowMemberEmail, writeInAppNotification } from '../notifications/workflow.js'
 import { resolveWorkflowAssignees } from './assignees.js'
 import type { InvokeWorkflowStep } from './runtime.js'
+import { workflowStepDeferred } from './deferred.js'
 
 const member = workflowAssigneeSchema.refine(assignee => assignee.kind !== 'email' && assignee.kind !== 'submitter',
   'Choose organization members.')
 export const workflowMemberNotifyConfig = v.strictObject({
   channel: v.enum(['in-app', 'email']), template: v.literal('workflow'), recipients: v.array(member).min(1), includePdf: v.literal(false).exactOptional(),
 })
+export const workflowSlackNotifyConfig = v.strictObject({
+  channel: v.literal('slack'), template: v.literal('workflow'), recipients: v.array(workflowAssigneeSchema).max(0), includePdf: v.literal(false).exactOptional(),
+})
+export const workflowNotifyConfig = v.union([workflowMemberNotifyConfig, workflowSlackNotifyConfig])
 
 type Notify = WorkflowStepContext<unknown>['actions']['notify']
 
 export async function notifyWorkflowMembers(input: InvokeWorkflowStep, evaluate: (source: string) => unknown,
   request: Parameters<Notify>[0]): Promise<boolean> {
   const { work, response, tx, authority, signal } = input
-  if (work.kind !== 'step' || !workflowMemberNotifyConfig.safeParse(request).success) return false
+  if (work.kind !== 'step') return false
   const { tenantId, runId, eventId, occurredAt } = work
+  if (request.channel === 'slack') {
+    if (!workflowSlackNotifyConfig.safeParse(request).success || !workflowSlackNotifyConfig.safeParse(input.step.config).success) return false
+    const tokenId = input.token.id
+    const [queued] = await tx.query(`
+      INSERT INTO core.workflow_run_inputs (tenant_id, run_id, input_key, input, processed_at)
+      VALUES ($1,$2,$3,'{"kind":"workReceipt"}',statement_timestamp())
+      ON CONFLICT (tenant_id, run_id, input_key) DO NOTHING RETURNING input_key
+    `, [tenantId, runId, 'slack:' + tokenId])
+    if (queued) await tx.emit('core.workflow.slack_requested', { tokenId }, { subject: { type: 'workflow_run', id: runId } })
+    throw workflowStepDeferred
+  }
+  if (!workflowMemberNotifyConfig.safeParse(request).success) return false
   const ids = new Set<string>()
   for (const assignee of request.recipients) {
     signal.throwIfAborted()

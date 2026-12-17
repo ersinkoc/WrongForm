@@ -4,8 +4,8 @@ import type { EventData, StepResult, WorkflowStepDef } from '@wrongform/plugin-s
 
 const text = v.string().min(1)
 const notifyConfig = v.strictObject({
-  channel: text, recipients: v.array(workflowAssigneeSchema).min(1), template: text, includePdf: v.boolean().exactOptional(),
-})
+  channel: text, recipients: v.array(workflowAssigneeSchema), template: text, includePdf: v.boolean().exactOptional(),
+}).refine(({ channel, recipients }) => channel === 'slack' ? recipients.length === 0 : recipients.length > 0)
 const documentConfig = v.strictObject({ templateId: text.exactOptional(), attachToSubmission: v.literal(true) })
 const webhookUrl = v.url().refine(value => {
   const url = new URL(value)

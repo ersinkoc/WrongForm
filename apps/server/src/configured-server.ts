@@ -198,6 +198,7 @@ import { registerTenantInvitationDelivery } from './services/tenancy/invitation-
 import { createFormEmailRenderer } from './services/notify/form-email.js'
 import { createFormEmailSender, createSmtpRelayPolicy } from './services/notify/form-email-delivery.js'
 import { registerSlackDelivery, slackChannelName, slackDeliveryConsumers } from './services/notify/slack-delivery.js'
+import { registerWorkflowSlackDelivery, workflowSlackConsumer } from './services/workflow/slack-action.js'
 import { registerSubmissionReceiptDelivery } from './services/notify/receipt-delivery.js'
 import { registerWorkflowActionDelivery } from './services/notify/workflow-action-delivery.js'
 import { registerWorkflowRespondentStatus } from './services/notify/workflow-respondent-status.js'
@@ -269,7 +270,7 @@ export interface ConfiguredServerOptions {
 
 const readinessTenant = 'tnt_00000000000000000000000000'
 const assignedConsumerIds: readonly string[] = [
-  ...slackDeliveryConsumers,
+  ...slackDeliveryConsumers, workflowSlackConsumer,
   'audit.audit-core-events', 'core.queue-workflow-advance', 'core.queue-workflow-step', 'core.queue-workflow-timer',
   'core.workflow-created', 'core.workflow-status', 'core.notify-task-assigned', 'core.notify-task-reminded',
   'core.notify-task-reassigned', 'core.notify-run-failed', 'core.send-workflow-member-email', 'core.send-workflow-digest', 'core.queue-team-notifications', 'core.send-team-notification',
@@ -436,10 +437,12 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
     registerTeamNotificationDelivery({
       consumers, secretKeys, publicUrl: config.publicUrl, render: renderFormEmail, send: sendFormEmail,
     })
-    if (kernel.secrets && config.plugins.some(plugin => plugin.id === 'notify-slack' && plugin.trust === 'core')) {
-      registerSlackDelivery({ consumers, secrets: kernel.secrets, provider: () =>
-        kernel.plugins.status('notify-slack')?.state === 'ready' ? kernel.registries.notifyChannels.get(slackChannelName) : undefined })
-    }
+    const slack = kernel.secrets && config.plugins.some(plugin => plugin.id === 'notify-slack' && plugin.trust === 'core')
+      ? { secrets: kernel.secrets, provider: () =>
+        kernel.plugins.status('notify-slack')?.state === 'ready' ? kernel.registries.notifyChannels.get(slackChannelName) : undefined }
+      : undefined
+    if (slack) registerSlackDelivery({ consumers, ...slack })
+    registerWorkflowSlackDelivery(consumers, database, slack)
     registerWorkflowActionDelivery({ consumers, masterKey, publicUrl: config.publicUrl, render: renderFormEmail, send: sendFormEmail })
     registerWorkflowRespondentStatus({ consumers, masterKey, publicUrl: config.publicUrl, render: renderFormEmail, send: sendFormEmail, contactKeys: responseKeys })
     registerWorkflowTrackingRecovery({ consumers, masterKey, publicUrl: config.publicUrl, render: renderFormEmail, send: sendFormEmail, contactKeys: responseKeys })
@@ -803,8 +806,8 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
           ...(analyticsAvailable ? [
             ...createFormAnalyticsRoutes(kernel, options.tenantContent), createFormResponseDistributionsRoute(kernel, options.tenantContent),
             ...createWorkflowAnalyticsRoutes(kernel, options.tenantContent),
-          ] : []), ...createWorkflowDefinitionRoutes(kernel, options.tenantContent),
-          createWorkflowSimulationRoute(kernel, options.tenantContent), createWorkflowCatalogueRoute(kernel, options.tenantContent),
+          ] : []), ...createWorkflowDefinitionRoutes(kernel, options.tenantContent, slack),
+          createWorkflowSimulationRoute(kernel, options.tenantContent), createWorkflowCatalogueRoute(kernel, options.tenantContent, slack),
           createWorkflowMemberRoute(kernel, options.tenantContent), ...createResponseWorkflowRoutes(kernel, options.tenantContent),
           ...createWorkflowNotificationRoutes(kernel, options.tenantContent), ...createWorkflowNotificationPreferencesRoutes(database, kernel.requests), createWorkflowTaskListRoute(kernel, options.tenantContent), createWorkflowTaskDecisionRoute(kernel, invokeWorkflowStep, database, responseValues, options.tenantContent), createWorkflowBatchApprovalRoute(kernel, invokeWorkflowStep, options.tenantContent), ...createWorkflowDelegationRoutes(kernel, options.tenantContent), createSubmissionListRoute(kernel, database, options.tenantContent),
           createSubmissionDetailRoute(kernel, responseValues, options.tenantContent), createSubmissionMetadataRoute(kernel, database, responseValues, options.tenantContent),
