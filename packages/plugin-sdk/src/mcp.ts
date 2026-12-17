@@ -1,5 +1,5 @@
 import type { AggregateQuery, FormSchema, FormSchemaDiff, FormValues } from '@wrongform/schema'
-import type { SubmissionListItem, SubmissionSummary, SubmissionsPage } from '@wrongform/schema/inbox'
+import type { PatchSubmissionMetadata, SubmissionListItem, SubmissionMetadata, SubmissionNoteReceipt, SubmissionSummary, SubmissionsPage } from '@wrongform/schema/inbox'
 import type { Query } from '@wrongform/schema/query'
 
 export interface McpFormListInput {
@@ -48,6 +48,7 @@ export interface McpRequestServices {
   readonly proposeFormChanges?: (input: McpFormProposalInput) => Promise<McpToolOutcome<McpFormProposal>>
   readonly applyFormChanges?: (input: McpApplyFormChangesInput) => Promise<McpToolOutcome<McpFormChangesApplied>>
   readonly querySubmissions?: (input: McpSubmissionQueryInput) => Promise<McpToolOutcome<McpSubmissionPage>>
+  readonly updateSubmission?: (input: McpSubmissionUpdateInput) => Promise<McpToolOutcome<McpSubmissionUpdateResult>>
   readonly getSubmission?: (id: string) => Promise<McpToolOutcome<McpSubmissionRecord>>
   readonly aggregateSubmissions?: (input: McpSubmissionAggregateInput) => Promise<McpToolOutcome<McpSubmissionAggregate>>
 }
@@ -135,7 +136,24 @@ export interface McpSubmissionPage {
   readonly nextCursor: string | null
 }
 
-export type McpSubmissionRecord = Omit<SubmissionSummary, 'meta' | 'respondentEmail'> & { readonly values: FormValues }
+export type McpSubmissionRecord = Omit<SubmissionSummary, 'meta' | 'respondentEmail'> & {
+  readonly values: FormValues
+  readonly revisionTag: string
+}
+
+export type McpSubmissionUpdateInput = {
+  readonly action: 'metadata'
+  readonly submissionId: string
+  readonly revisionTag: string
+  readonly patch: PatchSubmissionMetadata
+} | {
+  readonly action: 'note'
+  readonly submissionId: string
+  readonly text: string
+  readonly idempotencyKey: string
+}
+
+export type McpSubmissionUpdateResult = (SubmissionMetadata & { readonly revisionTag: string }) | SubmissionNoteReceipt
 
 export interface McpSubmissionAggregateInput {
   readonly formId: string

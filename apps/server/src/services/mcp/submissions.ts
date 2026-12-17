@@ -1,12 +1,15 @@
 import { WfError } from '@wrongform/kernel'
-import type { McpSubmissionAggregateInput, McpSubmissionQueryInput, TenantContentRouter, WrongformKernel } from '@wrongform/kernel'
-import { withFormReadScope } from '../forms/form-access.js'
+import type { McpSubmissionAggregateInput, McpSubmissionQueryInput, McpSubmissionUpdateInput, TenantContentRouter, WrongformKernel } from '@wrongform/kernel'
+import { withFormReadScope, withFormScope } from '../forms/form-access.js'
 import { loadForm } from '../forms/form-records.js'
 import { effectivePluginInstallations } from '../plugins/effective-installations.js'
 import { submissionAggregateCatalog } from '../submissions/aggregate-catalog.js'
 import { readSubmissionAggregate } from '../submissions/aggregate-compiler.js'
 import { loadSubmissionDetail } from '../submissions/detail.js'
+import { loadEditable, prepareSubmissionMetadataChanges } from '../submissions/edit.js'
 import { createSubmissionListReader } from '../submissions/list.js'
+import { submissionTag, writeSubmissionChanges } from '../submissions/metadata.js'
+import { createSubmissionNoteWriter } from '../submissions/notes.js'
 import { readProtectedQueryFields, readSubmissionPublication } from '../submissions/query-catalog.js'
 import { partitionResponseValues } from '../submissions/sensitive.js'
 import { mcpToolOutcome } from './form-authoring.js'
@@ -35,14 +38,14 @@ export function createMcpSubmissions(kernel: Kernel, content?: Pick<TenantConten
     getSubmission(id: string) {
       return mcpToolOutcome(() => withScope(async (tx, scope, authority) => {
         const { row, schema } = await loadSubmissionDetail(tx, scope, authority, id, false)
-        const { formId, versionId, version, number, status, createdAt, updatedAt, assigneeId, tags, values } = row
+        const { formId, versionId, version, number, status, createdAt, updatedAt, assigneeId, tags, values, revision } = row
         const protectedFields = await readProtectedQueryFields(tx, scope.tenantId, formId)
         const nodes = Object.fromEntries(Object.entries(schema.data.nodes).map(([id, node]) => [
           id, node.kind === 'field' && protectedFields.has(`values.${node.key}`) ? { ...node, sensitive: true } : node,
         ]))
         const plain = partitionResponseValues({ ...schema.data, nodes }, values).plain
         return { id, formId, versionId, version, number, status, createdAt: createdAt.toISOString(),
-          updatedAt: updatedAt.toISOString(), assigneeId, tags, values: plain }
+          updatedAt: updatedAt.toISOString(), assigneeId, tags, values: plain, revisionTag: submissionTag({ id, revision }) }
       }))
     },
     aggregateSubmissions({ formId, query }: McpSubmissionAggregateInput) {
@@ -59,4 +62,21 @@ export function createMcpSubmissions(kernel: Kernel, content?: Pick<TenantConten
       }))
     },
   }
+}
+
+export function createMcpSubmissionUpdater(kernel: Kernel, content?: Pick<TenantContentRouter, 'write'>) {
+  const withScope = withFormScope(kernel, content)
+  const writeNote = createSubmissionNoteWriter(kernel, content, 'mcp')
+  return (input: McpSubmissionUpdateInput) => mcpToolOutcome(async () => {
+    const { submissionId } = input
+    if (input.action === 'note') return writeNote(submissionId, { text: input.text }, input.idempotencyKey)
+    return withScope(async (tx, scope, authority) => {
+      const editable = await loadEditable(tx, scope, submissionId, true, authority)
+      const { current, formId } = editable
+      if (input.revisionTag !== submissionTag(current)) throw new WfError('conflict.stale', 'The response has changed since it was read')
+      const changes = await prepareSubmissionMetadataChanges(tx, authority, kernel, scope, editable, input.patch)
+      const { revision, ...metadata } = changes.length ? await writeSubmissionChanges(tx, scope, formId, current, changes) : current
+      return { ...metadata, revisionTag: submissionTag({ id: submissionId, revision }) }
+    })
+  })
 }

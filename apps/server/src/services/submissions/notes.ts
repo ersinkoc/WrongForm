@@ -1,4 +1,5 @@
 import { createSubmissionNoteSchema, submissionAssigneesPageSchema, submissionNoteReceiptSchema } from '@wrongform/builder-core/query'
+import type { CreateSubmissionNote } from '@wrongform/builder-core/query'
 import { newId, WfError } from '@wrongform/kernel'
 import type { OutboxTransaction, SqlExecutor, SubmissionMentionWriter, TenantContentReader, TenantContentRouter, WrongformKernel } from '@wrongform/kernel'
 import { submissionIdSchema } from '../../api/schemas/submissions.js'
@@ -12,19 +13,14 @@ import { idempotencyKey, replayCreation } from '../tenancy/creation-requests.js'
 import { eligibleSubmissionMembers, memberSearchSchema } from './assignees.js'
 import { setSubmissionQueryTimeout } from './query-compiler.js'
 
-export function createSubmissionNoteRoute(kernel: Pick<WrongformKernel, 'events' | 'requests'>,
-  content?: Pick<TenantContentRouter, 'write' | 'writeSubmissionNote'>): HttpRoute {
+export function createSubmissionNoteWriter(kernel: Pick<WrongformKernel, 'events' | 'requests'>,
+  content?: Pick<TenantContentRouter, 'write'> & Partial<Pick<TenantContentRouter, 'writeSubmissionNote'>>,
+  source: 'rest' | 'mcp' = 'rest') {
   const outbox = kernel.events.outbox
   if (!outbox) throw new WfError('event.outbox_unavailable', 'Response notes require a transactional outbox')
   const withScope = withFormScope(kernel, content)
   const withAuthority = withFormScope(kernel)
-  return jsonBodyRoute({
-    path: '/api/v1/submissions/{id}/notes', method: 'post', operationId: 'addSubmissionNote', summary: 'Add a team note to a response',
-    authentication: 'required', parameters: [{ in: 'path', name: 'id', required: true, schema: submissionIdSchema }, idempotencyKey],
-    body: createSubmissionNoteSchema, maxBodyBytes: 32_768,
-    responses: { 201: { description: 'Note receipt', schema: submissionNoteReceiptSchema } },
-  }, async ({ request, params }, { text, mentionUserIds }) => {
-    const submissionId = submissionIdSchema.parse(params.id)
+  return async (submissionId: string, { text, mentionUserIds }: CreateSubmissionNote, key: string | null) => {
     const mentions = [...new Set(mentionUserIds)].sort()
     const addNote = async (tx: OutboxTransaction, scope: FormScope, authority: SqlExecutor, notify?: SubmissionMentionWriter) => {
       await setSubmissionQueryTimeout(tx)
@@ -42,7 +38,8 @@ export function createSubmissionNoteRoute(kernel: Pick<WrongformKernel, 'events'
       }
       const { formId, workspaceId, mentionsAllowed } = row
       if (authority !== tx) await requireFormWorkspace(authority, scope, 'submissions:comment', workspaceId, true)
-      return replayCreation(tx, { tenantId, actorId: actor.id, operation: 'submission.note.create' }, request.headers.get('idempotency-key'),
+      if (source === 'mcp') requireFormPermission(scope, 'submissions:edit', workspaceId)
+      return replayCreation(tx, { tenantId, actorId: actor.id, operation: 'submission.note.create' }, key,
         [submissionId, canonicalJsonHash({ text, ...(mentions.length > 0 && { mentionUserIds: mentions }) })], submissionNoteReceiptSchema, async () => {
           if (mentions.length > 0) {
             if (actor.kind !== 'user' || mentionsAllowed !== true || mentions.includes(actor.id)) throw invalidMentions()
@@ -64,11 +61,26 @@ export function createSubmissionNoteRoute(kernel: Pick<WrongformKernel, 'events'
           return { id, createdAt: now.toISOString() }
         })
     }
-    const receipt = mentions.length > 0 && content ? await withAuthority((tx, scope) => {
+    const writeSubmissionNote = content?.writeSubmissionNote
+    return mentions.length > 0 && writeSubmissionNote ? withAuthority((tx, scope) => {
       if (scope.actor.kind !== 'user') throw invalidMentions()
-      return content.writeSubmissionNote(scope.tenantId, tx, scope.actor.id, (assigned, notify) =>
+      return writeSubmissionNote(scope.tenantId, tx, scope.actor.id, (assigned, notify) =>
         addNote(assigned === tx ? tx : outbox.bind(assigned, scope), scope, tx, notify))
-    }) : await withScope(addNote)
+    }) : withScope(addNote)
+  }
+}
+
+export function createSubmissionNoteRoute(kernel: Pick<WrongformKernel, 'events' | 'requests'>,
+  content?: Pick<TenantContentRouter, 'write' | 'writeSubmissionNote'>): HttpRoute {
+  const writeNote = createSubmissionNoteWriter(kernel, content)
+  return jsonBodyRoute({
+    path: '/api/v1/submissions/{id}/notes', method: 'post', operationId: 'addSubmissionNote', summary: 'Add a team note to a response',
+    authentication: 'required', parameters: [{ in: 'path', name: 'id', required: true, schema: submissionIdSchema }, idempotencyKey],
+    body: createSubmissionNoteSchema, maxBodyBytes: 32_768,
+    responses: { 201: { description: 'Note receipt', schema: submissionNoteReceiptSchema } },
+  }, async ({ request, params }, input) => {
+    const id = submissionIdSchema.parse(params.id)
+    const receipt = await writeNote(id, input, request.headers.get('idempotency-key'))
     return jsonResponse(receipt, 201, { 'Cache-Control': 'no-store' })
   })
 }

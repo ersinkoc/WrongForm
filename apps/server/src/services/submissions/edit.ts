@@ -1,5 +1,6 @@
 import { v } from '@oxog/vld'
 import { patchSubmissionSchema, submissionEditContextSchema, submissionMetadataSchema } from '@wrongform/builder-core/query'
+import type { PatchSubmissionMetadata } from '@wrongform/builder-core/query'
 import { WfError } from '@wrongform/kernel'
 import type { DatabasePools, SqlExecutor, TenantContentRouter, WrongformKernel } from '@wrongform/kernel'
 import { formIdSchema } from '../../api/schemas/forms.js'
@@ -45,6 +46,28 @@ export async function loadEditable(tx: SqlExecutor, scope: FormScope, id: string
   return { formId, workspaceId, versionId, current }
 }
 
+export async function prepareSubmissionMetadataChanges(tx: SqlExecutor, authority: SqlExecutor,
+  kernel: Pick<WrongformKernel, 'registries' | 'isCurrentPlugin'>, scope: FormScope,
+  { formId, workspaceId, versionId, current }: Awaited<ReturnType<typeof loadEditable>>, input: PatchSubmissionMetadata) {
+  const changes: MetadataChange[] = []
+  if (input.status !== undefined && input.status !== current.status) {
+    const { statuses } = await currentSubmissionQueryCatalog(tx, kernel, scope.tenantId, formId, versionId, authority)
+    validateSubmissionStatus(input.status, statuses, invalid)
+    changes.push({ type: 'status_changed', data: { from: current.status, to: input.status } })
+  }
+  if (input.assigneeId !== undefined && input.assigneeId !== current.assigneeId) {
+    await validateSubmissionAssignee(authority, scope.tenantId, workspaceId, input.assigneeId, invalid)
+    changes.push({ type: 'assigned', data: { assigneeId: input.assigneeId } })
+  }
+  if (input.tags) {
+    const selected = new Set(input.tags)
+    const added = input.tags.filter(tag => !current.tags.includes(tag))
+    const removed = current.tags.filter(tag => !selected.has(tag))
+    if (added.length || removed.length) changes.push({ type: 'tagged', data: { added, removed } })
+  }
+  return changes
+}
+
 export function createSubmissionMetadataRoute(kernel: Pick<WrongformKernel, 'events' | 'requests' | 'registries' | 'isCurrentPlugin' | 'hooks'>,
   database?: Pick<DatabasePools, 'withTenant'>, protection?: Protection, content?: Pick<TenantContentRouter, 'read' | 'write'>): HttpRoute {
   const withScope = withFormScope(kernel, content)
@@ -77,22 +100,7 @@ export function createSubmissionMetadataRoute(kernel: Pick<WrongformKernel, 'eve
         if (latest.stamp !== prepared.stamp) throw new WfError('conflict.stale', 'The response context has changed')
         if (edit) preparedEdit = await protectSubmissionEdit(tx, id, latest, edit, protection, authority)
       }
-      const changes: MetadataChange[] = []
-      if (input.status !== undefined && input.status !== current.status) {
-        const { statuses } = await currentSubmissionQueryCatalog(tx, kernel, scope.tenantId, formId, versionId, authority)
-        validateSubmissionStatus(input.status, statuses, invalid)
-        changes.push({ type: 'status_changed', data: { from: current.status, to: input.status } })
-      }
-      if (input.assigneeId !== undefined && input.assigneeId !== current.assigneeId) {
-        await validateSubmissionAssignee(authority, scope.tenantId, workspaceId, input.assigneeId, invalid)
-        changes.push({ type: 'assigned', data: { assigneeId: input.assigneeId } })
-      }
-      if (input.tags) {
-        const selected = new Set(input.tags)
-        const added = input.tags.filter(tag => !current.tags.includes(tag))
-        const removed = current.tags.filter(tag => !selected.has(tag))
-        if (added.length || removed.length) changes.push({ type: 'tagged', data: { added, removed } })
-      }
+      const changes = await prepareSubmissionMetadataChanges(tx, authority, kernel, scope, { formId, workspaceId, versionId, current }, input)
       return changes.length || preparedEdit ? writeSubmissionChanges(tx, scope, formId, current, changes, preparedEdit) : current
     })
     const { revision, ...representation } = result

@@ -142,7 +142,8 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('reads MCP snapshots fr
       await assigned.query(`INSERT INTO core.forms (id,tenant_id,workspace_id,slug,title,status,draft_schema,created_by)
         VALUES ($1,$2,$3,'assigned-form','Assigned form','draft',$4,$5)`, [formId, tenantId, workspaceId, emptySchema('en'), userId])
       await seedSnapshots(assigned, tenantId, formId, userId)
-      const scopes = ['forms:read', 'forms:create']
+      const submissionId = await seedSubmission(assigned, tenantId, formId)
+      const scopes = ['forms:read', 'forms:create', 'submissions:read', 'submissions:edit', 'submissions:comment']
       await source.query('UPDATE core.roles SET permissions = $3 WHERE tenant_id = $1 AND id = $2', [tenantId, roleId, scopes])
       const key = await issueKey(source, tenantId, userId, scopes)
       const database = identityDatabase(assigned)
@@ -166,10 +167,26 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('reads MCP snapshots fr
         expect(await assigned.query(createdRows, [tenantId, 'Routed form creation'])).toEqual([{ title: 'Routed form creation' }])
         expect(await source.query(createdRows, [tenantId, 'Routed form creation'])).toEqual([])
 
+        const tag = await readSubmissionTag(callRpc, submissionId)
+        const update = { submissionId, action: 'metadata', revisionTag: tag, patch: { tags: ['assigned-database'] } }
+        expect(await callRpc(submissionTool('update_submission', update))).toMatchObject({
+          result: { structuredContent: { tags: ['assigned-database'] } },
+        })
+        expect(await callRpc(submissionTool('update_submission', { submissionId, action: 'note', text: 'Assigned note',
+          idempotencyKey: 'assigned-note' }))).toMatchObject({ result: { structuredContent: { id: expect.any(String) } } })
+        const events = 'SELECT type, actor FROM core.submission_events WHERE tenant_id = $1 AND submission_id = $2 ORDER BY type'
+        expect(await assigned.query(events, [tenantId, submissionId])).toEqual(['note', 'tagged'].map(type => ({
+          type, actor: { type: 'apiKey', id: key.id },
+        })))
+        expect(await source.query(events, [tenantId, submissionId])).toEqual([])
+
         await source.query('UPDATE core.workspaces SET archived_at = now() WHERE tenant_id = $1 AND id = $2', [tenantId, workspaceId])
         expect(await callRpc(getForm(formId))).toMatchObject({ result: { isError: true } })
         expect(await callRpc(readResource(formId, '/versions/1'))).toMatchObject({ error: { code: -32002 } })
         expect(await callRpc(createAssigned)).toMatchObject({ result: { isError: true, structuredContent: { error: 'workspace.not_found' } } })
+        expect(await callRpc(submissionTool('update_submission', update))).toMatchObject({
+          result: { isError: true, structuredContent: { error: 'workspace.not_found' } },
+        })
       }, content)
     }))
   })
@@ -441,6 +458,82 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('restricts MCP response
       }, undefined, undefined, true)
     })
   })
+
+test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('updates MCP response metadata and replays permitted team notes',
+  { timeout: 45_000 }, async () => {
+    await withTestDatabase(async ({ pool }) => {
+      await runCoreMigrations(pool)
+      const { tenantId, formId, roleId, userId } = await seedRealtimeFormRows(pool)
+      const scopes = ['submissions:read', 'submissions:edit', 'submissions:comment']
+      await pool.query('UPDATE core.roles SET permissions = $3 WHERE tenant_id = $1 AND id = $2', [tenantId, roleId, scopes])
+      await seedSnapshots(pool, tenantId, formId, userId)
+      const submissionId = await seedSubmission(pool, tenantId, formId)
+      const key = await issueKey(pool, tenantId, userId, scopes)
+      const reader = await issueKey(pool, tenantId, userId, ['submissions:read'])
+      const editor = await issueKey(pool, tenantId, userId, ['submissions:edit'])
+
+      await withMcpApp(pool, key.token, async ({ callRpc }) => {
+        await pool.query("INSERT INTO core.tenant_plugins (tenant_id,plugin_id,enabled) VALUES ($1,'mcp',true)", [tenantId])
+        const tool = (input: object, token?: string) => callRpc(submissionTool('update_submission', input), token)
+        const revisionTag = await readSubmissionTag(callRpc, submissionId)
+        const update = { action: 'metadata', submissionId, revisionTag, patch: {
+          status: 'in_review', assigneeId: userId, tags: ['reviewed'],
+        } }
+        const note = { action: 'note', submissionId, text: 'Private team note', idempotencyKey: 'team-note' }
+        expect(await tool(update, reader.token)).toMatchObject({ error: { code: -32602 } })
+        expect(await tool(note, editor.token)).toMatchObject({ result: { isError: true, structuredContent: { error: 'auth.forbidden' } } })
+        expect(await tool({ ...update, patch: { values: { public_field: 'cannot change answers' } } })).toMatchObject({ error: { code: -32602 } })
+        for (const patch of [{ status: 'invalid' }, { assigneeId: newId('usr') }]) {
+          expect(await tool({ ...update, patch })).toMatchObject({
+            result: { isError: true, structuredContent: { error: 'validation.submission_metadata' } },
+          })
+        }
+        const competing = await Promise.all([tool(update), tool(update)])
+        expect(competing).toContainEqual(expect.objectContaining({ result: expect.objectContaining({ structuredContent: expect.objectContaining({
+          id: submissionId, status: 'in_review', assigneeId: userId, tags: ['reviewed'], revisionTag: expect.any(String),
+        }) }) }))
+        expect(competing).toContainEqual(expect.objectContaining({ result: expect.objectContaining({ isError: true,
+          structuredContent: { error: 'conflict.stale' },
+        }) }))
+        expect(JSON.stringify(competing)).not.toContain('fixture-answer')
+        expect(await tool(update)).toMatchObject({ result: { isError: true, structuredContent: { error: 'conflict.stale' } } })
+        const [created, replay] = await Promise.all([tool(note), tool(note)])
+        expect(created).toMatchObject({ result: { structuredContent: { id: expect.stringMatching(/^evt_/u), createdAt: expect.any(String) } } })
+        expect(replay).toEqual(created)
+        expect(JSON.stringify(created)).not.toContain(note.text)
+        expect(await tool({ ...note, text: 'Another note' })).toMatchObject({
+          result: { isError: true, structuredContent: { error: 'conflict.idempotency_key' } },
+        })
+        expect(await pool.query('SELECT type, actor FROM core.submission_events WHERE tenant_id = $1 AND submission_id = $2 ORDER BY type',
+          [tenantId, submissionId])).toEqual(['assigned', 'note', 'status_changed', 'tagged'].map(type => ({
+          type, actor: { type: 'apiKey', id: key.id },
+        })))
+        const [response] = await pool.query('SELECT "values" FROM core.submissions WHERE tenant_id = $1 AND id = $2', [tenantId, submissionId])
+        expect(response?.values).toEqual({ public_field: 'fixture-answer' })
+        await pool.query("UPDATE core.roles SET permissions = array_remove(permissions,'submissions:edit') WHERE tenant_id = $1 AND id = $2",
+          [tenantId, roleId])
+        expect(await tool(note)).toMatchObject({ error: { code: -32602 } })
+      })
+    })
+  })
+
+function submissionTool(name: string, input: object) {
+  return { id: 8, method: 'tools/call', params: { name, arguments: input } }
+}
+
+async function readSubmissionTag(callRpc: (rpc: object) => Promise<unknown>, submissionId: string) {
+  const shape = v.object({ result: v.object({ structuredContent: v.object({ revisionTag: v.string() }) }) })
+  const value = await callRpc(submissionTool('get_submission', { submissionId }))
+  return shape.parse(value).result.structuredContent.revisionTag
+}
+
+async function seedSubmission(pool: DatabasePool, tenantId: string, formId: string) {
+  const id = newId('sub')
+  await pool.query(`INSERT INTO core.submissions (id,tenant_id,form_id,form_version_id,number,"values",meta)
+    SELECT $3,tenant_id,id,current_version_id,1,'{"public_field":"fixture-answer"}','{}' FROM core.forms
+    WHERE tenant_id = $1 AND id = $2`, [tenantId, formId, id])
+  return id
+}
 
 function getForm(formId: string, input: { version?: number; includeSchema?: boolean } = {}) {
   return { id: 4, method: 'tools/call', params: { name: 'get_form', arguments: { formId, ...input } } }

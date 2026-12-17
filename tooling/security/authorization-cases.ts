@@ -71,6 +71,13 @@ export const authorizationCases = [
     operations: ['callMcp'],
   },
   {
+    id: 'mcp-submission-update-contract',
+    file: 'packages/postgres/src/mcp.integration.test.ts',
+    title: 'updates MCP response metadata and replays permitted team notes',
+    scenario: 'Live edit and note scopes, revision checks, response-value protection, and repeat note handling.',
+    operations: ['callMcp'],
+  },
+  {
     id: 'tenant-key-contract',
     file: 'packages/postgres/src/tenant-api-keys.integration.test.ts',
     title: 'issues tenant keys, protects their replay and resolves the current effective scopes',

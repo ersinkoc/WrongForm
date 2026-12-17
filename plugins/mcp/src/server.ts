@@ -1,5 +1,5 @@
 import { v } from '@oxog/vld'
-import { defineServer, mcpSubmissionAggregateSchema, mcpSubmissionQuerySchema } from '@wrongform/plugin-sdk'
+import { defineServer, mcpSubmissionAggregateSchema, mcpSubmissionMetadataSchema, mcpSubmissionNoteSchema, mcpSubmissionQuerySchema } from '@wrongform/plugin-sdk'
 import type { McpRequestServices, McpTransport } from '@wrongform/plugin-sdk'
 
 const current = '2026-07-28'
@@ -63,7 +63,16 @@ const submissionQueryArguments = v.strictObject({
   formId: formIdSchema, query: mcpSubmissionQuerySchema.exactOptional(),
   limit: v.number().int().min(1).max(50).exactOptional(), cursor: cursorSchema.exactOptional(),
 })
-const getSubmissionArguments = v.strictObject({ submissionId: v.string().regex(/^sub_[0-9A-HJKMNP-TV-Z]{1,26}$/u) })
+const submissionId = v.string().regex(/^sub_[0-9A-HJKMNP-TV-Z]{1,26}$/u)
+const getSubmissionArguments = v.strictObject({ submissionId })
+const metadataUpdateArguments = v.strictObject({
+  action: v.literal('metadata'), submissionId, revisionTag: v.string().regex(/^"[0-9a-f]{64}"$/u),
+  patch: mcpSubmissionMetadataSchema,
+})
+const noteArguments = v.strictObject({
+  action: v.literal('note'), submissionId, text: mcpSubmissionNoteSchema.shape.text, idempotencyKey,
+})
+const submissionUpdateArguments = v.union([metadataUpdateArguments, noteArguments])
 const aggregateArguments = v.strictObject({ formId: formIdSchema, query: mcpSubmissionAggregateSchema })
 const querySubmissionsTool = {
   name: 'query_submissions', description: 'List responses with an optional filter, sort, preview columns, and page cursor.',
@@ -72,6 +81,10 @@ const querySubmissionsTool = {
 const getSubmissionTool = {
   name: 'get_submission', description: 'Read the non-sensitive response values and response status for a submission.',
   inputSchema: getSubmissionArguments.toJSONSchema(), annotations: { readOnlyHint: true },
+}
+const updateSubmissionTool = {
+  name: 'update_submission', description: 'Change response status, tags or assignee with a current revision tag, or add an idempotent team note with comment permission.',
+  inputSchema: { type: 'object', anyOf: [metadataUpdateArguments.toJSONSchema(), noteArguments.toJSONSchema()] }, annotations: { idempotentHint: true },
 }
 const aggregateSubmissionsTool = {
   name: 'aggregate_submissions', description: 'Summarize responses with grouped counts or numeric measures. Small groups are hidden.',
@@ -157,6 +170,11 @@ async function callTool(params: v.infer<typeof paramsSchema> | undefined, servic
     const { formId, query, limit, cursor } = parsed.data
     return toolOutcome(id, { ...await services.querySubmissions({ formId, ...(query !== undefined && { query }),
       ...(limit !== undefined && { limit }), ...(cursor !== undefined && { cursor }) }) }, modern)
+  }
+  if (params?.name === updateSubmissionTool.name && services.updateSubmission) {
+    const parsed = submissionUpdateArguments.safeParse(params.arguments)
+    if (!parsed.success) return fault(id, -32602, 'Invalid update_submission arguments', 200)
+    return toolOutcome(id, { ...await services.updateSubmission(parsed.data) }, modern)
   }
   if (params?.name === getSubmissionTool.name && services.getSubmission) {
     const parsed = getSubmissionArguments.safeParse(params.arguments)
@@ -316,6 +334,7 @@ export const handleMcp: McpTransport = async (headers, services) => {
         ...(services.proposeFormChanges ? [proposeFormChangesTool] : []),
         ...(services.publishForm ? [publishFormTool] : []),
         ...(services.querySubmissions ? [querySubmissionsTool] : []),
+        ...(services.updateSubmission ? [updateSubmissionTool] : []),
       ],
         ...(modern && privateUncached) }, modern)
     case 'tools/call':

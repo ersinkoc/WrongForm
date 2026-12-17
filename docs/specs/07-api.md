@@ -30,6 +30,8 @@ OIDC oturumunda `/api/v1/me` yalnız giriş yapılan kuruluşun üyeliğini dön
 
 `query_submissions` bir `formId`, isteğe bağlı `Query`, sayfa sınırı ve imleç alır. `get_submission` özgün yayım şeması üzerinden tek yanıtın görülebilir değerlerini döndürür. `aggregate_submissions` bir `formId` ve `AggregateQuery` alır, üçten az kayıt içeren grupları gizler. Üçü için de güncel `submissions:read` gerekir. Bkz. [ADR 1387](../adr/1387-mcp-submission-queries.md).
 
+`get_submission` güncel yanıtın `revisionTag` değerini de verir. `update_submission` için `action: "metadata"`, `submissionId`, `revisionTag` ve `patch` (`status`, `tags`, `assigneeId`) veya `action: "note"`, `submissionId`, `text` ve `idempotencyKey` kullanılır. İkisi de güncel `submissions:edit` ister, not için ayrıca `submissions:comment` gerekir. Bkz. [ADR 1388](../adr/1388-mcp-submission-updates.md).
+
 ## 2. Ortak kurallar
 
 Sabit biçimli özel görsel, PDF ve DOCX yüklemelerinde `X-WF-Filename` uzantısı, `Content-Type` ve içerikten saptanan tür aynı biçimi göstermelidir. Uzantı büyük/küçük harfe duyarsızdır. PNG için `.png`, JPEG için `.jpg`, `.jpeg`, `.jpe` ve `.jfif`, WebP için `.webp`, PDF için `.pdf`, DOCX için `.docx` kabul edilir. Desteklenmeyen `Content-Type` için 415 döner. Uzantı veya içerik uyuşmazlığı özel depoya yazımdan önce `422 validation.upload_type` olarak döner. [Yükleme politikası](../security/file-uploads.md) · [ADR 1151](../adr/1151-validate-typed-upload-extensions.md)
