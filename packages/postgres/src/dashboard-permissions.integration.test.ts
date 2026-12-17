@@ -2,7 +2,7 @@ import { fileURLToPath } from 'node:url'
 import { v } from '@oxog/vld'
 import { createIdentitySessions, createWrongformKernel, dashboardReportRecipientsSchema, dashboardReportScheduleStateSchema, emptySchema, newId,
   runMigrations, systemRolePermissions } from '@wrongform/kernel'
-import { createDashboardRoutes, createHttpApp, createSessionAuthenticator, prepareDashboardReportPdf, renderDashboardReportPdf, sessionCookies } from '@wrongform/server'
+import { createDashboardReportDispatcher, createDashboardRoutes, createHttpApp, createSessionAuthenticator, prepareDashboardReportPdf, renderDashboardReportPdf, sessionCookies } from '@wrongform/server'
 import { expect, test } from 'vitest'
 import { identityDatabase } from './identity-test-fixture.js'
 import { PostgresJobQueue } from './pg-boss.js'
@@ -21,7 +21,7 @@ const widgetDefinition = (formId: string) => ({
 test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('enforces dashboard management and sharing for every default role in two organizations', async () => {
   await withTestDatabase(async ({ pool }) => {
     await runMigrations(pool, { plugins: [{ manifest: analytics, packageDirectory: fileURLToPath(new URL('../../../plugins/analytics', import.meta.url)) }] })
-    const database = identityDatabase(pool)
+    const database = identityDatabase(pool, ['jobs'])
     const key = Buffer.alloc(32, 71)
     const kernel = await createWrongformKernel({ directory: process.cwd(), database, plugins: [], hookLogger: { warn() {}, error() {} } })
     try {
@@ -268,10 +268,54 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('enforces dashboard man
       const weekday = new Intl.DateTimeFormat('en', { weekday: 'long', timeZone: plan.timeZone })
       expect(weekday.format(new Date(scheduled.nextAt ?? ''))).toBe('Monday')
       expect((await owner(schedulePath, 'PUT', { ...plan, enabled: false }, revision)).status).toBe(409)
+      const dueAt = new Date(scheduled.nextAt ?? '')
+      const tickAt = new Date(dueAt.getTime() + 60_000)
+      const failures: string[] = []
+      const planner = createDashboardReportDispatcher({ database, kernel: reportKernel, clock, report: () => { failures.push('dispatch') } })
+      const eligibleAdmin = await actor(first.tenantId, first.ids.get('admin') ?? expect.unreachable(), 'later-admin')
+      expect((await eligibleAdmin(roleRestricted)).status).toBe(200)
+      await actor(second.tenantId, second.ids.get('admin') ?? expect.unreachable(), 'unrelated-admin')
+      await actor(first.tenantId, first.ids.get('admin') ?? expect.unreachable(), 'inactive-admin')
+      await pool.query("UPDATE core.users SET status = 'suspended' WHERE email = 'inactive-admin@example.test'")
+      const [lateAdmin] = await pool.query("SELECT id FROM core.users WHERE email = 'later-admin@example.test'")
+      const reports = () => pool.query(`SELECT payload->'data' AS data FROM core.outbox WHERE tenant_id = $1 AND type = 'core.dashboard_report_requested'
+        AND payload->'subject'->>'id' = $2 ORDER BY payload->'data'->>'userId'`, [first.tenantId, reportId])
+      const [scheduleRow] = await pool.query(`SELECT report_schedule_revision::text AS revision, next_report_at AS "nextAt"
+        FROM plugin_analytics.dashboards WHERE tenant_id = $1 AND id = $2`, [first.tenantId, reportId])
+      const scheduledVersion = v.strictObject({ revision: v.string(), nextAt: v.date() }).parse(scheduleRow)
+      const unavailableDatabase: typeof database = { ...database, withTenant(tenantId, operation) {
+        return database.withTenant(tenantId, async tx => {
+          await operation(tx)
+          throw new Error('transaction interrupted before commit')
+        })
+      } }
+      const interrupted = createDashboardReportDispatcher({ database: unavailableDatabase, kernel: reportKernel, clock,
+        report: () => { failures.push('interrupted') } })
+      expect(await interrupted.dispatchDue(tickAt, signal)).toBe(0)
+      expect(await reports()).toEqual([])
+      expect(failures).toEqual(['interrupted'])
+      const moved = 'dedicated:dashboard-fixture'
+      await pool.query('UPDATE core.tenants SET db_target = $2 WHERE id = $1', [first.tenantId, moved])
+      expect(await planner.dispatchDue(tickAt, signal)).toBe(0)
+      expect(await reports()).toEqual([])
+      await pool.query("UPDATE core.tenants SET db_target = 'shared' WHERE id = $1", [first.tenantId])
+      const ticks = await Promise.all([planner.dispatchDue(tickAt, signal), planner.dispatchDue(tickAt, signal)])
+      expect(ticks.toSorted()).toEqual([0, 1])
+      const expectedEvents = [recipient.id, identity.parse(lateAdmin).id].toSorted().map(userId => ({
+        data: { userId, dueAt: dueAt.toISOString(), scheduleRevision: scheduledVersion.revision },
+      }))
+      expect(await reports()).toEqual(expectedEvents)
+      expect(await planner.dispatchDue(tickAt, signal)).toBe(0)
+      expect(await reports()).toEqual(expectedEvents)
+      expect(failures).toEqual(['interrupted'])
+      const advanced = dashboardReportScheduleStateSchema.parse(await (await owner(schedulePath)).json())
+      expect(advanced.nextAt).toBe(clock.nextCronOccurrence(plan.cron, plan.timeZone, tickAt)?.toISOString())
+      expect((await owner(schedulePath, 'PUT', plan, { 'If-Match': getTag(activated) })).status).toBe(409)
+      const currentTag = getTag(await owner(schedulePath))
       const beforeVisibility = await owner(roleRestricted)
       expect((await owner(roleRestricted, 'PATCH', { ...definition, workspaceId: first.workspaceId, ...widgetDefinition(first.formId) },
         { 'If-Match': getTag(beforeVisibility) })).status).toBe(200)
-      expect((await owner(schedulePath, 'PUT', { ...plan, enabled: false }, { 'If-Match': getTag(activated) })).status).toBe(409)
+      expect((await owner(schedulePath, 'PUT', { ...plan, enabled: false }, { 'If-Match': currentTag })).status).toBe(409)
       await expect(prepare(reportId, recipient.id)).rejects.toMatchObject({ code: 'dashboard.not_found' })
       const latest = await owner(schedulePath)
       const paused = await owner(schedulePath, 'PUT', { ...plan, enabled: false }, { 'If-Match': getTag(latest) })

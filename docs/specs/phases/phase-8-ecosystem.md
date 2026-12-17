@@ -73,6 +73,8 @@ Pano sahibi rapor biçimini, saat dilimini ve alıcıları yönetir. Statik üye
 
 Rapor alıcının güncel pano ve kaynak izinleriyle hazırlanır. Kartlar pano sırasıyla A4 çıktısına gelir. Kaynağı okunamayan kartta yalnız genel bir durum gösterilir. Çizim mevcut özel PDF servisini kullanır (ADR 1424).
 
+Dakikalık planlama etkin kuruluş atamasında süresi gelen programı kilitler. Güncel sahibi, çalışma alanını ve alıcıları birincilden doğrular. Aynı işlemde alıcı başına bir iç outbox isteği yazar ve sonraki zamanı ilerletir. Rol ve doğrudan üye eşleşmeleri birleşir. Kesintiden sonra gecikmiş program bir kez çalışır (ADR 1425).
+
 ### 2.3 MCP server (`mcp` eklentisi)
 
 - Taşıma: `/api/v1/plugins/mcp/mcp` üzerinde durumsuz Streamable HTTP ve vld doğrulamalı JSON-RPC. Her istek etkin kuruluş eklentisi ve geçerli tenant API anahtarı gerektirir. İlk `list_forms` aracı mevcut REST sorgusunu ve sayfalamayı kullanır. Bkz. ADR 1383.
@@ -362,9 +364,23 @@ Bölümler: Başlarken, Form oluşturma, Kurallar (ifade dili referansı, `05`'t
 
 ### P8-T03lb — Program zamanı geldiğinde pano raporunu teslim et
 - [ ] Durum
-- Bağımlılık: P8-T03la, P3-T10c3a2
-- Referans: §2.2, `06`, ADR 1423, ADR 1424
+- Bağımlılık: P8-T03lb1, P8-T03lb2
+- Referans: §2.2, `06`, ADR 1423, ADR 1424, ADR 1425
 - Kabul kriterleri: Program ve zaman seçimi alıcı başına tek teslim planlar. SMTP, yetki ve program güncelliği teslimden önce doğrulanır. PDF eki veya oturum gerektiren pano bağlantısı Mailpit provasına ulaşır.
+
+### P8-T03lb1 — Süresi gelen pano raporu teslimlerini planla
+- [x] Durum
+- Bağımlılık: P8-T03la, P3-T10c3a2
+- Referans: §2.2, `06 §6.2`, ADR 1074, ADR 1425
+- Dosyalar: pano program işçisi, alıcı sorgusu, çekirdek olay ve PostgreSQL testi
+- Kabul kriterleri: Eşzamanlı çağrılar bir oluşumu bir kez planlar. Güncel üyeler rol ve kullanıcı hedeflerinde tekilleştirilir. Outbox ile program zamanı birlikte commit veya rollback olur. Birincil işçi başka veritabanına atanmış panoyu atlar.
+- Doğrulama: PostgreSQL senaryosu iki eşzamanlı çalışmayı, örtüşen rol ve üye hedeflerini, devre dışı hesabı, atama ve rollback sınırını doğruladı. Eklenti aboneliği ve `pnpm verify` geçti.
+
+### P8-T03lb2 — Planlanan raporu SMTP ile teslim et
+- [ ] Durum
+- Bağımlılık: P8-T03lb1
+- Referans: §2.2, `06`, ADR 1423, ADR 1424, ADR 1425
+- Kabul kriterleri: Güncel alıcı, program, kaynak izinleri ve e-posta sağlayıcısı teslimden önce yeniden doğrulanır. PDF eki veya oturum gerektiren pano bağlantısı Mailpit provasına ulaşır.
 
 ### P8-T04a — MCP taşıması ve form listesi
 - [x] Durum

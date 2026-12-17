@@ -70,6 +70,7 @@ export { createFormResponseDistributionsRoute } from './services/forms/response-
 export { createWorkflowAnalyticsRoutes } from './services/workflow/analytics.js'
 export { createFormAnalyticsRoutes } from './services/forms/analytics-routes.js'
 export { prepareDashboardReportPdf, renderDashboardReportPdf } from './services/forms/dashboard-report.js'
+export { createDashboardReportDispatcher } from './services/forms/dashboard-report-dispatcher.js'
 export { createDashboardRoutes } from './services/forms/dashboard-routes.js'
 export { createMcpRoutes } from './services/mcp/mcp-routes.js'
 export { createFormRoutes } from './services/forms/form-routes.js'

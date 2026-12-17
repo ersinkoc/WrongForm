@@ -337,7 +337,7 @@ interface EventEnvelope<T = unknown> {
 - PostgreSQL bildirimi event kimliğini taşır ve satırı yazan transaction commit edildiğinde teslim edilir.
 - Dağıtıcı (`core.outbox.dispatch`) her 1 sn'de ve `NOTIFY wf_outbox` geldiğinde çalışır; her abone için `evt.<consumer>` pg-boss kuyruğuna iş koyar, `dispatched_at`'i işaretler.
 - Her tarama en fazla 500 satırı kilitler. pg-boss yazımı ve `dispatched_at` aynı transaction'a aittir. Yerel tüketici adı eklenti kimliğiyle nitelenir. Tek başına `*` tüm türlerle eşleşir. Noktalı desende her `*` tek bir bileşeni karşılar.
-- Tenant event'leri yalnız tenant'ta etkin abonelere dağıtılır. Tenant'sız event'leri çekirdek eklentilerin aboneleri alır.
+- Tenant event'leri yalnız tenant'ta etkin abonelere dağıtılır. Tenant'sız event'leri çekirdek eklentilerin aboneleri alır. `core.dashboard_report_requested` eklenti aboneliklerine dağıtılmaz.
 - En az bir kez teslim. SDK, handler'dan önce `core.event_consumptions (consumer, event_id)` kaydını aynı tenant veya platform transaction'ında ayırır. Yalnız kaydı alan teslim handler'ı çalıştırır. Hata veya iptalde kayıt, handler'ın aynı transaction'daki yazımları ve ürettiği event'ler birlikte geri alınır. Dış sistem etkileri için tüketici event kimliğini idempotentlik anahtarı olarak kullanır.
 - Handler hatasından sonra yeniden deneme gecikmeleri 5 sn, 30 sn, 2 dk, 10 dk, 1 sa ve dört kez 6 sa olur. Onuncu handler hatasında teslim `dead` olur. Teslim satırı, aynı deneme numarasını taşıyan eşzamanlı işleri seri hale getirir. Her handler, dış transaction içindeki bir savepoint'te çalışır. Savepoint geri alındığında dış transaction deneme kararını kaydeder. Worker iptali veya transaction'ın tamamlanmasını engelleyen altyapı hatası deneme hakkı tüketmez.
 - Dağıtıcı, süresi gelen tekrarları pg-boss'a aynı transaction içinde taşır. Platform işlemi, dead teslim için yeni bir nesil açar ve ilk denemeyi kuyruğa hazırlar. Eski nesil işler atlanır. Platform listesine yalnız teslim üstverisi dahil edilir.
@@ -403,6 +403,7 @@ Eklentiler kendi ad alanlarında event tanımlar ve yayınlar. Kendi ad alanına
 | `export.schedule_created` | export_schedule | `{ enabled }` | 3 |
 | `export.schedule_updated` | export_schedule | `{ enabled }` | 3 |
 | `export.schedule_fired` | export_schedule | `{ queuedCount, failureCode }` | 3 |
+| `core.dashboard_report_requested` | dashboard | `{ userId, dueAt, scheduleRevision }` | 8 |
 | `webhook.delivery_failed` | webhook | `{ deliveryId, attempt, status }` | 3 |
 | `webhook.redelivery_requested` | webhook | `{ deliveryId, replayOf }` | 3 |
 | `webhook.disabled` | webhook | `{ failureStreak: 10 }` | 3 |

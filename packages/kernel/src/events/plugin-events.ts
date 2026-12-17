@@ -5,7 +5,7 @@ import type { RequestContextStore } from '../context/request-context.js'
 import { appendAudit } from '../db/audit.js'
 import type { DatabasePools } from '../db/pools.js'
 import { WfError } from '../errors.js'
-import { EventCatalog, expiredExportEventData, legalHoldEventData, responseEncryptionRewrittenEventData, retentionCompletedEventData } from './catalog.js'
+import { dashboardReportRequestedType, EventCatalog, expiredExportEventData, legalHoldEventData, responseEncryptionRewrittenEventData, retentionCompletedEventData } from './catalog.js'
 import { EventConsumers } from './consumers.js'
 import type { EventConsumerOwner } from './consumers.js'
 import { LocalEventNotifications } from './local.js'
@@ -70,7 +70,7 @@ export class PluginEvents {
       } finally {
         scope.open = false
       }
-    }, approved ? undefined : type => this.catalog.isOwnedBy(type, owner.id))
+    }, type => type !== dashboardReportRequestedType && (approved || this.catalog.isOwnedBy(type, owner.id)))
   }
 
   async emit(

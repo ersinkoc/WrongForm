@@ -1,5 +1,5 @@
 import { v } from '@oxog/vld'
-import { dashboardIdSchema, dashboardReportRecipientIdSchema, dashboardReportRecipientKindSchema, dashboardReportRecipientsSchema,
+import { dashboardIdSchema, dashboardReportRequestedSchema, dashboardReportRecipientIdSchema, dashboardReportRecipientKindSchema, dashboardReportRecipientsSchema,
   dashboardReportScheduleSchema, dashboardReportScheduleStateSchema, WfError } from '@wrongform/kernel'
 import type { CronScheduleClock, Dashboard, DashboardReportSchedule, SqlExecutor, TenantContentRouter } from '@wrongform/kernel'
 import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
@@ -31,9 +31,24 @@ export interface DashboardReportScheduling {
   readonly available: boolean
 }
 
-function scopeParameters(tenantId: string, dashboard: Dashboard) {
+function scopeParameters(tenantId: string, dashboard: Pick<Dashboard, 'definition' | 'createdBy'>) {
   const { visibility } = dashboard.definition
   return [tenantId, dashboard.createdBy, visibility.kind, visibility.kind === 'roles' ? visibility.roleKeys : []] as const
+}
+
+export async function readDashboardReportRecipients(authority: SqlExecutor, tenantId: string,
+  dashboard: Pick<Dashboard, 'definition' | 'createdBy'>, targets: DashboardReportSchedule['recipients']) {
+  const users = targets.flatMap(target => target.kind === 'user' ? [target.userId] : [])
+  const roles = targets.flatMap(target => target.kind === 'role' ? [target.roleKey] : [])
+  const rows = await authority.query(`
+    WITH members AS (${accessibleMembers})
+    SELECT id FROM members WHERE (id = ANY($5::text[]) OR role = ANY($6::text[]))
+      AND EXISTS (SELECT 1 FROM members WHERE id = $2)
+      AND ($7::text IS NULL OR EXISTS (SELECT 1 FROM core.workspaces
+        WHERE tenant_id = $1 AND id = $7 AND archived_at IS NULL))
+    ORDER BY id
+  `, [...scopeParameters(tenantId, dashboard), users, roles, dashboard.definition.workspaceId ?? null])
+  return v.array(v.strictObject({ id: dashboardReportRequestedSchema.shape.userId })).parse(rows).map(row => row.id)
 }
 
 async function validateRecipients(authority: SqlExecutor, tenantId: string, dashboard: Dashboard, targets: DashboardReportSchedule['recipients']) {

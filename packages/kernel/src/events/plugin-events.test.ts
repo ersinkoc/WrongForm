@@ -157,3 +157,13 @@ test('keeps retention rule details in the core audit record', async () => {
   })).resolves.toBe('consumed')
   expect(query.mock.lastCall?.[1]).toContainEqual(details)
 })
+
+
+test('keeps scheduled dashboard delivery requests inside core with wildcard plugin subscriptions', () => {
+  const { events } = fixture()
+  events.subscribe({ id: 'tenant', trust: 'platform' }, '*', 'wildcard', () => {}, true)
+  const type = 'core.dashboard_report_requested'
+  const core = events.consumers.registerCore(type, 'deliver-dashboard-report', () => {})
+  expect(events.consumers.match(type)).toEqual([core])
+  expect(events.consumers.match('tenant.created').map(consumer => consumer.id)).toEqual(['tenant.wildcard'])
+})

@@ -48,6 +48,13 @@ export const responseEncryptionRewrittenEventData = v.strictObject({
   submissionIds: v.array(nonEmpty).min(1).max(200), keyVersion: v.number().int().positive().max(2_147_483_647),
 })
 
+export const dashboardReportRequestedType = 'core.dashboard_report_requested'
+export const dashboardReportRequestedSchema = v.strictObject({
+  userId: v.string().regex(/^usr_[0-9A-HJKMNP-TV-Z]{26}$/u),
+  dueAt: v.iso.datetime(),
+  scheduleRevision: v.string().regex(/^[1-9][0-9]{0,18}$/u),
+})
+
 const CORE_EVENTS: Readonly<Record<string, EventSchema>> = {
   'tenant.created': tenant,
   'tenant.updated': tenant,
@@ -140,6 +147,7 @@ const CORE_EVENTS: Readonly<Record<string, EventSchema>> = {
   'legal_hold.created': legalHoldEventData,
   'legal_hold.released': legalHoldEventData,
   'core.ai_digitize_requested': v.strictObject({}),
+  [dashboardReportRequestedType]: dashboardReportRequestedSchema,
   'core.export_requested': v.strictObject({}),
   'export.schedule_created': v.strictObject({ enabled: v.boolean() }),
   'export.schedule_updated': v.strictObject({ enabled: v.boolean() }),
