@@ -111,7 +111,7 @@ if [[ -z ${WRONGFORM_NATIVE_PROOF_FIREFOX:-} ]]; then
     printf 'Installed the test HTTPS certificate on the iOS Simulator.\n'
     startup_page="http://127.0.0.1:$app_port/healthz"
     wait_ready "$startup_page"
-    if [[ ${WRONGFORM_NATIVE_IOS_BOOT_WITH_SIMCTL:-0} != 1 ]]; then
+    if [[ ${WRONGFORM_NATIVE_IOS_HEALTH_THROUGH_DRIVER:-${WRONGFORM_NATIVE_IOS_BOOT_WITH_SIMCTL:-0}} != 1 ]]; then
       for open_attempt in 1 2; do
         if startup_output=$(LC_ALL=C xcrun simctl openurl "$WRONGFORM_NATIVE_IOS_DEVICE" "$startup_page" 2>&1); then
           break

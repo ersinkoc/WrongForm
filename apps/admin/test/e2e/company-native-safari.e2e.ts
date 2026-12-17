@@ -236,7 +236,8 @@ if (firefox && geckodriver) {
 } else {
   const deviceId = process.env.WRONGFORM_NATIVE_IOS_DEVICE
   const startupPage = process.env.WRONGFORM_NATIVE_IOS_STARTUP_PAGE
-  const healthThroughDriver = process.env.WRONGFORM_NATIVE_IOS_BOOT_WITH_SIMCTL === '1'
+  const healthThroughDriver = (process.env.WRONGFORM_NATIVE_IOS_HEALTH_THROUGH_DRIVER ||
+    process.env.WRONGFORM_NATIVE_IOS_BOOT_WITH_SIMCTL) === '1'
   const reopen = deviceId && startupPage ? () => reopenIPhoneSafari(deviceId, startupPage, {
     keepRunning: healthThroughDriver,
   }) : undefined

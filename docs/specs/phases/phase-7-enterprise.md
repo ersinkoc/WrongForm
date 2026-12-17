@@ -5050,6 +5050,17 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Dosyalar: `.github/workflows/native-ios-safari.yml`, `tooling/browser-tests/run-native-ios-safari{.sh,.test.ts}`
 - Kabul kriterleri: Intel ana dal koşusu ve varsayılan elle seçilen Intel koşusu aygıtı `simctl bootstatus -b` ile başlatır. Elle seçilen Intel koşusunda önceki pencere açılışı seçilebilir. Elle seçilen macOS 15 ARM64 koşusu aynı doğrudan açılış seçeneğini Xcode 16.4 ve macOS 15 Safari hazırlığıyla çalıştırabilir. Her mimarinin gerçek iOS 16.0 raporu tarayıcıdan PDF bırakmayı ve bir kalıcı yanıtı doğrular.
 - Yerel doğrulama: 95 hedefli test geçti. macOS 15 doğrudan açılışında başarılı ilk ve yedek aygıtlar Safari provasına geçti. Açılış zaman aşımında Simulator penceresi ve Safari açılmadı.
+- `f7b10550` üzerindeki ana dal Intel koşusunda doğrudan açılış ve MobileSafari başlangıcı doğrulandı. SafariDriver oturum zaman aşımı nedeniyle bu koşu form aşamasına geçmedi. [Intel koşusu](https://github.com/ersinkoc/WrongForm/actions/runs/49999115413/job/154120816967)
+- `f7b10550` üzerindeki doğrudan macOS 15 ARM64 koşusu iOS 16.0 ile MobileSafari'yi açtı ve test sertifikasını kurdu. İki `simctl openurl` bağlantı zaman aşımına uğradığı için SafariDriver başlamadı. [ARM64 koşusu](https://github.com/ersinkoc/WrongForm/actions/runs/49999128295/job/154120882524)
+
+### P7-T16grar — macOS 15 ARM64 doğrudan açılışında sağlık sayfasını SafariDriver ile aç
+
+- [ ] Durum
+- Bağımlılık: P7-T16grai, P7-T16gram, P7-T16grap
+- Referans: `00 §6`, ADR 1354, ADR 1361, ADR 1364
+- Dosyalar: `.github/workflows/native-ios-safari.yml`, `tooling/browser-tests/run-native-safari{.sh,.test.ts}`, `apps/admin/test/e2e/company-native-safari.e2e.ts`
+- Kabul kriterleri: Yalnız elle seçilen doğrudan macOS 15 ARM64 koşusunda, yerel sağlık denetimi ve test sertifikası kurulumu tamamlanınca SafariDriver oturum isteği gönderir. İlk oturum isteğinden önce `simctl openurl` çalışmaz. Sağlık adresi ve `status: ok` oturum içinden doğrulanır. İki bağlantı zaman aşımında çalışan Safari'yi koruyan son tekrar kullanılır. Mevcut Intel ve macOS 26 yolları korunur.
+- Yerel doğrulama: 96 hedefli test geçti. Sürücüye bırakılan gezinmede sertifika kuruldu, önceden `simctl openurl` çağrılmadı ve prova aynı yerel sağlık adresiyle başladı.
 
 ### P7-T16grf — Aygıtı Simulator uygulamasıyla başlat
 
