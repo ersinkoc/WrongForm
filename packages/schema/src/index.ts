@@ -57,8 +57,8 @@ export { dashboardDefinitionSchema, dashboardIdSchema, dashboardSchema, dashboar
 export type { Dashboard, DashboardDefinition, DashboardsPage } from './dashboards.js'
 export { dashboardScopeKindSchema, dashboardScopeOptionSchema, dashboardScopeOptionsSchema } from './dashboards.js'
 export type { DashboardScopeKind, DashboardScopeOptions } from './dashboards.js'
-export { dashboardMetricConfigSchema, dashboardMetricSchema, dashboardWidgetIdSchema } from './dashboards.js'
-export type { DashboardMetric } from './dashboards.js'
+export { dashboardFormConfigSchema, dashboardMetricConfigSchema, dashboardMetricSchema, dashboardWidgetIdSchema, dashboardWidgetResultSchema } from './dashboards.js'
+export type { DashboardFunnel, DashboardMetric, DashboardSeries, DashboardWidgetResult } from './dashboards.js'
 
 export { normalizeJsonSchema } from './json-schema.js'
 

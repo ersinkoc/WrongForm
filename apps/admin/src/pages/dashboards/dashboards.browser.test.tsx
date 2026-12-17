@@ -21,7 +21,7 @@ const profile: AccountProfile = {
   activeTenantId: 'tenant', memberships: [], permissions: { tenant: ['analytics:manage', 'forms:read'], workspaces: {} },
 }
 
-test('creates a private dashboard, saves role sharing and preserves edits when a write conflicts', async () => {
+test('creates dashboard widgets, saves role sharing and preserves edits when a write conflicts', async () => {
   const previous = location.pathname + location.search + location.hash
   history.replaceState(null, '', '/admin/dashboards')
   const host = document.createElement('main')
@@ -34,7 +34,7 @@ test('creates a private dashboard, saves role sharing and preserves edits when a
   let saved: Dashboard | undefined
   let tag = '"initial"'
   let stale = false
-  let widgetId = ''
+  const widgetApi = base + '/' + dashboardId + '/widgets/'
   vi.stubGlobal('fetch', vi.fn<typeof fetch>(async (input, init) => {
     const url = new URL(String(input), location.origin)
     const headers = new Headers(init?.headers)
@@ -58,34 +58,46 @@ test('creates a private dashboard, saves role sharing and preserves edits when a
       saved = { id: dashboardId, definition: { ...initial, layout: [], widgets: [] }, createdBy: userId, revision: '1', createdAt, updatedAt: createdAt }
       return Response.json(saved, { status: 201, headers: { ETag: tag } })
     }
-    if (widgetId && url.pathname === base + '/' + dashboardId + '/widgets/' + widgetId) {
-      return Response.json({ kind: 'metric', metric: 'submissions', title: 'Help requests', value: 42, from: '2026-11-03', to: '2026-12-02' })
+    if (url.pathname.startsWith(widgetApi)) {
+      const widgets: readonly { readonly id: string; readonly type: string }[] = saved?.definition.widgets ?? []
+      const widget = widgets.find(item => url.pathname === widgetApi + item.id)
+      const period = { title: 'Help requests', from: '2026-11-03', to: '2026-12-02' }
+      if (widget?.type === 'analytics/count') return Response.json({ kind: 'metric', metric: 'submissions', value: 42, ...period })
+      if (widget?.type === 'analytics/trend') {
+        const points = Array.from({ length: 30 }, (_, index) => ({
+          day: new Date(Date.parse(period.from) + index * 86_400_000).toISOString().slice(0, 10), value: index === 29 ? 42 : 0,
+        }))
+        return Response.json({ kind: 'series', metric: 'submissions', points, ...period })
+      }
+      if (widget?.type === 'analytics/funnel') return Response.json({ kind: 'funnel', totals: { views: 160, starts: 80, submissions: 42 }, ...period })
+      return Response.json({ code: 'dashboard.widget.not_found' }, { status: 404 })
     }
     expect(url.pathname).toBe(base + '/' + dashboardId)
     if (!saved) throw new Error('Expected dashboard creation')
     if (init?.method === 'PATCH') {
       expect(headers.get('If-Match')).toBe(tag)
       if (stale) {
-        saved = { ...saved, revision: '4' }
+        saved = { ...saved, revision: String(Number(saved.revision) + 1) }
         tag = '"remote"'
         return Response.json({ code: 'conflict.stale' }, { status: 409 })
       }
       const body: unknown = JSON.parse(String(init.body))
-      if (tag === '"initial"') {
-        expect(body).toMatchObject({ name: initial.name, visibility: initial.visibility,
-          widgets: [{ id: expect.any(String), type: 'analytics/count', config: { formId, metric: 'submissions' } }],
-          layout: [{ widgetId: expect.any(String), x: 0, y: 0, w: 4, h: 2 }],
-        })
-        const definition = body as Dashboard['definition']
-        widgetId = definition.widgets[0]?.id ?? expect.unreachable('Expected the new metric')
-        expect(definition.layout[0]?.widgetId).toBe(widgetId)
-        saved = { ...saved, revision: '2', definition }
-        tag = '"metric"'
+      const updated = body as Dashboard['definition']
+      if (updated.widgets.length > saved.definition.widgets.length) {
+        const added = saved.definition.widgets.length
+        const type = ['count', 'trend', 'funnel'][added] ?? expect.unreachable('Unexpected widget')
+        const widget = updated.widgets.at(-1) ?? expect.unreachable('Expected the new widget')
+        expect(widget).toEqual({ id: expect.any(String), type: 'analytics/' + type, config: { formId, ...(type !== 'funnel' && { metric: 'submissions' }) } })
+        expect(updated.layout.at(-1)).toMatchObject({ widgetId: widget.id, w: type === 'count' ? 4 : 6, h: type === 'count' ? 2 : 4 })
+        expect(updated.widgets.slice(0, -1)).toEqual(saved.definition.widgets)
+        const revision = String(Number(saved.revision) + 1)
+        saved = { ...saved, revision, definition: updated }
+        tag = '"' + revision + '"'
         return Response.json(saved, { headers: { ETag: tag } })
       }
       const definition = { ...saved.definition, name: 'Support metrics', visibility: { kind: 'roles', roleKeys: ['admin'] } as const, workspaceId }
       expect(body).toEqual(definition)
-      saved = { ...saved, revision: '3', definition: { ...definition, visibility: { ...definition.visibility, roleKeys: ['admin'] } } }
+      saved = { ...saved, revision: String(Number(saved.revision) + 1), definition: { ...definition, visibility: { ...definition.visibility, roleKeys: ['admin'] } } }
       tag = '"updated"'
     }
     return Response.json(saved, { headers: { ETag: tag } })
@@ -96,13 +108,29 @@ test('creates a private dashboard, saves role sharing and preserves edits when a
     await page.getByRole('textbox', { name: 'Dashboard name' }).fill('Support overview')
     await page.getByRole('button', { name: 'Create dashboard' }).click()
     await expect.element(page.getByRole('heading', { name: 'Support overview' })).toBeVisible()
-    await page.getByRole('button', { name: 'Add metric' }).click()
-    const metric = page.getByRole('dialog', { name: 'Add metric' })
-    await metric.getByRole('combobox', { name: 'Source form' }).click()
-    await page.getByRole('option', { name: 'Help requests' }).click()
-    await metric.getByRole('button', { name: 'Add metric' }).click()
+    async function addWidget(type?: string) {
+      await page.getByRole('button', { name: 'Add widget' }).click()
+      const widget = page.getByRole('dialog', { name: 'Add widget' })
+      await widget.getByRole('combobox', { name: 'Source form' }).click()
+      await page.getByRole('option', { name: 'Help requests' }).click()
+      if (type) {
+        await widget.getByRole('combobox', { name: 'Widget type' }).click()
+        await page.getByRole('option', { name: type }).click()
+      }
+      await widget.getByRole('button', { name: 'Add widget' }).click()
+      await expect.element(widget).not.toBeInTheDocument()
+    }
+    await addWidget()
     await expect.element(page.getByText('42', { exact: true })).toBeVisible()
     await expect.element(page.getByText('Help requests', { exact: true })).toBeVisible()
+    await addWidget('Daily trend')
+    await expect.element(page.getByRole('img', { name: 'Daily trend · Completed' })).toBeVisible()
+    await page.getByText('Show daily totals', { exact: true }).click()
+    await expect.element(page.getByRole('table', { name: 'Daily trend · Completed' })).toBeVisible()
+    await addWidget('Conversion funnel')
+    const funnel = page.getByRole('list', { name: 'Conversion funnel' })
+    await expect.element(funnel.getByText('50% of previous stage')).toBeVisible()
+    await expect.element(funnel.getByText('52.5% of previous stage')).toBeVisible()
     await page.getByRole('button', { name: 'Dashboard settings' }).click()
     await page.getByRole('textbox', { name: 'Dashboard name' }).fill('Support metrics')
     await page.getByRole('combobox', { name: 'Workspace' }).click()

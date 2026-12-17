@@ -4,6 +4,7 @@ import { useCallback, useState } from 'react'
 import type { CSSProperties } from 'react'
 import { collectPages, RequestError, useAction, useApi, useResource, useWorkspacePermission } from '../../api.js'
 import { useMessages } from '../../i18n.js'
+import { FunnelWidget, metricLabels, SeriesWidget } from './charts.js'
 import { firstFreeCell } from './grid.js'
 import type { DashboardCell } from './grid.js'
 
@@ -12,9 +13,11 @@ interface GridPosition extends CSSProperties {
   readonly '--dashboard-row': string
 }
 
-export const metricLabels = { views: 'analytics.views', starts: 'analytics.starts', submissions: 'analytics.submissions' } as const
-const width = 4
-const height = 2
+const widgetTypes = {
+  count: { label: 'dashboards.metric', w: 4, h: 2 },
+  trend: { label: 'dashboards.trend', w: 6, h: 4 },
+  funnel: { label: 'dashboards.funnel', w: 6, h: 4 },
+} as const
 
 function MetricCard({ dashboardId, cell }: { readonly dashboardId: string; readonly cell: DashboardCell }) {
   const { t, locale } = useMessages()
@@ -30,7 +33,8 @@ function MetricCard({ dashboardId, cell }: { readonly dashboardId: string; reado
       <p className="m-0 text-sm text-(--wf-color-muted)">{t('dashboards.metricUnavailable')}</p>
       <Button variant="ghost" onClick={reload}>{t('app.retry')}</Button>
     </div>}
-    {result.kind === 'ready' && <MetricValue metric={result.value} locale={locale} />}
+    {result.kind === 'ready' && (result.value.kind === 'metric' ? <MetricValue metric={result.value} locale={locale} />
+      : result.value.kind === 'series' ? <SeriesWidget data={result.value} /> : <FunnelWidget data={result.value} />)}
   </Card>
 }
 
@@ -52,15 +56,17 @@ function MetricDialog({ record, onChange, onSaved }: Settings & { readonly onSav
   const client = useApi()
   const { definition } = record.value
   const [formId, setFormId] = useState('')
+  const [kind, setKind] = useState<keyof typeof widgetTypes>('count')
   const [metric, setMetric] = useState<DashboardMetric['metric']>('submissions')
   const { busy, error, run } = useAction()
   const load = useCallback((signal: AbortSignal) => collectPages((cursor, request) =>
     client.forms(cursor, request, { status: 'published', ...(definition.workspaceId && { workspaceId: definition.workspaceId }) }), signal), [client, definition.workspaceId])
   const [forms, reload] = useResource(load)
-  const cell = firstFreeCell(definition.layout, width, height)
+  const { w, h } = widgetTypes[kind]
+  const cell = firstFreeCell(definition.layout, w, h)
   return <Dialog.Content className="grid gap-4" onEscapeKeyDown={event => { if (busy) event.preventDefault() }}
     onPointerDownOutside={event => { if (busy) event.preventDefault() }}>
-    <Dialog.Title>{t('dashboards.addMetric')}</Dialog.Title>
+    <Dialog.Title>{t('dashboards.addWidget')}</Dialog.Title>
     <Dialog.Description>{t('dashboards.metricPeriod')}</Dialog.Description>
     <form className="grid gap-4" onSubmit={event => {
       event.preventDefault()
@@ -69,7 +75,7 @@ function MetricDialog({ record, onChange, onSaved }: Settings & { readonly onSav
         const id = crypto.randomUUID()
         onChange(await client.updateDashboard(record.value.id, { ...definition,
           layout: [...definition.layout, { ...cell, widgetId: id }],
-          widgets: [...definition.widgets, { id, type: 'analytics/count', config: { formId, metric } }],
+          widgets: [...definition.widgets, { id, type: 'analytics/' + kind, config: { formId, ...(kind !== 'funnel' && { metric }) } }],
         }, record.etag))
         onSaved()
       })
@@ -81,29 +87,34 @@ function MetricDialog({ record, onChange, onSaved }: Settings & { readonly onSav
           placeholder={t('dashboards.chooseForm')} onValueChange={setFormId}
           options={forms.value.map(form => ({ value: form.id, label: form.title }))} />}</Field>
         : <p className="m-0 text-sm text-(--wf-color-muted)">{t('dashboards.noSourceForms')}</p>)}
-      <Field label={t('dashboards.metric')}>{control => <Select triggerProps={control} disabled={busy} value={metric}
+      <Field label={t('dashboards.widgetType')}>{control => <Select triggerProps={control} disabled={busy} value={kind}
+        onValueChange={value => {
+          if (value === 'count' || value === 'trend' || value === 'funnel') setKind(value)
+        }} options={Object.entries(widgetTypes).map(([value, option]) => ({ value, label: t(option.label) }))} />}</Field>
+      {kind !== 'funnel' && <Field label={t('dashboards.metric')}>{control => <Select triggerProps={control} disabled={busy} value={metric}
         onValueChange={value => {
           if (value === 'views' || value === 'starts' || value === 'submissions') setMetric(value)
-        }} options={Object.entries(metricLabels).map(([value, key]) => ({ value, label: t(key) }))} />}</Field>
+        }} options={Object.entries(metricLabels).map(([value, key]) => ({ value, label: t(key) }))} />}</Field>}
+      {!cell && <p className="m-0 text-sm text-(--wf-color-muted)">{t('dashboards.noRoom')}</p>}
       <RequestError error={error} />
       {Boolean(error) && <Button variant="secondary" className="justify-self-start" disabled={busy}
         onClick={() => void run(async () => { onChange(await client.dashboard(record.value.id)); onSaved() })}>{t('dashboards.reload')}</Button>}
       <div className="flex flex-wrap justify-end gap-2">
         <Dialog.Close asChild><Button type="button" variant="secondary" disabled={busy}>{t('settings.cancel')}</Button></Dialog.Close>
-        <Button type="submit" disabled={busy || !cell || !formId}>{t('dashboards.addMetric')}</Button>
+        <Button type="submit" disabled={busy || !cell || !formId}>{t('dashboards.addWidget')}</Button>
       </div>
     </form>
   </Dialog.Content>
 }
 
-export function AddMetric(props: Settings) {
+export function AddWidget(props: Settings) {
   const { t } = useMessages()
   const [open, setOpen] = useState(false)
   const { workspaceId, layout } = props.record.value.definition
   const canList = useWorkspacePermission('forms:read', workspaceId)
-  if (!canList || !firstFreeCell(layout, width, height)) return null
+  if (!canList || !firstFreeCell(layout, widgetTypes.count.w, widgetTypes.count.h)) return null
   return <Dialog.Root open={open} onOpenChange={setOpen}>
-    <Dialog.Trigger asChild><Button><AddIcon width={16} height={16} />{t('dashboards.addMetric')}</Button></Dialog.Trigger>
+    <Dialog.Trigger asChild><Button><AddIcon width={16} height={16} />{t('dashboards.addWidget')}</Button></Dialog.Trigger>
     {open && <MetricDialog {...props} onSaved={() => setOpen(false)} />}
   </Dialog.Root>
 }

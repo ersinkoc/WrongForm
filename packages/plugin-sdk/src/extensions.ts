@@ -38,7 +38,7 @@ export interface WidgetQueryContext {
   readonly tenantId: string
   readonly locale: string
   readonly signal: AbortSignal
-  formMetrics(formId: string): Promise<Pick<FormAnalyticsFunnel, 'title' | 'from' | 'to' | 'totals'>>
+  formMetrics(formId: string): Promise<Pick<FormAnalyticsFunnel, 'title' | 'from' | 'to' | 'totals' | 'days'>>
 }
 
 export interface DashboardWidgetDef<Config = unknown, Result = unknown> {

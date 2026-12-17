@@ -8,7 +8,7 @@ import { RequestError, useAction, useApi } from '../../api.js'
 import { useMessages } from '../../i18n.js'
 import { columns, fitsGrid, rows } from './grid.js'
 import type { DashboardCell } from './grid.js'
-import { metricLabels } from './metrics.js'
+import { metricLabels } from './charts.js'
 
 interface EditorProps {
   readonly record: Revision<Dashboard>
@@ -128,8 +128,11 @@ function LayoutDialog({ record, onChange, onSaved }: EditorProps & { readonly on
   }
 
   function title(id: string) {
-    const widgets: readonly { readonly id: string; readonly config?: unknown }[] = record.value.definition.widgets
-    const config = widgets.find(widget => widget.id === id)?.config
+    const widgets: readonly { readonly id: string; readonly type: string; readonly config?: unknown }[] = record.value.definition.widgets
+    const widget = widgets.find(item => item.id === id)
+    if (widget?.type === 'analytics/funnel') return t('dashboards.funnel')
+    if (widget?.type === 'analytics/trend') return t('dashboards.trend')
+    const config = widget?.config
     const metric = config && typeof config === 'object' && 'metric' in config ? config.metric : undefined
     return metric === 'views' || metric === 'starts' || metric === 'submissions' ? t(metricLabels[metric]) : t('dashboards.card')
   }

@@ -203,6 +203,8 @@ Tekrar içindeki doğrulamada `FieldValidationContext.siblingValues?.()` aynı g
 
 Pano sorgu bağlamındaki `formMetrics(formId)`, görüntüleyen üyenin güncel analitik okuma yetkisini ve varsa panonun çalışma alanını doğrular. Eklentiye form adı, UTC dönem ve üç toplu sayaç döner. Bağlam çağrı tamamlandığında sona erer (ADR 1414).
 
+`formMetrics` her UTC gününün üç sayacını da artan tarihle döndürür. Etkinliksiz günlerde sayaçlar sıfırdır (ADR 1416).
+
 Ödeme eklentisi kendi `payment-<sağlayıcı>/payment` alanında `paymentFieldPropsSchema` ve `expressions: { amount: 'money' }` kullanır. Form tutarı motor tarafından hesaplanır. Sunucu aktif alanı sahibi olan eklentinin kayıtlı ödeme sağlayıcısına bağlar. Bkz. [ADR 1392](../adr/1392-bind-form-payment-quotes.md).
 
 `checkoutAccount(config, signal)` yerel yapılandırma ve yetki anlık görüntüsünden `PaymentCheckoutAccount` döndürür. Özel `binding` değeri aynı hesabın aynı yapılandırma neslinde sabittir. `createIntent` yerel `reference` değerini en az 24 saat sağlayıcı idempotency anahtarı olarak kullanır. `getIntent` tahsilatta elde edilen, provizyonda tahsil edilebilir küçük birim tutarını döndürür. Her iki çağrı da `AbortSignal` alır. Bkz. [ADR 1394](../adr/1394-verify-respondent-payments.md).

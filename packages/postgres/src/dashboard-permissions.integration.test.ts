@@ -33,6 +33,18 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('enforces dashboard man
           const { totals, title, from, to } = await context.formMetrics(formId)
           return { kind: 'metric', metric, title, value: totals[metric], from, to }
         } })
+      for (const [name, kind] of [['trend', 'series'], ['funnel', 'funnel']] as const) {
+        const configSchema = v.strictObject({ formId: v.string() })
+        kernel.registries.dashboardWidgets.registerForReload('analytics', {
+          name, icon: 'chart', label: { en: name }, defaultSize: { w: 6, h: 4 }, configSchema,
+          async query(input, context) {
+            const { formId } = configSchema.parse(input)
+            const { title, from, to, totals, days } = await context.formMetrics(formId)
+            return kind === 'funnel' ? { kind, title, from, to, totals }
+              : { kind, title, from, to, metric: 'submissions', points: days.map(day => ({ day: day.day, value: day.submissions })) }
+          },
+        })
+      }
       const { resolvePermissions } = kernel.authorization ?? expect.unreachable('Expected authorization')
       const sessions = createIdentitySessions(database, { masterKey: key })
       const app = createHttpApp({ version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
@@ -169,6 +181,25 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('enforces dashboard man
       expect((await owner(route + '/' + await getId(foreignSource) + '/widgets/total')).status).toBe(404)
       const missingWidget = roleRestricted + '/widgets/unknown'
       expect((await owner(missingWidget)).status).toBe(404)
+      const chartDefinition = {
+        ...definition, visibility: { kind: 'tenant' }, workspaceId: first.workspaceId,
+        widgets: ['trend', 'funnel'].map(type => ({ id: type, type: 'analytics/' + type, config: { formId: first.formId } })),
+        layout: [{ widgetId: 'trend', x: 0, y: 0, w: 6, h: 4 }, { widgetId: 'funnel', x: 6, y: 0, w: 6, h: 4 }],
+      }
+      const chart = await owner(route, 'POST', chartDefinition)
+      expect(chart.status).toBe(201)
+      const chartPath = route + '/' + await getId(chart) + '/widgets/'
+      const series = await owner(chartPath + 'trend')
+      expect(series.status).toBe(200)
+      const { points } = v.object({ points: v.array(v.object({ day: v.string(), value: v.number() })) }).parse(await series.json())
+      expect(points).toHaveLength(30)
+      expect(points.map(point => point.value)).toEqual([...Array(29).fill(0), 7])
+      expect(Date.parse(points.at(-1)?.day ?? '') - Date.parse(points[0]?.day ?? '')).toBe(29 * 86_400_000)
+      const funnel = await owner(chartPath + 'funnel')
+      expect(funnel.status).toBe(200)
+      expect(await funnel.json()).toMatchObject({ kind: 'funnel', totals: { views: 14, starts: 8, submissions: 7 } })
+      expect((await admin(chartPath + 'trend')).status).toBe(404)
+      expect((await admin(chartPath + 'funnel')).status).toBe(404)
       const separateWorkspace = newId('ws')
       await pool.query("INSERT INTO core.workspaces (id,tenant_id,name) VALUES ($1,$2,'Elsewhere')", [separateWorkspace, first.tenantId])
       const mismatchedScope = await owner(route, 'POST', { ...definition, workspaceId: separateWorkspace, ...widgetDefinition(first.formId) })

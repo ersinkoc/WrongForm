@@ -1,8 +1,8 @@
 import { v } from '@oxog/vld'
 import { dashboardDefinitionSchema, dashboardIdSchema, dashboardSchema, dashboardSummarySchema, dashboardsPageSchema, newId, WfError } from '@wrongform/kernel'
 import type { Dashboard, DashboardDefinition, SqlExecutor, TenantContentRouter, WrongformKernel } from '@wrongform/kernel'
-import { dashboardMetricSchema, dashboardScopeKindSchema, dashboardScopeOptionSchema, dashboardScopeOptionsSchema,
-  dashboardWidgetIdSchema, formAnalyticsTotalsSchema, readTenantPermissions } from '@wrongform/kernel'
+import { dashboardScopeKindSchema, dashboardScopeOptionSchema, dashboardScopeOptionsSchema, dashboardWidgetIdSchema,
+  dashboardWidgetResultSchema, readTenantPermissions } from '@wrongform/kernel'
 import { formIdSchema } from '../../api/schemas/forms.js'
 import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
 import type { HttpParameter, HttpRoute } from '../../http/route.js'
@@ -13,7 +13,7 @@ import { page, pagination, paging } from '../tenancy/pagination.js'
 import { checkRevision, etagHeader, ifMatch, recordTag } from '../tenancy/record-revision.js'
 import { tenantManagement } from '../tenancy/tenant-management.js'
 import type { ManagementScope, TenantManagementKernel } from '../tenancy/tenant-management.js'
-import { defaultAnalyticsPeriod } from './analytics-routes.js'
+import { readDashboardFormMetrics } from './dashboard-form-metrics.js'
 import { loadForm } from './form-records.js'
 
 type DashboardKernel = TenantManagementKernel & Pick<WrongformKernel, 'registries' | 'isCurrentPlugin'>
@@ -112,18 +112,12 @@ async function queryDashboardWidget(kernel: DashboardKernel, tx: SqlExecutor, au
         signal.throwIfAborted()
         const form = await loadForm(tx, formScope, formIdSchema.parse(formId), 'analytics:read', false, authority)
         if (dashboard.definition.workspaceId && dashboard.definition.workspaceId !== form.workspaceId) throw unavailableWidget()
-        const { from, to } = defaultAnalyticsPeriod(scope.now)
-        const [row] = await tx.query(`
-          SELECT COALESCE(sum(views), 0)::float8 AS views, COALESCE(sum(starts), 0)::float8 AS starts,
-            COALESCE(sum(submissions), 0)::float8 AS submissions
-          FROM plugin_analytics.daily_form
-          WHERE tenant_id = $1 AND form_id = $2 AND day BETWEEN $3::date AND $4::date
-        `, [scope.tenantId, form.id, from, to])
+        const report = await readDashboardFormMetrics(tx, scope.tenantId, form.id, scope.now)
         signal.throwIfAborted()
-        return { title: form.title, from, to, totals: formAnalyticsTotalsSchema.parse(row) }
+        return { title: form.title, ...report }
       },
     })
-    const parsed = dashboardMetricSchema.safeParse(result)
+    const parsed = dashboardWidgetResultSchema.safeParse(result)
     if (!parsed.success) throw unavailableWidget()
     return parsed.data
   } catch (error) {
@@ -154,9 +148,9 @@ export function createDashboardRoutes(kernel: DashboardKernel, content?: Pick<Te
       return jsonResponse(dashboardScopeOptionsSchema.parse(page(collection, entries, limit)), 200, noStore)
     },
   }, {
-    path: `${itemPath}/widgets/{widgetId}`, method: 'get', operationId: 'getDashboardWidget', summary: 'Read an authorized dashboard metric',
+    path: `${itemPath}/widgets/{widgetId}`, method: 'get', operationId: 'getDashboardWidget', summary: 'Read authorized dashboard widget data',
     authentication: 'required', parameters: [dashboardId, widgetId],
-    responses: { 200: { description: 'Dashboard metric from the saved source', schema: dashboardMetricSchema } },
+    responses: { 200: { description: 'Dashboard widget data from the saved source', schema: dashboardWidgetResultSchema } },
     async handler({ request, params }) {
       const id = dashboardIdSchema.parse(params.id)
       const widget = dashboardWidgetIdSchema.parse(params.widgetId)

@@ -1,4 +1,5 @@
 import { v } from '@oxog/vld'
+import { analyticsDaySchema, formAnalyticsTotalsSchema } from './analytics.js'
 
 const columns = 12
 const rows = 256
@@ -74,12 +75,24 @@ export type DashboardScopeKind = v.infer<typeof dashboardScopeKindSchema>
 export type DashboardScopeOptions = v.infer<typeof dashboardScopeOptionsSchema>
 
 const metric = v.enum(['views', 'starts', 'submissions'])
-const day = v.iso.date()
-export const dashboardMetricConfigSchema = v.strictObject({
+export const dashboardFormConfigSchema = v.strictObject({
   formId: v.string().regex(/^frm_[0-9A-HJKMNP-TV-Z]{26}$/u),
-  metric,
 })
+export const dashboardMetricConfigSchema = dashboardFormConfigSchema.extend({ metric })
+const period = { title: v.string(), from: analyticsDaySchema, to: analyticsDaySchema }
+const value = formAnalyticsTotalsSchema.shape.views
 export const dashboardMetricSchema = v.strictObject({
-  kind: v.literal('metric'), metric, title: v.string(), value: v.number().int().nonnegative(), from: day, to: day,
+  kind: v.literal('metric'), metric, value, ...period,
 })
+const series = v.strictObject({
+  kind: v.literal('series'), metric, ...period,
+  points: v.array(v.strictObject({ day: analyticsDaySchema, value })).length(30),
+})
+const funnel = v.strictObject({ kind: v.literal('funnel'), totals: formAnalyticsTotalsSchema, ...period })
+export const dashboardWidgetResultSchema = v.discriminatedUnion('kind', [dashboardMetricSchema, series, funnel])
+  .refine(result => result.kind !== 'series' || (result.points[0]?.day === result.from && result.points.at(-1)?.day === result.to &&
+    result.points.every(({ day }, index) => Date.parse(day) === Date.parse(result.from) + index * 86_400_000)), 'Expected consecutive dates for the chart period.')
 export type DashboardMetric = v.infer<typeof dashboardMetricSchema>
+export type DashboardSeries = v.infer<typeof series>
+export type DashboardFunnel = v.infer<typeof funnel>
+export type DashboardWidgetResult = DashboardMetric | DashboardSeries | DashboardFunnel

@@ -61,6 +61,8 @@ Yönetim arayüzü görünür panoları listeler. Yeni pano özel başlar. Sahip
 
 Pano sahibi kartları tam hücrelere sürükleyebilir veya odaklanan kartı ok tuşlarıyla taşıyabilir. Boyut kontrolleri aynı sınır ve çakışma kurallarını kullanır. Düzen kaydedilene kadar yalnız düzenleyicide görünür ve kayıt güncel ETag'i gerektirir (ADR 1415).
 
+Zaman serisi aynı UTC dönemi için seçilen metriğin 30 günlük değerini, etkinliksiz günlerde sıfırla gösterir. Huni aynı kaynağın görüntüleme, başlatma ve gönderim toplamlarını sırasıyla gösterir. Bir önceki aşamanın sayısı sıfırsa oran gösterilmez (ADR 1416).
+
 ### 2.3 MCP server (`mcp` eklentisi)
 
 - Taşıma: `/api/v1/plugins/mcp/mcp` üzerinde durumsuz Streamable HTTP ve vld doğrulamalı JSON-RPC. Her istek etkin kuruluş eklentisi ve geçerli tenant API anahtarı gerektirir. İlk `list_forms` aracı mevcut REST sorgusunu ve sayfalamayı kullanır. Bkz. ADR 1383.
@@ -244,7 +246,7 @@ Bölümler: Başlarken, Form oluşturma, Kurallar (ifade dili referansı, `05`'t
 
 ### P8-T03 — Dashboard'lar
 - [ ] Durum
-- Bağımlılık: P8-T02, P8-T03e
+- Bağımlılık: P8-T02, P8-T03f
 - Referans: §2.2
 - Dosyalar: `plugins/analytics/src/dashboards/*`
 - İş: `dashboardWidgets` registry'si, çekirdek widget'lar, grid editör (dragkit), paylaşım, zamanlanmış PDF rapor.
@@ -284,6 +286,13 @@ Bölümler: Başlarken, Form oluşturma, Kurallar (ifade dili referansı, `05`'t
 - Referans: §2.2, ADR 1415
 - Dosyalar: yönetim pano grid düzenleyicisi
 - Kabul kriterleri: Pano sahibi aynı kartı sürükleyerek ve ok tuşlarıyla taşıyabilir ve boyutunu değiştirebilir. Çakışan veya ızgara dışına taşan konumlar reddedilir. Düzen yenileme sonrası korunur. Eşzamanlı düzenlemede bekleyen düzen korunur.
+
+### P8-T03f — Günlük zaman serisi ve dönüşüm hunisini panoya ekle
+- [x] Durum
+- Bağımlılık: P8-T03e
+- Referans: §2.2, `06`, `07 §4.10`, ADR 1416
+- Dosyalar: widget analitik bağlamı, analitik eklentisi, pano şemaları, API ve yönetim bileşenleri
+- Kabul kriterleri: Pano sahibi iki grafiği kaydeder. Zaman serisinin gün ve toplamları gerçek analitik verisiyle eşleşir. Huni aynı dönemin üç aşamasını ve tanımlı oranlarını gösterir. Kaynak yetkisi kaldırıldığında grafik verisi sunulmaz.
 
 ### P8-T04a — MCP taşıması ve form listesi
 - [x] Durum

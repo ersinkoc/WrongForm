@@ -6,6 +6,7 @@ test('registers a form KPI for each interaction total', async () => {
   const formMetrics = vi.fn(async () => ({
     title: 'Help requests', from: '2026-09-01', to: '2026-09-30',
     totals: { views: 160, starts: 110, submissions: 95 },
+    days: [],
   }))
   const results: Promise<unknown>[] = []
   registerMetricWidget({

@@ -6,7 +6,7 @@ import { useMessages } from '../../i18n.js'
 import { PageHeading } from '../../page-heading.js'
 import { dashboardDetailPattern, dashboardPath, dashboardsPath, Link, matchPath, navigate, useRoute } from '../../router.js'
 import { EditDashboardLayout } from './layout-editor.js'
-import { AddMetric, DashboardMetrics } from './metrics.js'
+import { AddWidget, DashboardMetrics } from './metrics.js'
 import { DashboardSettings } from './settings.js'
 
 function Visibility({ kind }: { readonly kind: Dashboard['definition']['visibility']['kind'] }) {
@@ -113,7 +113,7 @@ function DashboardView({ initial }: { readonly initial: Revision<Dashboard> }) {
       {owner && <div className="flex flex-wrap gap-2">
         <DashboardSettings record={record} onChange={setRecord} />
         <EditDashboardLayout record={record} onChange={setRecord} />
-        <AddMetric record={record} onChange={setRecord} />
+        <AddWidget record={record} onChange={setRecord} />
       </div>}
     </header>
     <DashboardMetrics key={record.etag} dashboard={record.value} />
