@@ -1,4 +1,4 @@
-import { dashboardDistributionConfigSchema, dashboardFormConfigSchema, dashboardMetricConfigSchema } from '@wrongform/plugin-sdk'
+import { dashboardDistributionConfigSchema, dashboardFormConfigSchema, dashboardMetricConfigSchema, dashboardWorkflowConfigSchema } from '@wrongform/plugin-sdk'
 import type { ServerContext } from '@wrongform/plugin-sdk'
 
 export function registerChartWidgets(widgets: ServerContext['dashboardWidgets']) {
@@ -24,6 +24,13 @@ export function registerChartWidgets(widgets: ServerContext['dashboardWidgets'])
     async query({ formId, version, fieldId, chart }, { formChoiceDistribution }) {
       const distribution = await formChoiceDistribution(formId, version, fieldId)
       return { kind: 'distribution', ...distribution, version, chart }
+    },
+  })
+  widgets.register({
+    name: 'workflow', label: { en: 'Workflow metrics', tr: 'İş akışı metrikleri' }, icon: 'chart', defaultSize: { w: 8, h: 5 },
+    configSchema: dashboardWorkflowConfigSchema,
+    async query({ formId, workflowId, version, days }, { workflowMetrics }) {
+      return { kind: 'workflow', ...await workflowMetrics(formId, workflowId, version, days) }
     },
   })
 }

@@ -13,6 +13,7 @@ import { page, pagination, paging } from '../tenancy/pagination.js'
 import { checkRevision, etagHeader, ifMatch, recordTag } from '../tenancy/record-revision.js'
 import { tenantManagement } from '../tenancy/tenant-management.js'
 import type { ManagementScope, TenantManagementKernel } from '../tenancy/tenant-management.js'
+import { loadAnalyticsWorkflow, readWorkflowAnalytics } from '../workflow/analytics.js'
 import { readDashboardFormMetrics } from './dashboard-form-metrics.js'
 import { loadForm } from './form-records.js'
 import { readFormResponseDistribution } from './response-distributions.js'
@@ -129,12 +130,20 @@ async function queryDashboardWidget(kernel: DashboardKernel, tx: SqlExecutor, au
         if (!result.distribution || !field) throw unavailableWidget()
         return { ...result.distribution, title: form.title, fieldLabel: field.label }
       },
+      async workflowMetrics(formId, workflowId, version, days) {
+        const form = await loadSourceForm(formId)
+        const workflow = await loadAnalyticsWorkflow(tx, scope.tenantId, workflowId)
+        if (workflow.formId !== form.id) throw unavailableWidget()
+        const { name, from, asOf, steps } = await readWorkflowAnalytics(tx, formScope, workflowId, workflow.name, version, days)
+        signal.throwIfAborted()
+        return { title: form.title, name, version, from, asOf, steps }
+      },
     })
     const parsed = dashboardWidgetResultSchema.safeParse(result)
     if (!parsed.success) throw unavailableWidget()
     return parsed.data
   } catch (error) {
-    if (error instanceof WfError && ['forms.not_found', 'workspace.not_found', 'auth.forbidden', 'plugin.permission_denied'].includes(error.code)) {
+    if (error instanceof WfError && ['forms.not_found', 'workflow.not_found', 'workspace.not_found', 'auth.forbidden', 'plugin.permission_denied'].includes(error.code)) {
       throw unavailableWidget()
     }
     throw error

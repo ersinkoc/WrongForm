@@ -1,5 +1,5 @@
 import type { ContributionIssue } from '@wrongform/engine'
-import type { FormAnalyticsFunnel, FormChoiceDistribution, FormSchema, NodeType, Text } from '@wrongform/schema'
+import type { DashboardWorkflow, FormAnalyticsFunnel, FormChoiceDistribution, FormSchema, NodeType, Text } from '@wrongform/schema'
 import type { AiFeature } from './ai.js'
 import type { ClientComponent, VldSchema } from './types.js'
 
@@ -43,6 +43,7 @@ export interface WidgetQueryContext {
     readonly title: string
     readonly fieldLabel: string
   }>
+  workflowMetrics(formId: string, workflowId: string, version: number, days: 7 | 30 | 90): Promise<Omit<DashboardWorkflow, 'kind'>>
 }
 
 export interface DashboardWidgetDef<Config = unknown, Result = unknown> {

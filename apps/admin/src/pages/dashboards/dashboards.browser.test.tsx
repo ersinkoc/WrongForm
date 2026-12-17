@@ -15,6 +15,7 @@ const dashboardId = 'dsh_00000000000000000000000001'
 const workspaceId = 'ws_00000000000000000000000001'
 const formId = 'frm_00000000000000000000000001'
 const fieldId = 'nd_01'
+const workflowId = 'wfl_00000000000000000000000001'
 const choiceCounts = [{ label: 'Normal', count: 29 }, { label: 'High', count: 8 }, { label: 'Critical', count: null }, { label: 'Other', count: null }]
 const base = '/api/v1/dashboards'
 const createdAt = '2026-12-03T08:30:00Z'
@@ -50,6 +51,10 @@ test('creates dashboard widgets, saves role sharing and preserves edits when a w
       return Response.json({ version: 3, fields: [{ id: 'nd_02', label: 'Team' }, { id: fieldId, label: 'Urgency' }],
         distribution: { fieldId: 'nd_02', multiple: false, choices: choiceCounts } })
     }
+    if (url.pathname === '/api/v1/forms/' + formId + '/analytics/workflows') {
+      return Response.json({ items: [{ id: 'wfl_00000000000000000000000002', name: 'Triage', version: 1 },
+        { id: workflowId, name: 'Escalation review', version: 2 }] })
+    }
     if (url.pathname === base + '/options') {
       return Response.json({ items: url.searchParams.get('kind') === 'roles' ? [{ id: 'admin', name: 'Administrator' }]
         : [{ id: workspaceId, name: 'Support' }], nextCursor: null })
@@ -80,6 +85,13 @@ test('creates dashboard widgets, saves role sharing and preserves edits when a w
         return Response.json({ kind: 'distribution', title: 'Help requests', fieldLabel: 'Urgency', fieldId, version: 3, chart: 'pie',
           multiple: false, choices: choiceCounts })
       }
+      if (widget?.type === 'analytics/workflow') {
+        return Response.json({ kind: 'workflow', title: 'Help requests', name: 'Escalation review', version: 2,
+          from: '2026-11-26T08:30:00Z', asOf: createdAt, steps: [
+            { id: 'st_review', name: 'Review escalation', completed: 8, measured: 8, averageMs: 180_000, medianMs: 120_000,
+              approved: 5, rejected: 3, deadlines: 9, breaches: 2, waiting: 1, waitingUnderHour: 1, waitingUnderDay: 0, waitingDayOrMore: 0 },
+          ] })
+      }
       return Response.json({ code: 'dashboard.widget.not_found' }, { status: 404 })
     }
     expect(url.pathname).toBe(base + '/' + dashboardId)
@@ -95,12 +107,14 @@ test('creates dashboard widgets, saves role sharing and preserves edits when a w
       const updated = body as Dashboard['definition']
       if (updated.widgets.length > saved.definition.widgets.length) {
         const added = saved.definition.widgets.length
-        const type = ['count', 'trend', 'funnel', 'distribution'][added] ?? expect.unreachable('Unexpected widget')
+        const type = ['count', 'trend', 'funnel', 'distribution', 'workflow'][added] ?? expect.unreachable('Unexpected widget')
         const widget = updated.widgets.at(-1) ?? expect.unreachable('Expected the new widget')
         const config = type === 'distribution' ? { formId, fieldId, version: 3, chart: 'pie' }
+          : type === 'workflow' ? { formId, workflowId, version: 2, days: 7 }
           : type === 'funnel' ? { formId } : { formId, metric: 'submissions' }
         expect(widget).toEqual({ id: expect.any(String), type: 'analytics/' + type, config })
-        expect(updated.layout.at(-1)).toMatchObject({ widgetId: widget.id, w: type === 'count' ? 4 : 6, h: type === 'count' ? 2 : 4 })
+        const size = type === 'count' ? { w: 4, h: 2 } : type === 'workflow' ? { w: 8, h: 5 } : { w: 6, h: 4 }
+        expect(updated.layout.at(-1)).toMatchObject({ widgetId: widget.id, ...size })
         expect(updated.widgets.slice(0, -1)).toEqual(saved.definition.widgets)
         const revision = String(Number(saved.revision) + 1)
         saved = { ...saved, revision, definition: updated }
@@ -135,6 +149,12 @@ test('creates dashboard widgets, saves role sharing and preserves edits when a w
         await widget.getByRole('combobox', { name: 'Chart style' }).click()
         await page.getByRole('option', { name: distribution.chart }).click()
       }
+      if (type === 'Workflow metrics') {
+        await widget.getByRole('combobox', { name: 'Workflow', exact: true }).click()
+        await page.getByRole('option', { name: 'Escalation review · Version 2' }).click()
+        await widget.getByRole('combobox', { name: 'Period' }).click()
+        await page.getByRole('option', { name: 'Last 7 days' }).click()
+      }
       await widget.getByRole('button', { name: 'Add widget' }).click()
       await expect.element(widget).not.toBeInTheDocument()
     }
@@ -155,6 +175,9 @@ test('creates dashboard widgets, saves role sharing and preserves edits when a w
     await expect.element(pie).toBeVisible()
     expect(pie.element().textContent).not.toContain('Critical')
     await expect.element(distribution.getByRole('listitem').filter({ hasText: 'Critical' }).getByText('Masked', { exact: true })).toBeVisible()
+    await addWidget('Workflow metrics')
+    await expect.element(page.getByRole('heading', { name: 'Escalation review' })).toBeVisible()
+    await expect.element(page.getByRole('table', { name: 'Workflow steps' }).getByRole('rowheader', { name: 'Review escalation' })).toBeVisible()
     await page.getByRole('button', { name: 'Dashboard settings' }).click()
     await page.getByRole('textbox', { name: 'Dashboard name' }).fill('Support metrics')
     await page.getByRole('combobox', { name: 'Workspace' }).click()

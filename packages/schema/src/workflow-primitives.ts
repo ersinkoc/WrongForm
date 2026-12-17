@@ -1,6 +1,7 @@
 import { v } from '@oxog/vld'
 
 export const workflowStepIdSchema = v.string().regex(/^st_[A-Za-z0-9_]{1,64}$/u)
+export const workflowIdSchema = v.string().regex(/^wfl_[0-9A-HJKMNP-TV-Z]{26}$/u)
 
 const durationPattern = /^P(?:(\d+)W|(?:(\d+)D)?(?:T(?=\d)(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)(?:\.(\d{1,3}))?S)?)?)$/
 

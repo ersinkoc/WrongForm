@@ -1969,6 +1969,8 @@
   "dashboards.funnel": "Dönüşüm hunisi",
   "dashboards.distribution": "Seçenek dağılımı",
   "dashboards.distributionDescription": "Formun güncel yayınındaki bir seçim alanının sayılarını göster.",
+  "dashboards.workflow": "İş akışı metrikleri",
+  "dashboards.workflowDescription": "İş akışının bir yayınına ait kararları, son tarihleri ve bekleyen adımları izle.",
   "dashboards.chart": "Grafik türü",
   "dashboards.bar": "Çubuk grafik",
   "dashboards.pie": "Pasta grafik",

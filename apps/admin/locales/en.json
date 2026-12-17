@@ -1969,6 +1969,8 @@
   "dashboards.funnel": "Conversion funnel",
   "dashboards.distribution": "Choice distribution",
   "dashboards.distributionDescription": "Show counts for a choice field from the form’s current publication.",
+  "dashboards.workflow": "Workflow metrics",
+  "dashboards.workflowDescription": "Track decisions, deadlines, and waiting steps for a workflow publication.",
   "dashboards.chart": "Chart style",
   "dashboards.bar": "Bar chart",
   "dashboards.pie": "Pie chart",

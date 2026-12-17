@@ -15,7 +15,7 @@ export function WorkflowAnalyticsPanel({ formId }: { readonly formId: string }) 
   const workflow = selected ?? result.value.items[0]?.id
   if (!workflow) return <Card><p className="m-0">{t('analytics.workflowsEmpty')}</p></Card>
   return <section className="grid min-w-0 gap-4">
-    <Card className="grid gap-3">
+    <Card className="@container grid gap-3">
       <div className="max-w-sm">
         <Field label={t('analytics.workflow')}>{control => <Select triggerProps={control} value={workflow} onValueChange={setSelected}
           options={result.value.items.map(({ id, name }) => ({ value: id, label: name }))} />}</Field>
@@ -49,7 +49,7 @@ function WorkflowReport({ id }: { readonly id: string }) {
   </>
 }
 
-function WorkflowMetrics({ report }: { readonly report: WorkflowAnalytics }) {
+export function WorkflowMetrics({ report }: { readonly report: Omit<WorkflowAnalytics, 'availableVersions'> }) {
   const { t, locale } = useMessages()
   const format = new Intl.NumberFormat(locale)
   const percent = new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 1 })
@@ -78,7 +78,7 @@ function WorkflowMetrics({ report }: { readonly report: WorkflowAnalytics }) {
   const headers = [t('analytics.step'), t('analytics.submissions'), t('analytics.average'), t('analytics.median'), t('analytics.approved'),
     t('analytics.rejected'), t('analytics.sla'), t('analytics.waiting')]
   return <>
-    <dl className="m-0 grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
+    <dl className="m-0 grid gap-2 @min-[24rem]:grid-cols-2 @min-[44rem]:grid-cols-4">
       {[
         { label: t('analytics.approved'), value: format.format(approved), detail: approved + rejected === 0 ? '' : percent.format(approved / (approved + rejected)) },
         { label: t('analytics.rejected'), value: format.format(rejected), detail: approved + rejected === 0 ? '' : percent.format(rejected / (approved + rejected)) },
@@ -100,7 +100,7 @@ function WorkflowMetrics({ report }: { readonly report: WorkflowAnalytics }) {
         {bands.map(({ label, count }) => <li key={label}>{label} · {format.format(count)}</li>)}
       </ul>
     </section>}
-    <div className="min-w-0 overflow-x-auto">
+    <div className="min-w-0 overflow-x-auto" role="region" aria-label={t('analytics.workflowSteps')} tabIndex={0}>
       <table className="w-full border-collapse text-sm" aria-label={t('analytics.workflowSteps')}>
         <thead><tr className="border-b border-(--wf-color-border) text-(--wf-color-muted)">
           {headers.map((label, index) => <th key={label} scope="col" className={`whitespace-nowrap px-2 py-2 font-medium ${index ? 'text-end' : 'text-start'}`}>{label}</th>)}

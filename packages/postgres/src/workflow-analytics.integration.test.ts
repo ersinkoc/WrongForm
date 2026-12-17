@@ -1,15 +1,22 @@
-import { createIdentitySessions, createWrongformKernel, newId, runCoreMigrations } from '@wrongform/kernel'
-import { advanceWorkflowRun, createHttpApp, createSessionAuthenticator, createWorkflowAnalyticsRoutes } from '@wrongform/server'
+import { fileURLToPath } from 'node:url'
+import { createIdentitySessions, createWrongformKernel, dashboardSchema, dashboardWidgetResultSchema, newId, runMigrations,
+  workflowAnalyticsSchema } from '@wrongform/kernel'
+import { advanceWorkflowRun, createDashboardRoutes, createHttpApp, createSessionAuthenticator, createWorkflowAnalyticsRoutes } from '@wrongform/server'
 import { expect, test } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
 
-test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('reports measured workflow durations, SLA and current backlog under workspace authorization', { timeout: 25_000 }, async () => {
+const analytics = { id: 'analytics', package: '@wrongform/plugin-analytics', version: '0.1.0', trust: 'core' } as const
+const origin = 'https://forms.example.test'
+
+test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('reports workflow metrics in the form and dashboard under current workspace authorization', { timeout: 30_000 }, async () => {
   await withTestDatabase(async ({ pool }) => {
-    await runCoreMigrations(pool)
+    await runMigrations(pool, { plugins: [{ manifest: { ...analytics, dependsOn: {} },
+      packageDirectory: fileURLToPath(new URL('../../../plugins/analytics', import.meta.url)) }] })
     const masterKey = Buffer.alloc(32, 127)
-    const { database, tenantId, formId, roleId, cookie } = await seedRealtimeForm(pool, masterKey)
+    const { database, tenantId, formId, roleId, cookie, csrfToken } = await seedRealtimeForm(pool, masterKey)
     const workflowId = newId('wfl')
+    const otherForm = newId('frm')
     const foreignWorkflow = newId('wfl')
     const foreignTenant = newId('tnt')
     const foreignWorkspace = newId('ws')
@@ -32,6 +39,10 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('reports measured workf
       INSERT INTO core.forms (id, tenant_id, workspace_id, title, slug, status, draft_schema, created_by)
       SELECT $3,$4,$5,'Other form','other-flow',status,draft_schema,created_by FROM core.forms WHERE tenant_id = $1 AND id = $2
     `, [tenantId, formId, foreignForm, foreignTenant, foreignWorkspace])
+    await pool.query(`
+      INSERT INTO core.forms (id, tenant_id, workspace_id, title, slug, status, draft_schema, created_by)
+      SELECT $3,tenant_id,workspace_id,'Second form','second-form',status,draft_schema,created_by FROM core.forms WHERE tenant_id = $1 AND id = $2
+    `, [tenantId, formId, otherForm])
     await pool.query(`
       INSERT INTO core.workflows (id, tenant_id, form_id, name, draft) VALUES
         ($1,$2,$3,'Application review',$4::jsonb), ($5,$6,$7,'Other review',$4::jsonb)
@@ -76,15 +87,22 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('reports measured workf
              ($3,$5,$7,'tok_1','st_review','approval','user',$8,'open','{}',NULL,$11,NULL),
              ($4,$5,$7,'tok_2','st_review','approval','user',$8,'expired','{}',NULL,$11,NULL)
     `, [newId('wft'), newId('wft'), newId('wft'), newId('wft'), tenantId, active, backlog, actor, offset(-45), ended, offset(-55)])
-    const kernel = await createWrongformKernel({ directory: process.cwd(), database, plugins: [], hookLogger: { warn() {}, error() {} } })
+    const kernel = await createWrongformKernel({
+      directory: fileURLToPath(new URL('../../../deploy', import.meta.url)),
+      database, installationPool: pool, plugins: [analytics], corePackages: new Map([[analytics.id, analytics.package]]),
+      hookLogger: { warn() {}, error() {} },
+    })
     try {
+      expect(kernel.plugins.status(analytics.id)?.state).toBe('ready')
+      await pool.query('INSERT INTO core.tenant_plugins (tenant_id, plugin_id, enabled) VALUES ($1,$2,true)', [tenantId, analytics.id])
       const { resolvePermissions } = kernel.authorization ?? expect.unreachable('Missing tenant authorization')
       const app = createHttpApp({
         version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
-        security: { requests: kernel.requests, authenticate: createSessionAuthenticator({ sessions: createIdentitySessions(database, { masterKey }), resolvePermissions }) },
-        routes: createWorkflowAnalyticsRoutes(kernel),
+        security: { requests: kernel.requests, publicUrl: origin,
+          authenticate: createSessionAuthenticator({ sessions: createIdentitySessions(database, { masterKey }), resolvePermissions }) },
+        routes: [...createWorkflowAnalyticsRoutes(kernel), ...createDashboardRoutes(kernel)],
       })
-      const get = (path: string) => app.fetch(new Request('https://forms.example.test/api/v1' + path, { headers: { cookie } }))
+      const get = (path: string) => app.fetch(new Request(origin + '/api/v1' + path, { headers: { cookie } }))
       const path = `/workflows/${workflowId}/analytics`
       expect((await get(path)).status).toBe(403)
       expect((await get(`/workflows/${foreignWorkflow}/analytics`)).status).toBe(404)
@@ -98,7 +116,8 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('reports measured workf
       const result = await get(path + '?days=7')
       expect(result.status, await result.clone().text()).toBe(200)
       expect(result.headers.get('cache-control')).toBe('no-store')
-      expect(await result.json()).toMatchObject({
+      const report = workflowAnalyticsSchema.parse(await result.json())
+      expect(report).toMatchObject({
         version: 2, availableVersions: [2, 1],
         steps: [
           { id: 'st_review', name: 'Review application', completed: 2, measured: 1, averageMs: 600_000, medianMs: 600_000,
@@ -108,6 +127,40 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('reports measured workf
       })
       expect(await (await get(path + '?version=1')).json()).toMatchObject({ version: 1, steps: [] })
       expect((await get(path + '?days=15')).status).toBe(422)
+
+      await pool.query("UPDATE core.roles SET permissions = array_append(permissions, 'analytics:manage') WHERE tenant_id = $1 AND id = $2", [tenantId, roleId])
+      const widgets = [
+        { id: 'review', config: { formId, workflowId, version: 2, days: 7 } },
+        { id: 'missing-version', config: { formId, workflowId, version: 3, days: 30 } },
+        { id: 'wrong-form', config: { formId: otherForm, workflowId, version: 2, days: 7 } },
+        { id: 'foreign-workflow', config: { formId, workflowId: foreignWorkflow, version: 2, days: 7 } },
+      ].map(widget => ({ ...widget, type: 'analytics/workflow' }))
+      const created = await app.fetch(new Request(origin + '/api/v1/dashboards', {
+        method: 'POST', headers: { cookie, origin, 'X-WF-CSRF': csrfToken, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: 'Approvals', visibility: { kind: 'tenant' }, widgets,
+          layout: widgets.map((widget, y) => ({ widgetId: widget.id, x: 0, y, w: 12, h: 1 })) }),
+      }))
+      expect(created.status, await created.clone().text()).toBe(201)
+      const { id } = dashboardSchema.parse(await created.json())
+      const dashboard = '/dashboards/' + id
+      expect((await get(dashboard + '/widgets/missing-version')).status).toBe(404)
+      await pool.query(`
+        INSERT INTO core.workflow_versions (tenant_id, workflow_id, version, definition, published_by) VALUES ($1,$2,3,$3::jsonb,$4)
+      `, [tenantId, workflowId, definition, actor])
+      await pool.query('UPDATE core.workflows SET current_version = 3 WHERE tenant_id = $1 AND id = $2', [tenantId, workflowId])
+      expect((await get(dashboard + '/widgets/missing-version')).status).toBe(200)
+      const widget = await get(dashboard + '/widgets/review')
+      expect(widget.status, await widget.clone().text()).toBe(200)
+      expect(widget.headers.get('cache-control')).toBe('private, no-store')
+      const card = dashboardWidgetResultSchema.parse(await widget.json())
+      if (card.kind !== 'workflow') expect.unreachable('Expected workflow metrics')
+      expect(card).toMatchObject({ kind: 'workflow', title: 'Realtime form', name: 'Application review', version: 2, steps: report.steps })
+      expect(Date.parse(card.asOf) - Date.parse(card.from)).toBe(7 * 86_400_000)
+      expect((await get(dashboard + '/widgets/wrong-form')).status).toBe(404)
+      expect((await get(dashboard + '/widgets/foreign-workflow')).status).toBe(404)
+      await pool.query("DELETE FROM core.workspace_grants WHERE tenant_id = $1 AND id = 'workflow-analytics-grant'", [tenantId])
+      expect((await get(dashboard)).status).toBe(200)
+      expect((await get(dashboard + '/widgets/review')).status).toBe(404)
     } finally { await kernel.stop() }
   })
 })

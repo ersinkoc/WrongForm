@@ -248,7 +248,7 @@ Bölümler: Başlarken, Form oluşturma, Kurallar (ifade dili referansı, `05`'t
 
 ### P8-T03 — Dashboard'lar
 - [ ] Durum
-- Bağımlılık: P8-T02, P8-T03g
+- Bağımlılık: P8-T02, P8-T03h
 - Referans: §2.2
 - Dosyalar: `plugins/analytics/src/dashboards/*`
 - İş: `dashboardWidgets` registry'si, çekirdek widget'lar, grid editör (dragkit), paylaşım, zamanlanmış PDF rapor.
@@ -302,6 +302,13 @@ Bölümler: Başlarken, Form oluşturma, Kurallar (ifade dili referansı, `05`'t
 - Referans: §2.2, `06`, `07 §4.10`, ADR 1373, ADR 1417
 - Dosyalar: ortak yanıt dağılımı sorgusu, pano SDK bağlamı, analitik eklentisi ve yönetim grafiği
 - Kabul kriterleri: Sahip uygun yayımlanmış alanı ve grafik türünü seçer. Kayıt yeni yayımdan etkilenmez. Maskeli sayılar grafik hesabına girmez. Kaynak yanıtlara erişim kaldırıldığında pano grafiği okunamaz.
+
+### P8-T03h — İş akışı metriklerini panoya ekle
+- [x] Durum
+- Bağımlılık: P8-T03g, P8-T02c
+- Referans: §2.2, `06`, `07 §4.10`, ADR 1374, ADR 1419
+- Dosyalar: iş akışı analitiği, pano API ve şemaları, SDK bağlamı, analitik eklentisi ve yönetim kartı
+- Kabul kriterleri: Pano sahibi bir formun yayımlanmış iş akışını ve rapor dönemini seçer. Kart seçilen yayının adım sürelerini, kararlarını, SLA ve güncel bekleme metriklerini gösterir. Formla eşleşmeyen, yayımlanmamış veya güncel kaynak yetkisi bulunmayan bileşenler 404 döner.
 
 ### P8-T04a — MCP taşıması ve form listesi
 - [x] Durum

@@ -1,6 +1,8 @@
 import { v } from '@oxog/vld'
 import { analyticsDaySchema, analyticsVersionSchema, formAnalyticsTotalsSchema, formChoiceDistributionSchema } from './analytics.js'
 import { nodeIdSchema } from './validators.js'
+import { workflowAnalyticsSchema } from './workflow-analytics.js'
+import { workflowIdSchema } from './workflow-primitives.js'
 
 const columns = 12
 const rows = 256
@@ -95,11 +97,16 @@ export const dashboardDistributionConfigSchema = dashboardFormConfigSchema.exten
 const distribution = formChoiceDistributionSchema.extend({
   kind: v.literal('distribution'), title: v.string(), fieldLabel: v.string(), version: analyticsVersionSchema, chart,
 })
-export const dashboardWidgetResultSchema = v.discriminatedUnion('kind', [dashboardMetricSchema, series, funnel, distribution])
+export const dashboardWorkflowConfigSchema = dashboardFormConfigSchema.extend({
+  workflowId: workflowIdSchema, version: analyticsVersionSchema, days: v.union([v.literal(7), v.literal(30), v.literal(90)]),
+})
+const workflow = workflowAnalyticsSchema.omit({ availableVersions: true }).extend({ kind: v.literal('workflow'), title: v.string() })
+export const dashboardWidgetResultSchema = v.discriminatedUnion('kind', [dashboardMetricSchema, series, funnel, distribution, workflow])
   .refine(result => result.kind !== 'series' || (result.points[0]?.day === result.from && result.points.at(-1)?.day === result.to &&
     result.points.every(({ day }, index) => Date.parse(day) === Date.parse(result.from) + index * 86_400_000)), 'Expected consecutive dates for the chart period.')
 export type DashboardMetric = v.infer<typeof dashboardMetricSchema>
 export type DashboardSeries = v.infer<typeof series>
 export type DashboardFunnel = v.infer<typeof funnel>
 export type DashboardDistribution = v.infer<typeof distribution>
-export type DashboardWidgetResult = DashboardMetric | DashboardSeries | DashboardFunnel | DashboardDistribution
+export type DashboardWorkflow = v.infer<typeof workflow>
+export type DashboardWidgetResult = DashboardMetric | DashboardSeries | DashboardFunnel | DashboardDistribution | DashboardWorkflow

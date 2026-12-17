@@ -1,8 +1,8 @@
 import { v } from '@oxog/vld'
-import { dataKeySchema, nodeIdSchema, optionSchema, textSchema } from '@wrongform/schema'
+import { dataKeySchema, nodeIdSchema, optionSchema, textSchema, workflowIdSchema } from '@wrongform/schema'
 import { workflowDefinitionSchema, workflowStepSchema } from './definition.js'
 
-export const workflowIdSchema = v.string().regex(/^wfl_[0-9A-HJKMNP-TV-Z]{26}$/u)
+export { workflowIdSchema }
 export const workflowNameSchema = v.string().trim().min(1).max(120).refine(value => !value.includes('\0'), 'Invalid workflow name.')
 export const workflowSummarySchema = v.strictObject({
   id: workflowIdSchema, name: workflowNameSchema, status: v.enum(['draft', 'published', 'archived']),

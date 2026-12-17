@@ -84,6 +84,7 @@ test('validates dashboard widget setup and queries only from the active tenant',
     tenantId: 'enabled', locale: 'en', signal: new AbortController().signal,
     formMetrics: vi.fn(),
     formChoiceDistribution: vi.fn(),
+    workflowMetrics: vi.fn(),
   }
   const run = (input: unknown, tenantId = scope.tenantId, context = queryContext) =>
     requests.run({ ...scope, tenantId }, () => widget.query(input, context))

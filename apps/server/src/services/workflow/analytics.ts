@@ -14,6 +14,29 @@ const workflowRow = v.strictObject({ formId: formIdSchema, name: v.string(), ver
 const versionParameter = v.string().regex(/^[1-9][0-9]{0,9}$/u)
 const periodParameter = v.enum(['7', '30', '90'])
 
+export async function loadAnalyticsWorkflow(tx: SqlExecutor, tenantId: string, id: string) {
+  const [row] = await tx.query(`
+    SELECT form_id AS "formId", name, current_version AS version FROM core.workflows WHERE tenant_id = $1 AND id = $2
+  `, [tenantId, id])
+  if (!row) throw new WfError('workflow.not_found', 'The workflow was not found')
+  return workflowRow.parse(row)
+}
+
+export async function readWorkflowAnalytics(tx: SqlExecutor, scope: { tenantId: string; now: Date; locale: string },
+  workflowId: string, name: string, version: number | null, days: number) {
+  const versions = await tx.query(`
+    SELECT version FROM core.workflow_versions WHERE tenant_id = $1 AND workflow_id = $2 ORDER BY version DESC
+  `, [scope.tenantId, workflowId])
+  const availableVersions = versions.map(row => analyticsVersionSchema.parse(row.version))
+  if (version === null || !availableVersions.includes(version)) {
+    throw new WfError('workflow.not_found', 'The published workflow was not found')
+  }
+  const from = new Date(scope.now.getTime() - days * dayMs)
+  await tx.query("SET LOCAL statement_timeout = '5s'")
+  const steps = await stepTotals(tx, scope.tenantId, workflowId, version, from, scope.now, scope.locale)
+  return workflowAnalyticsSchema.parse({ name, version, availableVersions, from: from.toISOString(), asOf: scope.now.toISOString(), steps })
+}
+
 async function stepTotals(sql: SqlExecutor, tenantId: string, workflowId: string, version: number, from: Date, now: Date, locale: string) {
   const language = localeSchema.safeParse(locale).data ?? 'en'
   const rows = await sql.query(`
@@ -110,26 +133,11 @@ export function createWorkflowAnalyticsRoutes(kernel: TenantManagementKernel, co
       const parsed = requested === null ? null : analyticsVersionSchema.safeParse(Number(requested))
       if (parsed && !parsed.success) throw new WfError('validation.analytics_version', 'Enter a valid publication number')
       const report = await read(async (tx, scope, authority) => {
-        const [row] = await tx.query(`
-          SELECT form_id AS "formId", name, current_version AS version FROM core.workflows WHERE tenant_id = $1 AND id = $2
-        `, [scope.tenantId, id])
-        if (!row) throw new WfError('workflow.not_found', 'The workflow was not found')
-        const workflow = workflowRow.parse(row)
+        const workflow = await loadAnalyticsWorkflow(tx, scope.tenantId, id)
         await loadForm(tx, scope, workflow.formId, 'analytics:read', false, authority)
-        const versions = await tx.query(`
-          SELECT version FROM core.workflow_versions WHERE tenant_id = $1 AND workflow_id = $2 ORDER BY version DESC
-        `, [scope.tenantId, id])
-        const availableVersions = versions.map(row => analyticsVersionSchema.parse(row.version))
-        const version = parsed?.data ?? workflow.version
-        if (version === null || !availableVersions.includes(version)) {
-          throw new WfError('workflow.not_found', 'The published workflow was not found')
-        }
-        const from = new Date(scope.now.getTime() - Number(searchParams.get('days') ?? 30) * dayMs)
-        await tx.query("SET LOCAL statement_timeout = '5s'")
-        const steps = await stepTotals(tx, scope.tenantId, id, version, from, scope.now, scope.locale)
-        return { name: workflow.name, version, availableVersions, from: from.toISOString(), asOf: scope.now.toISOString(), steps }
+        return readWorkflowAnalytics(tx, scope, id, workflow.name, parsed?.data ?? workflow.version, Number(searchParams.get('days') ?? 30))
       })
-      return jsonResponse(workflowAnalyticsSchema.parse(report), 200, noStore)
+      return jsonResponse(report, 200, noStore)
     },
   }]
 }
