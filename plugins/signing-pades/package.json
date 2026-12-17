@@ -1,0 +1,17 @@
+{
+  "name": "@wrongform/plugin-signing-pades",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "files": ["dist"],
+  "scripts": {
+    "build": "tsup src/pdf-signature.ts --format esm --dts --clean",
+    "typecheck": "node ../../node_modules/typescript-native/bin/tsc --noEmit",
+    "lint": "eslint src"
+  },
+  "dependencies": {
+    "@wrongform/plugin-sdk": "workspace:*",
+    "pdf-lib": "1.17.1"
+  }
+}

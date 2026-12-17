@@ -397,7 +397,7 @@ Bölümler: Başlarken, Form oluşturma, Kurallar (ifade dili referansı, `05`'t
 
 ### P8-T07 — E-imza
 - [ ] Durum
-- Bağımlılık: P8-T07a
+- Bağımlılık: P8-T07b
 - Referans: §2.5
 - Dosyalar: `packages/plugin-sdk/src/signing.ts`, `plugins/signing-pades/*`, belge şablonu ayarı, doğrulama sayfası genişletmesi
 - İş: registry, PAdES-B-B ve B-T, görünür imza alanı, doğrulama sayfasında imza bilgisi.
@@ -409,6 +409,13 @@ Bölümler: Başlarken, Form oluşturma, Kurallar (ifade dili referansı, `05`'t
 - Referans: §2.5, `06`, `07`, ADR 1403
 - Dosyalar: sağlayıcı registry'si, şablon sürümü API'si ve tablosu, belge işçisi
 - Kabul kriterleri: İmza seçimi yayımlanmış şablon sürümüne sabitlenir. Etkin kuruluş sağlayıcısı son PDF baytlarını üretir. İmza hatasında PDF yayımlanmaz.
+
+### P8-T07b — PAdES imza alanını oluştur
+- [x] Durum
+- Bağımlılık: P8-T07a
+- Referans: §2.5, ADR 1404
+- Dosyalar: `plugins/signing-pades/src/pdf-signature.ts` ve testleri
+- Kabul kriterleri: İmza girişi dışında PDF sürümünün tüm baytları imzalanır. DER içeriği bayt aralığını değiştirmeden yerleştirilir. Görünür alan sayfanın sınırları içinde çizilir. İmzalı kaynaklar, taşan imzalar ve geçersiz yerleşim reddedilir.
 
 ### P8-T08 — `locale-ee`
 - [x] Durum
