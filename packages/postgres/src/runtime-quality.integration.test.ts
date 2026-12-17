@@ -26,20 +26,21 @@ const disableNativeImportMaps = "Object.defineProperty(HTMLScriptElement, 'suppo
 
 async function withPublishedForm(mode: 'single' | 'wizard', fieldCount: number,
   check: (url: string, directory: string, pool: DatabasePool) => Promise<void>,
-  { media, validateFirstAnswer = false, analytics }: {
+  { media, validateFirstAnswer = false, analytics, locale = 'en' }: {
     readonly media?: 'attachment' | 'signature'
     readonly validateFirstAnswer?: boolean
     readonly analytics?: 'enabled' | 'disabled'
+    readonly locale?: 'en' | 'tr'
   } = {}) {
   await withTestDatabase(async ({ pool }) => {
     await runCoreMigrations(pool)
     const masterKey = Buffer.alloc(32, 174)
     const { database, tenantId, formId } = await seedRealtimeForm(pool, masterKey)
     const versionId = newId('fv')
-    const base = emptySchema('en')
+    const base = emptySchema(locale)
     const fields = [...Array.from({ length: fieldCount }, (_, index) => ({
       id: newId('nd'), key: 'answer_' + (index + 1), kind: 'field', type: 'core-fields/text', typeVersion: 1,
-      props: {}, layout: { span: 12 }, label: { en: `Answer ${index + 1}` }, logic: { required: true },
+      props: {}, layout: { span: 12 }, label: { [locale]: `Answer ${index + 1}` }, logic: { required: true },
       ...(analytics && index === 1 && { analytics: { exclude: true } }),
     })), ...(media === 'attachment' ? [{
       id: newId('nd'), key: 'receipt', kind: 'field', type: 'core-fields/file', typeVersion: 1,
@@ -48,7 +49,7 @@ async function withPublishedForm(mode: 'single' | 'wizard', fieldCount: number,
       id: newId('nd'), key: 'sign', kind: 'field', type: 'core-fields/signature', typeVersion: 1,
       props: {}, layout: { span: 12 }, label: { en: 'Signature' }, logic: { required: false },
     }] : [])]
-    const page = (name: string, nodes: typeof fields) => ({ id: newId('pg'), title: { en: name }, children: nodes.map(node => node.id) })
+    const page = (name: string, nodes: typeof fields) => ({ id: newId('pg'), title: { [locale]: name }, children: nodes.map(node => node.id) })
     const pages = mode === 'wizard' ? [page('Request details', fields.slice(0, 3)), page('Delivery', fields.slice(3))] : [page('Request details', fields)]
     const schema = { ...base, pages, nodes: Object.fromEntries(fields.map(node => [node.id, node])), settings: { ...base.settings, mode,
       ...(analytics === 'enabled' && { analytics: { enabled: true } }),
@@ -124,6 +125,8 @@ test.runIf(databaseTests)('loads the locked form on native and shimmed browsers 
         expect(policy).not.toContain('unsafe-eval')
         await browserExpect(page.getByRole('textbox', { name: 'Answer 1' })).toBeVisible()
         expect(shimRequests).toHaveLength(shimmed ? 1 : 0)
+        await browserExpect(page.locator('script[data-entry]')).toHaveAttribute('data-runtime-stage', 'ready')
+        await browserExpect(page.locator('script[data-entry]')).toHaveAttribute('data-runtime-path', shimmed ? 'shim' : 'native')
         await page.getByRole('textbox', { name: 'Answer 1' }).fill('iOS compatibility fixture')
         const submitted = page.waitForResponse(response => response.request().method() === 'POST' && response.url().endsWith('/submit'))
         await page.getByRole('button', { name: 'Send response', exact: true }).click()
@@ -138,17 +141,17 @@ test.runIf(databaseTests)('requires matching integrity before loading a shimmed 
   await withPublishedForm('single', 1, async url => {
     const browser = await chromium.launch()
     try {
-      for (const mode of ['unlisted', 'altered'] as const) {
+      for (const mode of ['unlisted-dependency', 'unlisted-entry', 'altered'] as const) {
         const page = await browser.newPage({ locale: 'en-US' })
         await page.addInitScript(disableNativeImportMaps)
         await page.route(url, async route => {
           const response = await route.fetch()
           const markup = await response.text()
           const entry = /data-entry="([^"]+)"/u.exec(markup)?.[1] ?? expect.unreachable('Missing runtime entry')
-          if (mode === 'unlisted') {
+          if (mode !== 'altered') {
             const body = markup.replace(/(<script type="importmap" [^>]+>)([^<]*)(<\/script>)/u, (_match, open: string, value: string, close: string) => {
               const map = v.object({ imports: v.record(v.string()), integrity: v.record(v.string()) }).parse(JSON.parse(value))
-              const dependency = Object.keys(map.integrity).find(asset => /\/_runtime\/assets\/runtime-[\w-]+\.js$/u.test(asset))
+              const dependency = mode === 'unlisted-entry' ? entry : Object.keys(map.integrity).find(asset => /\/_runtime\/assets\/runtime-[\w-]+\.js$/u.test(asset))
                 ?? expect.unreachable('Missing runtime application chunk')
               delete map.integrity[dependency]
               return open + JSON.stringify(map) + close
@@ -162,13 +165,57 @@ test.runIf(databaseTests)('requires matching integrity before loading a shimmed 
             await route.fulfill({ response })
           }
         })
-        const failure = page.waitForEvent('pageerror', { timeout: 10_000 })
         await page.goto(url)
-        expect((await failure).message).toMatch(mode === 'unlisted' ? /no integrity/iu : /failed to fetch|access control checks/iu)
+        await browserExpect(page.getByRole('alert')).toHaveText('The page could not load.')
+        await browserExpect(page.locator('script[data-entry]')).toHaveAttribute('data-runtime-stage',
+          mode === 'unlisted-entry' ? 'map-error' : 'module-error')
         await browserExpect(page.getByRole('textbox', { name: 'Answer 1' })).toHaveCount(0)
         await page.close()
       }
     } finally { await browser.close() }
+  })
+}, 35_000)
+
+test.runIf(databaseTests)('shows a localized reload action if the compatibility script cannot load', async () => {
+  await withPublishedForm('single', 1, async url => {
+    const browser = await chromium.launch()
+    try {
+      const page = await browser.newPage({ locale: 'tr-TR' })
+      await page.addInitScript(disableNativeImportMaps)
+      await page.route('**/es-module-shims-*.js', route => route.abort())
+      await page.goto(url)
+      await browserExpect(page.getByRole('alert')).toHaveText('Sayfa yüklenemedi.')
+      await browserExpect(page.locator('script[data-entry]')).toHaveAttribute('data-runtime-stage', 'shim-error')
+      await page.unroute('**/es-module-shims-*.js')
+      await page.getByRole('button', { name: 'Yeniden yükle' }).click()
+      await browserExpect(page.locator('script[data-entry]')).toHaveAttribute('data-runtime-stage', 'ready')
+      await browserExpect(page.getByRole('textbox', { name: 'Answer 1' })).toBeVisible()
+    } finally { await browser.close() }
+  }, { locale: 'tr' })
+}, 35_000)
+
+test.runIf(databaseTests)('leaves a stalled shim able to finish after offering reload', async () => {
+  await withPublishedForm('single', 1, async url => {
+    const browser = await chromium.launch()
+    let release = () => {}
+    const pending = new Promise<void>(resolve => { release = resolve })
+    try {
+      const page = await browser.newPage({ locale: 'en-US' })
+      await page.addInitScript(disableNativeImportMaps)
+      await page.clock.install()
+      await page.route('**/es-module-shims-*.js', async route => {
+        await pending
+        await route.continue()
+      })
+      await page.goto(url, { waitUntil: 'domcontentloaded' })
+      await browserExpect(page.locator('script[data-entry]')).toHaveAttribute('data-runtime-stage', 'shim-loading')
+      await page.clock.fastForward(25_001)
+      await browserExpect(page.getByRole('button', { name: 'Reload page' })).toBeVisible()
+      await browserExpect(page.locator('script[data-entry]')).toHaveAttribute('data-runtime-timed-out', 'true')
+      release()
+      await browserExpect(page.getByRole('textbox', { name: 'Answer 1' })).toBeVisible()
+      await browserExpect(page.getByRole('alert')).toHaveCount(0)
+    } finally { release(); await browser.close() }
   })
 }, 35_000)
 

@@ -129,6 +129,7 @@ async function captureFormStartup(page: NativePage, url: URL, directory: string,
         return [{ path: resource.pathname, status: entry.responseStatus ?? null }]
       })
       const trace = window.__wrongformEmailDialogTrace
+      const boot = document.querySelector('script[data-entry]')
       const dialogs = [...document.querySelectorAll('[role="dialog"]')]
       const headings = [...document.querySelectorAll('h1,h2,h3')].map(heading => heading.textContent.trim())
       return {
@@ -138,8 +139,10 @@ async function captureFormStartup(page: NativePage, url: URL, directory: string,
         fieldCount: document.querySelectorAll('input:not([type="hidden"]),textarea').length,
         rootChildCount: document.getElementById('wf-root')?.childElementCount ?? 0,
         nameLabelPresent: [...document.querySelectorAll('label')].some(label => label.textContent?.includes('Ad ve soyad')),
-        runtimeBoot: Boolean(document.querySelector('script[data-entry]')),
-        importMapShim: Boolean(document.querySelector('script[type="importmap-shim"]')),
+        runtimeBoot: Boolean(boot),
+        runtimePath: boot?.dataset.runtimePath ?? null,
+        runtimeStage: boot?.dataset.runtimeStage ?? null,
+        runtimeTimedOut: boot?.dataset.runtimeTimedOut === 'true',
         importShimAvailable: typeof window.importShim === 'function',
         resourceCount: resources.length,
         resources: resources.slice(0, 40),

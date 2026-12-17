@@ -5082,6 +5082,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Yerel import map bulunmadığında aynı kökenli uyumluluk yolu doğrulanmış uygulama ve eklenti kodunu yükler. Mevcut CSP ile değiştirilmiş veya bütünlüğü tanımlanmamış modüller çalışmaz. Yerel modül yolu, kilitli yayın sürümü, tek React örneği ve katılımcı performans bütçesi doğrulanır.
 - Yerel kanıt: Chromium ve WebKit iki yükleme yolunda paketlenmiş formu gönderdi. Bütünlüğü tanımlanmayan uygulama parçası ve değiştirilmiş giriş modülü reddedildi. Üretim paketi 119.924 bayt gzip ve mobil Lighthouse LCP ortancası 754 ms. Gerçek iOS 16.0 doğrulaması P7-T16gr altında izlenir.
 
+### P7-T16gras — Uyumluluk yolunda modül başlatmayı doğrula
+- [ ] Durum
+- Bağımlılık: P7-T16gra, P7-T16gr
+- Referans: `00 §6`, ADR 1297, ADR 1418
+- Dosyalar: katılımcı modül başlatıcısı ve derlemesi, paketlenmiş test ve iOS CI tanısı
+- Kabul kriterleri: Yükleyici doğrulanmış import map ile giriş modülünü açıkça başlatır. Eksik ya da değiştirilmiş bütünlük reddedilir. Başlangıç hatasında yerelleştirilmiş yeniden yükleme eylemi vardır. Mevcut gzip sınırı ve gerçek iOS 16.0 form akışı doğrulanır.
+- Yerel kanıt: Chromium paketlenmiş formu yerel ve uyumluluk yollarında gönderdi. Eksik giriş veya bağımlılık bütünlüğü ve değiştirilmiş giriş reddedildi. Yükleme hatasında Türkçe yeniden yükleme eylemi doğrulandı. Geciken yükleme uyarıdan sonra tamamlandı. Üretim JavaScript'i 119.227 bayt gzip, mobil Lighthouse LCP ortancası 755 ms.
+
 ### P7-T16grb — Katılımcı ve ortak tarayıcı derleme hedefini sabitle
 
 - [x] Durum

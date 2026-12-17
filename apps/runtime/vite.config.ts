@@ -13,7 +13,7 @@ function respondentModuleShim(): Plugin {
     name: 'wrongform-respondent-module-shim',
     generateBundle() {
       const distribution = createRequire(import.meta.url).resolve('es-module-shims')
-      const { code, errors } = minifySync(distribution, readFileSync(distribution, 'utf8'), { compress: { target: respondentTargets } })
+      const { code, errors } = minifySync(distribution, readFileSync(distribution, 'utf8'), { compress: false, mangle: true })
       if (errors.length) this.error('The respondent module shim could not be minified')
       this.emitFile({ type: 'asset', name: 'es-module-shims.js', source: code })
       this.emitFile({ type: 'asset', fileName: 'licenses/es-module-shims.txt',

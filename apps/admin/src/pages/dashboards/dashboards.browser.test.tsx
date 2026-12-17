@@ -153,7 +153,7 @@ test('creates dashboard widgets, saves role sharing and preserves edits when a w
     const distribution = page.getByRole('region', { name: 'Urgency' })
     const pie = distribution.getByRole('img', { name: 'Visible choices only' })
     await expect.element(pie).toBeVisible()
-    await expect.element(pie).not.toHaveTextContent(/Critical/u)
+    expect(pie.element().textContent).not.toContain('Critical')
     await expect.element(distribution.getByRole('listitem').filter({ hasText: 'Critical' }).getByText('Masked', { exact: true })).toBeVisible()
     await page.getByRole('button', { name: 'Dashboard settings' }).click()
     await page.getByRole('textbox', { name: 'Dashboard name' }).fill('Support metrics')
