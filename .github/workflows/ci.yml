@@ -173,7 +173,14 @@ jobs:
           if-no-files-found: error
       - if: matrix.shard == 1
         name: Verify generated PAdES signatures
-        run: node tooling/signing-pades/smoke.mjs
+        run: node tooling/signing-pades/smoke.mjs --artifacts "$RUNNER_TEMP/wrongform-pades-evidence"
+      - if: matrix.shard == 1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: wrongform-pades-evidence
+          path: ${{ runner.temp }}/wrongform-pades-evidence
+          if-no-files-found: error
+          retention-days: 14
       - if: matrix.shard == 1
         run: pnpm test:runtime-lighthouse
       - if: matrix.shard == 2

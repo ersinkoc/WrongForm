@@ -1,28 +1,34 @@
 import assert from 'node:assert/strict'
 import { Buffer } from 'node:buffer'
 import { execFile } from 'node:child_process'
-import { webcrypto } from 'node:crypto'
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { createHash, webcrypto } from 'node:crypto'
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { env, stdout } from 'node:process'
-import { URL } from 'node:url'
+import { join, resolve } from 'node:path'
+import { argv, env, stdout } from 'node:process'
+import { fileURLToPath, URL } from 'node:url'
 import { promisify } from 'node:util'
 
 const exec = promisify(execFile)
+const [option, destination, ...extra] = argv.slice(2)
+if (option !== undefined && (option !== '--artifacts' || !destination || extra.length)) {
+  throw new Error('Usage: node tooling/signing-pades/smoke.mjs [--artifacts NEW_DIRECTORY]')
+}
 const { signPdf } = await import(new URL('../../plugins/signing-pades/dist/pdf-signature.js', import.meta.url).href)
 const { createDetachedCadesSignature } = await import(new URL('../../plugins/signing-pades/dist/cades.js', import.meta.url).href)
 const { readPkcs12Identity } = await import(new URL('../../plugins/signing-pades/dist/pkcs12.js', import.meta.url).href)
+const require = createRequire(new URL('../../plugins/signing-pades/package.json', import.meta.url))
+const { PDFDocument } = require('pdf-lib')
+const document = await PDFDocument.create()
+document.setTitle('WrongForm synthetic signature acceptance')
+document.addPage([595, 842]).drawText('WrongForm PDF signature test', { x: 28, y: 792, size: 20 })
+const source = await document.save({ useObjectStreams: false })
 const directory = await mkdtemp(join(tmpdir(), 'wrongform-pades-proof-'))
 const command = (file, args) => exec(file, args, { cwd: directory, timeout: 15_000, env: { ...env, LC_ALL: 'C' } })
-const source = Buffer.from('%PDF-1.7\n' +
-  '1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n' +
-  '2 0 obj\n<< /Type /Pages /Count 1 /Kids [3 0 R] >>\nendobj\n' +
-  '3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] >>\nendobj\n' +
-  'trailer\n<< /Root 1 0 R /Size 4 >>\n%%EOF\n')
 
 async function timestampAuthority(keyOptions, hash) {
-  await command('openssl', ['req', '-new', '-x509', ...keyOptions, '-noenc', '-days', '1',
+  await command('openssl', ['req', '-new', '-x509', ...keyOptions, '-noenc', '-days', '15',
     '-subj', '/CN=WrongForm synthetic timestamp authority',
     '-addext', 'extendedKeyUsage=critical,timeStamping', '-addext', 'keyUsage=critical,digitalSignature',
     '-keyout', 'timestamp-key.pem', '-out', 'timestamp-cert.pem'])
@@ -47,14 +53,14 @@ async function timestampAuthority(keyOptions, hash) {
 }
 
 async function checkSignature(keyOptions, algorithm, label, authority) {
-  await command('openssl', ['req', '-new', '-x509', ...keyOptions, '-noenc', '-days', '1',
+  await command('openssl', ['req', '-new', '-x509', ...keyOptions, '-noenc', '-days', '15',
     '-subj', '/CN=WrongForm synthetic signing fixture', '-keyout', 'fixture-key.pem', '-out', 'fixture-cert.pem'])
   const password = 'Test PKCS12 – ö'
   const pfxArgs = ['pkcs12', '-export', '-inkey', 'fixture-key.pem', '-in', 'fixture-cert.pem',
     '-passout', 'pass:' + password]
   if (algorithm.name === 'RSASSA-PKCS1-v1_5') {
     await command('openssl', ['req', '-new', '-x509', '-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:prime256v1',
-      '-noenc', '-days', '1', '-subj', '/CN=WrongForm synthetic additional certificate',
+      '-noenc', '-days', '15', '-subj', '/CN=WrongForm synthetic additional certificate',
       '-keyout', 'extra-key.pem', '-out', 'extra-cert.pem'])
     pfxArgs.push('-certfile', 'extra-cert.pem')
   }
@@ -73,6 +79,7 @@ async function checkSignature(keyOptions, algorithm, label, authority) {
     await assert.rejects(readPkcs12Identity(await readFile(join(directory, 'without-mac.p12')), password, signal), /requires an integrity MAC/u)
   }
   let documentRanges
+  let cmsVerification
   const signed = await signPdf(source, {
     reason: 'Publication approved', signedAt: new Date(), visible: { page: 1, rect: { xPt: 28, yPt: 30, wPt: 118, hPt: 32 } },
   }, async ranges => {
@@ -80,7 +87,7 @@ async function checkSignature(keyOptions, algorithm, label, authority) {
     await writeFile(join(directory, 'content.bin'), Buffer.concat(ranges))
     const cms = await createDetachedCadesSignature(ranges, identity, signal, authority)
     await writeFile(join(directory, 'fixture.der'), cms)
-    await command('openssl', ['cms', '-verify', '-binary', '-cades', '-inform', 'DER', '-in', 'fixture.der', '-content', 'content.bin',
+    cmsVerification = await command('openssl', ['cms', '-verify', '-binary', '-cades', '-inform', 'DER', '-in', 'fixture.der', '-content', 'content.bin',
       '-CAfile', 'fixture-cert.pem', '-out', 'verified.bin'])
     const attributes = await command('openssl', ['cms', '-cmsout', '-print', '-inform', 'DER', '-in', 'fixture.der'])
     assert.match(attributes.stdout, /signingCertificateV2/u)
@@ -130,15 +137,60 @@ async function checkSignature(keyOptions, algorithm, label, authority) {
     } }), /Invalid timestamp CMS signature/u)
   }
   stdout.write(`${label}: OpenSSL and Poppler verified the PDF${authority ? ' with its embedded timestamp' : ''}.\n`)
+  return {
+    signed, modified, certificate: identity.certificate, timestampCertificate: authority?.certificate,
+    cmsVerification: cmsVerification.stderr.trim(), validPdfsig: verified.stdout.trim(), modifiedPdfsig: tampered.stdout.trim(),
+  }
+}
+
+async function writeEvidence(destination, samples) {
+  const { stdout: commit } = await exec('git', ['rev-parse', 'HEAD'], {
+    cwd: fileURLToPath(new URL('../..', import.meta.url)), timeout: 5_000,
+  })
+  const openssl = await command('openssl', ['version'])
+  const pdfsig = await command('pdfsig', ['-v'])
+  const output = resolve(destination)
+  await mkdir(output, { mode: 0o700 })
+  const results = []
+  for (const { profile, name, sample } of samples) {
+    const outputs = [
+      [name + '.pdf', sample.signed],
+      [name + '-modified.pdf', sample.modified],
+      [name + '-signer.cer', sample.certificate],
+    ]
+    if (sample.timestampCertificate) outputs.push([name + '-timestamp-authority.cer', sample.timestampCertificate])
+    const files = []
+    for (const [file, bytes] of outputs) {
+      await writeFile(join(output, file), bytes, { flag: 'wx' })
+      files.push({ file, sha256: createHash('sha256').update(bytes).digest('hex') })
+    }
+    results.push({ profile, files, opensslCms: sample.cmsVerification, pdfsig: { signed: sample.validPdfsig, modified: sample.modifiedPdfsig } })
+  }
+  const manifest = {
+    version: 1, commit: commit.trim(), generatedAt: new Date().toISOString(),
+    tools: { openssl: openssl.stdout.trim(), pdfsig: (pdfsig.stderr || pdfsig.stdout).split('\n')[0] },
+    samples: results,
+  }
+  await writeFile(join(output, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n', { flag: 'wx' })
+  stdout.write(`PAdES evidence written to ${output}\n`)
 }
 
 try {
   const ecOptions = ['-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:prime256v1']
-  await checkSignature(['-newkey', 'rsa:2048'], { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, 'RSA-2048',
+  const rsaOptions = ['-newkey', 'rsa:2048']
+  const rsaAlgorithm = { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }
+  const basic = await checkSignature(rsaOptions, rsaAlgorithm, 'RSA-2048 B-B')
+  const timestamped = await checkSignature(rsaOptions, rsaAlgorithm, 'RSA-2048 B-T',
     await timestampAuthority(['-newkey', 'rsa:2048'], 'sha384'))
   for (const [curve, opensslCurve] of [['P-256', 'prime256v1'], ['P-384', 'secp384r1'], ['P-521', 'secp521r1']]) {
     await checkSignature(['-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:' + opensslCurve], { name: 'ECDSA', namedCurve: curve }, 'ECDSA ' + curve,
       curve === 'P-256' ? await timestampAuthority(ecOptions, 'sha256') : undefined)
+  }
+  if (destination) {
+    await writeEvidence(destination, [
+      { profile: 'PAdES-B-B', name: 'rsa-bb', sample: basic },
+      { profile: 'PAdES-B-T', name: 'rsa-bt', sample: timestamped },
+    ])
   }
 } finally {
   await rm(directory, { recursive: true, force: true })

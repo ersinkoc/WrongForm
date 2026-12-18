@@ -643,7 +643,7 @@ WFX referansı, `05`'teki grameri, standart işlev imzalarını, operatör önce
 
 ### P8-T07 — E-imza
 - [ ] Durum
-- Bağımlılık: P8-T07h
+- Bağımlılık: P8-T07i
 - Referans: §2.5
 - Dosyalar: `packages/plugin-sdk/src/providers.ts`, `plugins/signing-pades/*`, belge şablonu ayarı, doğrulama sayfası genişletmesi
 - İş: registry, PAdES-B-B ve B-T, görünür imza alanı, doğrulama sayfasında imza bilgisi.
@@ -704,6 +704,14 @@ WFX referansı, `05`'teki grameri, standart işlev imzalarını, operatör önce
 - Referans: §2.5, ADR 1410
 - Dosyalar: `plugins/signing-pades/src/timestamp.ts`, CMS yardımcıları ve `tooling/signing-pades/smoke.mjs`
 - Kabul kriterleri: Doğrulanmış RFC 3161 belirteci CMS imza alanına eklenir. Yanlış özet, nonce, sertifika veya CMS imzası dosyanın oluşturulmasını durdurur. OpenSSL zaman damgasını, Poppler imzalı PDF'yi doğrular.
+
+### P8-T07i — Acrobat Reader için aday imza örneklerini paketle
+- [x] Durum
+- Bağımlılık: P8-T07h
+- Referans: §2.5, ADR 1404, ADR 1410, ADR 1458
+- Dosyalar: `tooling/signing-pades/smoke.mjs`, CI ve sürüm kontrol listesi
+- Kabul kriterleri: CI adaya ait B-B ve B-T örneklerini, değiştirilmiş karşılaştırma kopyalarını ve sentetik açık sertifikaları artefakta koyar. Manifest, commit ve dosya özetlerini doğrulayıcı çıktılarıyla ilişkilendirir. Paket anahtar veya PKCS#12 arşivi içermez. Acrobat Reader kabulü örnekler üzerinde ayrıca doğrulanır.
+- Doğrulama: Aday manifesti iki RSA profilini, yedi dosya özetini ve imza doğrulama çıktılarını kaydetti. Tüm açık sertifikalar DER olarak okundu. OpenSSL ve Poppler geçerli örnekleri kabul etti, Poppler değiştirilmiş kopyaları reddetti. Acrobat Reader kabulü P8-T07 kapsamında açık.
 
 ### P8-T08 — `locale-ee`
 - [x] Durum
