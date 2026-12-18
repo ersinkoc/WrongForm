@@ -11,18 +11,44 @@ import { afterLogin, Link, loginPath, organizationSignInMode, organizationSlug }
 
 type RecoveryProof = { readonly method: 'email' | 'passkey'; readonly challenge: string; readonly passkey?: object }
 
-function fromLink(url: URL): RecoveryProof | null {
-  const challenge = url.hash.slice(1)
-  return url.searchParams.get('recovery') === 'email' && /^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/u.test(challenge)
+function emailProof(fragment: string | null): RecoveryProof | null {
+  const challenge = fragment?.slice(1) ?? ''
+  return /^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/u.test(challenge)
     ? { method: 'email', challenge } : null
 }
 
 export function PasswordRecovery({ url }: { readonly url: URL }) {
+  const incoming = url.searchParams.get('recovery') === 'email' ? url.hash || null : null
+  const [binding, setBinding] = useState({ incoming, fragment: incoming })
+  if (binding.incoming !== incoming) {
+    setBinding({ incoming, fragment: incoming ?? binding.fragment })
+  }
+  useEffect(() => {
+    function discardProof() {
+      if (!window.location.hash) setBinding(current => current.fragment === null ? current : { ...current, fragment: null })
+    }
+    window.addEventListener('popstate', discardProof)
+    return () => window.removeEventListener('popstate', discardProof)
+  }, [])
+  useEffect(() => {
+    if (incoming && window.location.hash === incoming) {
+      window.history.replaceState(window.history.state, '', url.pathname + url.search)
+    }
+  }, [incoming, url.pathname, url.search])
+  const proof = emailProof(binding.fragment)
+  return <PasswordRecoveryForm key={proof?.challenge ?? ''} url={url} initialProof={proof} />
+}
+
+function isCurrentRecoveryProof(proof: RecoveryProof) {
+  return proof.method !== 'email' || !window.location.hash || window.location.hash === '#' + proof.challenge
+}
+
+function PasswordRecoveryForm({ url, initialProof }: { readonly url: URL; readonly initialProof: RecoveryProof | null }) {
   const client = useApi()
   const { t } = useMessages()
   const { busy, error, run } = useAction()
   const [discovery] = useResource(client.authProviders)
-  const [proof, setProof] = useState(() => fromLink(url))
+  const [proof, setProof] = useState(initialProof)
   const [sent, setSent] = useState(false)
   const [completed, setCompleted] = useState(false)
   const [mismatch, setMismatch] = useState(false)
@@ -38,12 +64,6 @@ export function PasswordRecovery({ url }: { readonly url: URL }) {
   const emailAvailable = secure && providers.includes('password') && providers.includes('magic-link')
   const passkeyAvailable = secure && providers.includes('password') && providers.includes('passkey') && supported &&
     discovery.kind === 'ready' && discovery.value.passkeyOrigin === url.origin
-
-  useEffect(() => {
-    if (url.searchParams.get('recovery') === 'email' && window.location.hash === url.hash && url.hash) {
-      window.history.replaceState(window.history.state, '', url.pathname + url.search)
-    }
-  }, [url])
 
   function begin(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -65,7 +85,7 @@ export function PasswordRecovery({ url }: { readonly url: URL }) {
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (!proof) return
+    if (!proof || !isCurrentRecoveryProof(proof)) return
     const data = new FormData(event.currentTarget)
     const newPassword = String(data.get('password') ?? '')
     if (newPassword !== data.get('confirm')) { setMismatch(true); return }
@@ -93,6 +113,7 @@ export function PasswordRecovery({ url }: { readonly url: URL }) {
           inputMode="numeric" pattern="[0-9]{6}" maxLength={6} />}</Field>
         {proof.method === 'email' && supported && <Button type="button" variant="secondary" disabled={busy || Boolean(proof.passkey)}
           onClick={() => void run(async () => {
+            if (!isCurrentRecoveryProof(proof)) return
             const { options } = await client.beginPasswordRecoveryEmailMfa(proof.challenge)
             const passkey = await startAuthentication({ optionsJSON: options })
             setProof({ ...proof, passkey })

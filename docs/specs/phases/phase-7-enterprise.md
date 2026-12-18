@@ -5465,6 +5465,7 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Dosyalar: Compose dağıtım işinin CI adımları ve test konvansiyonları
 - Kabul kriterleri: Linux matrisi ve yerel Firefox aynı imajı sırayla kullanır. Yerel Firefox, matrisin Compose temizliği tamamlanınca başlar. Matris hatasında Firefox yine çalışır ve mevcut iki rapor işin hata durumunda da alınabilir. Her iki prova başarıya ulaşınca sonraki dağıtım kontrolleri çalışır.
 - Doğrulama: `552a4737` imajı ve yerelde bulunan tarayıcılarla iki gerçek Compose provası sırayla geçti. Matris 12 senaryoda 24, yerel Firefox dört senaryoda sekiz yanıtı doğruladı. `actionlint` ve altı kabuk senaryosu komut sırasını ve her hata yolunun çıkış kodunu denetledi. [Önceki CI hatası](https://github.com/ersinkoc/WrongForm/actions/runs/50285628431/job/155107986960)
+- GitHub doğrulaması: Sıralı matris ve yerel Firefox adımları geçti. İki rapor aynı imajda paylaşılan ve atanmış depolama üzerinde 16 senaryo ve 32 kalıcı yanıtı doğruladı. [Dağıtım koşusu](https://github.com/ersinkoc/WrongForm/actions/runs/50297729517/job/155144464935)
 
 ### P7-T16ib — Paketli satın alma takip okumasının hata türünü kaydet
 
@@ -5474,6 +5475,15 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Dosyalar: paketli iş akışı provası ve takip okuması testi
 - Kabul kriterleri: Salt okunur takip isteği sınırlı sürede tamamlanır ve bağlantı sıfırlanırsa bir kez yinelenebilir. HTTP hatası veya geçersiz yanıt provayı durdurur. Tanı çıktısı yalnız sentetik vaka ve hata türü veya HTTP kodu taşır. Satın alma iş akışının tamamlanma ve kapanış koşulları doğrulanır.
 - Doğrulama: Beş yerel HTTP senaryosu düzeltme öncesi başarısız oldu ve sonrasında geçti. Bir sıfırlamadan sonra okuma başarılı oldu. İkinci sıfırlama, HTTP 503 ve JSON hataları sabit tanıyla sonlandı. `b06474d0` kaynağından paketlenmiş imajda Chromium, gerçek SMTP teslimi ve PostgreSQL ile on satın alma akışı tamamlandı.
+
+### P7-T16ic — Parola kurtarma ekranını güncel e-posta bağlantısına bağla
+
+- [x] Durum
+- Bağımlılık: P7-T16cq3
+- Referans: §2.1, §2.9, `07 §4.1`, ADR 1185, ADR 1311, ADR 1543
+- Dosyalar: parola kurtarma arayüzü ve Chromium provası
+- Kabul kriterleri: Aynı sekmede yeni e-posta bağlantısı açılınca önceki parola ve ek faktör girdileri temizlenir. Adres parçası alındıktan sonra kaldırılır. Onay yalnız güncel kanıtı gönderir. Kanıtı kaldırılmış geçmiş adresi, eski formu veya kanıtı geri getirmez.
+- Doğrulama: Düzeltme öncesinde ikinci bağlantı açılınca eski parola alanda kaldı. Sonrasında 16 Chromium testi ve dört gerçek PostgreSQL testi geçti. Aynı sekmede ikinci form önceki girdileri temizledi, yalnız güncel kanıtı gönderdi ve geçmişteki temiz adres kurtarma başlangıcını gösterdi.
 
 ## 4. Çıkış kapısı
 

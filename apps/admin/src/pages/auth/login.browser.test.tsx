@@ -3,21 +3,32 @@ import '@wrongform/ui/tokens.css'
 import '../../tailwind.css'
 import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
+import type { ReactNode } from 'react'
 import { expect, test, vi } from 'vitest'
 import { page, userEvent } from 'vitest/browser'
 import { ApiProvider } from '../../api.js'
 import { createAdminI18n } from '../../i18n.js'
+import { useRoute } from '../../router.js'
 import Login from './login.js'
 
 function mount(path: string, prefilledEmail?: string) {
+  const url = new URL(path, window.location.origin)
+  return mountLogin(<Login url={url} prefilledEmail={prefilledEmail} />)
+}
+
+function mountLogin(content: ReactNode) {
   const host = document.createElement('main')
   document.body.append(host)
   const root = createRoot(host)
-  const url = new URL(path, window.location.origin)
   flushSync(() => root.render(<I18nProvider i18n={createAdminI18n('en')}><ApiProvider>
-    <Login url={url} prefilledEmail={prefilledEmail} />
+    {content}
   </ApiProvider></I18nProvider>))
   return () => { root.unmount(); host.remove(); vi.unstubAllGlobals() }
+}
+
+function RoutedLogin() {
+  const url = useRoute()
+  return <Login key={url.search} url={url} />
 }
 
 test('shows the organization destination and reveals a password without submitting the form', async () => {
@@ -178,6 +189,46 @@ test('requests and completes a password reset from the login screen', async () =
       { url: '/api/v1/auth/password-recovery/complete', body: { method: 'email', challenge, newPassword } },
     ])
   } finally { finish() }
+})
+
+test('switches email recovery proofs and discards the previous password and factor input', async () => {
+  const fetch = vi.fn<typeof globalThis.fetch>(async url => url === '/api/v1/auth/providers'
+    ? Response.json({ providers: ['password', 'magic-link'] }) : new Response(null, { status: 204 }))
+  vi.stubGlobal('fetch', fetch)
+  const original = window.location.href
+  const originalState = window.history.state
+  const first = 'A'.repeat(43)
+  const second = 'B'.repeat(42) + 'A'
+  window.history.replaceState(null, '', '/admin/login?recovery=email#' + first)
+  const dispose = mountLogin(<RoutedLogin />)
+  try {
+    const password = page.getByLabelText(/^New password\b/u)
+    const confirmation = page.getByLabelText(/^Confirm new password\b/u)
+    const factor = page.getByLabelText('Authenticator app code (if required)')
+    await expect.poll(() => window.location.hash).toBe('')
+    await password.fill('Previous synthetic password')
+    await confirmation.fill('Previous synthetic password')
+    await factor.fill('123456')
+    window.location.hash = second
+    await expect.element(password).toHaveValue('')
+    await expect.element(confirmation).toHaveValue('')
+    await expect.element(factor).toHaveValue('')
+    await expect.poll(() => window.location.hash).toBe('')
+    expect(fetch.mock.calls.filter(([url]) => url === '/api/v1/auth/password-recovery/complete')).toEqual([])
+
+    const newPassword = 'Current synthetic password'
+    await password.fill(newPassword)
+    await confirmation.fill(newPassword)
+    await page.getByRole('button', { name: 'Reset password', exact: true }).click()
+    await expect.element(page.getByRole('heading', { name: 'Password reset', exact: true })).toBeVisible()
+    const resets = fetch.mock.calls.filter(([url]) => url === '/api/v1/auth/password-recovery/complete')
+    expect(resets).toHaveLength(1)
+    expect(JSON.parse(String(resets[0]?.[1]?.body))).toEqual({ method: 'email', challenge: second, newPassword })
+
+    window.history.back()
+    await expect.element(page.getByRole('heading', { name: 'Forgot your password?' })).toBeVisible()
+    await expect.element(password).not.toBeInTheDocument()
+  } finally { dispose(); window.history.replaceState(originalState, '', original) }
 })
 
 test.each([['oidc', 'oid'], ['saml', 'sam']] as const)('starts %s sign-in only when the user selects the provider', async (method, prefix) => {
