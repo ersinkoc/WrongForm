@@ -271,6 +271,7 @@ const coreFiles = [
   '0203_payment_checkout_data_binding.sql',
   '0204_google_sheets_oauth_states.sql',
   '0205_google_sheets_form_mappings.sql',
+  '0206_google_sheets_row_reservations.sql',
 ]
 
 test('uses the installed core baseline and records exact file checksums', async () => {

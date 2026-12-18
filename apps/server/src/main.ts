@@ -30,6 +30,7 @@ interface WorkerOptions {
   readonly startResponseExport?: () => Promise<Stop>
   readonly startDocumentRender?: () => Promise<Stop>
   readonly startDigitize?: () => Promise<Stop>
+  readonly startGoogleSheetsDelivery?: () => Promise<Stop>
   readonly startSubmissionTextAnalysis?: () => Promise<Stop>
   readonly startSubmissionDocumentAnalysis?: () => Promise<Stop>
   readonly startDocumentBatch?: () => Promise<Stop>
@@ -130,6 +131,7 @@ export async function startServer(options: ServerOptions, signal?: AbortSignal):
       const startExpiredExportCleanup = options.worker.startExpiredExportCleanup
       if (startExpiredExportCleanup) cleanup.push(await startExpiredExportCleanup())
       signal?.throwIfAborted()
+      if (options.worker.startGoogleSheetsDelivery) cleanup.push(await options.worker.startGoogleSheetsDelivery())
       cleanup.push(await startEventWorker(options.worker.events))
       signal?.throwIfAborted()
       const policy = options.worker.rateLimitCleanup

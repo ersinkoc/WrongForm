@@ -22,7 +22,7 @@ const primaryTables = new Set([
   'access_link_locations',
   'ai_jobs', 'ai_pricing', 'ai_usage', 'api_keys', 'audit_chain', 'audit_chain_check_runs', 'audit_chain_checks', 'audit_log',
   'audit_log_event_keys', 'audit_seq', 'auth_identities', 'dedicated_database_owner', 'document_verification_locations', 'encryption_keys',
-  'google_sheets_form_mappings', 'google_sheets_oauth_states', 'installation_settings', 'magic_login_tokens', 'memberships', 'oidc_login_states', 'oidc_providers',
+  'google_sheets_form_mappings', 'google_sheets_oauth_states', 'google_sheets_row_reservations', 'installation_settings', 'magic_login_tokens', 'memberships', 'oidc_login_states', 'oidc_providers',
   'passkey_challenges', 'passkey_credentials', 'password_recovery_challenges', 'plans', 'platform_creation_requests', 'plugin_installations',
   'rate_limit_buckets', 'respondent_session_locations', 'roles', 'saml_login_states', 'saml_portal_approvals', 'saml_providers', 'schema_migrations',
   'response_edit_locations', 'response_tracking_locations',

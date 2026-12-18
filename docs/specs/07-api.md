@@ -623,7 +623,7 @@ Karşılaştırma yanıtı `{ before, after, changes: { nodes, pages, settings }
 
 `GET /api/v1/forms/{id}/google-sheets` ayarları, güncel yayımı, bağlı dosya kimliğini ve sıralanabilir üst seviye form alanlarını ETag ile döndürür. Bu uç ve eşlemeyi yazan uç, kuruluş yöneticisi tarayıcı oturumu ile form çalışma alanında yanıt okuma ve dışa aktarma yetkisi ister. Hassas alanlar ve tekrarlar eşleme listesine alınmaz.
 
-`PUT /api/v1/forms/{id}/google-sheets`, CSRF ve `If-Match` ile `{ enabled: true, sheetId, fieldIds }` alır. Sıralı alan kimlikleri B sütunundan başlar ve A sütunu yanıt kimliğine ayrılır. Sunucu seçili kuruluş dosyasındaki sekmeyi ve sütun genişliğini Google’dan doğrular. Eşleme güncel yayıma ve doğrulanan bağlantı revizyonuna bağlanır. `{ enabled: false }` mevcut eşlemeyi saklayarak aktarımı duraklatır.
+`PUT /api/v1/forms/{id}/google-sheets`, CSRF ve `If-Match` ile `{ enabled: true, sheetId, fieldIds }` alır. Sıralı alan kimlikleri B sütunundan başlar ve A sütunu yanıt kimliğine ayrılır. Sunucu seçili kuruluş dosyasındaki sekmeyi ve sütun genişliğini Google’dan doğrular. Eşleme güncel yayıma ve doğrulanan bağlantı revizyonuna bağlanır. Değişmeyen eşlemeyi doğrulamak sıradaki aktarım işlerini iptal etmez. `{ enabled: false }` mevcut eşlemeyi saklayarak aktarımı duraklatır.
 
 Bağlantı veya yayım değişince kayıt ekranda kalır ve etkinlik bilgisi kapanır. Yönetici form ayrıntılarındaki Google Sheets penceresinde sekmeyi seçer, alanları sütun sırasına dizer ve yeniden doğrulayıp kaydeder. Sürüm çakışmasında güncel ayarları yükleyebilir.
 

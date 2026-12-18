@@ -14,7 +14,7 @@ import * as identity from './identity.js'
 import * as legalHolds from './legal-holds.js'
 import * as plugins from './plugins.js'
 import * as operations from './operations.js'
-import { googleSheetsFormMappings, googleSheetsOAuthStates } from './google-sheets.js'
+import { googleSheetsFormMappings, googleSheetsOAuthStates, googleSheetsRowReservations } from './google-sheets.js'
 import { paymentIntents, paymentProviderEvents, paymentRefunds } from './payments.js'
 import * as privacy from './privacy.js'
 import * as respondent from './respondent.js'
@@ -76,5 +76,5 @@ export const phaseFourTables = { ...documentStorage }
 export const phaseFiveTables = { ...aiThreads, ...aiDigitize, ...submissionInsights }
 export const phaseSevenTables = { ...auditTrail, ...encryption, ...legalHolds, ...scim, ...scripts, ...samlPortal, ...tenantSessionPolicies, ...partitionIdentities, ...outboxIdentities, ...auditIdentities, submissionKeys, submissionPartitionState, tenantUserReferences, webhookDeliveryKeys, webhookPartitionState }
 export const phaseSixTables = { ...workflow, notifications, workflowEmailDigests, workflowEmailDigestItems }
-export const phaseEightTables = { googleSheetsFormMappings, googleSheetsOAuthStates, paymentIntents, paymentProviderEvents, paymentRefunds }
+export const phaseEightTables = { googleSheetsFormMappings, googleSheetsOAuthStates, googleSheetsRowReservations, paymentIntents, paymentProviderEvents, paymentRefunds }
 export * from './notifications.js'

@@ -1,7 +1,8 @@
 import { v } from '@oxog/vld'
 import { appendAudit, createOpaqueToken, digestOpaqueToken, opaqueTokenSchema, WfError } from '@wrongform/kernel'
 import type { SecretKeyRing, SecretStore, SqlExecutor, TenantContentRouter } from '@wrongform/kernel'
-import { createSheetsOAuthClient, sheetsOAuthCallback, sheetsOAuthTokenSchema, sheetsSpreadsheetIdSchema } from '@wrongform/plugin-sheets-google/oauth'
+import { createSheetsRowClient, SheetsRowError } from '@wrongform/plugin-sheets-google'
+import { createSheetsOAuthClient, SheetsOAuthError, sheetsOAuthCallback, sheetsOAuthTokenSchema, sheetsSpreadsheetIdSchema } from '@wrongform/plugin-sheets-google/oauth'
 import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
 import type { HttpRequest, HttpRoute } from '../../http/route.js'
 import { readSessionCredentials, readUniqueCookie } from '../../http/security.js'
@@ -39,7 +40,7 @@ const tabsResponse = v.strictObject({
   })),
 })
 
-const connectionAddress = (tenantId: string) => ({ tenantId, owner: 'sheets-google', name: 'connection' })
+export const googleSheetsConnectionAddress = (tenantId: string) => ({ tenantId, owner: 'sheets-google', name: 'connection' })
 const verifierAddress = (tenantId: string, stateHash: string) => ({ tenantId, owner: 'sheets-google', name: 'oauth-state:' + stateHash })
 
 function returnToSettings(result?: 'cancelled' | 'unavailable') {
@@ -68,24 +69,51 @@ function runGoogle<Result>(request: Request, call: (signal: AbortSignal) => Prom
   })
 }
 
+interface GoogleSheetsCredentials {
+  readonly clientId: string
+  readonly clientSecret: string
+  readonly net: Parameters<typeof createSheetsOAuthClient>[0]
+}
+
+function configurationBinding(publicOrigin: string, { clientId, clientSecret }: GoogleSheetsCredentials) {
+  return canonicalJsonHash([new URL(publicOrigin).origin, clientId, clientSecret])
+}
+
+function configuredOAuth(publicOrigin: string, { clientId, clientSecret, net }: GoogleSheetsCredentials) {
+  return createSheetsOAuthClient(net, { publicOrigin, clientId, clientSecret })
+}
+
+export function readGoogleSheetsConnection(raw: string | null, binding: string) {
+  if (!raw) return null
+  const connection = connectionSchema.parse(JSON.parse(raw))
+  return connection.configurationBinding === binding ? connection : null
+}
+
+export function createGoogleSheetsDeliveryTransport(publicOrigin: string, credentials: GoogleSheetsCredentials) {
+  const { refresh } = configuredOAuth(publicOrigin, credentials)
+  const { write } = createSheetsRowClient(credentials.net)
+  return {
+    binding: configurationBinding(publicOrigin, credentials), refresh, write,
+    permanentlyRejected(error: unknown) {
+      return (error instanceof SheetsRowError && !error.retryable) ||
+        (error instanceof SheetsOAuthError && error.status !== undefined && [400, 401, 403, 404].includes(error.status))
+    },
+  }
+}
+
 interface GoogleSheetsOptions {
   readonly kernel: TenantManagementKernel
   readonly secrets: Pick<SecretStore, 'getWithin' | 'putWithin'>
   readonly secretKeys: SecretKeyRing
   readonly publicOrigin: string
   readonly content?: Pick<TenantContentRouter, 'write'>
-  readonly credentials?: {
-    readonly clientId: string
-    readonly clientSecret: string
-    readonly net: Parameters<typeof createSheetsOAuthClient>[0]
-  }
+  readonly credentials?: GoogleSheetsCredentials
 }
 
 export function createGoogleSheetsRoutes({ kernel, secrets, secretKeys, publicOrigin, credentials, content }: GoogleSheetsOptions): HttpRoute[] {
   const origin = new URL(publicOrigin).origin
   const provider = credentials && {
-    binding: canonicalJsonHash([origin, credentials.clientId, credentials.clientSecret]),
-    oauth: createSheetsOAuthClient(credentials.net, { publicOrigin, clientId: credentials.clientId, clientSecret: credentials.clientSecret }),
+    binding: configurationBinding(publicOrigin, credentials), oauth: configuredOAuth(publicOrigin, credentials),
   }
   const manager = tenantManagement(kernel, 'tenant:manage', 'session')
 
@@ -96,21 +124,15 @@ export function createGoogleSheetsRoutes({ kernel, secrets, secretKeys, publicOr
     return { request: event.request, ...provider }
   }
 
-  function readConnection(raw: string | null, binding: string) {
-    if (!raw) return null
-    const connection = connectionSchema.parse(JSON.parse(raw))
-    return connection.configurationBinding === binding ? connection : null
-  }
-
   async function inspectTarget(event: HttpRequest, expectedRevision?: string) {
     const { request, binding, oauth } = installationRequest(event)
-    const connection = await manager.read(async (tx, scope) => readConnection(await secrets.getWithin(tx, connectionAddress(scope.tenantId)), binding))
+    const connection = await manager.read(async (tx, scope) => readGoogleSheetsConnection(await secrets.getWithin(tx, googleSheetsConnectionAddress(scope.tenantId)), binding))
     if (!connection) throw new WfError('http.not_found', 'No active Google Sheets connection was found')
     if (expectedRevision && connection.revision !== expectedRevision) return changedConnection()
     const grant = await runGoogle(request, signal => oauth.refresh(connection.refreshToken, signal))
     await manager.mutate(async (tx, scope) => {
-      const address = connectionAddress(scope.tenantId)
-      const current = await readConnection(await secrets.getWithin(tx, address), binding)
+      const address = googleSheetsConnectionAddress(scope.tenantId)
+      const current = await readGoogleSheetsConnection(await secrets.getWithin(tx, address), binding)
       if (!current || current.revision !== connection.revision) return changedConnection()
       if (current.refreshToken === grant.refreshToken) return
       if (current.refreshToken !== connection.refreshToken) return changedConnection()
@@ -118,7 +140,7 @@ export function createGoogleSheetsRoutes({ kernel, secrets, secretKeys, publicOr
     })
     const file = await runGoogle(request, signal => oauth.inspectFile(connection.spreadsheetId, grant.accessToken, signal))
     await manager.read(async (tx, scope) => {
-      const current = await readConnection(await secrets.getWithin(tx, connectionAddress(scope.tenantId)), binding)
+      const current = await readGoogleSheetsConnection(await secrets.getWithin(tx, googleSheetsConnectionAddress(scope.tenantId)), binding)
       if (current?.revision !== connection.revision) return changedConnection()
     })
     return file
@@ -126,7 +148,7 @@ export function createGoogleSheetsRoutes({ kernel, secrets, secretKeys, publicOr
 
   async function readTarget(event: HttpRequest, tx: SqlExecutor, tenantId: string) {
     const { binding } = installationRequest(event)
-    const connection = readConnection(await secrets.getWithin(tx, connectionAddress(tenantId)), binding)
+    const connection = readGoogleSheetsConnection(await secrets.getWithin(tx, googleSheetsConnectionAddress(tenantId)), binding)
     return connection && { spreadsheetId: connection.spreadsheetId, revision: connection.revision }
   }
 
@@ -135,7 +157,7 @@ export function createGoogleSheetsRoutes({ kernel, secrets, secretKeys, publicOr
       responses: { 200: { description: 'Connection status and selected spreadsheet ID', schema: statusResponse } },
       async handler(event) {
         const { binding } = installationRequest(event)
-        const connection = await manager.read(async (tx, scope) => readConnection(await secrets.getWithin(tx, connectionAddress(scope.tenantId)), binding))
+        const connection = await manager.read(async (tx, scope) => readGoogleSheetsConnection(await secrets.getWithin(tx, googleSheetsConnectionAddress(scope.tenantId)), binding))
         return jsonResponse({ connected: connection !== null, spreadsheetId: connection?.spreadsheetId ?? null }, 200, privateHeaders)
       },
     },
@@ -205,7 +227,7 @@ export function createGoogleSheetsRoutes({ kernel, secrets, secretKeys, publicOr
             WHERE tenant_id = $1 AND actor_id = $2 AND state_hash = $3 AND consumed_at IS NOT NULL
           `, [scope.tenantId, scope.actor.id, stateHash])
           if (!current) return changedConnection()
-          await secrets.putWithin(tx, connectionAddress(scope.tenantId), JSON.stringify({
+          await secrets.putWithin(tx, googleSheetsConnectionAddress(scope.tenantId), JSON.stringify({
             spreadsheetId, refreshToken: grant.refreshToken, configurationBinding: binding, revision: createOpaqueToken(),
           }))
           await appendAudit(tx, {

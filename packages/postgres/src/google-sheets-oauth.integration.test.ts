@@ -177,6 +177,9 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('binds Google Sheets co
         const enabled = await save(etag, mapping)
         expect(enabled.status).toBe(200)
         expect(await enabled.json()).toMatchObject({ active: true, mapping: { ...mapping, publicationId, spreadsheetId } })
+        const rechecked = await save(enabled.headers.get('etag') ?? '', mapping)
+        expect(rechecked.status).toBe(200)
+        expect(rechecked.headers.get('etag')).toBe(enabled.headers.get('etag'))
         expect((await save(etag, { enabled: false })).status).toBe(409)
 
         await sessions.switchTenant(manager, otherTenant)

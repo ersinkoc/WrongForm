@@ -163,7 +163,7 @@ interface SigningProviderDef {
 - Slack yanıt ve görev bildirimleri kuruluşun `submissionNotices` ve `taskNotices` ayarlarıyla ayrı ayrı etkinleştirilir. İkisi de varsayılan kapalıdır. Hedef `webhook-url` kuruluş sırrından okunur. Outbox ortak ve atanmış veritabanlarında yalnız kayıt referanslarını ve yanıt sıra numarasını iletir (ADR 1380).
 - İş akışındaki Slack bildirimi kuruluş kanalını kullanır. Yayıncıda kuruluş eklenti yönetimi ile çalışma alanı akış yönetimi ve yanıt okuma yetkileri gerekir. Worker yetkileri, etkin kanalı ve çalıştırmanın güncel adımını doğrular. Slack başarı yanıtı `sent`, teslim edilemeyen bildirim `failed` sonucunu üretir (ADR 1381).
 - Teams Workflows, kapatılan Office 365 Connectors’ın yerine önerilen webhook teslim yoludur. Kuruluş sırrında saklanan imzalı Power Automate URL’sine yalnız kayıt referanslarını içeren Adaptive Card gider. HTTP kabulü Power Automate akışının isteği aldığını gösterir (önerilen ADR 1382).
-- `sheets-google`: tenant OAuth bağlantısı, form başına hedef sayfa ve kolon eşlemesi, `submission.created`'da satır ekleme, `submission.updated`'da satır güncelleme (submission id kolonuyla), oran sınırı ve retry.
+- `sheets-google`: tenant OAuth bağlantısı, form başına hedef sayfa ve kolon eşlemesi, `submission.created`'da satır ekleme, `submission.updated`'da satır güncelleme (submission id kolonuyla), oran sınırı ve retry. Etkin eşlemeden sonra oluşan olaylar kuyrukta yalnız kayıt kimliklerini taşır. İşçi güncel yanıtı kuruluşun veritabanından okur, hedef dosya ve sekme için kalıcı satır kimliğini ayırır. Yeniden denemeler aynı satırı günceller. Hassas ve erişilemeyen değerler aktarılmaz. Ayrıntılar ADR 1464’te tanımlanır.
 - n8n düğümü: ayrı paket `integrations/n8n-nodes-wrongform` (n8n'in kendi paket yapısıyla): tetikleyici (webhook kaydı API'si ile), aksiyonlar (submission sorgula/güncelle, belge üret, görev tamamla). İlk aksiyon düğümü kuruluş API anahtarıyla yanıt sayfalarını ve ayrıntılarını okur, ETag ile üstveri günceller ve PDF işi başlatır veya durumunu okur (ADR 1443). Tetikleyici, n8n üretim URL’sine ayrılmış webhook kaydını mevcut API’den doğrular ve yalnız ham gövdenin süreli imzası geçerliyse olayı akışa verir. Kuruluş yöneticisi kayıt kapsamını ve etkinliğini yönetir. Yönetim ekranı kayıt kimliğini kopyalanabilir biçimde gösterir (ADR 1444). Üye görevi ayrı bir n8n düğümünde HTTPS üzerinden etkin kuruluş oturumu ve CSRF kanıtıyla mevcut karar ucuna gönderilir. Sunucu aynı atama, yetki ve karar kurallarını uygular (ADR 1445).
 
 ### 2.8 Eklenti ekosistemi
@@ -798,11 +798,12 @@ WFX referansı, `05`'teki grameri, standart işlev imzalarını, operatör önce
 - Doğrulama: Dört Chromium testi mobil görünümü, dosya bağlantısının ayrıştırılmasını, sekme bağlantılarını, kapalı kurulumu ve kuruluş değişimini kapsadı. PostgreSQL kabul testi Google iptali ve dosya erişim reddinden sonra önceki bağlantının korunduğunu doğruladı. Yönetim paketi derlendi.
 
 ### P8-T10g — Yanıt olaylarından Google Sheets aktarımını çalıştır
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P8-T10g2
-- Referans: §2.7, ADR 1459
+- Referans: §2.7, ADR 1459, ADR 1464
 - İş: Formun sayfa ve kolon eşlemesini yönet. Yeni ve güncellenen yanıtları aynı kalıcı satır kimliğiyle aktar.
 - Kabul kriterleri: Yalnız etkin form eşlemesi ve seçili kuruluşun bağlantısı kullanılır. HTTP 429 sonrasında aktarım devam eder ve yanlış veya yinelenen satır oluşmaz. Kuruluş yöneticisi eşlemeyi arayüzden oluşturup sınayabilir.
+- Doğrulama: Ortak ve atanmış PostgreSQL kabulü, sağlayıcı fikstüründe 429 ve kayıp yazma yanıtından sonra aynı satır kimliğinin korunduğunu gösterdi. Güncellenmiş yanıt aynı satıra yazıldı. İş yükünde yalnız kayıt kimlikleri kaldı ve duraklatılmış eşleme gönderim üretmedi.
 
 ### P8-T10g1 — Formun Google Sheets eşlemesini doğrula ve sakla
 - [x] Durum

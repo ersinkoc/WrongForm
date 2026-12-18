@@ -135,7 +135,8 @@ import { createRespondentPaymentQuoteRoute } from './services/payments/quote-rou
 import { createRespondentPaymentIntentRoute } from './services/payments/intent-route.js'
 import { postRespondentCheckoutReturnRoute, respondentCheckoutReturnRoute } from './services/payments/return-route.js'
 import { createPaymentWebhookRoute } from './services/payments/webhook-route.js'
-import { createGoogleSheetsRoutes } from './services/integrations/google-sheets.js'
+import { createGoogleSheetsDeliveryJob, googleSheetsDeliveryConsumer, registerGoogleSheetsDelivery, startGoogleSheetsDeliveryWorker } from './services/integrations/google-sheets-delivery.js'
+import { createGoogleSheetsDeliveryTransport, createGoogleSheetsRoutes } from './services/integrations/google-sheets.js'
 import { createPaymentRefundRefreshRoute, createPaymentRefundRoute } from './services/payments/refund-route.js'
 import { createRespondentDraftRoute } from './services/respondent/session-draft-route.js'
 import { createRespondentEditRoutes } from './services/submissions/respondent-edit.js'
@@ -282,7 +283,7 @@ export interface ConfiguredServerOptions {
 
 const readinessTenant = 'tnt_00000000000000000000000000'
 const assignedConsumerIds: readonly string[] = [
-  ...slackDeliveryConsumers, workflowSlackConsumer, dashboardReportDeliveryConsumer,
+  ...slackDeliveryConsumers, googleSheetsDeliveryConsumer, workflowSlackConsumer, dashboardReportDeliveryConsumer,
   'audit.audit-core-events', 'core.queue-workflow-advance', 'core.queue-workflow-step', 'core.queue-workflow-timer',
   'core.workflow-created', 'core.workflow-status', 'core.notify-task-assigned', 'core.notify-task-reminded',
   'core.notify-task-reassigned', 'core.notify-run-failed', 'core.send-workflow-member-email', 'core.send-workflow-digest', 'core.queue-team-notifications', 'core.send-team-notification',
@@ -374,6 +375,11 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
     const tls = httpOptions && config.httpTls ? await loadHttpListenerTls(config.httpTls) : undefined
     const masterKey = Buffer.from(config.masterKey, 'base64')
     const secretKeys = new SecretKeyRing(1, [{ version: 1, key: masterKey }])
+    const googleSheetsCredentials = config.googleSheets && { ...config.googleSheets,
+      net: { fetch: createSafeFetch(['oauth2.googleapis.com', 'sheets.googleapis.com']) } }
+    const googleSheets = googleSheetsCredentials && { secrets: new SecretStore(database, secretKeys),
+      transport: createGoogleSheetsDeliveryTransport(config.publicUrl, googleSheetsCredentials) }
+    const reportSheetsDeliveryFailure = () => hookLogger.error({}, 'Google Sheets delivery worker operation failed')
     const { sessionTtlHours, mfaRequiredForPlatformAdmins, trustedProxies } = config.security
     const sessions = createIdentitySessions(database, { masterKey, sessionTtlHours, mfaRequiredForPlatformAdmins })
     const automaticSmtp = !options.platformNotify && !options.platformNotificationChannel
@@ -455,6 +461,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
         kernel.plugins.status('notify-slack')?.state === 'ready' ? kernel.registries.notifyChannels.get(slackChannelName) : undefined }
       : undefined
     if (slack) registerSlackDelivery({ consumers, ...slack })
+    if (googleSheets) registerGoogleSheetsDelivery(consumers, queue)
     registerWorkflowSlackDelivery(consumers, database, slack)
     registerWorkflowActionDelivery({ consumers, masterKey, publicUrl: config.publicUrl, render: renderFormEmail, send: sendFormEmail })
     registerWorkflowRespondentStatus({ consumers, masterKey, publicUrl: config.publicUrl, render: renderFormEmail, send: sendFormEmail, contactKeys: responseKeys })
@@ -614,6 +621,8 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
               workers.push(await startDigitizeWorker(targetQueue, createDigitizeJobWorker({
                 database: target, kernel, storage, gateway: tenantAi, assignment: placement,
               }), stage => hookLogger.error({ stage }, 'Assigned digitization worker operation failed')))
+              if (googleSheets) workers.push(await startGoogleSheetsDeliveryWorker(targetQueue,
+                createGoogleSheetsDeliveryJob({ ...googleSheets, database: target, assignment: placement }), reportSheetsDeliveryFailure))
               const processor = new EventProcessor(targetOutbox, consumers, undefined, database, targetQueue)
               workers.push(await startEventWorker({ consumers, queue: targetQueue, subscribe: targetSubscribe,
                 dispatcher: new OutboxDispatcher(target, consumers, targetQueue, local, placement),
@@ -639,6 +648,8 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
         stage => hookLogger.error({ stage }, 'Document worker operation failed')),
       startDigitize: () => startDigitizeWorker(queue, createDigitizeJobWorker({ database, kernel, storage, gateway: tenantAi }),
         stage => hookLogger.error({ stage }, 'Digitization worker operation failed')),
+      ...(googleSheets && { startGoogleSheetsDelivery: () => startGoogleSheetsDeliveryWorker(queue,
+        createGoogleSheetsDeliveryJob({ ...googleSheets, database }), reportSheetsDeliveryFailure) }),
       startSubmissionTextAnalysis: () => startSubmissionTextAnalysisWorker(queue, createSubmissionTextAnalysisJob({ database, kernel, gateway: tenantAi, ...(storage && { storage }) }),
         () => hookLogger.error({}, 'Submission text analysis worker operation failed')),
       startSubmissionDocumentAnalysis: () => startSubmissionDocumentAnalysisWorker(queue,
@@ -829,8 +840,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
           ...createTenantApiKeyRoutes({ kernel, secretKeys }),
           ...createGoogleSheetsRoutes({ kernel, secretKeys, secrets: new SecretStore(database, secretKeys), publicOrigin: config.publicUrl,
             ...(options.tenantContent && { content: options.tenantContent }),
-            ...(config.googleSheets && { credentials: { ...config.googleSheets,
-              net: { fetch: createSafeFetch(['oauth2.googleapis.com', 'sheets.googleapis.com']) } } }) }),
+            ...(googleSheetsCredentials && { credentials: googleSheetsCredentials }) }),
           ...createScimCredentialSettingsRoutes(kernel, secretKeys), ...createScimRoleSettingsRoutes(kernel), ...createScimProvisioningOptionsRoutes(kernel),
           ...createTenantScriptRoutes(kernel, options.tenantContent),
           ...createScimDiscoveryRoutes({ publicUrl: config.publicUrl, kernel, database }),

@@ -1,5 +1,6 @@
 import { v } from '@oxog/vld'
 import { nodesInScope } from '@wrongform/builder-core'
+import type { FormSchema } from '@wrongform/builder-core'
 import { appendAudit, can, migrateSchema, nodeIdSchema, opaqueTokenSchema, textSchema, WfError } from '@wrongform/kernel'
 import type { SqlExecutor, TenantContentRouter } from '@wrongform/kernel'
 import { formIdSchema } from '../../api/schemas/forms.js'
@@ -52,16 +53,19 @@ interface GoogleSheetsMappingOptions {
   }>
 }
 
+export function googleSheetsFields({ nodes, pages, settings }: FormSchema) {
+  return [...nodesInScope(nodes, pages.flatMap(page => page.children))].flatMap(node => {
+    if (node.kind !== 'field' || node.sensitive) return []
+    return [{ id: node.id, key: node.key, label: node.label ?? { [settings.defaultLocale]: node.key } }]
+  })
+}
+
 async function publicationFields(tx: SqlExecutor, tenantId: string, formId: string, versionId: string | null) {
   if (!versionId) return []
   const [record] = await tx.query('SELECT schema FROM core.form_versions WHERE tenant_id = $1 AND form_id = $2 AND id = $3', [tenantId, formId, versionId])
   const schema = migrateSchema(record?.schema)
   if (!schema.success) throw new WfError('db.invalid_form_schema', 'The stored form schema is invalid')
-  const { nodes, pages, settings } = schema.data
-  return [...nodesInScope(nodes, pages.flatMap(page => page.children))].flatMap(node => {
-    if (node.kind !== 'field' || node.sensitive) return []
-    return [{ id: node.id, key: node.key, label: node.label ?? { [settings.defaultLocale]: node.key } }]
-  })
+  return googleSheetsFields(schema.data)
 }
 
 function response(formId: string, current: { publicationId: string | null; target: MappingTarget | null; fields: v.infer<typeof availableField>[] },
@@ -141,13 +145,20 @@ export function googleSheetsMappingRoutes({ kernel, content, readTarget, inspect
       checkRevision(event.request, response(id, current, stored).etag)
       if (!patch.enabled && !stored?.enabled) return mappingResponse(response(id, current, stored))
       const enabled = patch.enabled && { ...enabledTarget(current), sheetId: patch.sheetId, fieldIds: patch.fieldIds }
+      if (enabled && stored?.enabled && stored.publicationId === enabled.publicationId &&
+          stored.spreadsheetId === enabled.target.spreadsheetId && stored.connectionRevision === enabled.target.revision &&
+          stored.sheetId === enabled.sheetId && stored.fieldIds.length === enabled.fieldIds.length &&
+          stored.fieldIds.every((id, index) => id === enabled.fieldIds[index])) {
+        return mappingResponse(response(id, current, stored))
+      }
       const [row] = enabled ? await authority.query(`
         INSERT INTO core.google_sheets_form_mappings AS m (tenant_id, form_id, publication_id, spreadsheet_id,
           connection_revision, sheet_id, field_ids, enabled)
         VALUES ($1, $2, $3, $4, $5, $6, $7::text[], true)
         ON CONFLICT (tenant_id, form_id) DO UPDATE SET publication_id = EXCLUDED.publication_id,
           spreadsheet_id = EXCLUDED.spreadsheet_id, connection_revision = EXCLUDED.connection_revision,
-          sheet_id = EXCLUDED.sheet_id, field_ids = EXCLUDED.field_ids, enabled = true, revision = m.revision + 1
+          sheet_id = EXCLUDED.sheet_id, field_ids = EXCLUDED.field_ids, enabled = true,
+          activated_at = statement_timestamp(), revision = m.revision + 1
         RETURNING ${columns}
       `, [scope.tenantId, id, enabled.publicationId, enabled.target.spreadsheetId, enabled.target.revision, enabled.sheetId, enabled.fieldIds])
         : await authority.query(`
