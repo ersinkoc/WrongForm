@@ -20,6 +20,8 @@ The setup key authorizes initial operator provisioning. The operator chooses the
 
 Email confirmation uses a host-prefixed cookie bound to the digest of the proof. New links keep the proof in the browser fragment and submit it in same-origin request bodies. The delivered link still requires explicit confirmation. [Email confirmation transport](../adr/1193-send-magic-link-proof-outside-addresses.md)
 
+Opening another sign-in link in the same tab clears the previous confirmation. After preparation, the page enables confirmation for the current address. [Sign-in link navigation](../adr/1549-follow-the-current-email-sign-in-link.md)
+
 OIDC and SAML use short-lived, secure-prefixed cookies limited to the exact provider callback or portal confirmation path. Replace the API replicas together when upgrading from a version that only reads the previous cookie names. A sign-in already in progress can complete within its original expiry window. [Federated cookie migration](../adr/1180-secure-federated-proof-cookie-names.md)
 
 ## Attempt limits

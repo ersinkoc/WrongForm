@@ -127,6 +127,8 @@ Yönetim giriş yöntemleri, ikinci faktör kapsamı, süreli deneme bütçeleri
 
 HTTPS ters vekilden gelen e-posta onayı, kurulumda kayıtlı origin'i yalnız istek aynı host ve portu taşıyorsa kabul eder. İletilen origin başlıkları doğrulamaya katılmaz. Bkz. [ADR 1193](../adr/1193-send-magic-link-proof-outside-addresses.md).
 
+E-posta giriş onayı aynı sekmede adres parçası değiştiğinde önceki form değerlerini temizler. Ortak tarayıcı çerezi için hazırlama istekleri sırayla tamamlanır. Kullanıcı yalnız güncel adres için hazırlanmış formu açıkça gönderebilir. [ADR 1549](../adr/1549-follow-the-current-email-sign-in-link.md)
+
 Yönetim dağıtımı açıkken kurulum adresinin `GET /` yolu herkese açık ana sayfadır. HTML yalnız genel modülleri yükler ve oturumla değişmez. Kuruluş ve kurulum yönetimi bağlantıları mevcut giriş adımlarına yönlenir. Bkz. [ADR 0605](../adr/0605-installation-home.md).
 
 | Metot ve yol | İzin | Açıklama |

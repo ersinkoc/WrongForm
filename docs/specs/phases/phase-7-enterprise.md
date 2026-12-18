@@ -5512,6 +5512,15 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Masaüstü Safari ilk denemede e-posta ve parola alanlarının her birini tek yerel klavye komutuyla doldurur. Tamamlanan komut eksik değer bırakırsa alan temizlenerek karakterler ayrı ayrı girilir. Zaman aşımı ikinci bir yazım başlatmaz. Firefox ve ürünün giriş, düzenleme ve kaydetme doğrulamaları korunur.
 - Doğrulama: Dört Safari komut testi önce başarısız oldu. Sonrasında 85 WebDriver testi geçti. Aynı test istemcisiyle mevcut paket imajı üzerinde Firefox 162 ve 161, iki veritabanı yerleşiminde editör değişikliğini yeniden açtı ve toplam sekiz yanıtı doğruladı. Gerçek Safari sonucu ana dal koşusundan izlenir.
 
+### P7-T16ig — E-posta giriş onayını güncel bağlantıya bağla
+
+- [x] Durum
+- Bağımlılık: P7-T16cy, P7-T16ic
+- Referans: §2.1, §2.9, `07 §4.1`, ADR 1193, ADR 1549
+- Dosyalar: e-posta giriş onay belgesi ve PostgreSQL tarayıcı provası
+- Kabul kriterleri: Aynı sekmede yeni kanıt açılınca önceki onay gizlenir. Gecikmiş hazırlama yanıtı eski kanıtı göstermez. Parça temizlenince onay kapanır. Yalnız güncel kanıt açık onayla tüketilir. Oturum, kuruluş ve MFA koşulları korunur.
+- Doğrulama: Düzeltmeden önce ikinci bağlantı için hazırlama isteği oluşmadı. Sonrasında Chromium ve PostgreSQL provasında geciktirilen ilk yanıt görünmedi, boş adreste onay kapandı ve geçerli bağlantıya dönünce açıldı. Açık onay yalnız güncel hesabı oturuma aldı. Diğer kuruluşun üyeliği, eski bağlantı, platform MFA adımı ve denetim zinciri doğrulandı.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.

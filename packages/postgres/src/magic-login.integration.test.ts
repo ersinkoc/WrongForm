@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { chromium } from '@playwright/test'
+import { chromium, expect as browserExpect } from '@playwright/test'
 import type { Page } from '@playwright/test'
 import { createIdentityMagicLinks, createIdentitySessions, createRateLimiter, createWrongformKernel, newId, runCoreMigrations } from '@wrongform/kernel'
 import { createHttpApp, createMagicLinkRoutes, createSessionAuthenticator, createSessionManagementRoutes, startServer } from '@wrongform/server'
@@ -197,15 +197,49 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('confirms independent e
             const legacy = await second.goto(origin + legacyPath)
             expect(legacy?.status()).toBe(200)
             expect((await second.request.get(origin + '/api/v1/me')).status()).toBe(401)
-            const preparation = page.waitForResponse(response => response.url() === origin + requestPath + '/prepare')
-            const review = await page.goto(origin + memberLink.pathname + memberLink.hash)
-            expect(review?.url()).toBe(origin + memberLink.pathname)
-            expect((await preparation).status()).toBe(200)
+            let releaseFirst!: () => void
+            let releaseLatest!: () => void
+            const first = new Promise<void>(resolve => { releaseFirst = resolve })
+            const latest = new Promise<void>(resolve => { releaseLatest = resolve })
+            const reviewUrl = origin + memberLink.pathname
+            const prepareUrl = origin + requestPath + '/prepare'
+            const requests: string[] = []
+            await page.route(prepareUrl, async route => {
+              const credential = new URLSearchParams(route.request().postData() ?? '').get('token') ?? ''
+              requests.push(credential)
+              await (credential === adminToken ? first : latest)
+              await route.continue()
+            })
+            const signIn = page.getByRole('button', { name: 'Giriş yap', exact: true })
+            try {
+              const initialRequest = page.waitForRequest(request => request.url() === prepareUrl)
+              const review = await page.goto(reviewUrl + adminLink.hash)
+              expect(review?.url()).toBe(reviewUrl)
+              await initialRequest
+              await page.goto(reviewUrl + memberLink.hash)
+              const currentRequest = page.waitForRequest(request => request.url() === prepareUrl, { timeout: 5000 })
+              releaseFirst()
+              await currentRequest
+              await vi.waitFor(() => expect(requests).toEqual([adminToken, token]))
+              await browserExpect(signIn).toBeHidden()
+              await browserExpect(page.locator('input[name="token"]')).toHaveValue('')
+              releaseLatest()
+              await browserExpect(signIn).toBeVisible()
+              await browserExpect(page.locator('input[name="token"]')).toHaveValue(token)
+
+              await page.goto(reviewUrl + '#')
+              await browserExpect(signIn).toBeHidden()
+              await browserExpect(page.locator('input[name="token"]')).toHaveValue('')
+              await page.goto(reviewUrl + memberLink.hash)
+              await browserExpect(signIn).toBeVisible()
+            } finally { releaseFirst(); releaseLatest() }
             expect(await pool.query('SELECT consumed_at FROM core.magic_login_tokens WHERE token_hash = $1', [hash]))
               .toEqual([{ consumed_at: null }])
+            expect(await pool.query('SELECT count(*)::int AS count FROM core.sessions WHERE user_id = ANY($1::text[])', [[regular, admin]]))
+              .toEqual([{ count: 0 }])
             const [confirmation] = await Promise.all([
               page.waitForResponse(response => response.url() === origin + requestPath + '/confirm'),
-              page.getByRole('button', { name: 'Giriş yap', exact: true }).click(),
+              signIn.click(),
             ])
             expect(confirmation.status()).toBe(303)
             expect(new URLSearchParams(confirmation.request().postData() ?? '').get('token')).toBe(token)

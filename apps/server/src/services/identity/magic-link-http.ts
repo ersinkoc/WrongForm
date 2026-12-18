@@ -19,24 +19,47 @@ const invalidLink = () => new WfError('auth.invalid_magic_link', 'The sign-in li
 const prepareConfirmationScript = `
 const form = document.getElementById('magic-confirmation');
 const status = document.getElementById('magic-status');
-const token = location.hash.slice(1);
+const loading = status.textContent;
+const tokenField = form.elements.namedItem('token');
+const proofField = form.elements.namedItem('proof');
+let preparing = false;
+let preparedHash;
 async function prepare() {
+  const hash = location.hash;
+  form.hidden = true;
+  preparedHash = undefined;
+  tokenField.value = '';
+  proofField.value = '';
+  status.textContent = loading;
   status.hidden = false;
+  if (preparing) return;
+  preparing = true;
   try {
+    const token = hash.slice(1);
     if (!/^[A-Za-z0-9_-]{43}$/u.test(token)) throw new Error();
     const response = await fetch('${basePath}/prepare', {
       method: 'POST', mode: 'same-origin', credentials: 'same-origin', body: new URLSearchParams({ token }),
     });
     if (!response.ok) throw new Error();
     const { proof } = await response.json();
-    form.elements.namedItem('token').value = token;
-    form.elements.namedItem('proof').value = proof;
+    if (hash !== location.hash) return;
+    tokenField.value = token;
+    proofField.value = proof;
+    preparedHash = hash;
     form.hidden = false;
     status.hidden = true;
   } catch {
-    status.textContent = status.dataset.unavailable;
+    if (hash === location.hash) status.textContent = status.dataset.unavailable;
+  } finally {
+    preparing = false;
+    // Keep requests in order because all preparations write the same cookie.
+    if (hash !== location.hash) void prepare();
   }
 }
+form.addEventListener('submit', event => {
+  if (preparedHash !== location.hash) event.preventDefault();
+});
+window.addEventListener('hashchange', () => void prepare());
 void prepare();`
 
 function ipLimit({ clientIp }: HttpRequest): RateLimitRule {
