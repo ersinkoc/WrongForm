@@ -5,15 +5,14 @@ import { promisify } from 'node:util'
 import { v } from '@oxog/vld'
 import { kernelVersion, WfError } from '@wrongform/kernel'
 import type { DatabasePool } from '@wrongform/kernel'
-import { readBackupCounts, readBackupLedger } from './database.js'
-import { backupDumpName, backupManifestName, backupObject, hashBackupDump } from './manifest.js'
+import { readBackupCounts, readBackupLedger, readBackupObjectPages } from './database.js'
+import { backupDumpName, backupManifestName, formatBackupObject, hashBackupDump } from './manifest.js'
 import { postgresEnvironment } from './postgres.js'
 const snapshotInfo = v.strictObject({
   snapshot: v.string().regex(/^[0-9A-Fa-f]+-[0-9A-Fa-f]+-[0-9]+$/u),
   postgresVersion: v.string(),
   createdAt: v.date(),
 })
-const files = v.array(backupObject)
 
 const runFile = promisify(execFile)
 
@@ -53,16 +52,8 @@ export async function createBackup(pool: DatabasePool, connection: string, outpu
       try {
         await manifest.writeFile(JSON.stringify({ kind: 'backup', version: 1, kernelVersion, postgresVersion,
           createdAt: createdAt.toISOString(), archive, totals, migrations }) + '\n')
-        let after: string | null = null
-        for (;;) {
-          const rows = files.parse(await tx.query(`
-            SELECT id, tenant_id AS "tenantId", adapter, storage_key AS "storageKey", size::text AS size, sha256, status
-            FROM core.files WHERE status <> 'deleted' AND ($1::text IS NULL OR id COLLATE "C" > $1) ORDER BY id COLLATE "C" LIMIT 500
-          `, [after]))
-          if (!rows.length) break
-          await manifest.writeFile(rows.map(row => JSON.stringify({ kind: 'object', ...row }) + '\n').join(''))
-          after = rows.at(-1)?.id ?? null
-          if (!after) break
+        for await (const rows of readBackupObjectPages(tx)) {
+          await manifest.writeFile(rows.map(formatBackupObject).join(''))
         }
         await manifest.sync()
       } finally { await manifest.close() }

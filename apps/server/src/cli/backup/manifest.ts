@@ -26,6 +26,10 @@ const headerSchema = v.strictObject({
 })
 const objectSchema = backupObject.extend({ kind: v.literal('object') })
 
+export function formatBackupObject({ id, tenantId, adapter, storageKey, size, sha256, status }: v.infer<typeof backupObject>) {
+  return JSON.stringify({ kind: 'object', id, tenantId, adapter, storageKey, size, sha256, status }) + '\n'
+}
+
 export async function assertBackupFile(path: string) {
   const file = await lstat(path).catch(() => undefined)
   if (!file?.isFile()) throw new WfError('backup.input_unavailable', 'The backup directory must contain regular archive and manifest files')
@@ -35,6 +39,7 @@ export async function readBackupManifest(path: string) {
   const invalid = new WfError('backup.manifest_invalid', 'The backup manifest is malformed or incomplete')
   const input = createReadStream(path, { encoding: 'utf8' })
   const lines = createInterface({ input, crlfDelay: Infinity })
+  const inventory = createHash('sha256')
   let header: v.infer<typeof headerSchema> | undefined
   let objects = 0n
   try {
@@ -44,11 +49,11 @@ export async function readBackupManifest(path: string) {
         header = headerSchema.parse(value)
         continue
       }
-      objectSchema.parse(value)
+      inventory.update(formatBackupObject(objectSchema.parse(value)))
       objects += 1n
     }
     if (!header || objects !== BigInt(header.totals.files)) throw invalid
-    return header
+    return { ...header, objectsSha256: inventory.digest('hex') }
   } catch {
     throw invalid
   } finally {

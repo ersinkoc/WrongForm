@@ -122,6 +122,14 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1' && process.env.WRONGFORM
     await withTestDatabase(async ({ pool, url }) => {
       await runCoreMigrations(pool)
       const { tenantId, formId } = await seedRealtimeForm(pool, Buffer.alloc(32, 219))
+      const lastKey = `t/${tenantId}/2026/12/fil_${'501'.padStart(26, '0')}`
+      await pool.query(`
+        INSERT INTO core.files (id, tenant_id, adapter, storage_key, name, mime, size, sha256, status, owner_type, owner_id)
+        SELECT 'fil_' || lpad(number::text, 26, '0'), $1, 'local',
+          't/' || $1 || '/2026/12/fil_' || lpad(number::text, 26, '0'),
+          'Fixture', 'text/plain', number, repeat('a', 64), CASE WHEN number = 502 THEN 'deleted' ELSE 'clean' END, 'template', $2
+        FROM generate_series(1, 502) AS number
+      `, [tenantId, formId])
       for (const scope of [null, tenantId]) {
         await appendAudit(pool, { tenantId: scope, actor: { type: 'system', id: null }, action: 'backup.fixture',
           subject: { type: 'form', id: formId }, data: { marker: 'audit integrity fixture' } })
@@ -139,19 +147,28 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1' && process.env.WRONGFORM
         const baseline = await temporaryDatabases()
         const created = await create(archive)
         expect(created.code, created.stderr).toBe(0)
+        const manifest = join(archive, 'manifest.jsonl')
+        const original = await readFile(manifest, 'utf8')
+        expect(original).toContain(lastKey)
+        await writeFile(manifest, original.replace(/"kind":"object"/gu, '"kind": "object"').replaceAll('\n', '\r\n'))
         const success = await verify(archive)
         expect(success.code, success.stderr).toBe(0)
         expect(success.stdout).not.toContain('audit integrity fixture')
         expect(JSON.parse(success.stdout)).toMatchObject({
-          verified: true, auditChains: '2', totals: { tenants: '1', forms: '1', auditEntries: audit?.count },
+          verified: true, auditChains: '2', totals: { tenants: '1', forms: '1', files: '501', auditEntries: audit?.count },
         })
         expect(await temporaryDatabases()).toEqual(baseline)
-        const manifest = join(archive, 'manifest.jsonl')
-        const original = await readFile(manifest, 'utf8')
         await writeFile(manifest, original.replace(/"forms":"1"/u, '"forms":"2"'))
         const countMismatch = await verify(archive)
         expect(countMismatch.code).not.toBe(0)
         expect(countMismatch.stderr).toContain('backup.verify_counts')
+        expect(await temporaryDatabases()).toEqual(baseline)
+        const differentKey = lastKey.replace('/12/', '/11/')
+        await writeFile(manifest, original.replace(lastKey, differentKey))
+        const inventoryMismatch = await verify(archive)
+        expect(inventoryMismatch.code).not.toBe(0)
+        expect(inventoryMismatch.stderr).toContain('backup.verify_objects')
+        expect(inventoryMismatch.stderr).not.toContain(differentKey)
         expect(await temporaryDatabases()).toEqual(baseline)
 
         await pool.transaction(async tx => {

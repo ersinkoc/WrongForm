@@ -136,7 +136,7 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - **Helm yükseltme provası:** İki paketlenmiş imajı ayrı bir Kind namespace'inde çalıştırır. Yükseltme boyunca Kubernetes Service üzerinden hazırlık ve giriş belgesini ölçer. Önceki podlar kapanınca aday API ve worker hazırlığını ve ölçüm raporunu doğrular. Bkz. [ADR 1279](../../adr/1279-repeat-helm-availability-smoke.md).
 - **Yedekleme:** `wrongform backup create` (pg_dump özel format + depolama nesne listesi manifest'i + sürüm bilgisi), `backup restore` (boş hedefe), `backup verify` (geçici veritabanına geri yükleyip sayım ve audit zinciri doğrulaması). Oluşturma komutu `wrongform backup create --database-url-file <yol> --output <yeni-dizin>` biçimindedir. Bkz. [ADR 0916](../../adr/0916-postgresql-backup-snapshot.md).
 - **Geri yükleme:** `wrongform backup restore --database-url-file <hedef-url-dosyası> --input <yedek-dizini>` güvenilir kurulum arşivini tek işlemde önceden hazırlanmış boş hedefe yükler. Arşiv ve bildirim doğrulaması yazımdan önce tamamlanır. Gerekli PostgreSQL rolleri, kurulum anahtarları ve özel nesne depolama içeriği ayrı olarak sağlanır. Bkz. [ADR 0918](../../adr/0918-atomic-backup-restore.md).
-- **Prova:** `wrongform backup verify --database-url-file <bakım-url-dosyası> --input <yedek-dizini>` aynı PostgreSQL sunucusunda yeni bir geçici veritabanı oluşturur. Geri yüklenen satır sayıları ve migration özetleri kaynak bildirimiyle, denetim zincirleri kendi özetleriyle doğrulanır. Komut tamamlanınca oluşturduğu geçici veritabanını kaldırır. Bkz. [ADR 0921](../../adr/0921-backup-restore-verification.md).
+- **Prova:** `wrongform backup verify --database-url-file <bakım-url-dosyası> --input <yedek-dizini>` aynı PostgreSQL sunucusunda yeni bir geçici veritabanı oluşturur. Geri yüklenen satır sayıları, migration özetleri ve silinmemiş özel dosyaların sıralı üstveri listesi kaynak bildirimiyle, denetim zincirleri kendi özetleriyle doğrulanır. Komut tamamlanınca oluşturduğu geçici veritabanını kaldırır. Özel dosya baytları ayrı depolama provasında doğrulanır. Bkz. [ADR 0921](../../adr/0921-backup-restore-verification.md) ve [ADR 1576](../../adr/1576-verify-backup-object-inventory.md).
 
 ### 2.9 Güvenlik sertleştirmesi
 
@@ -2924,6 +2924,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Referans: §2.8, ADR 0916, ADR 0918, ADR 0921
 - Dosyalar: kurulum yedeği doğrulama komutu ve PostgreSQL testi
 - Kabul kriterleri: Kurulum ve kuruluş denetim zincirleri ile bildirim sayaçları ve migration kayıtları gerçek bir geri yüklemede doğrulanır. Tutarsız kayıt başarısız olur. Hem başarılı hem başarısız prova yalnız komutun açtığı geçici veritabanını kaldırır.
+
+### P7-T15d — Yedekteki özel dosya envanterini geri yüklenen verilerle karşılaştır
+- [x] Durum
+- Bağımlılık: P7-T15c
+- Referans: §2.8, ADR 1576
+- Dosyalar: kurulum yedeği CLI, PostgreSQL testi, kurulum kılavuzu
+- Kabul kriterleri: Mevcut sürüm 1 bildirimiyle gerçek geri yükleme geçer. Sayaç aynı kaldığında bile farklı nesne üstverisi reddedilir. Karşılaştırma tüm listeyi belleğe almadan yapılır. Hata nesne üstverisini çıktılamaz.
+- Doğrulama: Dört PostgreSQL 19 yedekleme sınaması geçti. Prova 501 nesnelik listeyi ikinci sayfaya kadar karşılaştırır ve son kaydın depolama anahtarı değiştiğinde hata verir. Önceki bir derlemenin tek nesneli sürüm 1 arşivi de doğrulandı.
 
 ### P7-T16 — Güvenlik test paketi (çıkış kapısı)
 - [ ] Durum

@@ -1,9 +1,10 @@
-import { randomBytes } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 import { v } from '@oxog/vld'
 import { WfError } from '@wrongform/kernel'
 import type { DatabaseDriver, DatabasePool } from '@wrongform/kernel'
-import { readBackupCounts, readBackupLedger } from './database.js'
+import { readBackupCounts, readBackupLedger, readBackupObjectPages } from './database.js'
+import { formatBackupObject } from './manifest.js'
 import { restoreVerifiedBackup, withVerifiedBackup } from './restore.js'
 
 const auditResult = v.strictObject({ checked: v.string().regex(/^[1-9][0-9]*$/u), valid: v.boolean() })
@@ -31,6 +32,13 @@ export async function verifyBackup(pool: DatabasePool, driver: DatabaseDriver, c
           const checksumOrder = (rows: typeof migrations) => rows.map(row => JSON.stringify(row)).sort()
           if (!isDeepStrictEqual(checksumOrder(migrations), checksumOrder(backup.manifest.migrations))) {
             throw new WfError('backup.verify_migrations', 'Restored migration checksums do not match the manifest')
+          }
+          const inventory = createHash('sha256')
+          for await (const rows of readBackupObjectPages(tx)) {
+            for (const row of rows) inventory.update(formatBackupObject(row))
+          }
+          if (inventory.digest('hex') !== backup.manifest.objectsSha256) {
+            throw new WfError('backup.verify_objects', 'Restored private object metadata does not match the manifest')
           }
           const [verification] = await tx.query(`
             WITH scopes (tenant_id) AS (

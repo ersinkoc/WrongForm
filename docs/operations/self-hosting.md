@@ -193,7 +193,7 @@ wrongform backup restore --database-url-file /run/secrets/wrongform-restore-url 
 wrongform backup verify --database-url-file /run/secrets/wrongform-maintenance-url --input ./wrongform-snapshot
 ```
 
-The backup includes a PostgreSQL archive and an inventory of private objects. Back up the object bytes, installation keys, and PostgreSQL role definitions separately. Restore into an empty database with the required roles before attaching the app. Verification uses a disposable database on the maintenance connection and checks row counts, migration digests, and audit chains. [Backup and restore behavior](../../docs/specs/phases/phase-7-enterprise.md#28-dağıtım-ve-operasyon)
+The backup includes a PostgreSQL archive and an inventory of private objects. Back up the object bytes, installation keys, and PostgreSQL role definitions separately. Restore into an empty database with the required roles before attaching the app. Verification uses a disposable database on the maintenance connection and checks row counts, migration digests, audit chains, and private object metadata against the manifest. Verify the actual object bytes separately with the storage provider. [Backup and restore behavior](../../docs/specs/phases/phase-7-enterprise.md#28-dağıtım-ve-operasyon)
 
 Export a tenant audit chain to a file and verify it locally.
 

@@ -1,5 +1,25 @@
+import { v } from '@oxog/vld'
 import type { SqlExecutor } from '@wrongform/kernel'
-import { backupCounts, backupLedger } from './manifest.js'
+import { backupCounts, backupLedger, backupObject } from './manifest.js'
+
+const objectPageSize = 500
+const backupObjects = v.array(backupObject)
+
+export async function* readBackupObjectPages(tx: SqlExecutor) {
+  let after: string | null = null
+  for (;;) {
+    const rows = backupObjects.parse(await tx.query(`
+      SELECT id, tenant_id AS "tenantId", adapter, storage_key AS "storageKey", size::text AS size, sha256, status
+      FROM core.files WHERE status <> 'deleted' AND ($1::text IS NULL OR id COLLATE "C" > $1)
+      ORDER BY id COLLATE "C" LIMIT $2
+    `, [after, objectPageSize]))
+    const last = rows.at(-1)
+    if (!last) return
+    yield rows
+    if (rows.length < objectPageSize) return
+    after = last.id
+  }
+}
 
 export async function readBackupCounts(tx: SqlExecutor) {
   const [summary] = await tx.query(`
