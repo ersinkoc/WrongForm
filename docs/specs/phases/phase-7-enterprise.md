@@ -2899,9 +2899,10 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - [ ] Durum
 - Bağımlılık: P7-T01…P7-T15
 - Referans: §2.9
-- Dosyalar: `apps/server/test/security/*`, `.github/workflows/security.yml`, `docs/security/asvs.md`
+- Dosyalar: `.github/workflows/ci.yml`, `tooling/security/*`, `docs/security/asvs.md`
 - İş: ZAP baseline, yetki matrisi fuzz'ı (OpenAPI'den otomatik), IDOR/CSRF/SSRF/dosya erişimi senaryoları, SBOM, imaj imzalama, ASVS kontrol listesi.
 - Kabul kriterleri: Yüksek ve orta seviye bulgu sıfır; fuzz'da tenant'lar arası tek bir başarılı erişim yok.
+- GitHub kanıtı: `6026cafb` koşusunun pasif raporu bir bilgilendirme kaydı ve sıfır orta veya yüksek bulgu içeriyor. Paketlenen 479 OpenAPI işleminin tamamına kanıt bağlandı. ASVS kapsamı ve açık maddeler ayrı olarak izleniyor. [Pasif rapor](https://github.com/ersinkoc/WrongForm/actions/runs/50215637400/artifacts/17190984780) · [Yetki kanıtı](https://github.com/ersinkoc/WrongForm/actions/runs/50215637400/artifacts/17192385925)
 
 ### P7-T16a — Üretim bağımlılık envanterini CI'da üret
 - [x] Durum
@@ -5200,6 +5201,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Dosyalar: `.github/workflows/ci.yml`
 - Kabul kriterleri: Paketli Chrome/Edge/Playwright matrisi ve yerel Firefox sürüm provası, aynı uygulama imajını ayrı geçici kurulumlarda eşzamanlı kullanır. Her iki koşu tamamlanmadan adım başarı bildirmez. İki raporun mevcut dosya adları, tarayıcı ve sürüm kapsamı korunur. Her iki koşunun tanı çıktısı başarısızlıkta da görünür.
 - Doğrulama: `5f732276` imajıyla iki paralel yerel prova 204,25 saniyede tamamlandı. İndirmeler önceden yapıldı. Matris 12, yerel Firefox dört senaryoda paylaşılan ve atanmış depolama üzerinde toplam 32 kaydedilmiş yanıtı doğruladı. Benzetilen matris, Firefox ve kurulum hatalarının her biri çıkış kodu 1 ile döndü ve iki koşunun tanısı görüntülendi. `actionlint`, genel `pnpm verify` ve ayrı konteynerdeki üç eklenti CLI testi geçti.
+
+### P7-T16gz — Girdi doğrulama ve çıktı kodlama kanıtlarını eşleştir
+- [x] Durum
+- Bağımlılık: P7-T16x
+- Referans: §2.9, ADR 1129, ADR 1171, ADR 1480
+- Dosyalar: `docs/security/asvs.md`, `apps/server/src/services/ai/digitize/docx-text.test.ts`
+- Kabul kriterleri: ASVS 5.0.0 kapsamındaki bağlama özgü kodlama, URL politikası, şablon, SMTP ve XML kontrolleri gerçek sınamalarına bağlanır. Paketlenmeyen protokoller gerekçeyle ayrılır. Word XML’inde belge türü bildirimi reddedilir, normal paragraf okunur. Üretilen Seviye 2 tablosu sabit katalogla doğrulanır.
+- Doğrulama: Yedi gereksinime kapsamlı kanıt bağlandı ve dört uygulanabilirlik kararı paketlenmiş dağıtım envanteriyle kaydedildi. Sabit OWASP kataloğuna karşı tablo denetimi, 88 hedefli test, 18 PostgreSQL senaryosu, genel `pnpm verify` ve ayrı konteynerdeki üç eklenti CLI testi geçti. [ASVS listesi](../../security/asvs.md#level-2-checklist)
 
 ## 4. Çıkış kapısı
 

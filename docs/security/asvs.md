@@ -4,6 +4,13 @@ The release target is Level 2 of the [OWASP Application Security Verification St
 
 | Requirement | Evidence | Scope |
 | --- | --- | --- |
+| v5.0.0-1.1.2 | [Print HTML tests](../../apps/server/src/services/documents/automatic-print.test.ts) · [Email rendering tests](../../apps/server/src/services/notify/form-email.test.ts) | The PDF and email renderers escape form labels and answers where they generate HTML. The email test checks that the plain-text version retains the original link. |
+| v5.0.0-1.2.1 | [Email rendering tests](../../apps/server/src/services/notify/form-email.test.ts) · [PDF/A XMP test](../../apps/server/src/services/documents/pdfa.test.ts) | HTML link and image attributes preserve their quoted structure. PDF/A metadata encodes text for XML. |
+| v5.0.0-1.2.2 | [Receipt redirect integration](../../packages/postgres/src/respondent-submit-http.integration.test.ts) · [Team notification URL construction](../../apps/server/src/services/notify/team-delivery.ts) · [URL field tests](../../plugins/core-fields/src/types/url.test.ts) | Form receipt redirects enforce the configured HTTPS origins for external destinations. Team notifications encode the form identifier as a path component. The URL field validates the configured HTTP and HTTPS scheme list. |
+| v5.0.0-1.2.3 | [Administration import map](../../apps/server/src/http/admin-spa.ts) · [Respondent import map](../../apps/server/src/http/runtime-module-scripts.ts) · [Packaged module checks](../../apps/admin/test/e2e/http-policy.e2e.ts) | The bundled HTML entry points serialize generated import maps as JSON and encode angle brackets before embedding the JSON in a nonce-bound script element. The packaged checks verify that the browser can resolve and load the expected entry points. |
+| v5.0.0-1.3.5 | [Paragraph markup tests](../../plugins/core-display/src/paragraph.test.ts) · [Form theme CSS tests](../../apps/server/src/services/themes/css-sanitizer.test.ts) | Authored paragraphs use a restricted Markdown parser and insert WFX results as plain text. The form CSS parser scopes selectors and validates permitted rules and values before delivery. |
+| v5.0.0-1.3.11 | [SMTP channel boundary tests](../../plugins/notify-smtp/src/server.test.ts) · [Email composition tests](../../apps/server/src/services/notify/form-email.test.ts) | The built-in channel rejects multiline subjects and unsafe attachment names. The email composer produces one-line subjects for localized notifications. These checks cover the bundled SMTP provider. |
+| v5.0.0-1.5.1 | [DOCX main-part tests](../../apps/server/src/services/ai/digitize/docx-text.test.ts) · [SAML metadata integration](../../packages/postgres/src/saml-provider-settings.integration.test.ts) · [SAML response reader](../../plugins/auth-saml/src/protocol.ts) | The DOCX reader processes the main WordprocessingML part and refuses a document type declaration. The SAML metadata and response readers refuse declarations before invoking the XML DOM parser. The metadata integration covers both successful import and declaration refusal. |
 | v5.0.0-2.1.1 | [Form schema and value model](../specs/04-form-schema.md), [public form HTTP API](../specs/07-api.md#45-linkler-doldurma-faz-3) | The form contract defines node types, field values, validation configuration and the respondent submission envelope. |
 | v5.0.0-2.1.2 | [Wizard schema](../specs/04-form-schema.md#5-sayfalar-ve-gezinme), [expression language](../specs/05-expression-language.md), [submission rules](../specs/phases/phase-3-runtime-submissions.md#25-submit-hattı) | Published expressions define when another answer is required, enabled or reachable. The submission contract describes how the server derives the actual route and values. |
 | v5.0.0-2.1.3 | [Submission limit design](../adr/0366-save-submission-with-files.md), [form settings](../specs/04-form-schema.md#4-ayarlar) | The submission specification defines limits by verified identity, session, link and form, including concurrent use of the last available slot. |
@@ -192,6 +199,10 @@ These decisions describe the protocols and roles shipped by WrongForm. Review th
 
 | Requirement | Reason | Evidence |
 | --- | --- | --- |
+| v5.0.0-1.2.6 | The bundled identity providers use local credentials, OIDC, SAML and SCIM. They establish no LDAP directory connection. | [Sign-in inventory](authentication.md#sign-in-methods) · [Network connections](../operations/network-connections.md) |
+| v5.0.0-1.2.8 | The document pipeline uses browser HTML rendering and PDF overlays. The bundled renderer includes Chromium and Poppler with no LaTeX processor. | [Renderer image](../../deploy/renderer.Dockerfile) · [Document architecture](../specs/phases/phase-4-documents-pdf.md) |
+| v5.0.0-1.3.8 | The packaged API, worker and renderer run on Node.js and perform no Java Naming and Directory Interface lookup. Independently installed federation providers have their own runtime. | [Application image](../../Dockerfile) · [Renderer image](../../deploy/renderer.Dockerfile) · [Federation connections](../operations/network-connections.md) |
+| v5.0.0-1.3.9 | The Compose and Helm deployments use PostgreSQL for application persistence and queues. They include no Memcached service or application connection. | [Internal services](../operations/network-connections.md#internal-services) · [Compose service inventory](../../deploy/docker-compose.yml) |
 | v5.0.0-3.5.2 | Management APIs use the session-bound CSRF header and cookie. The application strips CORS permission headers and does not rely on browser preflight as an authorization control. | [CORS response policy](../adr/1159-own-browser-cors-policy.md) · [HTTP response tests](../../apps/server/src/http/security.test.ts) |
 | v5.0.0-4.3.2 | The bundled HTTP API has no GraphQL schema or introspection endpoint. | [HTTP surfaces](../specs/07-api.md#1-yüzeyler) |
 | v5.0.0-4.4.3 | The realtime handshake can reuse the standard management session cookie, so it needs no dedicated WebSocket authentication token. | [Realtime gateway](../../apps/server/src/realtime/gateway.ts) · [Session contract](../specs/01-architecture.md#10-ortak-düzenleme-kanalı) |
@@ -235,11 +246,11 @@ Run `node tooling/security/asvs-checklist.ts /path/to/ASVS-5.0.0-en-flat.json` w
 
 <!-- asvs-level-2:start -->
 
-**125 mapped, 39 tracked open, 34 not applicable, 55 awaiting assessment**
+**132 mapped, 39 tracked open, 38 not applicable, 44 awaiting assessment**
 
 | Chapter | Mapped evidence | Tracked open | Not applicable | Awaiting assessment |
 | --- | --- | --- | --- | --- |
-| V1 | — | 1.1.1 | — | 1.1.2, 1.2.1, 1.2.2, 1.2.3, 1.2.4, 1.2.5, 1.2.6, 1.2.7, 1.2.8, 1.2.9, 1.3.1, 1.3.2, 1.3.3, 1.3.4, 1.3.5, 1.3.6, 1.3.7, 1.3.8, 1.3.9, 1.3.10, 1.3.11, 1.4.1, 1.4.2, 1.4.3, 1.5.1, 1.5.2 |
+| V1 | 1.1.2, 1.2.1, 1.2.2, 1.2.3, 1.3.5, 1.3.11, 1.5.1 | 1.1.1 | 1.2.6, 1.2.8, 1.3.8, 1.3.9 | 1.2.4, 1.2.5, 1.2.7, 1.2.9, 1.3.1, 1.3.2, 1.3.3, 1.3.4, 1.3.6, 1.3.7, 1.3.10, 1.4.1, 1.4.2, 1.4.3, 1.5.2 |
 | V2 | 2.1.1, 2.1.2, 2.1.3, 2.2.1, 2.2.2, 2.2.3, 2.3.1, 2.3.3, 2.3.4, 2.4.1 | 2.3.2 | — | — |
 | V3 | 3.2.1, 3.2.2, 3.3.2, 3.3.4, 3.4.1, 3.4.2, 3.4.3, 3.4.4, 3.4.5, 3.4.6, 3.5.1, 3.5.5 | 3.3.1, 3.3.3, 3.5.4, 3.7.2 | 3.5.2 | 3.5.3, 3.7.1 |
 | V4 | 4.1.2, 4.1.3, 4.3.1, 4.4.2 | 4.1.1, 4.4.1 | 4.3.2, 4.4.3, 4.4.4 | 4.2.1 |

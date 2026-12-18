@@ -71,6 +71,14 @@ test('reads a stored Strict WML document and resolves its actual namespace', asy
   await expect(readDigitizeDocxText(docx([types, [main, document(body, strictWord), false]]))).resolves.toEqual(['Name'])
 })
 
+test('rejects a document type declaration in the main XML part', async () => {
+  const xml = document(paragraph('Applicant name'))
+  await expect(readDigitizeDocxText(docx([types, [main, xml, false]]))).resolves.toEqual(['Applicant name'])
+  const withDeclaration = xml.replace('?>', '?><!DOCTYPE w:document>')
+  await expect(readDigitizeDocxText(docx([types, [main, withDeclaration, false]])))
+    .rejects.toMatchObject({ code: 'validation.digitize_source' })
+})
+
 test('rejects missing or duplicated main parts, invalid text, and blank or oversized documents', async () => {
   const valid = [main, document(paragraph('Applicant name')), true] as const
   for (const bytes of [
