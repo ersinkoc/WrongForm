@@ -2,6 +2,7 @@ import { csrfFromCookie, WrongformApiError } from '@wrongform/sdk'
 import type { AccountProfile, WrongformClient } from '@wrongform/sdk'
 
 const channelName = 'wrongform-admin-session'
+const storageMarker = 'wrongform-admin-session-ended'
 const ended = 'ended'
 
 function sessionChannel() {
@@ -16,8 +17,13 @@ export const fetchAdmin: typeof fetch = async (input, init) => {
     (init?.method === 'DELETE' && (pathname === '/api/v1/me/sessions' || pathname === '/api/v1/me/totp'))
   if (origin === window.location.origin && revokesSession) {
     const channel = sessionChannel()
-    channel?.postMessage(ended)
-    channel?.close()
+    try { channel?.postMessage(ended) } catch { /* Local storage can still notify other tabs. */ }
+    finally { channel?.close() }
+    try {
+      const storage = window.localStorage
+      storage.setItem(storageMarker, ended)
+      storage.removeItem(storageMarker)
+    } catch { /* Browsers can disable storage for this context. */ }
   }
   return response
 }
@@ -101,13 +107,23 @@ export function watchAdminSession(documentBody: HTMLElement, profile: AccountPro
     if (document.visibilityState === 'visible') check()
   }
 
+  function stored(event: StorageEvent) {
+    if (event.key !== storageMarker || event.newValue !== ended) return
+    try {
+      if (event.storageArea !== window.localStorage) return
+    } catch { return }
+    refreshDocument()
+  }
+
   channel?.addEventListener('message', event => { if (event.data === ended) refreshDocument() })
+  window.addEventListener('storage', stored)
   document.addEventListener('visibilitychange', visible)
   window.addEventListener('pagehide', hide)
   window.addEventListener('pageshow', show)
   return () => {
     cancelProbe()
     channel?.close()
+    window.removeEventListener('storage', stored)
     document.removeEventListener('visibilitychange', visible)
     window.removeEventListener('pagehide', hide)
     window.removeEventListener('pageshow', show)

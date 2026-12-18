@@ -5395,6 +5395,15 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Gözlem: [Linux kaynak doğrulaması](https://github.com/ersinkoc/WrongForm/actions/runs/50254801176/job/154998602790) önceki birleşik senaryoda 5 saniyelik sınıra ulaştı.
 - Doğrulama: Sekiz ayrı parola değiştirme senaryosu geçti. Yerel ayrıntılı koşuda en uzun senaryo 1,44 saniye sürdü. Hedefli oturum ve parola paketlerinde 30 test geçti.
 
+### P7-T16hu — Çıkış bildirimini tarayıcı depolama olayıyla da ilet
+
+- [x] Durum
+- Bağımlılık: P7-T16hn
+- Referans: §2.2, ADR 1155, ADR 1183, ADR 1524
+- Dosyalar: yönetim oturum izleyicisi, Chromium senaryoları ve ASVS kanıtı
+- Kabul kriterleri: Sunucunun doğruladığı oturum kapanışı, BroadcastChannel ve geçici yerel depolama olayıyla aynı kökenli sekmelere ulaşır. Sabit işaret kimlik verisi taşımaz ve saklanmaz. Aynı bildirimin iki yolu görünümü yalnız bir kez yeniler. Hatalı veya başka kökene ait yanıt bildirim üretmez.
+- Doğrulama: İki tarayıcı regresyonu önce başarısız oldu, düzeltmeden sonra geçti. Chromium'da kanal kapalıyken ikinci belge iki depolama olayını aldı ve işaret kalmadı. Yinelenen bildirim görünümü bir kez yeniledi. 18 hedefli yönetim testi geçti.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.

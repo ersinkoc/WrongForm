@@ -129,6 +129,55 @@ test('sends a same-origin notification only after confirmed session termination'
   } finally { vi.unstubAllGlobals() }
 })
 
+test('notifies another document through storage when the session channel is unavailable', async () => {
+  const frame = document.createElement('iframe')
+  document.body.append(frame)
+  const received = vi.fn<(event: StorageEvent) => void>()
+  frame.contentWindow?.addEventListener('storage', received)
+  vi.stubGlobal('BroadcastChannel', class { constructor() { throw new Error('Channel unavailable') } })
+  const fetch = vi.fn<typeof globalThis.fetch>()
+    .mockResolvedValueOnce(new Response(null, { status: 503 }))
+    .mockResolvedValue(new Response(null, { status: 204 }))
+  vi.stubGlobal('fetch', fetch)
+  const storage = vi.spyOn(Storage.prototype, 'setItem')
+  try {
+    await fetchAdmin('/api/v1/auth/logout', { method: 'POST' })
+    await fetchAdmin('https://another.example.test/api/v1/auth/logout', { method: 'POST' })
+    expect(storage).not.toHaveBeenCalled()
+    await fetchAdmin('/api/v1/auth/logout', { method: 'POST' })
+    expect(storage).toHaveBeenCalledExactlyOnceWith('wrongform-admin-session-ended', 'ended')
+    await expect.poll(() => received.mock.calls.map(([event]) => [event.key, event.newValue])).toEqual(expect.arrayContaining([
+      ['wrongform-admin-session-ended', 'ended'], ['wrongform-admin-session-ended', null],
+    ]))
+    expect(localStorage.getItem('wrongform-admin-session-ended')).toBeNull()
+  } finally { storage.mockRestore(); frame.remove(); vi.unstubAllGlobals() }
+})
+
+test('conceals management on the expected storage marker and ignores duplicate termination events', async () => {
+  const host = document.createElement('main')
+  const profileCheck = vi.fn(async () => profile)
+  const refresh = vi.fn(() => { expect(host.hidden).toBe(true) })
+  const sender = new BroadcastChannel('wrongform-admin-session')
+  const close = watchAdminSession(host, profile, profileCheck, refresh)
+  const observer = new BroadcastChannel('wrongform-admin-session')
+  const key = 'wrongform-admin-session-ended'
+  try {
+    window.dispatchEvent(new StorageEvent('storage', { key, newValue: 'ended', storageArea: sessionStorage }))
+    window.dispatchEvent(new StorageEvent('storage', { key: 'other', newValue: 'ended', storageArea: localStorage }))
+    window.dispatchEvent(new StorageEvent('storage', { key, newValue: null, storageArea: localStorage }))
+    expect(host.hidden).toBe(false)
+    window.dispatchEvent(new StorageEvent('storage', { key, newValue: 'ended', storageArea: localStorage }))
+    expect(host.hidden).toBe(true)
+    expect(refresh).toHaveBeenCalledOnce()
+    const delivered = new Promise(resolve => observer.addEventListener('message', resolve, { once: true }))
+    sender.postMessage('ended')
+    await delivered
+    window.dispatchEvent(new StorageEvent('storage', { key, newValue: 'ended', storageArea: localStorage }))
+    expect(refresh).toHaveBeenCalledOnce()
+    expect(profileCheck).not.toHaveBeenCalled()
+  } finally { close(); sender.close(); observer.close() }
+})
+
 test('conceals the previous management view on confirmed logout while a profile check is pending', async () => {
   const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible')
   const host = document.createElement('main')
