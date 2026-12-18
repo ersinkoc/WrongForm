@@ -1,8 +1,12 @@
 import { playwright } from '@vitest/browser-playwright'
 import { configDefaults, defineConfig } from 'vitest/config'
 
+const timingReport = process.env.WRONGFORM_ENGINE_TIMING_REPORT
+const capturesEngineTiming = process.argv.some(argument => argument === 'engine-timing' || argument === '--tagsFilter=engine-timing')
+
 export default defineConfig({
   test: {
+    ...(timingReport && capturesEngineTiming && { reporters: ['default', 'json'], outputFile: { json: timingReport } }),
     tags: [
       { name: 'engine-timing', description: 'Engine timing on an uninstrumented runtime' },
       { name: 'renderer-timing', description: 'React render timing on an uninstrumented browser' },

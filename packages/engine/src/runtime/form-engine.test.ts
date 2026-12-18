@@ -228,22 +228,29 @@ test('keeps snapshots independent and normalizes values with contribution props'
   expect(engine.getState().values.when).toBe(1)
 })
 
-test('evaluates 500 fields and updates a dependent chain within the runtime limits', { tags: ['engine-timing'] }, () => {
-  const nodes = Array.from({ length: 500 }, (_, index) => field(
+test('evaluates 500 fields and updates a dependent chain within the runtime limits', { tags: ['engine-timing'] }, ({ task }) => {
+  const fieldCount = 500
+  const warmupRuns = 16
+  const nodes = Array.from({ length: fieldCount }, (_, index) => field(
     `nd_${index}`, `n${index}`, index === 0 ? { default: '0' } : { value: `n${index - 1} + 1` },
   ))
   const input = prepare(single(nodes))
   const engine = createFormEngine(input)
-  const sample = (run: () => void): number | undefined => {
-    for (let iteration = 0; iteration < 16; iteration++) run()
-    return Array.from({ length: 11 }, () => {
+  const sample = (run: () => void, limitMs: number) => {
+    for (let iteration = 0; iteration < warmupRuns; iteration++) run()
+    const samplesMs = Array.from({ length: 11 }, () => {
       const start = performance.now()
       run()
       return performance.now() - start
-    }).sort((a, b) => a - b)[5]
+    })
+    const medianMs = samplesMs.toSorted((a, b) => a - b)[5] ?? expect.unreachable('Missing engine timing samples')
+    return { samplesMs, medianMs, limitMs }
   }
-  expect(sample(() => { createFormEngine(input) })).toBeLessThan(50)
+  const creation = sample(() => { createFormEngine(input) }, 50)
   let next = 10
-  expect(sample(() => { engine.setValue(['n0'], next++) })).toBeLessThan(5)
+  const reevaluation = sample(() => { engine.setValue(['n0'], next++) }, 5)
+  Object.assign(task.meta, { formEngineTiming: { runtime: task.file.projectName, fieldCount, warmupRuns, creation, reevaluation } })
+  expect(creation.medianMs).toBeLessThan(creation.limitMs)
+  expect(reevaluation.medianMs).toBeLessThan(reevaluation.limitMs)
   expect(engine.getState().values.n499).toBe(next - 1 + 499)
 })
