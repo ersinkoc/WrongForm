@@ -16,6 +16,7 @@ if (!reportPath || !applicationImage || !rendererImage) {
 }
 const imageId = (image: string) => execFileSync('docker', ['image', 'inspect', '--format', '{{.Id}}', image], { encoding: 'utf8' }).trim()
 const images = { application: imageId(applicationImage), renderer: imageId(rendererImage) }
+const source = { headSha: process.env.GITHUB_SHA, ciRunId: process.env.GITHUB_RUN_ID && Number(process.env.GITHUB_RUN_ID) }
 const pages = 5
 const sampleCount = 20
 const limitMs = 3000
@@ -84,12 +85,11 @@ await withCompanyInstallation(async fixture => {
   for (let count = 0; count < sampleCount; count++) samplesMs.push(await produce())
   const p95Ms = samplesMs.toSorted((a, b) => a - b)[Math.ceil(samplesMs.length * 0.95) - 1]
   if (p95Ms === undefined) throw new Error('No automatic PDF latency samples were collected')
-  await writeFile(reportPath, JSON.stringify({ images, pages, limitMs, warmupMs, samplesMs, p95Ms }, null, 2) + '\n')
+  await writeFile(reportPath, JSON.stringify({ ...source, images, pages, limitMs, warmupMs, samplesMs, p95Ms }, null, 2) + '\n')
   process.stdout.write(`Automatic A4 PDF P95 ${p95Ms.toFixed(2)} ms across ${sampleCount} samples.\n`)
   expect(p95Ms).toBeLessThan(limitMs)
   if (localizationReportPath) {
     const localization = await checkPackagedLocalization(fixture)
-    const source = { headSha: process.env.GITHUB_SHA, ciRunId: process.env.GITHUB_RUN_ID && Number(process.env.GITHUB_RUN_ID) }
     await writeFile(localizationReportPath, JSON.stringify({ ...source, images, ...localization }, null, 2) + '\n')
   }
 }, { rendererImage })

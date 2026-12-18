@@ -49,7 +49,9 @@ function pdfWords(bbox: string) {
 function horizontalPosition(words: ReturnType<typeof pdfWords>, value: string) {
   const matches = words.filter(word => word.text === value)
   expect(matches, `Expected one PDF word for ${value}`).toHaveLength(1)
-  return matches[0]?.x ?? expect.unreachable('Expected a PDF word position')
+  const [word] = matches
+  if (!word) throw new Error('Expected a PDF word position')
+  return word.x
 }
 
 export async function checkPackagedLocalization(fixture: Installation) {

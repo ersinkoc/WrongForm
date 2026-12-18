@@ -18,7 +18,8 @@ const tags = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22a', 'wcag22aa']
 type Stage = 'sign-in' | 'organization-confirmation' | 'forms' | 'editor' | 'respondent' | 'verification-dialog'
 const results: { placement: string; stage: Stage; width: number; violations: { rule: string; targets: unknown[] }[] }[] = []
 const keyboard: { placement: string; width: number; returnedFocus: boolean }[] = []
-const writeReport = () => writeFile(report, JSON.stringify({ imageId, browser: browser.version(), axe: axe.version, tags, results, keyboard }, null, 2) + '\n')
+const source = { headSha: process.env.GITHUB_SHA, ciRunId: process.env.GITHUB_RUN_ID && Number(process.env.GITHUB_RUN_ID) }
+const writeReport = () => writeFile(report, JSON.stringify({ ...source, imageId, browser: browser.version(), axe: axe.version, tags, results, keyboard }, null, 2) + '\n')
 
 async function audit(placement: string, stage: Stage, page: Page) {
   const size = page.viewportSize()

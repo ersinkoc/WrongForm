@@ -3,6 +3,7 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { v } from '@oxog/vld'
+import { verifyQualityEvidence } from './quality-evidence.ts'
 import { verifySdkEvidence } from './sdk-evidence.ts'
 
 const commit = v.string().regex(/^[0-9a-f]{40}$/u)
@@ -68,6 +69,7 @@ interface ReadinessInput {
   readonly response: unknown
   readonly desktopSafariReports?: unknown
   readonly sdkDirectory?: string
+  readonly qualityDirectory?: string
 }
 
 function ciCheck(candidate: string, repository: string, response: unknown) {
@@ -108,12 +110,13 @@ export function inspectReadiness(input: ReadinessInput) {
   const runId = 'id' in ci ? ci.id : undefined
   const desktopSafari = checkDesktopSafari(candidate, runId, input.desktopSafariReports)
   const sdk = verifySdkEvidence(input.sdkDirectory, candidate, runId)
+  const quality = verifyQualityEvidence(input.qualityDirectory, candidate, runId)
   const [security] = tasks(input.phase7, ['P7-T16'])
   const phase7Exit = securityExit(input.phase7)
   const features = tasks(input.phase8, Array.from({ length: 15 }, (_, index) => 'P8-T' + String(index + 1).padStart(2, '0')))
-  const sourceAndCiPassed = ci.state === 'passed' && desktopSafari.state === 'passed' && sdk.state === 'passed' &&
+  const sourceAndCiPassed = ci.state === 'passed' && desktopSafari.state === 'passed' && sdk.state === 'passed' && quality.passed &&
     security?.state === 'passed' && phase7Exit.passed && features.every(task => task.state === 'passed')
-  return { candidate, sourceAndCiPassed, ci, desktopSafari, sdk, security, phase7Exit, features }
+  return { candidate, sourceAndCiPassed, ci, desktopSafari, sdk, quality, security, phase7Exit, features }
 }
 
 type ReadinessReport = ReturnType<typeof inspectReadiness>
@@ -131,6 +134,8 @@ export function markdownReport(report: ReadinessReport): string {
     `- SDK release archive verification · ${sdk.state}`,
     ...(sdk.state === 'passed' ? Object.entries(sdk.archives).map(([name, digest]) =>
       `  - \`wrongform-${name}-${sdk.version}.tgz\` · \`${digest}\``) : []),
+    `- Candidate quality reports · ${report.quality.passed ? 'passed' : 'open'}`,
+    ...Object.entries(report.quality.checks).map(([name, result]) => `  - ${name} · ${result.state}`),
     `- Phase 7 security suite · ${report.security?.state ?? 'invalid'}`,
     `- Phase 7 exit checklist · ${report.phase7Exit.passed ? 'passed' : 'open'}`,
     ...report.phase7Exit.open.map(label => `  - ${label}`),
@@ -154,9 +159,9 @@ function loadDesktopSafari(directory: string) {
 }
 
 function main(args: readonly string[]) {
-  const [sha, repository, runsPath, reportPath, safariDirectory, sdkDirectory, extra] = args
+  const [sha, repository, runsPath, reportPath, safariDirectory, sdkDirectory, qualityDirectory, extra] = args
   if (!sha || !repository || !runsPath || extra !== undefined) {
-    throw new Error('Usage: node tooling/release/readiness.ts COMMIT OWNER/REPO CI_RUNS_JSON [REPORT_JSON] [SAFARI_ARTIFACTS_DIR] [SDK_ARTIFACTS_DIR]')
+    throw new Error('Usage: node tooling/release/readiness.ts COMMIT OWNER/REPO CI_RUNS_JSON [REPORT_JSON] [SAFARI_ARTIFACTS_DIR] [SDK_ARTIFACTS_DIR] [QUALITY_ARTIFACTS_DIR]')
   }
   const candidate = commit.parse(sha)
   const spec = (file: string) => execFileSync('git', ['show', `${candidate}:docs/specs/phases/${file}`], { encoding: 'utf8' })
@@ -165,6 +170,7 @@ function main(args: readonly string[]) {
     phase7: spec('phase-7-enterprise.md'), phase8: spec('phase-8-ecosystem.md'),
     ...(safariDirectory && { desktopSafariReports: loadDesktopSafari(safariDirectory) }),
     ...(sdkDirectory && { sdkDirectory }),
+    ...(qualityDirectory && { qualityDirectory }),
   })
   if (reportPath) writeFileSync(reportPath, JSON.stringify(report, null, 2) + '\n')
   process.stdout.write(markdownReport(report))

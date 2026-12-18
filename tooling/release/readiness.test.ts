@@ -27,6 +27,37 @@ const reports = {
 }
 let temporary: string
 let sdkDirectory: string
+let qualityDirectory: string
+
+const images = { application: 'sha256:' + 'a'.repeat(64), renderer: 'sha256:' + 'b'.repeat(64) }
+const engineMeasurement = { samplesMs: Array<number>(11).fill(2), medianMs: 2 }
+const qualityFixtures = {
+  'wrongform-runtime-quality': { fieldCount: 50, profile: 'mobile-slow-4g-simulated',
+    runtimeGzipBytes: 110_000, lighthouseLcpMs: [720, 740, 710], median: 720 },
+  'wrongform-engine-timing': { results: ['node', 'chromium (chromium)'].map(runtime => ({
+    runtime, fieldCount: 500, warmupRuns: 16, status: 'passed', creation: engineMeasurement, reevaluation: engineMeasurement,
+  })) },
+  'wrongform-submission-latency': { submissionFields: 100, samples: 12, samplesMs: Array<number>(12).fill(45), submissionP95Ms: 45 },
+  'wrongform-automatic-pdf-latency': { pages: 5, samplesMs: Array<number>(20).fill(1500), p95Ms: 1500, warmupMs: 700, images },
+  'wrongform-packaged-accessibility': { imageId: images.application,
+    tags: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22a', 'wcag22aa'],
+    results: ['shared', 'assigned'].flatMap(placement =>
+      ['sign-in', 'organization-confirmation', 'forms', 'editor', 'respondent', 'verification-dialog'].flatMap(stage =>
+        [390, 1440].map(width => ({ placement, stage, width, violations: [] })))),
+    keyboard: ['shared', 'assigned'].map(placement => ({ placement, width: 390, returnedFocus: true })),
+  },
+  'wrongform-packaged-localization': { images, admin: { locales: ['en', 'tr'], persistsAfterReload: true }, viewport: { width: 390, height: 844 },
+    forms: ['ar', 'he'].map(locale => ({ locale, direction: 'rtl', pdfPages: 1, firstX: 500, secondX: 250 })),
+  },
+}
+
+function prepareQualityFixture(directory: string, override: Partial<Record<keyof typeof qualityFixtures, object>> = {}) {
+  mkdirSync(directory)
+  for (const [file, fixture] of Object.entries(qualityFixtures)) {
+    const change = override[file as keyof typeof qualityFixtures]
+    writeFileSync(join(directory, `${file}.json`), JSON.stringify({ headSha: candidate, ciRunId: run.id, ...fixture, ...change }))
+  }
+}
 
 function prepareArchiveFixture(directory: string, commit = candidate, runId = run.id) {
   mkdirSync(directory)
@@ -36,14 +67,17 @@ function prepareArchiveFixture(directory: string, commit = candidate, runId = ru
   writeSdkEvidence(directory, commit, runId)
 }
 
-const audit = (workflow_runs: unknown[] = [run], security = phase7, features = phase8, desktopSafariReports: unknown = reports, sdk = sdkDirectory) =>
-  inspectReadiness({ candidate, repository, phase7: security, phase8: features, response: { workflow_runs }, desktopSafariReports, sdkDirectory: sdk })
+const audit = (workflow_runs: unknown[] = [run], security = phase7, features = phase8, desktopSafariReports: unknown = reports,
+  sdk = sdkDirectory, quality = qualityDirectory) => inspectReadiness({ candidate, repository, phase7: security, phase8: features,
+  response: { workflow_runs }, desktopSafariReports, sdkDirectory: sdk, qualityDirectory: quality })
 
 describe('release candidate readiness', () => {
   beforeAll(() => {
     temporary = mkdtempSync(join(tmpdir(), 'wrongform-release-evidence-'))
     sdkDirectory = join(temporary, 'candidate')
     prepareArchiveFixture(sdkDirectory)
+    qualityDirectory = join(temporary, 'quality')
+    prepareQualityFixture(qualityDirectory)
   })
 
   afterAll(() => rmSync(temporary, { recursive: true, force: true }))
@@ -60,6 +94,62 @@ describe('release candidate readiness', () => {
       'plugin-sdk': expect.stringMatching(/^[0-9a-f]{64}$/u),
     } })
     expect(markdownReport(report)).toContain('`wrongform-plugin-sdk-1.0.0.tgz`')
+    expect(report.quality.passed).toBe(true)
+    expect(Object.values(report.quality.checks).map(check => check.state)).toEqual(Array<string>(6).fill('passed'))
+    expect(markdownReport(report)).toContain('Candidate quality reports · passed')
+  })
+
+  it('fails candidate readiness for missing, malformed or misattributed quality reports', () => {
+    const changed = join(temporary, 'invalid-quality')
+    prepareQualityFixture(changed, {
+      'wrongform-runtime-quality': { headSha: 'b'.repeat(40) },
+      'wrongform-submission-latency': { ciRunId: 99 },
+      'wrongform-engine-timing': { results: qualityFixtures['wrongform-engine-timing'].results.slice(0, 1) },
+    })
+    unlinkSync(join(changed, 'wrongform-automatic-pdf-latency.json'))
+    writeFileSync(join(changed, 'wrongform-packaged-localization.json'), 'invalid JSON')
+    const report = audit([run], phase7, phase8, reports, sdkDirectory, changed)
+    expect(report.sourceAndCiPassed).toBe(false)
+    expect(report.quality.checks).toMatchObject({ runtime: { state: 'mismatch' }, submission: { state: 'mismatch' },
+      engine: { state: 'invalid' }, localization: { state: 'invalid' }, pdf: { state: 'missing' } })
+  })
+
+  it('recomputes percentiles and rejects measurements at the limit', () => {
+    const changed = join(temporary, 'failed-quality')
+    prepareQualityFixture(changed, {
+      'wrongform-runtime-quality': { runtimeGzipBytes: 120_000 },
+      'wrongform-submission-latency': { submissionP95Ms: 12 },
+      'wrongform-automatic-pdf-latency': { samplesMs: Array<number>(20).fill(3000), p95Ms: 3000 },
+      'wrongform-engine-timing': { results: qualityFixtures['wrongform-engine-timing'].results.map(result => ({
+        ...result, reevaluation: { samplesMs: Array<number>(11).fill(5), medianMs: 5 },
+      })) },
+    })
+    const report = audit([run], phase7, phase8, reports, sdkDirectory, changed)
+    expect(report.sourceAndCiPassed).toBe(false)
+    expect(report.quality.checks).toMatchObject({ runtime: { state: 'failed' }, engine: { state: 'failed' },
+      submission: { state: 'invalid' }, pdf: { state: 'failed' } })
+  })
+
+  it('requires complete browser coverage and consistent deployment images', () => {
+    const accessibility = qualityFixtures['wrongform-packaged-accessibility']
+    const localization = qualityFixtures['wrongform-packaged-localization']
+    const changed = join(temporary, 'mismatched-images')
+    prepareQualityFixture(changed, {
+      'wrongform-packaged-accessibility': { imageId: 'sha256:' + 'c'.repeat(64) },
+      'wrongform-packaged-localization': { images: { ...images, renderer: 'sha256:' + 'd'.repeat(64) } },
+    })
+    const mismatch = audit([run], phase7, phase8, reports, sdkDirectory, changed)
+    expect(mismatch.sourceAndCiPassed).toBe(false)
+    expect(mismatch.quality.checks).toMatchObject({ accessibility: { state: 'mismatch' }, localization: { state: 'mismatch' } })
+
+    const partial = join(temporary, 'incomplete-browser-coverage')
+    prepareQualityFixture(partial, {
+      'wrongform-packaged-accessibility': { results: Array.from({ length: 24 }, () => accessibility.results[0]) },
+      'wrongform-packaged-localization': { forms: localization.forms.map(form => ({ ...form, firstX: form.secondX })) },
+    })
+    const incomplete = audit([run], phase7, phase8, reports, sdkDirectory, partial)
+    expect(incomplete.sourceAndCiPassed).toBe(false)
+    expect(incomplete.quality.checks).toMatchObject({ accessibility: { state: 'invalid' }, localization: { state: 'failed' } })
   })
 
   it('requires all three SDK archives from the selected CI run and verifies their bytes', () => {

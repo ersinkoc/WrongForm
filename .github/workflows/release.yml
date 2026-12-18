@@ -24,7 +24,7 @@ jobs:
           gh api --method GET "repos/${GITHUB_REPOSITORY}/actions/workflows/ci.yml/runs" \
             -f branch=main -f event=push -f "head_sha=$GITHUB_SHA" -F per_page=1 \
             > "$RUNNER_TEMP/ci-runs.json"
-      - name: Download candidate Safari reports and SDK archives
+      - name: Download candidate browser, SDK, and quality evidence
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -39,6 +39,11 @@ jobs:
             gh run download "$run_id" --repo "$GITHUB_REPOSITORY" \
               --name wrongform-sdk-release-1.0.0 --dir "$RUNNER_TEMP/sdk-release" ||
               printf 'SDK release archives unavailable in CI run %s.\n' "$run_id"
+            for name in wrongform-runtime-quality wrongform-engine-timing wrongform-submission-latency \
+              wrongform-automatic-pdf-latency wrongform-packaged-accessibility wrongform-packaged-localization; do
+              gh run download "$run_id" --repo "$GITHUB_REPOSITORY" --name "$name" --dir "$RUNNER_TEMP/quality" ||
+                printf 'Quality report %s unavailable in CI run %s.\n' "$name" "$run_id"
+            done
           fi
       - name: Check candidate evidence
         id: readiness
@@ -46,7 +51,7 @@ jobs:
         run: |
           node tooling/release/readiness.ts "$GITHUB_SHA" "$GITHUB_REPOSITORY" \
             "$RUNNER_TEMP/ci-runs.json" "$RUNNER_TEMP/wrongform-release-candidate.json" "$RUNNER_TEMP/native-safari" \
-            "$RUNNER_TEMP/sdk-release" \
+            "$RUNNER_TEMP/sdk-release" "$RUNNER_TEMP/quality" \
             | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always() && steps.readiness.outcome != 'skipped'

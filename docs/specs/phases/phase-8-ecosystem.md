@@ -830,6 +830,7 @@ CI, derlenmiş siteyi bir alt dizinde tarayıcıyla açar. Her iki dilde rehber,
 - Dosyalar: `packages/postgres/src/google-sheets-oauth.integration.test.ts`, `tooling/security/authorization-cases.ts`, `tooling/security/authorization-evidence.test.ts`, `docs/specs/07-api.md`
 - Kabul kriterleri: Gerçek PostgreSQL ve HTTP uçları iki kuruluşta beş varsayılan rolün altı Sheets işlemini sınar. Kuruluş sahibi kendi bağlantısını ve eşlemesini yönetir. Diğer varsayılan roller reddedilir. Doğru onay kanıtı yalnız başlatan yetkili oturumda kullanılır. Paketlenmiş OpenAPI denetimi altı uç için varsayılan rol matrisini ister.
 - Doğrulama: İki PostgreSQL senaryosu ve 14 yetki kanıtı testi geçti. 50202829353 koşusunun paketli OpenAPI belgesi ve CI sonuçları, yeni yerel rol matrisiyle birleştirildi. 479 işlemin yetki ve matris denetimi geçti. Genel `pnpm verify` ve ayrı konteynerdeki üç CLI testi geçti.
+- GitHub doğrulaması: `8284a190` için altı Google Sheets ucu dahil paketli OpenAPI yetki matrisi ve birleşik CI kontrolü geçti. [Yetki denetimi](https://github.com/ersinkoc/WrongForm/actions/runs/50207586179/job/154855046600)
 
 ### P8-T10 — Slack, Teams, Google Sheets
 - [ ] Durum
@@ -1096,9 +1097,17 @@ CI, derlenmiş siteyi bir alt dizinde tarayıcıyla açar. Her iki dilde rehber,
 - Kabul kriterleri: Paketli yönetim formları İngilizce ve Türkçe açar, dil seçimi yeniden yüklemede kalır. Mobil yanıt formu İngilizceden Arapça ve İbraniceye geçerken yanıtları korur, doğru dil ve RTL yönüyle gönderilir. Özel PDF yerel alan etiketlerini ve RTL sütun sırasını korur. CI aynı uygulama ve renderer imajına bağlı raporu saklar.
 - Doğrulama: Temiz `f271b0d7` kaynağından üretilen uygulama ve Chromium renderer imajlarıyla yönetim dili, 390 pikselde iki RTL form ve özel A4 PDF çıktıları doğrulandı. PDF sözcük koordinatları iki dilde de ilk sütunun sağda olduğunu gösterdi. Aynı kurulumda beş sayfalık 20 PDF için P95 1.965,78 ms. Odaklı TypeScript, `actionlint`, genel `pnpm verify` ve ayrı konteynerdeki üç CLI testi geçti. [Yerel paketli prova](../../operations/evidence/packaged-localization-f271b0d7.json)
 
+### P8-T16j — Sürüm adayının kalite raporlarını denetle
+- [x] Durum
+- Bağımlılık: P8-T16a, P8-T16g, P8-T16h, P8-T16i
+- Referans: §4, `00 §6`, ADR 1280, ADR 1283, ADR 1473
+- Dosyalar: `.github/workflows/release.yml`, `tooling/release/*`, `apps/admin/test/e2e/{automatic-pdf-latency,packaged-accessibility,packaged-localization}.e2e.ts`, `docs/release/1.0-checklist.md`
+- Kabul kriterleri: Aday denetimi aynı commit’in son ana dal CI’ından runtime, motor, gönderim, PDF, erişilebilirlik ve yerelleştirme raporlarını kullanır. Ham örneklerden ortanca ve P95’i doğrular, imaj kimliklerini ve kapsanan senaryoları karşılaştırır. Eksik, yanlış koşuya ait, bozuk veya eşiği aşan rapor aday kontrolünü durdurur. Kapasite ve diğer elle incelenen çıkış kanıtları kontrol listesinde kalır.
+- Doğrulama: GitHub’dan alınan runtime, gönderim ve motor raporları kendi koşularına karşı denetlendi. Temiz `f271b0d7` kaynağıyla yerel olarak üretilen altı rapor birlikte geçti. Yanlış P95 ve farklı renderer imajı reddedildi. 14 denetleyici testi, `actionlint`, genel `pnpm verify` ve ayrı konteynerdeki üç CLI testi geçti.
+
 ### P8-T16 — 1.0 sürüm kontrol listesi
 - [ ] Durum
-- Bağımlılık: Faz 7 çıkış kapısı, P8-T01…P8-T15, P8-T16a, P8-T16b, P8-T16c, P8-T16d, P8-T16e, P8-T16f, P8-T16g, P8-T16h, P8-T16i
+- Bağımlılık: Faz 7 çıkış kapısı, P8-T01…P8-T15, P8-T16a, P8-T16b, P8-T16c, P8-T16d, P8-T16e, P8-T16f, P8-T16g, P8-T16h, P8-T16i, P8-T16j
 - Referans: §4, `00 §6`
 - Dosyalar: `docs/release/1.0-checklist.md`, `.github/workflows/release.yml`
 - İş: tüm fazların E2E paketlerinin birlikte koşusu, `00 §6` performans ölçümleri, 0.x → 1.0 yükseltme testi, güvenlik paketi tekrar koşusu, sürüm notları, imzalı imajlar ve npm yayınları.
