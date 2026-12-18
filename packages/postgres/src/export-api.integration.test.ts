@@ -2,7 +2,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { v } from '@oxog/vld'
-import { createApiKeyToken, createIdentitySessions, createWrongformKernel, emptySchema, eventEnvelopeSchema, EventProcessor, newId, runCoreMigrations, WfError } from '@wrongform/kernel'
+import { createApiKeyToken, createIdentitySessions, createRateLimiter, createWrongformKernel, emptySchema, eventEnvelopeSchema, EventProcessor, newId, runCoreMigrations, WfError } from '@wrongform/kernel'
 import {
   createExportScheduleRoutes, createFileAccessRoutes, createFormEmailRenderer, createHttpApp, createLocalStorage, createResponseExportJob, createResponseExportRoutes, createTenantAuthenticator, registerResponseExportNotice, sessionCookies,
 } from '@wrongform/server'
@@ -55,6 +55,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('creates and downloads 
       const options = { database, kernel, storage, masterKey, publicUrl: origin }
       const authorization = kernel.authorization ?? expect.unreachable('Missing authorization')
       const app = createHttpApp({ version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
+        rateLimiter: createRateLimiter(database, { secret: masterKey }),
         security: { requests: kernel.requests, publicUrl: origin, authenticate: createTenantAuthenticator({ database, sessions,
           resolvePermissions: authorization.resolvePermissions }) },
         routes: [...createResponseExportRoutes(options), ...createFileAccessRoutes(options),
@@ -75,6 +76,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('creates and downloads 
       const key = 'fixture-selected-csv'
       const created = await request(collection, headers, input, key)
       expect(created.status).toBe(202)
+      expect(created.headers.get('ratelimit-limit')).toBe('12')
       const requested = accepted.parse(await created.json())
       const status = `/api/v1/exports/${requested.id}`
       const content = status + '/content'
@@ -173,6 +175,9 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('creates and downloads 
       expect(nextPage.items.map(item => item.id)).toEqual([requested.id])
       expect(nextPage.nextCursor).toBeNull()
       const openApi = v.object({ paths: v.record(v.unknown()) }).parse(await (await request('/api/v1/openapi.json')).json())
+      expect(openApi.paths['/api/v1/forms/{id}/exports']).toMatchObject({
+        post: { responses: { '429': { headers: { 'Retry-After': { schema: { type: 'string' } } } } } },
+      })
       expect(openApi.paths['/api/v1/exports/{id}/download']).toMatchObject({
         get: { responses: { '200': { content: { 'application/octet-stream': {} } } } },
       })
@@ -229,6 +234,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('creates and downloads 
         [tenantId, schedule.id])).toEqual([{ type: 'export.schedule_created' }, { type: 'export.schedule_updated' }, { type: 'export.schedule_updated' }])
       const apiCreated = await request(collection, apiHeaders, input, 'api-export-fixture')
       expect(apiCreated.status).toBe(202)
+      expect(apiCreated.headers.get('ratelimit-remaining')).toBe('11')
       const own = accepted.parse(await apiCreated.json())
       expect((await request(`/api/v1/exports/${own.id}`)).status).toBe(404)
       await job.handle({ tenantId, exportId: own.id }, new AbortController().signal)
@@ -282,6 +288,25 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('creates and downloads 
       const faultyPath = `/api/v1/exports/${faultyJob.id}`
       expect(await (await request(faultyPath)).json()).toMatchObject({ status: 'failed', failureCode: 'export.transform_failed' })
       expect((await request(faultyPath + '/url')).status).toBe(404)
+
+      expect(faulty.headers.get('ratelimit-remaining')).toBe('3')
+      for (const remaining of ['2', '1', '0']) {
+        const replay = await request(collection, headers, input, key)
+        expect(replay.status).toBe(202)
+        expect(replay.headers.get('ratelimit-remaining')).toBe(remaining)
+        expect(await replay.json()).toEqual({ id: requested.id, status: 'queued' })
+      }
+      const exhausted = await request(collection, headers, input, 'after-export-budget')
+      expect(exhausted.status).toBe(429)
+      expect(await exhausted.json()).toMatchObject({ code: 'rate_limited' })
+      expect(exhausted.headers.get('retry-after')).toMatch(/^[1-9][0-9]*$/u)
+      expect(await pool.query('SELECT id FROM core.exports WHERE tenant_id = $1', [tenantId])).toHaveLength(5)
+      expect(await pool.query("SELECT id FROM core.outbox WHERE tenant_id = $1 AND type = 'core.export_requested'", [tenantId])).toHaveLength(5)
+      expect((await request(collection)).status).toBe(200)
+      expect((await request(faultyPath)).status).toBe(200)
+      const otherTenant = await request(collection, { ...switched, origin, 'x-wf-csrf': otherSession.csrfToken }, input, 'other-export-budget')
+      expect(otherTenant.status).toBe(404)
+      expect(otherTenant.headers.get('ratelimit-remaining')).toBe('11')
     } finally { await realKernel.stop(); await rm(root, { recursive: true, force: true }) }
   })
 })

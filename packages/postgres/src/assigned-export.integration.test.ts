@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { v } from '@oxog/vld'
 import { responseExportAcceptedSchema, responseExportLinkSchema } from '@wrongform/builder-core/query'
-import { createIdentitySessions, createWrongformKernel, emptySchema, eventEnvelopeSchema, EventProcessor, newId, Outbox, runCoreMigrations } from '@wrongform/kernel'
+import { createIdentitySessions, createRateLimiter, createWrongformKernel, emptySchema, eventEnvelopeSchema, EventProcessor, newId, Outbox, runCoreMigrations } from '@wrongform/kernel'
 import type { TenantContentRouter } from '@wrongform/kernel'
 import { createFormEmailRenderer, createHttpApp, createLocalStorage, createResponseExportJob, createResponseExportRoutes,
   createTenantAuthenticator, createTenantSettingsRoutes, registerResponseExportNotice } from '@wrongform/server'
@@ -71,6 +71,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('exports selected respo
       } } }
       const resolvePermissions = kernel.authorization?.resolvePermissions ?? expect.unreachable('Expected authorization')
       const app = createHttpApp({ version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
+        rateLimiter: createRateLimiter(primary, { secret: masterKey }),
         security: { requests: kernel.requests, publicUrl, authenticate: createTenantAuthenticator({
           database: primary, sessions: createIdentitySessions(primary, { masterKey }), resolvePermissions,
         }) },
@@ -89,11 +90,15 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('exports selected respo
       expect(await (await get(collection)).json()).toEqual({ items: [], nextCursor: null, formats: ['csv'] })
       const initial = await post('fixture-export')
       expect(initial.status, await initial.clone().text()).toBe(202)
+      expect(initial.headers.get('ratelimit-remaining')).toBe('10')
       const queued = responseExportAcceptedSchema.parse(await initial.json())
       expect(await (await post('fixture-export')).json()).toEqual(queued)
       const location = '/api/v1/exports/' + queued.id
       expect(await (await get(location)).json()).toMatchObject({ status: 'queued', formId })
       expect(await target.query("SELECT id FROM core.outbox WHERE tenant_id = $1 AND type = 'core.export_requested'", [tenantId])).toHaveLength(1)
+      expect(await source.query("SELECT sum(count)::integer AS total FROM core.rate_limit_buckets WHERE key LIKE 'response-export-create:%'"))
+        .toEqual([{ total: 3 }])
+      expect(await target.query("SELECT key FROM core.rate_limit_buckets WHERE key LIKE 'response-export-create:%'")).toEqual([])
 
       const payload = { tenantId, exportId: queued.id }
       const signal = new AbortController().signal

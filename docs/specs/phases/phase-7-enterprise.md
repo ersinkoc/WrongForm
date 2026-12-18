@@ -5226,6 +5226,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Yüksek maliyetli işlemlerin kuyruk, sorgu sınırı, zaman aşımı ve izleme yolları kaynaklarıyla belgelenir. Dolu render kuyruğu yeni işi reddeder. Bekleyen iptal sıradan kalkar, boşalan yer yeniden kullanılabilir ve başlamamış iş çalışmaz. ASVS kapsamı mevcut kanıtlarla belirtilir.
 - Doğrulama: Sabit kataloğa karşı ASVS liste denetimi ve yerel belge bağlantıları geçti. Poppler dahil 30 hedefli test, iki PostgreSQL dışa aktarma senaryosu, genel `pnpm verify` kapsamında 3.385 test ve ayrı konteynerdeki üç eklenti CLI testi geçti. [Kaynak sınırları](../../security/resource-budgets.md)
 
+### P7-T16hc — Anlık dışa aktarma kuyruğuna kabulü sınırla
+- [x] Durum
+- Bağımlılık: P7-T16hb, P3-T10c2c1
+- Referans: §2.9, `07 §4.6`, ADR 0440, ADR 1485
+- Dosyalar: Dışa aktarma HTTP ucu, ortak istek sınırı ve PostgreSQL senaryoları, API ve güvenlik belgeleri
+- Kabul kriterleri: Anlık POST, kuruluş ve kimlik başına on dakikada 12 isteği kabul eder. Sınırdan sonraki POST, `429` ve `Retry-After` döndürür ve bir iş veya olay yazmaz. Kabul edilen tekrar aynı işi döndürür. Kuruluşlar, API anahtarları, iş okuma ve zamanlanmış dışa aktarma kendi kapsamlarında kalır.
+- Doğrulama: Gerçek HTTP ve PostgreSQL senaryosu sınırı, tekrar kaydını, OpenAPI başlığını ve reddin ardından değişmeyen iş ve outbox sayılarını doğruladı. Atanmış hedefin sayacı birincilde kaldı. Dokuz PostgreSQL testi, genel `pnpm verify` kapsamında 3.385 test ve ayrı konteynerdeki üç eklenti CLI testi geçti.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.

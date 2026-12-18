@@ -18,7 +18,7 @@ const ruleSchema = v.strictObject({
     'respondent-payment-intent-ip', 'respondent-payment-intent-session',
     'payment-provider-webhook-ip',
     'response-edit-options', 'respondent-edit-ip', 'correction-recovery-ip', 'correction-recovery-task', 'correction-recovery-recipient',
-    'document-render', 'document-batch', 'document-verify-ip', 'document-preview', 'pdf-source-upload',
+    'document-render', 'document-batch', 'document-verify-ip', 'document-preview', 'pdf-source-upload', 'response-export-create',
     'digitize-job', 'digitize-events', 'response-analysis-preview', 'tenant-script-preview-user', 'tenant-script-preview-tenant', 'workflow-tracking-ip', 'workflow-action-ip',
     'workflow-action-recovery-ip', 'workflow-action-recovery-task', 'workflow-action-recovery-recipient',
     'tracking-recovery-ip', 'tracking-recovery-response', 'tracking-recovery-recipient',

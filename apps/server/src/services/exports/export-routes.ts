@@ -114,7 +114,12 @@ export function createResponseExportRoutes({ kernel, storage, masterKey, publicU
   return [jsonBodyRoute({
     path: formPath, method: 'post', operationId: 'createResponseExport', summary: 'Queue an export of selected form responses',
     authentication: 'required', parameters: [formParameter, idempotencyKey], body: responseExportRequestSchema, maxBodyBytes: 65_536,
-    responses: { 202: { description: 'Queued export', schema: responseExportAcceptedSchema, headers: { Location: v.string() } } },
+    rateLimit: (_request, { tenantId, actor }) => tenantId && actor
+      ? { namespace: 'response-export-create', subject: `${tenantId}:${actor.kind}:${actor.id}`, limit: 12, windowMs: 600_000 } : null,
+    responses: {
+      202: { description: 'Queued export', schema: responseExportAcceptedSchema, headers: { Location: v.string() } },
+      429: { description: 'Manual export request budget exhausted', headers: { 'Retry-After': v.string() } },
+    },
   }, async ({ request, params }, { format, transformer, ...query }) => {
     const formId = formIdSchema.parse(params.id)
     const result = await withWriteScope(async (tx, scope, authority) => {
