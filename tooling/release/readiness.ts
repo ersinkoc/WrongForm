@@ -9,6 +9,7 @@ import { verifyLinuxBrowserEvidence } from './linux-browser-evidence.ts'
 import { verifyOfflineArchiveEvidence } from './offline-archive-evidence.ts'
 import type { OfflineArchiveEvidence } from './offline-archive-evidence.ts'
 import { verifyPadesEvidence } from './pades-evidence.ts'
+import { inspectPaymentSandboxEvidence } from './payment-sandbox-evidence.ts'
 import { readPluginInventory, verifyPluginCatalog } from './plugin-evidence.ts'
 import type { PluginInventory } from './plugin-evidence.ts'
 import { verifyQualityEvidence } from './quality-evidence.ts'
@@ -29,6 +30,7 @@ const workflowRun = v.object({
 })
 const runs = v.object({ workflow_runs: v.array(workflowRun) })
 const manualSelection = v.strictObject({ runId: v.number().int().positive().max(Number.MAX_SAFE_INTEGER), run: v.unknown() })
+const manualEvidence = v.strictObject({ stripe: v.unknown().exactOptional(), iyzico: v.unknown().exactOptional(), reader: v.unknown().exactOptional() })
 
 const architectures = ['arm64', 'x64'] as const
 const desktopSafariInput = v.strictObject({ arm64: v.unknown().optional(), x64: v.unknown().optional() })
@@ -103,6 +105,7 @@ interface ReadinessInput {
   readonly capacityEvidence?: ManualEvidence
   readonly helmUpgradeEvidence?: ManualEvidence & { readonly verification?: unknown }
   readonly offlineArchiveEvidence?: OfflineArchiveEvidence
+  readonly manualEvidence?: unknown
 }
 
 function workflowCheck(candidate: string, repository: string, run: v.infer<typeof workflowRun> | undefined,
@@ -209,6 +212,27 @@ function checkHelmUpgrade(candidate: string, repository: string, input: Readines
   return { ...run, ...report }
 }
 
+function checkOperatorEvidence(input: unknown, candidate: string, runId: number | undefined, padesDirectory: string | undefined) {
+  const parsed = manualEvidence.safeParse(input === undefined ? {} : input)
+  const reader = parsed.success ? parsed.data.reader : undefined
+  const { reader: reviewed, ...pades } = {
+    reader: undefined,
+    ...verifyPadesEvidence(runId === undefined ? undefined : padesDirectory, candidate, runId, reader === undefined ? undefined : { input: reader }),
+  }
+  function paymentState(provider: 'stripe' | 'iyzico') {
+    if (!parsed.success) return 'invalid'
+    const report = parsed.data[provider]
+    return report === undefined ? 'missing' : inspectPaymentSandboxEvidence(report, provider, candidate).state
+  }
+  function readerState() {
+    if (!parsed.success) return 'invalid'
+    if (reader === undefined) return 'missing'
+    return reviewed?.state ?? 'unverified'
+  }
+  const checks = { stripe: paymentState('stripe'), iyzico: paymentState('iyzico'), reader: readerState() }
+  return { pades, manualAcceptance: { checks, passed: Object.values(checks).every(state => state === 'passed') } }
+}
+
 export function inspectReadiness(input: ReadinessInput) {
   const candidate = commit.parse(input.candidate)
   const repository = repositoryName.parse(input.repository)
@@ -228,7 +252,7 @@ export function inspectReadiness(input: ReadinessInput) {
   )
   const offlineArchive = verifyOfflineArchiveEvidence(input.offlineArchiveEvidence, candidate, runId, quality.checks.pdf.images)
   const securityReports = verifySecurityEvidence(input.candidateSecurityReports, candidate, runId)
-  const pades = verifyPadesEvidence(runId === undefined ? undefined : input.padesDirectory, candidate, runId)
+  const { pades, manualAcceptance } = checkOperatorEvidence(input.manualEvidence, candidate, runId, input.padesDirectory)
   const plugins = checkPlugins(candidate, repository, input.pluginEvidence)
   const capacity = checkCapacity(candidate, repository, input.capacityEvidence)
   const helmUpgrade = checkHelmUpgrade(candidate, repository, input.helmUpgradeEvidence,
@@ -241,7 +265,9 @@ export function inspectReadiness(input: ReadinessInput) {
     nativeIos.state === 'passed' && pades.state === 'passed' && offlineArchive.state === 'passed' && plugins.state === 'passed' && securityReports.passed &&
     security?.state === 'passed' && phase7Exit.passed && features.every(task => task.state === 'passed')
   const automatedAcceptancePassed = sourceAndCiPassed && capacity.state === 'passed' && helmUpgrade.state === 'passed'
-  return { candidate, sourceAndCiPassed, automatedAcceptancePassed, ci, desktopSafari, linuxBrowsers, nativeIos, sdk, quality, capacity, helmUpgrade,
+  const candidateAcceptancePassed = automatedAcceptancePassed && manualAcceptance.passed
+  return { candidate, sourceAndCiPassed, automatedAcceptancePassed, manualAcceptance, candidateAcceptancePassed,
+    ci, desktopSafari, linuxBrowsers, nativeIos, sdk, quality, capacity, helmUpgrade,
     pades, offlineArchive, plugins, security, securityReports, phase7Exit, features }
 }
 
@@ -290,6 +316,9 @@ export function markdownReport(report: ReadinessReport): string {
     ...Object.entries(report.securityReports.checks).map(([name, result]) => `  - ${name} · ${result.state}`),
     `- PAdES evidence package · ${report.pades.state}`,
     ...(report.pades.state === 'passed' ? [`  - ${report.pades.profiles.join(', ')} · ${report.pades.fileCount} files`] : []),
+    `- Stripe sandbox · ${report.manualAcceptance.checks.stripe}`,
+    `- iyzico sandbox · ${report.manualAcceptance.checks.iyzico}`,
+    `- Adobe Acrobat Reader review · ${report.manualAcceptance.checks.reader}`,
     `- Offline image archive rehearsal · ${report.offlineArchive.state}`,
     `- ${pluginRun} · ${plugins.state}`,
     ...(catalog?.failed ? [`  - ${catalog.count} packages · kernel ${catalog.kernel}`, ...catalog.failed.map(name => `  - ${name} · failed`)] : []),
@@ -301,7 +330,8 @@ export function markdownReport(report: ReadinessReport): string {
     '',
     report.sourceAndCiPassed ? 'Source and CI gates passed.' : 'Source or CI gates are open.',
     report.automatedAcceptancePassed ? 'Automated acceptance passed.' : 'Automated acceptance is open.',
-    'See the release checklist for the other acceptance and publication evidence.', '',
+    report.candidateAcceptancePassed ? 'Candidate acceptance passed.' : 'Candidate acceptance is open.',
+    'See the release checklist for publication evidence.', '',
   ].join('\n')
 }
 
@@ -338,9 +368,9 @@ function loadManualEvidence(directory: string, selectionFile: string, reportFile
 
 function main(args: readonly string[]) {
   const [sha, repository, runsPath, reportPath, safariDirectory, sdkDirectory, qualityDirectory, pluginDirectory, padesDirectory,
-    iosDirectory, securityDirectory, capacityDirectory, helmDirectory, archiveDirectory, pluginRunPath, iosRunPath, extra] = args
+    iosDirectory, securityDirectory, capacityDirectory, helmDirectory, archiveDirectory, pluginRunPath, iosRunPath, manualEvidencePath, extra] = args
   if (!sha || !repository || !runsPath || extra !== undefined) {
-    throw new Error('Usage: node tooling/release/readiness.ts COMMIT OWNER/REPO CI_RUNS_JSON [REPORT_JSON] [SAFARI_ARTIFACTS_DIR] [SDK_ARTIFACTS_DIR] [QUALITY_ARTIFACTS_DIR] [PLUGIN_ARTIFACTS_DIR] [PADES_ARTIFACTS_DIR] [IOS_ARTIFACTS_DIR] [SECURITY_ARTIFACTS_DIR] [CAPACITY_ARTIFACTS_DIR] [HELM_ARTIFACTS_DIR] [OFFLINE_ARCHIVE_ARTIFACTS_DIR] [PLUGIN_RUN_JSON] [IOS_RUN_JSON]')
+    throw new Error('Usage: node tooling/release/readiness.ts COMMIT OWNER/REPO CI_RUNS_JSON [REPORT_JSON] [SAFARI_ARTIFACTS_DIR] [SDK_ARTIFACTS_DIR] [QUALITY_ARTIFACTS_DIR] [PLUGIN_ARTIFACTS_DIR] [PADES_ARTIFACTS_DIR] [IOS_ARTIFACTS_DIR] [SECURITY_ARTIFACTS_DIR] [CAPACITY_ARTIFACTS_DIR] [HELM_ARTIFACTS_DIR] [OFFLINE_ARCHIVE_ARTIFACTS_DIR] [PLUGIN_RUN_JSON] [IOS_RUN_JSON] [MANUAL_EVIDENCE_JSON]')
   }
   const candidate = commit.parse(sha)
   const spec = (file: string) => execFileSync('git', ['show', `${candidate}:docs/specs/phases/${file}`], { encoding: 'utf8' })
@@ -362,6 +392,7 @@ function main(args: readonly string[]) {
     ...(sdkDirectory && { sdkDirectory }),
     ...(qualityDirectory && { qualityDirectory }),
     ...(padesDirectory && { padesDirectory }),
+    ...(manualEvidencePath && { manualEvidence: loadEvidence(manualEvidencePath) }),
     ...(securityDirectory && { candidateSecurityReports: {
       advisories: loadEvidence(join(securityDirectory, 'wrongform-production-advisories.json')),
       passiveHttp: loadEvidence(join(securityDirectory, 'wrongform-zap.json')),
@@ -376,7 +407,7 @@ function main(args: readonly string[]) {
   })
   if (reportPath) writeFileSync(reportPath, JSON.stringify(report, null, 2) + '\n')
   process.stdout.write(markdownReport(report))
-  if (!report.automatedAcceptancePassed) process.exitCode = 1
+  if (!report.candidateAcceptancePassed) process.exitCode = 1
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) main(process.argv.slice(2))

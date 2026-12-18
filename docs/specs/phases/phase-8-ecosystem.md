@@ -1424,9 +1424,17 @@ CI, derlenmiş siteyi bir alt dizinde tarayıcıyla açar. Her iki dilde rehber,
 - Kabul kriterleri: Altı ekran ortak ve atanmış veritabanlarında 320 CSS piksel genişlikte ölçülür. Bu görevi içeren adayda eksik veya yinelenen ölçüm raporu geçersiz kılar. Belge düzeyinde yatay taşma varsa prova ve adayın erişilebilirlik kontrolü başarısız olur. Önceki raporlar kendi axe ve klavye kapsamlarını gösterir.
 - Doğrulama: Paketli HTTPS uygulamasında 12 ölçümde belge genişliği 320 piksel kaldı. 24 axe taraması bulgusuzdu ve iki klavye provasında odak açıcıya döndü. Sürüm denetleyicisi taşmayı, eksik ya da yinelenen ölçümü ve tutarsız belge genişliğini reddetti.
 
+### P8-T16ah — Ödeme ve Acrobat Reader kanıtlarını aday denetimine bağla
+- [x] Durum
+- Bağımlılık: P8-T06k, P8-T07l, P8-T16p
+- Referans: §4, ADR 1498, ADR 1547, ADR 1565, 1.0 sürüm kontrol listesi
+- Dosyalar: sürüm adayı denetleyicisi, GitHub iş akışı, çıkış kontrol listesi ve testler
+- Kabul kriterleri: Aday denetimi Stripe ve iyzico sandbox raporlarını aynı commit için doğrular. Acrobat Reader incelemesi aynı CI koşusuna ve doğrulanmış PAdES paketine bağlıdır. Üçü de geçerli olmadan aday kabul edilmez. Otomatik kontrollerin sonucu ve üç kanıtın durumu raporda ayrı ayrı görünür.
+- Doğrulama: 33 odaklı test geçti. `897b02d4` GitHub koşusunun PDF, PAdES ve imzalı arşiv kanıtları CLI ile doğrulandı. Eksik belgeler ve geçersiz ödeme ve Reader kayıtları adayın kabulünü açık bıraktı. [GitHub CI](https://github.com/ersinkoc/WrongForm/actions/runs/50351100934)
+
 ### P8-T16 — 1.0 sürüm kontrol listesi
 - [ ] Durum
-- Bağımlılık: Faz 7 çıkış kapısı, P8-T01…P8-T15, P8-T16a, P8-T16b, P8-T16c, P8-T16d, P8-T16e, P8-T16f, P8-T16g, P8-T16h, P8-T16i, P8-T16j, P8-T16k, P8-T16l, P8-T16m, P8-T16n, P8-T16o, P8-T16p, P8-T16q, P8-T16r, P8-T16s, P8-T16t, P8-T16u, P8-T16v, P8-T16w, P8-T16x, P8-T16y, P8-T16z, P8-T16aa, P8-T16ab, P8-T16ac, P8-T16ad, P8-T16ae, P8-T16af, P8-T16ag
+- Bağımlılık: Faz 7 çıkış kapısı, P8-T01…P8-T15, P8-T16a, P8-T16b, P8-T16c, P8-T16d, P8-T16e, P8-T16f, P8-T16g, P8-T16h, P8-T16i, P8-T16j, P8-T16k, P8-T16l, P8-T16m, P8-T16n, P8-T16o, P8-T16p, P8-T16q, P8-T16r, P8-T16s, P8-T16t, P8-T16u, P8-T16v, P8-T16w, P8-T16x, P8-T16y, P8-T16z, P8-T16aa, P8-T16ab, P8-T16ac, P8-T16ad, P8-T16ae, P8-T16af, P8-T16ag, P8-T16ah
 - Referans: §4, `00 §6`
 - Dosyalar: `docs/release/1.0-checklist.md`, `.github/workflows/release.yml`
 - İş: tüm fazların E2E paketlerinin birlikte koşusu, `00 §6` performans ölçümleri, 0.x → 1.0 yükseltme testi, güvenlik paketi tekrar koşusu, sürüm notları, imzalı imajlar ve npm yayınları.

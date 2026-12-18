@@ -23,6 +23,10 @@ on:
         description: Manual Native iOS Safari run ID for the candidate (leave empty for automatic lookup)
         type: string
         required: false
+      manual_evidence:
+        description: JSON object with sanitized Stripe, iyzico and Acrobat Reader reports (optional for rehearsal)
+        type: string
+        required: false
 
 permissions:
   contents: read
@@ -196,15 +200,21 @@ jobs:
         env:
           PLUGIN_RUN: ${{ inputs.plugin_run }}
           IOS_RUN: ${{ inputs.ios_run }}
+          MANUAL_EVIDENCE: ${{ inputs.manual_evidence }}
         run: |
           plugin_selection=
           ios_selection=
+          manual_report=
           if [[ -n "$PLUGIN_RUN" ]]; then plugin_selection="$RUNNER_TEMP/plugin-run.json"; fi
           if [[ -n "$IOS_RUN" ]]; then ios_selection="$RUNNER_TEMP/ios-run.json"; fi
+          if [[ -n "$MANUAL_EVIDENCE" ]]; then
+            manual_report=$(mktemp "$RUNNER_TEMP/wrongform-manual-evidence.XXXXXX")
+            printf '%s' "$MANUAL_EVIDENCE" > "$manual_report"
+          fi
           node tooling/release/readiness.ts "$CANDIDATE_SHA" "$GITHUB_REPOSITORY" \
             "$RUNNER_TEMP/ci-runs.json" "$RUNNER_TEMP/wrongform-release-candidate.json" "$RUNNER_TEMP/native-safari" \
             "$RUNNER_TEMP/sdk-release" "$RUNNER_TEMP/quality" "$RUNNER_TEMP/plugins" "$RUNNER_TEMP/pades" "$RUNNER_TEMP/native-ios" \
-            "$RUNNER_TEMP/security" "$RUNNER_TEMP/capacity" "$RUNNER_TEMP/helm" "$RUNNER_TEMP/archive" "$plugin_selection" "$ios_selection" \
+            "$RUNNER_TEMP/security" "$RUNNER_TEMP/capacity" "$RUNNER_TEMP/helm" "$RUNNER_TEMP/archive" "$plugin_selection" "$ios_selection" "$manual_report" \
             | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always() && steps.readiness.outcome != 'skipped'

@@ -182,12 +182,14 @@ const audit = (workflow_runs: unknown[] = [run], security = phase7, features = p
   nativeIos = iosEvidence, candidateSecurityReports = prepareSecurityFixture(),
   capacityEvidence?: { readonly runId: number; readonly run: unknown; readonly report?: unknown },
   helmUpgradeEvidence?: { readonly runId: number; readonly run: unknown; readonly report?: unknown; readonly verification?: unknown },
-  archiveEvidence: Parameters<typeof inspectReadiness>[0]['offlineArchiveEvidence'] = offlineArchiveEvidence) =>
+  archiveEvidence: Parameters<typeof inspectReadiness>[0]['offlineArchiveEvidence'] = offlineArchiveEvidence,
+  manualEvidence?: unknown) =>
   inspectReadiness({ candidate, repository,
   phase7: security, phase8: features, response: { workflow_runs }, desktopSafariReports, sdkDirectory: sdk, qualityDirectory: quality,
   pluginEvidence: { directory: plugins, inventory: pluginInventory }, padesDirectory: pades, nativeIos, candidateSecurityReports,
     ...(capacityEvidence && { capacityEvidence }), ...(helmUpgradeEvidence && { helmUpgradeEvidence }),
     ...(archiveEvidence && { offlineArchiveEvidence: archiveEvidence }),
+    ...(manualEvidence !== undefined && { manualEvidence }),
   })
 
 describe('release candidate readiness', () => {
@@ -262,6 +264,8 @@ describe('release candidate readiness', () => {
     const report = auditCapacity(capacityRun, measurement)
     expect(report.sourceAndCiPassed).toBe(true)
     expect(report.automatedAcceptancePassed).toBe(true)
+    expect(report.candidateAcceptancePassed).toBe(false)
+    expect(report.manualAcceptance).toEqual({ passed: false, checks: { stripe: 'missing', iyzico: 'missing', reader: 'missing' } })
     expect(report.capacity).toMatchObject({ state: 'passed', id: 104, responses: 50_000_000 })
     expect(markdownReport(report)).toContain('[Installation capacity run 104](https://github.com/ersinkoc/WrongForm/actions/runs/104) · passed')
   })
@@ -487,6 +491,44 @@ describe('release candidate readiness', () => {
     expect(check(review)).toMatchObject({ state: 'passed', reader: { state: 'passed', commit: candidate, ciRunId: run.id,
       manifestSha256: review.manifestSha256,
       reviewedAt: review.reviewedAt, readerVersion: review.readerVersion, os: review.os } })
+
+    function payment(provider: 'stripe' | 'iyzico', amountMinor: number, currency: string) {
+      return {
+        provider, mode: 'sandbox', headSha: candidate, sourceClean: true, completedAt: '2026-03-16T08:30:12.000Z',
+        unpaidStatus: 402, changedPriceStatus: 402, storedResponses: 1,
+        payment: { amountMinor, currency, refundedMinor: amountMinor, status: 'refunded' },
+        refunds: [125, amountMinor - 125].map(amount => ({ amountMinor: amount, currency, status: 'succeeded' })),
+      }
+    }
+    const stripe = payment('stripe', 500, 'EUR')
+    const iyzico = payment('iyzico', 525, 'TRY')
+    const checks = { stripe, iyzico, reader: review }
+    const inspect = (manualEvidence: unknown, pades = readerDirectory, capacity = measurement) =>
+      audit(undefined, undefined, undefined, undefined, undefined, undefined, undefined, pades,
+        undefined, undefined, { runId: capacityRun.id, run: capacityRun, report: capacity }, helmEvidence, undefined, manualEvidence)
+    const accepted = inspect(checks)
+    expect(accepted).toMatchObject({ automatedAcceptancePassed: true, candidateAcceptancePassed: true,
+      manualAcceptance: { passed: true, checks: { stripe: 'passed', iyzico: 'passed', reader: 'passed' } } })
+    expect(markdownReport(accepted)).toContain('Candidate acceptance passed.')
+    expect(markdownReport(accepted)).not.toContain(review.os)
+    for (const [evidence, expected] of [
+      [{ stripe, reader: review }, { iyzico: 'missing' }],
+      [{ ...checks, stripe: { ...stripe, headSha: 'b'.repeat(40) } }, { stripe: 'mismatch' }],
+      [{ ...checks, stripe: { ...stripe, mode: 'recorded' } }, { stripe: 'invalid' }],
+      [{ ...checks, iyzico: { ...iyzico, storedResponses: 2 } }, { iyzico: 'failed' }],
+      [{ ...checks, reader: { ...review, ciRunId: 99 } }, { reader: 'mismatch' }],
+      [{ ...checks, reader: { ...review, bt: { ...review.bt, timestampValid: false } } }, { reader: 'failed' }],
+      [null, { stripe: 'invalid', iyzico: 'invalid', reader: 'invalid' }],
+    ] as const) {
+      expect(inspect(evidence)).toMatchObject({ automatedAcceptancePassed: true, candidateAcceptancePassed: false,
+        manualAcceptance: { passed: false, checks: expected } })
+    }
+    expect(inspect(checks, join(temporary, 'missing-pades-for-manual-review'))).toMatchObject({
+      candidateAcceptancePassed: false, manualAcceptance: { checks: { reader: 'unverified' } },
+    })
+    expect(inspect(checks, readerDirectory, { ...measurement, sourceClean: false })).toMatchObject({
+      candidateAcceptancePassed: false, automatedAcceptancePassed: false, manualAcceptance: { passed: true },
+    })
 
     for (const mismatch of [{ commit: 'b'.repeat(40) }, { ciRunId: run.id + 1 }, { manifestSha256: '0'.repeat(64) },
       { bb: { ...review.bb, signerFingerprintSha256: review.bt.signerFingerprintSha256 } },
