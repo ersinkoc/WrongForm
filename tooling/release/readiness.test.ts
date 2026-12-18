@@ -668,6 +668,24 @@ describe('release candidate readiness', () => {
     expect(inspect('reflow-repeated-scenario', [...others, others[0]]).state).toBe('invalid')
   })
 
+  it('requires a packaged certificate replacement and signed PDF proof for current candidates', () => {
+    const signing = { validUploadStatus: 204, expiredReplacementStatus: 422, originalCertificateSigned: true,
+      popplerSignatureValid: true, documentSha256: 'a'.repeat(64) }
+    const currentFeatures = phase8 + '\n\n### P8-T07p — Packaged signing\n- [x] Durum\n'
+    function inspect(name: string, evidence?: unknown, features = currentFeatures) {
+      const directory = join(temporary, name)
+      prepareQualityFixture(directory, { 'wrongform-automatic-pdf-latency': evidence === undefined ? {} : { signing: evidence } })
+      return audit([run], phase7, features, reports, sdkDirectory, directory).quality.checks.pdf
+    }
+    expect(inspect('signing-legacy', undefined, phase8)).toMatchObject({ state: 'passed' })
+    expect(inspect('signing-required')).toMatchObject({ state: 'invalid' })
+    expect(inspect('signing-complete', signing)).toMatchObject({ state: 'passed', metrics: { signedDocuments: 1 } })
+    expect(inspect('signing-overwritten', { ...signing, expiredReplacementStatus: 204 })).toMatchObject({ state: 'invalid' })
+    expect(inspect('signing-wrong-identity', { ...signing, originalCertificateSigned: false })).toMatchObject({ state: 'invalid' })
+    expect(inspect('signing-unverified', { ...signing, popplerSignatureValid: false })).toMatchObject({ state: 'invalid' })
+    expect(inspect('signing-without-digest', { ...signing, documentSha256: '' })).toMatchObject({ state: 'invalid' })
+  })
+
   it('requires all three SDK archives from the selected CI run and verifies their bytes', () => {
     const auditSdk = (directory: string) => audit([run], phase7, phase8, reports, directory)
     expect(auditSdk(join(temporary, 'absent')).sdk.state).toBe('missing')

@@ -20,7 +20,15 @@ const engineReport = v.object({ results: v.array(v.object({
 const submitReport = v.object({
   submissionFields: v.literal(100), samples: v.literal(12), samplesMs: samples(12), submissionP95Ms: duration,
 })
-const pdfReport = v.object({ pages: v.literal(5), warmupMs: duration, samplesMs: samples(20), p95Ms: duration, images: imagePair })
+const packagedSigning = v.object({
+  validUploadStatus: v.literal(204), expiredReplacementStatus: v.literal(422),
+  originalCertificateSigned: v.literal(true), popplerSignatureValid: v.literal(true),
+  documentSha256: v.string().regex(/^[0-9a-f]{64}$/u),
+})
+const pdfReport = v.object({
+  pages: v.literal(5), warmupMs: duration, samplesMs: samples(20), p95Ms: duration, images: imagePair,
+  signing: packagedSigning.exactOptional(),
+})
 const placement = v.enum(['shared', 'assigned'])
 const tags = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22a', 'wcag22aa'] as const
 const accessibilityStage = v.enum(['sign-in', 'organization-confirmation', 'forms', 'editor', 'respondent', 'verification-dialog'])
@@ -60,7 +68,7 @@ function measurement(passed: boolean, metrics: Readonly<Record<string, number>>,
 }
 
 export function verifyQualityEvidence(directory: string | undefined, candidate: string, runId: number | undefined,
-  { requireReflow = false }: { readonly requireReflow?: boolean } = {}) {
+  { requireReflow = false, requirePackagedSigning = false }: { readonly requireReflow?: boolean; readonly requirePackagedSigning?: boolean } = {}) {
   function check<T>(file: string, schema: { parse(input: unknown): T }, verify: (report: T) => QualityCheck): QualityCheck {
     if (!directory) return { state: 'missing' }
     let contents: string
@@ -96,7 +104,8 @@ export function verifyQualityEvidence(directory: string | undefined, candidate: 
     }),
     pdf: check('wrongform-automatic-pdf-latency', pdfReport, report => {
       if (percentile(report.samplesMs, 0.95) !== report.p95Ms) return { state: 'invalid' }
-      return measurement(report.p95Ms < 3000, { p95Ms: report.p95Ms }, report.images)
+      if (requirePackagedSigning && !report.signing) return { state: 'invalid' }
+      return measurement(report.p95Ms < 3000, { p95Ms: report.p95Ms, ...(report.signing && { signedDocuments: 1 }) }, report.images)
     }),
     accessibility: check('wrongform-packaged-accessibility', accessibilityReport, report => {
       const scenarios = new Set(report.results.map(({ placement, stage, width }) => `${placement}/${stage}/${width}`))

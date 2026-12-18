@@ -8,6 +8,7 @@ import type { FormSchema } from '@wrongform/sdk'
 import { companyApplication } from './company-form.fixture.ts'
 import { withCompanyInstallation } from './company-installation.e2e.ts'
 import { checkPackagedLocalization } from './packaged-localization.e2e.ts'
+import { checkPackagedSigning } from './packaged-signing.e2e.ts'
 
 const [reportPath, localizationReportPath] = process.argv.slice(2)
 const { WRONGFORM_IMAGE: applicationImage, WRONGFORM_RENDERER_IMAGE: rendererImage } = process.env
@@ -85,11 +86,15 @@ await withCompanyInstallation(async fixture => {
   for (let count = 0; count < sampleCount; count++) samplesMs.push(await produce())
   const p95Ms = samplesMs.toSorted((a, b) => a - b)[Math.ceil(samplesMs.length * 0.95) - 1]
   if (p95Ms === undefined) throw new Error('No automatic PDF latency samples were collected')
-  await writeFile(reportPath, JSON.stringify({ ...source, images, pages, limitMs, warmupMs, samplesMs, p95Ms }, null, 2) + '\n')
+  const measurement = { ...source, images, pages, limitMs, warmupMs, samplesMs, p95Ms }
+  await writeFile(reportPath, JSON.stringify(measurement, null, 2) + '\n')
   process.stdout.write(`Automatic A4 PDF P95 ${p95Ms.toFixed(2)} ms across ${sampleCount} samples.\n`)
   expect(p95Ms).toBeLessThan(limitMs)
   if (localizationReportPath) {
     const localization = await checkPackagedLocalization(fixture)
     await writeFile(localizationReportPath, JSON.stringify({ ...source, images, ...localization }, null, 2) + '\n')
   }
+  const signing = await checkPackagedSigning(fixture, form.id, submissionId)
+  await writeFile(reportPath, JSON.stringify({ ...measurement, signing }, null, 2) + '\n')
+  process.stdout.write('Packaged PDF signing preserved the original certificate after refusing an expired replacement.\n')
 }, { rendererImage })

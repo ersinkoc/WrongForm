@@ -693,7 +693,7 @@ CI, derlenmiş siteyi bir alt dizinde tarayıcıyla açar. Her iki dilde rehber,
 
 ### P8-T07 — E-imza
 - [ ] Durum
-- Bağımlılık: P8-T07i, P8-T07j, P8-T07k, P8-T07l, P8-T07m, P8-T07n, P8-T07o
+- Bağımlılık: P8-T07i, P8-T07j, P8-T07k, P8-T07l, P8-T07m, P8-T07n, P8-T07o, P8-T07p
 - Referans: §2.5
 - Dosyalar: `packages/plugin-sdk/src/providers.ts`, `plugins/signing-pades/*`, belge şablonu ayarı, doğrulama sayfası genişletmesi
 - İş: registry, PAdES-B-B ve B-T, görünür imza alanı, doğrulama sayfasında imza bilgisi.
@@ -808,6 +808,14 @@ CI, derlenmiş siteyi bir alt dizinde tarayıcıyla açar. Her iki dilde rehber,
 - Bağımlılık: P8-T07h, P8-T07n
 - Referans: §2.5, `06`, ADR 1410, önerilen ADR 1562
 - Kabul kriterleri: Yalnız kurulum yöneticisinin belirlediği tek genel HTTPS TSA adresi ve sabitlenmiş imzalayan sertifikası kullanılır. Zaman damgalı sağlayıcı yayımlanmış şablonda ayrı seçilir. Uç nokta yalnız RFC 3161 sorgusunu alır. Yönlendirme, özel adres, yanıt doğrulama hatası ve eksik yapılandırma PDF yayımını engeller. Yerel imza seçilmiş şablonlar mevcut davranışı sürdürür.
+
+### P8-T07p — Paketlenmiş kurulumda kuruluşun imzalı PDF akışını doğrula
+- [x] Durum
+- Bağımlılık: P8-T07n, P8-T16j
+- Referans: §2.5, ADR 1563, 1.0 çıkış kontrol listesi
+- Dosyalar: paketli PDF ve imza provaları, tarayıcı kurulum fikstürü, sürüm adayı rapor denetimi
+- Kabul kriterleri: Chromium geçerli sentetik kimliği yükler ve süresi dolan bir değişikliği reddeder. İşçi yayımlanmış şablonla PDF üretir. Poppler belge imzasını ve önceki imzalayanı doğrular. İstek sonuçları ve belge özeti gecikme raporunda yer alır. Aday denetimi eksik veya geçersiz kanıtı reddeder.
+- Doğrulama: Paketli provada yükleme 204, süresi dolan değişiklik 422 döndürdü. Poppler PDF’nin tamamının önceki sertifika ile imzalandığını doğruladı. İmzalama, 20 örnekten hesaplanan 1.967 ms PDF P95 ölçümünden sonra çalıştı. 31 sürüm adayı rapor testi geçti.
 
 ### P8-T08 — `locale-ee`
 - [x] Durum

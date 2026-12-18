@@ -100,6 +100,7 @@ export async function withCompanyInstallation<Result>(run: (fixture: {
   readonly webhookLog: () => string
   readonly inspectPdf: (pdf: Buffer) => string
   readonly inspectPdfWords: (pdf: Buffer) => string
+  readonly inspectPdfSignature: (pdf: Buffer) => string
 }) => Promise<Result>, { bothPlacements = false, rendererImage, https = false }: {
   bothPlacements?: boolean; rendererImage?: string; https?: boolean
 } = {}) {
@@ -209,6 +210,8 @@ export async function withCompanyInstallation<Result>(run: (fixture: {
         client, request: createWrongformRequest(clientOptions), webhookLog: () => compose(['logs', '--no-color', '--no-log-prefix', 'receiver']),
         inspectPdf: (pdf: Buffer) => compose(['exec', '-T', 'renderer', 'pdfinfo', '-f', '1', '-l', '5', '-'], pdf),
         inspectPdfWords: (pdf: Buffer) => compose(['exec', '-T', 'renderer', 'pdftotext', '-bbox', '-', '-'], pdf),
+        inspectPdfSignature: (pdf: Buffer) => compose(['exec', '-T', 'renderer', 'sh', '-ec',
+          'file=$(mktemp); trap \'rm -f -- "$file"\' EXIT; cat > "$file"; LC_ALL=C pdfsig -nocert -no-ocsp "$file"'], pdf),
         verifyStoredResponses(formId: string, ids: readonly string[]) {
           if (!bothPlacements) return
           const count = (database: string) => Number(psql(database, `SELECT count(*) FROM core.submissions

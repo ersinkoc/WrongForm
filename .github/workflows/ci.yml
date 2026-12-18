@@ -502,7 +502,7 @@ jobs:
           name: wrongform-archive-rehearsal
           path: ${{ runner.temp }}/wrongform-archive/
           if-no-files-found: error
-      - name: Check packaged PDF latency and localization
+      - name: Check packaged PDF latency, localization, and signing
         id: pdf-latency
         timeout-minutes: 4
         env:
