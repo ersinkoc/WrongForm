@@ -2950,6 +2950,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Doğrulama: CI'da çağrılan komut dört senaryoyu yerel PostgreSQL 19 imajıyla da çalıştırdı. Manifest doğrulaması, arşiv sağlama toplamı, işlem halinde geri yükleme ve doğrulama veritabanı temizliği geçti.
 - GitHub doğrulaması: `23f92527` ana dal koşusunun ilk PostgreSQL parçasında yedekleme ve geri yükleme adımı geçti. [CI işi](https://github.com/ersinkoc/WrongForm/actions/runs/50389460549/job/155467416061)
 
+### P7-T15f — Ayrı dosya yedeğinden özel PDF geri yüklemesini doğrula
+- [x] Durum
+- Bağımlılık: P7-T15d, P7-T15e
+- Referans: §2.8, ADR 0916, ADR 0918, ADR 1581
+- Dosyalar: PostgreSQL kurulum yedeği entegrasyon testi ve işletim kılavuzu
+- Kabul kriterleri: Veritabanının geri yüklenmesi özel PDF üstverisini korur. Yerel nesne kopyası yüklenene kadar indirme başarısız olur. Kopya yüklendiğinde yetkili kullanıcı doğru içeriği ve SHA-256 üstverisini alır. Oturumsuz istek reddedilir.
+- Doğrulama: Dört PostgreSQL 19 yedekleme testi geçti. Geri yüklenen sunucu bağımsız nesne kopyası eklenene kadar yetkili isteğe 404 döndürdü. Kopya sonrasında oturumsuz istek 401, yetkili istek özgün PDF baytları, SHA-256 ETag'i ve özel önbellek başlığıyla 200 aldı.
+
 ### P7-T16 — Güvenlik test paketi (çıkış kapısı)
 - [ ] Durum
 - Bağımlılık: P7-T01…P7-T15

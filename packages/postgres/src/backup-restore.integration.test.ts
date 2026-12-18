@@ -1,29 +1,61 @@
 import { createHash } from 'node:crypto'
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { appendAudit, createIdentitySessions, createWrongformKernel, newId, runCoreMigrations } from '@wrongform/kernel'
-import { createDraftRoutes, createFormRoutes, createHttpApp, createSessionAuthenticator, startServer } from '@wrongform/server'
+import { appendAudit, createIdentitySessions, createRateLimiter, createWrongformKernel, newId, runCoreMigrations } from '@wrongform/kernel'
+import type { DatabasePool } from '@wrongform/kernel'
+import { createDocumentReadRoutes, createDraftRoutes, createFormRoutes, createHttpApp, createLocalStorage, createSessionAuthenticator, startServer } from '@wrongform/server'
 import { expect, test } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { runInstallationCli } from './installation-cli-test-fixture.js'
 import { identityDatabase } from './identity-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
 
+async function seedPrivateDocument(pool: DatabasePool, tenantId: string, formId: string, roleId: string, root: string) {
+  const [version, submission, template, document, file] = [newId('fv'), newId('sub'), newId('dt'), newId('doc'), newId('fil')]
+  const bytes = Buffer.from('%PDF-1.7\nSynthetic backup fixture\n%%EOF\n')
+  const sha256 = createHash('sha256').update(bytes).digest('hex')
+  const storageKey = `t/${tenantId}/2026/12/${file}`
+  await createLocalStorage(root).put(storageKey, new Response(bytes).body ?? expect.unreachable(), { size: bytes.length, mime: 'application/pdf' })
+  await pool.transaction(async tx => {
+    await tx.query(`UPDATE core.roles SET permissions = permissions || ARRAY['submissions:read','documents:read']
+      WHERE tenant_id = $1 AND id = $2`, [tenantId, roleId])
+    await tx.query(`INSERT INTO core.form_versions (id, tenant_id, form_id, version, schema, schema_hash, plugin_lock, draft_rev, published_by)
+      SELECT $3, tenant_id, id, 1, draft_schema, 'fixture', '{}', 0, created_by FROM core.forms WHERE tenant_id = $1 AND id = $2`,
+    [tenantId, formId, version])
+    await tx.query(`INSERT INTO core.submissions (id, tenant_id, form_id, form_version_id, number, "values", meta)
+      VALUES ($1,$2,$3,$4,1,'{}','{}')`, [submission, tenantId, formId, version])
+    await tx.query(`INSERT INTO core.document_templates (id, tenant_id, form_id, name, kind, current_version)
+      VALUES ($1,$2,$3,'Backup fixture','auto',1)`, [template, tenantId, formId])
+    await tx.query(`INSERT INTO core.document_template_versions (tenant_id, template_id, version, definition)
+      VALUES ($1,$2,1,'{}')`, [tenantId, template])
+    await tx.query(`INSERT INTO core.files (id, tenant_id, adapter, storage_key, name, mime, size, sha256, status, owner_type, owner_id)
+      VALUES ($1,$2,'local',$3,'archived.pdf','application/pdf',$4,$5,'clean','document',$6)`, [file, tenantId, storageKey, bytes.length, sha256, document])
+    await tx.query(`INSERT INTO core.documents (id, tenant_id, submission_id, template_id, template_version, file_id, sha256, verify_code)
+      VALUES ($1,$2,$3,$4,1,$5,$6,$7)`, [document, tenantId, submission, template, file, sha256, document.slice(-10)])
+  })
+  return { document, file, storageKey, bytes, sha256 }
+}
+
 test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1' && process.env.WRONGFORM_PGDUMP_TESTS === '1')(
   'restores an intact archive into an empty database and preserves application grants', { timeout: 60_000 }, async () => {
     await withTestDatabase(async ({ pool: source, url: sourceUrl, connection }) => {
       await runCoreMigrations(source)
       const masterKey = Buffer.alloc(32, 219)
-      const { tenantId, formId, cookie } = await seedRealtimeForm(source, masterKey)
+      const { tenantId, formId, roleId, cookie } = await seedRealtimeForm(source, masterKey)
       const work = await mkdtemp(join(tmpdir(), 'wf-backup-restore-test-'))
       try {
         const sourceFile = join(work, 'source-url')
         const targetFile = join(work, 'target-url')
         const archive = join(work, 'snapshot')
+        const sourceStorage = join(work, 'original-objects')
+        const objectBackup = join(work, 'object-backup')
+        const restoredStorage = join(work, 'restored-objects')
+        const pdf = await seedPrivateDocument(source, tenantId, formId, roleId, sourceStorage)
         await writeFile(sourceFile, sourceUrl, { mode: 0o600 })
         const created = await runInstallationCli(['backup', 'create', '--database-url-file', sourceFile, '--output', archive])
         expect(created.code, created.stderr).toBe(0)
+        await cp(sourceStorage, objectBackup, { recursive: true })
         const restore = () => runInstallationCli(['backup', 'restore', '--database-url-file', targetFile, '--input', archive])
         await withTestDatabase(async ({ pool: target, url }) => {
           await writeFile(targetFile, url, { mode: 0o600 })
@@ -45,6 +77,10 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1' && process.env.WRONGFORM
           await writeFile(snapshot, archiveBytes)
           const manifest = join(archive, 'manifest.jsonl')
           const manifestBytes = await readFile(manifest)
+          expect(manifestBytes.toString('utf8').trimEnd().split('\n').slice(1).map(line => JSON.parse(line) as unknown)).toEqual([
+            { kind: 'object', id: pdf.file, tenantId, adapter: 'local', storageKey: pdf.storageKey,
+              size: String(pdf.bytes.length), sha256: pdf.sha256, status: 'clean' },
+          ])
           await writeFile(manifest, '{"kind":"backup","version":2}\n')
           const invalid = await restore()
           expect(invalid.code).not.toBe(0)
@@ -61,7 +97,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1' && process.env.WRONGFORM
           expect(restored.code, restored.stderr).toBe(0)
           expect(restored.stdout.includes(url)).toBe(false)
           expect(JSON.parse(restored.stdout)).toMatchObject({
-            totals: { tenants: '1', forms: '1' },
+            totals: { tenants: '1', forms: '1', submissions: '1', files: '1' },
             archive: { sha256: createHash('sha256').update(archiveBytes).digest('hex') },
           })
           expect(await target.query('SELECT id FROM core.forms WHERE tenant_id = $1 AND id = $2', [tenantId, formId])).toEqual([{ id: formId }])
@@ -78,7 +114,10 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1' && process.env.WRONGFORM
           const app = createHttpApp({
             version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
             security: { requests: kernel.requests, authenticate: createSessionAuthenticator({ sessions, resolvePermissions: authorization.resolvePermissions }) },
-            routes: [...createFormRoutes(kernel), ...createDraftRoutes(kernel)],
+            rateLimiter: createRateLimiter(database, { secret: masterKey }),
+            routes: [...createFormRoutes(kernel), ...createDraftRoutes(kernel), ...createDocumentReadRoutes({
+              kernel, masterKey, publicUrl: 'http://127.0.0.1', storage: { name: 'local', driver: createLocalStorage(restoredStorage) },
+            })],
           })
           const server = await startServer({ mode: 'api', http: { app, hostname: '127.0.0.1', port: 0 }, kernel, async closeInfrastructure() {} })
           try {
@@ -91,6 +130,18 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1' && process.env.WRONGFORM
             expect(await listing.json()).toMatchObject({ items: [expect.objectContaining({ id: formId })] })
             const draft = await read('forms/' + formId + '/draft', cookie)
             expect(draft.status, await draft.clone().text()).toBe(200)
+            const document = `documents/${pdf.document}/content`
+            const missing = await read(document, cookie)
+            expect(missing.status).toBe(404)
+            expect(await missing.json()).toMatchObject({ code: 'file.not_found' })
+            await cp(objectBackup, restoredStorage, { recursive: true })
+            expect((await read(document)).status).toBe(401)
+            const restoredPdf = await read(document, cookie)
+            expect(restoredPdf.status).toBe(200)
+            expect(restoredPdf.headers.get('content-type')).toBe('application/pdf')
+            expect(restoredPdf.headers.get('etag')).toBe(`"${pdf.sha256}"`)
+            expect(restoredPdf.headers.get('cache-control')).toBe('private, no-store')
+            expect(Buffer.from(await restoredPdf.arrayBuffer())).toEqual(pdf.bytes)
           } finally { await server.stop() }
         })
         const role = connection.identifier(newId('usr').toLowerCase())
