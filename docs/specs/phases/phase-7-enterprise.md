@@ -5358,6 +5358,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Masaüstü SafariDriver ilk istekte hem `session not created` hem `RWIApplication` bağlantı zaman aşımı döndürürse aynı oturum isteği bir kez yeniden gönderilir. Belirsiz ağ hatasında ve oturum açıldıktan sonra yeniden deneme yapılmaz. İkinci başarısızlık koşuyu durdurur. Firefox ve iPhone'un kendi başlangıç akışları korunur. Başarı için gerçek uygulama akışı ve kaydedilen yanıt gerekir.
 - Doğrulama: Intel CI hatasından alınan WebDriver yanıtıyla iki masaüstü testi önce başarısız oldu ve düzeltmeden sonra geçti. İkinci başlangıç hatası, belirsiz ağ hatası ve oturum içindeki hata koşuyu durdurdu. Odaklı testler, genel `pnpm verify` kapsamında 3.421 test ve ayrı üç eklenti CLI testi geçti. Yerel WebDriver testleri iki başlıca Safari sürümü için ürün akışı kanıtının yerine geçmez.
 
+### P7-T16hq — iOS başlatıcısının zaman aşımı sonucunu koru
+- [x] Durum
+- Bağımlılık: P7-T16grae, P7-T16grag, P7-T16grai
+- Referans: `00 §6`, ADR 1349, ADR 1352, ADR 1511
+- Dosyalar: iOS simülatör başlatıcısı ve komut düzeyi testleri
+- Kabul kriterleri: Süresi dolan komutun süreç grubuna sinyal gönderimi `EPERM` veya `ESRCH` döndürürse yalnız komutun doğrudan süreci hedeflenir. İzlenen çıktı kapanır ve 124 korunur. Başarısız pencere açılışı Safari provasına geçmez. Yalnız koşunun aygıtı temizlenir.
+- Doğrulama: Intel koşusundaki `EPERM` yerel regresyonda canlandırıldı. Başlatıcı 124 döndürdü, doğrudan komutu durdurdu ve yalnız test aygıtını kapatıp sildi. 109 hedefli başlatıcı ve WebDriver testi geçti. [Intel koşusu](https://github.com/ersinkoc/WrongForm/actions/runs/50248200638/attempts/1)
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.

@@ -36,21 +36,31 @@ import { spawn } from 'node:child_process'
 
 const [, , action, timeout, command, ...args] = process.argv
 const monitor = spawn(command, args, {
-  detached: true, stdio: ['ignore', 'inherit', 'inherit'],
+  detached: true, stdio: ['ignore', 'pipe', 'pipe'],
 })
+monitor.stdout.pipe(process.stdout, { end: false })
+monitor.stderr.pipe(process.stderr, { end: false })
 monitor.once('error', error => {
   process.stderr.write(`${error.message}\n`)
-  process.exitCode = 1
+  process.exitCode ??= 1
 })
 monitor.once('spawn', () => {
   const deadline = setTimeout(() => {
     process.stderr.write(`The iOS 16.0 Simulator ${action} exceeded its deadline.\n`)
     process.exitCode = 124
-    try { process.kill(-monitor.pid, 'SIGKILL') } catch (error) {
-      if (error.code !== 'ESRCH') throw error
+    try {
+      if (monitor.exitCode === null && monitor.signalCode === null) process.kill(-monitor.pid, 'SIGKILL')
+    } catch (error) {
+      if (error.code !== 'EPERM' && error.code !== 'ESRCH') throw error
+      process.stderr.write(`Could not signal the Simulator command group (${error.code}). Stopping the direct command.\n`)
+      monitor.kill('SIGKILL')
+    } finally {
+      monitor.stdout.destroy()
+      monitor.stderr.destroy()
+      monitor.unref()
     }
   }, Number(timeout))
-  monitor.once('exit', status => {
+  monitor.once('close', status => {
     clearTimeout(deadline)
     process.exitCode ??= status ?? 1
   })

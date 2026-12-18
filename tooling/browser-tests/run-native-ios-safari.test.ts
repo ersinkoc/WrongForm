@@ -22,6 +22,7 @@ test.each([
   { boot: 'Unconfirmed simulator state', bootExit: '0', stateUnavailable: true, replacement: 'Data Migration Failed', journey: 'success', diagnostics: false, expected: 1 },
   { boot: 'Unconfirmed simulator state', bootExit: '0', stateUnavailable: true, timeoutStage: 'deletion', journey: 'success', diagnostics: false, expected: 124 },
   { boot: 'Finished', bootExit: '0', directBoot: true, journey: 'success', diagnostics: false, expected: 0 },
+  { boot: 'Finished', bootExit: '0', sequoiaDirect: true, timeoutStage: 'window launch', refuseGroupSignal: true, journey: 'success', diagnostics: false, expected: 124 },
   { boot: 'Finished', bootExit: '0', directBoot: true, timeoutStage: 'MobileSafari launch', journey: 'success', diagnostics: false, expected: 124 },
   { boot: 'Data Migration Failed', bootExit: '0', directBoot: true, replacement: 'Finished', journey: 'success', diagnostics: false, expected: 0 },
   { boot: 'Finished', bootExit: '0', sequoiaDirect: true, journey: 'success', diagnostics: false, expected: 0 },
@@ -31,12 +32,13 @@ test.each([
   { boot: 'Finished', bootExit: '0', journey: 'success', diagnostics: false, expected: 0 },
   { boot: 'Finished', bootExit: '0', journey: 'session-failure', diagnostics: true, expected: 9 },
   { boot: 'Finished', bootExit: '0', journey: 'form-failure', diagnostics: false, expected: 9 },
-])('starts the journey and collects scoped diagnostics ($boot, $timeoutStage, $journey, direct boot $directBoot, Sequoia direct $sequoiaDirect)', async ({ boot, bootExit, directBoot, sequoiaDirect, stateUnavailable, timeoutStage, replacement, replacementExit, journey, diagnostics, expected }) => {
+])('starts the journey and collects scoped diagnostics ($boot, $timeoutStage, $journey, direct boot $directBoot, Sequoia direct $sequoiaDirect)', async ({ boot, bootExit, directBoot, sequoiaDirect, stateUnavailable, timeoutStage, refuseGroupSignal, replacement, replacementExit, journey, diagnostics, expected }) => {
   const directory = await mkdtemp(join(tmpdir(), 'wf-ios-boot-'))
   const invocations = join(directory, 'invocations')
   try {
     await writeFile(join(directory, 'open'), `#!/bin/bash
 printf 'open %s\n' "$*" >> "$WF_IOS_INVOCATIONS"
+if [[ "$WF_IOS_HANG" == 'window launch' ]]; then exec /bin/sleep 10; fi
 `, { mode: 0o700 })
     await writeFile(join(directory, 'xcrun'), `#!/bin/bash
 printf '%s\n' "$*" >> "$WF_IOS_INVOCATIONS"
@@ -95,6 +97,17 @@ case "$WF_IOS_JOURNEY" in
 esac
 `, { mode: 0o700 })
     await writeFile(join(directory, 'sleep'), '#!/bin/bash\nexit 0\n', { mode: 0o700 })
+    if (refuseGroupSignal) {
+      await writeFile(join(directory, 'refuse-group.mjs'), `
+import { ChildProcess } from 'node:child_process'
+process.kill = () => { throw Object.assign(new Error('Fixture group signal refusal'), { code: 'EPERM' }) }
+const kill = ChildProcess.prototype.kill
+ChildProcess.prototype.kill = function (signal) {
+  process.stderr.write('Fixture saw a direct child signal.\\n')
+  return kill.call(this, signal)
+}
+`)
+    }
     if (timeoutStage || stateUnavailable) {
       await writeFile(join(directory, 'node'), `#!/bin/bash
 if [[ "$WF_IOS_UNCONFIRMED" == 1 && "$3" == 'device state query' && "$*" == *'devices fixture-device' ]]; then
@@ -102,11 +115,14 @@ if [[ "$WF_IOS_UNCONFIRMED" == 1 && "$3" == 'device state query' && "$*" == *'de
 fi
 if [[ "$3" == "$WF_IOS_HANG" ]]; then
   case "$3:$4" in
-    'boot status:480000'|'device state query:10000'|'shutdown:30000'|'deletion:30000'|'replacement boot:60000'|'MobileSafari launch:1080000') ;;
+    'boot status:480000'|'device state query:10000'|'shutdown:30000'|'deletion:30000'|'replacement boot:60000'|'MobileSafari launch:1080000'|'window launch:30000') ;;
     *) exit 149 ;;
   esac
   mode=$1 input=$2 action=$3
   shift 4
+  if [[ -n "$WF_IOS_REFUSE_GROUP" ]]; then
+    exec "$WF_IOS_NODE" --import "$WF_IOS_REFUSE_GROUP" "$mode" "$input" "$action" 500 "$@"
+  fi
   exec "$WF_IOS_NODE" "$mode" "$input" "$action" 500 "$@"
 fi
 exec "$WF_IOS_NODE" "$@"
@@ -120,6 +136,7 @@ exec "$WF_IOS_NODE" "$@"
       WF_IOS_REPLACEMENT_EXIT: replacementExit ?? '0',
       WF_IOS_UNCONFIRMED: stateUnavailable ? '1' : '0',
       WF_IOS_HANG: timeoutStage ?? '', WF_IOS_NODE: process.execPath,
+      WF_IOS_REFUSE_GROUP: refuseGroupSignal ? join(directory, 'refuse-group.mjs') : '',
       WRONGFORM_NATIVE_IOS_BOOT_WITH_SIMCTL: directBoot ? '1' : '0',
       WRONGFORM_NATIVE_IOS_SEQUOIA_DIRECT_BOOT: sequoiaDirect ? '1' : '0',
       DEVELOPER_DIR: '/Applications/Fixture Xcode.app/Contents/Developer',
@@ -130,6 +147,7 @@ exec "$WF_IOS_NODE" "$@"
     if (stateUnavailable) expect(result.stderr).toContain('The iOS 16.0 Simulator did not reach Booted state.')
     else expect(result.stdout).toContain(boot)
     if (timeoutStage) expect(result.stdout + result.stderr).toContain(`The iOS 16.0 Simulator ${timeoutStage} exceeded its deadline.`)
+    if (refuseGroupSignal) expect(result.stderr).toContain('Fixture saw a direct child signal.')
     const journeyDevice = replacement ? 'replacement-device' : 'fixture-device'
     const open = 'open -a /Applications/Fixture Xcode.app/Contents/Developer/Applications/Simulator.app --args -CurrentDeviceUDID '
     const ready = 'simctl list -j devices fixture-device\nsimctl list -j devices fixture-device\nsimctl bootstatus fixture-device\n'
@@ -149,7 +167,10 @@ exec "$WF_IOS_NODE" "$@"
       expect(calls).toContain('simctl bootstatus fixture-device -b\n')
       expect(calls).not.toContain('simctl list -j devices')
       expect(calls).not.toMatch(/^simctl boot /mu)
-      if (bootExit === '0' && timeoutStage !== 'boot status') {
+      if (timeoutStage === 'window launch') {
+        expect(calls).toContain(`simctl bootstatus ${journeyDevice} -b\n${open}${journeyDevice}\n`)
+        expect(calls).not.toContain('simctl launch')
+      } else if (bootExit === '0' && timeoutStage !== 'boot status') {
         expect(calls).toContain(`simctl bootstatus ${journeyDevice} -b\n${open}${journeyDevice}\nsimctl launch ${journeyDevice} com.apple.mobilesafari\n`)
       } else {
         expect(calls).not.toContain(open)
@@ -176,7 +197,10 @@ exec "$WF_IOS_NODE" "$@"
     }
     if ((replacement ?? boot) === 'Finished') {
       const launch = `simctl launch ${journeyDevice} com.apple.mobilesafari`
-      if (timeoutStage === 'MobileSafari launch') {
+      if (timeoutStage === 'window launch') {
+        expect(calls).not.toContain(launch)
+        expect(calls).not.toContain(`journey ${journeyDevice}`)
+      } else if (timeoutStage === 'MobileSafari launch') {
         expect(calls).toContain(launch)
         expect(calls).not.toContain(`journey ${journeyDevice}`)
       } else {
