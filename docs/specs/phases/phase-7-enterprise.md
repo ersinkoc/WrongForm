@@ -135,6 +135,7 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Renderer etkin olduğunda Helm, API sürecine işçinin PDF üretebildiğini bildirir. API, etkin ve güncel PDF eklentisini kuruluş kapsamında doğrulayıp mevcut belge kuyruğuna yazar. Renderer taşıması ve sırrı worker'da kalır. [ADR 1594](../../adr/1594-queue-pdfs-from-split-api.md)
 - **Sıfır kesintili güncelleme politikası:** migration'lar genişlet/daralt (expand/contract) kuralına uyar: bir sürüm N, N−1 koduyla uyumlu şema bırakmalıdır. `tooling/migration-lint`: kolon silme/yeniden adlandırma, NOT NULL ekleme (varsayılansız), tip daraltma içeren migration'ları "contract" etiketi olmadan reddeder.
 - **Helm yükseltme provası:** İki paketlenmiş imajı ayrı bir Kind namespace'inde çalıştırır. Yükseltme boyunca Kubernetes Service üzerinden hazırlık ve giriş belgesini ölçer. Önceki podlar kapanınca aday API ve worker hazırlığını, ölçüm raporunu, mevcut kuruluş oturumunu ve yeniden parola girişini doğrular. Bkz. [ADR 1279](../../adr/1279-repeat-helm-availability-smoke.md) ve [ADR 1580](../../adr/1580-prove-management-sign-in-across-helm-upgrades.md).
+- Renderer'lı yükseltme provası, oturum denetiminden sonra taslak önizlemeyi ve özel PDF işini bağımsız izler. İşin kabulü, işçi durumu ve özel dosya indirme sonucu hata tanısına girer. Tam belge kabulü iki kontrolü de gerektirir. [ADR 1596](../../adr/1596-observe-both-helm-document-checks.md)
 - **Yedekleme:** `wrongform backup create` (pg_dump özel format + depolama nesne listesi manifest'i + sürüm bilgisi), `backup restore` (boş hedefe), `backup verify` (geçici veritabanına geri yükleyip sayım ve audit zinciri doğrulaması). Oluşturma komutu `wrongform backup create --database-url-file <yol> --output <yeni-dizin>` biçimindedir. Bkz. [ADR 0916](../../adr/0916-postgresql-backup-snapshot.md).
 - **Geri yükleme:** `wrongform backup restore --database-url-file <hedef-url-dosyası> --input <yedek-dizini>` güvenilir kurulum arşivini tek işlemde önceden hazırlanmış boş hedefe yükler. Arşiv ve bildirim doğrulaması yazımdan önce tamamlanır. Gerekli PostgreSQL rolleri, kurulum anahtarları ve özel nesne depolama içeriği ayrı olarak sağlanır. Bkz. [ADR 0918](../../adr/0918-atomic-backup-restore.md).
 - **Prova:** `wrongform backup verify --database-url-file <bakım-url-dosyası> --input <yedek-dizini>` aynı PostgreSQL sunucusunda yeni bir geçici veritabanı oluşturur. Geri yüklenen satır sayıları, migration özetleri ve silinmemiş özel dosyaların sıralı üstveri listesi kaynak bildirimiyle, denetim zincirleri kendi özetleriyle doğrulanır. Komut tamamlanınca oluşturduğu geçici veritabanını kaldırır. Özel dosya baytları ayrı depolama provasında doğrulanır. Bkz. [ADR 0921](../../adr/0921-backup-restore-verification.md) ve [ADR 1576](../../adr/1576-verify-backup-object-inventory.md).
@@ -2930,6 +2931,15 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Dosyalar: kurulum yapılandırması, Helm, belge istemleri ve PostgreSQL işçi provası
 - Kabul kriterleri: Renderer taşıması olmayan API, yapılandırılmış işçi için normal, yeniden üretim, toplu, makbuz ve MCP üzerinden gelen PDF işlerini kabul edebilir. Kurulu ve etkin sağlayıcı sürümü, kuruluş yetkisi ve özel depolama denetimleri uygulanır. İşçi işi üretir ve çıktı aynı kapsamda okunur.
 - Doğrulama: Kind'da paketlenmiş ayrı API ve worker kurulumunda yetkili PDF isteği 202, oturumsuz istek 401 döndü. PostgreSQL provasında işçi ayrı kayıt defteriyle PDF'yi tamamladı. Yeniden üretim, toplu üretim, makbuz, MCP ve devre dışı sağlayıcı senaryoları geçti. Kind taslak önizlemesi 503 döndü ve P7-T14h açık kaldı.
+
+### P7-T14hc — Helm provasındaki iki belge sonucunu ayrı doğrula
+
+- [x] Durum
+- Bağımlılık: P7-T14ha, P7-T14hb
+- Referans: §2.8, ADR 1587, ADR 1596
+- Dosyalar: Kind belge provası ve doğrulama testleri
+- Kabul kriterleri: PNG önizleme başarısız olsa bile kabul edilen işin durumu izlenir ve hazır özel PDF doğrulanır. İş başarısız olsa bile önizleme doğrulanır. Tanı yalnız beklenen aşama ve durumları içerir. Sürüm kanıtı iki akış da başarılı olduğunda oluşur.
+- Doğrulama: Dört sentetik test, iki yönlü kısmi başarısızlığı ve başarılı özel dosya kontrolünü sınadı. Paketlenmiş Kind koşusunda önizleme 503, kabul 202 ve iş durumu okuması 200 döndü. İş `failed` olarak tamamlandı, renderer yeniden başlatma döngüsüne girdi ve tam belge kanıtı üretilmedi. Standart yükseltmede 360 istek hatasız tamamlandı. Mevcut oturum, parolayla yeniden giriş ve yanıt verileri doğrulandı.
 
 ### P7-T15 — Yedekleme ve geri yükleme
 - [x] Durum

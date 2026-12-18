@@ -119,7 +119,7 @@ sh deploy/helm/check-upgrade.sh wrongform-upgrade \
   wrongform:previous wrongform:candidate wrongform-renderer:candidate
 ```
 
-The probe checks anonymous request denial, an authenticated draft PNG preview, and a response PDF produced by the worker. It exits unsuccessfully when any check fails. The API can queue generation when the renderer is enabled and the bundled PDF provider is active for the organization. Synchronous previews still require the work tracked in ADR 1585. [Queue routing](../../../docs/adr/1594-queue-pdfs-from-split-api.md) · [Preview routing](../../../docs/adr/1585-restore-document-previews-on-helm.md)
+The probe checks anonymous request denial, an authenticated draft PNG preview, and a response PDF produced by the worker. It checks both authenticated flows and reports observed HTTP and job states if either fails. The API can queue generation when the renderer is enabled and the bundled PDF provider is active for the organization. Synchronous previews still require the work tracked in ADR 1585. [Queue routing](../../../docs/adr/1594-queue-pdfs-from-split-api.md) · [Preview routing](../../../docs/adr/1585-restore-document-previews-on-helm.md) · [Failure report](../../../docs/adr/1596-observe-both-helm-document-checks.md)
 
 For a release rehearsal, pull the previous and candidate images by full registry digest before running the script. Transfer the tested application image from the candidate's main CI artifact to the release registry. Use the resulting registry digest for the candidate. Pass the same digest references to the rehearsal and the verifier.
 

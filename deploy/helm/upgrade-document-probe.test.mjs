@@ -47,6 +47,46 @@ test('reports both unavailable API operations without polling a job', async () =
   }))
   vi.stubGlobal('fetch', fetch)
 
-  await expect(verifyUpgradeDocuments(probe)).rejects.toMatchObject({ actual: { preview: 503, queue: 503 } })
+  await expect(verifyUpgradeDocuments(probe)).rejects.toMatchObject({ cause: { previewStatus: 503, queueStatus: 503 } })
   expect(fetch).toHaveBeenCalledTimes(4)
+})
+
+test('follows an accepted job through a verified download when the preview endpoint fails', async () => {
+  const calls = []
+  vi.stubGlobal('fetch', async (input, init) => {
+    const request = new Request(input, init)
+    if (!request.headers.get('cookie')) return new Response(null, { status: 401 })
+    const { pathname } = new URL(request.url)
+    calls.push(pathname)
+    if (pathname === preview) return new Response('private preview failure', { status: 503 })
+    if (pathname === render) return Response.json({ id: documentId }, { status: 202, headers: { Location: job } })
+    if (pathname === job) return Response.json({ status: 'ready' })
+    expect(pathname).toBe(content)
+    return new Response('%PDF-test', { headers: { ...privateHeaders, 'Content-Type': 'application/pdf' } })
+  })
+
+  const result = await verifyUpgradeDocuments(probe).catch(error => error)
+  expect(calls).toEqual([preview, render, job, content])
+  expect(result).toBeInstanceOf(Error)
+  expect(result.cause).toEqual({ anonymousDenied: true, draftPreview: false, queuedPdf: true,
+    previewStatus: 503, queueStatus: 202, jobHttpStatus: 200, jobStatus: 'ready', downloadStatus: 200 })
+  expect(JSON.stringify(result.cause)).not.toContain('private preview failure')
+})
+
+test('still validates a preview when an accepted worker job fails', async () => {
+  vi.stubGlobal('fetch', async (input, init) => {
+    const request = new Request(input, init)
+    if (!request.headers.get('cookie')) return new Response(null, { status: 401 })
+    const { pathname } = new URL(request.url)
+    if (pathname === preview) {
+      return Response.json({ rev: probe.draftRev, pages: [{ png: 'iVBORw0KGgo=' }] }, { headers: privateHeaders })
+    }
+    if (pathname === render) return Response.json({ id: documentId }, { status: 202, headers: { Location: job } })
+    expect(pathname).toBe(job)
+    return Response.json({ status: 'failed', error: 'private worker failure' })
+  })
+
+  await expect(verifyUpgradeDocuments(probe)).rejects.toMatchObject({ cause: {
+    draftPreview: true, queuedPdf: false, previewStatus: 200, queueStatus: 202, jobHttpStatus: 200, jobStatus: 'failed',
+  } })
 })
