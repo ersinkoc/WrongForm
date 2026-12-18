@@ -625,9 +625,17 @@ WFX referansı, `05`'teki grameri, standart işlev imzalarını, operatör önce
 - Kabul kriterleri: Yönetici tek denemelik kaydı mevcut durum sorgusuyla kontrol edebilir. Sağlayıcı kaydı özgün ödeme, hesap, iade referansı, tutar ve para birimiyle eşleşirse rezervasyon sonuçlanır. Eksik kanıtta kayıt açık kalır. Eşzamanlı kontroller ve makbuz tekrarları yeni iade göndermez.
 - Doğrulama: PostgreSQL provasında yetkisiz sorgular, görünmeyen iade ve yanlış tutar kaydı değiştirmedi. İki eşzamanlı kontrol tek sağlayıcı mutasyonuyla aynı makbuzu döndürdü. Chromium'da yönetici kesinleşmeyen sonucu tekrar kontrol etti ve güncellenen bakiyeyi gördü.
 
+### P8-T06j — iyzico sandbox kabul provasını çalıştırılabilir hale getir
+- [x] Durum
+- Bağımlılık: P8-T06i
+- Referans: §2.4, ADR 1457
+- Dosyalar: paketli PostgreSQL iyzico ödeme testi ve sandbox çalıştırma kılavuzu
+- Kabul kriterleri: Varsayılan prova yerel protokolle çalışır. İsteğe bağlı gerçek prova, sandbox kimlik bilgileri ve HTTPS kurulum adresi ister. Paketli sağlayıcı ve veritabanı üzerinden ödenmemiş veya değişen fiyatlı yanıtı reddeder, bir doğrulanmış yanıtı kaydeder ve kısmi iade ile kalan iadeyi doğrular. Checkout adresi yalnız geçici özel dosyada paylaşılır.
+- Doğrulama: İki kayıtlı PostgreSQL senaryosu geçti. Yanıt tutarı değiştirildiğinde 402 döndü ve aynı gönderim anahtarı tek makbuz döndürdü. Sandbox çalıştırıcısı canlı biçimdeki anahtarı ağ çağrısından önce reddetti. Gerçek ödeme kanıtı P8-T06 kapsamında açık.
+
 ### P8-T06 — `payment-iyzico`
 - [ ] Durum
-- Bağımlılık: P8-T05, P8-T06i
+- Bağımlılık: P8-T05, P8-T06j
 - Referans: §2.4
 - Dosyalar: `plugins/payment-iyzico/*`
 - İş: checkout form entegrasyonu, callback ve doğrulama, iade.
