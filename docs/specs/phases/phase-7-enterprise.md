@@ -5318,6 +5318,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Yalnız yetkili ve geçerli bağlantı denetimleri bütçeyi tüketir. Kuruluşun varsayılan, özellik ve yedek hedefleri tüm API kopyalarında dakikada 12 çağrı paylaşır. Kalan istekler sağlayıcıya ulaşmadan `429` ve `Retry-After` alır. Bağlantı denetimi AI kullanım kaydı yazmaz.
 - Doğrulama: İki API kopyasındaki eşzamanlı denemeler aynı on iki çağrı bütçesini kullandı. Fazla iki istek sağlayıcıya ulaşmadan reddedildi. Kullanım kayıtları değişmedi. Beş PostgreSQL senaryosu, sabit ASVS katalog denetimi, genel `pnpm verify` kapsamında 3.411 test ve ayrı üç eklenti CLI testi geçti.
 
+### P7-T16hn — Yetki değişince yönetim görünümünü yenile
+- [x] Durum
+- Bağımlılık: P7-T16bh
+- Referans: §2.2, `07 §4.1`, ADR 1155, ADR 1183, ADR 1501
+- Dosyalar: yönetim oturum izleyicisi, Chromium senaryoları ve ASVS kanıtı
+- Kabul kriterleri: Aynı hesap ve kuruluşta kuruluş veya çalışma alanı izinleri değişirse sekme doğrulaması eski belgeyi açık diyaloglarla birlikte gizler ve yönetim kabuğunu yeniden kurar. Eşdeğer izin kümelerinin sırası yenilemeyi tetiklemez. Paketli uygulama bekleyen sekmede gerçek rol değişikliğini olağan profil doğrulamasıyla gösterir.
+- Doğrulama: Üç Chromium regresyonu önce eski görünümle kaldı, düzeltmeden sonra kabuğu yeniden kurdu. Eşdeğer izin sırası mevcut görünümü korudu. Paketli Chromium ve PostgreSQL senaryosu gerçek rol değişikliğinden sonra sayfayı elle yenilemeden yeni yetkili görünümü açtı. Sabit ASVS katalog denetimi, 16 odaklı Chromium testi, genel `pnpm verify` kapsamında 3.415 test ve ayrı üç eklenti CLI testi geçti.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.

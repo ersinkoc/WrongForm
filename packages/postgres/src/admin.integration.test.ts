@@ -772,7 +772,12 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('uses the compiled admi
           const viewerRole = newId('rol')
           await pool.query(`INSERT INTO core.roles (id, tenant_id, key, name, permissions) VALUES ($1, $2, 'plugin-viewer', 'Plugin viewer', ARRAY['plugins:read','forms:read'])`, [viewerRole, tenantId])
           await pool.query(`UPDATE core.memberships SET role_id = $1 WHERE tenant_id = $2 AND role_id = $3`, [viewerRole, tenantId, String(editorRole?.id)])
-          await editor.reload()
+          await editor.locator('body').evaluate(body => {
+            const view = body.ownerDocument.defaultView
+            for (const type of ['pagehide', 'pageshow']) {
+              view?.dispatchEvent(Object.assign(new Event(type), { persisted: true }))
+            }
+          })
           await editor.getByRole('button', { name: 'Details · Fixture configuration' }).click()
           const viewer = editor.getByRole('dialog')
           await browserExpect(viewer.getByText('fixture-middle', { exact: true })).toBeVisible()

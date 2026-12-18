@@ -7,6 +7,14 @@ const profile: AccountProfile = {
   user: { id: 'editor', name: 'Editor', email: 'editor@example.test', locale: 'en', isPlatformAdmin: false },
   activeTenantId: null, memberships: [], permissions: { tenant: [], workspaces: {} },
 }
+const workspaceProfile: AccountProfile = {
+  ...profile,
+  activeTenantId: 'tnt_11111111111111111111111111',
+  permissions: {
+    tenant: ['forms:read', 'tenant:read'],
+    workspaces: { first: ['forms:edit', 'submissions:read'], second: ['forms:read'] },
+  },
+}
 
 test('hides a cached document and its portalled dialog until the management session is verified', async () => {
   const dialog = document.createElement('div')
@@ -43,6 +51,40 @@ test.each([
     window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }))
     await expect.poll(() => refresh.mock.calls.length).toBe(1)
     expect(host.hidden).toBe(true)
+  } finally { close() }
+})
+
+test.each([
+  { tenant: ['forms:read'], workspaces: workspaceProfile.permissions.workspaces },
+  { tenant: workspaceProfile.permissions.tenant, workspaces: { first: ['submissions:read'], second: ['forms:read'] } },
+  { tenant: workspaceProfile.permissions.tenant, workspaces: { first: ['forms:edit', 'submissions:read'], third: ['forms:read'] } },
+])('reopens the management shell when permission sets change within the same tenant', async permissions => {
+  const host = document.createElement('main')
+  const refresh = vi.fn(() => { expect(host.hidden).toBe(true) })
+  const verify = vi.fn(async () => ({ ...workspaceProfile, permissions }))
+  const close = watchAdminSession(host, workspaceProfile, verify, refresh)
+  try {
+    window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }))
+    window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }))
+    await expect.poll(() => refresh.mock.calls.length).toBe(1)
+    expect(host.hidden).toBe(true)
+  } finally { close() }
+})
+
+test('restores the document when the same permissions are returned in a different order', async () => {
+  const host = document.createElement('main')
+  const refresh = vi.fn()
+  const verify = vi.fn(async () => ({
+    ...workspaceProfile,
+    permissions: { tenant: ['tenant:read', 'forms:read'], workspaces: { second: ['forms:read'], first: ['submissions:read', 'forms:edit'] } },
+  }))
+  const close = watchAdminSession(host, workspaceProfile, verify, refresh)
+  try {
+    window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }))
+    window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }))
+    await expect.poll(() => host.hidden).toBe(false)
+    expect(verify).toHaveBeenCalledOnce()
+    expect(refresh).not.toHaveBeenCalled()
   } finally { close() }
 })
 

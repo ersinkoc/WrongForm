@@ -22,6 +22,21 @@ export const fetchAdmin: typeof fetch = async (input, init) => {
   return response
 }
 
+function sameGrantSet(previous: readonly string[], next: readonly string[]) {
+  const before = new Set(previous)
+  const after = new Set(next)
+  return before.size === after.size && [...before].every(grant => after.has(grant))
+}
+
+function samePermissions(previous: AccountProfile['permissions'], next: AccountProfile['permissions']) {
+  const workspaces = Object.entries(previous.workspaces)
+  return sameGrantSet(previous.tenant, next.tenant) && workspaces.length === Object.keys(next.workspaces).length &&
+    workspaces.every(([id, grants]) => {
+      const current = next.workspaces[id]
+      return current !== undefined && sameGrantSet(grants, current)
+    })
+}
+
 export function watchAdminSession(documentBody: HTMLElement, profile: AccountProfile, readProfile: WrongformClient['profile'], refresh: () => void) {
   const channel = sessionChannel()
   const csrf = csrfFromCookie(document.cookie)
@@ -57,7 +72,7 @@ export function watchAdminSession(documentBody: HTMLElement, profile: AccountPro
     void readProfile(current.signal).then(next => {
       if (probe !== current) return
       if (next.user.id !== profile.user.id || next.activeTenantId !== profile.activeTenantId ||
-        next.user.isPlatformAdmin !== profile.user.isPlatformAdmin) {
+        next.user.isPlatformAdmin !== profile.user.isPlatformAdmin || !samePermissions(profile.permissions, next.permissions)) {
         refreshDocument()
       } else if (awaitingRestore) {
         awaitingRestore = false
