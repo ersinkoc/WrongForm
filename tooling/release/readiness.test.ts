@@ -1,9 +1,10 @@
 import { createHash } from 'node:crypto'
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { inspectReadiness, markdownReport } from './readiness.ts'
+import { verifyPadesEvidence } from './pades-evidence.ts'
 import type { CandidateSecurityReports } from './security-evidence.ts'
 import { writeSdkEvidence } from './sdk-evidence.ts'
 
@@ -382,6 +383,42 @@ describe('release candidate readiness', () => {
       expect(report.pades.state).toBe('invalid')
       expect(report.sourceAndCiPassed).toBe(false)
     }
+  })
+
+  it('checks both Reader profiles against the verified manifest and certificate bytes', () => {
+    const digest = (file: string) => createHash('sha256').update(readFileSync(join(padesDirectory, file))).digest('hex')
+    const observed = { signatureValid: true, signerTrusted: true, appearanceVisible: true, modifiedRejected: true }
+    const review = {
+      version: 1, commit: candidate, ciRunId: run.id, manifestSha256: digest('manifest.json'),
+      reviewedAt: '2026-03-16T08:40:00.000Z', readerVersion: '2025.001.001', os: 'Windows fixture',
+      bb: { ...observed, signerFingerprintSha256: digest('rsa-bb-signer.cer') },
+      bt: { ...observed, signerFingerprintSha256: digest('rsa-bt-signer.cer'), timestampValid: true,
+        timestampAuthorityFingerprintSha256: digest('rsa-bt-timestamp-authority.cer').match(/../gu)?.join(':').toUpperCase() },
+    }
+    const check = (input: unknown, directory = padesDirectory) => verifyPadesEvidence(directory, candidate, run.id, { input })
+    expect(verifyPadesEvidence(padesDirectory, candidate, run.id)).not.toHaveProperty('reader')
+    expect(check(review)).toMatchObject({ state: 'passed', reader: { state: 'passed', commit: candidate, ciRunId: run.id,
+      manifestSha256: review.manifestSha256,
+      reviewedAt: review.reviewedAt, readerVersion: review.readerVersion, os: review.os } })
+
+    for (const mismatch of [{ commit: 'b'.repeat(40) }, { ciRunId: run.id + 1 }, { manifestSha256: '0'.repeat(64) },
+      { bb: { ...review.bb, signerFingerprintSha256: review.bt.signerFingerprintSha256 } },
+      { bt: { ...review.bt, timestampAuthorityFingerprintSha256: review.bt.signerFingerprintSha256 } }]) {
+      expect(check({ ...review, ...mismatch })).toMatchObject({ state: 'passed', reader: { state: 'mismatch' } })
+    }
+    for (const failed of [{ bb: { ...review.bb, modifiedRejected: false } }, { bt: { ...review.bt, timestampValid: false } },
+      { bt: { ...review.bt, signerTrusted: false } }, { bb: { ...review.bb, appearanceVisible: false } }]) {
+      expect(check({ ...review, ...failed })).toMatchObject({ state: 'passed', reader: { state: 'failed' } })
+    }
+    for (const invalid of [{ reviewedAt: '2026-03-16T08:30:11.000Z' }, { reviewedAt: '2026-02-31T08:40:00.000Z' },
+      { bt: review.bb }, { readerVersion: '' }]) {
+      expect(check({ ...review, ...invalid })).toMatchObject({ state: 'passed', reader: { state: 'invalid' } })
+    }
+
+    const changed = join(temporary, 'reader-with-changed-comparison')
+    preparePadesFixture(changed)
+    writeFileSync(join(changed, 'rsa-bt-modified.pdf'), 'Different comparison PDF')
+    expect(check(review, changed)).toEqual({ state: 'invalid' })
   })
 
   it('accepts a nominated native iOS run only for its reported checkout and journey', () => {

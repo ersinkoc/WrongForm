@@ -691,7 +691,7 @@ CI, derlenmiş siteyi bir alt dizinde tarayıcıyla açar. Her iki dilde rehber,
 
 ### P8-T07 — E-imza
 - [ ] Durum
-- Bağımlılık: P8-T07i, P8-T07j
+- Bağımlılık: P8-T07i, P8-T07j, P8-T07k
 - Referans: §2.5
 - Dosyalar: `packages/plugin-sdk/src/providers.ts`, `plugins/signing-pades/*`, belge şablonu ayarı, doğrulama sayfası genişletmesi
 - İş: registry, PAdES-B-B ve B-T, görünür imza alanı, doğrulama sayfasında imza bilgisi.
@@ -768,6 +768,14 @@ CI, derlenmiş siteyi bir alt dizinde tarayıcıyla açar. Her iki dilde rehber,
 - Dosyalar: PAdES prova manifesti, sürüm adayı denetimi ve CI, Reader işletim kılavuzu
 - Kabul kriterleri: Adayın ana dal CI koşusuna bağlı paket iki profili ve yedi dosyayı eksiksiz içerir. Commit, koşu, doğrulayıcı çıktıları ve dosya özetleri doğrulanır. Ek dosya, sembolik bağ veya değişen baytlar adayı geçirmez. Reader kabulü ayrı kalır.
 - Doğrulama: GitHub’dan indirilen paket ve yerelde OpenSSL ile Poppler üzerinden üretilen koşu kimlikli paket iki profil ve yedi dosyayla doğrulandı. 20 hedefli test, `actionlint`, genel `pnpm verify` kapsamında 3.403 test ve ayrı üç eklenti CLI testi geçti.
+
+### P8-T07k — Acrobat Reader kaydını adayın imza paketine bağla
+- [x] Durum
+- Bağımlılık: P8-T07j
+- Referans: §2.5, ADR 1495, ADR 1547, 1.0 çıkış kontrol listesi
+- Dosyalar: PAdES artefakt denetleyicisi, Reader inceleme kaydı testleri ve işletim kılavuzu
+- Kabul kriterleri: Reader kaydı, aday commit’i ve CI koşusuna bağlı doğrulanmış manifesti tanımlar. İki imzalayan ve zaman damgası yetkilisi için gözlenen SHA-256 sertifika parmak izleri derlenen sertifikaların özetleriyle eşleşir. B-B ve B-T için bütünlük, güven ve görünüm gözlemleri ile iki değiştirilmiş belge ve B-T zaman damgası sonucu eksiksizdir. Otomatik paket denetimi ayrı çalışır. Gerçek Reader kabulü P8-T07 kapsamında açık kalır.
+- Doğrulama: 29 sürüm denetimi testi geçti. GitHub paketindeki yedi dosya, iki imza profili ve üç sertifika özeti yeniden doğrulandı. Poppler imzalı örnekleri kabul etti ve değiştirilmiş örnekleri reddetti. Aynı paketle eşleşen olumsuz test kaydı Reader kontrolünde başarısız oldu. [Aday paketi](https://github.com/ersinkoc/WrongForm/actions/runs/50274161797)
 
 ### P8-T08 — `locale-ee`
 - [x] Durum
