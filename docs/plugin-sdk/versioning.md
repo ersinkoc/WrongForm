@@ -30,3 +30,5 @@ pnpm sdk:release:check 1.0.0 ./sdk-release-1.0.0
 The first command builds and checks the candidate. The optional output path retains the three verified tarballs in a new directory. The check installs the SDK in a fresh project, resolves its WrongForm dependencies from the candidate archives, and exercises both SDK entry points with Node.js and strict TypeScript. Actual publication follows the [Phase 8 release gates](../specs/phases/phase-8-ecosystem.md#4-çıkış-kapısı).
 
 Main CI keeps the tested 1.0.0 archives in the **wrongform-sdk-release-1.0.0** artifact. Its manifest records the commit, CI run and SHA-256 digest of each archive. The release candidate check verifies the downloaded bytes before recording the digests. [Release checklist](../release/1.0-checklist.md)
+
+The 1.0.0 release tag resolves to the accepted candidate commit. Record its published artifact digests in the release checklist.

@@ -177,6 +177,7 @@ interface SigningProviderDef {
 - **SDK 1.0:** public API incelemesi (`packages/plugin-sdk/api.md` üzerinden), `@deprecated` öğelerin kaldırılması, semver ve deprecation politikası dokümanı (`docs/plugin-sdk/versioning.md`), 1.x boyunca kırıcı değişiklik yok.
 - SDK denetimi dağıtılan deklarasyonlardan katkı tablosunu üretir ve hook kataloğundaki adları denetler. Rehberler tam imzalar için API raporuna bağlanır (ADR 1436).
 - SDK yayın provası `schema`, `engine` ve `plugin-sdk` paketlerini aynı sürümde hazırlar ve npm arşivlerini bağımsız Node.js ve TypeScript tüketicisinde sınar. Sürüm ve kaldırma kuralları [SDK sürüm politikasında](../../plugin-sdk/versioning.md) açıklanır (ADR 1437).
+- SDK kaynak incelemesi ve doğrulanmış arşivler aday kabulüne girer. 1.0.0 etiketi, npm paketleri ve yayımlanmış imaj özetleri kabul edilen commit ile yayın aşamasında eşleştirilir (ADR 1474).
 
 ### 2.9 Dokümantasyon sitesi (`apps/docs`)
 
@@ -972,10 +973,11 @@ CI, derlenmiş siteyi bir alt dizinde tarayıcıyla açar. Her iki dilde rehber,
 ### P8-T14 — SDK 1.0 incelemesi
 - [ ] Durum
 - Bağımlılık: P8-T12, P8-T14a, P8-T14b
-- Referans: §2.8, `06`
+- Referans: §2.8, `06`, ADR 1474
 - Dosyalar: `packages/plugin-sdk/*`, `docs/plugin-sdk/versioning.md`
 - İş: API incelemesi, isim tutarlılığı, deprecation temizliği, `06-plugin-sdk.md`'nin koda göre son güncellemesi.
-- Kabul kriterleri: `api.md` ile `06-plugin-sdk.md` arasında tutarsızlık yok (otomatik karşılaştırma scripti); 1.0.0 etiketi.
+- Kabul kriterleri: `pnpm sdk:api:check`, yayımlanacak deklarasyonları API raporuyla ve spec’in katkı ve hook kataloglarıyla karşılaştırır. `pnpm sdk:release:check 1.0.0` iki SDK girişini ve dört kurulum bağlamını arşivlerden doğrular. 1.0.0 etiketinin doğrulanması P8-T16’nın yayın aşamasındadır.
+- Doğrulama: `pnpm sdk:release:check 1.0.0` deklarasyon, katkı ve hook eşleşmelerini doğruladı. Üç arşivden yapılan bağımsız Node.js ve TypeScript kurulumları geçti. P8-T12 kapanışı bekleniyor.
 
 ### P8-T15a — Paketli OpenAPI belgesinden HTTP referansını üret
 - [x] Durum
