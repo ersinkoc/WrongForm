@@ -85,6 +85,44 @@ test('only serves browser asset formats from the admin and respondent distributi
   } finally { await rm(directory, { recursive: true, force: true }) }
 })
 
+test('preserves bundled SVG bytes and only declares UTF-8 when both the bytes and XML declaration allow it', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'wrongform-browser-svg-'))
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg"><title>Café</title></svg>'
+  const fixtures = [
+    { file: 'utf8.svg', bytes: Buffer.from(svg), type: 'image/svg+xml; charset=utf-8' },
+    { file: 'utf8-bom.svg', bytes: Buffer.from('\uFEFF<?xml version="1.0" encoding="UTF-8"?>' + svg), type: 'image/svg+xml; charset=utf-8' },
+    { file: 'latin.svg', bytes: Buffer.from('<?xml version="1.0" encoding="ISO-8859-1"?>' + svg, 'latin1'), type: 'image/svg+xml' },
+    { file: 'ascii.svg', bytes: Buffer.from("<?xml version='1.0' encoding='windows-1252'?>" + svg.replace('Café', 'Cafe')), type: 'image/svg+xml' },
+    { file: 'utf16.svg', bytes: Buffer.from('\uFEFF' + svg, 'utf16le'), type: 'image/svg+xml' },
+    { file: 'utf16le.svg', bytes: Buffer.from('<?xml version="1.0" encoding="UTF-16LE"?>' + svg, 'utf16le'), type: 'image/svg+xml' },
+  ]
+  try {
+    const assets = join(directory, 'assets')
+    await mkdir(assets)
+    await writeFile(join(directory, 'index.html'), marker)
+    await Promise.all(fixtures.map(({ file, bytes }) => writeFile(join(assets, file), bytes)))
+    const plugins = createPluginAssets({ kernel: fixtureKernel() })
+    const [adminSpa, runtimeSpa] = await Promise.all([loadAdminSpa(directory, plugins), loadRuntimeSpa(directory, plugins)])
+    const app = createHttpApp({ version: '1.0.0', readiness, adminSpa, routes: [runtimeSpa.route] })
+    for (const prefix of ['/admin/assets/', '/_runtime/assets/']) {
+      for (const { file, bytes, type } of fixtures) {
+        const url = origin + prefix + file
+        const response = await app.fetch(new Request(url))
+        expect(response.status, url).toBe(200)
+        expect(response.headers.get('content-type'), url).toBe(type)
+        const etag = response.headers.get('etag')
+        expect(etag).toBe(`"${createHash('sha256').update(bytes).digest('hex')}"`)
+        expect(Buffer.from(await response.arrayBuffer())).toEqual(bytes)
+        const head = await app.fetch(new Request(url, { method: 'HEAD' }))
+        expect(head.status, url).toBe(200)
+        expect(head.headers.get('content-type'), url).toBe(type)
+        expect(head.headers.get('etag')).toBe(etag)
+        expect(head.body).toBeNull()
+      }
+    }
+  } finally { await rm(directory, { recursive: true, force: true }) }
+})
+
 const authenticate: NonNullable<HttpSecurityOptions['authenticate']> = ({ request }) => {
   if (request.headers.get('authorization') === 'Bearer verified') {
     return { kind: 'apiKey', id: 'key-a', tenantId: 'tenant-a', permissions }

@@ -1,3 +1,4 @@
+import { isUtf8 } from 'node:buffer'
 import { createHash } from 'node:crypto'
 import { readFile, readdir } from 'node:fs/promises'
 import { extname, join } from 'node:path'
@@ -34,6 +35,13 @@ export function prepareStaticFile(bytes: Uint8Array<ArrayBuffer>, type: string):
   return { type, identity: representation(bytes, 'identity'), compressed }
 }
 
+function svgUsesUtf8(bytes: Buffer): boolean {
+  if (!isUtf8(bytes) || bytes.includes(0)) return false
+  const declaration = /^\uFEFF?<\?xml\s+([^?]*)\?>/u.exec(bytes.toString('utf8'))?.[1]
+  const encoding = /\bencoding\s*=\s*(['"])([A-Za-z][A-Za-z0-9._-]*)\1/u.exec(declaration ?? '')?.[2]
+  return encoding === undefined || encoding.toLowerCase() === 'utf-8'
+}
+
 export async function readStaticFiles(directory: string, files: Map<string, StaticFile>, relativePrefix = ''): Promise<void> {
   for (const entry of await readdir(directory, { withFileTypes: true })) {
     if (entry.name.startsWith('.')) continue
@@ -43,10 +51,13 @@ export async function readStaticFiles(directory: string, files: Map<string, Stat
       await readStaticFiles(fullPath, files, relativePath + '/')
       continue
     }
-    if (!entry.isFile() || !browserAssetExtensions.has(extname(entry.name).toLowerCase())) continue
+    const extension = extname(entry.name).toLowerCase()
+    if (!entry.isFile() || !browserAssetExtensions.has(extension)) continue
     const type = getMimeType(entry.name)
     if (!type) continue
-    files.set(relativePath, prepareStaticFile(await readFile(fullPath), type))
+    const bytes = await readFile(fullPath)
+    const assetType = extension === '.svg' && !svgUsesUtf8(bytes) ? 'image/svg+xml' : type
+    files.set(relativePath, prepareStaticFile(bytes, assetType))
   }
 }
 

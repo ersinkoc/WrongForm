@@ -5530,6 +5530,15 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Tek koşuda derlenen uygulama imajı Compose ve tarayıcı işlerine aynı kimlikle yüklenir. Arşiv özeti, kaynak revizyonu, bileşen ve platform doğrulanır. Linux matrisi ve yerel Firefox ayrı koşucuda sıralı çalışır. İki rapor adı korunur. Her iki işin başarısı son CI kontrolünde zorunludur.
 - Doğrulama: Temiz `507cb2bb` kaynağından derlenen imaj arşivden aynı Docker kimliğiyle yüklendi. Bozuk arşiv yükleme öncesi reddedildi. Chrome, Edge, Firefox ve WebKit provaları iki veritabanı yerleşiminde 16 senaryo ve 32 yayımlanmış form yanıtını doğruladı. GitHub koşusundaki süre farkı yeni düzenin ilk başarılı koşusundan ölçülecek.
 
+### P7-T16ii — Paketli SVG yanıtının kodlamasını doğrula
+
+- [x] Durum
+- Bağımlılık: P7-T16cr
+- Referans: §2.9, `07 §3`, ADR 1186, ADR 1552 ve ASVS 4.1.1
+- Dosyalar: ortak tarayıcı statik dosya yükleyicisi, HTTP testi ve ASVS kaydı
+- Kabul kriterleri: Yönetim ve form varlıkları yalnız doğrulanmış UTF-8 SVG için `charset=utf-8` bildirir. Farklı kodlamalı SVG'nin özgün baytları ve XML bildirimi korunur. GET ve HEAD aynı medya türünü ve ETag değerini kullanır.
+- Doğrulama: Düzeltmeden önce ISO-8859-1 SVG yanlış UTF-8 başlığıyla sunuldu. İki uygulama rotasında altı SVG örneğinin GET ve HEAD başlıkları, özgün baytları ve ETag değerleri doğrulandı. Chromium, ISO-8859-1 ve UTF-8 örneklerinde aynı aksanlı metni gösterdi.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.
