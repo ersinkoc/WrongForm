@@ -37,11 +37,15 @@ const iosEvidence: { response: unknown; report?: unknown } = { response: { workf
 const helmRun = { ...run, id: 105, head_sha: 'b'.repeat(40), event: 'workflow_dispatch', path: '.github/workflows/helm-upgrade.yml' }
 const previousDigest = 'registry.example.test/wrongform@sha256:' + 'a'.repeat(64)
 const candidateDigest = 'registry.example.test/wrongform@sha256:' + 'b'.repeat(64)
+const applicationImageConfiguration = 'sha256:' + 'a'.repeat(64)
 const helmPods = (name: string, imageId: string) => ['api', 'api', 'worker'].map((role, index) => ({ name: `${name}-${index}`, role, imageId }))
+const helmCandidate = {
+  image: candidateDigest, repoDigests: [candidateDigest], id: 'sha256:' + 'd'.repeat(64), revision: candidate, runtimeId: 'new-image',
+}
 const helmReport = {
   platform: 'linux/amd64',
   previous: { image: previousDigest, repoDigests: [previousDigest], id: 'sha256:' + 'c'.repeat(64), revision: null, runtimeId: 'old-image' },
-  candidate: { image: candidateDigest, repoDigests: [candidateDigest], id: 'sha256:' + 'd'.repeat(64), revision: candidate, runtimeId: 'new-image' },
+  candidate: { ...helmCandidate, configurationDigest: applicationImageConfiguration },
   previousPods: helmPods('old', 'old-image'), candidatePods: helmPods('new', 'new-image'),
   coreMigrations: { before: 10, after: 10, added: [] },
   samples: ['/readyz', '/admin/login'].map(path => ({ path, attempts: 13, attemptsDuringUpgrade: 12, errors: 0, firstError: null })),
@@ -96,7 +100,7 @@ function preparePluginFixture(directory: string, workflowRun = pluginRun, items 
   }))
 }
 
-const images = { application: 'sha256:' + 'a'.repeat(64), renderer: 'sha256:' + 'b'.repeat(64) }
+const images = { application: applicationImageConfiguration, renderer: 'sha256:' + 'b'.repeat(64) }
 const matrixVersions = { 'chrome-current': '159.0.8154.112', 'chrome-previous': '158.0.8127.107',
   'edge-current': '159.0.4402.70', 'edge-previous': '158.0.4370.61', firefox: '159.0', webkit: '27.2' }
 const nativeFirefoxVersions = { 'firefox-current': '162.0.1', 'firefox-previous': '161.0.1' }
@@ -210,13 +214,27 @@ describe('release candidate readiness', () => {
       undefined, undefined, undefined, { runId: capacityRun.id, run: workflowRun, report }, helmEvidence)
 
   it('requires a verified Helm rehearsal for the selected candidate', () => {
-    const auditHelm = (helm?: Parameters<typeof audit>[11]) =>
+    const auditHelm = (helm?: Parameters<typeof audit>[11], archive?: Parameters<typeof audit>[12]) =>
       audit(undefined, undefined, undefined, undefined, undefined, undefined, undefined,
-        undefined, undefined, undefined, { runId: capacityRun.id, run: capacityRun, report: measurement }, helm)
+        undefined, undefined, undefined, { runId: capacityRun.id, run: capacityRun, report: measurement }, helm, archive)
     const passed = auditHelm(helmEvidence)
     expect(passed.automatedAcceptancePassed).toBe(true)
     expect(passed.helmUpgrade).toMatchObject({ state: 'passed', id: 105, previous: previousDigest, candidate: candidateDigest })
     expect(markdownReport(passed)).toContain('[Helm upgrade run 105](https://github.com/ersinkoc/WrongForm/actions/runs/105) · passed')
+
+    const otherImage = 'sha256:' + 'd'.repeat(64)
+    const changedImage = auditHelm({ ...helmEvidence, report: {
+      ...helmReport, candidate: { ...helmReport.candidate, configurationDigest: otherImage },
+    } })
+    expect(changedImage).toMatchObject({ sourceAndCiPassed: true, automatedAcceptancePassed: false, helmUpgrade: {
+      state: 'mismatch', configurationDigest: otherImage, expectedConfigurationDigest: applicationImageConfiguration,
+    } })
+    expect(markdownReport(changedImage)).toContain(otherImage)
+    for (const archive of [{}, { ...offlineArchiveEvidence, sbom: Buffer.from('different SBOM') }]) {
+      expect(auditHelm(helmEvidence, archive)).toMatchObject({
+        automatedAcceptancePassed: false, helmUpgrade: { state: 'unbound', configurationDigest: applicationImageConfiguration },
+      })
+    }
 
     expect(auditHelm()).toMatchObject({ automatedAcceptancePassed: false, helmUpgrade: { state: 'missing' } })
     const cases = [
@@ -228,6 +246,7 @@ describe('release candidate readiness', () => {
       [{ verification: undefined }, 'missing'],
       [{ verification: { ...helmVerification, revision: 'd'.repeat(40) } }, 'mismatch'],
       [{ verification: { ...helmVerification, previous: 'test:latest' } }, 'invalid'],
+      [{ report: { ...helmReport, candidate: helmCandidate } }, 'unbound'],
       [{ report: { ...helmReport, data: { ...helmReport.data, originalResponseRetained: false } } }, 'failed'],
       [{ report: { ...helmReport, previousPods: helmPods('old', 'wrong-image') } }, 'invalid'],
     ] as const

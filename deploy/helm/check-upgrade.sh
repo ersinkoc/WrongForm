@@ -75,6 +75,16 @@ previous_loaded="wrongform-upgrade:$namespace-previous"
 docker image tag "$candidate_id" "wrongform-upgrade:$namespace-candidate"
 candidate_loaded="wrongform-upgrade:$namespace-candidate"
 docker image save --platform "$platform" --output "$state/images.tar" -- "$previous_loaded" "$candidate_loaded" "$postgres"
+tar -xOf "$state/images.tar" -- manifest.json > "$state/image-manifest.json"
+candidate_configuration=$(jq -er --arg image "$candidate_loaded" '
+  [.[] | select(.RepoTags | index($image)) | .Config] |
+  select(length == 1) | .[0] |
+  select(test("^(blobs/sha256/[0-9a-f]{64}|[0-9a-f]{64}\\.json)$"))
+' "$state/image-manifest.json")
+tar -xOf "$state/images.tar" -- "$candidate_configuration" > "$state/candidate-image-config.json"
+candidate_configuration_digest=${candidate_configuration##*/}
+candidate_configuration_digest=${candidate_configuration_digest%.json}
+printf '%s  %s\n' "$candidate_configuration_digest" "$state/candidate-image-config.json" | sha256sum --strict --check --status -
 kind load image-archive --name "$cluster" "$state/images.tar" >&2
 rm -- "$state/images.tar"
 
@@ -275,6 +285,7 @@ fi
 
 jq --slurpfile previous "$state/previous-image.json" --slurpfile candidate "$state/candidate-image.json" \
   --arg previousLoaded "$previous_loaded" --arg candidateLoaded "$candidate_loaded" \
+  --arg candidateConfigurationDigest "sha256:$candidate_configuration_digest" \
   --arg previousRuntimeId "$previous_runtime_id" --arg candidateRuntimeId "$candidate_runtime_id" \
   --arg platform "$platform" \
   --slurpfile previousPods "$state/previous-pods.json" --slurpfile candidatePods "$state/candidate-pods.json" \
@@ -282,7 +293,7 @@ jq --slurpfile previous "$state/previous-image.json" --slurpfile candidate "$sta
   {
     platform: $platform,
     previous: ($previous[0] + {loadedAs: $previousLoaded, runtimeId: $previousRuntimeId}),
-    candidate: ($candidate[0] + {loadedAs: $candidateLoaded, runtimeId: $candidateRuntimeId}),
+    candidate: ($candidate[0] + {loadedAs: $candidateLoaded, runtimeId: $candidateRuntimeId, configurationDigest: $candidateConfigurationDigest}),
     previousPods: $previousPods[0],
     candidatePods: $candidatePods[0],
     samples: .samples,

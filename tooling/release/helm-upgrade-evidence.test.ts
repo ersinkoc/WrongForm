@@ -12,7 +12,7 @@ const pods = (prefix: string, imageId: string) => ['api', 'api', 'worker'].map((
 const report = {
   platform: 'linux/amd64',
   previous: { image: previous, repoDigests: [previous], id: digest('c'), runtimeId: digest('e'), revision: null },
-  candidate: { image: candidate, repoDigests: [candidate], id: digest('d'), runtimeId: digest('f'), revision: commit },
+  candidate: { image: candidate, repoDigests: [candidate], id: digest('d'), runtimeId: digest('f'), revision: commit, configurationDigest: digest('8') },
   previousPods: pods('previous', digest('e')),
   candidatePods: pods('candidate', digest('f')),
   samples: ['/readyz', '/admin/login'].map(path => ({ path, attempts: 13, attemptsDuringUpgrade: 10, errors: 0, firstError: null })),
@@ -22,7 +22,9 @@ const report = {
 const expected = { previous, candidate, commit }
 
 test('requires the selected image digests, candidate revision and observed runtime image IDs', () => {
-  expect(inspectHelmUpgradeEvidence(report, expected)).toMatchObject({ state: 'passed', coreMigrations: report.coreMigrations })
+  expect(inspectHelmUpgradeEvidence(report, expected)).toMatchObject({
+    state: 'passed', configurationDigest: report.candidate.configurationDigest, coreMigrations: report.coreMigrations,
+  })
   expect(inspectHelmUpgradeEvidence(report, { ...expected, commit: 'a'.repeat(40) })).toMatchObject({ state: 'mismatch' })
   expect(inspectHelmUpgradeEvidence(report, { ...expected, previous: 'registry.example.test/wrongform@' + digest('9') }))
     .toMatchObject({ state: 'mismatch' })

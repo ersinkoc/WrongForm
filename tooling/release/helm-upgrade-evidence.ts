@@ -10,7 +10,7 @@ const identifier = v.string().regex(/^\S+$/u)
 const count = v.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER)
 const image = v.strictObject({
   image: identifier, id: digest, repoDigests: v.array(reference), revision: v.string().nullable(),
-  loadedAs: identifier.exactOptional(), runtimeId: identifier.exactOptional(),
+  loadedAs: identifier.exactOptional(), runtimeId: identifier.exactOptional(), configurationDigest: digest.exactOptional(),
 })
 const pod = v.strictObject({ name: identifier, role: v.enum(['api', 'worker']), imageId: identifier })
 const sample = v.strictObject({ path: v.enum(['/readyz', '/admin/login']), attempts: count,
@@ -41,7 +41,8 @@ export function inspectHelmUpgradeEvidence(input: unknown, expected: v.infer<typ
     new Set(coreMigrations.added).size !== coreMigrations.added.length || coreMigrations.after - coreMigrations.before !== coreMigrations.added.length ||
     !matchesRollout(previousPods, previous.runtimeId) || !matchesRollout(candidatePods, candidate.runtimeId)) return invalid
 
-  const measurement = { previous: previous.image, candidate: candidate.image, revision: candidate.revision, platform, coreMigrations, data,
+  const measurement = { previous: previous.image, candidate: candidate.image, revision: candidate.revision,
+    configurationDigest: candidate.configurationDigest, platform, coreMigrations, data,
     samples: samples.map(({ path, attempts, attemptsDuringUpgrade, errors }) => ({ path, attempts, attemptsDuringUpgrade, errors })) }
   if (samples.some(sample => sample.attemptsDuringUpgrade < 10 || sample.errors !== 0) ||
     !data.publicationRetained || !data.originalResponseRetained || !data.responseAcceptedAfterUpgrade ||

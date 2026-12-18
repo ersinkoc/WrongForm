@@ -195,11 +195,18 @@ function checkCapacity(candidate: string, repository: string, input: ReadinessIn
   return { ...run, ...inspectCapacityEvidence(input.report, candidate) }
 }
 
-function checkHelmUpgrade(candidate: string, repository: string, input: ReadinessInput['helmUpgradeEvidence']) {
+function checkHelmUpgrade(candidate: string, repository: string, input: ReadinessInput['helmUpgradeEvidence'],
+  expectedConfigurationDigest: string | undefined) {
   const run = checkManualRun(repository, '.github/workflows/helm-upgrade.yml', input)
   if (run.state !== 'passed') return run
   if (input?.report === undefined || input.verification === undefined) return { ...run, state: 'missing' as const }
-  return { ...run, ...recheckHelmUpgradeEvidence(input.report, input.verification, candidate) }
+  const report = recheckHelmUpgradeEvidence(input.report, input.verification, candidate)
+  if (report.state !== 'passed') return { ...run, ...report }
+  if (!expectedConfigurationDigest || !report.configurationDigest) return { ...run, ...report, state: 'unbound' as const }
+  if (report.configurationDigest !== expectedConfigurationDigest) {
+    return { ...run, ...report, state: 'mismatch' as const, expectedConfigurationDigest }
+  }
+  return { ...run, ...report }
 }
 
 export function inspectReadiness(input: ReadinessInput) {
@@ -221,7 +228,8 @@ export function inspectReadiness(input: ReadinessInput) {
   const pades = verifyPadesEvidence(runId === undefined ? undefined : input.padesDirectory, candidate, runId)
   const plugins = checkPlugins(candidate, repository, input.pluginEvidence)
   const capacity = checkCapacity(candidate, repository, input.capacityEvidence)
-  const helmUpgrade = checkHelmUpgrade(candidate, repository, input.helmUpgradeEvidence)
+  const helmUpgrade = checkHelmUpgrade(candidate, repository, input.helmUpgradeEvidence,
+    offlineArchive.state === 'passed' ? offlineArchive.configurationDigests.application : undefined)
   const [security] = tasks(input.phase7, ['P7-T16'])
   const phase7Exit = securityExit(input.phase7)
   const features = tasks(input.phase8, Array.from({ length: 15 }, (_, index) => 'P8-T' + String(index + 1).padStart(2, '0')))
@@ -273,6 +281,8 @@ export function markdownReport(report: ReadinessReport): string {
     ] : []),
     `- ${helmRun} · ${helmUpgrade.state}`,
     ...(helmUpgrade.state === 'passed' ? [`  - \`${helmUpgrade.previous}\` → \`${helmUpgrade.candidate}\``] : []),
+    ...('expectedConfigurationDigest' in helmUpgrade
+      ? [`  - Upgrade image \`${helmUpgrade.configurationDigest}\` · tested CI image \`${helmUpgrade.expectedConfigurationDigest}\``] : []),
     `- Candidate security reports · ${report.securityReports.passed ? 'passed' : 'open'}`,
     ...Object.entries(report.securityReports.checks).map(([name, result]) => `  - ${name} · ${result.state}`),
     `- PAdES evidence package · ${report.pades.state}`,

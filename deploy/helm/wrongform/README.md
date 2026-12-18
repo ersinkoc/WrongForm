@@ -112,7 +112,7 @@ The script creates a disposable namespace in the selected Kind cluster and loads
 
 The rehearsal verifies two ready API pods and one ready worker on each side of the upgrade. Their runtime image IDs must match the corresponding bootstrap or probe container. After the candidate is ready, the probe checks the saved publication and response and submits a second response through the same link.
 
-For a release rehearsal, pull the previous and candidate images by full registry digest before running the script. Build the candidate with the full source commit in its `org.opencontainers.image.revision` label. Pass the same digest references to the rehearsal and the verifier.
+For a release rehearsal, pull the previous and candidate images by full registry digest before running the script. Transfer the tested application image from the candidate's main CI artifact to the release registry. Use the resulting registry digest for the candidate. Pass the same digest references to the rehearsal and the verifier.
 
 ```sh
 docker pull "$previous_image"
@@ -125,7 +125,7 @@ node tooling/release/helm-upgrade-evidence.ts helm-upgrade.json \
 
 The report records the requested references, the image IDs and the temporary names used to load those images into Kind. The cluster uses the imported images throughout the rehearsal.
 
-The JSON report records both deployments' pod identities, local image IDs, Kubernetes runtime IDs, available repository digests and revision labels, request counts, added core migrations, and data checks. Keep the report and verification output with the baseline and candidate release digests. The rehearsal emits a report after the deployment, data and availability assertions pass. The script removes its namespace when it exits.
+The JSON report records both deployments' pod identities, local image IDs, Kubernetes runtime IDs, available repository digests and revision labels, request counts, added core migrations, and data checks. It also records the candidate configuration digest from the archive imported into Kind. The release checker compares it with the verified CI archive. Keep the report and verification output with the baseline and candidate release digests. The script removes its namespace when it exits.
 
 On GitHub Actions, use **Helm upgrade rehearsal** to run this check in a
 disposable Kind cluster. Supply both published application image digests
