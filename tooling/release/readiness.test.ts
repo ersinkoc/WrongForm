@@ -13,8 +13,16 @@ const run = {
   status: 'completed', conclusion: 'success',
 }
 
-const audit = (workflow_runs: unknown[] = [run], security = phase7, features = phase8) =>
-  inspectReadiness({ candidate, repository, phase7: security, phase8: features, response: { workflow_runs } })
+const safariReport = {
+  headSha: candidate, ciRunId: run.id, browser: 'safari', platform: 'darwin', platformVersion: '26.4',
+  publishedResponses: 1, attachmentSelection: 'native-file-input',
+}
+const reports = {
+  arm64: { ...safariReport, architecture: 'arm64', version: '27.2' },
+  x64: { ...safariReport, architecture: 'x64', version: '26.6' },
+}
+const audit = (workflow_runs: unknown[] = [run], security = phase7, features = phase8, desktopSafariReports: unknown = reports) =>
+  inspectReadiness({ candidate, repository, phase7: security, phase8: features, response: { workflow_runs }, desktopSafariReports })
 
 describe('release candidate readiness', () => {
   it('uses the exact candidate CI run and the completed phase markers', () => {
@@ -24,6 +32,40 @@ describe('release candidate readiness', () => {
     expect(report.phase7Exit).toEqual({ passed: true, open: [] })
     expect(report.features).toHaveLength(15)
     expect(markdownReport(report)).toContain('[CI run 101](https://github.com/ersinkoc/WrongForm/actions/runs/101)')
+  })
+
+  it('reports the verified desktop Safari versions and accepts either architecture order', () => {
+    const report = audit([run], phase7, phase8, {
+      arm64: { ...reports.arm64, version: '26.6' }, x64: { ...reports.x64, version: '27.2' },
+    })
+    expect(report.sourceAndCiPassed).toBe(true)
+    expect(report.desktopSafari.state).toBe('passed')
+    expect(markdownReport(report)).toContain('arm64 Safari 26.6 (macOS 26.4)')
+  })
+
+  it('reports a coverage gap even when both native Safari jobs passed', () => {
+    for (const version of ['27.1', '25.3']) {
+      const report = audit([run], phase7, phase8, { ...reports, x64: { ...reports.x64, version } })
+      expect(report.ci.state).toBe('passed')
+      expect(report.desktopSafari.state).toBe('gap')
+      expect(report.sourceAndCiPassed).toBe(false)
+    }
+  })
+
+  it('requires both reports and rejects reports from other commits, attempts or browser environments', () => {
+    const incomplete = audit([run], phase7, phase8, { arm64: reports.arm64 })
+    expect(incomplete.desktopSafari.state).toBe('missing')
+    expect(incomplete.sourceAndCiPassed).toBe(false)
+    for (const patch of [
+      { headSha: 'b'.repeat(40) }, { ciRunId: 99 }, { architecture: 'arm64' }, { browser: 'webkit' },
+      { platform: 'ios' }, { publishedResponses: 0 }, { version: 'not a version' },
+    ]) {
+      const report = audit([run], phase7, phase8, { ...reports, x64: { ...reports.x64, ...patch } })
+      expect(report.desktopSafari.state).toBe('invalid')
+      expect(report.sourceAndCiPassed).toBe(false)
+    }
+    expect(audit([run], phase7, phase8, { ...reports, x64: null }).desktopSafari.state).toBe('invalid')
+    expect(audit([run], phase7, phase8, null).desktopSafari.state).toBe('invalid')
   })
 
   it('reports unfinished phase tasks and phase exit requirements', () => {

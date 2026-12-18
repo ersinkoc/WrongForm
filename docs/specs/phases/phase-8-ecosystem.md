@@ -1022,9 +1022,17 @@ WFX referansı, `05`'teki grameri, standart işlev imzalarını, operatör önce
 - Kabul kriterleri: Geçici Kind kurulumunda önceki paket normal HTTP uçlarından formu yayımlar ve yanıtı kabul eder. Aday paket aynı yayım kimliğini, özeti ve yanıtı okur, mevcut bağlantıdan sonraki yanıtı kabul eder. Önceki çekirdek migration kayıtları özetleriyle korunur. Eklenen migration’lar, hizmet sürekliliği ve iki imajın kimliği aynı raporda yer alır.
 - Doğrulama: Kind üzerinde `wrongform:cache-policy-1274` imajından `136c0b11` kaynaklı paketli adaya geçildi. 194 çekirdek migration kaydının özeti korundu ve 7 yeni kayıt eklendi. Form yayımı ve ilk yanıt korundu. İkinci yanıt sıradaki numarayla kaydedildi. Yükseltme sırasında 344 hizmet isteği hatasız döndü. Genel doğrulama ve izleyici kotası için ayrı konteynerde çalıştırılan CLI testleri geçti. Resmî 0.x ve 1.0 imaj çifti sürüm çıkışına bağlıdır.
 
+### P8-T16c — Masaüstü Safari sürüm kanıtını aday commit’ine bağla
+- [x] Durum
+- Bağımlılık: P8-T16a
+- Referans: `00 §6`, ADR 1365, ADR 1465
+- Dosyalar: CI ve sürüm adayı iş akışları, sürüm denetleyicisi ve testleri
+- Kabul kriterleri: Ana dal CI’ı her yerel Safari akışının başarısını ister. 1.0 denetimi yalnız aday commit’in son ana dal CI’ına ait iki başarılı raporu kullanır. Eksik rapor, yanlış commit veya koşu, yinelenen sürüm ve ardışık olmayan ana sürümler sürüm kontrolünü durdurur.
+- Doğrulama: Aday denetleyicisinin 10 testi ve iki iş akışının `actionlint` denetimi geçti. 50201153368 koşusundan indirilen gerçek ARM64 ve Intel raporları paketli akışta birer yanıt bildirdi. Yerel denemede iki Safari 27.2 raporu sürüm kapsamı açığı olarak raporlandı.
+
 ### P8-T16 — 1.0 sürüm kontrol listesi
 - [ ] Durum
-- Bağımlılık: Faz 7 çıkış kapısı, P8-T01…P8-T15, P8-T16a, P8-T16b
+- Bağımlılık: Faz 7 çıkış kapısı, P8-T01…P8-T15, P8-T16a, P8-T16b, P8-T16c
 - Referans: §4, `00 §6`
 - Dosyalar: `docs/release/1.0-checklist.md`, `.github/workflows/release.yml`
 - İş: tüm fazların E2E paketlerinin birlikte koşusu, `00 §6` performans ölçümleri, 0.x → 1.0 yükseltme testi, güvenlik paketi tekrar koşusu, sürüm notları, imzalı imajlar ve npm yayınları.

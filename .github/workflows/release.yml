@@ -24,12 +24,25 @@ jobs:
           gh api --method GET "repos/${GITHUB_REPOSITORY}/actions/workflows/ci.yml/runs" \
             -f branch=main -f event=push -f "head_sha=$GITHUB_SHA" -F per_page=1 \
             > "$RUNNER_TEMP/ci-runs.json"
+      - name: Download candidate Safari reports
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if run_id=$(jq -er --arg sha "$GITHUB_SHA" '
+            .workflow_runs[0] | select(.head_sha == $sha and .head_branch == "main" and .event == "push") | .id | numbers
+          ' "$RUNNER_TEMP/ci-runs.json"); then
+            for architecture in arm64 x64; do
+              gh run download "$run_id" --repo "$GITHUB_REPOSITORY" \
+                --name "wrongform-native-safari-$architecture" --dir "$RUNNER_TEMP/native-safari/$architecture" ||
+                printf 'Safari report unavailable for %s in CI run %s.\n' "$architecture" "$run_id"
+            done
+          fi
       - name: Check candidate evidence
         id: readiness
         shell: bash
         run: |
           node tooling/release/readiness.ts "$GITHUB_SHA" "$GITHUB_REPOSITORY" \
-            "$RUNNER_TEMP/ci-runs.json" "$RUNNER_TEMP/wrongform-release-candidate.json" \
+            "$RUNNER_TEMP/ci-runs.json" "$RUNNER_TEMP/wrongform-release-candidate.json" "$RUNNER_TEMP/native-safari" \
             | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always() && steps.readiness.outcome != 'skipped'

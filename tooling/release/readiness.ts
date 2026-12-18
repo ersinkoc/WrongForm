@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process'
 import { readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { v } from '@oxog/vld'
 
@@ -15,6 +16,20 @@ const runs = v.object({
     status: v.string(),
     conclusion: v.string().nullable(),
   })),
+})
+
+const architectures = ['arm64', 'x64'] as const
+const desktopSafariInput = v.strictObject({ arm64: v.unknown().optional(), x64: v.unknown().optional() })
+const safariJourney = v.object({
+  headSha: commit,
+  ciRunId: v.number().int().positive(),
+  browser: v.literal('safari'),
+  platform: v.literal('darwin'),
+  architecture: v.enum(architectures),
+  platformVersion: v.string().regex(/^\d+(?:\.\d+){1,2}$/u),
+  version: v.string().regex(/^[1-9]\d*(?:\.\d+){0,3}$/u),
+  attachmentSelection: v.enum(['native-file-input', 'browser-drop']),
+  publishedResponses: v.literal(1),
 })
 
 type TaskState = 'passed' | 'open' | 'approval' | 'invalid'
@@ -50,6 +65,7 @@ interface ReadinessInput {
   readonly phase7: string
   readonly phase8: string
   readonly response: unknown
+  readonly desktopSafariReports?: unknown
 }
 
 function ciCheck(candidate: string, repository: string, response: unknown) {
@@ -61,14 +77,38 @@ function ciCheck(candidate: string, repository: string, response: unknown) {
   return { state, id: run.id, url: `https://github.com/${repository}/actions/runs/${run.id}`, conclusion: run.conclusion }
 }
 
+function checkDesktopSafari(candidate: string, runId: number | undefined, input: unknown) {
+  const bundle = desktopSafariInput.safeParse(input === undefined ? {} : input)
+  const reports: Pick<v.infer<typeof safariJourney>, 'architecture' | 'version' | 'platformVersion'>[] = []
+  if (!bundle.success) return { state: 'invalid' as const, reports }
+  let invalid = false
+  for (const architecture of architectures) {
+    const raw = bundle.data[architecture]
+    if (raw === undefined) continue
+    const report = safariJourney.safeParse(raw)
+    if (!report.success || report.data.headSha !== candidate || report.data.ciRunId !== runId || report.data.architecture !== architecture) {
+      invalid = true
+      continue
+    }
+    const { version, platformVersion } = report.data
+    reports.push({ architecture, version, platformVersion })
+  }
+  if (invalid) return { state: 'invalid' as const, reports }
+  if (reports.length !== architectures.length) return { state: 'missing' as const, reports }
+  const [first, second] = reports.map(({ version }) => Number(version.split('.')[0])).sort((left, right) => left - right)
+  const consecutive = first !== undefined && second !== undefined && Number.isSafeInteger(second) && second - first === 1
+  return { state: consecutive ? 'passed' as const : 'gap' as const, reports }
+}
+
 export function inspectReadiness(input: ReadinessInput) {
   const candidate = commit.parse(input.candidate)
   const ci = ciCheck(candidate, repositoryName.parse(input.repository), input.response)
+  const desktopSafari = checkDesktopSafari(candidate, 'id' in ci ? ci.id : undefined, input.desktopSafariReports)
   const [security] = tasks(input.phase7, ['P7-T16'])
   const phase7Exit = securityExit(input.phase7)
   const features = tasks(input.phase8, Array.from({ length: 15 }, (_, index) => 'P8-T' + String(index + 1).padStart(2, '0')))
-  const sourceAndCiPassed = ci.state === 'passed' && security?.state === 'passed' && phase7Exit.passed && features.every(task => task.state === 'passed')
-  return { candidate, sourceAndCiPassed, ci, security, phase7Exit, features }
+  const sourceAndCiPassed = ci.state === 'passed' && desktopSafari.state === 'passed' && security?.state === 'passed' && phase7Exit.passed && features.every(task => task.state === 'passed')
+  return { candidate, sourceAndCiPassed, ci, desktopSafari, security, phase7Exit, features }
 }
 
 type ReadinessReport = ReturnType<typeof inspectReadiness>
@@ -80,6 +120,8 @@ export function markdownReport(report: ReadinessReport): string {
     '# WrongForm 1.0 candidate checks', '',
     `Candidate \`${report.candidate}\``, '',
     `- ${ci} · ${report.ci.state}`,
+    `- Native desktop Safari version coverage · ${report.desktopSafari.state}`,
+    ...report.desktopSafari.reports.map(({ architecture, version, platformVersion }) => `  - ${architecture} Safari ${version} (macOS ${platformVersion})`),
     `- Phase 7 security suite · ${report.security?.state ?? 'invalid'}`,
     `- Phase 7 exit checklist · ${report.phase7Exit.passed ? 'passed' : 'open'}`,
     ...report.phase7Exit.open.map(label => `  - ${label}`),
@@ -91,16 +133,28 @@ export function markdownReport(report: ReadinessReport): string {
   ].join('\n')
 }
 
+function loadDesktopSafari(directory: string) {
+  return Object.fromEntries(architectures.map(architecture => {
+    const path = join(directory, architecture, 'wrongform-native-safari.json')
+    try {
+      return [architecture, JSON.parse(readFileSync(path, 'utf8')) as unknown]
+    } catch (error) {
+      return [architecture, typeof error === 'object' && error !== null && 'code' in error && error.code === 'ENOENT' ? undefined : null]
+    }
+  }))
+}
+
 function main(args: readonly string[]) {
-  const [sha, repository, runsPath, reportPath, extra] = args
+  const [sha, repository, runsPath, reportPath, safariDirectory, extra] = args
   if (!sha || !repository || !runsPath || extra !== undefined) {
-    throw new Error('Usage: node tooling/release/readiness.ts COMMIT OWNER/REPO CI_RUNS_JSON [REPORT_JSON]')
+    throw new Error('Usage: node tooling/release/readiness.ts COMMIT OWNER/REPO CI_RUNS_JSON [REPORT_JSON] [SAFARI_ARTIFACTS_DIR]')
   }
   const candidate = commit.parse(sha)
   const spec = (file: string) => execFileSync('git', ['show', `${candidate}:docs/specs/phases/${file}`], { encoding: 'utf8' })
   const report = inspectReadiness({
     candidate, repository, response: JSON.parse(readFileSync(runsPath, 'utf8')),
     phase7: spec('phase-7-enterprise.md'), phase8: spec('phase-8-ecosystem.md'),
+    ...(safariDirectory && { desktopSafariReports: loadDesktopSafari(safariDirectory) }),
   })
   if (reportPath) writeFileSync(reportPath, JSON.stringify(report, null, 2) + '\n')
   process.stdout.write(markdownReport(report))
