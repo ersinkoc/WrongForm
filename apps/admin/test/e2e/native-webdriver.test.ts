@@ -765,6 +765,28 @@ test('stops desktop Safari sign-in when the native typing command times out', as
   expect(read).toHaveBeenCalledTimes(1)
 })
 
+test.each([true, false])('alternates native desktop Safari entry after a completed character attempt (%s)', async matches => {
+  const command = vi.fn<ConstructorParameters<typeof NativePage>[0]>().mockResolvedValue(null)
+  const page = new NativePage(command, 'desktop-safari')
+  const locate = vi.spyOn(page, 'element').mockResolvedValueOnce('/element/first').mockResolvedValueOnce('/element/second')
+  const read = vi.spyOn(page, 'script').mockResolvedValueOnce(true).mockResolvedValueOnce('a')
+    .mockResolvedValueOnce(true).mockResolvedValueOnce(matches ? 'ab' : 'a')
+
+  const attempt = page.fillCharacters('input', 'ab', 'Email', { focusBeforeInput: true })
+  if (matches) await expect(attempt).resolves.toBeUndefined()
+  else await expect(attempt).rejects.toThrow('WebDriver did not enter the expected input for Email')
+
+  expect(locate).toHaveBeenCalledTimes(2)
+  expect(read).toHaveBeenCalledTimes(4)
+  expect(command.mock.calls).toEqual([
+    ['/element/first/clear', 'POST', {}],
+    ['/element/first/value', 'POST', { text: 'a' }],
+    ['/element/first/value', 'POST', { text: 'b' }],
+    ['/element/second/clear', 'POST', {}],
+    ['/element/second/value', 'POST', { text: 'ab' }],
+  ])
+})
+
 test.each([
   { outcome: 'valid value', device: undefined, first: safariNullCharacter, last: 'ab', retry: true, success: true },
   { outcome: 'incomplete value', device: undefined, first: safariNullCharacter, last: 'a', retry: true, success: false },

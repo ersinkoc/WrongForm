@@ -350,7 +350,6 @@ export class NativePage {
       readonly wholeTextFirst?: boolean; readonly focusBeforeInput?: boolean; readonly clearOnlyIfPopulated?: boolean;
     } = {}) {
     const observed: { afterClear: number; afterTyping: number; focused: boolean; connected: boolean; commands: number }[] = []
-    let retryWholeText = false
     for (let attempt = 0; attempt < 2; attempt++) {
       const target = await this.element(selector, label, Boolean(label))
       const element = referenceFor(target)
@@ -382,14 +381,13 @@ export class NativePage {
         `, [element])
         if (cleared !== true) throw new Error(`WebDriver could not clear ${label ?? selector} before retrying`)
       }
-      const wholeText = retryWholeText || (wholeTextFirst && attempt === 0)
+      const wholeText = attempt === 0 ? wholeTextFirst : this.input === 'desktop-safari' && !wholeTextFirst
       const entries = wholeText && text.length > 0 ? [text] : [...text]
       try {
         for (const entry of entries) await this.request(target + '/value', 'POST', { text: entry })
       } catch (error) {
         if (attempt !== 0 || wholeText || this.input !== 'desktop-safari' || !(error instanceof WebDriverCommandError) ||
           error.driverCode !== 'unknown error' || !error.message.includes(String.raw`Invalid character: '\0'`)) throw error
-        retryWholeText = true
         continue
       }
       if (afterClear === undefined) {

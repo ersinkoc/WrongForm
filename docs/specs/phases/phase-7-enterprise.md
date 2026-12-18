@@ -5539,6 +5539,15 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Yönetim ve form varlıkları yalnız doğrulanmış UTF-8 SVG için `charset=utf-8` bildirir. Farklı kodlamalı SVG'nin özgün baytları ve XML bildirimi korunur. GET ve HEAD aynı medya türünü ve ETag değerini kullanır.
 - Doğrulama: Düzeltmeden önce ISO-8859-1 SVG yanlış UTF-8 başlığıyla sunuldu. İki uygulama rotasında altı SVG örneğinin GET ve HEAD başlıkları, özgün baytları ve ETag değerleri doğrulandı. Chromium, ISO-8859-1 ve UTF-8 örneklerinde aynı aksanlı metni gösterdi.
 
+### P7-T16ij — Masaüstü Safari'nin eksik metin girişinde yazım biçimini değiştir
+
+- [x] Durum
+- Bağımlılık: P7-T16if
+- Referans: `00 §6`, `02 §9`, ADR 1546, ADR 1553
+- Dosyalar: yerel WebDriver istemcisi ve komut düzeyi testleri
+- Kabul kriterleri: Tamamlanan karakter komutları alanı eksik veya hatalı bırakırsa masaüstü Safari kontrolü yeniden bulur, temizler ve metni tek komutla yazar. İkinci tamamlanan komut da beklenen değeri vermezse prova başarısız olur. Yanıtsız komut, tek komutla başlayan alanlar, iPhone ve Firefox için mevcut davranış korunur.
+- Doğrulama: Intel Safari koşusu formun e-posta alanında iki karakter denemesinden sonra durdu. İki komut testi önce başarısız oldu. Düzeltmeden sonra 87 WebDriver testi geçti. Yeni Intel Safari sonucu ana dal koşusundan izlenir.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.
