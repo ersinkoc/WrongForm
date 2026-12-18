@@ -5252,6 +5252,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Tarayıcının yeniden yükleme sırasında aldığı taslak, sunucuda doğrulanmış revizyonu ve düzenlenen aynı alan kimliğini içerir. Alanın çizilmesi mevcut editör süresiyle beklenir. Başarısızlık aşama, tarayıcı, yerleşim ve ilgili revizyonu tanımlar. Paketli tarayıcı ve depolama kapsamı doğrulanır.
 - Doğrulama: Temiz `10af4e26` kaynak ağacından oluşturulan tek imajda Linux matrisi ve yerel Firefox 16 senaryoda 32 yanıtı doğruladı. Edge 6,5 saniye geciken taslağı iki yerleşimde de açabildi. Kontrollü eski taslak revizyonu, tarayıcı ve yerleşim bilgisiyle reddedildi. Genel `pnpm verify` ikinci koşuda 3.401 testle geçti. Ayrı konteynerdeki üç eklenti CLI testi geçti.
 
+### P7-T16hf — Paketli formda e-posta doğrulamasının aşamalarını ayırt et
+- [x] Durum
+- Bağımlılık: P7-T16gj, P7-T16he
+- Referans: §2.9, `00 §6`, `07` katılımcı doğrulama uçları, ADR 1489
+- Dosyalar: `apps/admin/test/e2e/company-{browser-matrix,form}.e2e.ts`
+- Kabul kriterleri: Playwright akışı önce adresin iletişim kutusuna yansıdığını, ardından kod isteğinin HTTP 204 döndürdüğünü ve kod alanının açıldığını doğrular. Test postasını yalnız bu aşamalar geçince bekler. Matris hatası tarayıcı, depolama yerleşimi ve masaüstü veya mobil aşamasını belirtir. Kod ve oturum kanıtı tanıya yazılmaz.
+- Doğrulama: Paketli Linux matrisi ortak ve atanmış yerleşimlerde 12 senaryoda 24 yanıt kaydetti. Kontrollü Edge koşusunda HTTP 503 anında raporlandı ve Mailpit sorgusu yapılmadı. Genel `pnpm verify` kapsamında 3.401 test ve ayrı konteynerdeki üç eklenti CLI testi geçti.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.

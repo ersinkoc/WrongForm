@@ -11,6 +11,7 @@ const receipt = v.object({ submissionId: v.string().startsWith('sub_'), number: 
 const identity = '12345098710'
 const street = 'Örnek Sokak 12'
 const fileName = 'ornek-cv.pdf'
+const verificationTimeoutMs = 20_000
 
 interface Applicant {
   readonly name: string
@@ -53,10 +54,23 @@ async function fillContact(page: Page, form: URL, mailpit: URL, person: Applican
   const verify = page.getByRole('button', { name: 'E-postayı doğrula', exact: true })
   await verify.click()
   const dialog = page.getByRole('dialog', { name: 'E-postayı doğrula' })
-  await dialog.getByRole('button', { name: 'Kod gönder', exact: true }).click()
+  await expect(dialog, 'Verification dialog displays the entered email').toContainText(person.email)
+  const [delivery] = await Promise.all([
+    page.waitForResponse(response => {
+      const url = new URL(response.url())
+      return url.origin === form.origin && /^\/api\/public\/v1\/sessions\/[^/]+\/verify\/email\/start$/u.test(url.pathname) &&
+        response.request().method() === 'POST'
+    }, { timeout: verificationTimeoutMs }).catch((failure: unknown) => {
+      throw new Error('No response to the browser email verification request', { cause: failure })
+    }),
+    dialog.getByRole('button', { name: 'Kod gönder', exact: true }).click(),
+  ])
+  expect(delivery.status(), 'Email verification request status').toBe(204)
+  const codeInput = dialog.getByLabel('Doğrulama kodu')
+  await expect(codeInput, 'Verification code input after email request succeeded').toBeEditable({ timeout: verificationTimeoutMs })
   const code = (await receiveMessage(mailpit, person.email, 'Form doğrulama kodunuz')).match(/\b[0-9]{6}\b/u)?.[0]
   if (!code) throw new Error('The verification message contained no six-digit code')
-  await dialog.getByLabel('Doğrulama kodu').fill(code)
+  await codeInput.fill(code)
   await dialog.getByRole('button', { name: 'Kodu doğrula', exact: true }).click()
   await expect(page.getByText('E-posta doğrulandı', { exact: true })).toBeVisible()
   await next(page)
@@ -157,8 +171,12 @@ export async function fillCompanyApplication(form: URL, mailpit: URL, browser?: 
   const ignoreHTTPSErrors = fixtureCertificate && form.protocol === 'https:' && form.hostname === '127.0.0.1'
   const supplied = browser ?? await chromium.launch()
   try {
-    const desktop = await fillOnDesktop(supplied, form, mailpit, ignoreHTTPSErrors)
-    const mobile = await fillOnMobile(supplied, form, mailpit, ignoreHTTPSErrors)
+    const desktop = await fillOnDesktop(supplied, form, mailpit, ignoreHTTPSErrors).catch((failure: unknown) => {
+      throw new Error('Desktop form journey failed', { cause: failure })
+    })
+    const mobile = await fillOnMobile(supplied, form, mailpit, ignoreHTTPSErrors).catch((failure: unknown) => {
+      throw new Error('Mobile form journey failed', { cause: failure })
+    })
     expect(desktop.submissionId).not.toBe(mobile.submissionId)
     return { desktop, mobile }
   } finally { if (!browser) await supplied.close() }

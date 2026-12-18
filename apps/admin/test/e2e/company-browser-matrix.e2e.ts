@@ -97,7 +97,9 @@ const verifyGroup = (group: readonly (keyof typeof browsers)[]) => withCompanyIn
           .getByRole('button', { name: 'Select ' + label, exact: true })
         await expect(field, `${scope}: field ${fieldId} in the canvas after reload`).toBeVisible({ timeout: editorTimeoutMs })
       })
-      const { desktop, mobile } = await fillCompanyApplication(publicForm, fixture.mailpit, browser, true)
+      const { desktop, mobile } = await fillCompanyApplication(publicForm, fixture.mailpit, browser, true).catch((failure: unknown) => {
+        throw new Error(`${name} ${browser.version()} on ${placement} storage: published form journey failed`, { cause: failure })
+      })
       const ids = [desktop.submissionId, mobile.submissionId]
       fixture.verifyStoredResponses(form.id, ids)
       results.push({ browser: name, version: browser.version(), placement, publishedResponses: ids.length })
