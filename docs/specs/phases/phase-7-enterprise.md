@@ -5375,6 +5375,16 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: E-posta doğrulama kodu etkin tek kullanımlık alana yerel tuşlarla girilir. Kodun tamamı eşleşmeden onay düğmesi çalıştırılmaz. Başarısız giriş ayrı aşamada ve yalnız alan durumu ile uzunluklarla raporlanır.
 - Doğrulama: 110 odaklı WebDriver ve tarayıcı başlatıcı testi geçti. Hatalı kod girişinde onay tuşu kullanılmadı ve ayrı tanı aşaması kaydedildi. [Önceki iOS koşusu](https://github.com/ersinkoc/WrongForm/actions/runs/50253806925/job/154995307563)
 
+### P7-T16hs — iPhone adres provasındaki eksik yerel yazımı tamamla
+
+- [x] Durum
+- Bağımlılık: P7-T16hr, P7-T16grat
+- Referans: `00 §6`, ADR 1516
+- Dosyalar: `apps/admin/test/e2e/native-webdriver{.ts,.test.ts}`
+- Kabul kriterleri: Odaktaki alanın doğrulanmış metin başlangıcı her denemede en fazla 32 yerel tuşla tamamlanabilir. İkinci denemede temizleme metin bırakırsa seçili metin tek yerel Backspace ile silinir. Alan boş, bağlı ve odakta kalırsa yeniden yazılır. Adresin tamamı doğrulanmadan form ilerlemez.
+- Gözlem: iOS 16.0 ikinci koşuda e-posta doğrulamasını geçti. Adres alanı temizleme sonrasında beş karakter tuttu. [GitHub koşusu](https://github.com/ersinkoc/WrongForm/actions/runs/50257199800/attempts/2)
+- Doğrulama: 113 odaklı WebDriver ve tarayıcı başlatıcı testi geçti. İlk denemedeki tam başlangıç yerel Space dâhil tuşlarla tamamlandı. Başarısız silmede yeni karakter gönderilmedi. Paketli iOS 16.0 akışı ayrı CI raporunda izlenir.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.

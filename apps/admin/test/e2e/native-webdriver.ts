@@ -367,6 +367,14 @@ export class NativePage {
         if (typeof prepared === 'number' && this.input === 'iphone') afterClear = prepared
         else if (prepared !== true) throw new Error(`WebDriver could not focus ${label ?? selector}`)
       }
+      if (attempt === 1 && afterClear) {
+        await this.request(target + '/value', 'POST', { text: '\uE003' })
+        const cleared = await this.script(`
+          const [control] = arguments
+          return control.isConnected && document.activeElement === control && control.value === ''
+        `, [element])
+        if (cleared !== true) throw new Error(`WebDriver could not clear ${label ?? selector} before retrying`)
+      }
       const wholeText = retryWholeText || (wholeTextFirst && attempt === 0)
       const entries = wholeText && text.length > 0 ? [text] : [...text]
       try {
@@ -413,7 +421,7 @@ export class NativePage {
           state = await waitForValue()
         }
       }
-      if (attempt === 1 && state.focused && state.connected && state.length > 0 && state.length < text.length) {
+      if (state.focused && state.connected && state.length > 0 && state.length < text.length) {
         const missing = [...text.slice(state.length)]
         if (missing.length <= 32 && await this.script(`
           const [control, expected, length] = arguments

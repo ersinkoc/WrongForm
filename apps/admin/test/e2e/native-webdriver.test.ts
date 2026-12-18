@@ -623,6 +623,52 @@ test.each([true, false])('finishes native iPhone text only when the partial valu
   }
 })
 
+test('completes the first exact iPhone street prefix with native keys', async () => {
+  vi.useFakeTimers()
+  const { page, command, read, locate } = fixture([], true)
+  const text = 'Örnek Sokak 12'
+  read.mockImplementation((script, args) => {
+    if (args?.[1] === true) return Promise.resolve(0)
+    if (script.includes('expected.slice(0, length)')) return Promise.resolve(true)
+    const complete = command.mock.calls.at(-1)?.[2]?.text === '2'
+    return Promise.resolve({ matches: complete, length: complete ? text.length : 5, focused: true, connected: true })
+  })
+  try {
+    const result = expect(page.fillCharacters('input', text, 'Cadde', { focusBeforeInput: true })).resolves.toBeUndefined()
+    await vi.advanceTimersByTimeAsync(1_600)
+    await result
+    expect(locate).toHaveBeenCalledOnce()
+    expect(command.mock.calls).toEqual([
+      ['/element/first/clear', 'POST', {}],
+      ['/element/first/value', 'POST', { text }],
+      ...[...text.slice(5)].map(key => ['/element/first/value', 'POST', { text: key === ' ' ? '\uE00D' : key }]),
+    ])
+  } finally { vi.useRealTimers() }
+})
+
+test.each([true, false])('checks that a retained iPhone value was erased before typing again (%s)', async erased => {
+  const { page, command, read } = fixture([
+    0, { matches: false, length: 5, focused: false, connected: true },
+    5, erased, { matches: true, length: 2, focused: true, connected: true },
+  ], true)
+  const fill = page.fillCharacters('input', 'ab', 'Cadde', { focusBeforeInput: true })
+  if (erased) await expect(fill).resolves.toBeUndefined()
+  else await expect(fill).rejects.toThrow('WebDriver could not clear Cadde before retrying')
+  expect(read).toHaveBeenCalledWith(
+    expect.stringContaining("control.value === ''"), [expect.any(Object)],
+  )
+  expect(command.mock.calls).toEqual([
+    ['/element/first/clear', 'POST', {}],
+    ['/element/first/value', 'POST', { text: 'ab' }],
+    ['/element/second/clear', 'POST', {}],
+    ['/element/second/value', 'POST', { text: '\uE003' }],
+    ...(erased ? [
+      ['/element/second/value', 'POST', { text: 'a' }],
+      ['/element/second/value', 'POST', { text: 'b' }],
+    ] : []),
+  ])
+})
+
 test('reports incomplete focused iPhone input without logging the typed or expected text', async () => {
   const { page, read, locate } = fixture([
     5, { matches: false, length: 4, focused: false, connected: true },
