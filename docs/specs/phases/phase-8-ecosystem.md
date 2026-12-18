@@ -192,6 +192,8 @@ SDK referansı, yayımlanan SDK girişlerinin TypeScript deklarasyonlarından ü
 
 WFX referansı, `05`'teki grameri, standart işlev imzalarını, operatör önceliklerini, bağlamı, tipleri ve sınırları kullanır. Standart işlev adları derlenen SDK kataloğuyla karşılaştırılır. İşlevler aranabilir ve doğrudan bağlanabilir (ADR 1441).
 
+CI, derlenmiş siteyi bir alt dizinde tarayıcıyla açar. Her iki dilde rehber, API, SDK ve WFX bağlantılarının ürettiği hedefleri, bileşen galerisini, yerel indirmeleri ve depo kaynak yollarını denetler. Üretilen her HTTP işlemi ve SDK girdisi bağlantıdan açılabilmelidir (ADR 1466).
+
 ## 3. Görevler
 
 ### P8-T00 — Faz 8 geliştirmesini başlat
@@ -998,9 +1000,17 @@ WFX referansı, `05`'teki grameri, standart işlev imzalarını, operatör önce
 - Kabul kriterleri: Gramer, operatör önceliği, bağlam, tipler, sınırlar ve standart işlev imzaları `05`'ten statik çıktıya üretilir. Belgelenen ve SDK'da kayıtlı işlev adları birebir eşleşir. İşlev araması, doğrudan bağlantılar ve iki dilli gezinme çalışır.
 - Doğrulama: 54 işlev adı derlenen SDK ile birebir eşleşti. 9 öncelik düzeyi, 22 bağlam kaydı, 11 tip ve 5 değerlendirme sınırı üretildi. Mobil Chromium, klavye aramasını, dil geçişini, doğrudan bağlantıyı ve operatör tablosunu doğruladı. Axe, `pnpm verify` ve `actionlint` geçti.
 
+### P8-T15e — Paketli dokümantasyonun bağlantılarını denetle
+- [x] Durum
+- Bağımlılık: P8-T15a, P8-T15b, P8-T15c, P8-T15d
+- Referans: §2.9, ADR 1466
+- Dosyalar: `apps/docs/src/*production.test.ts`, `apps/docs/scripts/check-site-links.ts`
+- Kabul kriterleri: Paketli site bir alt dizinde çalışırken iki dildeki rehber, referans ve galeri bağlantıları, dinamik bölüm hedefleri ve yerel indirmeler doğrulanır. HTTP ve SDK bölümleri üretilen katalogların tamamını kapsar. Kırık hedef Docs CI adımını başarısız kılar.
+- Doğrulama: 50202829353 koşusunun paketli OpenAPI belgesiyle Chromium iki dilde 479 HTTP işlemini, 382 SDK girdisini ve 54 WFX işlevini açtı. Galeriye eklenen geçici kırık bağlantı kaynak ve hedef URL bilgisiyle yakalandı. Genel `pnpm verify` ve ayrı konteynerdeki üç CLI testi geçti.
+
 ### P8-T15 — Dokümantasyon sitesi
 - [ ] Durum
-- Bağımlılık: P8-T14, P8-T15a, P8-T15b, P8-T15c, P8-T15d
+- Bağımlılık: P8-T14, P8-T15a, P8-T15b, P8-T15c, P8-T15d, P8-T15e
 - Referans: §2.9
 - Dosyalar: `apps/docs/*`
 - İş: tüm bölümler, iki dil, referansların üretimi, arama.

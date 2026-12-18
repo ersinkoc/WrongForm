@@ -8,6 +8,7 @@ import axe from 'axe-core'
 import { build, preview } from 'vite'
 import type { PreviewServer } from 'vite'
 import { expect, test, vi } from 'vitest'
+import { checkDocumentationLinks } from '../scripts/check-site-links.js'
 import { parseHttpReference } from './http-reference-data.js'
 import { parseSdkReference } from './sdk-reference-data.js'
 import { parseWfxReference } from './wfx-reference-data.js'
@@ -55,10 +56,11 @@ test('builds HTTP, SDK and WFX references with searchable entries and direct lin
     expect(await readFile(join(outDir, 'openapi.json'), 'utf8')).toBe(original)
     const sdk = parseSdkReference(JSON.parse(await readFile(join(outDir, 'sdk-reference.json'), 'utf8')))
     const wfx = parseWfxReference(JSON.parse(await readFile(join(outDir, 'wfx-reference.json'), 'utf8')))
-    server = await preview({ root, build: { outDir }, preview: { host: '127.0.0.1', port: 0 }, logLevel: 'silent' })
+    const base = '/handbook/'
+    server = await preview({ root, base, build: { outDir }, preview: { host: '127.0.0.1', port: 0 }, logLevel: 'silent' })
     const address = server.httpServer.address()
     if (!address || typeof address === 'string') throw new Error('Reference preview did not open a TCP port')
-    const url = `http://127.0.0.1:${address.port}/`
+    const url = `http://127.0.0.1:${address.port}${base}`
     browser = await chromium.launch()
     const page = await browser.newPage({ viewport: { width: 390, height: 844 } })
     const errors: string[] = []
@@ -129,10 +131,15 @@ test('builds HTTP, SDK and WFX references with searchable entries and direct lin
     await browserExpect(page.getByRole('main').locator('pre')).toContainText('list_literal')
     await checkAccessibility(page)
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390)
+    await checkDocumentationLinks(page, url, {
+      api: reference.operations.map(operation => operation.id),
+      sdk: sdk.entries.map(entry => entry.id),
+      wfx: wfx.functions.map(entry => `function-${entry.name}`),
+    })
     expect(errors).toEqual([])
   } finally {
     try { await browser?.close() } finally {
       try { await server?.close() } finally { await rm(directory, { recursive: true, force: true }) }
     }
   }
-}, 30_000)
+}, 120_000)
