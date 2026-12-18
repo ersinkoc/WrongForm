@@ -8,6 +8,9 @@ RUN pnpm exec turbo run build --filter=@wrongform/deployment... --filter=@wrongf
 RUN pnpm --filter=@wrongform/deployment --prod deploy /output
 
 FROM node:26.13.1-bookworm-slim AS runtime
+ARG WRONGFORM_IMAGE_REVISION=
+LABEL org.opencontainers.image.revision=$WRONGFORM_IMAGE_REVISION \
+      io.wrongform.component=application
 ENV NODE_ENV=production \
     NODE_OPTIONS=--disable-sigusr1
 WORKDIR /opt/wrongform

@@ -1,14 +1,15 @@
 #!/bin/sh
 set -eu
 
-if [ "$#" -ne 3 ] || [ "$1" = "$2" ]; then
-  printf 'Usage: %s APPLICATION_IMAGE PDF_RENDERER_IMAGE CYCLONEDX_FILE\n' "$0" >&2
+if { [ "$#" -ne 3 ] && [ "$#" -ne 4 ]; } || [ "$1" = "$2" ]; then
+  printf 'Usage: %s APPLICATION_IMAGE PDF_RENDERER_IMAGE CYCLONEDX_FILE [CANDIDATE_COMMIT]\n' "$0" >&2
   exit 2
 fi
 
 directory=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 app_image=$1
 renderer_image=$2
+candidate=${4-}
 case "$3" in
   /*) sbom=$3 ;;
   *) sbom=$PWD/$3 ;;
@@ -25,13 +26,17 @@ umask 077
 COSIGN_PASSWORD=$(openssl rand -base64 32)
 export COSIGN_PASSWORD
 cosign generate-key-pair
-"$directory/sign-images.sh" --sbom "$sbom" cosign.key cosign.pub archive "$app_image" "$renderer_image"
+set -- --sbom "$sbom"
+if [ -n "$candidate" ]; then set -- "$@" --candidate "$candidate"; fi
+"$directory/sign-images.sh" "$@" cosign.key cosign.pub archive "$app_image" "$renderer_image"
 if "$directory/sign-images.sh" cosign.key cosign.pub archive "$app_image" "$renderer_image" > existing-archive.log 2>&1; then
   printf '%s\n' 'Signing accepted an existing destination.' >&2
   exit 1
 fi
 grep -q '^Output already exists:' existing-archive.log
-test "$(LC_ALL=C ls -A archive)" = "$(printf '%s\n' wrongform-images.sha256 wrongform-images.sigstore.json wrongform-images.tar wrongform-runtime.cdx.json)"
+set -- wrongform-images.sha256 wrongform-images.sigstore.json wrongform-images.tar wrongform-runtime.cdx.json
+if [ -n "$candidate" ]; then set -- wrongform-images.candidate.json "$@"; fi
+test "$(LC_ALL=C ls -A archive)" = "$(printf '%s\n' "$@")"
 cmp -s "$sbom" archive/wrongform-runtime.cdx.json
 
 cosign generate-key-pair --output-key-prefix unrelated-key
@@ -78,6 +83,15 @@ require_rejection() {
 
 verify_archive archive
 "$directory/verify-signed-images.sh" --require-sbom "$work/cosign.pub" archive
+if [ -n "$candidate" ]; then
+  "$directory/verify-signed-images.sh" --candidate "$candidate" "$work/cosign.pub" archive
+  wrong_candidate=$(printf '%040d' 0)
+  if [ "$candidate" = "$wrong_candidate" ]; then wrong_candidate=$(printf '%040d' 1); fi
+  if "$directory/verify-signed-images.sh" --candidate "$wrong_candidate" "$work/cosign.pub" archive > wrong-candidate.log 2>&1; then
+    printf '%s\n' 'Archive verification accepted the wrong source revision.' >&2
+    exit 1
+  fi
+fi
 verify_archive legacy
 if "$directory/verify-signed-images.sh" --require-sbom "$work/cosign.pub" legacy > legacy-rejection.log 2>&1; then
   printf '%s\n' 'Release verification accepted an archive without an SBOM.' >&2
@@ -86,6 +100,16 @@ fi
 require_rejection unrelated unrelated-filename
 
 cd archive
+if [ -n "$candidate" ]; then
+  mv wrongform-images.candidate.json original-candidate.json
+  if "$directory/verify-signed-images.sh" --candidate "$candidate" "$work/cosign.pub" . > missing-candidate.log 2>&1; then
+    printf '%s\n' 'Archive verification accepted missing candidate metadata.' >&2
+    exit 1
+  fi
+  jq '.renderer = .application' original-candidate.json > wrongform-images.candidate.json
+  require_rejection . modified-candidate
+  mv original-candidate.json wrongform-images.candidate.json
+fi
 cp wrongform-images.sigstore.json original.sigstore.json
 cp ../unrelated/wrongform-images.sigstore.json wrongform-images.sigstore.json
 require_rejection . unrelated-bundle

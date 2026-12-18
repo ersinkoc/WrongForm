@@ -4,6 +4,8 @@ x-wrongform: &wrongform
   image: ${WRONGFORM_IMAGE:-wrongform:local}
   build:
     context: ..
+    args:
+      WRONGFORM_IMAGE_REVISION: ${WRONGFORM_IMAGE_REVISION:-}
   init: true
 
 services:

@@ -8,6 +8,9 @@ RUN pnpm --filter @wrongform/pdf-renderer build
 RUN pnpm --filter @wrongform/pdf-renderer --prod deploy /output
 
 FROM node:26.13.1-bookworm-slim AS runtime
+ARG WRONGFORM_IMAGE_REVISION=
+LABEL org.opencontainers.image.revision=$WRONGFORM_IMAGE_REVISION \
+      io.wrongform.component=renderer
 WORKDIR /opt/wrongform-renderer
 ENV NODE_ENV=production \
     NODE_OPTIONS=--disable-sigusr1 \
