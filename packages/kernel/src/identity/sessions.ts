@@ -1,5 +1,5 @@
 import { v } from '@oxog/vld'
-import type { MagicLinkDestination } from '@wrongform/plugin-sdk'
+import type { MagicLinkSession } from '@wrongform/plugin-sdk'
 import type { DatabasePools, SqlExecutor } from '../db/pools.js'
 import { WfError } from '../errors.js'
 import { newId } from '../ids.js'
@@ -69,7 +69,7 @@ export interface IdentitySessions {
   completePasskeyMfa(tx: SqlExecutor, proof: SessionProof, userId: string, sessionId: string): Promise<SessionProof>
   recordLoginFailure(method: LoginMethod): Promise<void>
   redeemMagicLink(token: string, options: Omit<SessionIssueOptions, 'mfaSatisfied' | 'method'>):
-    Promise<(IssuedAdminSession & { readonly destination?: MagicLinkDestination }) | null>
+    Promise<(IssuedAdminSession & Pick<MagicLinkSession, 'destination' | 'returnTo'>) | null>
   verify(token: string): Promise<AdminSession | null>
   totpEnrolled(token: string): Promise<boolean | null>
   totpStatus(token: string): Promise<{ readonly enrolled: boolean; readonly removable: boolean } | null>
@@ -269,11 +269,12 @@ export function createIdentitySessions(database: Pick<DatabasePools, 'withPlatfo
           UPDATE core.magic_login_tokens SET consumed_at = statement_timestamp()
           WHERE token_hash = $1 AND consumed_at IS NULL AND expires_at > statement_timestamp()
             AND COALESCE(issued_at + interval '10 minutes', expires_at - interval '5 minutes') > statement_timestamp()
-          RETURNING user_id, platform_destination
+          RETURNING user_id, platform_destination, return_to
         `, [hash])
         if (typeof claimed?.user_id !== 'string') return null
         const session = await issueInTransaction(sql, claimed.user_id, { ...options, mfaSatisfied: false, method: 'magic-link' })
-        return claimed.platform_destination === true ? { ...session, destination: 'platform' as const } : session
+        return { ...session, ...(claimed.platform_destination === true && { destination: 'platform' as const }),
+          ...(typeof claimed.return_to === 'string' && { returnTo: claimed.return_to }) }
       }).catch((error: unknown) => {
         if (error instanceof WfError && error.code === 'auth.unauthenticated') return null
         throw error

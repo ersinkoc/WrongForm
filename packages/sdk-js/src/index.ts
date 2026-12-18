@@ -693,8 +693,8 @@ function createManagementClient(options: WrongformClientOptions, send: ReturnTyp
     beginTotp: () => json(send('/auth/mfa/totp/setup', 'POST'), totpSchema),
     confirmTotp: (code: string) => json(send('/auth/mfa/totp/confirm', 'POST', { code }), recoverySchema),
     async removeTotp(code: string) { await send('/me/totp', 'DELETE', { code }) },
-    async requestMagicLink(email: string, destination?: 'organization' | 'platform') {
-      await send('/auth/magic-link', 'POST', { email, ...(destination && { destination }) })
+    async requestMagicLink(email: string, destination?: 'organization' | 'platform', returnTo?: string) {
+      await send('/auth/magic-link', 'POST', { email, ...(destination && { destination }), ...(returnTo !== undefined && { returnTo }) })
     },
     async requestPasswordRecoveryEmail(email: string) { await send('/auth/password-recovery/email', 'POST', { email }) },
     async completePasswordRecovery(input: { readonly method: 'email' | 'passkey'; readonly challenge: string;

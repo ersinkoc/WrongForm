@@ -207,8 +207,13 @@ test('offers another sign-in method and the security page from the verification 
 })
 
 test('preserves session renewal when switching to and from email sign-in', async () => {
-  const fetchSignIn = vi.fn<typeof globalThis.fetch>(async url => {
+  const requests: unknown[] = []
+  const fetchSignIn = vi.fn<typeof globalThis.fetch>(async (url, init) => {
     if (url === '/api/v1/auth/providers') return Response.json({ providers: ['password', 'magic-link'] })
+    if (url === '/api/v1/auth/magic-link') {
+      requests.push(JSON.parse(String(init?.body)) as unknown)
+      return new Response(null, { status: 202 })
+    }
     return Response.json({ providers: [] })
   })
   const destination = '&returnTo=%2Fadmin%2Ftasks%3Forganization%3Dexample-org%23open'
@@ -234,6 +239,8 @@ test('preserves session renewal when switching to and from email sign-in', async
     await expect.element(page.getByRole('heading', { name: 'Sign in again' })).toBeVisible()
     await expect.element(page.getByRole('button', { name: 'Send link' })).toBeVisible()
     await expect.element(page.getByRole('link', { name: 'Sign in', exact: true })).toHaveAttribute('href', signIn + destination)
+    await page.getByRole('button', { name: 'Send link' }).click()
+    await expect.poll(() => requests).toEqual([{ email: account, returnTo: '/admin/tasks?organization=example-org#open' }])
   } finally { closeEmail() }
 
   vi.stubGlobal('fetch', fetchSignIn)

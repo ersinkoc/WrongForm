@@ -88,7 +88,9 @@ function SignInForm({ destination, preferMagic, tenant, ssoError, continuation, 
     void run(async () => {
       const email = String(data.get('email') ?? '')
       if (magic) {
-        await client.requestMagicLink(email, platform ? 'platform' : undefined)
+        const target = localSignInDestination(destination, tenant)
+        const defaultTarget = platform ? platformHomePath : homePath
+        await client.requestMagicLink(email, platform ? 'platform' : undefined, target === defaultTarget ? undefined : target)
         setSent(true)
       } else {
         redirect(await client.login(email, String(data.get('password') ?? '')))

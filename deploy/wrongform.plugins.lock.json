@@ -51,7 +51,7 @@
     },
     "auth-magic-link": {
       "package": "@wrongform/plugin-auth-magic-link",
-      "version": "0.1.1",
+      "version": "0.1.2",
       "trust": "core",
       "permissions": ["identity:magic-links", "jobs", "notify:send"]
     },

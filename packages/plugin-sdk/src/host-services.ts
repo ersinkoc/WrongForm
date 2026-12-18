@@ -71,15 +71,16 @@ export interface MagicLinkSession extends TotpSessionProof {
   readonly id: string
   readonly mfaPending: boolean
   readonly destination?: MagicLinkDestination
+  readonly returnTo?: string
 }
 
 export interface MagicLinkIdentity {
-  issue(email: string, destination?: MagicLinkDestination): Promise<{ readonly recipient: string; readonly locale: string; readonly url: string } | null>
+  issue(email: string, destination?: MagicLinkDestination, returnTo?: string): Promise<{ readonly recipient: string; readonly locale: string; readonly url: string } | null>
   redeem(token: string, origin: MagicLinkOrigin): Promise<MagicLinkSession | null>
 }
 
 export interface MagicLinkProvider extends Pick<MagicLinkIdentity, 'redeem'> {
-  request(email: string, destination?: MagicLinkDestination): Promise<void>
+  request(email: string, destination?: MagicLinkDestination, returnTo?: string): Promise<void>
 }
 
 export interface PasskeyScope {

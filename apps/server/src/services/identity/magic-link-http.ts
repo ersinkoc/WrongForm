@@ -1,5 +1,5 @@
 import { createHash, timingSafeEqual } from 'node:crypto'
-import { magicLinkRequestSchema, opaqueTokenSchema, WfError } from '@wrongform/kernel'
+import { magicLinkContinuationRequestSchema, magicLinkReturnPath, opaqueTokenSchema, WfError } from '@wrongform/kernel'
 import type { RateLimitRule, WrongformKernel } from '@wrongform/kernel'
 import { readSameOriginForm, uniqueFormField } from '../../http/form-proof.js'
 import { jsonBodyRoute, jsonResponse, readLimitedText } from '../../http/json.js'
@@ -125,8 +125,9 @@ export function createMagicLinkRoutes(kernel: Pick<WrongformKernel, 'plugins' | 
     const session = await findMagicLink().redeem(token, { ip: event.clientIp, userAgent: event.request.headers.get('user-agent') })
     if (!session) throw invalidLink()
     const platform = session.destination === 'platform'
-    const challenge = new URLSearchParams({ challengeId: session.id, ...(platform && { returnTo: '/admin/platform' }) })
-    const location = session.mfaPending ? `/admin/login?${challenge}` : platform ? '/admin/platform' : '/admin/'
+    const returnTo = magicLinkReturnPath(session.returnTo, session.destination) ?? (platform ? '/admin/platform' : '/admin/')
+    const challenge = new URLSearchParams({ challengeId: session.id, ...(returnTo !== '/admin/' && { returnTo }) })
+    const location = session.mfaPending ? `/admin/login?${challenge}` : returnTo
     const headers = new Headers({ ...noStore, Location: location })
     for (const cookie of issuedSessionCookies(session)) headers.append('Set-Cookie', cookie)
     headers.append('Set-Cookie', `${confirmationCookie}=; Max-Age=0; ${cookieFlags}`)
@@ -138,14 +139,14 @@ export function createMagicLinkRoutes(kernel: Pick<WrongformKernel, 'plugins' | 
   }
   return [jsonBodyRoute({
     method: 'post', path: basePath, operationId: 'requestMagicLink', summary: 'Request a sign-in link',
-    body: magicLinkRequestSchema, maxBodyBytes: 4_096, rateLimit: ipLimit,
+    body: magicLinkContinuationRequestSchema, maxBodyBytes: 4_096, rateLimit: ipLimit,
     responses: { 202: { description: 'Request accepted' }, 429: { description: 'Too many attempts' },
       503: { description: 'Email delivery is unavailable' } },
   }, async (event, input) => {
     await event.consumeRateLimit({ namespace: 'magic', subject: input.email, limit: 10, windowMs })
     const provider = findMagicLink()
     if (!await deliveryAvailable()) throw new WfError('plugin.unavailable', 'Sign-in link delivery is not configured')
-    await provider.request(input.email, input.destination)
+    await provider.request(input.email, input.destination, input.returnTo)
     return new Response(null, { status: 202, headers: noStore })
   }), {
     method: 'get', path: `${basePath}/review`, operationId: 'reviewMagicLink', summary: 'Show the sign-in confirmation page',

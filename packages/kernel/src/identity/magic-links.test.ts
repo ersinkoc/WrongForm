@@ -13,10 +13,15 @@ function fixture() {
   return { query, redeemMagicLink, magic: createIdentityMagicLinks(db, { redeemMagicLink }, { publicUrl: 'https://wrongform.test' }) }
 }
 
-test.each([[undefined, false], ['platform', true]] as const)('issues an origin-bound URL and stores the destination (%s)', async (destination, platformDestination) => {
+test.each([
+  [undefined, undefined, false],
+  ['platform', undefined, true],
+  ['organization', '/admin/forms?organization=north#details', false],
+  ['platform', '/admin/platform/jobs', true],
+] as const)('issues an origin-bound URL and stores the destination (%s, %s)', async (destination, returnTo, platformDestination) => {
   const { query, magic } = fixture()
   query.mockResolvedValueOnce([{ email: 'owner@example.test', locale: 'tr' }]).mockResolvedValueOnce([])
-  const link = await magic.issue(' Owner@Example.test ', destination)
+  const link = await magic.issue(' Owner@Example.test ', destination, returnTo)
   expect(link).toMatchObject({ recipient: 'owner@example.test', locale: 'tr' })
   const url = new URL(link?.url ?? expect.unreachable('Expected a login URL'))
   expect(url.origin).toBe('https://wrongform.test')
@@ -25,8 +30,21 @@ test.each([[undefined, false], ['platform', true]] as const)('issues an origin-b
   expect(url.hash).toMatch(/^#[A-Za-z0-9_-]{43}$/u)
   const token = url.hash.slice(1)
   expect(Buffer.from(token, 'base64url')).toHaveLength(32)
-  expect(query.mock.calls[0]?.[1]).toEqual(['owner@example.test', createHash('sha256').update(token).digest('hex'), platformDestination])
+  expect(query.mock.calls[0]?.[1]).toEqual(['owner@example.test', createHash('sha256').update(token).digest('hex'), platformDestination, returnTo ?? null])
   expect(query.mock.calls[0]?.[0]).toContain("interval '10 minutes'")
+})
+
+test.each([
+  ['organization', 'https://other.example.test/admin/forms'],
+  ['organization', '/admin/platform/jobs'],
+  ['platform', '/admin/forms'],
+  ['organization', '/admin/login'],
+  ['organization', '/admin/setup/'],
+  ['organization', '/admin/invitations/accept'],
+] as const)('requires a return path in the selected area (%s, %s)', async (destination, returnTo) => {
+  const { query, magic } = fixture()
+  expect(await magic.issue('owner@example.test', destination, returnTo)).toBeNull()
+  expect(query).not.toHaveBeenCalled()
 })
 
 test('uses the stored setup origin when issuing a link', async () => {

@@ -90,9 +90,9 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('confirms independent e
           const origin = `http://127.0.0.1:${server.address?.port ?? expect.unreachable('Expected a listening server')}`
           installationOrigin = new URL(origin)
           installationOrigin.protocol = 'https:'
-          async function requestLink(email: string, destination?: 'platform') {
+          async function requestLink(email: string, destination?: 'platform', returnTo?: string) {
             const response = await fetch(origin + requestPath, {
-              method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email, destination }),
+              method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email, destination, returnTo }),
             })
             expect(response.status).toBe(202)
             expect(await response.text()).toBe('')
@@ -103,13 +103,24 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('confirms independent e
             body: JSON.stringify({ email: 'admin@example.test', destination: 'https://other.example.test' }),
           })
           expect(invalidDestination.status).toBe(422)
-          for (const email of [' Person@Example.test ', 'missing@example.test', 'disabled@example.test']) await requestLink(email)
-          await requestLink('admin@example.test', 'platform')
+          const invalidReturnTo = await fetch(origin + requestPath, {
+            method: 'POST', headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ email: 'admin@example.test', returnTo: '/admin/platform/jobs' }),
+          })
+          expect(invalidReturnTo.status).toBe(422)
+          const memberReturnTo = '/admin/?organization=north#open'
+          const platformReturnTo = '/admin/platform/jobs'
+          await requestLink(' Person@Example.test ', undefined, memberReturnTo)
+          await requestLink('missing@example.test', 'platform')
+          await requestLink('disabled@example.test')
+          await requestLink('admin@example.test', 'platform', platformReturnTo)
           await requestLink(otherEmail)
           await vi.waitFor(async () => {
             expect(await pool.query(`SELECT name, count(*)::int AS count FROM pgboss.job
-              WHERE name IN ('auth-magic-link.send', 'auth-magic-link.send-platform') AND state = 'completed' GROUP BY name ORDER BY name`))
-              .toEqual([{ name: 'auth-magic-link.send', count: 4 }, { name: 'auth-magic-link.send-platform', count: 1 }])
+              WHERE name IN ('auth-magic-link.send', 'auth-magic-link.send-continuation', 'auth-magic-link.send-platform')
+                AND state = 'completed' GROUP BY name ORDER BY name`))
+              .toEqual([{ name: 'auth-magic-link.send', count: 2 }, { name: 'auth-magic-link.send-continuation', count: 2 },
+                { name: 'auth-magic-link.send-platform', count: 1 }])
           }, { timeout: 12_000, interval: 100 })
           expect(sent.map(delivery => delivery.to).sort()).toEqual(['Person@EXAMPLE.test', 'admin@example.test', otherEmail].sort())
           const memberLink = sent.find(delivery => delivery.to.startsWith('Person'))?.link ?? expect.unreachable('Expected a member link')
@@ -118,14 +129,16 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('confirms independent e
           const legacyToken = otherLink.hash.slice(1)
           const legacyPath = requestPath + '/' + legacyToken
           const token = memberLink.hash.slice(1)
+          expect(memberLink.search).toBe('')
+          expect(memberLink.hash).not.toContain('north')
           const adminToken = adminLink.hash.slice(1)
           const hash = createHash('sha256').update(token).digest('hex')
           const [stored] = await pool.query(`
-            SELECT token_hash, consumed_at, extract(epoch FROM expires_at - clock_timestamp())::float8 AS ttl,
+            SELECT token_hash, consumed_at, return_to, extract(epoch FROM expires_at - clock_timestamp())::float8 AS ttl,
               extract(epoch FROM expires_at - issued_at)::float8 AS lifetime
             FROM core.magic_login_tokens WHERE token_hash = $1
           `, [hash])
-          expect(stored).toMatchObject({ token_hash: hash, consumed_at: null, ttl: expect.any(Number), lifetime: 600 })
+          expect(stored).toMatchObject({ token_hash: hash, consumed_at: null, return_to: memberReturnTo, ttl: expect.any(Number), lifetime: 600 })
           expect(stored?.ttl).toBeGreaterThan(580)
           expect(stored?.ttl).toBeLessThanOrEqual(600)
           expect(JSON.stringify(await pool.query(`SELECT data FROM pgboss.job WHERE name = 'auth-magic-link.send'`))).not.toContain(token)
@@ -196,7 +209,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('confirms independent e
             ])
             expect(confirmation.status()).toBe(303)
             expect(new URLSearchParams(confirmation.request().postData() ?? '').get('token')).toBe(token)
-            await page.waitForURL(origin + '/admin/')
+            await page.waitForURL(origin + memberReturnTo)
             expect(await page.locator('body').innerText()).toContain(regular)
             await selectOrganization(page, regular, ownTenant, otherTenant)
             expect((await second.request.get(origin + '/api/v1/me')).status()).toBe(401)
@@ -227,7 +240,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('confirms independent e
           const challenge = new URL(admitted.headers.get('location') ?? '', origin)
           expect(challenge.pathname).toBe('/admin/login')
           expect(challenge.searchParams.get('challengeId')).toMatch(/^ses_/u)
-          expect(challenge.searchParams.get('returnTo')).toBe('/admin/platform')
+          expect(challenge.searchParams.get('returnTo')).toBe(platformReturnTo)
           const pending = readIdentityCookies(admitted)
           expect((await fetch(origin + '/admin/', { headers: { cookie: pending.cookie } })).status).toBe(401)
           expect(await pool.query('SELECT count(*)::int AS count FROM core.sessions WHERE user_id = $1', [admin])).toEqual([{ count: 1 }])

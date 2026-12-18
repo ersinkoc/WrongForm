@@ -274,6 +274,7 @@ const coreFiles = [
   '0206_google_sheets_row_reservations.sql',
   '0207_exports_pending_tenant_index.sql',
   '0208_ai_reserved_tenant_index.sql',
+  '0209_magic_login_return_to.sql',
 ]
 
 test('uses the installed core baseline and records exact file checksums', async () => {

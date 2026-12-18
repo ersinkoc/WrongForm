@@ -786,6 +786,14 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Dosyalar: e-posta bağlantısı sağlayıcısı, kimlik deposu, HTTP ve SDK, giriş arayüzü, PostgreSQL, Chromium ve Mailpit sınamaları
 - Kabul kriterleri: E-posta istek ekranı kurulum yönetimi hedefini belirtir. Kurulum yönetiminden istenen tek kullanımlık bağlantı, tarayıcı onayı ve gereken MFA sonrasında kurulum yönetimine döner. Kuruluş girişindeki bağlantı çalışma alanına döner. Hedef, token kaydına bağlanır. Dış adres kabul edilmez. Eski bağlantılar ve e-posta işleri kuruluş girişine devam eder.
 
+### P7-T05zf — E-posta girişinden önceki yönetim sayfasına dön
+- [x] Durum
+- Bağımlılık: P7-T05va, P7-T05ze
+- Referans: §2.2, 03 §3, 07 API, ADR 0959, ADR 1510
+- Dosyalar: e-posta bağlantısı sağlayıcısı, kimlik deposu, HTTP, SDK, giriş ve PostgreSQL testleri
+- Kabul kriterleri: İstek aynı kurulumdaki kuruluş veya platform yolunu tek kullanımlık bağlantıya bağlar. Tarayıcı onayı veya gereken MFA sonunda aynı sayfa açılır. Dış adres, diğer yönetim alanı ve giriş, kurulum veya davet sayfası kabul edilmez. Eski istek, iş ve kayıtlar önceki hedefi kullanır. Sayfa ve kuruluş erişimi mevcut izinleri gerektirir.
+- Doğrulama: 41 hedefli sunucu, çekirdek ve PostgreSQL testi ile 13 Chromium yönetim testi geçti. PostgreSQL ve Chromium provası kuruluş hedefini, platform MFA devamını, önceki işler ile bağlantıları ve yetkisiz kuruluş seçiminin reddini doğruladı.
+
 ### P7-T06 — Alan şifreleme çekirdeği
 - [x] Durum
 - Bağımlılık: Faz 6
