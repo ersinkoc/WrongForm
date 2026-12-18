@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url'
 import { v } from '@oxog/vld'
 import { inspectCapacityEvidence } from './capacity-evidence.ts'
 import { recheckHelmUpgradeEvidence } from './helm-upgrade-evidence.ts'
+import { verifyLinuxBrowserEvidence } from './linux-browser-evidence.ts'
 import { verifyOfflineArchiveEvidence } from './offline-archive-evidence.ts'
 import type { OfflineArchiveEvidence } from './offline-archive-evidence.ts'
 import { verifyPadesEvidence } from './pades-evidence.ts'
@@ -206,6 +207,11 @@ export function inspectReadiness(input: ReadinessInput) {
   const nativeIos = checkNativeIos(candidate, repository, input.nativeIos)
   const sdk = verifySdkEvidence(input.sdkDirectory, candidate, runId)
   const quality = verifyQualityEvidence(input.qualityDirectory, candidate, runId)
+  const linuxBrowsers = verifyLinuxBrowserEvidence(
+    input.qualityDirectory && loadEvidence(join(input.qualityDirectory, 'wrongform-company-browsers.json')),
+    input.qualityDirectory && loadEvidence(join(input.qualityDirectory, 'wrongform-native-firefox.json')),
+    quality.checks.pdf.images?.application,
+  )
   const offlineArchive = verifyOfflineArchiveEvidence(input.offlineArchiveEvidence, candidate, runId, quality.checks.pdf.images)
   const securityReports = verifySecurityEvidence(input.candidateSecurityReports, candidate, runId)
   const pades = verifyPadesEvidence(runId === undefined ? undefined : input.padesDirectory, candidate, runId)
@@ -215,11 +221,12 @@ export function inspectReadiness(input: ReadinessInput) {
   const [security] = tasks(input.phase7, ['P7-T16'])
   const phase7Exit = securityExit(input.phase7)
   const features = tasks(input.phase8, Array.from({ length: 15 }, (_, index) => 'P8-T' + String(index + 1).padStart(2, '0')))
-  const sourceAndCiPassed = ci.state === 'passed' && desktopSafari.state === 'passed' && sdk.state === 'passed' && quality.passed &&
+  const sourceAndCiPassed = ci.state === 'passed' && desktopSafari.state === 'passed' && linuxBrowsers.state === 'passed' &&
+    sdk.state === 'passed' && quality.passed &&
     nativeIos.state === 'passed' && pades.state === 'passed' && offlineArchive.state === 'passed' && plugins.state === 'passed' && securityReports.passed &&
     security?.state === 'passed' && phase7Exit.passed && features.every(task => task.state === 'passed')
   const automatedAcceptancePassed = sourceAndCiPassed && capacity.state === 'passed' && helmUpgrade.state === 'passed'
-  return { candidate, sourceAndCiPassed, automatedAcceptancePassed, ci, desktopSafari, nativeIos, sdk, quality, capacity, helmUpgrade,
+  return { candidate, sourceAndCiPassed, automatedAcceptancePassed, ci, desktopSafari, linuxBrowsers, nativeIos, sdk, quality, capacity, helmUpgrade,
     pades, offlineArchive, plugins, security, securityReports, phase7Exit, features }
 }
 
@@ -242,6 +249,11 @@ export function markdownReport(report: ReadinessReport): string {
     '# WrongForm 1.0 candidate checks', '',
     `Candidate \`${report.candidate}\``, '',
     `- ${ci} · ${report.ci.state}`,
+    `- Linux packaged browser coverage · ${report.linuxBrowsers.state}`,
+    ...('versions' in report.linuxBrowsers ? [
+      `  - ${report.linuxBrowsers.scenarios} scenarios · ${report.linuxBrowsers.publishedResponses} stored responses`,
+      ...Object.entries(report.linuxBrowsers.versions).map(([browser, version]) => `  - ${browser} ${version}`),
+    ] : []),
     `- Native desktop Safari version coverage · ${report.desktopSafari.state}`,
     ...report.desktopSafari.reports.map(({ architecture, version, platformVersion }) => `  - ${architecture} Safari ${version} (macOS ${platformVersion})`),
     `- ${iosRun} · ${nativeIos.state}`,

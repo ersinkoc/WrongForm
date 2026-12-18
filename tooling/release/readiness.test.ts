@@ -97,6 +97,13 @@ function preparePluginFixture(directory: string, workflowRun = pluginRun, items 
 }
 
 const images = { application: 'sha256:' + 'a'.repeat(64), renderer: 'sha256:' + 'b'.repeat(64) }
+const matrixVersions = { 'chrome-current': '159.0.8154.112', 'chrome-previous': '158.0.8127.107',
+  'edge-current': '159.0.4402.70', 'edge-previous': '158.0.4370.61', firefox: '159.0', webkit: '27.2' }
+const nativeFirefoxVersions = { 'firefox-current': '162.0.1', 'firefox-previous': '161.0.1' }
+const browserResults = (versions: Record<string, string>) => ['shared', 'assigned'].flatMap(placement =>
+  Object.entries(versions).map(([browser, version]) => ({ browser, version, placement, publishedResponses: 2 })))
+const matrixReport = { imageId: images.application, requestedBrowsers: Object.keys(matrixVersions), results: browserResults(matrixVersions) }
+const nativeFirefoxReport = { imageId: images.application, results: browserResults(nativeFirefoxVersions) }
 const archiveSbom = Buffer.from('{"bomFormat":"CycloneDX","specVersion":"1.7","components":[{}]}\n')
 const offlineArchiveEvidence = {
   sbom: archiveSbom,
@@ -131,6 +138,8 @@ function prepareQualityFixture(directory: string, override: Partial<Record<keyof
     const change = override[file as keyof typeof qualityFixtures]
     writeFileSync(join(directory, `${file}.json`), JSON.stringify({ headSha: candidate, ciRunId: run.id, ...fixture, ...change }))
   }
+  writeFileSync(join(directory, 'wrongform-company-browsers.json'), JSON.stringify(matrixReport))
+  writeFileSync(join(directory, 'wrongform-native-firefox.json'), JSON.stringify(nativeFirefoxReport))
 }
 
 function prepareArchiveFixture(directory: string, commit = candidate, runId = run.id) {
@@ -297,6 +306,38 @@ describe('release candidate readiness', () => {
     expect(markdownReport(report)).toContain('[Plugin compatibility run 102]')
     expect(report.pades).toMatchObject({ state: 'passed', profiles: ['PAdES-B-B', 'PAdES-B-T'], fileCount: 7 })
     expect(markdownReport(report)).toContain('PAdES evidence package · passed')
+  })
+
+  it('requires both Linux browser reports on the packaged PDF application image', () => {
+    expect(audit()).toMatchObject({ linuxBrowsers: { state: 'passed', scenarios: 16, publishedResponses: 32,
+      versions: { ...matrixVersions, ...nativeFirefoxVersions } } })
+    expect(markdownReport(audit())).toContain('Linux packaged browser coverage · passed')
+    const cases = [
+      { matrix: undefined, firefox: nativeFirefoxReport, state: 'missing' },
+      { matrix: matrixReport, firefox: undefined, state: 'missing' },
+      { matrix: { ...matrixReport, results: matrixReport.results.map(result => ({ ...result, placement: 'shared' })) },
+        firefox: nativeFirefoxReport, state: 'invalid' },
+      { matrix: { ...matrixReport, results: browserResults({ ...matrixVersions, 'edge-previous': '157.0' }) },
+        firefox: nativeFirefoxReport, state: 'gap' },
+      { matrix: matrixReport, firefox: { ...nativeFirefoxReport, results: browserResults({ ...nativeFirefoxVersions, 'firefox-previous': '162.0' }) },
+        state: 'gap' },
+      { matrix: matrixReport, firefox: { ...nativeFirefoxReport, results: nativeFirefoxReport.results.map(result => ({ ...result, publishedResponses: 1 })) },
+        state: 'invalid' },
+      { matrix: matrixReport, firefox: { ...nativeFirefoxReport, imageId: images.renderer }, state: 'mismatch' },
+      { matrix: { ...matrixReport, imageId: images.renderer }, firefox: { ...nativeFirefoxReport, imageId: images.renderer }, state: 'mismatch' },
+    ] as const
+    cases.forEach(({ matrix, firefox, state }, index) => {
+      const directory = join(temporary, `linux-browser-case-${index}`)
+      prepareQualityFixture(directory)
+      for (const [file, contents] of [['wrongform-company-browsers.json', matrix], ['wrongform-native-firefox.json', firefox]] as const) {
+        const path = join(directory, file)
+        if (contents === undefined) unlinkSync(path)
+        else writeFileSync(path, JSON.stringify(contents))
+      }
+      expect(audit([run], phase7, phase8, reports, sdkDirectory, directory)).toMatchObject({
+        ci: { state: 'passed' }, sourceAndCiPassed: false, linuxBrowsers: { state },
+      })
+    })
   })
 
   it('requires all security reports from the candidate and checks their contents', () => {

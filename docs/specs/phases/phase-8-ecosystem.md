@@ -1344,9 +1344,17 @@ CI, derlenmiş siteyi bir alt dizinde tarayıcıyla açar. Her iki dilde rehber,
 - Kabul kriterleri: Ana daldan elle başlatılan prova, ana dal geçmişindeki tam aday commit'ini kurar ve rapora checkout kimliğini yazar. Aday denetimi seçili başarılı elle koşunun aynı aday, iOS 16.0, mobil görünüm, tarayıcıdan PDF bırakma ve tek kalıcı yanıt kanıtını doğrular. Yanlış koşu ve farklı aday açık kalır. Otomatik arama sürer.
 - Doğrulama: Aday denetleyicisi [gerçek iOS 16.0 raporunu](https://github.com/ersinkoc/WrongForm/actions/runs/50264653092) seçili koşu olarak kabul etti. Ayrık çalışma ağacında rapora başlatan ana dal ucu yerine geçmiş checkout kimliği yazıldı. 55 odaklı test ve üç iş akışının `actionlint` denetimi geçti.
 
+### P8-T16ad — Linux tarayıcı raporlarını aday imajıyla eşleştir
+- [x] Durum
+- Bağımlılık: P7-T16ih, P8-T16j, P8-T16p
+- Referans: §4, `00 §6`, ADR 1282, ADR 1550, ADR 1551
+- Dosyalar: sürüm adayı iş akışı, aday denetleyicisi, Linux rapor denetimi ve testleri, 1.0 kontrol listesi
+- Kabul kriterleri: Adayın CI koşusundan gelen Linux matrisi ve yerel Firefox raporları iki veritabanı yerleşiminde her tarayıcı için iki kalıcı yanıtı doğrular. Chrome, Edge ve yerel Firefox'un ana sürümleri ardışıktır. Raporlar adayın PDF provasındaki uygulama imajını gösterir. Eksik ya da uyumsuz rapor kabulü açık bırakır. Özet sürümleri ve senaryo sayılarını gösterir.
+- Doğrulama: Aday denetleyicisi `b1bc2428` [CI raporlarından](https://github.com/ersinkoc/WrongForm/actions/runs/50308531128) 16 senaryo ve 32 kalıcı form yanıtını, PDF provasındaki aynı imajla doğruladı. Firefox raporuna farklı imaj kimliği yazıldığında başarılı CI ve PDF kanıtlarına rağmen Linux denetimi açık kaldı. 31 odaklı test geçti.
+
 ### P8-T16 — 1.0 sürüm kontrol listesi
 - [ ] Durum
-- Bağımlılık: Faz 7 çıkış kapısı, P8-T01…P8-T15, P8-T16a, P8-T16b, P8-T16c, P8-T16d, P8-T16e, P8-T16f, P8-T16g, P8-T16h, P8-T16i, P8-T16j, P8-T16k, P8-T16l, P8-T16m, P8-T16n, P8-T16o, P8-T16p, P8-T16q, P8-T16r, P8-T16s, P8-T16t, P8-T16u, P8-T16v, P8-T16w, P8-T16x, P8-T16y, P8-T16z, P8-T16aa, P8-T16ab, P8-T16ac
+- Bağımlılık: Faz 7 çıkış kapısı, P8-T01…P8-T15, P8-T16a, P8-T16b, P8-T16c, P8-T16d, P8-T16e, P8-T16f, P8-T16g, P8-T16h, P8-T16i, P8-T16j, P8-T16k, P8-T16l, P8-T16m, P8-T16n, P8-T16o, P8-T16p, P8-T16q, P8-T16r, P8-T16s, P8-T16t, P8-T16u, P8-T16v, P8-T16w, P8-T16x, P8-T16y, P8-T16z, P8-T16aa, P8-T16ab, P8-T16ac, P8-T16ad
 - Referans: §4, `00 §6`
 - Dosyalar: `docs/release/1.0-checklist.md`, `.github/workflows/release.yml`
 - İş: tüm fazların E2E paketlerinin birlikte koşusu, `00 §6` performans ölçümleri, 0.x → 1.0 yükseltme testi, güvenlik paketi tekrar koşusu, sürüm notları, imzalı imajlar ve npm yayınları.
