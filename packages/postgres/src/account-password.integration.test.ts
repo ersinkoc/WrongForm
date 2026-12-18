@@ -89,14 +89,14 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('changes an existing pa
   })
 })
 
-test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('closes other account sessions only when the opted-in password change commits', { timeout: 20_000 }, async () => {
+test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('accepts JSON-escaped passwords and closes other sessions only when the change commits', { timeout: 20_000 }, async () => {
   await withTestDatabase(async ({ pool }) => {
     await runCoreMigrations(pool)
     const masterKey = Buffer.alloc(32, 54)
     const { database } = await seedRealtimeForm(pool, masterKey)
     const email = 'password-rotation@example.test'
-    const currentPassword = 'Fixture current password'
-    const newPassword = 'Fixture replacement password'
+    const currentPassword = '🌿'.repeat(1_024)
+    const newPassword = '🧪'.repeat(1_024)
     const { id } = await createFirstPlatformAdmin(pool, { email, name: 'Rotation fixture', password: currentPassword })
     const [editor] = await pool.query("SELECT id FROM core.users WHERE email::text = 'editor@example.test'")
     if (typeof editor?.id !== 'string') throw new Error('Missing fixture editor')
@@ -110,11 +110,20 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('closes other account s
       routes: createAccountPasswordRoutes(sessions, () => true),
     })
     const cookie = sessionCookies(current).map(value => value.split(';', 1)[0]).join('; ')
-    const change = () => app.fetch(new Request('https://forms.example.test/api/v1/me/password', {
+    function escapedBody(replacement: string) {
+      return JSON.stringify({ currentPassword, newPassword: replacement, revokeOtherSessions: true })
+        .replace(/[\u{10000}-\u{10ffff}]/gu, character =>
+          [character.charCodeAt(0), character.charCodeAt(1)].map(unit => '\\u' + unit.toString(16)).join(''))
+    }
+    const body = escapedBody(newPassword)
+    expect(Buffer.byteLength(body)).toBeGreaterThan(16_384)
+    const change = (input = body) => app.fetch(new Request('https://forms.example.test/api/v1/me/password', {
       method: 'POST', headers: { cookie, 'x-wf-csrf': current.csrfToken, 'content-type': 'application/json' },
-      body: JSON.stringify({ currentPassword, newPassword, revokeOtherSessions: true }),
+      body: input,
     }))
     const login = createPasswordVerifier(database)
+    expect((await change(body + ' '.repeat(32_768))).status).toBe(413)
+    expect((await change(escapedBody(newPassword + '🧪'))).status).toBe(422)
     await pool.query("ALTER TABLE core.audit_log ADD CONSTRAINT fixture_revocation_rollback CHECK (action <> 'auth.sessions.revoked') NOT VALID")
     expect((await change()).status).toBe(500)
     expect(await login.verify({ email, password: currentPassword })).toBe(id)

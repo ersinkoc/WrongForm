@@ -22,7 +22,8 @@ export function createAccountPasswordRoutes(sessions: Pick<IdentitySessions, 'pa
     },
   }, jsonBodyRoute({
     method: 'post', path, operationId: 'changeAccountPassword', summary: 'Change the account’s existing local password',
-    body: changePasswordSchema, maxBodyBytes: 16_384,
+    // Each supplementary Unicode character may occupy two six-byte JSON escapes.
+    body: changePasswordSchema, maxBodyBytes: 32_768,
     rateLimit: ({ clientIp }) => ({ namespace: 'password-change-ip', subject: clientIp ?? 'unavailable', limit: 50, windowMs }),
     responses: { 204: { description: 'Password changed' } },
   }, async (event, input) => {

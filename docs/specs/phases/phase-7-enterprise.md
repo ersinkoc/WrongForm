@@ -5683,6 +5683,15 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: İlk kurulumda ve yeniden oluşturmada kurulum ve PostgreSQL parola volume'ları yalnız beklenen servislerde ve beklenen erişim kipinde bulunur. Prova yanlış volume'u, beklenmeyen tüketiciyi ve yetkisiz yazma iznini saptar. Çıktıda sır değeri yer almaz.
 - Doğrulama: Paketli Compose provası her iki aşamada volume sınırlarını doğruladı. Sentetik denetim testleri ek tüketiciyi, eksik okuyucuyu, yanlış volume'u ve uygulamaya yazma izni verilmesini reddetti.
 
+### P7-T16it — JSON kaçışlı parolalarla hesap parolasını değiştir
+
+- [x] Durum
+- Bağımlılık: P7-T16im
+- Referans: `07 §4.1`, ADR 1573, ADR 1589
+- Dosyalar: hesap parola HTTP ucu ve PostgreSQL entegrasyonu
+- Kabul kriterleri: Her iki parola da 1.024 ek düzlem kod noktası içerdiğinde, JSON kaçışlı istek geçerli kimlik ve CSRF kanıtıyla kabul edilir. Gövde sınırını aşan ve çözüldüğünde parola sınırını aşan istekler reddedilir. Oturumları kapatma işlemi başarısız olursa parola ve oturumlar korunur.
+- Doğrulama: İki PostgreSQL hesap parola testi geçti. 24.642 baytlık istek 204 döndü ve yeni parola girişte doğrulandı. 32 KiB üzeri gövde 413, 1.025 kod noktalı parola 422 döndü. Denetim kaydı hatasında parola ve diğer oturumlar değişmedi.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.
