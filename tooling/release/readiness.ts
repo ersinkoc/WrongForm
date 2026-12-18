@@ -25,16 +25,26 @@ const runs = v.object({
 
 const architectures = ['arm64', 'x64'] as const
 const desktopSafariInput = v.strictObject({ arm64: v.unknown().optional(), x64: v.unknown().optional() })
-const safariJourney = v.object({
+const safariJourneyFields = {
   headSha: commit,
   ciRunId: v.number().int().positive(),
   browser: v.literal('safari'),
-  platform: v.literal('darwin'),
   architecture: v.enum(architectures),
-  platformVersion: v.string().regex(/^\d+(?:\.\d+){1,2}$/u),
   version: v.string().regex(/^[1-9]\d*(?:\.\d+){0,3}$/u),
-  attachmentSelection: v.enum(['native-file-input', 'browser-drop']),
   publishedResponses: v.literal(1),
+}
+const safariJourney = v.object({
+  ...safariJourneyFields,
+  platform: v.literal('darwin'),
+  platformVersion: v.string().regex(/^\d+(?:\.\d+){1,2}$/u),
+  attachmentSelection: v.enum(['native-file-input', 'browser-drop']),
+})
+const iosJourney = v.object({
+  ...safariJourneyFields,
+  platform: v.literal('ios'),
+  platformVersion: v.string().regex(/^16\.0(?:\.\d+)?$/u),
+  viewportWidth: v.number().int().min(320).max(430),
+  attachmentSelection: v.literal('browser-drop'),
 })
 
 type TaskState = 'passed' | 'open' | 'approval' | 'invalid'
@@ -71,6 +81,7 @@ interface ReadinessInput {
   readonly phase8: string
   readonly response: unknown
   readonly desktopSafariReports?: unknown
+  readonly nativeIos?: { readonly response: unknown; readonly report?: unknown }
   readonly sdkDirectory?: string
   readonly qualityDirectory?: string
   readonly padesDirectory?: string
@@ -123,12 +134,27 @@ function checkDesktopSafari(candidate: string, runId: number | undefined, input:
   return { state: consecutive ? 'passed' as const : 'gap' as const, reports }
 }
 
+function checkNativeIos(candidate: string, repository: string, input: ReadinessInput['nativeIos']) {
+  if (input?.response === undefined) return { state: 'missing' as const }
+  if (!runs.safeParse(input.response).success) return { state: 'invalid' as const }
+  const run = workflowCheck(candidate, repository, input.response, '.github/workflows/native-ios-safari.yml', ['push', 'workflow_dispatch'])
+  if (run.state !== 'passed') return run
+  if (input.report === undefined) return { ...run, state: 'missing' as const }
+  const report = iosJourney.safeParse(input.report)
+  if (!report.success || report.data.headSha !== candidate || report.data.ciRunId !== run.id) {
+    return { ...run, state: 'invalid' as const }
+  }
+  const { architecture, version, platformVersion, viewportWidth } = report.data
+  return { ...run, architecture, version, platformVersion, viewportWidth }
+}
+
 export function inspectReadiness(input: ReadinessInput) {
   const candidate = commit.parse(input.candidate)
   const repository = repositoryName.parse(input.repository)
   const ci = workflowCheck(candidate, repository, input.response, '.github/workflows/ci.yml', ['push'])
   const runId = 'id' in ci ? ci.id : undefined
   const desktopSafari = checkDesktopSafari(candidate, runId, input.desktopSafariReports)
+  const nativeIos = checkNativeIos(candidate, repository, input.nativeIos)
   const sdk = verifySdkEvidence(input.sdkDirectory, candidate, runId)
   const quality = verifyQualityEvidence(input.qualityDirectory, candidate, runId)
   const pades = verifyPadesEvidence(runId === undefined ? undefined : input.padesDirectory, candidate, runId)
@@ -137,15 +163,17 @@ export function inspectReadiness(input: ReadinessInput) {
   const phase7Exit = securityExit(input.phase7)
   const features = tasks(input.phase8, Array.from({ length: 15 }, (_, index) => 'P8-T' + String(index + 1).padStart(2, '0')))
   const sourceAndCiPassed = ci.state === 'passed' && desktopSafari.state === 'passed' && sdk.state === 'passed' && quality.passed &&
-    pades.state === 'passed' && plugins.state === 'passed' &&
+    nativeIos.state === 'passed' && pades.state === 'passed' && plugins.state === 'passed' &&
     security?.state === 'passed' && phase7Exit.passed && features.every(task => task.state === 'passed')
-  return { candidate, sourceAndCiPassed, ci, desktopSafari, sdk, quality, pades, plugins, security, phase7Exit, features }
+  return { candidate, sourceAndCiPassed, ci, desktopSafari, nativeIos, sdk, quality, pades, plugins, security, phase7Exit, features }
 }
 
 type ReadinessReport = ReturnType<typeof inspectReadiness>
 
 export function markdownReport(report: ReadinessReport): string {
   const ci = 'id' in report.ci ? `[CI run ${report.ci.id}](${report.ci.url})` : 'Main CI'
+  const { nativeIos } = report
+  const iosRun = 'id' in nativeIos ? `[Native iOS Safari run ${nativeIos.id}](${nativeIos.url})` : 'Native iOS Safari'
   const { sdk } = report
   const { plugins } = report
   const pluginRun = 'id' in plugins ? `[Plugin compatibility run ${plugins.id}](${plugins.url})` : 'Plugin compatibility'
@@ -157,6 +185,8 @@ export function markdownReport(report: ReadinessReport): string {
     `- ${ci} · ${report.ci.state}`,
     `- Native desktop Safari version coverage · ${report.desktopSafari.state}`,
     ...report.desktopSafari.reports.map(({ architecture, version, platformVersion }) => `  - ${architecture} Safari ${version} (macOS ${platformVersion})`),
+    `- ${iosRun} · ${nativeIos.state}`,
+    ...('viewportWidth' in nativeIos ? [`  - Safari ${nativeIos.version} (iOS ${nativeIos.platformVersion}, ${nativeIos.viewportWidth} px)`] : []),
     `- SDK release archive verification · ${sdk.state}`,
     ...(sdk.state === 'passed' ? Object.entries(sdk.archives).map(([name, digest]) =>
       `  - \`wrongform-${name}-${sdk.version}.tgz\` · \`${digest}\``) : []),
@@ -177,21 +207,21 @@ export function markdownReport(report: ReadinessReport): string {
   ].join('\n')
 }
 
+function loadEvidence(path: string): unknown {
+  try { return JSON.parse(readFileSync(path, 'utf8')) as unknown } catch (error) {
+    return typeof error === 'object' && error !== null && 'code' in error && error.code === 'ENOENT' ? undefined : null
+  }
+}
+
 function loadDesktopSafari(directory: string) {
-  return Object.fromEntries(architectures.map(architecture => {
-    const path = join(directory, architecture, 'wrongform-native-safari.json')
-    try {
-      return [architecture, JSON.parse(readFileSync(path, 'utf8')) as unknown]
-    } catch (error) {
-      return [architecture, typeof error === 'object' && error !== null && 'code' in error && error.code === 'ENOENT' ? undefined : null]
-    }
-  }))
+  return Object.fromEntries(architectures.map(architecture =>
+    [architecture, loadEvidence(join(directory, architecture, 'wrongform-native-safari.json'))]))
 }
 
 function main(args: readonly string[]) {
-  const [sha, repository, runsPath, reportPath, safariDirectory, sdkDirectory, qualityDirectory, pluginDirectory, padesDirectory, extra] = args
+  const [sha, repository, runsPath, reportPath, safariDirectory, sdkDirectory, qualityDirectory, pluginDirectory, padesDirectory, iosDirectory, extra] = args
   if (!sha || !repository || !runsPath || extra !== undefined) {
-    throw new Error('Usage: node tooling/release/readiness.ts COMMIT OWNER/REPO CI_RUNS_JSON [REPORT_JSON] [SAFARI_ARTIFACTS_DIR] [SDK_ARTIFACTS_DIR] [QUALITY_ARTIFACTS_DIR] [PLUGIN_ARTIFACTS_DIR] [PADES_ARTIFACTS_DIR]')
+    throw new Error('Usage: node tooling/release/readiness.ts COMMIT OWNER/REPO CI_RUNS_JSON [REPORT_JSON] [SAFARI_ARTIFACTS_DIR] [SDK_ARTIFACTS_DIR] [QUALITY_ARTIFACTS_DIR] [PLUGIN_ARTIFACTS_DIR] [PADES_ARTIFACTS_DIR] [IOS_ARTIFACTS_DIR]')
   }
   const candidate = commit.parse(sha)
   const spec = (file: string) => execFileSync('git', ['show', `${candidate}:docs/specs/phases/${file}`], { encoding: 'utf8' })
@@ -199,6 +229,10 @@ function main(args: readonly string[]) {
     candidate, repository, response: JSON.parse(readFileSync(runsPath, 'utf8')),
     phase7: spec('phase-7-enterprise.md'), phase8: spec('phase-8-ecosystem.md'),
     ...(safariDirectory && { desktopSafariReports: loadDesktopSafari(safariDirectory) }),
+    ...(iosDirectory && { nativeIos: {
+      response: loadEvidence(join(iosDirectory, 'runs.json')),
+      report: loadEvidence(join(iosDirectory, 'wrongform-native-ios-safari.json')),
+    } }),
     ...(sdkDirectory && { sdkDirectory }),
     ...(qualityDirectory && { qualityDirectory }),
     ...(padesDirectory && { padesDirectory }),

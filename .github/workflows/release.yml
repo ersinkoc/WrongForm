@@ -39,13 +39,16 @@ jobs:
           fi
           printf 'CANDIDATE_SHA=%s\n' "$candidate" >> "$GITHUB_ENV"
       - uses: ./.github/actions/setup-workspace
-      - name: Find the candidate CI and plugin runs
+      - name: Find the candidate CI, iOS Safari, and plugin runs
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh api --method GET "repos/${GITHUB_REPOSITORY}/actions/workflows/ci.yml/runs" \
             -f branch=main -f event=push -f "head_sha=$CANDIDATE_SHA" -F per_page=1 \
             > "$RUNNER_TEMP/ci-runs.json"
+          mkdir -p "$RUNNER_TEMP/native-ios"
+          gh api --method GET "repos/${GITHUB_REPOSITORY}/actions/workflows/native-ios-safari.yml/runs" \
+            -f branch=main -f "head_sha=$CANDIDATE_SHA" -F per_page=1 > "$RUNNER_TEMP/native-ios/runs.json"
           mkdir -p "$RUNNER_TEMP/plugins"
           gh api --method GET "repos/${GITHUB_REPOSITORY}/actions/workflows/plugin-compat.yml/runs" \
             -f branch=main -f "head_sha=$CANDIDATE_SHA" -F per_page=1 > "$RUNNER_TEMP/plugins/runs.json"
@@ -76,6 +79,14 @@ jobs:
                 printf 'Quality report %s unavailable in CI run %s.\n' "$name" "$run_id"
             done
           fi
+          if ios_run_id=$(jq -er --arg sha "$CANDIDATE_SHA" '
+            .workflow_runs[0] | select(.head_sha == $sha and .head_branch == "main" and .status == "completed" and .conclusion == "success") |
+            select(.event == "push" or .event == "workflow_dispatch") | .id | numbers
+          ' "$RUNNER_TEMP/native-ios/runs.json"); then
+            gh run download "$ios_run_id" --repo "$GITHUB_REPOSITORY" \
+              --name wrongform-native-ios-safari --dir "$RUNNER_TEMP/native-ios" ||
+              printf 'Native iOS Safari report unavailable in run %s.\n' "$ios_run_id"
+          fi
           if plugin_run_id=$(jq -er --arg sha "$CANDIDATE_SHA" '
             .workflow_runs[0] | select(.head_sha == $sha and .head_branch == "main" and .conclusion == "success") | .id | numbers
           ' "$RUNNER_TEMP/plugins/runs.json"); then
@@ -89,7 +100,7 @@ jobs:
         run: |
           node tooling/release/readiness.ts "$CANDIDATE_SHA" "$GITHUB_REPOSITORY" \
             "$RUNNER_TEMP/ci-runs.json" "$RUNNER_TEMP/wrongform-release-candidate.json" "$RUNNER_TEMP/native-safari" \
-            "$RUNNER_TEMP/sdk-release" "$RUNNER_TEMP/quality" "$RUNNER_TEMP/plugins" "$RUNNER_TEMP/pades" \
+            "$RUNNER_TEMP/sdk-release" "$RUNNER_TEMP/quality" "$RUNNER_TEMP/plugins" "$RUNNER_TEMP/pades" "$RUNNER_TEMP/native-ios" \
             | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always() && steps.readiness.outcome != 'skipped'

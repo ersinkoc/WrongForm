@@ -26,6 +26,12 @@ const reports = {
   arm64: { ...safariReport, architecture: 'arm64', version: '27.2' },
   x64: { ...safariReport, architecture: 'x64', version: '26.6' },
 }
+const iosRun = { ...run, id: 103, event: 'workflow_dispatch', path: '.github/workflows/native-ios-safari.yml' }
+const iosReport = {
+  headSha: candidate, ciRunId: iosRun.id, browser: 'safari', version: '16.0', platform: 'ios',
+  platformVersion: '16.0', architecture: 'x64', viewportWidth: 390, attachmentSelection: 'browser-drop', publishedResponses: 1,
+}
+const iosEvidence: { response: unknown; report?: unknown } = { response: { workflow_runs: [iosRun] }, report: iosReport }
 let temporary: string
 let sdkDirectory: string
 let qualityDirectory: string
@@ -114,9 +120,10 @@ function preparePadesFixture(directory: string, identity: { commit?: string; ciR
 }
 
 const audit = (workflow_runs: unknown[] = [run], security = phase7, features = phase8, desktopSafariReports: unknown = reports,
-  sdk = sdkDirectory, quality = qualityDirectory, plugins = pluginDirectory, pades = padesDirectory) => inspectReadiness({ candidate, repository,
+  sdk = sdkDirectory, quality = qualityDirectory, plugins = pluginDirectory, pades = padesDirectory,
+  nativeIos = iosEvidence) => inspectReadiness({ candidate, repository,
   phase7: security, phase8: features, response: { workflow_runs }, desktopSafariReports, sdkDirectory: sdk, qualityDirectory: quality,
-  pluginEvidence: { directory: plugins, inventory: pluginInventory }, padesDirectory: pades })
+  pluginEvidence: { directory: plugins, inventory: pluginInventory }, padesDirectory: pades, nativeIos })
 
 describe('release candidate readiness', () => {
   beforeAll(() => {
@@ -140,6 +147,8 @@ describe('release candidate readiness', () => {
     expect(report.phase7Exit).toEqual({ passed: true, open: [] })
     expect(report.features).toHaveLength(15)
     expect(markdownReport(report)).toContain('[CI run 101](https://github.com/ersinkoc/WrongForm/actions/runs/101)')
+    expect(report.nativeIos).toMatchObject({ state: 'passed', id: 103, version: '16.0', viewportWidth: 390 })
+    expect(markdownReport(report)).toContain('[Native iOS Safari run 103](https://github.com/ersinkoc/WrongForm/actions/runs/103) · passed')
     expect(report.sdk).toMatchObject({ state: 'passed', version: '1.0.0', archives: {
       schema: expect.stringMatching(/^[0-9a-f]{64}$/u), engine: expect.stringMatching(/^[0-9a-f]{64}$/u),
       'plugin-sdk': expect.stringMatching(/^[0-9a-f]{64}$/u),
@@ -152,6 +161,35 @@ describe('release candidate readiness', () => {
     expect(markdownReport(report)).toContain('[Plugin compatibility run 102]')
     expect(report.pades).toMatchObject({ state: 'passed', profiles: ['PAdES-B-B', 'PAdES-B-T'], fileCount: 7 })
     expect(markdownReport(report)).toContain('PAdES evidence package · passed')
+  })
+
+  it('requires a completed main iOS run and its own mobile journey report', () => {
+    const auditIos = (response: unknown, report?: unknown) =>
+      audit([run], phase7, phase8, reports, sdkDirectory, qualityDirectory, pluginDirectory, padesDirectory, { response, report })
+    const cases = [
+      [[], iosReport, 'missing'],
+      [[{ ...iosRun, status: 'in_progress', conclusion: null }], iosReport, 'pending'],
+      [[{ ...iosRun, conclusion: 'failure' }], iosReport, 'failed'],
+      [[{ ...iosRun, head_branch: 'other' }], iosReport, 'mismatch'],
+      [[{ ...iosRun, head_sha: 'b'.repeat(40) }], iosReport, 'mismatch'],
+      [[{ ...iosRun, path: '.github/workflows/ci.yml' }], iosReport, 'mismatch'],
+      [[{ ...iosRun, event: 'pull_request' }], iosReport, 'mismatch'],
+      [[iosRun], undefined, 'missing'],
+      [[iosRun], { ...iosReport, headSha: 'b'.repeat(40) }, 'invalid'],
+      [[iosRun], { ...iosReport, ciRunId: run.id }, 'invalid'],
+      [[iosRun], { ...iosReport, platform: 'darwin' }, 'invalid'],
+      [[iosRun], { ...iosReport, platformVersion: '17.0' }, 'invalid'],
+      [[iosRun], { ...iosReport, viewportWidth: 431 }, 'invalid'],
+      [[iosRun], { ...iosReport, attachmentSelection: 'native-file-input' }, 'invalid'],
+      [[iosRun], { ...iosReport, publishedResponses: 0 }, 'invalid'],
+    ] as const
+    for (const [workflow_runs, journey, state] of cases) {
+      const report = auditIos({ workflow_runs }, journey)
+      expect(report.nativeIos.state).toBe(state)
+      expect(report.sourceAndCiPassed).toBe(false)
+    }
+    expect(auditIos({ workflow_runs: [{ ...iosRun, event: 'push' }] }, iosReport).sourceAndCiPassed).toBe(true)
+    expect(auditIos(null, iosReport).nativeIos.state).toBe('invalid')
   })
 
   it('requires both PAdES profiles and the exact files from the candidate run', () => {

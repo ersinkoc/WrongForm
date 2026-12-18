@@ -1200,9 +1200,17 @@ CI, derlenmiş siteyi bir alt dizinde tarayıcıyla açar. Her iki dilde rehber,
 - Kabul kriterleri: Ana dalda elle başlatılan iş akışı isteğe bağlı tam commit kimliği alır. Aday başlangıçtaki ana dal geçmişinde bulunmalıdır. Boş girdi başlangıç commit’ini seçer. Adayın kendi ana dal push CI’ı, eklenti koşusu, faz durumu ve diğer artefaktları aynı kimlikle değerlendirilir.
 - Doğrulama: Yedi girdi senaryosu geçti. İleri bir ana dal commit’inden seçilen `e07fd4bb` adayı yalnız [kendi CI koşusuna](https://github.com/ersinkoc/WrongForm/actions/runs/50240922256) ve [kendi eklenti kataloğuna](https://github.com/ersinkoc/WrongForm/actions/runs/50240936587) bağlandı. Chromium iki site bağlantısını açtı ve HTTP üzerinden okunan 35 dosyanın özeti eşleşti. Sürüm raporu açık kapıları kaydetti. `actionlint`, genel `pnpm verify` kapsamında 3.415 test ve ayrı üç eklenti CLI testi geçti.
 
+### P8-T16q — iOS Safari kanıtını aday commit’ine bağla
+- [x] Durum
+- Bağımlılık: P7-T16gr, P8-T16c, P8-T16p
+- Referans: `00 §6`, ADR 1291, ADR 1508
+- Dosyalar: yerel iOS ve sürüm adayı iş akışları, sürüm denetleyicisi, testleri ve kontrol listesi
+- Kabul kriterleri: Sürüm denetimi aday commit’in son ana dal iOS koşusunu ve aynı koşunun raporunu kullanır. iOS 16.0 Safari, 320–430 piksel görünüm, tarayıcıdan PDF bırakma ve bir kalıcı yanıt doğrulanır. Eksik, sürmekte olan, başarısız ve geçersiz kanıt ayrı durumlarla görünür.
+- Doğrulama: 44 hedefli test ve iki iş akışı denetimi geçti. Denetleyici yanlış commit, koşu, dal, tarayıcı platformu ve eksik form akışını reddetti. Önceki gerçek iPhone raporu yeni iş akışının rapor biçimi için yerel girdi olarak doğrulandı.
+
 ### P8-T16 — 1.0 sürüm kontrol listesi
 - [ ] Durum
-- Bağımlılık: Faz 7 çıkış kapısı, P8-T01…P8-T15, P8-T16a, P8-T16b, P8-T16c, P8-T16d, P8-T16e, P8-T16f, P8-T16g, P8-T16h, P8-T16i, P8-T16j, P8-T16k, P8-T16l, P8-T16m, P8-T16n, P8-T16o, P8-T16p
+- Bağımlılık: Faz 7 çıkış kapısı, P8-T01…P8-T15, P8-T16a, P8-T16b, P8-T16c, P8-T16d, P8-T16e, P8-T16f, P8-T16g, P8-T16h, P8-T16i, P8-T16j, P8-T16k, P8-T16l, P8-T16m, P8-T16n, P8-T16o, P8-T16p, P8-T16q
 - Referans: §4, `00 §6`
 - Dosyalar: `docs/release/1.0-checklist.md`, `.github/workflows/release.yml`
 - İş: tüm fazların E2E paketlerinin birlikte koşusu, `00 §6` performans ölçümleri, 0.x → 1.0 yükseltme testi, güvenlik paketi tekrar koşusu, sürüm notları, imzalı imajlar ve npm yayınları.

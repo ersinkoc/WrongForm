@@ -5099,13 +5099,13 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Yerel kanıt: Chromium ve WebKit iki yükleme yolunda paketlenmiş formu gönderdi. Bütünlüğü tanımlanmayan uygulama parçası ve değiştirilmiş giriş modülü reddedildi. Üretim paketi 119.924 bayt gzip ve mobil Lighthouse LCP ortancası 754 ms. Gerçek iOS 16.0 doğrulaması P7-T16gr altında izlenir.
 
 ### P7-T16gras — Uyumluluk yolunda modül başlatmayı doğrula
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T16gra, P7-T16gr
 - Referans: `00 §6`, ADR 1297, ADR 1418
 - Dosyalar: katılımcı modül başlatıcısı ve derlemesi, paketlenmiş test ve iOS CI tanısı
 - Kabul kriterleri: Yükleyici doğrulanmış import map ile giriş modülünü açıkça başlatır. Eksik ya da değiştirilmiş bütünlük reddedilir. Başlangıç hatasında yerelleştirilmiş yeniden yükleme eylemi vardır. Mevcut gzip sınırı ve gerçek iOS 16.0 form akışı doğrulanır.
 - Yerel kanıt: Chromium paketlenmiş formu yerel ve uyumluluk yollarında gönderdi. Eksik giriş veya bağımlılık bütünlüğü ve değiştirilmiş giriş reddedildi. Yükleme hatasında Türkçe yeniden yükleme eylemi doğrulandı. Geciken yükleme uyarıdan sonra tamamlandı. Üretim JavaScript'i 119.227 bayt gzip, mobil Lighthouse LCP ortancası 755 ms.
-- GitHub'daki iOS 16.0 koşusunda uyumluluk yükleyicisi tamamlandı ve form iş deneyimi adımına ilerledi. SafariDriver, şirket alanında beklenen metnin ilk beş karakterini bıraktı. Kalıcı yanıt doğrulaması açık. [iPhone tanısı](https://github.com/ersinkoc/WrongForm/actions/runs/50105862031/artifacts/17144420856)
+- `e2355d63` üzerindeki gerçek iOS 16.0 Safari koşusu 390 piksel görünümde PDF’yi tarayıcıdan bıraktı ve bir kalıcı yanıt doğruladı. Aynı commit’in CI ölçümü 115.307 bayt gzip ve 762 ms mobil Lighthouse LCP ortancası kaydetti. [iPhone raporu](https://github.com/ersinkoc/WrongForm/actions/runs/50246263020/artifacts/17203474014) · [Paket ölçümü](https://github.com/ersinkoc/WrongForm/actions/runs/50246244974/artifacts/17204951716)
 
 ### P7-T16grat — iPhone provasındaki doğrulanmış metin başlangıcını tamamla
 
