@@ -351,13 +351,17 @@ test('explains a PDF signing identity failure and offers a new generation attemp
 test('generates a PDF, waits for its job and refreshes the response document list', async () => {
   const documentId = 'doc_' + '1'.repeat(26)
   const collection = `/api/v1/submissions/${id}/documents`
+  let finishJob!: () => void
+  const jobCompletion = new Promise<void>(resolve => { finishJob = resolve })
   let ready = false
   let checks = 0
   const fetch = vi.fn<typeof globalThis.fetch>(async (input, options) => {
     if (input === `${collection}` && options?.method === 'POST') return Response.json({ id: documentId, status: 'queued' }, { status: 202 })
     if (input === `/api/v1/document-jobs/${documentId}`) {
-      ready = ++checks > 1
-      return Response.json({ id: documentId, status: ready ? 'ready' : 'queued' })
+      if (++checks === 1) return Response.json({ id: documentId, status: 'queued' })
+      await jobCompletion
+      ready = true
+      return Response.json({ id: documentId, status: 'ready' })
     }
     if (input === collection) return Response.json({ generationAvailable: true, nextCursor: null, items: ready ? [
       { id: documentId, submissionId: id, templateName: 'Automatic PDF', templateVersion: 1, createdAt: at, revokedAt: null, downloadable: true },
@@ -380,9 +384,10 @@ test('generates a PDF, waits for its job and refreshes the response document lis
     await produce.click()
     await expect.element(page.getByText('Preparing your PDF…')).toBeVisible()
     await expect.element(produce).toBeDisabled()
+    finishJob()
     await expect.element(page.getByText('Automatic PDF')).toBeVisible()
     await expect.element(page.getByRole('button', { name: 'Download PDF' })).toBeVisible()
-  } finally { root.unmount(); host.remove(); vi.unstubAllGlobals() }
+  } finally { finishJob(); root.unmount(); host.remove(); vi.unstubAllGlobals() }
 })
 
 test('requires a reason to revoke a PDF and removes its download action', async () => {

@@ -1087,6 +1087,7 @@ type Binding =
 - Dosyalar: yanıt belge sekmesi, ortak SDK belge sözleşmesi ve tarayıcı testi
 - Kabul kriterleri: Sunucu yetkili kullanıcıya ve etkin sağlayıcıya ait üretim imkânını döndürür. Sekme işi başlatır, bekleme ve hata durumlarını gösterir. Belge hazır olduğunda liste yenilenir ve PDF indirme eylemi kullanılabilir.
 - Doğrulama: On Chromium çekmece testi geçti. Paketlenmiş Compose kurulumunda tarayıcıdan form yanıtı gönderildi. Aynı yanıtın Belgeler sekmesinde üretim başlatıldı ve sandbox açık Chromium'un oluşturduğu A4 PDF imzalı adresten, form slug'ı ve yanıt numarasıyla indirildi. `pnpm verify --maxWorkers=2` ile 2106 test geçti.
+- Tarayıcı testi işin hazır yanıtını, hazırlık durumunu ve üretim düğmesinin devre dışı olduğunu denetledikten sonra döndürür. Ardından belge listesinin yenilendiğini ve indirme düğmesinin göründüğünü doğrular.
 
 ### P4-T11c — Yanıt ekranında varsayılan yerleşimin üretimini aç
 - [x] Durum
