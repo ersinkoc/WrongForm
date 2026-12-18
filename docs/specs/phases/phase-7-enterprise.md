@@ -5466,6 +5466,15 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Linux matrisi ve yerel Firefox aynı imajı sırayla kullanır. Yerel Firefox, matrisin Compose temizliği tamamlanınca başlar. Matris hatasında Firefox yine çalışır ve mevcut iki rapor işin hata durumunda da alınabilir. Her iki prova başarıya ulaşınca sonraki dağıtım kontrolleri çalışır.
 - Doğrulama: `552a4737` imajı ve yerelde bulunan tarayıcılarla iki gerçek Compose provası sırayla geçti. Matris 12 senaryoda 24, yerel Firefox dört senaryoda sekiz yanıtı doğruladı. `actionlint` ve altı kabuk senaryosu komut sırasını ve her hata yolunun çıkış kodunu denetledi. [Önceki CI hatası](https://github.com/ersinkoc/WrongForm/actions/runs/50285628431/job/155107986960)
 
+### P7-T16ib — Paketli satın alma takip okumasının hata türünü kaydet
+
+- [x] Durum
+- Bağımlılık: P7-T16es
+- Referans: §2.9, `02 §9`, `07 §4.9`, ADR 1189, ADR 1539
+- Dosyalar: paketli iş akışı provası ve takip okuması testi
+- Kabul kriterleri: Salt okunur takip isteği sınırlı sürede tamamlanır ve bağlantı sıfırlanırsa bir kez yinelenebilir. HTTP hatası veya geçersiz yanıt provayı durdurur. Tanı çıktısı yalnız sentetik vaka ve hata türü veya HTTP kodu taşır. Satın alma iş akışının tamamlanma ve kapanış koşulları doğrulanır.
+- Doğrulama: Beş yerel HTTP senaryosu düzeltme öncesi başarısız oldu ve sonrasında geçti. Bir sıfırlamadan sonra okuma başarılı oldu. İkinci sıfırlama, HTTP 503 ve JSON hataları sabit tanıyla sonlandı. `b06474d0` kaynağından paketlenmiş imajda Chromium, gerçek SMTP teslimi ve PostgreSQL ile on satın alma akışı tamamlandı.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.

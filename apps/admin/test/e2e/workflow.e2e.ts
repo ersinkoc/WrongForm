@@ -1,7 +1,7 @@
 import { receiveMessage } from './company-form.e2e.ts'
 import { v } from '@oxog/vld'
 import { expect } from '@playwright/test'
-import type { APIResponse, Browser, Page } from '@playwright/test'
+import type { APIRequestContext, APIResponse, Browser, Page } from '@playwright/test'
 
 interface PurchaseWorkflowFixture {
   page: Page
@@ -32,6 +32,20 @@ function matchRevision(response: APIResponse) {
   const etag = response.headers().etag
   if (!etag) throw new Error('Missing fixture revision')
   return { 'If-Match': etag }
+}
+
+class PurchaseTrackingError extends Error {}
+
+export async function readPurchaseTracking(request: APIRequestContext, endpoint: URL, trackingToken: string) {
+  const response = await request.get(endpoint.href, {
+    headers: { Authorization: 'Bearer ' + trackingToken },
+    maxRetries: 1,
+    timeout: 10_000,
+  }).catch(() => { throw new PurchaseTrackingError('tracking request failed') })
+  if (response.status() !== 200) throw new PurchaseTrackingError(`tracking returned HTTP ${response.status()}`)
+  const value = tracking.safeParse(await response.json().catch(() => undefined))
+  if (!value.success) throw new PurchaseTrackingError('tracking response has an invalid format')
+  return value.data
 }
 
 export async function exercisePurchaseWorkflow({ page, browser, origin, mailbox, csrf, workspaceId, userId, markStep, withDocuments }: PurchaseWorkflowFixture) {
@@ -166,12 +180,13 @@ export async function exercisePurchaseWorkflow({ page, browser, origin, mailbox,
       const responseRuns = async () => runs.parse(await (await get(responsePath + '/workflow-runs')).json()).runs
       const runStates = async () => (await responseRuns()).map(run => run.status)
       const memberTasks = async () => tasks.parse(await (await get('/api/v1/tasks?mine=true&submissionId=' + submissionId)).json()).items
+      const trackingEndpoint = new URL('/api/public/v1/response-status', origin)
       const trackingInfo = async () => {
-        const response = await visitor.request.get(new URL('/api/public/v1/response-status', origin).href, {
-          headers: { Authorization: 'Bearer ' + trackingToken },
-        })
-        expect(response.status()).toBe(200)
-        return tracking.parse(await response.json())
+        try { return await readPurchaseTracking(visitor.request, trackingEndpoint, trackingToken) }
+        catch (failure) {
+          if (failure instanceof PurchaseTrackingError) markStep(`read purchase tracking for amount ${amount}: ${failure.message}`)
+          throw failure
+        }
       }
       markStep('verify the assigned purchase task for amount ' + amount)
       const title = high ? 'Department manager' : 'Standard purchase review'
