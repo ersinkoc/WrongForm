@@ -1,8 +1,8 @@
 #!/bin/sh
 set -eu
 
-if { [ "$#" -ne 3 ] && [ "$#" -ne 4 ]; } || [ "$1" = "$2" ]; then
-  printf 'Usage: %s APPLICATION_IMAGE PDF_RENDERER_IMAGE CYCLONEDX_FILE [CANDIDATE_COMMIT]\n' "$0" >&2
+if [ "$#" -lt 3 ] || [ "$#" -gt 5 ] || [ "$1" = "$2" ]; then
+  printf 'Usage: %s APPLICATION_IMAGE PDF_RENDERER_IMAGE CYCLONEDX_FILE [CANDIDATE_COMMIT] [REPORT_JSON]\n' "$0" >&2
   exit 2
 fi
 
@@ -10,6 +10,16 @@ directory=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 app_image=$1
 renderer_image=$2
 candidate=${4-}
+report=${5-}
+if [ -n "$report" ]; then
+  if [ -z "$candidate" ]; then
+    printf '%s\n' 'A rehearsal report requires the candidate commit.' >&2
+    exit 2
+  fi
+  case "$report" in /*) ;; *) report=$PWD/$report ;; esac
+  app_id=$(docker image inspect --format '{{.Id}}' -- "$app_image")
+  renderer_id=$(docker image inspect --format '{{.Id}}' -- "$renderer_image")
+fi
 case "$3" in
   /*) sbom=$3 ;;
   *) sbom=$PWD/$3 ;;
@@ -135,4 +145,15 @@ verify_archive .
 printf '\n' >> wrongform-images.tar
 require_rejection . modified-archive
 
+if [ -n "$report" ]; then
+  test "$app_id" = "$(docker image inspect --format '{{.Id}}' -- "$app_image")"
+  test "$renderer_id" = "$(docker image inspect --format '{{.Id}}' -- "$renderer_image")"
+  archive_sha=$(awk '$2 == "wrongform-images.tar" {print $1}' wrongform-images.sha256)
+  sbom_sha=$(awk '$2 == "wrongform-runtime.cdx.json" {print $1}' wrongform-images.sha256)
+  jq --arg application "$app_id" --arg renderer "$renderer_id" --arg archiveSha256 "$archive_sha" --arg sbomSha256 "$sbom_sha" '
+    {version, revision, archiveSha256: $archiveSha256, sbomSha256: $sbomSha256,
+      images: {application: $application, renderer: $renderer},
+      configurationDigests: {application, renderer}}
+  ' wrongform-images.candidate.json > "$report"
+fi
 printf '%s\n' 'Signed application, PDF renderer and SBOM verified. All invalid cases were rejected.'

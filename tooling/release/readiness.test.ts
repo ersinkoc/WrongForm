@@ -96,6 +96,13 @@ function preparePluginFixture(directory: string, workflowRun = pluginRun, items 
 }
 
 const images = { application: 'sha256:' + 'a'.repeat(64), renderer: 'sha256:' + 'b'.repeat(64) }
+const archiveSbom = Buffer.from('{"bomFormat":"CycloneDX","specVersion":"1.7","components":[{}]}\n')
+const offlineArchiveEvidence = {
+  sbom: archiveSbom,
+  report: { version: 1, revision: candidate, headSha: candidate, ciRunId: run.id, images,
+    archiveSha256: 'c'.repeat(64), sbomSha256: createHash('sha256').update(archiveSbom).digest('hex'),
+    configurationDigests: { application: 'sha256:' + 'd'.repeat(64), renderer: 'sha256:' + 'e'.repeat(64) } },
+}
 const engineMeasurement = { samplesMs: Array<number>(11).fill(2), medianMs: 2 }
 const qualityFixtures = {
   'wrongform-runtime-quality': { fieldCount: 50, profile: 'mobile-slow-4g-simulated',
@@ -159,14 +166,26 @@ const audit = (workflow_runs: unknown[] = [run], security = phase7, features = p
   sdk = sdkDirectory, quality = qualityDirectory, plugins = pluginDirectory, pades = padesDirectory,
   nativeIos = iosEvidence, candidateSecurityReports = prepareSecurityFixture(),
   capacityEvidence?: { readonly runId: number; readonly run: unknown; readonly report?: unknown },
-  helmUpgradeEvidence?: { readonly runId: number; readonly run: unknown; readonly report?: unknown; readonly verification?: unknown }) =>
+  helmUpgradeEvidence?: { readonly runId: number; readonly run: unknown; readonly report?: unknown; readonly verification?: unknown },
+  archiveEvidence: Parameters<typeof inspectReadiness>[0]['offlineArchiveEvidence'] = offlineArchiveEvidence) =>
   inspectReadiness({ candidate, repository,
   phase7: security, phase8: features, response: { workflow_runs }, desktopSafariReports, sdkDirectory: sdk, qualityDirectory: quality,
   pluginEvidence: { directory: plugins, inventory: pluginInventory }, padesDirectory: pades, nativeIos, candidateSecurityReports,
     ...(capacityEvidence && { capacityEvidence }), ...(helmUpgradeEvidence && { helmUpgradeEvidence }),
+    ...(archiveEvidence && { offlineArchiveEvidence: archiveEvidence }),
   })
 
 describe('release candidate readiness', () => {
+  it('requires the tested image archive and the exact SBOM for the source and CI gate', () => {
+    const auditArchive = (evidence: NonNullable<Parameters<typeof inspectReadiness>[0]['offlineArchiveEvidence']>) =>
+      audit(undefined, undefined, undefined, undefined, undefined, undefined, undefined,
+        undefined, undefined, undefined, undefined, undefined, evidence)
+    expect(audit()).toMatchObject({ sourceAndCiPassed: true, offlineArchive: { state: 'passed' } })
+    expect(auditArchive({})).toMatchObject({ sourceAndCiPassed: false, offlineArchive: { state: 'missing' } })
+    const mismatched = { ...offlineArchiveEvidence, report: { ...offlineArchiveEvidence.report,
+      images: { ...images, renderer: 'sha256:' + 'f'.repeat(64) } } }
+    expect(auditArchive(mismatched)).toMatchObject({ sourceAndCiPassed: false, offlineArchive: { state: 'mismatch' } })
+  })
   const capacityRun = { ...run, id: 104, head_sha: 'b'.repeat(40), event: 'workflow_dispatch',
     path: '.github/workflows/installation-capacity.yml' }
   const measurement = { mode: 'full', status: 'measured', headSha: candidate, sourceClean: true,

@@ -1272,9 +1272,17 @@ CI, derlenmiş siteyi bir alt dizinde tarayıcıyla açar. Her iki dilde rehber,
 - Kabul kriterleri: Aday imzalama iki farklı imaj yapılandırma özetini ve tam commit'i imzalı manifestte saklar. Doğrulama SBOM'u, imaj yapılandırmalarının özetlerini ve ikisindeki kaynak etiketini arşivden doğrular. Yanlış aday, değiştirilmiş kimlik dosyası ve eksik SBOM reddedilir. Eski arşivlerin genel doğrulaması çalışır.
 - Doğrulama: Temiz `552a4737` kaynağından uygulama ve renderer imajları derlendi. 325 bileşenli üretim SBOM'u ve imajlar geçici anahtarla imzalanıp Cosign ile doğrulandı. Yanlış aday, eksik veya değiştirilmiş kimlik ve eksik SBOM reddedildi. Eski genel arşiv doğrulaması geçti. Resmî anahtarla yayın imzası P8-T16 altında izlenir.
 
+### P8-T16y — CI imzalama provasını test edilen ürün imajlarına bağla
+- [x] Durum
+- Bağımlılık: P8-T16j, P8-T16x
+- Referans: Faz 7 §2.9, ADR 1522, ADR 1523
+- Dosyalar: dağıtım provası, CI ve sürüm adayı iş akışları, sürüm denetleyicisi ve çıkış listesi
+- Kabul kriterleri: Başarılı imzalama provası imaj kimliklerini, yapılandırma özetlerini, arşiv özetini ve SBOM özetini aday commit ve CI koşusuna bağlar. Aday denetimi SBOM baytlarını yeniden özetler ve ölçülen PDF imajlarını karşılaştırır. Eksik ya da farklı kanıt kabulü açık bırakır.
+- Doğrulama: 28 hedefli sürüm testi ve iş akışı denetimi geçti. `552a4737` kaynaklı iki yerel imajla gerçek imzalama provası ve PDF ölçümü aynı imaj kimliklerini verdi. Beş sayfalık PDF P95 süresi 2,04 saniyeydi. Denetleyici değiştirilen SBOM'u ve farklı renderer kimliğini reddetti.
+
 ### P8-T16 — 1.0 sürüm kontrol listesi
 - [ ] Durum
-- Bağımlılık: Faz 7 çıkış kapısı, P8-T01…P8-T15, P8-T16a, P8-T16b, P8-T16c, P8-T16d, P8-T16e, P8-T16f, P8-T16g, P8-T16h, P8-T16i, P8-T16j, P8-T16k, P8-T16l, P8-T16m, P8-T16n, P8-T16o, P8-T16p, P8-T16q, P8-T16r, P8-T16s, P8-T16t, P8-T16u, P8-T16v, P8-T16w, P8-T16x
+- Bağımlılık: Faz 7 çıkış kapısı, P8-T01…P8-T15, P8-T16a, P8-T16b, P8-T16c, P8-T16d, P8-T16e, P8-T16f, P8-T16g, P8-T16h, P8-T16i, P8-T16j, P8-T16k, P8-T16l, P8-T16m, P8-T16n, P8-T16o, P8-T16p, P8-T16q, P8-T16r, P8-T16s, P8-T16t, P8-T16u, P8-T16v, P8-T16w, P8-T16x, P8-T16y
 - Referans: §4, `00 §6`
 - Dosyalar: `docs/release/1.0-checklist.md`, `.github/workflows/release.yml`
 - İş: tüm fazların E2E paketlerinin birlikte koşusu, `00 §6` performans ölçümleri, 0.x → 1.0 yükseltme testi, güvenlik paketi tekrar koşusu, sürüm notları, imzalı imajlar ve npm yayınları.
