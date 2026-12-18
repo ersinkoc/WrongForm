@@ -1,0 +1,31 @@
+name: Load CI application image
+description: Restore and verify the application image prepared in this workflow run
+inputs:
+  artifact-id:
+    description: Artifact ID from the application image job
+    required: true
+  archive-sha256:
+    description: Archive SHA-256 from the application image job
+    required: true
+  image-id:
+    description: Local image ID from the application image job
+    required: true
+  image:
+    description: Application image tag to verify
+    required: true
+runs:
+  using: composite
+  steps:
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        artifact-ids: ${{ inputs.artifact-id }}
+        path: ${{ runner.temp }}/wrongform-application
+    - name: Load and verify the prepared application image
+      shell: bash
+      env:
+        CI_APPLICATION_IMAGE: ${{ inputs.image }}
+        EXPECTED_ARCHIVE_SHA256: ${{ inputs.archive-sha256 }}
+        EXPECTED_IMAGE_ID: ${{ inputs.image-id }}
+      run: |
+        bash tooling/ci/application-image.sh load "$CI_APPLICATION_IMAGE" "$GITHUB_SHA" \
+          "$RUNNER_TEMP/wrongform-application/image.tar.gz" "$EXPECTED_ARCHIVE_SHA256" "$EXPECTED_IMAGE_ID"

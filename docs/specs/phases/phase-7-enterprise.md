@@ -5463,7 +5463,7 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Bağımlılık: P7-T16gy, P7-T16hx
 - Referans: §2.9, `00 §6`, `02 §9`, ADR 1282, ADR 1538
 - Dosyalar: Compose dağıtım işinin CI adımları ve test konvansiyonları
-- Kabul kriterleri: Linux matrisi ve yerel Firefox aynı imajı sırayla kullanır. Yerel Firefox, matrisin Compose temizliği tamamlanınca başlar. Matris hatasında Firefox yine çalışır ve mevcut iki rapor işin hata durumunda da alınabilir. Her iki prova başarıya ulaşınca sonraki dağıtım kontrolleri çalışır.
+- Kabul kriterleri: Linux matrisi ve yerel Firefox aynı imajı sırayla kullanır. Yerel Firefox, matrisin Compose temizliği tamamlanınca başlar. Matris hatasında Firefox yine çalışır ve mevcut iki rapor işin hata durumunda da alınabilir. Son CI kontrolü iki provanın başarısını gerektirir.
 - Doğrulama: `552a4737` imajı ve yerelde bulunan tarayıcılarla iki gerçek Compose provası sırayla geçti. Matris 12 senaryoda 24, yerel Firefox dört senaryoda sekiz yanıtı doğruladı. `actionlint` ve altı kabuk senaryosu komut sırasını ve her hata yolunun çıkış kodunu denetledi. [Önceki CI hatası](https://github.com/ersinkoc/WrongForm/actions/runs/50285628431/job/155107986960)
 - GitHub doğrulaması: Sıralı matris ve yerel Firefox adımları geçti. İki rapor aynı imajda paylaşılan ve atanmış depolama üzerinde 16 senaryo ve 32 kalıcı yanıtı doğruladı. [Dağıtım koşusu](https://github.com/ersinkoc/WrongForm/actions/runs/50297729517/job/155144464935)
 
@@ -5520,6 +5520,15 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Dosyalar: e-posta giriş onay belgesi ve PostgreSQL tarayıcı provası
 - Kabul kriterleri: Aynı sekmede yeni kanıt açılınca önceki onay gizlenir. Gecikmiş hazırlama yanıtı eski kanıtı göstermez. Parça temizlenince onay kapanır. Yalnız güncel kanıt açık onayla tüketilir. Oturum, kuruluş ve MFA koşulları korunur.
 - Doğrulama: Düzeltmeden önce ikinci bağlantı için hazırlama isteği oluşmadı. Sonrasında Chromium ve PostgreSQL provasında geciktirilen ilk yanıt görünmedi, boş adreste onay kapandı ve geçerli bağlantıya dönünce açıldı. Açık onay yalnız güncel hesabı oturuma aldı. Diğer kuruluşun üyeliği, eski bağlantı, platform MFA adımı ve denetim zinciri doğrulandı.
+
+### P7-T16ih — Paketli tarayıcı provalarını ayrı koşucuya taşı
+
+- [x] Durum
+- Bağımlılık: P7-T16ia
+- Referans: §2.9, `00 §6`, `02 §9`, ADR 1538, ADR 1550
+- Dosyalar: ana CI, uygulama imajı hazırlama ve yükleme adımları, arşiv doğrulama testleri
+- Kabul kriterleri: Tek koşuda derlenen uygulama imajı Compose ve tarayıcı işlerine aynı kimlikle yüklenir. Arşiv özeti, kaynak revizyonu, bileşen ve platform doğrulanır. Linux matrisi ve yerel Firefox ayrı koşucuda sıralı çalışır. İki rapor adı korunur. Her iki işin başarısı son CI kontrolünde zorunludur.
+- Doğrulama: Temiz `507cb2bb` kaynağından derlenen imaj arşivden aynı Docker kimliğiyle yüklendi. Bozuk arşiv yükleme öncesi reddedildi. Chrome, Edge, Firefox ve WebKit provaları iki veritabanı yerleşiminde 16 senaryo ve 32 yayımlanmış form yanıtını doğruladı. GitHub koşusundaki süre farkı yeni düzenin ilk başarılı koşusundan ölçülecek.
 
 ## 4. Çıkış kapısı
 

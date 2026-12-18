@@ -337,30 +337,64 @@ jobs:
       - name: Measure form library page latency
         run: pnpm exec vitest run --project node --maxWorkers=1 --tagsFilter form-library-timing packages/postgres/src/form-library-budget.integration.test.ts
 
+  application-image:
+    name: Prepare application image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      WRONGFORM_IMAGE: wrongform:ci-deployment
+    outputs:
+      artifact-id: ${{ steps.upload.outputs.artifact-id }}
+      archive-sha256: ${{ steps.prepare.outputs.archive-sha256 }}
+      image-id: ${{ steps.prepare.outputs.image-id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-public-docker
+      - name: Build and save the application image
+        id: prepare
+        run: |
+          docker build --platform linux/amd64 --tag "$WRONGFORM_IMAGE" --build-arg "WRONGFORM_IMAGE_REVISION=$GITHUB_SHA" .
+          mkdir -p "$RUNNER_TEMP/wrongform-application"
+          bash tooling/ci/application-image.sh save "$WRONGFORM_IMAGE" "$GITHUB_SHA" \
+            "$RUNNER_TEMP/wrongform-application/image.tar.gz" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: upload
+        with:
+          name: wrongform-application-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/wrongform-application/image.tar.gz
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
   deployment:
-    needs: postgres-image
+    needs: [postgres-image, application-image]
     name: Docker Compose deployment
     runs-on: ubuntu-24.04
     timeout-minutes: 32
     env:
       WRONGFORM_IMAGE: wrongform:ci-deployment
-      WRONGFORM_IMAGE_REVISION: ${{ github.sha }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup-workspace
       - uses: ./.github/actions/setup-playwright
-        with:
-          browsers: chromium firefox webkit
       - uses: ./.github/actions/setup-public-docker
+      - uses: ./.github/actions/load-ci-application
+        with:
+          artifact-id: ${{ needs.application-image.outputs.artifact-id }}
+          archive-sha256: ${{ needs.application-image.outputs.archive-sha256 }}
+          image-id: ${{ needs.application-image.outputs.image-id }}
+          image: ${{ env.WRONGFORM_IMAGE }}
       - uses: ./.github/actions/load-ci-postgres
         with:
           artifact-id: ${{ needs.postgres-image.outputs.artifact-id }}
           cache-key: ${{ needs.postgres-image.outputs.cache-key }}
           archive-sha256: ${{ needs.postgres-image.outputs.archive-sha256 }}
       - run: sh deploy/helm/check-egress.sh
-      - run: deploy/smoke.sh --browser
+      - run: deploy/smoke.sh --browser --reuse-image
         env:
           WRONGFORM_OPENAPI_REPORT: ${{ runner.temp }}/wrongform-openapi.json
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -444,40 +478,6 @@ jobs:
           name: wrongform-packaged-accessibility
           path: ${{ runner.temp }}/wrongform-packaged-accessibility.json
           if-no-files-found: warn
-      - name: Verify packaged forms in the Linux browser matrix
-        id: linux-browser-matrix
-        timeout-minutes: 7
-        shell: bash
-        env:
-          WRONGFORM_CHROME_PAIR_DIR: ${{ runner.temp }}/wrongform-chrome-pair
-          WRONGFORM_EDGE_PAIR_DIR: ${{ runner.temp }}/wrongform-edge-pair
-        run: |
-          bash tooling/browser-tests/install-chrome-pair.sh "$WRONGFORM_CHROME_PAIR_DIR"
-          bash tooling/browser-tests/install-edge-pair.sh "$WRONGFORM_EDGE_PAIR_DIR"
-          node apps/admin/test/e2e/company-browser-matrix.e2e.ts "$RUNNER_TEMP/wrongform-company-browsers.json" \
-            chrome-current chrome-previous edge-current edge-previous firefox webkit
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: ${{ !cancelled() && (steps.linux-browser-matrix.outcome == 'success' || steps.linux-browser-matrix.outcome == 'failure') }}
-        with:
-          name: wrongform-company-browsers
-          path: ${{ runner.temp }}/wrongform-company-browsers.json
-          if-no-files-found: warn
-      - name: Verify packaged forms in native Firefox
-        id: native-firefox
-        if: ${{ !cancelled() && (steps.linux-browser-matrix.outcome == 'success' || steps.linux-browser-matrix.outcome == 'failure') }}
-        timeout-minutes: 7
-        shell: bash
-        env:
-          WRONGFORM_FIREFOX_PAIR_DIR: ${{ runner.temp }}/wrongform-firefox-pair
-        run: |
-          bash tooling/browser-tests/install-firefox-pair.sh "$WRONGFORM_FIREFOX_PAIR_DIR"
-          node apps/admin/test/e2e/company-native-firefox.e2e.ts "$RUNNER_TEMP/wrongform-native-firefox.json"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: ${{ !cancelled() && (steps.native-firefox.outcome == 'success' || steps.native-firefox.outcome == 'failure') }}
-        with:
-          name: wrongform-native-firefox
-          path: ${{ runner.temp }}/wrongform-native-firefox.json
-          if-no-files-found: warn
       - name: Verify the signed self-hosted image archive
         shell: bash
         timeout-minutes: 8
@@ -533,6 +533,69 @@ jobs:
           path: ${{ runner.temp }}/wrongform-packaged-localization.json
           if-no-files-found: ${{ steps.pdf-latency.outcome == 'success' && 'error' || 'warn' }}
           overwrite: true
+
+  packaged-browsers:
+    needs: [postgres-image, application-image]
+    name: Packaged Linux browsers
+    runs-on: ubuntu-24.04
+    timeout-minutes: 22
+    env:
+      WRONGFORM_IMAGE: wrongform:ci-deployment
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-workspace
+      - uses: ./.github/actions/setup-playwright
+        with:
+          browsers: chromium firefox webkit
+      - uses: ./.github/actions/setup-public-docker
+      - uses: ./.github/actions/load-ci-application
+        with:
+          artifact-id: ${{ needs.application-image.outputs.artifact-id }}
+          archive-sha256: ${{ needs.application-image.outputs.archive-sha256 }}
+          image-id: ${{ needs.application-image.outputs.image-id }}
+          image: ${{ env.WRONGFORM_IMAGE }}
+      - uses: ./.github/actions/load-ci-postgres
+        with:
+          artifact-id: ${{ needs.postgres-image.outputs.artifact-id }}
+          cache-key: ${{ needs.postgres-image.outputs.cache-key }}
+          archive-sha256: ${{ needs.postgres-image.outputs.archive-sha256 }}
+      - run: pnpm exec turbo run build --filter=@wrongform/sdk
+      - name: Verify packaged forms in the Linux browser matrix
+        id: linux-browser-matrix
+        timeout-minutes: 7
+        shell: bash
+        env:
+          WRONGFORM_CHROME_PAIR_DIR: ${{ runner.temp }}/wrongform-chrome-pair
+          WRONGFORM_EDGE_PAIR_DIR: ${{ runner.temp }}/wrongform-edge-pair
+        run: |
+          bash tooling/browser-tests/install-chrome-pair.sh "$WRONGFORM_CHROME_PAIR_DIR"
+          bash tooling/browser-tests/install-edge-pair.sh "$WRONGFORM_EDGE_PAIR_DIR"
+          node apps/admin/test/e2e/company-browser-matrix.e2e.ts "$RUNNER_TEMP/wrongform-company-browsers.json" \
+            chrome-current chrome-previous edge-current edge-previous firefox webkit
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() && (steps.linux-browser-matrix.outcome == 'success' || steps.linux-browser-matrix.outcome == 'failure') }}
+        with:
+          name: wrongform-company-browsers
+          path: ${{ runner.temp }}/wrongform-company-browsers.json
+          if-no-files-found: warn
+      - name: Verify packaged forms in native Firefox
+        id: native-firefox
+        if: ${{ !cancelled() && (steps.linux-browser-matrix.outcome == 'success' || steps.linux-browser-matrix.outcome == 'failure') }}
+        timeout-minutes: 7
+        shell: bash
+        env:
+          WRONGFORM_FIREFOX_PAIR_DIR: ${{ runner.temp }}/wrongform-firefox-pair
+        run: |
+          bash tooling/browser-tests/install-firefox-pair.sh "$WRONGFORM_FIREFOX_PAIR_DIR"
+          node apps/admin/test/e2e/company-native-firefox.e2e.ts "$RUNNER_TEMP/wrongform-native-firefox.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() && (steps.native-firefox.outcome == 'success' || steps.native-firefox.outcome == 'failure') }}
+        with:
+          name: wrongform-native-firefox
+          path: ${{ runner.temp }}/wrongform-native-firefox.json
+          if-no-files-found: warn
 
   dedicated-database:
     needs: postgres-image
@@ -729,7 +792,7 @@ jobs:
 
   verify:
     if: ${{ always() }}
-    needs: [source, workbook-compatibility, isomorphic, postgres, http-latency, deployment, dedicated-database, pdf-visual, builder-ai, native-safari, authorization-evidence]
+    needs: [source, workbook-compatibility, isomorphic, postgres, http-latency, deployment, packaged-browsers, dedicated-database, pdf-visual, builder-ai, native-safari, authorization-evidence]
     permissions: {}
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -742,6 +805,7 @@ jobs:
           POSTGRES_RESULT: ${{ needs.postgres.result }}
           HTTP_LATENCY_RESULT: ${{ needs.http-latency.result }}
           DEPLOYMENT_RESULT: ${{ needs.deployment.result }}
+          PACKAGED_BROWSERS_RESULT: ${{ needs.packaged-browsers.result }}
           DEDICATED_DATABASE_RESULT: ${{ needs.dedicated-database.result }}
           PDF_VISUAL_RESULT: ${{ needs.pdf-visual.result }}
           BUILDER_AI_RESULT: ${{ needs.builder-ai.result }}
@@ -757,6 +821,8 @@ jobs:
           printf 'PostgreSQL HTTP latency %s\n' "$HTTP_LATENCY_RESULT"
           test "$HTTP_LATENCY_RESULT" = success
           test "$DEPLOYMENT_RESULT" = success
+          printf 'Packaged Linux browsers %s\n' "$PACKAGED_BROWSERS_RESULT"
+          test "$PACKAGED_BROWSERS_RESULT" = success
           test "$DEDICATED_DATABASE_RESULT" = success
           test "$PDF_VISUAL_RESULT" = success
           test "$BUILDER_AI_RESULT" = success
