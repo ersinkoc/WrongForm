@@ -2,10 +2,9 @@ import { v } from '@oxog/vld'
 import type { BuilderContext, ClientComponent, PdfElementInspectorProps, PdfLayoutElementEditor, PluginSetup } from '@wrongform/plugin-sdk/client'
 import type { WrongformClient } from '@wrongform/sdk'
 import { builderModuleContext } from '../builder-module-context.js'
+import { loadVerifiedBuilderModule } from '../verified-builder-module.js'
 
 export type PdfElementCatalogue = Awaited<ReturnType<WrongformClient['documentPdfElements']>>['items']
-const builderUrl = /^\/_plugins\/([a-z][a-z0-9-]{0,62})\/[A-Za-z0-9.+-]+\/builder\.js(?:\?v=[A-Za-z0-9_-]{43})?$/u
-const builderModule = v.object({ default: v.custom<PluginSetup<BuilderContext>>(value => typeof value === 'function') })
 const propsRecord = v.record(v.json<unknown>())
 
 type Configuration = Pick<PdfLayoutElementEditor, 'normalizeProps' | 'inspector'>
@@ -42,12 +41,11 @@ export async function loadPdfElementInspectors(catalogue: PdfElementCatalogue, i
   const ids = [...new Set(catalogue.map(item => item.pluginId))]
   const loaded = await Promise.all(ids.map(async pluginId => {
     const url = imports[`@wrongform/plugin-${pluginId}/builder`]
-    if (!url || builderUrl.exec(url)?.[1] !== pluginId) return
+    if (!url) return
     try {
-      const specifier = import.meta.env.DEV ? `/admin/__editor-runtime${url}` : url
-      const module: unknown = await import(/* @vite-ignore */ specifier)
+      const setup = await loadVerifiedBuilderModule({ pluginId, moduleUrl: url }, signal)
       const names = new Set(catalogue.filter(item => item.pluginId === pluginId).map(item => item.name))
-      return { pluginId, ...await registerPdfElementInspectors(pluginId, names, builderModule.parse(module).default) }
+      return { pluginId, ...await registerPdfElementInspectors(pluginId, names, setup) }
     } catch { return }
   }))
   signal.throwIfAborted()

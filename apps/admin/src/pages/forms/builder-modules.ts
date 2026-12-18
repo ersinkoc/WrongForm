@@ -7,6 +7,7 @@ import { loadPdfElementInspectors } from './documents/element-modules.js'
 import type { PdfElementCatalogue } from './documents/element-modules.js'
 import { formBuilderPath, formsPath } from '../../router.js'
 import { builderModuleContext } from './builder-module-context.js'
+import { loadVerifiedBuilderModule } from './verified-builder-module.js'
 
 const importMap = v.object({ imports: v.record(v.string()) })
 const runtimeName = /^@wrongform\/plugin-([a-z][a-z0-9-]{1,39})\/runtime$/u
@@ -100,48 +101,34 @@ export async function loadBuilderPanels(signal: AbortSignal, formId: string, ten
   return loaded.flatMap(panels => panels ?? [])
 }
 
-const pdfDesignerModule = v.object({
-  default: v.custom<PluginSetup<Pick<BuilderContext, 'pdfLayouts'>>>(value => typeof value === 'function'),
-})
-const pdfDesignerUrl = /^\/_plugins\/pdf-designer\/[A-Za-z0-9.+-]+\/builder\.js(?:\?v=[A-Za-z0-9_-]{43})?$/u
-
 export async function loadPdfDesigner(signal: AbortSignal, pathname: string, catalogue: Promise<PdfElementCatalogue>) {
   const page = await moduleDocument(signal, pathname)
   const contents = page.querySelector('script[type="importmap"]')?.textContent ?? '{"imports":{}}'
   const { imports } = importMap.parse(JSON.parse(contents))
   const url = imports['@wrongform/plugin-pdf-designer/builder']
-  if (!url || !pdfDesignerUrl.test(url)) throw new Error('The PDF designer is unavailable in this organization')
-  const specifier = import.meta.env.DEV ? `/admin/__editor-runtime${url}` : url
-  const bundle: unknown = await import(/* @vite-ignore */ specifier)
-  const { default: setup } = pdfDesignerModule.parse(bundle)
+  if (!url) throw new Error('The PDF designer is unavailable in this organization')
+  const setup = await loadVerifiedBuilderModule({ pluginId: 'pdf-designer', moduleUrl: url }, signal)
   let editor: PdfLayoutEditorDef | undefined
-  await setup({ pdfLayouts: { registerEditor(definition) {
+  await setup(builderModuleContext({ pdfLayouts: { registerEditor(definition) {
     if (definition.name === 'designed' && typeof definition.create === 'function' && typeof definition.component === 'function') editor = definition
-  } } })
+  } } }))
   signal.throwIfAborted()
   if (!editor) throw new Error('The PDF designer did not register its editor')
   return { editor, elements: await loadPdfElementInspectors(await catalogue, imports, signal) }
 }
 
-const pdfOverlayModule = v.object({
-  default: v.custom<PluginSetup<Pick<BuilderContext, 'pdfOverlays'>>>(value => typeof value === 'function'),
-})
-const pdfOverlayUrl = /^\/_plugins\/pdf-overlay\/[A-Za-z0-9.+-]+\/builder\.js(?:\?v=[A-Za-z0-9_-]{43})?$/u
-
 export async function loadPdfOverlayEditor(signal: AbortSignal, pathname: string) {
   const page = await moduleDocument(signal, pathname)
   const { imports } = importMap.parse(JSON.parse(page.querySelector('script[type="importmap"]')?.textContent ?? '{"imports":{}}'))
   const url = imports['@wrongform/plugin-pdf-overlay/builder']
-  if (!url || !pdfOverlayUrl.test(url)) throw new Error('The PDF placement editor is unavailable in this organization')
-  const specifier = import.meta.env.DEV ? `/admin/__editor-runtime${url}` : url
-  const bundle: unknown = await import(/* @vite-ignore */ specifier)
-  const { default: setup } = pdfOverlayModule.parse(bundle)
+  if (!url) throw new Error('The PDF placement editor is unavailable in this organization')
+  const setup = await loadVerifiedBuilderModule({ pluginId: 'pdf-overlay', moduleUrl: url }, signal)
   let canvas: ClientComponent<PdfOverlayCanvasProps> | undefined
   let inspector: ClientComponent<PdfOverlayPlacementInspectorProps> | undefined
   let acroForm: ClientComponent<PdfOverlayAcroFormEditorProps> | undefined
   let serialize: PdfOverlayTemplateSerializer | undefined
   let deserialize: PdfOverlayTemplateDeserializer | undefined
-  await setup({ pdfOverlays: {
+  await setup(builderModuleContext({ pdfOverlays: {
     registerCanvas(component) { if (typeof component === 'function') canvas = component },
     registerPlacementInspector(component) { if (typeof component === 'function') inspector = component },
     registerAcroFormEditor(component) { if (typeof component === 'function') acroForm = component },
@@ -149,7 +136,7 @@ export async function loadPdfOverlayEditor(signal: AbortSignal, pathname: string
       if (typeof serializer === 'function') serialize = serializer
       if (typeof deserializer === 'function') deserialize = deserializer
     },
-  } })
+  } }))
   signal.throwIfAborted()
   if (!canvas || !inspector || !acroForm || !serialize) throw new Error('The PDF overlay did not register its editor components')
   return { canvas, inspector, acroForm, serialize, deserialize }

@@ -32,6 +32,8 @@ const coreLints = { id: 'core-lints', package: '@wrongform/plugin-core-lints', v
 const validators = { id: 'core-validators', package: '@wrongform/plugin-core-validators', version: '0.5.0', trust: 'core' } as const
 const functions = { id: 'core-functions', package: '@wrongform/plugin-core-functions', version: '0.1.0', trust: 'core' } as const
 const storageLocal = { id: 'storage-local', package: '@wrongform/plugin-storage-local', version: '0.1.0', trust: 'core' } as const
+const pdfDesigner = { id: 'pdf-designer', package: '@wrongform/plugin-pdf-designer', version: '0.1.0', trust: 'core' } as const
+const pdfOverlay = { id: 'pdf-overlay', package: '@wrongform/plugin-pdf-overlay', version: '0.1.0', trust: 'core' } as const
 const localeDefaults = { id: 'locale-en', package: '@wrongform/plugin-locale-en', version: '0.2.0', trust: 'core' } as const
 
 interface ClipboardTransfer {
@@ -3656,6 +3658,7 @@ const editorCases = [
   ['production', 'comment panel'], ['vite', 'comment panel'],
   ['production', 'restore version'], ['vite', 'restore version'],
   ['production', 'published previews'], ['vite', 'published previews'],
+  ['production', 'PDF designer recovery'], ['vite', 'PDF designer recovery'],
   ['production', 'content blocks'], ['vite', 'content blocks'],
   ['production', 'validation rules'], ['vite', 'validation rules'],
   ['production', 'repeat uniqueness'], ['vite', 'repeat uniqueness'],
@@ -3698,10 +3701,12 @@ editorTest('opens, edits and reloads a real form in the %s builder (%s)', async 
   const directory = await mkdtemp(join(tmpdir(), 'wrongform-builder-editor-'))
   try {
     const dashboardWidget = scenario === 'dashboard extension widget'
+    const pdfRecovery = scenario === 'PDF designer recovery'
     const digitizes = scenario === 'pdf digitization' || scenario === 'scan digitization' || scenario === 'docx digitization'
-    const needsMedia = scenario === 'inspector coverage' || scenario === 'content blocks' || digitizes
+    const needsMedia = scenario === 'inspector coverage' || scenario === 'content blocks' || digitizes || pdfRecovery
     const plugins = [...(mode === 'production' ? [fields, functions, localeDefaults, display, validators] : [fields, localeDefaults, display, validators]),
-      ...(needsMedia ? [storageLocal] : []), ...(scenario === 'suggestions' ? [coreLints] : []), ...(scenario === 'builder panels' ? [panelExample] : []),
+      ...(needsMedia ? [storageLocal] : []), ...(pdfRecovery ? [pdfDesigner, pdfOverlay] : []),
+      ...(scenario === 'suggestions' ? [coreLints] : []), ...(scenario === 'builder panels' ? [panelExample] : []),
       ...(scenario === 'extension administration page' ? [adminPageExample] : []), ...(dashboardWidget ? [analytics, widgetExample] : [])]
     await mkdir(join(directory, 'node_modules', '@wrongform'), { recursive: true })
     await Promise.all(plugins.map(plugin => {
@@ -3764,6 +3769,7 @@ editorTest('opens, edits and reloads a real form in the %s builder (%s)', async 
         if (scenario === 'template gallery' || scenario === 'ai generation' || digitizes) permissions.push('forms:create')
         if (scenario === 'form sharing' || scenario === 'bulk sharing') permissions.push('links:manage')
         if (scenario === 'scripted response') permissions.push('submissions:read', 'submissions:edit')
+        if (pdfRecovery) permissions.push('documents:read', 'documents:manage')
         if (!dashboardWidget) await pool.query(`INSERT INTO core.workspace_grants (id, tenant_id, workspace_id, principal_type, principal_id, permissions)
           SELECT $3, tenant_id, workspace_id, 'role', $4, $5 FROM core.forms WHERE tenant_id = $1 AND id = $2`,
         [tenantId, formId, grantId, roleId, permissions])
@@ -3787,6 +3793,34 @@ editorTest('opens, edits and reloads a real form in the %s builder (%s)', async 
             })
           })
           await page.context().addCookies(browserSessionCookies(origin, cookie))
+          if (pdfRecovery) {
+            const bundle = /\/_plugins\/pdf-designer\/[^/]+\/builder\.js\?v=[A-Za-z0-9_-]{43}$/u
+            const attempts: string[] = []
+            const unavailable = async (route: Route) => {
+              attempts.push(route.request().method())
+              await route.fulfill({ status: 503 })
+            }
+            await page.route(bundle, unavailable)
+            await page.goto(`${origin}/admin/forms/${formId}/documents`)
+            await browserExpect(page.getByRole('alert')).toHaveText('The PDF designer could not be opened.')
+            expect(attempts).toEqual(['HEAD'])
+            await page.unroute(bundle, unavailable)
+            const initialDocument = await page.evaluate(() => performance.timeOrigin)
+            await page.getByRole('button', { name: 'Try again', exact: true }).click()
+            await browserExpect(page.getByRole('button', { name: 'New template', exact: true })).toBeVisible()
+            expect(await page.evaluate(() => performance.timeOrigin)).toBe(initialDocument)
+            const overlayMethods: string[] = []
+            await page.route(/\/_plugins\/pdf-overlay\/[^/]+\/builder\.js\?v=[A-Za-z0-9_-]{43}$/u, async route => {
+              overlayMethods.push(route.request().method())
+              await route.continue()
+            })
+            await page.getByRole('button', { name: 'Existing PDF', exact: true }).click()
+            await browserExpect(page.getByRole('heading', { name: 'Existing PDF', exact: true })).toBeVisible()
+            await browserExpect(page.getByText('Upload a PDF to open its pages and fillable fields.', { exact: true })).toBeVisible()
+            await expect.poll(() => overlayMethods[0]).toBe('HEAD')
+            expect(errors).toEqual([])
+            return
+          }
           if (dashboardWidget) {
             await page.goto(origin + '/admin/dashboards')
             await page.getByRole('button', { name: 'New dashboard', exact: true }).click()

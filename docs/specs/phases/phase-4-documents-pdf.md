@@ -136,6 +136,7 @@ type Block =
 - Üstbilgi ve altbilgi blokları, baskı gövdesiyle aynı kapsam ve yerel biçimleri kullanır. `text` interpolasyonundaki doğrudan `{{ $page }}` ve `{{ $pages }}` yer tutucuları yalnız bu bantlarda fiziksel sayaçlarla değiştirilir. Bantlar kendilerine ayrılmış fiziksel kenarda kırpılır. Bkz. [ADR 0514](../../adr/0514-designed-template-page-bands.md).
 - Etkin PDF öğesi palete varsayılanlarıyla eklenir. Builder girişindeki tam ada bağlı inspector yalnız öğenin özelliklerini değiştirir. Modül veya çizim hatası ilgili öğe denetiminde gösterilir. Bkz. [ADR 0540](../../adr/0540-pdf-element-inspectors-in-designer.md).
 - Tasarımcının PDF öğesi kataloğu, aynı formu okuyabilen ve belgelerini yönetebilen kullanıcıya etkin eklentilerin adlarını ve JSON varsayılanlarını verir. Bkz. [ADR 0537](../../adr/0537-pdf-element-editor-catalogue.md).
+- Tasarımcı, PDF yerleşim düzenleyicisi ve öğe denetçileri içerik özetli eklenti adresini içe aktarmadan önce HEAD ile doğrular. Geçici erişim hatasında kullanıcı aynı yönetim belgesinde tekrar deneyebilir. [ADR 1592](../../adr/1592-retry-verified-document-builder-modules.md)
 - Ad alanlı PDF öğesi tam kayıt adıyla tenantın etkin eklentilerinden çözülür. Prop şeması kayıt varsayılanlarını ve kaydedilmiş şablon props değerlerini doğrular. Öğenin okuyabildiği belge bağlamı basılabilir kapsam, etiketlenmiş metadata ve sayfa ayarlarıyla sınırlıdır. Bkz. [ADR 0515](../../adr/0515-pdf-element-registration.md).
 - Koşullarda açılan ve repeat satırlarında basılan eklenti öğeleri sırayla HTML üretir. Çözümleyiciye tam öğe adı, props ve satırın basılabilir kapsamı verilir. Etkin olmayan öğe belgeyi başarılı saydırmaz. Bkz. [ADR 0516](../../adr/0516-designed-template-element-rendering.md).
 - Tasarlanmış belgenin alan ve WFX girdisi, yanıtın yayımlanmış kurallarıyla oluşturulan basılabilir alan ağacından türetilir. İç içe satırlarda yalnız o satırın basılabilir alt alanları bulunur. Otomatik PDF alan biçimlendirmesi, tasarlanmış yerleşimce de kullanılır. Bkz. [ADR 0517](../../adr/0517-designed-print-projection.md).
@@ -765,6 +766,15 @@ type Binding =
 - Dosyalar: builder SDK, PDF tasarımcısı ve eklenti yükleme
 - Kabul kriterleri: Etkin öğe varsayılan özellikleriyle eklenir ve inspector özelliklerini günceller. Eksik inspector veya başarısız eklenti yüklemesi, yerleşik düzenleyiciyi çalışır bırakır.
 - Doğrulama: İki birim testi eklenti adını, yetkili kataloğu ve props şemasını sınadı. Chromium testi çevirili paleti, saklanan özellikleri ve hata sonrası yerleşik editörü doğruladı. 2208 genel test ve altı süre testi geçti.
+
+### P4-T07m — Geçici PDF eklentisi hatasından aynı sayfada dön
+
+- [x] Durum
+- Bağımlılık: P4-T07c, P4-T07l, P4-T08j
+- Referans: §2.3, ADR 1592
+- Dosyalar: yönetim PDF eklenti yükleyicileri ve PostgreSQL tarayıcı provası
+- Kabul kriterleri: Erişilemeyen içerik özetli modül içe aktarılmaz. Modül erişilebilir olduğunda tekrar deneme aynı belge içinde tasarımcıyı açar. İsteğe bağlı denetçi hatası temel tasarımcıyı kapatmaz.
+- Doğrulama: PostgreSQL ve Chromium ile paketlenmiş ve Vite yönetim uygulamalarında geçici 503 yalnız HEAD isteğini etkiledi, tekrar deneme aynı belgede yeni şablon düğmesini açtı ve yerleşim editörünün de HEAD kullandığı doğrulandı. Dört belge arayüzü testi geçti.
 
 ### P4-T08 — Overlay şablonları
 - [x] Durum
