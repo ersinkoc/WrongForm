@@ -3,6 +3,8 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { v } from '@oxog/vld'
+import { readPluginInventory, verifyPluginCatalog } from './plugin-evidence.ts'
+import type { PluginInventory } from './plugin-evidence.ts'
 import { verifyQualityEvidence } from './quality-evidence.ts'
 import { verifySdkEvidence } from './sdk-evidence.ts'
 
@@ -70,15 +72,30 @@ interface ReadinessInput {
   readonly desktopSafariReports?: unknown
   readonly sdkDirectory?: string
   readonly qualityDirectory?: string
+  readonly pluginEvidence?: { readonly directory: string; readonly inventory: PluginInventory }
 }
 
-function ciCheck(candidate: string, repository: string, response: unknown) {
+function workflowCheck(candidate: string, repository: string, response: unknown, path: string, events: readonly string[]) {
   const [run] = runs.parse(response).workflow_runs
   if (!run) return { state: 'missing' as const }
   if (run.head_sha !== candidate || run.head_branch !== 'main' ||
-      run.event !== 'push' || run.path !== '.github/workflows/ci.yml') return { state: 'mismatch' as const }
-  const state = run.status !== 'completed' ? 'pending' : run.conclusion === 'success' ? 'passed' : 'failed'
+      !events.includes(run.event) || run.path !== path) return { state: 'mismatch' as const }
+  const state = run.status !== 'completed' ? 'pending' as const : run.conclusion === 'success' ? 'passed' as const : 'failed' as const
   return { state, id: run.id, url: `https://github.com/${repository}/actions/runs/${run.id}`, conclusion: run.conclusion }
+}
+
+function checkPlugins(candidate: string, repository: string, input: ReadinessInput['pluginEvidence']) {
+  if (!input) return { state: 'missing' as const }
+  let response: unknown
+  try { response = JSON.parse(readFileSync(join(input.directory, 'runs.json'), 'utf8')) } catch (error) {
+    const missing = typeof error === 'object' && error !== null && 'code' in error && error.code === 'ENOENT'
+    return { state: missing ? 'missing' as const : 'invalid' as const }
+  }
+  if (!runs.safeParse(response).success) return { state: 'invalid' as const }
+  const run = workflowCheck(candidate, repository, response, '.github/workflows/plugin-compat.yml', ['schedule', 'workflow_dispatch'])
+  if (run.state !== 'passed') return run
+  const catalog = verifyPluginCatalog(input.directory, candidate, run.id, input.inventory)
+  return { ...run, state: catalog.state, catalog }
 }
 
 function checkDesktopSafari(candidate: string, runId: number | undefined, input: unknown) {
@@ -106,17 +123,19 @@ function checkDesktopSafari(candidate: string, runId: number | undefined, input:
 
 export function inspectReadiness(input: ReadinessInput) {
   const candidate = commit.parse(input.candidate)
-  const ci = ciCheck(candidate, repositoryName.parse(input.repository), input.response)
+  const repository = repositoryName.parse(input.repository)
+  const ci = workflowCheck(candidate, repository, input.response, '.github/workflows/ci.yml', ['push'])
   const runId = 'id' in ci ? ci.id : undefined
   const desktopSafari = checkDesktopSafari(candidate, runId, input.desktopSafariReports)
   const sdk = verifySdkEvidence(input.sdkDirectory, candidate, runId)
   const quality = verifyQualityEvidence(input.qualityDirectory, candidate, runId)
+  const plugins = checkPlugins(candidate, repository, input.pluginEvidence)
   const [security] = tasks(input.phase7, ['P7-T16'])
   const phase7Exit = securityExit(input.phase7)
   const features = tasks(input.phase8, Array.from({ length: 15 }, (_, index) => 'P8-T' + String(index + 1).padStart(2, '0')))
-  const sourceAndCiPassed = ci.state === 'passed' && desktopSafari.state === 'passed' && sdk.state === 'passed' && quality.passed &&
+  const sourceAndCiPassed = ci.state === 'passed' && desktopSafari.state === 'passed' && sdk.state === 'passed' && quality.passed && plugins.state === 'passed' &&
     security?.state === 'passed' && phase7Exit.passed && features.every(task => task.state === 'passed')
-  return { candidate, sourceAndCiPassed, ci, desktopSafari, sdk, quality, security, phase7Exit, features }
+  return { candidate, sourceAndCiPassed, ci, desktopSafari, sdk, quality, plugins, security, phase7Exit, features }
 }
 
 type ReadinessReport = ReturnType<typeof inspectReadiness>
@@ -124,6 +143,9 @@ type ReadinessReport = ReturnType<typeof inspectReadiness>
 export function markdownReport(report: ReadinessReport): string {
   const ci = 'id' in report.ci ? `[CI run ${report.ci.id}](${report.ci.url})` : 'Main CI'
   const { sdk } = report
+  const { plugins } = report
+  const pluginRun = 'id' in plugins ? `[Plugin compatibility run ${plugins.id}](${plugins.url})` : 'Plugin compatibility'
+  const catalog = 'catalog' in plugins ? plugins.catalog : undefined
   const openFeatures = report.features.filter(task => task.state !== 'passed')
   return [
     '# WrongForm 1.0 candidate checks', '',
@@ -136,6 +158,8 @@ export function markdownReport(report: ReadinessReport): string {
       `  - \`wrongform-${name}-${sdk.version}.tgz\` · \`${digest}\``) : []),
     `- Candidate quality reports · ${report.quality.passed ? 'passed' : 'open'}`,
     ...Object.entries(report.quality.checks).map(([name, result]) => `  - ${name} · ${result.state}`),
+    `- ${pluginRun} · ${plugins.state}`,
+    ...(catalog?.failed ? [`  - ${catalog.count} packages · kernel ${catalog.kernel}`, ...catalog.failed.map(name => `  - ${name} · failed`)] : []),
     `- Phase 7 security suite · ${report.security?.state ?? 'invalid'}`,
     `- Phase 7 exit checklist · ${report.phase7Exit.passed ? 'passed' : 'open'}`,
     ...report.phase7Exit.open.map(label => `  - ${label}`),
@@ -159,9 +183,9 @@ function loadDesktopSafari(directory: string) {
 }
 
 function main(args: readonly string[]) {
-  const [sha, repository, runsPath, reportPath, safariDirectory, sdkDirectory, qualityDirectory, extra] = args
+  const [sha, repository, runsPath, reportPath, safariDirectory, sdkDirectory, qualityDirectory, pluginDirectory, extra] = args
   if (!sha || !repository || !runsPath || extra !== undefined) {
-    throw new Error('Usage: node tooling/release/readiness.ts COMMIT OWNER/REPO CI_RUNS_JSON [REPORT_JSON] [SAFARI_ARTIFACTS_DIR] [SDK_ARTIFACTS_DIR] [QUALITY_ARTIFACTS_DIR]')
+    throw new Error('Usage: node tooling/release/readiness.ts COMMIT OWNER/REPO CI_RUNS_JSON [REPORT_JSON] [SAFARI_ARTIFACTS_DIR] [SDK_ARTIFACTS_DIR] [QUALITY_ARTIFACTS_DIR] [PLUGIN_ARTIFACTS_DIR]')
   }
   const candidate = commit.parse(sha)
   const spec = (file: string) => execFileSync('git', ['show', `${candidate}:docs/specs/phases/${file}`], { encoding: 'utf8' })
@@ -171,6 +195,7 @@ function main(args: readonly string[]) {
     ...(safariDirectory && { desktopSafariReports: loadDesktopSafari(safariDirectory) }),
     ...(sdkDirectory && { sdkDirectory }),
     ...(qualityDirectory && { qualityDirectory }),
+    ...(pluginDirectory && { pluginEvidence: { directory: pluginDirectory, inventory: readPluginInventory(candidate) } }),
   })
   if (reportPath) writeFileSync(reportPath, JSON.stringify(report, null, 2) + '\n')
   process.stdout.write(markdownReport(report))

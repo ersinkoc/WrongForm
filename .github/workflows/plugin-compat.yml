@@ -29,9 +29,16 @@ jobs:
         env:
           WRONGFORM_COMMUNITY_INTEGRATION: '1'
         run: pnpm exec vitest run --project node --maxWorkers=1 apps/plugins-site/scripts/community-check.test.ts
+      - name: Record the candidate catalog digest
+        working-directory: apps/plugins-site/dist
+        run: |
+          digest=$(sha256sum plugin-catalog.json)
+          jq -n --arg headSha "$GITHUB_SHA" --argjson ciRunId "$GITHUB_RUN_ID" --arg catalogSha256 "${digest%% *}" \
+            '$ARGS.named' > plugin-catalog-evidence.json
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always() && steps.catalog.outcome != 'skipped'
         with:
           name: wrongform-plugin-directory
           path: apps/plugins-site/dist/
           if-no-files-found: error
+          overwrite: true

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { mkdirSync, mkdtempSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -28,6 +29,28 @@ const reports = {
 let temporary: string
 let sdkDirectory: string
 let qualityDirectory: string
+let pluginDirectory: string
+
+const pluginInventory = { kernel: '0.0.0', packages: [
+  { source: 'plugins/alpha', name: '@wrongform/plugin-alpha', version: '0.1.0' },
+  { source: 'plugins/examples/beta', name: '@wrongform/plugin-beta', version: '0.2.0' },
+] }
+const pluginRun = { ...run, id: 102, event: 'workflow_dispatch', path: '.github/workflows/plugin-compat.yml' }
+const pluginItems = pluginInventory.packages.map((pkg, index) => ({
+  ...pkg, id: index === 0 ? 'alpha' : 'beta', engine: '^0.0.0', title: { en: pkg.name }, description: { en: pkg.name },
+  contributions: [], permissions: [], compatible: true,
+}))
+
+function preparePluginFixture(directory: string, workflowRun = pluginRun, items = pluginItems,
+  identity: { headSha?: string; ciRunId?: number; catalogSha256?: string } = {}) {
+  mkdirSync(directory)
+  const catalog = JSON.stringify({ kernel: pluginInventory.kernel, checkedAt: '2026-03-16T08:30:12.000Z', items })
+  writeFileSync(join(directory, 'runs.json'), JSON.stringify({ workflow_runs: [workflowRun] }))
+  writeFileSync(join(directory, 'plugin-catalog.json'), catalog)
+  writeFileSync(join(directory, 'plugin-catalog-evidence.json'), JSON.stringify({
+    headSha: candidate, ciRunId: pluginRun.id, catalogSha256: createHash('sha256').update(catalog).digest('hex'), ...identity,
+  }))
+}
 
 const images = { application: 'sha256:' + 'a'.repeat(64), renderer: 'sha256:' + 'b'.repeat(64) }
 const engineMeasurement = { samplesMs: Array<number>(11).fill(2), medianMs: 2 }
@@ -68,8 +91,9 @@ function prepareArchiveFixture(directory: string, commit = candidate, runId = ru
 }
 
 const audit = (workflow_runs: unknown[] = [run], security = phase7, features = phase8, desktopSafariReports: unknown = reports,
-  sdk = sdkDirectory, quality = qualityDirectory) => inspectReadiness({ candidate, repository, phase7: security, phase8: features,
-  response: { workflow_runs }, desktopSafariReports, sdkDirectory: sdk, qualityDirectory: quality })
+  sdk = sdkDirectory, quality = qualityDirectory, plugins = pluginDirectory) => inspectReadiness({ candidate, repository,
+  phase7: security, phase8: features, response: { workflow_runs }, desktopSafariReports, sdkDirectory: sdk, qualityDirectory: quality,
+  pluginEvidence: { directory: plugins, inventory: pluginInventory } })
 
 describe('release candidate readiness', () => {
   beforeAll(() => {
@@ -78,6 +102,8 @@ describe('release candidate readiness', () => {
     prepareArchiveFixture(sdkDirectory)
     qualityDirectory = join(temporary, 'quality')
     prepareQualityFixture(qualityDirectory)
+    pluginDirectory = join(temporary, 'plugins')
+    preparePluginFixture(pluginDirectory)
   })
 
   afterAll(() => rmSync(temporary, { recursive: true, force: true }))
@@ -97,6 +123,44 @@ describe('release candidate readiness', () => {
     expect(report.quality.passed).toBe(true)
     expect(Object.values(report.quality.checks).map(check => check.state)).toEqual(Array<string>(6).fill('passed'))
     expect(markdownReport(report)).toContain('Candidate quality reports · passed')
+    expect(report.plugins).toMatchObject({ state: 'passed', id: 102, catalog: { count: 2, kernel: '0.0.0' } })
+    expect(markdownReport(report)).toContain('[Plugin compatibility run 102]')
+  })
+
+  it('requires a completed plugin run on the candidate and a catalog for that run', () => {
+    const auditPlugins = (directory: string) => audit([run], phase7, phase8, reports, sdkDirectory, qualityDirectory, directory)
+    expect(auditPlugins(join(temporary, 'missing-plugins')).plugins.state).toBe('missing')
+    for (const [label, workflowRun, state] of [
+      ['pending', { ...pluginRun, status: 'in_progress' }, 'pending'],
+      ['failed', { ...pluginRun, conclusion: 'failure' }, 'failed'],
+      ['foreign', { ...pluginRun, head_sha: 'b'.repeat(40) }, 'mismatch'],
+      ['wrong-path', run, 'mismatch'],
+      ['wrong-id', { ...pluginRun, id: 103 }, 'mismatch'],
+    ] as const) {
+      const directory = join(temporary, `plugins-${label}`)
+      preparePluginFixture(directory, workflowRun)
+      const report = auditPlugins(directory)
+      expect(report.plugins.state).toBe(state)
+      expect(report.sourceAndCiPassed).toBe(false)
+    }
+  })
+
+  it('checks the catalog bytes, complete candidate inventory and every conformance result', () => {
+    const first = pluginItems[0]!
+    const second = pluginItems[1]!
+    for (const [label, items, state] of [
+      ['short', [first], 'mismatch'],
+      ['duplicate', [first, first], 'mismatch'],
+      ['wrong-version', [first, { ...second, version: '1.0.0' }], 'mismatch'],
+      ['not-compatible', [first, { ...second, compatible: false }], 'failed'],
+    ] as const) {
+      const directory = join(temporary, `catalog-${label}`)
+      preparePluginFixture(directory, pluginRun, [...items])
+      expect(audit([run], phase7, phase8, reports, sdkDirectory, qualityDirectory, directory).plugins.state).toBe(state)
+    }
+    const directory = join(temporary, 'catalog-altered')
+    preparePluginFixture(directory, pluginRun, pluginItems, { catalogSha256: '0'.repeat(64) })
+    expect(audit([run], phase7, phase8, reports, sdkDirectory, qualityDirectory, directory).plugins.state).toBe('invalid')
   })
 
   it('fails candidate readiness for missing, malformed or misattributed quality reports', () => {
