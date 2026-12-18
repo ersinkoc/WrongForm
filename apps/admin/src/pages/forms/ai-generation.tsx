@@ -18,6 +18,7 @@ const errorMessages: ReadonlyMap<string, Message> = new Map([
   ['ai.provider_unavailable', 'forms.aiProviderMissing'],
   ['validation.ai_configuration', 'forms.aiProviderConfig'],
   ['quota.ai_tokens', 'forms.aiQuota'],
+  ['rate_limited', 'error.rate'],
   ['ai.busy', 'forms.aiBusy'],
   ['ai.timed_out', 'forms.aiTimeout'],
   ['ai.proposal_invalid', 'forms.aiInvalidProposal'],

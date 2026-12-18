@@ -1,6 +1,6 @@
 import { v } from '@oxog/vld'
 import { WfError } from '@wrongform/kernel'
-import type { AiChatRequest, AiFeature, AiToolCall, DatabasePools, WrongformKernel } from '@wrongform/kernel'
+import type { AiChatRequest, AiFeature, AiToolCall, DatabasePools, RateLimiter, WrongformKernel } from '@wrongform/kernel'
 import { createAiGateway } from './gateway.js'
 import type { AiGatewayDependencies, AiGatewayScope, AiPreparedRequest, AiProviderTarget } from './gateway.js'
 import { aiSelectionSchema, storedAiSettings } from '../../api/schemas/tenant-ai.js'
@@ -37,6 +37,7 @@ type AiKernel = ProviderKernel & Pick<WrongformKernel, 'hooks' | 'enabledTenantP
 interface TenantAiOptions {
   readonly database: Pick<DatabasePools, 'withTenant'>
   readonly kernel: AiKernel
+  readonly rateLimiter: Pick<RateLimiter, 'consume'>
   readonly pricing?: (target: Parameters<AiGatewayDependencies['reserve']>[1]) => AiRates | undefined | Promise<AiRates | undefined>
 }
 
@@ -102,11 +103,15 @@ export function aiFallbackTarget(selection: v.infer<typeof aiSelectionSchema>, p
 }
 
 export function createTenantAi(options: TenantAiOptions): ReturnType<typeof createAiGateway> {
-  const { database, kernel, pricing } = options
+  const { database, kernel, pricing, rateLimiter } = options
   const { reserve } = createAiQuota(database, pricing && { pricing })
   return createAiGateway({
     registries: kernel.registries,
     prepare: (scope, input, mode) => prepare(options, scope, input, mode),
+    async admitModelLookup(tenantId) {
+      const check = await rateLimiter.consume({ namespace: 'ai-generation-catalog', subject: tenantId, limit: 60, windowMs: 60_000 })
+      if (!check.allowed) throw new WfError('rate_limited', 'The organization has reached its AI model lookup limit')
+    },
     reserve,
     async resolveTarget({ tenantId }, feature) {
       const row = await database.withTenant(tenantId, async sql => {

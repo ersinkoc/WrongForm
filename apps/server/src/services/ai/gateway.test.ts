@@ -202,7 +202,9 @@ test('requires a catalog-confirmed local model before reserving a protected requ
 
 test('a remote fallback receives no protected input and consumes no reservation', async () => {
   const provider = `${manifest.id}/chat`
+  const admitModelLookup = vi.fn(async () => {})
   const localOnly = {
+    admitModelLookup,
     resolveTarget: async () => ({
       provider, model: 'fixture-model', configuration: { key: 'synthetic' }, requireLocal: true,
       fallback: { provider, model: 'backup' },
@@ -217,6 +219,7 @@ test('a remote fallback receives no protected input and consumes no reservation'
   expect(chat).toHaveBeenCalledOnce()
   expect(reserve).toHaveBeenCalledOnce()
   expect(listModels).toHaveBeenCalledOnce()
+  expect(admitModelLookup).toHaveBeenCalledExactlyOnceWith(scope.tenantId)
 })
 
 test('retries the alternate model once before producing content and accounts for both attempts', async () => {
@@ -361,6 +364,13 @@ test('masks catalogue failures and preserves cancellation before reservation', a
     .rejects.toMatchObject({ name: 'AbortError' })
   expect(interrupted.reserve).not.toHaveBeenCalled()
   expect(interrupted.chat).not.toHaveBeenCalled()
+
+  const cancelledAdmission = new AbortController()
+  const afterAdmission = fixture(complete, { ...imagePreparation, async admitModelLookup() { cancelledAdmission.abort() } })
+  await expect(collect(afterAdmission.gateway.chat(scope, { ...image, signal: cancelledAdmission.signal })))
+    .rejects.toMatchObject({ name: 'AbortError' })
+  expect(afterAdmission.listModels).not.toHaveBeenCalled()
+  expect(afterAdmission.reserve).not.toHaveBeenCalled()
 })
 
 test('unclassified summary document text requires local primary and fallback and is blocked before preparation', async () => {

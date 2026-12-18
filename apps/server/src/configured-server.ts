@@ -503,7 +503,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
         ? options.tenantContent.write(tenantId, authority, run)
         : run(authority)),
     }, storage)
-    const tenantAi = createTenantAi({ database, kernel })
+    const tenantAi = createTenantAi({ database, kernel, rateLimiter })
     const documentRenderJob = createDocumentRenderJob({ database, kernel, storage, publicUrl: config.publicUrl })
     const workflowDocument = createWorkflowDocumentAction(database, kernel, storage !== undefined)
     const invokeWorkflowStep = createWorkflowStepInvocation(kernel, (input, evaluate) => internalWorkflowHost(input, evaluate, workflowDocument))

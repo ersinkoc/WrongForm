@@ -45,6 +45,7 @@ export interface AiGatewayDependencies {
   readonly registries: Pick<RegistryCatalog, 'aiProviders'>
   readonly resolveTarget: (scope: AiGatewayScope, feature: AiFeature) => Promise<AiProviderTarget | undefined>
   readonly prepare?: (scope: AiGatewayScope, request: AiChatRequest, piiPolicy?: AiProviderTarget['piiPolicy']) => Promise<AiPreparedRequest>
+  readonly admitModelLookup?: (tenantId: string) => Promise<void>
   readonly reserve: (scope: AiGatewayScope, target: AiModelTarget & { readonly usesTenantKey?: true }, request: AiChatRequest) => Promise<AiReservation>
 }
 
@@ -138,7 +139,7 @@ async function providerModels(list: (signal: AbortSignal) => Promise<unknown>, s
   }
 }
 
-export function createAiGateway({ registries, resolveTarget, prepare, reserve }: AiGatewayDependencies) {
+export function createAiGateway({ registries, resolveTarget, prepare, reserve, admitModelLookup }: AiGatewayDependencies) {
   async function resolveProvider(tenantId: string, provider: string, { configuration, usesTenantKey }: AiProviderConfiguration) {
     const entry = (await registries.aiProviders.forTenant(tenantId)).find(item => item.fullName === provider)
     if (!entry) return
@@ -185,8 +186,13 @@ export function createAiGateway({ registries, resolveTarget, prepare, reserve }:
       throw new WfError('validation.ai_pii_blocked', 'The organization blocks sensitive AI response inputs')
     }
     const needs = { vision, local: requireLocal === true || scope.unclassifiedDocumentText === true || (vision && piiPolicy === 'mask') }
-    const checkCatalog = needs.vision || needs.local
-    const models = checkCatalog ? await providerModels(primary.listModels, signal) : undefined
+    async function readCatalog(list: typeof primary.listModels) {
+      if (!needs.vision && !needs.local) return
+      signal?.throwIfAborted()
+      await admitModelLookup?.(scope.tenantId)
+      return providerModels(list, signal)
+    }
+    const models = await readCatalog(primary.listModels)
     let emitted = false
     try {
       for await (const chunk of attempt(scope, target, input, primary, models, needs)) {
@@ -204,7 +210,7 @@ export function createAiGateway({ registries, resolveTarget, prepare, reserve }:
       signal?.throwIfAborted()
       const alternate = resolved && await resolveProvider(scope.tenantId, fallback.provider, resolved)
       if (!alternate) throw error
-      const alternateModels = checkCatalog ? await providerModels(alternate.listModels, signal) : undefined
+      const alternateModels = await readCatalog(alternate.listModels)
       yield* attempt(scope, fallback, input, alternate, alternateModels, needs)
     }
   }

@@ -1,5 +1,5 @@
 import { v } from '@oxog/vld'
-import { createIdentitySessions, createWrongformKernel, emptySchema, newId, parsePluginManifest, runCoreMigrations } from '@wrongform/kernel'
+import { createIdentitySessions, createRateLimiter, createWrongformKernel, emptySchema, newId, parsePluginManifest, runCoreMigrations } from '@wrongform/kernel'
 import { builderChatThreadPageSchema, builderChatThreadSchema } from '@wrongform/builder-core'
 import type { AiChatRequest, AiChunk } from '@wrongform/kernel'
 import { createAiQuota, createBuilderAiRoutes, createFormRoutes, createHttpApp, createSessionAuthenticator, createTenantAi, sessionCookies, startServer } from '@wrongform/server'
@@ -162,7 +162,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('streams builder AI pro
       const app = createHttpApp({
         version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
         security: { requests: kernel.requests, authenticate: createSessionAuthenticator({ sessions, resolvePermissions }) },
-        routes: [...createBuilderAiRoutes(kernel, createTenantAi({ database, kernel })), ...createFormRoutes(kernel)],
+        routes: [...createBuilderAiRoutes(kernel, createTenantAi({ database, kernel, rateLimiter: createRateLimiter(database, { secret: masterKey }) })), ...createFormRoutes(kernel)],
       })
       const server = await startServer({ mode: 'api', kernel, async closeInfrastructure() {},
         http: { app, hostname: '127.0.0.1', port: 0 } })

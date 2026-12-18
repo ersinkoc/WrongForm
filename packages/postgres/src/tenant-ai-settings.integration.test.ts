@@ -250,10 +250,12 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('routes a saved feature
       expect(primary.listModels).not.toHaveBeenCalled()
       expect((await connection('?feature=unknown')).status).toBe(422)
 
-      const ai = createTenantAi({ database, kernel })
-      async function reply(feature: 'builder.chat' | 'builder.rule' | 'submission.extract', requestId = 'fixture-' + feature, image = false) {
+      const createGateway = () => createTenantAi({ database, kernel, rateLimiter: createRateLimiter(database, { secret: masterKey }) })
+      const ai = createGateway()
+      async function reply(feature: 'builder.chat' | 'builder.rule' | 'submission.extract', requestId = 'fixture-' + feature,
+        image = false, gateway = ai) {
         const output = []
-        for await (const chunk of ai.chat({ tenantId, requestId }, {
+        for await (const chunk of gateway.chat({ tenantId, requestId }, {
           feature, stream: false, messages: [{ role: 'user', content: image
             ? [{ type: 'image', mime: 'image/png', data: new Uint8Array([0]) }]
             : 'Synthetic task' }],
@@ -364,6 +366,30 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('routes a saved feature
       }
       expect(primary.listModels.mock.calls.length + specific.listModels.mock.calls.length).toBe(10)
       expect(await pool.query(usageQuery, [tenantId])).toEqual(previousUsage)
+
+      const limiter = createRateLimiter(database, { secret: masterKey })
+      const rule = { namespace: 'ai-generation-catalog', subject: tenantId, limit: 60, windowMs: 60_000 } as const
+      let admitted = await limiter.consume(rule)
+      for (let count = 1; count < rule.limit && admitted.remaining > 1; count++) {
+        admitted = await limiter.consume(rule)
+      }
+      expect(admitted).toMatchObject({ allowed: true, remaining: 1 })
+      const workerGateway = createGateway()
+      primary.listModels.mockClear()
+      primary.chat.mockClear()
+      const catalogChecks = await Promise.allSettled([
+        reply('builder.chat', 'catalog-api', true),
+        reply('builder.chat', 'catalog-worker', true, workerGateway),
+      ])
+      expect(catalogChecks).toEqual(expect.arrayContaining([
+        expect.objectContaining({ status: 'rejected', reason: expect.objectContaining({ code: 'rate_limited' }) }),
+        expect.objectContaining({ status: 'rejected', reason: expect.objectContaining({ code: 'validation.ai_model_capability' }) }),
+      ]))
+      expect(primary.listModels).toHaveBeenCalledOnce()
+      expect(primary.chat).not.toHaveBeenCalled()
+      expect(await pool.query(usageQuery, [tenantId])).toEqual(previousUsage)
+      await pool.query("UPDATE core.plans SET limits = '{\"aiTokensPerMonth\":50000}' WHERE id = 'realtime-test'")
+      await expect(reply('builder.chat', 'catalog-independent-text')).resolves.toContainEqual({ type: 'done' })
     } finally { await kernel.stop() }
   })
 }, 35_000)
@@ -371,7 +397,8 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('routes a saved feature
 test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('protects response data with the packaged guard before either provider', async () => {
   await withTestDatabase(async ({ pool }) => {
     await runCoreMigrations(pool)
-    const { database, tenantId } = await seedRealtimeForm(pool, Buffer.alloc(32, 54))
+    const masterKey = Buffer.alloc(32, 54)
+    const { database, tenantId } = await seedRealtimeForm(pool, masterKey)
     await pool.query(`UPDATE core.plans SET limits = '{"aiTokensPerMonth":50000}' WHERE id = 'realtime-test'`)
     const kernel = await createWrongformKernel({ directory: process.cwd(), database, plugins: [], hookLogger: { warn() {}, error() {} } })
     try {
@@ -427,7 +454,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('protects response data
         responseFormat: { type: 'json_schema', schema: { type: 'object', title: 'Result for ' + email } },
         responseData: { values: { email, reference, status: 'new' }, sensitive: [['email'], ['reference']] },
       }
-      const ai = createTenantAi({ database, kernel })
+      const ai = createTenantAi({ database, kernel, rateLimiter: createRateLimiter(database, { secret: masterKey }) })
       async function reply(requestId: string, request = input, requireResponsePrivacy = false) {
         const output: AiChunk[] = []
         for await (const chunk of ai.chat({ tenantId, requestId, requireResponsePrivacy }, request)) output.push(chunk)

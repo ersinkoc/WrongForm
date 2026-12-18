@@ -5326,6 +5326,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Aynı hesap ve kuruluşta kuruluş veya çalışma alanı izinleri değişirse sekme doğrulaması eski belgeyi açık diyaloglarla birlikte gizler ve yönetim kabuğunu yeniden kurar. Eşdeğer izin kümelerinin sırası yenilemeyi tetiklemez. Paketli uygulama bekleyen sekmede gerçek rol değişikliğini olağan profil doğrulamasıyla gösterir.
 - Doğrulama: Üç Chromium regresyonu önce eski görünümle kaldı, düzeltmeden sonra kabuğu yeniden kurdu. Eşdeğer izin sırası mevcut görünümü korudu. Paketli Chromium ve PostgreSQL senaryosu gerçek rol değişikliğinden sonra sayfayı elle yenilemeden yeni yetkili görünümü açtı. Sabit ASVS katalog denetimi, 16 odaklı Chromium testi, genel `pnpm verify` kapsamında 3.415 test ve ayrı üç eklenti CLI testi geçti.
 
+### P7-T16ho — AI üretimindeki model kataloğu sorgularını sınırla
+- [x] Durum
+- Bağımlılık: P7-T16hj, P7-T16hm, P5-T01a
+- Referans: §2.9, `07 §4.8`, ADR 1503
+- Dosyalar: AI geçidi, kurulum bağlantısı, yönetim hata eşlemeleri, PostgreSQL doğrulaması ve güvenlik belgeleri
+- Kabul kriterleri: Görsel ve yerel model denetimleri API ve işçi kopyaları arasında kuruluş başına kayan bir dakikada 60 katalog çağrısı paylaşır. Yeni çağrı öncesi bütçe denetlenir. Sınır sağlayıcıya çağrı veya yeni token rezervasyonu yapmadan `rate_limited` döndürür. Aynı sağlayıcı yedeği mevcut kataloğu kullanır. Katalog gerektirmeyen istek ve ayarlardaki manuel bağlantı denetimi ayrı kalır.
+- Doğrulama: İki bağımsız geçit PostgreSQL’deki son hakkı eşzamanlı istedi. Tek katalog okundu ve iki isteğin hiçbiri token rezervasyonu yazmadı. Ardından katalog gerektirmeyen metin isteği tamamlandı. Aynı sağlayıcı yedeği ve iptal sınandı. 35 odaklı test, sabit ASVS katalog denetimi, genel `pnpm verify` kapsamında 3.415 test ve ayrı üç eklenti CLI testi geçti.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.

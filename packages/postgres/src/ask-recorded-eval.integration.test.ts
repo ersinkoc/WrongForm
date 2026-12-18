@@ -7,7 +7,7 @@ import { v } from '@oxog/vld'
 import { aggregateCaseScore } from '@wrongform/ai-evals/aggregate-report'
 import type { FormSchema, Node } from '@wrongform/builder-core'
 import { askAggregateResponseSchema } from '@wrongform/builder-core/query'
-import { createIdentitySessions, createOllamaTransport, createWrongformKernel, emptySchema, newId, parsePluginManifest, runCoreMigrations } from '@wrongform/kernel'
+import { createIdentitySessions, createRateLimiter, createOllamaTransport, createWrongformKernel, emptySchema, newId, parsePluginManifest, runCoreMigrations } from '@wrongform/kernel'
 import type { AiChatRequest, AiChunk, DatabasePool } from '@wrongform/kernel'
 import { createAskAggregateRoute, createHttpApp, createSessionAuthenticator, createTenantAi } from '@wrongform/server'
 import { expect, test, vi } from 'vitest'
@@ -161,7 +161,7 @@ test.runIf(evaluateRecorded || evaluateReference)('evaluates 60 aggregate questi
         }
         const sessions = createIdentitySessions(database, { masterKey })
         const resolvePermissions = kernel.authorization?.resolvePermissions ?? expect.unreachable('Expected authorization')
-        const gateway = createTenantAi({ database, kernel })
+        const gateway = createTenantAi({ database, kernel, rateLimiter: createRateLimiter(database, { secret: masterKey }) })
         const app = createHttpApp({
           version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
           security: { requests: kernel.requests, authenticate: createSessionAuthenticator({ sessions, resolvePermissions }) },

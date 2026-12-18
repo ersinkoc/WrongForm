@@ -1,5 +1,5 @@
 import { v } from '@oxog/vld'
-import { createWrongformKernel, newId, parsePluginManifest, runCoreMigrations, SecretKeyRing, SecretStore } from '@wrongform/kernel'
+import { createWrongformKernel, createRateLimiter, newId, parsePluginManifest, runCoreMigrations, SecretKeyRing, SecretStore } from '@wrongform/kernel'
 import type { AiChatRequest } from '@wrongform/kernel'
 import { createAiQuota, createTenantAi, estimateAiTokens } from '@wrongform/server'
 import { expect, test, vi } from 'vitest'
@@ -114,7 +114,8 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('selects tenant AI and 
     const config = v.strictObject({ url: v.string().min(1) })
     const runtimeConfig = config.extend({ apiKey: v.string().min(1) })
     const database = identityDatabase(pool)
-    const secretKeys = new SecretKeyRing(1, [{ version: 1, key: Buffer.alloc(32, 54) }])
+    const masterKey = Buffer.alloc(32, 54)
+    const secretKeys = new SecretKeyRing(1, [{ version: 1, key: masterKey }])
     const keys = new SecretStore(database, secretKeys)
     const storedSettings = { ai: target }
     await pool.query("INSERT INTO core.plans (id, name, limits) VALUES ('ai-settings', 'AI settings', '{\"aiTokensPerMonth\":4096}')")
@@ -152,7 +153,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('selects tenant AI and 
         expect(Object.keys(input)).toEqual(['messages'])
         return { request: { messages: [{ role: 'user', content: 'Sanitized text' }] } }
       })
-      const gateway = createTenantAi({ database, kernel, pricing: () => ({ inputMicrosPerMillion: 1_000_000n, outputMicrosPerMillion: 2_000_000n }) })
+      const gateway = createTenantAi({ database, kernel, rateLimiter: createRateLimiter(database, { secret: masterKey }), pricing: () => ({ inputMicrosPerMillion: 1_000_000n, outputMicrosPerMillion: 2_000_000n }) })
       async function call(id: string, requestId: string = newId('req')) {
         const chunks = []
         for await (const chunk of gateway.chat({ tenantId: id, requestId, prompt: { id: 'builder.generate', version: 1 } }, {

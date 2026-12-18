@@ -42,7 +42,7 @@ const streamContract = { 200: { description: 'Builder AI events encoded as a ser
   contentType: 'text/event-stream', schema: v.string() } } as const
 const streamCodes = new Set([
   'ai.provider_unavailable', 'validation.ai_configuration', 'validation.ai_request', 'validation.ai_tokens',
-  'quota.ai_tokens', 'ai.busy', 'ai.timed_out', 'ai.proposal_invalid', 'ai.provider_failed',
+  'quota.ai_tokens', 'rate_limited', 'ai.busy', 'ai.timed_out', 'ai.proposal_invalid', 'ai.provider_failed',
   'ai.tool_failed', 'conflict.stale', 'auth.forbidden', 'forms.not_found', 'validation.ai_thread_limit', 'validation.ai_thread_reply',
 ])
 

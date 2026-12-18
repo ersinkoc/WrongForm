@@ -1,7 +1,7 @@
 import { fileURLToPath } from 'node:url'
 import { v } from '@oxog/vld'
 import { askAggregateResponseSchema } from '@wrongform/builder-core/query'
-import { createIdentitySessions, createWrongformKernel, dashboardAskConfigSchema, dashboardSchema, emptySchema, newId, parsePluginManifest,
+import { createIdentitySessions, createRateLimiter, createWrongformKernel, dashboardAskConfigSchema, dashboardSchema, emptySchema, newId, parsePluginManifest,
   runMigrations, SecretKeyRing } from '@wrongform/kernel'
 import type { AiChatRequest, AiChunk, DatabasePool, TenantContentRouter } from '@wrongform/kernel'
 import { createAskAggregateRoute, createDashboardRoutes, createHttpApp, createSessionAuthenticator, createTenantAi, sessionCookies } from '@wrongform/server'
@@ -127,7 +127,7 @@ async function exerciseAsk(pool: DatabasePool, authority: DatabasePool) {
     const app = createHttpApp({
       version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
       security: { requests: kernel.requests, publicUrl: origin, authenticate: createSessionAuthenticator({ sessions, resolvePermissions }) },
-      routes: [createAskAggregateRoute(dashboardKernel, createTenantAi({ database, kernel }), {
+      routes: [createAskAggregateRoute(dashboardKernel, createTenantAi({ database, kernel, rateLimiter: createRateLimiter(database, { secret: masterKey }) }), {
         async withTenantReplica(tenant, run, options) {
           replicaSelected(tenant, options?.requireCurrent, Boolean(options?.primary))
           return { value: await database.withTenant(tenant, run, { snapshot: true }) }

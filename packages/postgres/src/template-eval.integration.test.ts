@@ -109,7 +109,7 @@ test.runIf(enabled)('generates ten PDF proposals and prints each through the ena
         for (const id of pluginIds) await pool.query('INSERT INTO core.tenant_plugins (tenant_id,plugin_id,enabled) VALUES ($1,$2,true)', [tenantId, id])
         const sessions = createIdentitySessions(database, { masterKey })
         const resolvePermissions = kernel.authorization?.resolvePermissions ?? expect.unreachable()
-        const gateway = transport ? createTenantAi({ database, kernel }) : {
+        const gateway = transport ? createTenantAi({ database, kernel, rateLimiter: createRateLimiter(database, { secret: masterKey }) }) : {
           async *chat(_scope: object, request: AiChatRequest): AsyncIterable<AiChunk> {
             expect(request.feature).toBe('template.generate')
             yield { type: 'text', delta: JSON.stringify(current.outline) }

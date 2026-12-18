@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { v } from '@oxog/vld'
-import { createOllamaTransport, createWrongformKernel } from '@wrongform/kernel'
+import { createOllamaTransport, createRateLimiter, createWrongformKernel } from '@wrongform/kernel'
 import type { DatabasePool, DatabasePools, WrongformKernel } from '@wrongform/kernel'
 import { createTenantAi } from '@wrongform/server'
 
@@ -63,7 +63,7 @@ export async function withLocalAiEval({ pool, database, tenantId, model, withPii
         if (kernel.plugins.status(id)?.state !== 'ready') throw new Error(`The isolated ${id} plugin failed to start`)
         await pool.query('INSERT INTO core.tenant_plugins (tenant_id,plugin_id,enabled) VALUES ($1,$2,true)', [tenantId, id])
       }
-      await run({ kernel, gateway: transport ? createTenantAi({ database, kernel }) : undefined, digest })
+      await run({ kernel, gateway: transport ? createTenantAi({ database, kernel, rateLimiter: createRateLimiter(database, { secret: Buffer.alloc(32, 55) }) }) : undefined, digest })
       if (transport && model && await modelDigest(transport, model) !== digest) throw new Error('The reference model changed during evaluation')
     } finally { await kernel.stop() }
   } finally { await rm(directory, { force: true, recursive: true }) }
