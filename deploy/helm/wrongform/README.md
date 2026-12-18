@@ -88,7 +88,9 @@ sh deploy/helm/check-upgrade.sh wrongform-upgrade \
 
 The script creates a disposable namespace in the selected Kind cluster and loads both application images into its nodes. It publishes a synthetic form and records a response using the previous version. The probe tracks requests for `/readyz` and the HTML login document through the Kubernetes Service while the chart rolls forward and the old pods exit.
 
-After two API pods and one worker run the candidate and are ready, the probe checks the saved publication and response and submits a second response through the same link. The JSON report records the two image IDs, candidate pods, request counts, added core migrations, and data checks. Keep this report with the baseline and candidate digests used for the release rehearsal. An incomplete sample, failed request, or failed data comparison fails the command. The script removes its namespace when it exits.
+The rehearsal verifies two ready API pods and one ready worker on each side of the upgrade. Their runtime image IDs must match the corresponding bootstrap or probe container. After the candidate is ready, the probe checks the saved publication and response and submits a second response through the same link.
+
+The JSON report records both deployments' pod identities, local image IDs, available repository digests and revision labels, request counts, added core migrations, and data checks. Keep this report with the baseline and candidate release digests. The command emits a report after the deployment, data and availability assertions pass. The script removes its namespace when it exits.
 
 ## Scale and monitor the release
 

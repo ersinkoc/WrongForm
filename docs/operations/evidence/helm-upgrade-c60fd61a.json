@@ -1,0 +1,95 @@
+{
+  "previous": {
+    "image": "wrongform:cache-policy-1274",
+    "id": "sha256:7bc6d08104ef069fab88f384c4c6fd91a64a1fb65edea71d07656537e3f5dd6d",
+    "repoDigests": [
+      "wrongform@sha256:7bc6d08104ef069fab88f384c4c6fd91a64a1fb65edea71d07656537e3f5dd6d"
+    ],
+    "revision": null
+  },
+  "candidate": {
+    "image": "wrongform:helm-rehearsal-c60fd61a",
+    "id": "sha256:7042a57dbc67f7bd93d4d9075444467edebb1fcdb2ccad1bbca0d206e47853c8",
+    "repoDigests": [
+      "wrongform@sha256:7042a57dbc67f7bd93d4d9075444467edebb1fcdb2ccad1bbca0d206e47853c8"
+    ],
+    "revision": "c60fd61ab4180e9121e39463ca294006b3435b9a"
+  },
+  "previousPods": [
+    {
+      "name": "wrongform-api-7969df9ccd-5ffw5",
+      "role": "api",
+      "imageId": "sha256:9d7afdab2e386d908c5424870bbb5bcd37d6da93bcc64bd924b82ecfedf67c8e"
+    },
+    {
+      "name": "wrongform-api-7969df9ccd-kdvq4",
+      "role": "api",
+      "imageId": "sha256:9d7afdab2e386d908c5424870bbb5bcd37d6da93bcc64bd924b82ecfedf67c8e"
+    },
+    {
+      "name": "wrongform-worker-74b9b8fd74-mxclc",
+      "role": "worker",
+      "imageId": "sha256:9d7afdab2e386d908c5424870bbb5bcd37d6da93bcc64bd924b82ecfedf67c8e"
+    }
+  ],
+  "candidatePods": [
+    {
+      "name": "wrongform-api-59c4979674-24srh",
+      "role": "api",
+      "imageId": "sha256:95d01c2417aa1c4868d06aa962312bf6e6338a3609a0f33479c6f94758ff2807"
+    },
+    {
+      "name": "wrongform-api-59c4979674-cckp9",
+      "role": "api",
+      "imageId": "sha256:95d01c2417aa1c4868d06aa962312bf6e6338a3609a0f33479c6f94758ff2807"
+    },
+    {
+      "name": "wrongform-worker-858f7547db-j2v74",
+      "role": "worker",
+      "imageId": "sha256:95d01c2417aa1c4868d06aa962312bf6e6338a3609a0f33479c6f94758ff2807"
+    }
+  ],
+  "samples": [
+    {
+      "path": "/readyz",
+      "attempts": 181,
+      "attemptsDuringUpgrade": 177,
+      "errors": 0,
+      "firstError": null
+    },
+    {
+      "path": "/admin/login",
+      "attempts": 181,
+      "attemptsDuringUpgrade": 177,
+      "errors": 0,
+      "firstError": null
+    }
+  ],
+  "coreMigrations": {
+    "before": 194,
+    "after": 206,
+    "added": [
+      "0195_password_recovery_challenges.sql",
+      "0196_workflow_step_timing.sql",
+      "0197_payment_intents.sql",
+      "0198_payment_provider_events.sql",
+      "0199_payment_refunds.sql",
+      "0200_payment_inbox_index.sql",
+      "0201_document_signing_policy.sql",
+      "0202_payment_creation_retry_policy.sql",
+      "0203_payment_checkout_data_binding.sql",
+      "0204_google_sheets_oauth_states.sql",
+      "0205_google_sheets_form_mappings.sql",
+      "0206_google_sheets_row_reservations.sql"
+    ]
+  },
+  "data": {
+    "publicationRetained": true,
+    "originalResponseRetained": true,
+    "responseAcceptedAfterUpgrade": true,
+    "responseNumbers": [
+      1,
+      2
+    ]
+  }
+}

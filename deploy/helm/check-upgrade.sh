@@ -39,8 +39,17 @@ trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
-previous_id=$(docker image inspect --format '{{.Id}}' -- "$previous")
-candidate_id=$(docker image inspect --format '{{.Id}}' -- "$candidate")
+describe_image() {
+  docker image inspect --format '{{json .}}' -- "$1" | jq -e --arg image "$1" '
+    {image: $image, id: .Id, repoDigests: (.RepoDigests // []),
+      revision: .Config.Labels["org.opencontainers.image.revision"]}
+  '
+}
+
+describe_image "$previous" > "$state/previous-image.json"
+describe_image "$candidate" > "$state/candidate-image.json"
+previous_id=$(jq -er '.id | strings | select(length > 0)' "$state/previous-image.json")
+candidate_id=$(jq -er '.id | strings | select(length > 0)' "$state/candidate-image.json")
 if [ "$previous_id" = "$candidate_id" ]; then
   echo 'Provide two different WrongForm images.' >&2
   exit 2
@@ -126,6 +135,8 @@ if ! kube wait --for=condition=Ready pod/bootstrap --timeout=90s >&2; then
   kube logs bootstrap >&2
   exit 1
 fi
+previous_runtime_id=$(kube get pod bootstrap -o jsonpath='{.status.containerStatuses[0].imageID}')
+test -n "$previous_runtime_id"
 for file in config.json installation-url; do
   kube exec bootstrap -- cat "/var/lib/wrongform/$file" > "$state/$file"
 done
@@ -149,11 +160,27 @@ core_migrations() {
 }
 
 pod_selector='app.kubernetes.io/instance=wrongform'
+
+describe_rollout_pods() {
+  kube get pods -l "$pod_selector" -o json | jq -e --arg image "$1" --arg runtimeId "$2" '
+    .items as $pods |
+    if ($pods | length == 3 and
+      ([.[].metadata.labels["app.kubernetes.io/component"]] | sort == ["api", "api", "worker"]) and
+      all(.[];
+        .metadata.deletionTimestamp == null and
+        (.status.containerStatuses | length == 1 and all(.[]; .ready and .imageID == $runtimeId)) and
+        (.spec.containers | length == 1 and all(.[]; .image == $image))))
+    then $pods | map({name: .metadata.name, role: .metadata.labels["app.kubernetes.io/component"],
+      imageId: .status.containerStatuses[0].imageID})
+    else error("Unexpected rollout pods for " + $image)
+    end
+  '
+}
+
 rollout "$previous"
+describe_rollout_pods "$previous" "$previous_runtime_id" > "$state/previous-pods.json"
 core_migrations > "$state/migrations-before.json"
 jq -e 'type == "array" and length > 0' "$state/migrations-before.json" > /dev/null
-kube get pods -l "$pod_selector" -o name > "$state/previous-pods"
-test "$(wc -l < "$state/previous-pods")" -eq 3
 
 printf 'wf_live_%s.tnt_00000000000000000000000001' \
   "$(openssl rand -base64 32 | tr '/+' '_-' | tr -d '=\n')" > "$state/token"
@@ -195,19 +222,11 @@ candidate_runtime_id=$(kube get pod upgrade-probe -o jsonpath='{.status.containe
 test -n "$candidate_runtime_id"
 kube exec upgrade-probe -- touch /tmp/upgrade-start
 rollout "$candidate"
+jq -er '.[] | "pod/" + .name' "$state/previous-pods.json" > "$state/previous-pod-names"
 while IFS= read -r pod; do
   kube wait --for=delete "$pod" --timeout=60s >&2
-done < "$state/previous-pods"
-
-kube get pods -l "$pod_selector" -o json > "$state/candidate-pods.json"
-jq -e --arg image "$candidate" --arg runtimeId "$candidate_runtime_id" '
-  .items | length == 3 and
-  ([.[].metadata.labels["app.kubernetes.io/component"]] | sort == ["api", "api", "worker"]) and
-  all(.[];
-    .metadata.deletionTimestamp == null and
-    (.status.containerStatuses | length == 1 and all(.[]; .ready and .imageID == $runtimeId)) and
-    (.spec.containers | length == 1 and all(.[]; .image == $image)))
-' "$state/candidate-pods.json" > /dev/null
+done < "$state/previous-pod-names"
+describe_rollout_pods "$candidate" "$candidate_runtime_id" > "$state/candidate-pods.json"
 
 kube exec upgrade-probe -- touch /tmp/upgrade-finished
 if ! kube wait --for=jsonpath='{.status.phase}'=Succeeded pod/upgrade-probe --timeout=45s >&2; then
@@ -218,17 +237,23 @@ kube logs upgrade-probe > "$state/probe-report.json"
 core_migrations > "$state/migrations-after.json"
 jq -en --slurpfile before "$state/migrations-before.json" --slurpfile after "$state/migrations-after.json" \
   '($before[0] - $after[0]) == []' > /dev/null
-jq --arg previous "$previous" --arg previousId "$previous_id" \
-  --arg candidate "$candidate" --arg candidateId "$candidate_id" \
-  --slurpfile pods "$state/candidate-pods.json" \
+if ! jq -e '
+  (.samples | length == 2 and all(.[]; .attemptsDuringUpgrade >= 10 and .errors == 0)) and
+  (.data.publicationRetained and .data.originalResponseRetained and .data.responseAcceptedAfterUpgrade and
+    .data.responseNumbers == [1, 2])
+' "$state/probe-report.json" > /dev/null; then
+  printf '%s\n' 'The upgrade probe did not satisfy the availability and data assertions.' >&2
+  exit 1
+fi
+
+jq --slurpfile previous "$state/previous-image.json" --slurpfile candidate "$state/candidate-image.json" \
+  --slurpfile previousPods "$state/previous-pods.json" --slurpfile candidatePods "$state/candidate-pods.json" \
   --slurpfile before "$state/migrations-before.json" --slurpfile after "$state/migrations-after.json" '
   {
-    previous: {image: $previous, id: $previousId},
-    candidate: {image: $candidate, id: $candidateId},
-    candidatePods: [$pods[0].items[] | {
-      role: .metadata.labels["app.kubernetes.io/component"],
-      imageId: .status.containerStatuses[0].imageID
-    }],
+    previous: $previous[0],
+    candidate: $candidate[0],
+    previousPods: $previousPods[0],
+    candidatePods: $candidatePods[0],
     samples: .samples,
     coreMigrations: {
       before: ($before[0] | length),
@@ -237,8 +262,3 @@ jq --arg previous "$previous" --arg previousId "$previous_id" \
     },
     data: .data
   }' "$state/probe-report.json"
-jq -e '
-  (.samples | length == 2 and all(.[]; .attemptsDuringUpgrade >= 10 and .errors == 0)) and
-  (.data.publicationRetained and .data.originalResponseRetained and .data.responseAcceptedAfterUpgrade and
-    .data.responseNumbers == [1, 2])
-' "$state/probe-report.json" > /dev/null

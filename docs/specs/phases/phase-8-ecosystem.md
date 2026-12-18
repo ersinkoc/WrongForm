@@ -1048,9 +1048,25 @@ CI, derlenmiş siteyi bir alt dizinde tarayıcıyla açar. Her iki dilde rehber,
 - Kabul kriterleri: Ana dal CI’ı bağımsız tüketicide doğruladığı üç 1.0.0 tarball’ını commit, koşu ve SHA-256 özetleriyle saklar. Aday denetimi seçili koşudan alınan dosyaları yeniden özetler. Eksik, değiştirilmiş, başka commit veya başka koşuya ait dosyalar aday kontrolünü durdurur. Paketler npm’e gönderilmez.
 - Doğrulama: Temiz `34c3265c` checkout’unda üç arşiv üretildi. Bağımsız Node.js ve TypeScript tüketicisi geçti. Yerel aday denetimi üç arşivin özetini doğruladı ve değiştirilen engine arşivini reddetti. 11 aday denetimi testi, `actionlint`, genel `pnpm verify` ve ayrı konteynerde üç CLI testi geçti. GitHub çıktısı yeni ana dal koşusundan izlenir.
 
+### P8-T16e — Helm yükseltmesinin iki ucunda çalışan imajları doğrula
+- [x] Durum
+- Bağımlılık: P8-T16b
+- Referans: §4, Faz 7 §2.7, ADR 1447, ADR 1468
+- Dosyalar: `deploy/helm/check-upgrade.sh`, `deploy/helm/wrongform/README.md`, `docs/release/1.0-checklist.md`, `docs/operations/evidence/helm-upgrade-c60fd61a.json`
+- Kabul kriterleri: Yükseltme öncesi iki API pod’u ve işçi, başlangıç pod’uyla aynı hazır çalışma zamanı imaj kimliğini kullanır. Yükseltmeden sonra aynı kontrol yeni imaj için geçer. Rapor iki görüntünün depo özetlerini, varsa kaynak etiketini ve pod kimliklerini saklar. Veri veya hizmet sürekliliği denetimi başarısız olursa başarılı prova raporu üretilmez.
+- Doğrulama: Kind’da önceki geliştirme imajından temiz `c60fd61a` kaynağıyla üretilen adaya geçildi. Her iki kurulumda iki API pod’u ve bir işçi beklenen çalışma zamanı imajıyla çalıştı. 354 hizmet isteği hatasız döndü, 194 mevcut çekirdek migration kaydı korundu ve 12 yeni kayıt eklendi. Form yayımı ve ilk yanıt korundu, ikinci yanıt kabul edildi. Başarısız veri koşuluyla yinelenen prova rapor üretmedi. Helm lint, `pnpm verify` ve ayrı konteynerdeki CLI testleri geçti. [Yerel prova raporu](../../operations/evidence/helm-upgrade-c60fd61a.json)
+
+### P8-T16f — İngilizce 1.0 sürüm notlarının inceleme taslağını hazırla
+- [x] Durum
+- Bağımlılık: P8-T14b, P8-T16b
+- Referans: §4, Faz 7 §2.6–§2.8, ADR 1122, ADR 1123, ADR 1447
+- Dosyalar: `docs/release/1.0-notes.md`, `docs/release/1.0-checklist.md`
+- Kabul kriterleri: Taslak ürün akışlarını, güvenlik değişikliklerini, mevcut kurulumların yükseltme ve geri dönüş koşullarını ve SDK sürüm politikasını açıklar. Belgelenmiş migrasyon ve doğrulama adımlarına çalışan bağlantılar verir. Yayımlanmış imaj veya npm sürümü iddiasında bulunmaz.
+- Doğrulama: Taslaktaki 20 yerel belge ve bölüm bağlantısı ile kontrol listesinden taslağa geçiş doğrulandı. [İnceleme taslağı](../../release/1.0-notes.md)
+
 ### P8-T16 — 1.0 sürüm kontrol listesi
 - [ ] Durum
-- Bağımlılık: Faz 7 çıkış kapısı, P8-T01…P8-T15, P8-T16a, P8-T16b, P8-T16c, P8-T16d
+- Bağımlılık: Faz 7 çıkış kapısı, P8-T01…P8-T15, P8-T16a, P8-T16b, P8-T16c, P8-T16d, P8-T16e, P8-T16f
 - Referans: §4, `00 §6`
 - Dosyalar: `docs/release/1.0-checklist.md`, `.github/workflows/release.yml`
 - İş: tüm fazların E2E paketlerinin birlikte koşusu, `00 §6` performans ölçümleri, 0.x → 1.0 yükseltme testi, güvenlik paketi tekrar koşusu, sürüm notları, imzalı imajlar ve npm yayınları.
