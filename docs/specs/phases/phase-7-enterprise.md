@@ -5385,6 +5385,16 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Gözlem: iOS 16.0 ikinci koşuda e-posta doğrulamasını geçti. Adres alanı temizleme sonrasında beş karakter tuttu. [GitHub koşusu](https://github.com/ersinkoc/WrongForm/actions/runs/50257199800/attempts/2)
 - Doğrulama: 113 odaklı WebDriver ve tarayıcı başlatıcı testi geçti. İlk denemedeki tam başlangıç yerel Space dâhil tuşlarla tamamlandı. Başarısız silmede yeni karakter gönderilmedi. Paketli iOS 16.0 akışı ayrı CI raporunda izlenir.
 
+### P7-T16ht — Parola değiştirme kanıtlarını ayrı senaryolarda çalıştır
+
+- [x] Durum
+- Bağımlılık: P7-T05z, P7-T16hg
+- Referans: §2.2, `07 §4.1`, ADR 0950, ADR 1123, ADR 1127, ADR 1517
+- Dosyalar: `packages/kernel/src/identity/sessions.test.ts`
+- Kabul kriterleri: CSRF, bekleyen MFA, mevcut parola, bağlama özgü değer ve kuruluş politikası reddetmeleri ayrı veritabanı fixture'larında doğrulanır. Başarı, yeni parolanın gerçek özetini ve denetim kaydını sınar. İsteğe bağlı oturum iptali güncel oturumu korur. Scrypt ayarları ve Vitest zaman sınırı korunur.
+- Gözlem: [Linux kaynak doğrulaması](https://github.com/ersinkoc/WrongForm/actions/runs/50254801176/job/154998602790) önceki birleşik senaryoda 5 saniyelik sınıra ulaştı.
+- Doğrulama: Sekiz ayrı parola değiştirme senaryosu geçti. Yerel ayrıntılı koşuda en uzun senaryo 1,44 saniye sürdü. Hedefli oturum ve parola paketlerinde 30 test geçti.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.
