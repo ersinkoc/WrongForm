@@ -252,6 +252,19 @@ docker image load -i /path/to/archives/wrongform-images.tar
 
 The required Docker Compose CI job runs both commands with freshly packaged images and a temporary signing key. It checks that packaging preserves an existing destination and rejects mismatched keys. Verification rejects a changed archive, a changed digest, a signed digest for another filename or an unrelated bundle. [Deployment workflow](../../.github/workflows/ci.yml)
 
+For an offline release, download the runtime CycloneDX SBOM from the CI run for
+the image build's commit. Include it when signing and require it when verifying.
+The signed checksum covers the two-image archive and the SBOM together. The
+recipient can verify the exact inventory bytes without contacting a registry.
+[ADR 1500](../adr/1500-sign-the-runtime-sbom-with-offline-images.md)
+
+```sh
+deploy/sign-images.sh --sbom /path/to/ci/wrongform-runtime.cdx.json \
+  /path/to/private/cosign.key /path/to/trusted/cosign.pub /path/to/archives \
+  "${WRONGFORM_IMAGE:?}" "${WRONGFORM_RENDERER_IMAGE:?}"
+deploy/verify-signed-images.sh --require-sbom /path/to/trusted/cosign.pub /path/to/archives
+```
+
 ## Maintenance and data placement
 
 | Environment variable | Purpose |

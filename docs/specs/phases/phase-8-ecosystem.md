@@ -1184,9 +1184,17 @@ CI, derlenmiş siteyi bir alt dizinde tarayıcıyla açar. Her iki dilde rehber,
 - Paketleme testleri değiştirilmiş kataloğu, eksik referansı ve simgesel bağlantıyı reddetti, mevcut hedefi korudu. `actionlint`, genel `pnpm verify` ve ayrı konteynerdeki üç eklenti CLI testi geçti.
 - GitHub doğrulaması: `3837a01c` adayı için iş akışı statik paketi yükledi. İndirilen 35 dosyanın özeti eşleşti. Bu koşuda CI hâlâ devam ettiğinden aday kabul raporu açık kaldı. [GitHub paketi](https://github.com/ersinkoc/WrongForm/actions/runs/50218476362/artifacts/17192096702)
 
+### P8-T16o — Çevrimdışı sürüm imajlarını SBOM ile birlikte imzala
+- [x] Durum
+- Bağımlılık: P7-T16g, P8-T16e
+- Referans: §4, Faz 7 §2.9, ADR 1105, ADR 1277, ADR 1500
+- Dosyalar: imaj imzalama, doğrulama ve dağıtım provası, Docker Compose CI, işletim kılavuzu ve çıkış kontrol listesi
+- Kabul kriterleri: Tek imza arşiv ve CycloneDX envanterinin sabit dosya adları altındaki bayt özetlerini kapsar. Çıkış doğrulaması envanteri zorunlu tutar. Değişen ve eksik envanter reddedilir. Eski arşivler genel doğrulamadan geçer. CI aynı kaynak ağacından imajları ve envanteri üreterek çevrimdışı provayı çalıştırır.
+- Doğrulama: Cosign 3.1.6 ile `f271b0d7` uygulama ve PDF imajları ve [aynı commit’in CI envanteri](https://github.com/ersinkoc/WrongForm/actions/runs/50209520905) tek pakette çevrimdışı doğrulandı. Eksik ve değişen SBOM ile yeniden hesaplanmış imzasız özet reddedildi. Eski biçim genel doğrulamadan geçti. Shell sözdizimi, `actionlint`, genel `pnpm verify` kapsamında 3.411 test ve ayrı üç eklenti CLI testi geçti.
+
 ### P8-T16 — 1.0 sürüm kontrol listesi
 - [ ] Durum
-- Bağımlılık: Faz 7 çıkış kapısı, P8-T01…P8-T15, P8-T16a, P8-T16b, P8-T16c, P8-T16d, P8-T16e, P8-T16f, P8-T16g, P8-T16h, P8-T16i, P8-T16j, P8-T16k, P8-T16l, P8-T16m, P8-T16n
+- Bağımlılık: Faz 7 çıkış kapısı, P8-T01…P8-T15, P8-T16a, P8-T16b, P8-T16c, P8-T16d, P8-T16e, P8-T16f, P8-T16g, P8-T16h, P8-T16i, P8-T16j, P8-T16k, P8-T16l, P8-T16m, P8-T16n, P8-T16o
 - Referans: §4, `00 §6`
 - Dosyalar: `docs/release/1.0-checklist.md`, `.github/workflows/release.yml`
 - İş: tüm fazların E2E paketlerinin birlikte koşusu, `00 §6` performans ölçümleri, 0.x → 1.0 yükseltme testi, güvenlik paketi tekrar koşusu, sürüm notları, imzalı imajlar ve npm yayınları.

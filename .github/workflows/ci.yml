@@ -477,7 +477,9 @@ jobs:
             sha256sum --strict --check -
           chmod u+x "$cosign_dir/cosign"
           docker build --target production --tag wrongform-renderer:ci-distribution --file deploy/renderer.Dockerfile .
-          PATH="$cosign_dir:$PATH" deploy/smoke-signed-images.sh "$WRONGFORM_IMAGE" wrongform-renderer:ci-distribution
+          pnpm sbom:runtime --out "$RUNNER_TEMP/wrongform-runtime.cdx.json"
+          PATH="$cosign_dir:$PATH" deploy/smoke-signed-images.sh "$WRONGFORM_IMAGE" wrongform-renderer:ci-distribution \
+            "$RUNNER_TEMP/wrongform-runtime.cdx.json"
       - name: Check packaged PDF latency and localization
         id: pdf-latency
         timeout-minutes: 4

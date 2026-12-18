@@ -1,15 +1,19 @@
 #!/bin/sh
 set -eu
 
-if [ "$#" -ne 2 ] || [ "$1" = "$2" ]; then
-  printf 'Usage: %s APPLICATION_IMAGE PDF_RENDERER_IMAGE\n' "$0" >&2
+if [ "$#" -ne 3 ] || [ "$1" = "$2" ]; then
+  printf 'Usage: %s APPLICATION_IMAGE PDF_RENDERER_IMAGE CYCLONEDX_FILE\n' "$0" >&2
   exit 2
 fi
 
 directory=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 app_image=$1
 renderer_image=$2
-for image do
+case "$3" in
+  /*) sbom=$3 ;;
+  *) sbom=$PWD/$3 ;;
+esac
+for image in "$app_image" "$renderer_image"; do
   docker run --rm --init --network none -i --entrypoint node "$image" --input-type=module < "$directory/check-runtime-package.mjs"
 done
 
@@ -21,16 +25,17 @@ umask 077
 COSIGN_PASSWORD=$(openssl rand -base64 32)
 export COSIGN_PASSWORD
 cosign generate-key-pair
-"$directory/sign-images.sh" cosign.key cosign.pub archive "$app_image" "$renderer_image"
+"$directory/sign-images.sh" --sbom "$sbom" cosign.key cosign.pub archive "$app_image" "$renderer_image"
 if "$directory/sign-images.sh" cosign.key cosign.pub archive "$app_image" "$renderer_image" > existing-archive.log 2>&1; then
   printf '%s\n' 'Signing accepted an existing destination.' >&2
   exit 1
 fi
 grep -q '^Output already exists:' existing-archive.log
-test "$(LC_ALL=C ls -A archive)" = "$(printf '%s\n' wrongform-images.sha256 wrongform-images.sigstore.json wrongform-images.tar)"
+test "$(LC_ALL=C ls -A archive)" = "$(printf '%s\n' wrongform-images.sha256 wrongform-images.sigstore.json wrongform-images.tar wrongform-runtime.cdx.json)"
+cmp -s "$sbom" archive/wrongform-runtime.cdx.json
 
 cosign generate-key-pair --output-key-prefix unrelated-key
-if "$directory/sign-images.sh" cosign.key unrelated-key.pub rejected "$app_image" "$renderer_image" > wrong-key.log 2>&1; then
+if "$directory/sign-images.sh" --sbom "$sbom" cosign.key unrelated-key.pub rejected "$app_image" "$renderer_image" > wrong-key.log 2>&1; then
   printf '%s\n' 'Signing accepted the wrong trusted public key.' >&2
   exit 1
 fi
@@ -42,12 +47,19 @@ fi
 
 cosign signing-config create --out offline-signing.json
 
-mkdir unrelated
+mkdir unrelated legacy
 (
   cd unrelated
   printf '%s\n' 'Synthetic archive fixture' > wrongform-images.tar
   cp wrongform-images.tar alternate.tar
   sha256sum alternate.tar > wrongform-images.sha256
+  cosign sign-blob --key ../cosign.key --signing-config ../offline-signing.json \
+    --bundle wrongform-images.sigstore.json wrongform-images.sha256
+)
+(
+  cd legacy
+  printf '%s\n' 'Synthetic archive-only fixture' > wrongform-images.tar
+  sha256sum wrongform-images.tar > wrongform-images.sha256
   cosign sign-blob --key ../cosign.key --signing-config ../offline-signing.json \
     --bundle wrongform-images.sigstore.json wrongform-images.sha256
 )
@@ -65,6 +77,12 @@ require_rejection() {
 }
 
 verify_archive archive
+"$directory/verify-signed-images.sh" --require-sbom "$work/cosign.pub" archive
+verify_archive legacy
+if "$directory/verify-signed-images.sh" --require-sbom "$work/cosign.pub" legacy > legacy-rejection.log 2>&1; then
+  printf '%s\n' 'Release verification accepted an archive without an SBOM.' >&2
+  exit 1
+fi
 require_rejection unrelated unrelated-filename
 
 cd archive
@@ -78,7 +96,19 @@ printf '\n' >> wrongform-images.sha256
 require_rejection . modified-manifest
 mv original.sha256 wrongform-images.sha256
 
+mv wrongform-runtime.cdx.json original.cdx.json
+require_rejection . missing-sbom
+cp original.cdx.json wrongform-runtime.cdx.json
+printf '\n' >> wrongform-runtime.cdx.json
+require_rejection . modified-sbom
+cp wrongform-images.sha256 original.sha256
+sha256sum wrongform-images.tar wrongform-runtime.cdx.json > wrongform-images.sha256
+require_rejection . resealed-digest
+mv original.sha256 wrongform-images.sha256
+mv original.cdx.json wrongform-runtime.cdx.json
+verify_archive .
+
 printf '\n' >> wrongform-images.tar
 require_rejection . modified-archive
 
-printf '%s\n' 'Signed application and PDF renderer archive verified. All invalid cases were rejected.'
+printf '%s\n' 'Signed application, PDF renderer and SBOM verified. All invalid cases were rejected.'
