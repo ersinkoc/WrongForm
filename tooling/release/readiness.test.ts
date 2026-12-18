@@ -579,6 +579,14 @@ describe('release candidate readiness', () => {
     expect(report.ci).toMatchObject({ state: 'failed', id: 102, conclusion: 'failure' })
   })
 
+  it('reports the cancelled candidate run without falling back to an older passing run', () => {
+    const report = audit([{ ...run, id: 102, conclusion: 'cancelled' }, run])
+    expect(report.sourceAndCiPassed).toBe(false)
+    expect(report.automatedAcceptancePassed).toBe(false)
+    expect(report.ci).toMatchObject({ state: 'cancelled', id: 102, conclusion: 'cancelled' })
+    expect(markdownReport(report)).toContain('[CI run 102](https://github.com/ersinkoc/WrongForm/actions/runs/102) · cancelled')
+  })
+
   it('rejects malformed candidate metadata and CI evidence', () => {
     expect(() => audit([{ ...run, id: '101' }])).toThrow()
     expect(() => inspectReadiness({ candidate: 'main', repository, phase7, phase8, response: { workflow_runs: [] } })).toThrow()

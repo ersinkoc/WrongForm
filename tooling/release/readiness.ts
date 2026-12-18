@@ -109,8 +109,10 @@ function workflowCheck(candidate: string, repository: string, response: unknown,
   if (!run) return { state: 'missing' as const }
   if (run.head_sha !== candidate || run.head_branch !== 'main' ||
       !events.includes(run.event) || run.path !== path) return { state: 'mismatch' as const }
-  const state = run.status !== 'completed' ? 'pending' as const : run.conclusion === 'success' ? 'passed' as const : 'failed' as const
-  return { state, id: run.id, url: `https://github.com/${repository}/actions/runs/${run.id}`, conclusion: run.conclusion }
+  const identity = { id: run.id, url: `https://github.com/${repository}/actions/runs/${run.id}`, conclusion: run.conclusion }
+  if (run.status !== 'completed') return { ...identity, state: 'pending' as const }
+  if (run.conclusion === 'cancelled') return { ...identity, state: 'cancelled' as const }
+  return { ...identity, state: run.conclusion === 'success' ? 'passed' as const : 'failed' as const }
 }
 
 function checkPlugins(candidate: string, repository: string, input: ReadinessInput['pluginEvidence']) {
