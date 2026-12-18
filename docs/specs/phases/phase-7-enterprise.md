@@ -5578,6 +5578,15 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Kurulum ve kurtarma, sekizden kısa veya 1.024 kod noktasından uzun yeni parolayı göndermeden bildirir. Hesap parola değişikliği hesap için bilinen asgari değeri uygular. Unicode kod noktası sınırındaki kabul edilebilir parola eksiksiz gönderilir. Uzun parola yapıştırıldığında geçerli uzunluğa kesilerek gönderilmez.
 - Doğrulama: 20 Chromium giriş ve hesap güvenliği testi geçti. Güncel yönetim paketiyle izole Compose kurulumunda ilk yönetici 1.024 kod noktalı parola ve TOTP ile giriş yaptı. Konteynerler yeniden oluşturulunca aynı parolayla giriş tekrar doğrulandı.
 
+### P7-T16in — Kurulu çekirdek RLS politikalarının koşullarını doğrula
+
+- [x] Durum
+- Bağımlılık: P7-T16i
+- Referans: `03 §2`, ADR 1114, ADR 1575
+- Dosyalar: PostgreSQL migration ön kontrolü ve ASVS kanıtı
+- Kabul kriterleri: Tablolar ve bölüm köklerinde zorunlu RLS, okuma ve yazma koşulları ve kapsam anahtarını doğrula. `tenants.id`, `audit_seq.tenant_key`, platforma ait denetim kontrol tablosu ve salt okunur sistem şablonlarını kapsa. Beklenmeyen ek politika için tablo adıyla hata ver.
+- Doğrulama: Boş PostgreSQL veritabanında migration ön kontrolü geçti. Yönetim provasının kurulu kataloğunda 111 kapsamlı tablo eşleşti. Beş salt okunur karşılaştırmada her farklı okuma, yazma, kapsam anahtarı veya istisna beklentisi ilgili tabloyu bildirdi.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.

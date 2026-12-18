@@ -1,4 +1,6 @@
 DO $$
+DECLARE
+  invalid_relation text;
 BEGIN
   IF to_regclass('core.schema_migrations') IS NULL OR to_regclass('core.event_consumptions') IS NULL THEN
     RAISE EXCEPTION 'Core ledger or event-consumption table missing';
@@ -6,17 +8,47 @@ BEGIN
   IF has_schema_privilege('wrongform_app', 'core', 'CREATE') THEN
     RAISE EXCEPTION 'Tenant connection can create objects in core';
   END IF;
-  IF EXISTS (
-    SELECT FROM pg_catalog.pg_class c
-    JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
-    JOIN pg_catalog.pg_attribute a ON a.attrelid = c.oid
-    WHERE n.nspname = 'core' AND c.relkind IN ('r', 'p') AND a.attname = 'tenant_id' AND NOT a.attisdropped
-      AND NOT (
-        c.relrowsecurity AND c.relforcerowsecurity
-        AND EXISTS (SELECT FROM pg_catalog.pg_policy p WHERE p.polrelid = c.oid AND p.polname = 'tenant_isolation')
+  SELECT format('%I.%I', n.nspname, c.relname) INTO invalid_relation
+  FROM pg_catalog.pg_class c
+  JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+  CROSS JOIN LATERAL (VALUES (CASE c.relname
+    WHEN 'tenants' THEN 'id'
+    WHEN 'audit_seq' THEN 'tenant_key'
+    ELSE 'tenant_id'
+  END)) AS scope(column_name)
+  CROSS JOIN LATERAL (VALUES (CASE c.relname
+    WHEN 'audit_chain_checks' THEN 'false'
+    ELSE format('(%I = NULLIF(current_setting(''app.tenant_id''::text, true), ''''::text))', scope.column_name)
+  END)) AS expected(predicate)
+  WHERE n.nspname = 'core' AND c.relkind IN ('r', 'p')
+    AND (c.relname IN ('tenants', 'audit_seq', 'audit_chain_checks') OR EXISTS (
+      SELECT FROM pg_catalog.pg_attribute a
+      WHERE a.attrelid = c.oid AND a.attname = 'tenant_id' AND NOT a.attisdropped
+    ))
+    AND NOT (
+      c.relrowsecurity AND c.relforcerowsecurity
+      AND EXISTS (
+        SELECT FROM pg_catalog.pg_policy p
+        WHERE p.polrelid = c.oid AND p.polname = 'tenant_isolation'
+          AND p.polcmd = '*' AND p.polpermissive AND p.polroles = ARRAY[0::oid]
+          AND pg_catalog.pg_get_expr(p.polqual, p.polrelid) = expected.predicate
+          AND pg_catalog.pg_get_expr(p.polwithcheck, p.polrelid) = expected.predicate
       )
-  ) THEN
-    RAISE EXCEPTION 'A tenant table is missing its forced isolation policy';
+      AND NOT EXISTS (
+        SELECT FROM pg_catalog.pg_policy p
+        WHERE p.polrelid = c.oid AND p.polname <> 'tenant_isolation'
+          AND NOT (
+            c.relname = 'templates' AND p.polname = 'system_template_reads'
+            AND p.polcmd = 'r' AND p.polpermissive AND p.polroles = ARRAY[0::oid]
+            AND pg_catalog.pg_get_expr(p.polqual, p.polrelid) IS NOT DISTINCT FROM '(tenant_id IS NULL)'
+            AND p.polwithcheck IS NULL
+          )
+      )
+    )
+  ORDER BY c.relname
+  LIMIT 1;
+  IF invalid_relation IS NOT NULL THEN
+    RAISE EXCEPTION 'Table % is missing its required tenant isolation or has an unexpected policy', invalid_relation;
   END IF;
   IF ARRAY(SELECT tablename::text FROM pg_catalog.pg_tables
            WHERE schemaname = 'core' ORDER BY tablename::text COLLATE "C")

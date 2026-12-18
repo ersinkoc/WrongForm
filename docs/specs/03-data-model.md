@@ -36,7 +36,7 @@ CREATE POLICY tenant_isolation ON core.<t>
   WITH CHECK (tenant_id = NULLIF(current_setting('app.tenant_id', true), ''));
 ```
 
-`withTenant(tenantId, fn)` her transaction başında `SELECT set_config('app.tenant_id', $1, true)` çalıştırır. NULL ve boş ayar hiçbir tenant satırını görünür yapmaz. `tenants.id` ile `audit_seq.tenant_key` aynı politikayı kendi anahtarları üzerinden uygular. Platform sırrı, event'i, audit satırı ve boş audit sıra anahtarı yalnız platform rolüne görünür. Migration testi her `tenant_id` kolonlu tabloda politikayı doğrular (P1-T09a).
+`withTenant(tenantId, fn)` her transaction başında `SELECT set_config('app.tenant_id', $1, true)` çalıştırır. NULL ve boş ayar hiçbir tenant satırını görünür yapmaz. `tenants.id` ile `audit_seq.tenant_key` aynı politikayı kendi anahtarları üzerinden uygular. Platform sırrı, event'i, audit satırı ve boş audit sıra anahtarı yalnız platform rolüne görünür. Migration ön kontrolü çekirdek tabloların zorunlu RLS ayarını ve etkin tenant ile eşitlik gerektiren okuma ve yazma koşullarını doğrular. `audit_chain_checks` kuruluş oturumlarına kapalıdır. `templates` yalnız `tenant_id IS NULL` olan sistem kayıtları için ek okuma politikasına izin verir. [ADR 1575](../adr/1575-verify-installed-tenant-policy-predicates.md)
 
 Export okuması, `withTenant` içinde isteğe bağlı salt okunur `REPEATABLE READ` anlık görüntüsünü açar. İzolasyon seviyesi tenant kapsamını kuran ilk sorgudan önce seçilir. Varsayılan tenant işlemleri mevcut transaction kipini kullanır. Bkz. [ADR 0436](../adr/0436-export-read-snapshot.md).
 
