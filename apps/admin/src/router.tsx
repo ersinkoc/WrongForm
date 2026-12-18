@@ -91,11 +91,21 @@ export function matchPath(pattern: string, pathname: string): Readonly<Record<st
   return Object.fromEntries(parameters)
 }
 
-export function loginPath(returnTo: string = homePath, options?: Readonly<Record<string, string>>) {
+function authEntryPath(path: string, returnTo: string, options?: Readonly<Record<string, string>>) {
   const query = new URLSearchParams(options)
-  const safe = adminPath(returnTo)
-  if (safe !== homePath) query.set('returnTo', safe)
-  return `/admin/login${query.size ? `?${query}` : ''}`
+  const destination = new URL(adminPath(returnTo), window.location.origin)
+  const target = destination.pathname + destination.search
+  if (target !== homePath) query.set('returnTo', target)
+  const fragment = destination.hash ? '#' + new URLSearchParams({ returnTo: destination.hash.slice(1) }) : ''
+  return `${path}${query.size ? `?${query}` : ''}${fragment}`
+}
+
+export function loginPath(returnTo: string = homePath, options?: Readonly<Record<string, string>>) {
+  return authEntryPath('/admin/login', returnTo, options)
+}
+
+export function setupEntryPath(returnTo: string) {
+  return authEntryPath(setupPath, returnTo)
 }
 
 export function workAccountLoginPath(tenant: string, returnTo: string) {
@@ -133,8 +143,11 @@ export function tenantSignInContinuation(code: string | undefined, member: { rea
 
 export function afterLogin(url: URL): string {
   const safe = adminPath(url.searchParams.get('returnTo'))
-  const path = new URL(safe, url.origin).pathname
-  return matchPath('/admin/login', path) || matchPath(setupPath, path) || matchPath('/admin/invitations/accept', path) ? homePath : safe
+  const destination = new URL(safe, url.origin)
+  const path = destination.pathname
+  if (matchPath('/admin/login', path) || matchPath(setupPath, path) || matchPath('/admin/invitations/accept', path)) return homePath
+  const fragment = url.hash.startsWith('#returnTo=') ? new URLSearchParams(url.hash.slice(1)).get('returnTo') : null
+  return fragment ? adminPath(path + destination.search + '#' + fragment) : safe
 }
 
 export function organizationSlug(value: string) {

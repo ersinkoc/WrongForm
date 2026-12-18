@@ -44,7 +44,8 @@ try {
   const page = await context.newPage()
   let editorPath
   page.setDefaultTimeout(15_000)
-  await page.goto(new URL(platformPath, origin).href)
+  const openingAddress = new URL(platformPath + '?source=smoke#signed-in', origin)
+  await page.goto(openingAddress.href)
 
   if (phase === 'setup') {
     step = 'open the packaged external approval page'
@@ -68,6 +69,9 @@ try {
     }
     step = 'open the installation wizard'
     await page.getByRole('heading', { name: 'Set up WrongForm', exact: true }).waitFor()
+    const setupAddress = new URL(page.url())
+    expect(setupAddress.searchParams.get('returnTo')).toBe(platformPath + openingAddress.search)
+    expect(new URLSearchParams(setupAddress.hash.slice(1)).get('returnTo')).toBe(openingAddress.hash.slice(1))
     await expect(page).toHaveTitle('Set up WrongForm | WrongForm')
     await page.getByRole('combobox', { name: 'Language' }).click()
     await page.getByRole('option', { name: 'Türkçe' }).click()
@@ -110,6 +114,9 @@ try {
 
   step = 'open the sign-in page'
   await page.getByRole('heading', { name: 'Platform administration', exact: true }).waitFor()
+  const signInAddress = new URL(page.url())
+  expect(signInAddress.searchParams.get('returnTo')).toBe(platformPath + openingAddress.search)
+  expect(new URLSearchParams(signInAddress.hash.slice(1)).get('returnTo')).toBe(openingAddress.hash.slice(1))
   await expect(page).toHaveTitle('Platform administration | WrongForm')
   if (!mailbox) await expect(page.getByRole('link', { name: 'Sign in with an email link' })).toHaveCount(0)
   if (mailbox && saved) {
@@ -188,7 +195,7 @@ try {
   }
 
   step = 'open the platform after MFA'
-  if (mailbox && saved) await page.waitForURL(new URL(platformPath, origin).href)
+  await page.waitForURL(openingAddress.href)
   await page.getByRole('heading', { name: 'Platform tenants', exact: true }).waitFor()
   await expect(page.getByRole('button', { name: 'Sign out', exact: true })).toBeVisible()
   await expect(page).toHaveTitle('Platform tenants | WrongForm')

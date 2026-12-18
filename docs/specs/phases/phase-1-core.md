@@ -1369,6 +1369,15 @@ Sayaçlar aynı milisaniyede kabul edilen istekleri aynı satırda birleştirir.
 - Kabul kriterleri: Tek kuruluşun olduğu ilk giriş seçim istemez. Birden fazla kuruluşta açık seçim yapılır. Platform ve çalışma alanı menüleri ayrı açılır. Mobilde odak, dil ve dar ekran yerleşimi doğrulanır.
 - Doğrulama: Chromium ve PostgreSQL, tek ve çok üyelikli girişleri, klavye seçimini ve aynı hesapla iki bölüm arasındaki geçişi doğruladı. Açık ve koyu mobil giriş ekranlarında axe ihlal bildirmedi. 1.388 kaynak ve motor testi ile 56 PostgreSQL testi geçti.
 
+### P1-T22ia — Girişte yönetim bağlantısının sayfa işaretini koru
+
+- [x] Durum
+- Bağımlılık: P1-T22i
+- Referans: §2.4, `07 §4.1`, ADR 0145, ADR 0682, ADR 1555
+- Dosyalar: yönetim yönlendiricisi, giriş kabuğu, tarayıcı giriş testi ve paketli kurulum provası
+- Kabul kriterleri: Oturumsuz yönetim bağlantısının yol, sorgu ve sayfa işareti ilk kurulum, giriş yöntemi geçişi ve MFA boyunca korunur. Tarayıcının oluşturduğu giriş ve kurulum adresinin HTTP sorgusu sayfa işaretini içermez. Mevcut giriş ve e-posta kurtarma bağlantıları aynı biçimde açılır.
+- Doğrulama: 21 odaklı Chromium testi geçti. Paketli uygulama temiz PostgreSQL kurulumunda parola ve MFA sonrasında, yeniden başlatıldığında ise Mailpit giriş bağlantısı ve MFA sonrasında başlangıçtaki platform adresini sorgusu ve sayfa işaretiyle açtı. Anonim kuruluş bağlantısı e-posta yöntemine geçerken aynı sayfa işaretini korudu.
+
 ### P1-T22j — Kuruluş girişi için genel ana sayfa
 
 - [x] Durum

@@ -8,7 +8,7 @@ import { expect, test, vi } from 'vitest'
 import { page, userEvent } from 'vitest/browser'
 import { ApiProvider } from '../../api.js'
 import { createAdminI18n } from '../../i18n.js'
-import { useRoute } from '../../router.js'
+import { afterLogin, loginPath, setupEntryPath, useRoute } from '../../router.js'
 import Login from './login.js'
 
 function mount(path: string, prefilledEmail?: string) {
@@ -66,12 +66,20 @@ test('shows the organization destination and reveals a password without submitti
 
 test('preserves the platform destination when switching to the email method', async () => {
   vi.stubGlobal('fetch', vi.fn<typeof globalThis.fetch>(async () => Response.json({ providers: ['password', 'magic-link'] })))
-  const dispose = mount('/admin/login?returnTo=%2Fadmin%2Fplatform%2Fjobs')
+  const destination = '/admin/platform/jobs?state=failed#résumé&logs'
+  const setup = new URL(setupEntryPath(destination), window.location.origin)
+  expect(setup.pathname).toBe('/admin/setup')
+  expect(setup.searchParams.get('returnTo')).toBe('/admin/platform/jobs?state=failed')
+  expect(afterLogin(setup)).toBe('/admin/platform/jobs?state=failed#r%C3%A9sum%C3%A9&logs')
+  const dispose = mount(loginPath(afterLogin(setup)))
   try {
     await expect.element(page.getByRole('heading', { name: 'Platform administration' })).toBeVisible()
     await expect.element(page.getByRole('link', { name: 'Organization sign-in' })).toHaveAttribute('href', '/admin/login')
-    await expect.element(page.getByRole('link', { name: 'Sign in with an email link' }))
-      .toHaveAttribute('href', '/admin/login?mode=magic&returnTo=%2Fadmin%2Fplatform%2Fjobs')
+    const link = page.getByRole('link', { name: 'Sign in with an email link' })
+    const emailLogin = new URL(link.element().getAttribute('href') ?? '', window.location.origin)
+    expect(emailLogin.searchParams.get('mode')).toBe('magic')
+    expect(emailLogin.searchParams.get('returnTo')).toBe('/admin/platform/jobs?state=failed')
+    expect(afterLogin(emailLogin)).toBe(afterLogin(setup))
   } finally { dispose() }
 })
 
@@ -84,12 +92,12 @@ test.each(['verify', 'renew'])('opens a new MFA document after organization %s',
     return Response.json({ mfaRequired: true, challengeId })
   }))
   const testPage = window.location.href
-  const navigations: { type: string; sameDocument: boolean; path: string; params: URLSearchParams }[] = []
+  const navigations: { type: string; sameDocument: boolean; url: URL }[] = []
   function record(event: NavigateEvent) {
     const url = new URL(event.destination.url)
     if (url.searchParams.get('challengeId') !== challengeId) return
     event.preventDefault()
-    navigations.push({ type: event.navigationType, sameDocument: event.destination.sameDocument, path: url.pathname, params: url.searchParams })
+    navigations.push({ type: event.navigationType, sameDocument: event.destination.sameDocument, url })
   }
   window.navigation.addEventListener('navigate', record)
   const dispose = mount('/admin/login?' + new URLSearchParams({ [mode]: '1', tenant: 'example-org', returnTo: destination }), 'owner@example.test')
@@ -98,8 +106,11 @@ test.each(['verify', 'renew'])('opens a new MFA document after organization %s',
     await page.getByRole('button', { name: 'Sign in', exact: true }).click()
     await expect.poll(() => navigations.length).toBe(1)
     const [navigation] = navigations
-    expect(navigation).toMatchObject({ type: 'replace', sameDocument: false, path: '/admin/login' })
-    expect(navigation?.params.get('returnTo')).toBe('/admin/forms?view=recent&organization=example-org#details')
+    expect(navigation).toMatchObject({ type: 'replace', sameDocument: false })
+    if (!navigation) throw new Error('Expected the MFA navigation')
+    expect(navigation.url.pathname).toBe('/admin/login')
+    expect(navigation.url.searchParams.get('returnTo')).toBe('/admin/forms?view=recent&organization=example-org')
+    expect(afterLogin(navigation.url)).toBe('/admin/forms?view=recent&organization=example-org#details')
   } finally {
     window.navigation.removeEventListener('navigate', record)
     if (window.location.href !== testPage) window.history.replaceState(null, '', testPage)
@@ -299,13 +310,14 @@ test('preserves session renewal when switching to and from email sign-in', async
     }
     return Response.json({ providers: [] })
   })
-  const destination = '&returnTo=%2Fadmin%2Ftasks%3Forganization%3Dexample-org%23open'
+  const legacyDestination = '&returnTo=%2Fadmin%2Ftasks%3Forganization%3Dexample-org%23open'
+  const destination = '&returnTo=%2Fadmin%2Ftasks%3Forganization%3Dexample-org#returnTo=open'
   const signIn = '/admin/login?tenant=example-org&renew=1'
   const emailLink = signIn + '&mode=magic' + destination
   const recovery = signIn + '&recovery=start' + destination
   const account = 'owner@example.test'
   vi.stubGlobal('fetch', fetchSignIn)
-  const dispose = mount(signIn + destination, account)
+  const dispose = mount(signIn + legacyDestination, account)
   try {
     await expect.element(page.getByRole('heading', { name: 'Sign in again' })).toBeVisible()
     const email = page.getByRole('textbox', { name: 'Email address' })

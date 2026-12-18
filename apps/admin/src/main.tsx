@@ -15,7 +15,7 @@ import { AppShell, FullscreenFrame, PublicFrame } from './app-shell.js'
 import type { NavigationPage } from './app-shell.js'
 import { createAdminI18n, languageOf, storedLanguage, useMessages } from './i18n.js'
 import { accountSecurityPath, afterLogin, datasetsPath, domainsPath, formAnalyticsPattern, formBuilderPattern, formBuilderPreviewPattern, formDetailsPattern, formDocumentsPattern, formInboxPattern, formResponseEditPattern, formsPath, formWorkflowsPattern, homePath, Link, localSignInDestination, loginPath, matchPath, myTasksPath, navigate, organizationSignInMode, organizationSlug, platformHomePath, scriptsPath, setupPath, themesPath, useRoute, webhooksPath, workAccountTenant } from './router.js'
-import { dashboardDetailPattern, dashboardsPath } from './router.js'
+import { dashboardDetailPattern, dashboardsPath, setupEntryPath } from './router.js'
 import { PageHeading } from './page-heading.js'
 import { EditorLoading } from './pages/forms/editor-loading.js'
 import { EditorBoundary, editorStep } from './pages/forms/editor-recovery.js'
@@ -151,8 +151,7 @@ function SignInEntry({ url, atSetup, email }: { readonly url: URL; readonly atSe
       : <Redirect path={loginPath(destination)} />
   }
   if (setup.kind === 'ready' && setup.value.required) {
-    const path = destination === homePath ? setupPath : `${setupPath}?${new URLSearchParams({ returnTo: destination })}`
-    return <Redirect path={path} />
+    return <Redirect path={setupEntryPath(destination)} />
   }
   return <Login key={url.search} url={url} prefilledEmail={email} />
 }
@@ -200,7 +199,7 @@ function Admin() {
   if (!profile) {
     const error = session.kind === 'error' ? session.error : null
     return <PublicFrame>{error instanceof WrongformApiError && error.status === 401
-      ? <Redirect path={loginPath(pathname + url.search)} />
+      ? <Redirect path={loginPath(pathname + url.search + url.hash)} />
       : <><RequestError error={error} /><Button variant="secondary" onClick={retry}>{t('app.retry')}</Button></>}
     </PublicFrame>
   }
