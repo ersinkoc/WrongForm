@@ -1,5 +1,5 @@
 import type { FormViewProps } from '@wrongform/renderer'
-import { createRespondentClient } from '@wrongform/sdk'
+import { createRespondentClient } from '@wrongform/sdk/respondent'
 import type { RespondentReceiptDocument } from '@wrongform/sdk'
 import { Button } from '@wrongform/ui'
 import { useEffect, useMemo, useRef, useState } from 'react'

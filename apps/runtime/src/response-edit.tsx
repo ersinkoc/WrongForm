@@ -1,6 +1,6 @@
 import { changedResponseValues, createPublishedRendererEngine, DataSourceOptions, FormView, responseEditorSchema, useEngineSnapshot } from '@wrongform/renderer'
 import type { FormViewProps, LoadFieldOptions } from '@wrongform/renderer'
-import { createRespondentClient, localeDirection, WrongformApiError } from '@wrongform/sdk'
+import { createRespondentClient, localeDirection, WrongformApiError } from '@wrongform/sdk/respondent'
 import { Button, DirectionProvider, formattingLocale } from '@wrongform/ui'
 import { Suspense, use, useCallback, useEffect, useRef, useState } from 'react'
 import { focusFirstInvalid } from './focus-field.js'

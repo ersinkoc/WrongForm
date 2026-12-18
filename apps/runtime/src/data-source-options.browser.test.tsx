@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client'
 import { expect, test, vi } from 'vitest'
 import { DataSourceOptions } from '@wrongform/renderer'
 import type { LoadFieldOptions } from '@wrongform/renderer'
-import { createRespondentClient } from '@wrongform/sdk'
+import { createRespondentClient } from '@wrongform/sdk/respondent'
 
 function deferredResponse() {
   let finish: (value: Response) => void = () => {}

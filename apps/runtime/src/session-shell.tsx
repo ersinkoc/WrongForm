@@ -1,4 +1,4 @@
-import { createRespondentClient, localeDirection, WrongformApiError } from '@wrongform/sdk'
+import { createRespondentClient, localeDirection, WrongformApiError } from '@wrongform/sdk/respondent'
 import type { RespondentLocator, StartRespondentInput } from '@wrongform/sdk'
 import { Button, DirectionProvider, Select } from '@wrongform/ui'
 import { Suspense, use, useLayoutEffect, useRef, useState } from 'react'

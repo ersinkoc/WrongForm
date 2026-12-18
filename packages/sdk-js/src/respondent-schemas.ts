@@ -1,6 +1,6 @@
 import { v } from '@oxog/vld'
 import { dataKeySchema, formSchema, nodeIdSchema, optionSchema, paymentQuoteAmountSchema } from '@wrongform/schema'
-import { privateFileLinkSchema, runtimeScriptSourceSchema } from './schemas.js'
+import { privateFileLinkSchema, runtimeScriptSourceSchema } from './wire-schemas.js'
 import type { JsonValue } from './schemas.js'
 
 const date = v.iso.datetime({ offset: true })

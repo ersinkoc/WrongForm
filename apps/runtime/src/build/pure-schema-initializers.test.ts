@@ -25,3 +25,26 @@ test('leaves other modules and other packages with matching method names alone',
   expect(annotateSchemaInitializers(source, '/external/packages/sdk-js/dist/index.js')).toBeUndefined()
   expect(annotateSchemaInitializers(source.replace('@oxog/vld', 'another-library'), modulePath)).toBeUndefined()
 })
+
+test('marks JSON and ISO date schemas through the imported VLD object', () => {
+  const source = `import { v as schema } from '@oxog/vld';
+    export const initialized = schema.object({
+      date: schema.iso.date(),
+      time: schema.iso.datetime(loadSettings()).nullable(),
+      data: schema.json(),
+    });
+    const dynamic = schema.iso[method]();
+    const unknownFactory = schema.iso.unknown();
+    const otherDate = other.iso.date();
+    const registered = schema.iso.datetime().meta({ id: 'public' });`
+  expect(annotateSchemaInitializers(source, modulePath)).toBe(`import { v as schema } from '@oxog/vld';
+    export const initialized = /* @__PURE__ */ schema.object({
+      date: /* @__PURE__ */ schema.iso.date(),
+      time: /* @__PURE__ */ schema.iso.datetime(loadSettings()).nullable(),
+      data: /* @__PURE__ */ schema.json(),
+    });
+    const dynamic = schema.iso[method]();
+    const unknownFactory = schema.iso.unknown();
+    const otherDate = other.iso.date();
+    const registered = schema.iso.datetime().meta({ id: 'public' });`)
+})

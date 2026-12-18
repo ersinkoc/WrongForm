@@ -1,4 +1,4 @@
-import { createRespondentClient, WrongformApiError } from '@wrongform/sdk'
+import { createRespondentClient, WrongformApiError } from '@wrongform/sdk/respondent'
 import type { RespondentPaymentIntent, RespondentSubmissionInput, RespondentSubmissionReceipt } from '@wrongform/sdk'
 import type { FormViewProps } from '@wrongform/renderer'
 import { useEffect, useMemo, useRef, useState } from 'react'

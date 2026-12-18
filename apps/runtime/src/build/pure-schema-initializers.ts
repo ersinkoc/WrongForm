@@ -5,7 +5,7 @@ const packagesDirectory = normalizePath(fileURLToPath(new URL('../../../../packa
 const schemaModule = /^(?:engine|schema|sdk-js|workflow-engine)\/dist\/.+\.js$/u
 const schemaConstructors = new Set([
   'strictObject', 'object', 'string', 'number', 'enum', 'literal', 'boolean', 'record', 'array',
-  'discriminatedUnion', 'union', 'unknown', 'strict', 'tuple', 'null', 'lazy',
+  'discriminatedUnion', 'union', 'unknown', 'strict', 'tuple', 'null', 'lazy', 'json',
 ])
 const schemaMethods = new Set([
   'int', 'positive', 'nonnegative', 'nonempty', 'min', 'max', 'length', 'regex', 'nullable', 'exactOptional',
@@ -18,6 +18,11 @@ function callsSchemaConstructor(expression: ESTree.Expression, imports: Readonly
   if (callee.type !== 'MemberExpression' || callee.computed || callee.optional || callee.property.type !== 'Identifier') return false
   const { object, property } = callee
   if (object.type === 'Identifier') return imports.has(object.name) && schemaConstructors.has(property.name)
+  if (object.type === 'MemberExpression' && !object.computed && !object.optional &&
+    object.object.type === 'Identifier' && imports.has(object.object.name) &&
+    object.property.type === 'Identifier' && object.property.name === 'iso') {
+    return property.name === 'date' || property.name === 'datetime'
+  }
   return schemaMethods.has(property.name) && callsSchemaConstructor(object, imports)
 }
 

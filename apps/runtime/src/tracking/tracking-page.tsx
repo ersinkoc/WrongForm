@@ -1,4 +1,4 @@
-import { createRespondentClient, WrongformApiError } from '@wrongform/sdk'
+import { createRespondentClient, WrongformApiError } from '@wrongform/sdk/respondent'
 import type { WorkflowTrackingResponse } from '@wrongform/sdk'
 import { Badge, Button, Card, Skeleton } from '@wrongform/ui'
 import { FileIcon } from '@wrongform/ui/icons'

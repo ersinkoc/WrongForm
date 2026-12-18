@@ -1,5 +1,5 @@
 import type { FormViewProps } from '@wrongform/renderer'
-import { createRespondentClient, WrongformApiError } from '@wrongform/sdk'
+import { createRespondentClient, WrongformApiError } from '@wrongform/sdk/respondent'
 import { Button, Dialog, Field, Input } from '@wrongform/ui'
 import { useActionState, useEffect, useId, useRef, useState } from 'react'
 import type { DraftSession } from './draft-runtime.js'

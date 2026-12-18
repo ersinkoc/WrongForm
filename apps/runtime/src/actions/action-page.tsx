@@ -1,4 +1,4 @@
-import { createRespondentClient, WrongformApiError } from '@wrongform/sdk'
+import { createRespondentClient, WrongformApiError } from '@wrongform/sdk/respondent'
 import type { WorkflowActionContext, WorkflowActionInput } from '@wrongform/sdk'
 import { Button, Card, Field, Select, Skeleton, Textarea } from '@wrongform/ui'
 import { useEffect, useRef, useState } from 'react'

@@ -1,4 +1,4 @@
-import { createRespondentClient } from '@wrongform/sdk'
+import { createRespondentClient } from '@wrongform/sdk/respondent'
 import { Button } from '@wrongform/ui'
 import { useEffect, useRef, useState } from 'react'
 import { createDraftAutosave } from './draft-autosave.js'

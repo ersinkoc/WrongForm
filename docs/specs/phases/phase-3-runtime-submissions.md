@@ -2694,11 +2694,27 @@ interface ThemeTokens {
 - Kabul kriterleri: Dağıtım provası kurulu `exports-core` paketini ve boş onaylı izin listesini doğrular. SMTP atlanan ve Mailpit kullanılan temiz kurulumların tarayıcı girişleri ile yeniden başlatma provaları geçer.
 - Doğrulama: Düzeltme öncesi temiz kurulum `exports-core` kurulu olduğu halde prova reddetti. Düzeltme sonrasında `deploy/smoke.sh --browser` ve `--browser-smtp` temiz kurulum ve yeniden girişte başarıyla tamamlandı. İlk girişin toplam süresi sırasıyla 71 ve 17 saniyeydi. `pnpm verify --maxWorkers=2` 2081 başarılı, 236 isteğe bağlı test atlandı.
 
+### P3-T24a — Katılımcı paketinden kullanılmayan tarih ve JSON şemalarını çıkar
+- [x] Durum
+- Bağımlılık: P3-T24, P7-T16grd
+- Referans: `00 §6`, ADR 0334, ADR 1300, ADR 1505
+- Dosyalar: katılımcı Vite şema dönüşümü ve derleme testleri
+- Kabul kriterleri: Yalnız VLD içe aktarımına bağlanan belirli tarih ve JSON kurucuları ayıklanabilir. Parametre yan etkileri, kullanılan doğrulama, dinamik çağrılar ve kayıt işlemleri korunur. Temiz derleme tüm çalışma zamanı JS dosyalarında daha küçük toplam gzip boyutu verir. Paketli form ve Lighthouse senaryoları mevcut eşikleri karşılar.
+- Doğrulama: Dönüştürme testi önce tarih ve JSON işaretlerinin eksikliğini yakaladı. Düzeltme yalnız belirtilen kurucuları işaretledi. Aynı derleme seçenekli karşılaştırmada JavaScript küçüldü. P3-T24b ile paketli form ve Lighthouse koşuları geçti.
+
+### P3-T24b — Katılımcı SDK girişini yönetim paketinden ayır
+- [x] Durum
+- Bağımlılık: P3-T24a
+- Referans: `00 §6`, `07 §2`, ADR 1506
+- Dosyalar: JavaScript SDK ve katılımcı uygulamasının SDK içe aktarımları
+- Kabul kriterleri: Katılımcı uygulaması SDK'nın respondent girişini yükler. Mevcut SDK girişi aynı istemci, hata sınıfı ve istek davranışını sunar. İstemci kimlik, doğrulama ve özel dosya sözleşmelerini paylaşır. Tüm çalışma zamanı JS gzip toplamı azalır ve üretim mobil form provası geçer.
+- Doğrulama: Derlenmiş iki girişin istemci fonksiyonu ve hata sınıfı özdeşti. Yönetim yanıt düzenleme seçenekleri ETag ve CSRF başlıklarıyla çalıştı. 50 alanlık mobil provada JS toplamı 115.327 bayt gzip, LCP ortancası 754 ms. Paketli PostgreSQL ve SDK testleri, genel `pnpm verify` kapsamında 3.424 test ve ayrı üç eklenti CLI testi geçti.
+
 ## 4. Çıkış kapısı
 
 - [x] P3-T20 bütün faz önkoşullarıyla tamamlandı. Ayrı Compose kurulumundaki senaryo arka arkaya 10 kez başarılı oldu.
 - [x] P3-T07 güvenlik testleri yeşil (istemciye güvenilmiyor).
-- [x] Runtime performans ve erişilebilirlik hedefleri (`00 §6`) CI'da ölçülüyor ve sağlanıyor. Güncel üretim derlemesinde 50 alanda LCP ortancası 754 ms ve runtime JS 71.420 bayt gzip ölçüldü.
+- [x] Runtime performans ve erişilebilirlik hedefleri (`00 §6`) CI'da ölçülüyor. P3-T24b'nin yerel üretim derlemesinde 50 alanda LCP ortancası 754 ms ve runtime JS 115.327 bayt gzip ölçüldü.
 - [x] EICAR ve MIME sahteciliği testleri yeşil. Yerel ClamAV 1.4.7 ve gerçek PostgreSQL ile 14 yükleme testi geçti.
 - [x] RLS testi 62 tabloyla yeniden koşuyor. Alan adı, veri seti, arama, export işleri, gizlilik ve yanıt saklama kayıtları gerçek PostgreSQL’de kuruluş kapsamıyla doğrulandı.
 

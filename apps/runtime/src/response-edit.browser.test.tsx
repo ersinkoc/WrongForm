@@ -1,6 +1,6 @@
 import { v } from '@oxog/vld'
 import { createRuntimeRegistry } from '@wrongform/renderer'
-import { createRespondentClient } from '@wrongform/sdk'
+import { createRespondentClient } from '@wrongform/sdk/respondent'
 import { Input } from '@wrongform/ui'
 import '@wrongform/ui/tokens.css'
 import { flushSync } from 'react-dom'

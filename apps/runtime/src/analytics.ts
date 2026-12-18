@@ -1,5 +1,5 @@
 import type { FormViewProps } from '@wrongform/renderer'
-import { createRespondentClient } from '@wrongform/sdk'
+import { createRespondentClient } from '@wrongform/sdk/respondent'
 import type { RespondentAnalyticsEvent } from '@wrongform/sdk'
 import { useEffect, useMemo } from 'react'
 import type { DraftSession } from './draft-runtime.js'

@@ -65,6 +65,8 @@ Sabit biçimli özel görsel, PDF ve DOCX yüklemelerinde `X-WF-Filename` uzant�
 
 `@wrongform/sdk` içindeki `createWrongformClient({ baseUrl, apiKey })` sunucu entegrasyonları için kurulum adresi ve tenant anahtarı alır. Anahtar tenant API’sine bearer başlığıyla gider. Platform ve respondent çağrıları kendi kimlik modelini kullanır. `paginate` cursor döndüren liste metotlarından kayıtları sırayla üretir. `forms` ve `submissions` sorgularında sayfa boyutu `limit` ile ayarlanabilir. Bkz. [ADR 0425](../adr/0425-sdk-tenant-connection.md).
 
+Katılımcı uygulaması `@wrongform/sdk/respondent` girişini kullanır. Bu giriş ve SDK'nın ana girişi aynı `createRespondentClient` ve `WrongformApiError` dışa aktarımlarını kullanır. Katılımcı girişi yönetim istemcisi modülünü yüklemez. [ADR 1506](../adr/1506-isolate-the-respondent-sdk-entry.md)
+
 `pnpm sdk:types <openapi.json> <output.d.ts>` kurulumdan alınan OpenAPI 3.1 JSON belgesini TypeScript deklarasyonuna dönüştürür. `OpenApiOperations` işlem kimliğine, `OpenApiPaths` yol ve metoda, `OpenApiComponents` bileşen adına göre erişim sağlar. Parametre, içerik, başlık ve durum adları HTTP sözleşmesindeki biçimlerini taşır. Şemalardaki yerel JSON Pointer referansları çözülür. Dış şema referansı, eksik hedef ve tekrarlanan işlem kimliği üretimi hata ile durdurur. Şeması bildirilmeyen `application/octet-stream` gövdesi `Blob` olarak üretilir. Bkz. [ADR 0427](../adr/0427-openapi-typescript-client-types.md).
 
 ## 3. Tarayıcı (HTML) yolları

@@ -1,6 +1,23 @@
 import { expect, test, vi } from 'vitest'
 import { emptySchema, newId } from '@wrongform/schema'
-import { createRespondentClient, createWrongformClient, createWrongformRequest, csrfFromCookie, paginate, readFormJson } from './index.js'
+import { createRespondentClient, createWrongformClient, createWrongformRequest, csrfFromCookie, paginate, readFormJson, WrongformApiError } from './index.js'
+import { createRespondentClient as respondentEntry, WrongformApiError as respondentError } from './respondent.js'
+
+test('shares the respondent client and error class between the SDK entries', () => {
+  expect(respondentEntry).toBe(createRespondentClient)
+  expect(respondentError).toBe(WrongformApiError)
+})
+
+test('reads authenticated response-edit options through the SDK root', async () => {
+  const fetch = vi.fn<typeof globalThis.fetch>(async () => Response.json([]))
+  const client = createWrongformClient({ fetch, csrfToken: () => 'fixture-csrf' })
+  await expect(client.submissionEditOptions('sub_fixture', { path: ['country'], q: 'a', values: {} }, '"fixture"'))
+    .resolves.toEqual([])
+  const [path, request] = fetch.mock.calls[0] ?? []
+  expect(path).toBe('/api/v1/submissions/sub_fixture/edit-options')
+  expect(new Headers(request?.headers).get('if-match')).toBe('"fixture"')
+  expect(new Headers(request?.headers).get('x-wf-csrf')).toBe('fixture-csrf')
+})
 
 test('lists forms with encoded search, status, cursor and tenant context', async () => {
   const form = { id: 'frm_fixture', workspaceId: 'ws_fixture', slug: 'request', title: 'Request', status: 'draft', draftRev: 4,
