@@ -15,6 +15,10 @@ on:
         description: Helm upgrade rehearsal run ID for the candidate
         type: string
         required: false
+      plugin_run:
+        description: Manual Plugin compatibility run ID for the candidate (leave empty for automatic lookup)
+        type: string
+        required: false
 
 permissions:
   contents: read
@@ -48,8 +52,10 @@ jobs:
           printf 'CANDIDATE_SHA=%s\n' "$candidate" >> "$GITHUB_ENV"
       - uses: ./.github/actions/setup-workspace
       - name: Find the candidate CI, iOS Safari, and plugin runs
+        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
+          PLUGIN_RUN: ${{ inputs.plugin_run }}
         run: |
           gh api --method GET "repos/${GITHUB_REPOSITORY}/actions/workflows/ci.yml/runs" \
             -f branch=main -f event=push -f "head_sha=$CANDIDATE_SHA" -F per_page=1 \
@@ -58,8 +64,17 @@ jobs:
           gh api --method GET "repos/${GITHUB_REPOSITORY}/actions/workflows/native-ios-safari.yml/runs" \
             -f branch=main -f "head_sha=$CANDIDATE_SHA" -F per_page=1 > "$RUNNER_TEMP/native-ios/runs.json"
           mkdir -p "$RUNNER_TEMP/plugins"
-          gh api --method GET "repos/${GITHUB_REPOSITORY}/actions/workflows/plugin-compat.yml/runs" \
-            -f branch=main -f "head_sha=$CANDIDATE_SHA" -F per_page=1 > "$RUNNER_TEMP/plugins/runs.json"
+          if [[ -n "$PLUGIN_RUN" ]]; then
+            if [[ ! "$PLUGIN_RUN" =~ ^[1-9][0-9]{0,14}$ ]]; then
+              printf 'Provide a numeric run ID for Plugin compatibility.\n' >&2
+              exit 1
+            fi
+            run=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$PLUGIN_RUN") || run=null
+            jq --argjson runId "$PLUGIN_RUN" '{runId: $runId, run: .}' <<<"$run" > "$RUNNER_TEMP/plugin-run.json"
+          else
+            gh api --method GET "repos/${GITHUB_REPOSITORY}/actions/workflows/plugin-compat.yml/runs" \
+              -f branch=main -f "head_sha=$CANDIDATE_SHA" -F per_page=1 > "$RUNNER_TEMP/plugins/runs.json"
+          fi
       - name: Download candidate browser, SDK, quality, PAdES, and plugin evidence
         env:
           GH_TOKEN: ${{ github.token }}
@@ -102,9 +117,17 @@ jobs:
               --name wrongform-native-ios-safari --dir "$RUNNER_TEMP/native-ios" ||
               printf 'Native iOS Safari report unavailable in run %s.\n' "$ios_run_id"
           fi
-          if plugin_run_id=$(jq -er --arg sha "$CANDIDATE_SHA" '
-            .workflow_runs[0] | select(.head_sha == $sha and .head_branch == "main" and .conclusion == "success") | .id | numbers
-          ' "$RUNNER_TEMP/plugins/runs.json"); then
+          if test -f "$RUNNER_TEMP/plugin-run.json"; then
+            plugin_run_id=$(jq -er '
+              .runId as $id | .run | select(.id == $id and .path == ".github/workflows/plugin-compat.yml" and
+                .head_branch == "main" and .event == "workflow_dispatch" and .status == "completed" and .conclusion == "success") | .id | numbers
+            ' "$RUNNER_TEMP/plugin-run.json") || plugin_run_id=
+          else
+            plugin_run_id=$(jq -er --arg sha "$CANDIDATE_SHA" '
+              .workflow_runs[0] | select(.head_sha == $sha and .head_branch == "main" and .conclusion == "success") | .id | numbers
+            ' "$RUNNER_TEMP/plugins/runs.json") || plugin_run_id=
+          fi
+          if test -n "$plugin_run_id"; then
             gh run download "$plugin_run_id" --repo "$GITHUB_REPOSITORY" \
               --name wrongform-plugin-directory --dir "$RUNNER_TEMP/plugins" ||
               printf 'Plugin directory unavailable in run %s.\n' "$plugin_run_id"
@@ -143,11 +166,15 @@ jobs:
       - name: Check candidate evidence
         id: readiness
         shell: bash
+        env:
+          PLUGIN_RUN: ${{ inputs.plugin_run }}
         run: |
+          plugin_selection=
+          if [[ -n "$PLUGIN_RUN" ]]; then plugin_selection="$RUNNER_TEMP/plugin-run.json"; fi
           node tooling/release/readiness.ts "$CANDIDATE_SHA" "$GITHUB_REPOSITORY" \
             "$RUNNER_TEMP/ci-runs.json" "$RUNNER_TEMP/wrongform-release-candidate.json" "$RUNNER_TEMP/native-safari" \
             "$RUNNER_TEMP/sdk-release" "$RUNNER_TEMP/quality" "$RUNNER_TEMP/plugins" "$RUNNER_TEMP/pades" "$RUNNER_TEMP/native-ios" \
-            "$RUNNER_TEMP/security" "$RUNNER_TEMP/capacity" "$RUNNER_TEMP/helm" "$RUNNER_TEMP/archive" \
+            "$RUNNER_TEMP/security" "$RUNNER_TEMP/capacity" "$RUNNER_TEMP/helm" "$RUNNER_TEMP/archive" "$plugin_selection" \
             | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always() && steps.readiness.outcome != 'skipped'

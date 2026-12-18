@@ -98,7 +98,7 @@ interface ReadinessInput {
   readonly qualityDirectory?: string
   readonly padesDirectory?: string
   readonly candidateSecurityReports?: CandidateSecurityReports
-  readonly pluginEvidence?: { readonly directory: string; readonly inventory: PluginInventory }
+  readonly pluginEvidence?: { readonly directory: string; readonly inventory: PluginInventory; readonly manualRun?: ManualEvidence }
   readonly capacityEvidence?: ManualEvidence
   readonly helmUpgradeEvidence?: ManualEvidence & { readonly verification?: unknown }
   readonly offlineArchiveEvidence?: OfflineArchiveEvidence
@@ -117,15 +117,18 @@ function workflowCheck(candidate: string, repository: string, response: unknown,
 
 function checkPlugins(candidate: string, repository: string, input: ReadinessInput['pluginEvidence']) {
   if (!input) return { state: 'missing' as const }
-  let response: unknown
-  try { response = JSON.parse(readFileSync(join(input.directory, 'runs.json'), 'utf8')) } catch (error) {
-    const missing = typeof error === 'object' && error !== null && 'code' in error && error.code === 'ENOENT'
-    return { state: missing ? 'missing' as const : 'invalid' as const }
+  const { directory, manualRun, inventory } = input
+  const path = '.github/workflows/plugin-compat.yml'
+  function selectedRun() {
+    if (manualRun) return checkManualRun(repository, path, manualRun)
+    const response = loadEvidence(join(directory, 'runs.json'))
+    if (response === undefined) return { state: 'missing' as const }
+    if (!runs.safeParse(response).success) return { state: 'invalid' as const }
+    return workflowCheck(candidate, repository, response, path, ['schedule', 'workflow_dispatch'])
   }
-  if (!runs.safeParse(response).success) return { state: 'invalid' as const }
-  const run = workflowCheck(candidate, repository, response, '.github/workflows/plugin-compat.yml', ['schedule', 'workflow_dispatch'])
+  const run = selectedRun()
   if (run.state !== 'passed') return run
-  const catalog = verifyPluginCatalog(input.directory, candidate, run.id, input.inventory)
+  const catalog = verifyPluginCatalog(directory, candidate, run.id, inventory)
   return { ...run, state: catalog.state, catalog }
 }
 
@@ -289,25 +292,31 @@ function loadDesktopSafari(directory: string) {
     [architecture, loadEvidence(join(directory, architecture, 'wrongform-native-safari.json'))]))
 }
 
-function loadManualEvidence(directory: string, selectionFile: string, reportFile: string): ManualEvidence | undefined {
-  const input = loadEvidence(join(directory, selectionFile))
+function loadManualSelection(path: string): ManualEvidence | undefined {
+  const input = loadEvidence(path)
   if (input === undefined) return undefined
   const selected = manualSelection.safeParse(input)
   if (!selected.success) return { runId: 0, run: null }
   const { runId, run } = selected.data
-  return { runId, run, report: loadEvidence(join(directory, reportFile)) }
+  return { runId, run }
+}
+
+function loadManualEvidence(directory: string, selectionFile: string, reportFile: string): ManualEvidence | undefined {
+  const selection = loadManualSelection(join(directory, selectionFile))
+  return selection && { ...selection, report: loadEvidence(join(directory, reportFile)) }
 }
 
 function main(args: readonly string[]) {
   const [sha, repository, runsPath, reportPath, safariDirectory, sdkDirectory, qualityDirectory, pluginDirectory, padesDirectory,
-    iosDirectory, securityDirectory, capacityDirectory, helmDirectory, archiveDirectory, extra] = args
+    iosDirectory, securityDirectory, capacityDirectory, helmDirectory, archiveDirectory, pluginRunPath, extra] = args
   if (!sha || !repository || !runsPath || extra !== undefined) {
-    throw new Error('Usage: node tooling/release/readiness.ts COMMIT OWNER/REPO CI_RUNS_JSON [REPORT_JSON] [SAFARI_ARTIFACTS_DIR] [SDK_ARTIFACTS_DIR] [QUALITY_ARTIFACTS_DIR] [PLUGIN_ARTIFACTS_DIR] [PADES_ARTIFACTS_DIR] [IOS_ARTIFACTS_DIR] [SECURITY_ARTIFACTS_DIR] [CAPACITY_ARTIFACTS_DIR] [HELM_ARTIFACTS_DIR] [OFFLINE_ARCHIVE_ARTIFACTS_DIR]')
+    throw new Error('Usage: node tooling/release/readiness.ts COMMIT OWNER/REPO CI_RUNS_JSON [REPORT_JSON] [SAFARI_ARTIFACTS_DIR] [SDK_ARTIFACTS_DIR] [QUALITY_ARTIFACTS_DIR] [PLUGIN_ARTIFACTS_DIR] [PADES_ARTIFACTS_DIR] [IOS_ARTIFACTS_DIR] [SECURITY_ARTIFACTS_DIR] [CAPACITY_ARTIFACTS_DIR] [HELM_ARTIFACTS_DIR] [OFFLINE_ARCHIVE_ARTIFACTS_DIR] [PLUGIN_RUN_JSON]')
   }
   const candidate = commit.parse(sha)
   const spec = (file: string) => execFileSync('git', ['show', `${candidate}:docs/specs/phases/${file}`], { encoding: 'utf8' })
   const capacityEvidence = capacityDirectory ? loadManualEvidence(capacityDirectory, 'capacity-run.json', 'wrongform-capacity.json') : undefined
   const helmEvidence = helmDirectory ? loadManualEvidence(helmDirectory, 'helm-run.json', 'helm-upgrade.json') : undefined
+  const pluginRun = pluginRunPath ? loadManualSelection(pluginRunPath) ?? { runId: 0, run: null } : undefined
   const archiveSbom = archiveDirectory ? loadEvidenceBytes(join(archiveDirectory, 'wrongform-runtime.cdx.json')) : undefined
   const report = inspectReadiness({
     candidate, repository, response: JSON.parse(readFileSync(runsPath, 'utf8')),
@@ -325,7 +334,8 @@ function main(args: readonly string[]) {
       passiveHttp: loadEvidence(join(securityDirectory, 'wrongform-zap.json')),
       authorization: loadEvidence(join(securityDirectory, 'wrongform-authorization-evidence.json')),
     } }),
-    ...(pluginDirectory && { pluginEvidence: { directory: pluginDirectory, inventory: readPluginInventory(candidate) } }),
+    ...(pluginDirectory && { pluginEvidence: { directory: pluginDirectory, inventory: readPluginInventory(candidate),
+      ...(pluginRun && { manualRun: pluginRun }) } }),
     ...(capacityEvidence && { capacityEvidence }),
     ...(helmDirectory && helmEvidence && { helmUpgradeEvidence: { ...helmEvidence, verification: loadEvidence(join(helmDirectory, 'verification.json')) } }),
     ...(archiveDirectory && { offlineArchiveEvidence: { report: loadEvidence(join(archiveDirectory, 'wrongform-archive-rehearsal.json')),

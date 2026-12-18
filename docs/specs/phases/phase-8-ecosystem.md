@@ -1312,9 +1312,17 @@ CI, derlenmiş siteyi bir alt dizinde tarayıcıyla açar. Her iki dilde rehber,
 - Kabul kriterleri: Ana dalın ilk otomatik CI denemesi tek grupta bir çalışan ve bir bekleyen koşuyla sınırlıdır. Yeni gönderim bekleyen koşunun yerini alabilir. PR ve elle tekrar denenen koşular kendi koşu kimliğini kullanır. İptal edilen aday koşusu raporda ayrı görünür ve kabulü açık bırakır.
 - Doğrulama: Aday denetimindeki iptal regresyonu önce başarısız oldu, düzeltmeden sonra 24 denetleyici testi geçti. CI ve yayın denetimi iş akışları `actionlint` ile doğrulandı. [Çalıştırıcı atanmadan iptal edilen koşu](https://github.com/ersinkoc/WrongForm/actions/runs/50284107773) GitHub verisiyle denetlendi ve kabulü açık bıraktı.
 
+### P8-T16ab — Geçmiş ana dal adayı için eklenti uyumluluğunu doğrula
+- [x] Durum
+- Bağımlılık: P8-T16k, P8-T16p
+- Referans: §2.8, §4, ADR 1475, ADR 1502, ADR 1534
+- Dosyalar: eklenti uyumluluk ve aday iş akışları, sürüm denetleyicisi, testler ve 1.0 çıkış listesi
+- Kabul kriterleri: Ana daldan elle başlatılan uyumluluk koşusu, ana dal geçmişindeki tam commit'i sınayabilir. Aday denetimi seçili başarılı elle koşunun kataloğunu o commit'in katalog özeti ve tam envanteriyle doğrular. Yanlış dal, iş akışı, koşu veya aday reddedilir. Zamanlanmış koşu araması geçerliliğini korur.
+- Doğrulama: İş akışının checkout ve kanıt adımları ayrık bir çalışma ağacında `26f6babd` için çalıştı. Dal adı ve seçilen ana dal revizyonundan sonraki bir commit reddedildi. [Gerçek GitHub kataloğundaki](https://github.com/ersinkoc/WrongForm/actions/runs/50264652514) 47 eklenti, elle seçilen koşu verileriyle denetlendi. 28 aday ve site paketi testi ile `actionlint` denetimi geçti.
+
 ### P8-T16 — 1.0 sürüm kontrol listesi
 - [ ] Durum
-- Bağımlılık: Faz 7 çıkış kapısı, P8-T01…P8-T15, P8-T16a, P8-T16b, P8-T16c, P8-T16d, P8-T16e, P8-T16f, P8-T16g, P8-T16h, P8-T16i, P8-T16j, P8-T16k, P8-T16l, P8-T16m, P8-T16n, P8-T16o, P8-T16p, P8-T16q, P8-T16r, P8-T16s, P8-T16t, P8-T16u, P8-T16v, P8-T16w, P8-T16x, P8-T16y, P8-T16z, P8-T16aa
+- Bağımlılık: Faz 7 çıkış kapısı, P8-T01…P8-T15, P8-T16a, P8-T16b, P8-T16c, P8-T16d, P8-T16e, P8-T16f, P8-T16g, P8-T16h, P8-T16i, P8-T16j, P8-T16k, P8-T16l, P8-T16m, P8-T16n, P8-T16o, P8-T16p, P8-T16q, P8-T16r, P8-T16s, P8-T16t, P8-T16u, P8-T16v, P8-T16w, P8-T16x, P8-T16y, P8-T16z, P8-T16aa, P8-T16ab
 - Referans: §4, `00 §6`
 - Dosyalar: `docs/release/1.0-checklist.md`, `.github/workflows/release.yml`
 - İş: tüm fazların E2E paketlerinin birlikte koşusu, `00 §6` performans ölçümleri, 0.x → 1.0 yükseltme testi, güvenlik paketi tekrar koşusu, sürüm notları, imzalı imajlar ve npm yayınları.

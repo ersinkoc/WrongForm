@@ -402,6 +402,26 @@ describe('release candidate readiness', () => {
     }
   })
 
+  it('accepts a nominated manual plugin run only with evidence from the selected checkout', () => {
+    const manual = { ...pluginRun, head_sha: 'b'.repeat(40) }
+    const directory = join(temporary, 'plugins-historical-candidate')
+    preparePluginFixture(directory, manual)
+    const inspect = (workflow: unknown = manual, runId = manual.id, artifact = directory) => inspectReadiness({
+      candidate, repository, phase7, phase8, response: { workflow_runs: [run] },
+      pluginEvidence: { directory: artifact, inventory: pluginInventory, manualRun: { runId, run: workflow } },
+    }).plugins
+    expect(inspect()).toMatchObject({ state: 'passed', id: manual.id, catalog: { count: 2 } })
+    expect(inspect({ ...manual, head_branch: 'patch' }).state).toBe('mismatch')
+    expect(inspect({ ...manual, path: run.path }).state).toBe('mismatch')
+    expect(inspect({ ...manual, event: 'schedule' }).state).toBe('mismatch')
+    expect(inspect({ ...manual, status: 'queued', conclusion: null }).state).toBe('pending')
+    expect(inspect({ ...manual, conclusion: 'failure' }).state).toBe('failed')
+    expect(inspect(manual, 890).state).toBe('mismatch')
+    const wrongCheckout = join(temporary, 'plugins-different-checkout')
+    preparePluginFixture(wrongCheckout, manual, pluginItems, { headSha: manual.head_sha })
+    expect(inspect(manual, manual.id, wrongCheckout)).toMatchObject({ state: 'mismatch', catalog: { state: 'mismatch' } })
+  })
+
   it('checks the catalog bytes, complete candidate inventory and every conformance result', () => {
     const first = pluginItems[0]!
     const second = pluginItems[1]!
