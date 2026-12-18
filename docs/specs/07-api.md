@@ -462,6 +462,8 @@ Varsayılan rollerden kuruluş sahibi `tenant:manage` yetkisine sahiptir. Paketl
 - `GET /api/v1/tenant/google-sheets/oauth/callback` Google’ın `state` değerini ve bununla birlikte `code` veya `error=access_denied` alır. Yalnız başlatan tarayıcı oturumu, yönetici ve kuruluş eşleştiğinde tek kullanımlık durumu tüketir. Seçili dosyaya erişim doğrulanınca yenileme belirteci şifreli kaydedilir ve kuruluşun eklentiler sayfasına dönülür. Onay iptali veya sağlayıcı erişim hatası sabit bir durumla eklentiler sayfasına döner ve mevcut bağlantıyı korur.
 - `GET /api/v1/tenant/google-sheets/tabs` seçili dosyanın `spreadsheetId`, `title` ve tablo sayfalarının `tabs` üstverisini verir. Erişim belirteci sunucuda yenilenir. Hücreler ve OAuth belirteçleri yanıtlanmaz.
 
+Google Sheets onay dönüşünde Fetch Metadata varsa `Sec-Fetch-Mode: navigate` ve `Sec-Fetch-Dest: document` birlikte gerekir. Uygun olmayan bağlam `403` döndürür ve onay durumunu tüketmez. Başlıksız dönüşlerde aynı yetki ve kanıt denetimleri uygulanır. [ADR 1492](../adr/1492-require-sheets-consent-navigation-context.md)
+
 Eklentiler ekranı, seçili kuruluşta yetkili yöneticiye dosya bağlantısı veya kimliğiyle onayı başlatma ve erişilebilir sekmeleri okuma olanağı verir.
 
 ### 4.3 Platform (Faz 1)

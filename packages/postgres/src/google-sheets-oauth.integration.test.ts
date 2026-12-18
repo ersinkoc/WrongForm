@@ -107,8 +107,24 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('binds Google Sheets co
         expect(await (await request('')).json()).toEqual({ connected: false, spreadsheetId: null })
         await sessions.switchTenant(manager, tenantId)
         expect((await request(current.callback, current.browser, { method: 'HEAD' })).status).toBe(405)
+        const navigationHeaders = { 'Sec-Fetch-Mode': 'navigate', 'Sec-Fetch-Dest': 'document', 'Sec-Fetch-Site': 'cross-site' }
+        const placeholder = '/oauth/callback?' + new URLSearchParams({ state: randomBytes(32).toString('base64url'), code: 'fixture-placeholder' })
+        const otherContexts: readonly Record<string, string>[] = [
+          { ...navigationHeaders, 'Sec-Fetch-Dest': 'iframe' },
+          { ...navigationHeaders, 'Sec-Fetch-Mode': 'cors' },
+          { 'Sec-Fetch-Site': 'same-site' },
+        ]
+        for (const headers of otherContexts) {
+          const refused = await request(placeholder, cookie, { headers })
+          expect(refused.status).toBe(403)
+          expect(await refused.json()).toMatchObject({ code: 'auth.forbidden' })
+          expect(refused.headers.getSetCookie()).toEqual([])
+        }
+        expect(await pool.query('SELECT consumed_at FROM core.google_sheets_oauth_states WHERE tenant_id = $1', [tenantId]))
+          .toEqual([{ consumed_at: null }])
         expect(exchanges).toBe(0)
-        const responses = await Promise.all([request(current.callback, current.browser), request(current.callback, current.browser)])
+        const complete = () => request(current.callback, current.browser, { headers: navigationHeaders })
+        const responses = await Promise.all([complete(), complete()])
         expect(responses.map(response => response.status).sort()).toEqual([303, 422])
         expect(exchanges).toBe(1)
         const redirect = responses.find(response => response.status === 303)

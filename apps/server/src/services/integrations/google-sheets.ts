@@ -4,6 +4,7 @@ import type { SecretKeyRing, SecretStore, SqlExecutor, TenantContentRouter } fro
 import { createSheetsRowClient, SheetsRowError } from '@wrongform/plugin-sheets-google'
 import { createSheetsOAuthClient, SheetsOAuthError, sheetsOAuthCallback, sheetsOAuthTokenSchema, sheetsSpreadsheetIdSchema } from '@wrongform/plugin-sheets-google/oauth'
 import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
+import { requireDocumentNavigation } from '../../http/navigation-context.js'
 import type { HttpRequest, HttpRoute } from '../../http/route.js'
 import { readSessionCredentials, readUniqueCookie } from '../../http/security.js'
 import { canonicalJsonHash } from '../canonical-json.js'
@@ -189,10 +190,12 @@ export function createGoogleSheetsRoutes({ kernel, secrets, secretKeys, publicOr
       parameters: [{ in: 'query', name: 'code', required: false, schema: codeSchema },
         { in: 'query', name: 'error', required: false, schema: denialSchema },
         { in: 'query', name: 'state', required: true, schema: opaqueTokenSchema }],
-      responses: { 303: { description: 'Return to organization integration settings' }, 422: { description: 'Invalid or expired consent' } },
+      responses: { 303: { description: 'Return to organization integration settings' },
+        403: { description: 'Missing permission or unsuitable browser navigation context' }, 422: { description: 'Invalid or expired consent' } },
       async handler(event) {
         const { request, binding, oauth } = installationRequest(event)
         if (request.method === 'HEAD') return new Response(null, { status: 405, headers: { ...privateHeaders, Allow: 'GET' } })
+        requireDocumentNavigation(request.headers, 'Open the Google Sheets consent return as a page')
         const { searchParams } = new URL(request.url)
         const state = opaqueTokenSchema.safeParse(searchParams.get('state'))
         const code = codeSchema.safeParse(searchParams.get('code'))

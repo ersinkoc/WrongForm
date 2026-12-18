@@ -846,9 +846,17 @@ CI, derlenmiş siteyi bir alt dizinde tarayıcıyla açar. Her iki dilde rehber,
 - Doğrulama: İki PostgreSQL senaryosu ve 14 yetki kanıtı testi geçti. 50202829353 koşusunun paketli OpenAPI belgesi ve CI sonuçları, yeni yerel rol matrisiyle birleştirildi. 479 işlemin yetki ve matris denetimi geçti. Genel `pnpm verify` ve ayrı konteynerdeki üç CLI testi geçti.
 - GitHub doğrulaması: `8284a190` için altı Google Sheets ucu dahil paketli OpenAPI yetki matrisi ve birleşik CI kontrolü geçti. [Yetki denetimi](https://github.com/ersinkoc/WrongForm/actions/runs/50207586179/job/154855046600)
 
+### P8-T10f4 — Google Sheets onay dönüşünün belge gezinmesi olduğunu doğrula
+- [x] Durum
+- Bağımlılık: P8-T10f2, P8-T10g3, P7-T16hh
+- Referans: §2.7, `07-api.md §4.2`, ADR 1461, ADR 1491, ADR 1492
+- Dosyalar: ortak HTTP gezinme denetimi, OIDC ve Sheets dönüş uçları, PostgreSQL Sheets kabul testi
+- Kabul kriterleri: Sheets onay dönüşü Fetch Metadata varsa `navigate` ve `document` değerlerini birlikte gerektirir. Uygun olmayan bağlam `403` döndürür ve onay durumunu tüketmez. Sağlayıcı yönlendirmesi tek kez bağlantı kurar. Başlıksız istemcide kuruluş ve tarayıcı kanıtları ile onay iptali çalışır.
+- Doğrulama: Üç Sheets ve OIDC PostgreSQL testi ile beş Chromium ayar ve eşleme testi geçti. Sabit ASVS kataloğu, genel `pnpm verify` kapsamında 3.401 test ve ayrı üç eklenti CLI testi doğrulandı.
+
 ### P8-T10 — Slack, Teams, Google Sheets
 - [ ] Durum
-- Bağımlılık: P8-T10c, P8-T10d, P8-T10g, P8-T10g3
+- Bağımlılık: P8-T10c, P8-T10d, P8-T10g, P8-T10g3, P8-T10f4
 - Referans: §2.7
 - Dosyalar: `plugins/notify-slack/*`, `plugins/notify-teams/*`, `plugins/sheets-google/*`
 - İş: kanallar, OAuth bağlantısı ve eşleme, senkron.
