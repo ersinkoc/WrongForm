@@ -267,6 +267,7 @@ interface BuilderStore {
 - `plugin_lock`: açıkça belirtilen eklentiler ile alan, doğrulayıcı ve ifade katkılarının etkin sürümlerini, kurulum bağımlılıklarıyla beraber içerir. Açık sürüm aralıkları kurulu sürümle karşılaştırılır. Bkz. [ADR 0168](../../adr/0168-atomic-form-publication.md).
 - Diff (`builder-core/src/diff.ts`): node id'sine göre eklenen/silinen/değişen (değişen yollar listesiyle)/taşınan; sayfalar ve ayarlar için de. UI: versiyon seçici, değişiklik listesi, iki önizlemeyi yan yana gösterme.
 - Yayımlanmış iki sürümün kayıtlı şeması alan, sayfa ve ayar listelerinde karşılaştırılır. Kardeşler arasına eklenen veya kaldırılan alan, diğer kardeşlerin sırasını kendiliğinden taşıma olarak işaretlemez. Bkz. [ADR 0201](../../adr/0201-compare-published-forms.md).
+- Yönetim istemcisi çalışma zamanı eklentisinin erişilebilirliğini içe aktarmadan önce HEAD ile kontrol eder. Yayın karşılaştırması geçici erişim hatasından sonra aynı dialogda tekrar açılabilir. Bkz. [ADR 1593](../../adr/1593-retry-admin-runtime-modules.md).
 - Geri yükleme seçilen sürüm ile taslağın farkını `form.restore` olarak atomik uygular. Bir op değişen node’ları, sayfaları ve kök ayarlarını taşıyabilir. Beklenen revizyon ve ters fark saklanır. Bkz. [ADR 0261](../../adr/0261-atomic-version-restore.md).
 - Sürüm geçmişi seçilen sürüm ve taslak revizyonuyla geri yüklemeyi onaylatır. Çakışınca yeni revizyon okunabilir. Başarılı işlem yeniden düzenlemeye götürür. Bkz. [ADR 0262](../../adr/0262-restore-from-version-history.md).
 
@@ -1639,6 +1640,15 @@ Düzenleme yetkisi olan kullanıcı doldurma ayarlarında otomatik kayıt, e-pos
 - Dosyalar: sürüm önizlemeleri, doğrulanmış çalışma zamanı modülü yükleyicisi ve PostgreSQL tarayıcı senaryosu
 - Kabul kriterleri: Tek doğrulanmış modül haritası okunur ve her kart kendi yayımlanmış eklenti kilidine uyan kayıt defterini kullanır. Gereken eski modül yoksa yalnız ilgili kart kullanılamıyor durumuna geçer. Diğer kart, yapısal fark ve kayıtlar etkilenmez.
 - Doğrulama: Paketli ve Vite Chromium/PostgreSQL testleri geçti. Eski modülün yokluğu simüle edildiğinde yalnız eski kart durum gösterdi. Güncel kart salt okunur kaldı, fark listesi açıldı ve taslak revizyonu değişmedi.
+
+### P2-T13fb — Geçici çalışma zamanı eklentisi hatasından dön
+
+- [x] Durum
+- Bağımlılık: P2-T13fa
+- Referans: §2.10, `07 §4.4`, ADR 1593
+- Dosyalar: yönetim çalışma zamanı modülü yükleyicisi ve PostgreSQL tarayıcı senaryosu
+- Kabul kriterleri: Geçici 503 alan modül içe aktarılmaz. Yayın karşılaştırmasında tekrar deneme aynı belgede iki salt okunur önizlemeyi açar ve hiçbir kayıt yazmaz.
+- Doğrulama: Paketli ve Vite Chromium/PostgreSQL koşularında geçici 503 yalnız HEAD isteğini etkiledi. Tekrar deneme aynı belgede iki salt okunur sürümü açtı, yazma isteği oluşmadı ve kayıtlı taslak revizyonu aynı kaldı. Editör, belge tasarımcısı, şablon galerisi ve betikli yanıt düzenleyicisiyle beraber dokuz tarayıcı testi geçti.
 
 ### P2-T13g — Yayımlanmış sürümden atomik taslak geri yükleme
 - [x] Durum

@@ -188,13 +188,16 @@ async function readRuntimeEntries(signal: AbortSignal, pathname?: string) {
   return Object.entries(imports).flatMap(([specifier, url]) => {
     const pluginId = runtimeName.exec(specifier)?.[1]
     if (!pluginId || !runtimeUrl.test(url)) return []
-    const module = import.meta.env.DEV ? `/admin/__editor-runtime${url}` : pathname ? url : specifier
-    return [{ pluginId, version: url.split('/')[3], specifier: module }]
+    const target = import.meta.env.DEV ? `/admin/__editor-runtime${url}` : url
+    return [{ pluginId, version: url.split('/')[3], target, specifier: import.meta.env.DEV || pathname ? target : specifier }]
   })
 }
 
-async function registerRuntime(signal: AbortSignal, entries: readonly { readonly pluginId: string; readonly specifier: string }[]) {
-  const loaded = await Promise.all(entries.map(async ({ pluginId, specifier }) => {
+async function registerRuntime(signal: AbortSignal, entries: readonly { readonly pluginId: string; readonly target: string; readonly specifier: string }[]) {
+  const loaded = await Promise.all(entries.map(async ({ pluginId, target, specifier }) => {
+    // Keep unavailable assets out of the browser's module cache so the same document can retry.
+    const available = await fetch(target, { method: 'HEAD', signal, cache: 'no-store' })
+    if (!available.ok) throw new Error('Runtime module unavailable')
     const module: unknown = await import(/* @vite-ignore */ specifier)
     return { pluginId, setup: runtimeModule.parse(module).default }
   }))
@@ -205,8 +208,8 @@ async function registerRuntime(signal: AbortSignal, entries: readonly { readonly
 export function loadSubmissionRuntime(signal: AbortSignal, plugins: SubmissionEditContext['plugins']) {
   const entries = plugins.map(plugin => {
     if (!runtimeUrl.test(plugin.runtimeUrl)) throw new Error('Invalid published runtime module')
-    const specifier = import.meta.env.DEV ? `/admin/__editor-runtime${plugin.runtimeUrl}` : plugin.runtimeUrl
-    return { pluginId: plugin.id, specifier }
+    const target = import.meta.env.DEV ? `/admin/__editor-runtime${plugin.runtimeUrl}` : plugin.runtimeUrl
+    return { pluginId: plugin.id, target, specifier: target }
   })
   return registerRuntime(signal, entries)
 }

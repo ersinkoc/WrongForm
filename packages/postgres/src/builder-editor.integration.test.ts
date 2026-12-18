@@ -1866,13 +1866,27 @@ async function checkVersionPreviews(page: Page, canvas: Locator, saved: Locator,
   page.on('request', request => { if (!['GET', 'HEAD'].includes(request.method())) writes.push(request.method()) })
   await page.getByRole('button', { name: 'Compare versions', exact: true }).press('Enter')
   const dialog = page.getByRole('dialog', { name: 'Compare versions', exact: true })
+  const asset = /\/_plugins\/core-fields\/[^/]+\/runtime\.js\?v=[A-Za-z0-9_-]{43}$/u
+  const attempts: string[] = []
+  const unavailable = async (route: Route) => {
+    attempts.push(route.request().method())
+    await route.fulfill({ status: 503 })
+  }
+  await page.route(asset, unavailable)
   await dialog.getByRole('tab', { name: 'Version previews', exact: true }).press('Enter')
+  const retry = dialog.getByRole('button', { name: 'Try again', exact: true })
+  await browserExpect(retry).toBeVisible()
+  expect(attempts).toEqual(['HEAD'])
+  await page.unroute(asset, unavailable)
+  const documentStart = await page.evaluate(() => performance.timeOrigin)
+  await retry.press('Enter')
   const previous = dialog.getByRole('article', { name: /Version 1$/u })
   const current = dialog.getByRole('article', { name: /Version 2$/u })
   const olderAnswer = previous.getByRole('textbox', { name: 'Original answer', exact: true })
   const newerAnswer = current.getByRole('textbox', { name: 'Updated answer', exact: true })
   await browserExpect(olderAnswer).toHaveAttribute('readonly', '')
   await browserExpect(newerAnswer).toHaveAttribute('readonly', '')
+  expect(await page.evaluate(() => performance.timeOrigin)).toBe(documentStart)
   const left = await previous.boundingBox() ?? expect.unreachable()
   const right = await current.boundingBox() ?? expect.unreachable()
   expect(left.x).toBeLessThan(right.x)
