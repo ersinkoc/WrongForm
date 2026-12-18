@@ -1,8 +1,8 @@
 import { approvedAiFormSchema, readBuilderAiEvents } from '@wrongform/builder-react/ai'
 import type { ApprovedAiForm } from '@wrongform/builder-react/ai'
 import { WrongformApiError } from '@wrongform/sdk'
-import { Button, Field, Select, Textarea } from '@wrongform/ui'
-import { useEffect, useRef, useState } from 'react'
+import { Button, Field, RadioGroup, Select, Textarea } from '@wrongform/ui'
+import { useEffect, useId, useRef, useState } from 'react'
 import { RequestError, useApi, useTenantPermissions } from '../../api.js'
 import { useMessages } from '../../i18n.js'
 import type { Message } from '../../i18n.js'
@@ -31,6 +31,7 @@ export default function AiGeneration({ workspaceId, disabled, onApproval }: {
   readonly onApproval: (approval: ApprovedAiForm | undefined) => void
 }) {
   const { t, locale } = useMessages()
+  const layoutLabel = useId()
   const client = useApi()
   const permissions = useTenantPermissions()
   const [prompt, setPrompt] = useState('')
@@ -90,14 +91,15 @@ export default function AiGeneration({ workspaceId, disabled, onApproval }: {
           setPrompt(event.currentTarget.value)
           clearProposal()
         }} />}</Field>
-      <div className="grid min-w-0 gap-3 sm:grid-cols-2">
+      <div className="grid min-w-0 gap-3">
         <Field label={t('forms.aiLocale')}>{control => <Select triggerProps={control} disabled={locked}
           value={formLocale} options={[{ value: 'en', label: 'English' }, { value: 'tr', label: 'Türkçe' }]} onValueChange={value => {
             if (value !== 'en' && value !== 'tr') return
             setFormLocale(value)
             clearProposal()
           }} />}</Field>
-        <Field label={t('forms.aiMode')}>{control => <Select triggerProps={control} disabled={locked}
+        <Field label={<span id={layoutLabel}>{t('forms.aiMode')}</span>}>{control => <RadioGroup {...control}
+          aria-labelledby={layoutLabel} appearance="buttons" orientation="horizontal" disabled={locked}
           value={mode} options={[{ value: 'single', label: t('forms.aiModeSingle') }, { value: 'wizard', label: t('forms.aiModeWizard') }]}
           onValueChange={value => {
             if (value !== 'single' && value !== 'wizard') return

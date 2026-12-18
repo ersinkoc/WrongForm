@@ -329,7 +329,7 @@ interface AiProviderDef {
 4. Başarılı: önerilen transaction (uygulanmamış) + özet istemciye döner.
 
 **Arayüz:**
-- **Sıfırdan üret:** "Yeni form → AI ile" diyaloğu; açıklama + dil + mod; sonuç önizlemesi; "Oluştur" ile form yaratılır ve transaction `source: 'ai'` ile uygulanır.
+- **Sıfırdan üret:** "Yeni form → AI ile" diyaloğu; açıklama + dil + mod; sonuç önizlemesi; "Oluştur" ile form yaratılır ve transaction `source: 'ai'` ile uygulanır. Tek sayfa ve adım adım düzenleri, klavyeyle kullanılabilen görünür bir seçim grubu olarak sunulur. [ADR 1529](../../adr/1529-show-ai-form-layout-choices-inline.md)
 - **Cmd/Ctrl+K veya araç çubuğundaki AI düğmesi:** seçili alanlar üzerinde komut; sonuç **hayalet** olarak gösterilir (renderer tasarım modunda `ghost: 'added' | 'removed' | 'changed'` süslemeleri); her işlem için ayrı onay kutusu. Önce ve Sonra sekmeleri seçimin etkisini karşılaştırır. Seçim, hedefleri ve kuralları doğrulandıktan sonra bütün olarak uygulanır.
 - **Sohbet paneli:** kayıtlı formun tamamıyla akışlı sohbet. Editörde tamamlanan son altı soru ve yanıt çifti sonraki isteğe bağlam olur. Öneri gelirse okuyucu karşılaştırabilir, düzenleyici seçili işlemleri makbuzla kaydedebilir. Kapanış devam eden akışı iptal eder. Bkz. [ADR 0296](../../adr/0296-ai-chat-transcript.md).
 - Önerilen transaction bekletilirken başka biri formu değiştirirse, öneri kabul edildiğinde normal rebase uygulanır. Reddedilen işlemler kullanıcıya listelenir. Düzenleme komutu kayıtlı taslağa ve açıldığı andaki seçime bakar. Kullanıcı akışı durdurabilir. Onaydan sonra makbuz taslağa işlendiğinde sonuç görünür. Bkz. [ADR 0295](../../adr/0295-ai-command-review.md).
@@ -2021,6 +2021,14 @@ Düzenleme yetkisi olan kullanıcı doldurma ayarlarında otomatik kayıt, e-pos
 - Kabul kriterleri: Masaüstü ve 390 pikselde form akıcı biçimde oluşturulur. Kullanıcı önizlemede formu görür ve onaydan sonra editöre geçer.
 - Doğrulama: Beş üretim/Vite Chromium koşusu AI önerisini ve iptali, 390 piksel önizlemeyi, onaydan sonra gerçek PostgreSQL kaydını, editöre geçişi, şablon galerisini ve editör açılışını sınadı. AI dialogu editör JS parçasını yüklemez. `pnpm verify --maxWorkers=2` ile 1.680 test ve SDK API denetimi geçti.
 
+
+### P2-T17d3 — AI form düzenlerini görünür seçim grubunda göster
+- [x] Durum
+- Bağımlılık: P2-T17d2
+- Referans: §2.12, `07 §4.8`, ADR 0292, ADR 1529
+- Dosyalar: AI oluşturma görünümü ve PostgreSQL/Chromium editör provası
+- Kabul kriterleri: 390 pikselde iki sayfa düzeni ve seçili olan görünür. Dil seçimi tamamlanınca Tab seçili düzene geçer, ok tuşu diğer düzeni seçer. Üretim isteği seçilen dil ve düzeni taşır. Mevcut iptal, önizleme ve taslak kaydı provasına devam edilir.
+- Doğrulama: Eski üretim ekranında yeni görünür seçim denetimi başarısız oldu. Üretim ve Vite Chromium provaları 390 pikselde klavye seçimini, Türkçe adımlı form isteğini, akış iptalini, önizlemeyi ve gerçek PostgreSQL taslak kaydını tamamladı. Gerçek PostgreSQL ve Chromium ile editörün birinci CI parçasındaki 26 senaryo yerelde geçti.
 
 ### P2-T17e — Düzenleyicide AI komutu ve öneri inceleme
 - [x] Durum
