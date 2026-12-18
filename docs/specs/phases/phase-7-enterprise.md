@@ -5638,6 +5638,15 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Kimlik kontrolü yalnız veritabanı adına dayanmaz. Aynı adlı ayrı PostgreSQL örneklerinde uygulama ve platform bağlantısı birlikte açılmaz. Başarısız açılış iki havuzu da kapatır. Tek uygulama havuzu ve salt okunur replika sözleşmeleri korunur.
 - Doğrulama: 39 odaklı Kernel testi, iki PostgreSQL 19 entegrasyon testi ve atanmış veritabanı olay provası geçti. Adı aynı olan iki ayrı PostgreSQL örneği birlikte kullanılmadı. Aynı örnekte iki rol açıldı ve API, worker ve birleşik süreçler çalıştı.
 
+### P7-T16iq — Paketli Compose veritabanı kimlik bilgilerini doğrula
+
+- [x] Durum
+- Bağımlılık: P7-T16ip
+- Referans: `01 §3`, ASVS 13.2.3, ADR 1583
+- Dosyalar: Compose dağıtım provası ve ASVS kanıt haritası
+- Kabul kriterleri: İlk kurulumdaki üç farklı parola 32 baytlık kanonik Base64URL biçimindedir. Her bağlantı beklenen PostgreSQL kimliği ve rol yetkileriyle açılır. Aynı volume'larla yeniden oluşturmada aynı kanıt geçer ve kurulum dosyaları korunur. Çıktıda parola veya bağlantı adresi bulunmaz.
+- Doğrulama: Paketli PostgreSQL 19 provası iki aşamada da üç rolü doğruladı. Kurulum dosyaları, yönetici girişi ve denetim zinciri yeniden oluşturmadan sonra korundu.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.

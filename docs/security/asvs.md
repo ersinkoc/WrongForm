@@ -189,6 +189,7 @@ The session rotation check runs in both `deploy/smoke.sh --browser` and `deploy/
 | v5.0.0-12.3.1 | Open for deployments using unencrypted service connections. Optional settings protect the Caddy upstream connections and require verified PostgreSQL TLS. Other service connections and base deployment defaults require separate assessment. [HTTPS deployment guide](../../apps/docs/content/deploy/custom-domains.md) · [Database TLS guide](../operations/self-hosting.md#require-verified-postgresql-tls) |
 | v5.0.0-12.3.3 | Open for the base deployment and other internal HTTP services. Optional overlays protect Caddy application and certificate-permission traffic and PDF worker access to the renderer. [Caddy upstream TLS overlay](../../deploy/caddy/upstream-tls.yml) · [PDF renderer TLS overlay](../../deploy/docker-compose.pdf-tls.yml) |
 | v5.0.0-13.2.2 | PostgreSQL runtime connections require the configured non-superuser roles. Application and platform pools must share the same database, including when separate clusters use the same database name. The installation connection and other service accounts require separate privilege assessment. [Runtime pool tests](../../packages/kernel/src/db/pools.test.ts) · [PostgreSQL integration](../../packages/postgres/src/serve-cli.integration.test.ts) |
+| v5.0.0-13.2.3 | The packaged Compose installation tests distinct generated credentials for the installer, application and platform PostgreSQL roles. Each connection reaches the expected role before and after container recreation on retained volumes. Operator-configured external credentials require separate evidence. [Compose smoke test](../../deploy/smoke.sh) · [PostgreSQL connection check](../../deploy/check-compose-database-credentials.mjs) |
 | v5.0.0-13.2.4 | Open for deployments without an enforced egress policy. Helm can generate separate API and worker destination allowlists for a compatible CNI. Compose and infrastructure outside those workloads still need deployment controls. [Helm egress check](../../deploy/helm/check-egress.sh) · [Network connection inventory](../operations/network-connections.md) |
 | v5.0.0-13.4.2 | The production application and PDF renderer images disable signal-activated Node inspection. The package check verifies production mode, debug environment settings and inspector state, including after a signal. Separately configured services and operator overrides require their own debug-mode assessment. [Runtime package check](../../deploy/check-runtime-package.mjs) · [Signed image smoke](../../deploy/smoke-signed-images.sh) |
 | v5.0.0-14.1.1 | The bundled data inventory classifies identity, form, response, file, browser, audit, backup and integration data. Encoded values and derived copies inherit their readable content's classification. Operator-defined fields, plugins and data destinations require an installation inventory. [Data protection inventory](data-protection.md#bundled-data-and-copies) |
@@ -264,7 +265,7 @@ Run `node tooling/security/asvs-checklist.ts /path/to/ASVS-5.0.0-en-flat.json` w
 
 <!-- asvs-level-2:start -->
 
-**138 mapped, 51 tracked open, 38 not applicable, 26 awaiting assessment**
+**138 mapped, 52 tracked open, 38 not applicable, 25 awaiting assessment**
 
 | Chapter | Mapped evidence | Tracked open | Not applicable | Awaiting assessment |
 | --- | --- | --- | --- | --- |
@@ -280,7 +281,7 @@ Run `node tooling/security/asvs-checklist.ts /path/to/ASVS-5.0.0-en-flat.json` w
 | V10 | 10.1.1, 10.1.2, 10.2.1, 10.2.2, 10.5.1, 10.5.2, 10.5.3, 10.5.4 | — | 10.3.1, 10.3.2, 10.3.3, 10.3.4, 10.4.1, 10.4.2, 10.4.3, 10.4.4, 10.4.5, 10.4.6, 10.4.7, 10.4.8, 10.4.9, 10.4.10, 10.4.11, 10.5.5, 10.6.1, 10.6.2, 10.7.1, 10.7.2, 10.7.3 | — |
 | V11 | 11.1.2, 11.3.2, 11.3.3, 11.4.3 | 11.1.1, 11.2.1, 11.2.2, 11.2.3, 11.3.1, 11.4.1, 11.4.2, 11.4.4, 11.5.1, 11.6.1 | — | — |
 | V12 | 12.1.1, 12.1.2, 12.2.1, 12.3.2, 12.3.4 | 12.3.1, 12.3.3 | — | 12.1.3, 12.2.2 |
-| V13 | 13.1.1, 13.4.1, 13.4.3, 13.4.4, 13.4.5 | 13.2.2, 13.2.4, 13.4.2 | — | 13.2.1, 13.2.3, 13.2.5, 13.3.1, 13.3.2 |
+| V13 | 13.1.1, 13.4.1, 13.4.3, 13.4.4, 13.4.5 | 13.2.2, 13.2.3, 13.2.4, 13.4.2 | — | 13.2.1, 13.2.5, 13.3.1, 13.3.2 |
 | V14 | 14.3.2 | 14.1.1, 14.1.2, 14.2.1, 14.2.2, 14.2.3, 14.2.4, 14.3.1, 14.3.3 | — | — |
 | V15 | 15.1.1, 15.1.2, 15.1.3, 15.2.3 | 15.2.1, 15.2.2, 15.3.1, 15.3.2, 15.3.3, 15.3.4, 15.3.6, 15.3.7 | — | 15.3.5 |
 | V16 | 16.1.1, 16.2.1, 16.2.3, 16.2.4, 16.2.5, 16.3.1, 16.3.2, 16.3.4, 16.4.1, 16.4.2, 16.5.1, 16.5.3 | 16.2.2, 16.4.3, 16.5.2 | — | 16.3.3 |

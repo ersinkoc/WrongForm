@@ -222,6 +222,11 @@ installation_state() {
     process.stdout.write(state.digest("hex"))
   '
 }
+check_database_credentials() {
+  compose exec -T app sh -ec 'cd "$(readlink -f node_modules/@wrongform/cli)"; exec node --input-type=module' \
+    <"$directory/check-compose-database-credentials.mjs"
+}
+check_database_credentials
 installation_state >"$state/before"
 
 # Recreate the containers while retaining the installation and PostgreSQL volumes.
@@ -230,8 +235,10 @@ compose up -d --wait --wait-timeout 90
 app="http://$(compose port app 3000)"
 if [ "$mode" = "--browser-passkey" ]; then app="$WRONGFORM_PUBLIC_URL"; fi
 if [ "$mode" = "--browser-smtp" ] || [ "$mode" = "--browser-smtp-pdf" ]; then smtp_mailbox="http://$(compose port mailpit 8025)"; fi
+check_database_credentials
 installation_state >"$state/after"
 cmp -s "$state/before" "$state/after"
+printf '%s\n' 'Generated PostgreSQL connections verified before and after container recreation.'
 if [ -n "$mode" ]; then
   node "$directory/smoke-browser.mjs" login "$app" "$state/totp" "$smtp_mailbox" "$mode"
 else
