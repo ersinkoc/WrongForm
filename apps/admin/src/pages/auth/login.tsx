@@ -5,7 +5,7 @@ import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { RequestError, useAction, useApi, useResource } from '../../api.js'
 import { useMessages } from '../../i18n.js'
-import { accountSecurityPath, afterLogin, homePath, Link, localSignInDestination, loginPath, navigate, organizationSignInMode, organizationSlug, platformHomePath, workAccountTenant } from '../../router.js'
+import { accountSecurityPath, afterLogin, homePath, Link, localSignInDestination, loginPath, organizationSignInMode, organizationSlug, platformHomePath, workAccountTenant } from '../../router.js'
 import styles from '../../app.module.css'
 import { TotpChallenge } from './totp.js'
 import { PageHeading } from '../../page-heading.js'
@@ -78,8 +78,7 @@ function SignInForm({ destination, preferMagic, tenant, ssoError, continuation, 
 
   function redirect(result: LoginResult) {
     const target = localSignInDestination(destination, tenant)
-    if (result.mfaRequired) navigate(loginPath(target, { challengeId: result.challengeId }), true)
-    else window.location.replace(target)
+    window.location.replace(result.mfaRequired ? loginPath(target, { challengeId: result.challengeId }) : target)
   }
 
   function submit(event: FormEvent<HTMLFormElement>) {

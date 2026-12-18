@@ -795,6 +795,14 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Doğrulama: 41 hedefli sunucu, çekirdek ve PostgreSQL testi ile 13 Chromium yönetim testi geçti. PostgreSQL ve Chromium provası kuruluş hedefini, platform MFA devamını, önceki işler ile bağlantıları ve yetkisiz kuruluş seçiminin reddini doğruladı.
 - `dc333729` üretim imajıyla paketli SMTP provası geçti. Yeniden başlatma sonrası Mailpit bağlantısı ve MFA tamamlandığında ilk açılan `/admin/platform/tenants` sayfasına doğrudan dönüldü. [Önceki CI koşusu](https://github.com/ersinkoc/WrongForm/actions/runs/50251189645/job/154986822411)
 
+### P7-T05zg — Yerel yeniden girişte ikinci doğrulama ekranını aç
+- [x] Durum
+- Bağımlılık: P7-T05s, P7-T05va
+- Referans: §2.2, `07 §4.1`, ADR 1509, ADR 1528
+- Dosyalar: yönetim giriş ekranı ve Chromium testi
+- Kabul kriterleri: Parola veya geçiş anahtarı girişinden sonra MFA gerekiyorsa tarayıcı mevcut belgeyi doğrulama ekranıyla değiştirir. Önceki genel profil yeni ekranı atlatamaz. Kuruluş, yerel hedef yolu, sorgu ve sayfa işareti korunur.
+- Doğrulama: Düzeltmeden önce kuruluş doğrulaması ve yenilemesi aynı belge içinde kaldı. İki Chromium regresyonu şimdi yeni belgeyi ve tam dönüş yolunu doğruluyor. 27 Chromium giriş testi ile gerçek PostgreSQL üzerinde TOTP ve kuruluş MFA politikası testleri geçti.
+
 ### P7-T06 — Alan şifreleme çekirdeği
 - [x] Durum
 - Bağımlılık: Faz 6

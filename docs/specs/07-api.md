@@ -182,6 +182,8 @@ Sihirbaz POST'ta `publicUrl` alanını gönderir. Değer mutlak bir HTTP(S) orig
 
 `POST /api/v1/auth/login` başarılı doğrulamada `200` ve `{ mfaRequired: false }` veya `{ mfaRequired: true, challengeId }` döndürür. `challengeId` bekleyen oturumun kimliğidir. HTTP, doğrulanmış girişte oturum ve CSRF cookie'lerini yazar. Geçersiz kimlik `401 auth.invalid_credentials`, kota dolumu `429 rate_limited`, 16 KiB'yi aşan gövde `413 http.body_too_large` döner.
 
+Parola veya geçiş anahtarı girişinden sonra MFA gerekiyorsa yönetim tarayıcısı mevcut belgeyi doğrulama ekranıyla değiştirir. Yeni ekran oturum durumunu yeni cookie ile okur. Geçerli yerel dönüş hedefi ve kuruluş bilgisi korunur. Bkz. [ADR 1528](../adr/1528-reload-the-session-for-local-mfa.md).
+
 `POST /api/v1/auth/passkey/options` hesap tanıtıcısı almadan `{ challenge, options }` döner. `POST /api/v1/auth/passkey` aynı origin'den `{ challenge, response }` alır. Doğrulanan giriş parola girişinin oturum yanıtını ve cookie'lerini kullanır. Hatalı, süresi dolan veya tekrar kullanılan kanıt `401 auth.invalid_credentials` döndürür. Bkz. [ADR 0811](../adr/0811-passkey-primary-sign-in.md).
 
 Parola kurtarma, beş dakika geçerli ayrı bir tarayıcı çerezi ve amaca bağlı kanıt kullanır. E-posta belirteci yalnız bağlantının istemci parçasına yazılır. Başarı güncel hesap MFA kuralları ve parola politikasıyla doğrulanır. HTTP 204 yanıtı kurtarma çerezini temizler ve giriş oturumu oluşturmaz. Geçersiz, yanlış tarayıcıdan gelen veya kullanılmış kanıt aynı `401 auth.invalid_credentials` yanıtını alır. Bkz. [ADR 1185](../adr/1185-recover-local-password-with-existing-factors.md) ve [ADR 1311](../adr/1311-serve-password-recovery-proofs.md).

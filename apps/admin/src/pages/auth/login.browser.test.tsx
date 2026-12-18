@@ -64,6 +64,38 @@ test('preserves the platform destination when switching to the email method', as
   } finally { dispose() }
 })
 
+test.each(['verify', 'renew'])('opens a new MFA document after organization %s', async mode => {
+  const challengeId = 'ses_' + '0'.repeat(26)
+  const destination = '/admin/forms?view=recent#details'
+  vi.stubGlobal('fetch', vi.fn<typeof globalThis.fetch>(async url => {
+    if (url === '/api/v1/auth/providers') return Response.json({ providers: ['password'] })
+    expect(url).toBe('/api/v1/auth/login')
+    return Response.json({ mfaRequired: true, challengeId })
+  }))
+  const testPage = window.location.href
+  const navigations: { type: string; sameDocument: boolean; path: string; params: URLSearchParams }[] = []
+  function record(event: NavigateEvent) {
+    const url = new URL(event.destination.url)
+    if (url.searchParams.get('challengeId') !== challengeId) return
+    event.preventDefault()
+    navigations.push({ type: event.navigationType, sameDocument: event.destination.sameDocument, path: url.pathname, params: url.searchParams })
+  }
+  window.navigation.addEventListener('navigate', record)
+  const dispose = mount('/admin/login?' + new URLSearchParams({ [mode]: '1', tenant: 'example-org', returnTo: destination }), 'owner@example.test')
+  try {
+    await page.getByLabelText(/^Password\b/u).fill('a synthetic test password')
+    await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+    await expect.poll(() => navigations.length).toBe(1)
+    const [navigation] = navigations
+    expect(navigation).toMatchObject({ type: 'replace', sameDocument: false, path: '/admin/login' })
+    expect(navigation?.params.get('returnTo')).toBe('/admin/forms?view=recent&organization=example-org#details')
+  } finally {
+    window.navigation.removeEventListener('navigate', record)
+    if (window.location.href !== testPage) window.history.replaceState(null, '', testPage)
+    dispose()
+  }
+})
+
 test.each([
   { method: 'password available', providers: ['password'] },
   { method: 'no local provider', providers: [] },
