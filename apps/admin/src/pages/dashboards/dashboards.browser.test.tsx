@@ -26,6 +26,8 @@ const profile: AccountProfile = {
   user: { id: userId, email: 'manager@example.test', name: 'Manager', locale: 'en', isPlatformAdmin: false },
   activeTenantId: 'tenant', memberships: [], permissions: { tenant: ['analytics:manage', 'forms:read'], workspaces: {} },
 }
+const sourceForm = { id: formId, workspaceId, title: 'Help requests', slug: 'help', status: 'published',
+  draftRev: 1, currentVersionId: 'version', themeId: null, createdBy: userId, createdAt, updatedAt: createdAt }
 
 test('creates dashboard widgets, saves role sharing and preserves edits when a write conflicts', async () => {
   const previous = location.pathname + location.search + location.hash
@@ -40,6 +42,8 @@ test('creates dashboard widgets, saves role sharing and preserves edits when a w
   let saved: Dashboard | undefined
   let tag = '"initial"'
   let stale = false
+  let conflictOnWidget = false
+  let occupied: Dashboard['definition']['layout'][number] | undefined
   const widgetApi = base + '/' + dashboardId + '/widgets/'
   const formApi = '/api/v1/forms/' + formId
   const view = { id: viewId, formId, name: 'Pending reviews', visibility: 'shared',
@@ -51,8 +55,7 @@ test('creates dashboard widgets, saves role sharing and preserves edits when a w
     expect(headers.get('X-WF-Tenant')).toBe('tenant')
     if (url.pathname === '/api/v1/forms') {
       expect(url.searchParams.get('status')).toBe('published')
-      return Response.json({ items: [{ id: formId, workspaceId, title: 'Help requests', slug: 'help', status: 'published',
-        draftRev: 1, currentVersionId: 'version', themeId: null, createdBy: userId, createdAt, updatedAt: createdAt }], nextCursor: null })
+      return Response.json({ items: [sourceForm], nextCursor: null })
     }
     if (url.pathname === '/api/v1/forms/' + formId + '/analytics/responses') {
       return Response.json({ version: 3, fields: [{ id: 'nd_02', label: 'Team' }, { id: fieldId, label: 'Urgency' }],
@@ -129,6 +132,16 @@ test('creates dashboard widgets, saves role sharing and preserves edits when a w
       const body: unknown = JSON.parse(String(init.body))
       const updated = body as Dashboard['definition']
       if (updated.widgets.length > saved.definition.widgets.length) {
+        if (conflictOnWidget) {
+          conflictOnWidget = false
+          const first = saved.definition.layout[0] ?? expect.unreachable('Expected an existing widget')
+          const target = updated.layout.at(-1) ?? expect.unreachable('Expected a new widget placement')
+          occupied = { ...first, x: target.x, y: target.y }
+          saved = { ...saved, revision: String(Number(saved.revision) + 1),
+            definition: { ...saved.definition, layout: [occupied, ...saved.definition.layout.slice(1)] } }
+          tag = '"remote-widget"'
+          return Response.json({ code: 'conflict.stale' }, { status: 409 })
+        }
         const added = saved.definition.widgets.length
         const type = ['count', 'trend', 'funnel', 'distribution', 'workflow', 'saved-view'][added] ?? expect.unreachable('Unexpected widget')
         const widget = updated.widgets.at(-1) ?? expect.unreachable('Expected the new widget')
@@ -139,7 +152,11 @@ test('creates dashboard widgets, saves role sharing and preserves edits when a w
         expect(widget).toEqual({ id: expect.any(String), type: 'analytics/' + type, config })
         const size = type === 'count' ? { w: 4, h: 2 } : type === 'workflow' || type === 'saved-view' ? { w: 8, h: 5 } : { w: 6, h: 4 }
         expect(updated.layout.at(-1)).toMatchObject({ widgetId: widget.id, ...size })
+        expect(updated.layout.slice(0, -1)).toEqual(saved.definition.layout)
         expect(updated.widgets.slice(0, -1)).toEqual(saved.definition.widgets)
+        if (type === 'distribution' && occupied) {
+          expect(updated.layout.at(-1)).not.toMatchObject({ x: occupied.x, y: occupied.y })
+        }
         const revision = String(Number(saved.revision) + 1)
         saved = { ...saved, revision, definition: updated }
         tag = '"' + revision + '"'
@@ -184,6 +201,17 @@ test('creates dashboard widgets, saves role sharing and preserves edits when a w
         await page.getByRole('option', { name: 'Pending reviews · Shared' }).click()
       }
       await widget.getByRole('button', { name: 'Add widget' }).click()
+      if (distribution) {
+        const reload = widget.getByRole('button', { name: 'Reload saved dashboard' })
+        const submit = widget.getByRole('button', { name: 'Add widget' })
+        await expect.element(reload).toBeVisible()
+        await expect.element(submit).toBeDisabled()
+        await reload.click()
+        await expect.element(widget.getByRole('combobox', { name: 'Source form' })).toHaveTextContent('Help requests')
+        await expect.element(widget.getByRole('combobox', { name: 'Field', exact: true })).toHaveTextContent(distribution.field)
+        await expect.element(widget.getByRole('combobox', { name: 'Chart style' })).toHaveTextContent(distribution.chart)
+        await submit.click()
+      }
       await expect.element(widget).not.toBeInTheDocument()
     }
     await addWidget()
@@ -197,6 +225,7 @@ test('creates dashboard widgets, saves role sharing and preserves edits when a w
     const funnel = page.getByRole('list', { name: 'Conversion funnel' })
     await expect.element(funnel.getByText('50% of previous stage')).toBeVisible()
     await expect.element(funnel.getByText('52.5% of previous stage')).toBeVisible()
+    conflictOnWidget = true
     await addWidget('Choice distribution', { field: 'Urgency', chart: 'Pie chart' })
     const distribution = page.getByRole('region', { name: 'Urgency' })
     const pie = distribution.getByRole('img', { name: 'Visible choices only' })
@@ -239,5 +268,58 @@ test('creates dashboard widgets, saves role sharing and preserves edits when a w
     await expect.element(page.getByRole('button', { name: 'Response 31' }).first()).toBeVisible()
     expect(inboxRequests.map(url => [url.searchParams.get('view'), JSON.parse(url.searchParams.get('filter') ?? 'null')]))
       .toEqual([[viewId, view.query.filter]])
+  } finally { root.unmount(); host.remove(); vi.unstubAllGlobals(); history.replaceState(null, '', previous) }
+})
+
+test.each([
+  { reason: 'source moved outside the workspace', fillGrid: false, message: 'No published forms are available in this scope.' },
+  { reason: 'the grid filled up', fillGrid: true, message: 'Make room in the layout to add this widget.' },
+])('keeps the addition open but requires a valid configuration when $reason', async ({ fillGrid, message }) => {
+  const previous = location.pathname + location.search + location.hash
+  history.replaceState(null, '', '/admin/dashboards/' + dashboardId)
+  const host = document.createElement('main')
+  document.body.append(host)
+  const root = createRoot(host)
+  const i18n = createAdminI18n('en')
+  const newWorkspace = 'ws_00000000000000000000000002'
+  let saved: Dashboard = { id: dashboardId, createdBy: userId, revision: '1', createdAt, updatedAt: createdAt,
+    definition: { name: 'Support overview', widgets: [], layout: [], visibility: { kind: 'private' } } }
+  let writes = 0
+  vi.stubGlobal('fetch', vi.fn<typeof fetch>(async (input, init) => {
+    const url = new URL(String(input), location.origin)
+    if (url.pathname === '/api/v1/forms') {
+      return Response.json({ items: url.searchParams.get('workspaceId') === newWorkspace ? [] : [sourceForm], nextCursor: null })
+    }
+    if (url.pathname === base + '/widget-types') return Response.json({ items: [] })
+    if (url.pathname === base + '/' + dashboardId + '/widgets/remote') {
+      return Response.json({ kind: 'metric', metric: 'submissions', value: 42, title: 'Help requests', from: '2026-11-03', to: '2026-12-02' })
+    }
+    expect(url.pathname).toBe(base + '/' + dashboardId)
+    if (init?.method === 'PATCH') {
+      writes++
+      expect(writes).toBe(1)
+      saved = { ...saved, revision: '2', definition: fillGrid ? { ...saved.definition,
+        widgets: [{ id: 'remote', type: 'analytics/count', config: { formId, metric: 'submissions' } }],
+        layout: [{ widgetId: 'remote', x: 0, y: 0, w: 12, h: 256 }],
+      } : { ...saved.definition, workspaceId: newWorkspace } }
+      return Response.json({ code: 'conflict.stale' }, { status: 409 })
+    }
+    return Response.json(saved, { headers: { ETag: '"' + saved.revision + '"' } })
+  }))
+  flushSync(() => root.render(<I18nProvider i18n={i18n}><TenantScope profile={profile}><Dashboards /></TenantScope></I18nProvider>))
+  try {
+    await page.getByRole('button', { name: 'Add widget' }).click()
+    const widget = page.getByRole('dialog', { name: 'Add widget' })
+    const submit = widget.getByRole('button', { name: 'Add widget' })
+    await widget.getByRole('combobox', { name: 'Source form' }).click()
+    await page.getByRole('option', { name: 'Help requests' }).click()
+    await submit.click()
+    await widget.getByRole('button', { name: 'Reload saved dashboard' }).click()
+    await expect.element(widget.getByText(message)).toBeVisible()
+    await expect.element(submit).toBeDisabled()
+    await widget.getByRole('button', { name: 'Cancel' }).click()
+    await expect.element(widget).not.toBeInTheDocument()
+    if (fillGrid) await expect.element(page.getByRole('button', { name: 'Add widget' })).not.toBeInTheDocument()
+    expect(writes).toBe(1)
   } finally { root.unmount(); host.remove(); vi.unstubAllGlobals(); history.replaceState(null, '', previous) }
 })

@@ -59,6 +59,8 @@ Yönetim arayüzü görünür panoları listeler. Yeni pano özel başlar. Sahip
 
 İlk bileşen, bir formun tamamlanmış son 30 UTC günündeki görüntüleme, başlatma veya gönderim sayısını gösterir. Pano paylaşımı kaynak formun analitik izinlerini genişletmez. Çalışma alanına bağlı panolarda kaynak aynı çalışma alanında olmalıdır. Yönetim arayüzü yeni sayacı ilk boş grid konumuna yerleştirir (ADR 1414).
 
+Bileşen ekleme eski ETag ile reddedilirse diyalog seçimi korur ve kaydı durdurur. Sahip güncel panoyu yüklediğinde uygun kaynak listesi ve boş konum yeniden hesaplanır. Kaynağın kapsamı ile yerleşim uygunsa kullanıcı yeni ETag ile yeniden kaydedebilir (ADR 1482).
+
 Etkin eklentilerin doğrulanmış builder bileşenleri aynı seçicide görünür ve varsayılan boyutlarıyla yerleştirilir. Kullanıcı eklentinin ayar bileşeninde yapılandırmayı girer. Yönetim kabuğu özel sonuçları eklentinin bileşeniyle gösterir ve gerekirse düz metin özetine döner. A4 raporu bu özeti kullanır (ADR 1432).
 
 Pano sahibi kartları tam hücrelere sürükleyebilir veya odaklanan kartı ok tuşlarıyla taşıyabilir. Boyut kontrolleri aynı sınır ve çakışma kurallarını kullanır. Düzen kaydedilene kadar yalnız düzenleyicide görünür ve kayıt güncel ETag'i gerektirir (ADR 1415).
@@ -289,7 +291,7 @@ CI, derlenmiş siteyi bir alt dizinde tarayıcıyla açar. Her iki dilde rehber,
 
 ### P8-T03 — Dashboard'lar
 - [ ] Durum
-- Bağımlılık: P8-T02, P8-T03l
+- Bağımlılık: P8-T02, P8-T03l, P8-T03d1
 - Referans: §2.2
 - Dosyalar: `plugins/analytics/src/dashboards/*`
 - İş: `dashboardWidgets` registry'si, çekirdek widget'lar, grid editör (dragkit), paylaşım, zamanlanmış PDF rapor.
@@ -322,6 +324,14 @@ CI, derlenmiş siteyi bir alt dizinde tarayıcıyla açar. Her iki dilde rehber,
 - Referans: §2.2, `06`, `07 §4.10`, ADR 1414
 - Dosyalar: analitik pano bileşeni, SDK bağlamı, pano bileşen API'si ve yönetim arayüzü
 - Kabul kriterleri: Pano sahibi sayaç ekler ve gerçek günlük toplamlar kartta görünür. Paylaşılan pano okuyucusu ancak kaynak formda güncel analitik okuma yetkisi varsa sonucu alır. Kapsam dışı form ve devre dışı eklenti sonucu açığa çıkarmaz.
+
+### P8-T03d1 — Eşzamanlı pano değişiminde yeni bileşen ayarlarını koru
+- [x] Durum
+- Bağımlılık: P8-T03b, P8-T03d, P8-T03g
+- Referans: §2.2, `07 §4.10`, ADR 1412, ADR 1482
+- Dosyalar: Yönetim pano bileşeni diyaloğu ve tarayıcı testi
+- Kabul kriterleri: Eski ETag sonrası diyalog açık kalır, yeniden yükleme form, alan ve grafik seçimlerini korur. Güncel yerleşimde bir boş yer yeniden seçilir ve var olan bileşenler korunur. Kaynağın kullanım kapsamı değiştiğinde veya bileşen sığmadığında kayıt yapılamaz.
+- Doğrulama: Görsel dağılım seçimi, eşzamanlı kart taşıması, çalışma alanı değişimi ve dolu pano Chromium ile doğrulandı. Beş hedefli tarayıcı testi, iki gerçek PostgreSQL senaryosu, genel `pnpm verify` kapsamında 3.384 test ve ayrı konteynerdeki üç eklenti CLI testi geçti.
 
 ### P8-T03e — Pano düzenini sürükleme ve klavyeyle düzenle
 - [x] Durum

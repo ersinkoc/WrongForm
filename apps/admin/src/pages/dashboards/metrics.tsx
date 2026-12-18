@@ -1,4 +1,5 @@
 import { resolveText } from '@wrongform/plugin-sdk/client'
+import { WrongformApiError } from '@wrongform/sdk'
 import type { Dashboard, DashboardDistribution, DashboardMetric, DashboardPluginWidget, DashboardWidgetResult, Revision } from '@wrongform/sdk'
 import { AddIcon, Button, Card, Dialog, EmptyState, Field, Select, Skeleton } from '@wrongform/ui'
 import { useCallback, useState } from 'react'
@@ -105,10 +106,11 @@ function WidgetDialog({ record, onChange, onSaved, plugins, showBuiltIns }: Sett
   const client = useApi()
   const { definition } = record.value
   const [formId, setFormId] = useState('')
-  const pluginOptions = plugins.filter(({ defaultSize: { w, h } }) => firstFreeCell(definition.layout, w, h))
-  const [type, setType] = useState(showBuiltIns ? 'count' : pluginOptions[0]?.type ?? '')
+  const [type, setType] = useState(() => showBuiltIns ? 'count'
+    : plugins.find(({ defaultSize: { w, h } }) => firstFreeCell(definition.layout, w, h))?.type ?? '')
+  const pluginOptions = plugins.filter(({ type: option, defaultSize: { w, h } }) => option === type || firstFreeCell(definition.layout, w, h))
   const kind = builtInWidget(type) ? type : null
-  const plugin = pluginOptions.find(item => item.type === type)
+  const plugin = plugins.find(item => item.type === type)
   const registration = usePluginWidget(plugin)
   const custom = registration.kind === 'ready' && registration.value?.type === type ? registration.value : undefined
   const Inspector = custom?.inspector
@@ -120,6 +122,7 @@ function WidgetDialog({ record, onChange, onSaved, plugins, showBuiltIns }: Sett
   const [workflowId, setWorkflowId] = useState('')
   const [savedViewId, setSavedViewId] = useState('')
   const [days, setDays] = useState('30')
+  const [stale, setStale] = useState(false)
   const { busy, error, run } = useAction()
   const usingBuiltIn = kind !== null
   const load = useCallback((signal: AbortSignal) => usingBuiltIn
@@ -127,15 +130,16 @@ function WidgetDialog({ record, onChange, onSaved, plugins, showBuiltIns }: Sett
       status: 'published', ...(definition.workspaceId && { workspaceId: definition.workspaceId }),
     }), signal) : Promise.resolve([]), [client, definition.workspaceId, usingBuiltIn])
   const [forms, reload] = useResource(load)
+  const sourceForm = forms.kind === 'ready' && forms.value.some(form => form.id === formId) ? formId : ''
   const loadSources = useCallback(async (signal: AbortSignal) => {
-    if (!formId) return null
-    if (kind === 'distribution') return { kind, formId, report: await client.formAnalyticsResponses(formId, {}, signal) }
-    if (kind === 'workflow') return { kind, formId, report: await client.formAnalyticsWorkflows(formId, signal) }
-    if (kind === 'saved-view') return { kind, formId, views: await collectPages((cursor, request) => client.savedViews(formId, cursor, request), signal) }
+    if (!sourceForm) return null
+    if (kind === 'distribution') return { kind, formId: sourceForm, report: await client.formAnalyticsResponses(sourceForm, {}, signal) }
+    if (kind === 'workflow') return { kind, formId: sourceForm, report: await client.formAnalyticsWorkflows(sourceForm, signal) }
+    if (kind === 'saved-view') return { kind, formId: sourceForm, views: await collectPages((cursor, request) => client.savedViews(sourceForm, cursor, request), signal) }
     return null
-  }, [client, kind, formId])
+  }, [client, kind, sourceForm])
   const [sources, reloadSources] = useResource(loadSources)
-  const source = sources.kind === 'ready' && sources.value?.formId === formId && sources.value.kind === kind ? sources.value : null
+  const source = sources.kind === 'ready' && sources.value?.formId === sourceForm && sources.value.kind === kind ? sources.value : null
   const report = source?.kind === 'distribution' ? source.report : null
   const workflows = source?.kind === 'workflow' ? source.report.items : null
   const workflow = workflows?.find(item => item.id === workflowId) ?? workflows?.[0]
@@ -146,13 +150,13 @@ function WidgetDialog({ record, onChange, onSaved, plugins, showBuiltIns }: Sett
     ? { version: report.version, fieldId, chart } : undefined
   const size = kind ? widgetTypes[kind] : plugin?.defaultSize
   const cell = size && firstFreeCell(definition.layout, size.w, size.h)
-  const builtInConfig = !kind || !formId ? null : (() => {
+  const builtInConfig = !kind || !sourceForm || !showBuiltIns ? null : (() => {
     switch (kind) {
-      case 'distribution': return distribution ? { formId, ...distribution } : null
-      case 'workflow': return workflow ? { formId, workflowId: workflow.id, version: workflow.version, days: Number(days) } : null
-      case 'saved-view': return savedView ? { formId, viewId: savedView.id } : null
-      case 'funnel': return { formId }
-      default: return { formId, metric }
+      case 'distribution': return distribution ? { formId: sourceForm, ...distribution } : null
+      case 'workflow': return workflow ? { formId: sourceForm, workflowId: workflow.id, version: workflow.version, days: Number(days) } : null
+      case 'saved-view': return savedView ? { formId: sourceForm, viewId: savedView.id } : null
+      case 'funnel': return { formId: sourceForm }
+      default: return { formId: sourceForm, metric }
     }
   })()
   const config = kind ? builtInConfig && { value: builtInConfig }
@@ -163,13 +167,18 @@ function WidgetDialog({ record, onChange, onSaved, plugins, showBuiltIns }: Sett
     <Dialog.Description>{t(kind ? widgetTypes[kind].description : 'dashboards.extensionDescription')}</Dialog.Description>
     <form className="grid gap-4" onSubmit={event => {
       event.preventDefault()
-      if (!cell || !config) return
+      if (!cell || !config || stale) return
       void run(async () => {
         const id = crypto.randomUUID()
-        onChange(await client.updateDashboard(record.value.id, { ...definition,
-          layout: [...definition.layout, { ...cell, widgetId: id }],
-          widgets: [...definition.widgets, { id, type: kind ? 'analytics/' + kind : type, config: config.value }],
-        }, record.etag))
+        try {
+          onChange(await client.updateDashboard(record.value.id, { ...definition,
+            layout: [...definition.layout, { ...cell, widgetId: id }],
+            widgets: [...definition.widgets, { id, type: kind ? 'analytics/' + kind : type, config: config.value }],
+          }, record.etag))
+        } catch (failure) {
+          if (failure instanceof WrongformApiError && failure.code === 'conflict.stale') setStale(true)
+          throw failure
+        }
         onSaved()
       })
     }}>
@@ -182,7 +191,7 @@ function WidgetDialog({ record, onChange, onSaved, plugins, showBuiltIns }: Sett
       {forms.kind === 'loading' && <p role="status">{t('app.loading')}</p>}
       {forms.kind === 'error' && <div><RequestError error={forms.error} /><Button variant="secondary" onClick={reload}>{t('app.retry')}</Button></div>}
       {forms.kind === 'ready' && (forms.value.length > 0
-        ? <Field label={t('dashboards.sourceForm')}>{control => <Select triggerProps={control} disabled={busy} value={formId}
+        ? <Field label={t('dashboards.sourceForm')}>{control => <Select triggerProps={control} disabled={busy} value={sourceForm}
           placeholder={t('dashboards.chooseForm')} onValueChange={value => { setFormId(value); setField(''); setWorkflowId(''); setSavedViewId('') }}
           options={forms.value.map(form => ({ value: form.id, label: form.title }))} />}</Field>
         : <p className="m-0 text-sm text-(--wf-color-muted)">{t('dashboards.noSourceForms')}</p>)}
@@ -196,7 +205,7 @@ function WidgetDialog({ record, onChange, onSaved, plugins, showBuiltIns }: Sett
         onValueChange={value => {
           if (value === 'views' || value === 'starts' || value === 'submissions') setMetric(value)
         }} options={Object.entries(metricLabels).map(([value, key]) => ({ value, label: t(key) }))} />}</Field>}
-      {(kind === 'distribution' || kind === 'workflow' || kind === 'saved-view') && formId && <>
+      {(kind === 'distribution' || kind === 'workflow' || kind === 'saved-view') && sourceForm && <>
         {sources.kind === 'error' ? <div><RequestError error={sources.error} />
           <Button type="button" variant="secondary" onClick={reloadSources}>{t('app.retry')}</Button></div>
           : !source ? <p role="status">{t('app.loading')}</p>
@@ -222,11 +231,17 @@ function WidgetDialog({ record, onChange, onSaved, plugins, showBuiltIns }: Sett
       </>}
       {!cell && <p className="m-0 text-sm text-(--wf-color-muted)">{t('dashboards.noRoom')}</p>}
       <RequestError error={error} />
-      {Boolean(error) && <Button variant="secondary" className="justify-self-start" disabled={busy}
-        onClick={() => void run(async () => { onChange(await client.dashboard(record.value.id)); onSaved() })}>{t('dashboards.reload')}</Button>}
+      {stale && <Button type="button" variant="secondary" className="justify-self-start" disabled={busy}
+        onClick={() => void run(async () => {
+          const current = await client.dashboard(record.value.id)
+          reload()
+          reloadSources()
+          onChange(current)
+          setStale(false)
+        })}>{t('dashboards.reload')}</Button>}
       <div className="flex flex-wrap justify-end gap-2">
         <Dialog.Close asChild><Button type="button" variant="secondary" disabled={busy}>{t('settings.cancel')}</Button></Dialog.Close>
-        <Button type="submit" disabled={busy || !cell || !config}>{t('dashboards.addWidget')}</Button>
+        <Button type="submit" disabled={busy || stale || !cell || !config}>{t('dashboards.addWidget')}</Button>
       </div>
     </form>
   </Dialog.Content>
@@ -237,12 +252,12 @@ export function AddWidget(props: Settings) {
   const [open, setOpen] = useState(false)
   const { workspaceId, layout } = props.record.value.definition
   const canList = useWorkspacePermission('forms:read', workspaceId)
-  const showBuiltIns = canList && Boolean(firstFreeCell(layout, widgetTypes.count.w, widgetTypes.count.h))
+  const canAddBuiltIn = canList && Boolean(firstFreeCell(layout, widgetTypes.count.w, widgetTypes.count.h))
   const canAddPlugin = props.plugins.some(({ defaultSize: { w, h } }) => firstFreeCell(layout, w, h))
-  if (!showBuiltIns && !canAddPlugin) return null
+  if (!open && !canAddBuiltIn && !canAddPlugin) return null
   return <Dialog.Root open={open} onOpenChange={setOpen}>
     <Dialog.Trigger asChild><Button><AddIcon width={16} height={16} />{t('dashboards.addWidget')}</Button></Dialog.Trigger>
-    {open && <WidgetDialog {...props} showBuiltIns={showBuiltIns} onSaved={() => setOpen(false)} />}
+    {open && <WidgetDialog {...props} showBuiltIns={canList} onSaved={() => setOpen(false)} />}
   </Dialog.Root>
 }
 
