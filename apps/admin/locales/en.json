@@ -890,6 +890,7 @@
   "auth.confirmNewPassword": "Confirm new password",
   "auth.newPasswordMismatch": "Enter the same new password in both fields.",
   "auth.passwordPolicyUnavailable": "Password verification is temporarily unavailable.",
+  "auth.newPasswordContext": "Choose a password different from the app name and your email or the part before @.",
   "auth.savePassword": "Save password",
   "auth.passwordChanged": "Password updated.",
   "auth.passwordChangedAndSessionsEnded": "Password updated. Other devices were signed out.",

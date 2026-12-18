@@ -87,6 +87,12 @@ dbTest('validates and saves setup SMTP only through the available core provider'
     const headers = { 'X-WF-Setup-Key': key }
     const input = { ...account, publicUrl: installedUrl, smtp: smtpSettings }
     expect((await submit(base, {}, input)).status).toBe(403)
+    for (const password of ['  ＷＲＯＮＧＦＯＲＭ  ', account.email.toUpperCase()]) {
+      const refused = await submit(base, headers, { ...input, password })
+      expect(refused.status).toBe(422)
+      expect(await refused.json()).toMatchObject({ code: 'validation.password_context' })
+      expect(await pool.query('SELECT id FROM core.users')).toEqual([])
+    }
     const invalid = await submit(base, headers, { ...input, smtp: { ...smtpSettings, url: 'https://fixture-invalid.example.test' } })
     expect(invalid.status).toBe(422)
     const problem = await invalid.text()

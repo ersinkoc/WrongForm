@@ -38,6 +38,15 @@ The packaged limits use rolling fifteen-minute windows. The values come from the
 
 Exhausted budgets return HTTP 429 with `Retry-After`. The limiter stores keyed digests and timestamps in PostgreSQL. Attempts age out automatically and leave the account status unchanged. Repeated attempts for the same address can temporarily delay password sign-in for that address. The IP budget also includes malformed password requests. Password verification gives the same response for incorrect credentials, missing users and disabled users. Failed authentication audit entries contain the method and outcome. [Password integration test](../../packages/postgres/src/passwords.integration.test.ts) · [PostgreSQL limiter](../../packages/kernel/src/security/rate-limit.ts)
 
+## Local password policy
+
+New passwords are checked during first-administrator setup, authenticated
+password changes and authorized recovery. The complete candidate is compared
+with `WrongForm`, `Wrong Form`, the account email and its local part. The
+comparison normalizes Unicode with NFKC, trims surrounding whitespace and
+lowercases both values. Accepted passwords are hashed and verified as supplied.
+[ADR 1490](../adr/1490-reject-context-specific-local-passwords.md)
+
 ## Account recovery
 
 Keep the recovery codes issued at authenticator enrollment. Each code can satisfy the authenticator step once, after primary sign-in, and session verification rotates the session cookies. Managing a passkey requires recent authentication. TOTP removal requires an authenticated eligible account and a current authenticator code. [Authenticator and recovery codes](../../packages/postgres/src/totp.integration.test.ts) · [Passkey management](../adr/0809-passkey-registration-management.md) · [Authenticator removal](../adr/0127-totp-self-service-removal.md)

@@ -34,6 +34,7 @@ test('changes a local password from account security with keyboard access and cl
   const token = 'k'.repeat(43)
   document.cookie = `wf_csrf=${token}; path=/`
   const previous = 'Fixture current password'
+  const contextual = 'fixture-user@example.test'
   const next = '🗝'.repeat(1_024)
   const requests: unknown[] = []
   const sessionRead = vi.fn()
@@ -42,7 +43,9 @@ test('changes a local password from account security with keyboard access and cl
     expect(init?.method).toBe('POST')
     expect(new Headers(init?.headers).get('x-wf-csrf')).toBe(token)
     requests.push(JSON.parse(String(init?.body)) as unknown)
-    return requests.length === 1 ? Response.json({ code: 'validation.current_password' }, { status: 422 }) : new Response(null, { status: 204 })
+    if (requests.length === 1) return Response.json({ code: 'validation.current_password' }, { status: 422 })
+    if (requests.length === 2) return Response.json({ code: 'validation.password_context' }, { status: 422 })
+    return new Response(null, { status: 204 })
   }, sessionRead)
   try {
     const control = page.getByRole('button', { name: 'Change password' })
@@ -75,7 +78,13 @@ test('changes a local password from account security with keyboard access and cl
     await expect.element(revokeOtherSessions).not.toBeChecked()
     await save.click()
     await expect.element(dialog.getByText('The current password is incorrect.')).toBeVisible()
+    await replacement.fill(contextual)
+    await confirmation.fill(contextual)
+    await save.click()
+    await expect.element(dialog.getByRole('alert')).toHaveTextContent('Choose a password different from the app name and your email or the part before @.')
     expect(sessionRead).toHaveBeenCalledTimes(1)
+    await replacement.fill(next)
+    await confirmation.fill(next)
     await revokeOtherSessions.click()
     await save.click()
     await expect.element(page.getByText('Password updated. Other devices were signed out.')).toBeVisible()
@@ -84,6 +93,7 @@ test('changes a local password from account security with keyboard access and cl
     await expect.element(control).toHaveFocus()
     expect(requests).toEqual([
       { currentPassword: previous, newPassword: next },
+      { currentPassword: previous, newPassword: contextual },
       { currentPassword: previous, newPassword: next, revokeOtherSessions: true },
     ])
     await control.click()

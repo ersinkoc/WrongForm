@@ -307,12 +307,13 @@ export function createIdentitySessions(database: Pick<DatabasePools, 'withPlatfo
       const { currentPassword, newPassword, revokeOtherSessions } = changePasswordSchema.parse(input)
       return withSessionProof(proof, async (sql, session) => {
         if (session.mfaPending || isFederatedLogin(session.primaryMethod)) throw new WfError('auth.unauthenticated', 'Authentication is required')
-        const [account] = await sql.query("SELECT password_hash FROM core.users WHERE id = $1 AND status = 'active'", [session.userId])
+        const [account] = await sql.query("SELECT password_hash, email::text AS email FROM core.users WHERE id = $1 AND status = 'active'", [session.userId])
         const passwordHash = typeof account?.password_hash === 'string' ? account.password_hash : null
         if (!await verifyPasswordHash(currentPassword, passwordHash)) {
           throw new WfError('validation.current_password', 'The current password is incorrect')
         }
-        await writeExistingLocalPassword(sql, session.userId, newPassword)
+        if (typeof account?.email !== 'string') throw new WfError('auth.unauthenticated', 'Authentication is required')
+        await writeExistingLocalPassword(sql, session.userId, newPassword, account.email)
         await writeIdentityAudit(sql, { actorUserId: session.userId, subject: { type: 'user', id: session.userId },
           action: 'auth.password.changed', data: {} })
         if (revokeOtherSessions) {

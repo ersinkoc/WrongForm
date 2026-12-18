@@ -6,7 +6,7 @@ import { WfError } from '../errors.js'
 import { newId } from '../ids.js'
 import type { SecretStore } from '../security/secrets.js'
 import { writeIdentityAudit } from './audit.js'
-import { hashPassword, newLocalPasswordSchema, passwordCredentialsSchema } from './passwords.js'
+import { assertPasswordContext, hashPassword, newLocalPasswordSchema, passwordCredentialsSchema } from './passwords.js'
 
 const platformAdminFields = {
   email: passwordCredentialsSchema.shape.email, password: newLocalPasswordSchema, name: v.string().trim().min(1).max(160),
@@ -35,6 +35,7 @@ async function provision(input: unknown, schema: v.Schema<SetupAccount, unknown,
   const parsed = schema.safeParse(input)
   if (!parsed.success) throw new WfError('validation.platform_admin', 'Invalid platform administrator details')
   const { email, name, password, publicUrl } = parsed.data
+  assertPasswordContext(password, email)
   const hash = await hashPassword(password)
   return transaction(async sql => {
     // A competing request must read the committed account after it obtains the lock.

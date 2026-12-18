@@ -54,6 +54,9 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('changes an existing pa
     expect((await change(previous, candidates[0], 'invalid')).status).toBe(403)
     expect((await change('wrong synthetic password', candidates[0])).status).toBe(422)
     expect((await change(previous, 'short password')).status).toBe(422)
+    const refused = await change(previous, email.toUpperCase())
+    expect(refused.status).toBe(422)
+    expect(await refused.json()).toMatchObject({ code: 'validation.password_context' })
     const [first, second] = await Promise.all([change(previous, candidates[0]), change(previous, candidates[1])])
     expect([first.status, second.status].sort()).toEqual([204, 422])
     const next = candidates[first.status === 204 ? 0 : 1]

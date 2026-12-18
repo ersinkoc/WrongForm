@@ -57,7 +57,7 @@ interface TenantSecurityPolicy {
 }
 ```
 
-Yeni yerel parola etkin kuruluşların asgari uzunluklarının en büyüğünü karşılar. Eski ihlal şartı yalnız yetkili yönetici açıkça kaldırana kadar saklanır. Bkz. [ADR 0951](../../adr/0951-offline-compromised-password-list.md).
+Yeni yerel parola etkin kuruluşların asgari uzunluklarının en büyüğünü karşılar. Kurulum, parola değiştirme ve kurtarma, uygulama adı veya hesap adresinin tamamı ya da yerel bölümüyle eşleşen parolaları reddeder. Eski ihlal şartı yalnız yetkili yönetici açıkça kaldırana kadar saklanır. Bkz. [ADR 0951](../../adr/0951-offline-compromised-password-list.md) ve [ADR 1490](../../adr/1490-reject-context-specific-local-passwords.md).
 
 `auth.beforeLogin` hook'u ve kimlik middleware'i politikayı uygular. Kullanıcı oturumları listesi ve uzaktan iptal (kendi oturumları; owner tüm üyelerinkini).
 
@@ -5259,6 +5259,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Dosyalar: `apps/admin/test/e2e/company-{browser-matrix,form}.e2e.ts`
 - Kabul kriterleri: Playwright akışı önce adresin iletişim kutusuna yansıdığını, ardından kod isteğinin HTTP 204 döndürdüğünü ve kod alanının açıldığını doğrular. Test postasını yalnız bu aşamalar geçince bekler. Matris hatası tarayıcı, depolama yerleşimi ve masaüstü veya mobil aşamasını belirtir. Kod ve oturum kanıtı tanıya yazılmaz.
 - Doğrulama: Paketli Linux matrisi ortak ve atanmış yerleşimlerde 12 senaryoda 24 yanıt kaydetti. Kontrollü Edge koşusunda HTTP 503 anında raporlandı ve Mailpit sorgusu yapılmadı. Genel `pnpm verify` kapsamında 3.401 test ve ayrı konteynerdeki üç eklenti CLI testi geçti.
+
+### P7-T16hg — Bağlama özgü yerel parolaları reddet
+- [x] Durum
+- Bağımlılık: P7-T05za, P7-T16hf
+- Referans: §2.2, `07 §4.1`, ADR 0951, ADR 1185, ADR 1490
+- Dosyalar: çekirdek parola yazma ve kurulum yolları, yerelleştirilmiş yönetim mesajları, PostgreSQL kimlik testleri ve ASVS kanıtı
+- Kabul kriterleri: Kurulum, değişiklik ve kurtarma, belgelenen yerel sözcüklerle tam eşleşmeye `422` döndürür. Reddedilen işlem parola, oturum veya kurtarma kanıtını tüketmez. Başarılı giriş aynı parola baytlarını doğrular. İhlal kataloğu gerekmez.
+- Doğrulama: 41 hedefli çekirdek ve PostgreSQL testi, iki yönetim Chromium testi ve sabit katalogla ASVS denetimi geçti. Genel `pnpm verify` kapsamında 3.401 test ve ayrı konteynerdeki üç eklenti CLI testi geçti. ASVS 6.1.2 ve 6.2.11 için uygulama kanıtı kaydedildi.
 
 ## 4. Çıkış kapısı
 

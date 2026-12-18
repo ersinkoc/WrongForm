@@ -308,11 +308,15 @@ test('updates the password only with current proof and stores a hash and a secre
 
   function prepareAccount() {
     query.mockResolvedValueOnce([{ id: userId }]).mockResolvedValueOnce([{ id: sessionId }]).mockResolvedValueOnce([row])
-      .mockResolvedValueOnce([{ password_hash: stored }])
+      .mockResolvedValueOnce([{ password_hash: stored, email: 'account-fixture@example.test' }])
   }
   prepareAccount()
   await expect(sessions.changePassword(proof, { currentPassword: 'Invalid fixture password', newPassword }))
     .rejects.toMatchObject({ code: 'validation.current_password' })
+  prepareAccount()
+  await expect(sessions.changePassword(proof, { currentPassword, newPassword: ' ACCOUNT-FIXTURE ', revokeOtherSessions: true }))
+    .rejects.toMatchObject({ code: 'validation.password_context' })
+  expect(query.mock.calls.some(([sql]) => sql.includes('SET password_hash'))).toBe(false)
   prepareAccount()
   query.mockResolvedValueOnce([{ minLength: 12, requiresBreachList: true, changed: false }])
   await expect(sessions.changePassword(proof, { currentPassword, newPassword }))

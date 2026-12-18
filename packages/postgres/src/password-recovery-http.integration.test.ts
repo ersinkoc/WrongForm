@@ -57,6 +57,10 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('delivers an email-only
     expect(await extraFactor.json()).toMatchObject({ challenge: expect.not.stringContaining(payload.challenge ?? ''),
       options: { rpId: 'forms.example.test', userVerification: 'required', allowCredentials: [] } })
     expect((await post('complete', payload, unknown.headers.get('set-cookie')?.split(';')[0])).status).toBe(401)
+    const refused = await post('complete', { ...payload, newPassword: 'wrong form' }, cookie)
+    expect(refused.status).toBe(422)
+    expect(await refused.json()).toMatchObject({ code: 'validation.password_context' })
+    expect(refused.headers.getSetCookie()).toEqual([])
     const reset = await post('complete', payload, cookie)
     expect(reset.status).toBe(204)
     expect(reset.headers.getSetCookie()).toEqual(['__Host-wf_password_recovery=; Max-Age=0; Path=/; Secure; HttpOnly; SameSite=Strict'])

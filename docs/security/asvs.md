@@ -54,6 +54,8 @@ The release target is Level 2 of the [OWASP Application Security Verification St
 | v5.0.0-6.2.9 | [Local password change](../../packages/postgres/src/account-password.integration.test.ts) | A new password longer than 64 characters is accepted and verifies with its full input. |
 | v5.0.0-6.2.10 | [Local password verification](../../packages/kernel/src/identity/passwords.ts), [aged account browser sign-in](../../packages/postgres/src/setup.integration.test.ts), [local password change](../../packages/postgres/src/account-password.integration.test.ts) | The browser signs in after the account creation time is moved two years back. Voluntary password change invalidates the previous credential. |
 | v5.0.0-6.1.1 | [Sign-in attempt limits](authentication.md#attempt-limits) | The guide records fixed budgets, trusted proxy configuration, keyed storage and temporary admission restrictions. A depleted budget does not change account status. |
+| v5.0.0-6.1.2 | [Local password policy](authentication.md#local-password-policy) · [ADR 1490](../adr/1490-reject-context-specific-local-passwords.md) | The documented local list includes two product-name spellings and the account email and its local part. The policy records the comparison used for new passwords. |
+| v5.0.0-6.2.11 | [Installation setup](../../packages/postgres/src/setup.integration.test.ts), [local password change](../../packages/postgres/src/account-password.integration.test.ts), [password recovery](../../packages/postgres/src/password-recovery-http.integration.test.ts) | The three HTTP paths reject exact matches to the local context list after comparison normalization. The rejection leaves the credential or setup state intact and allows an authorized recovery to continue with a different password. |
 | v5.0.0-6.1.3 | [Management sign-in methods](authentication.md#sign-in-methods) | The inventory records primary proofs, scope and MFA rules for password, email, passkeys, OIDC and both SAML initiation paths. Other credentials are scoped to provisioning, membership activation, API calls or forms. |
 | v5.0.0-6.3.1 | [Password admission integration](../../packages/postgres/src/passwords.integration.test.ts), [trusted proxy check](../../deploy/caddy/smoke-hsts.sh) | Password login applies the documented email and IP budgets. The PostgreSQL test confirms an active account can sign in once its attempts age out. |
 | v5.0.0-6.3.2 | [Fresh installation and administrator setup](../../packages/postgres/src/setup.integration.test.ts), [CLI provisioning](../../packages/postgres/src/platform-admin.integration.test.ts) | A migrated installation starts with no user accounts. Setup and the CLI create the first administrator only through explicit provisioning. |
@@ -168,8 +170,6 @@ The session rotation check runs in both `deploy/smoke.sh --browser` and `deploy/
 | v5.0.0-5.2.2 | Fixed-format image, PDF and DOCX routes require the filename extension, declared MIME and detected type to agree. General file fields can still accept unknown formats as opaque downloads, and the application does not identify every file within an archive. [Typed upload tests](../../apps/server/src/services/files/sniff.test.ts) · [File upload policy](file-uploads.md) |
 | v5.0.0-5.4.3 | Open in the default deployment. ClamAV requires explicit configuration. Configured scans keep failed and pending respondent attachments private. [Deployment instructions](../operations/self-hosting.md#private-file-storage-and-pdf-rendering) · [Quarantine integration](../../packages/postgres/src/respondent-upload-completion.integration.test.ts) |
 | v5.0.0-6.2.4 | Open. The current policy uses the organization minimum. The common-password catalogue check remains pending. [ADR 0951](../adr/0951-offline-compromised-password-list.md) |
-| v5.0.0-6.1.2 | Open. The local password policy documents minimum length. A separate list of context-specific words has not been adopted. [ADR 0951](../adr/0951-offline-compromised-password-list.md) |
-| v5.0.0-6.2.11 | Open. Local password changes enforce the active organizations' minimum lengths. Context-specific word rejection remains unimplemented. [Local password policy](../../packages/kernel/src/identity/passwords.ts) · [ADR 0951](../adr/0951-offline-compromised-password-list.md) |
 | v5.0.0-6.2.12 | Open. The breach catalogue was deferred by the installation owner's local-policy decision. [ADR 0951](../adr/0951-offline-compromised-password-list.md) |
 | v5.0.0-6.3.3 | Open for mandatory multifactor coverage. The default installation requires MFA for platform administrators. Organization requirements can be scoped to roles and enabled methods. [Sign-in policy inventory](authentication.md#sign-in-methods) |
 | v5.0.0-6.4.4 | Open for loss of every required factor. Enrollment supplies single-use recovery codes and authenticator removal requires a current code. An account recovery process with equivalent identity proofing is pending. [Account recovery guide](authentication.md#account-recovery) |
@@ -261,7 +261,7 @@ Run `node tooling/security/asvs-checklist.ts /path/to/ASVS-5.0.0-en-flat.json` w
 
 <!-- asvs-level-2:start -->
 
-**136 mapped, 50 tracked open, 38 not applicable, 29 awaiting assessment**
+**138 mapped, 48 tracked open, 38 not applicable, 29 awaiting assessment**
 
 | Chapter | Mapped evidence | Tracked open | Not applicable | Awaiting assessment |
 | --- | --- | --- | --- | --- |
@@ -270,7 +270,7 @@ Run `node tooling/security/asvs-checklist.ts /path/to/ASVS-5.0.0-en-flat.json` w
 | V3 | 3.2.1, 3.2.2, 3.3.2, 3.3.4, 3.4.1, 3.4.2, 3.4.3, 3.4.4, 3.4.5, 3.4.6, 3.5.1, 3.5.5 | 3.3.1, 3.3.3, 3.5.4, 3.7.2 | 3.5.2 | 3.5.3, 3.7.1 |
 | V4 | 4.1.2, 4.1.3, 4.3.1, 4.4.2 | 4.1.1, 4.4.1 | 4.3.2, 4.4.3, 4.4.4 | 4.2.1 |
 | V5 | 5.1.1, 5.2.1, 5.2.3, 5.3.1, 5.3.2, 5.4.1, 5.4.2 | 5.2.2, 5.4.3 | — | — |
-| V6 | 6.1.1, 6.1.3, 6.2.1, 6.2.2, 6.2.3, 6.2.5, 6.2.6, 6.2.7, 6.2.8, 6.2.9, 6.2.10, 6.3.1, 6.3.2, 6.3.4, 6.4.1, 6.4.2, 6.4.3, 6.5.1, 6.5.2, 6.5.3, 6.5.4, 6.5.5, 6.6.2, 6.8.1, 6.8.2, 6.8.3, 6.8.4 | 6.1.2, 6.2.4, 6.2.11, 6.2.12, 6.3.3, 6.4.4 | 6.6.1, 6.6.3 | — |
+| V6 | 6.1.1, 6.1.2, 6.1.3, 6.2.1, 6.2.2, 6.2.3, 6.2.5, 6.2.6, 6.2.7, 6.2.8, 6.2.9, 6.2.10, 6.2.11, 6.3.1, 6.3.2, 6.3.4, 6.4.1, 6.4.2, 6.4.3, 6.5.1, 6.5.2, 6.5.3, 6.5.4, 6.5.5, 6.6.2, 6.8.1, 6.8.2, 6.8.3, 6.8.4 | 6.2.4, 6.2.12, 6.3.3, 6.4.4 | 6.6.1, 6.6.3 | — |
 | V7 | 7.1.1, 7.1.2, 7.1.3, 7.2.1, 7.2.2, 7.2.3, 7.2.4, 7.3.1, 7.3.2, 7.4.1, 7.4.2, 7.4.3, 7.4.4, 7.5.1, 7.5.2, 7.6.1, 7.6.2 | 7.4.5 | — | — |
 | V8 | 8.1.1, 8.1.2, 8.2.1, 8.2.2, 8.2.3, 8.3.1, 8.4.1 | — | — | — |
 | V9 | 9.1.1, 9.1.2, 9.1.3, 9.2.1, 9.2.2, 9.2.3 | 9.2.4 | — | — |

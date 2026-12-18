@@ -95,7 +95,7 @@ export function createPasswordRecovery<Factors>(database: Pick<DatabasePools, 'w
           RETURNING c.user_id`, [...keys, account.userId])
         if (!claimed) invalidRecovery()
         const { userId } = account
-        await writeExistingLocalPassword(tx, userId, newPassword)
+        await writeExistingLocalPassword(tx, userId, newPassword, account.email)
         const subject = { type: 'user', id: userId } as const
         const count = await revokeAccountSessions(tx, userId, null)
         await writeIdentityAudit(tx, { actorUserId: userId, subject, action: 'auth.password.recovered', data: { method } })

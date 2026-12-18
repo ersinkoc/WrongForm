@@ -42,6 +42,10 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('binds recovery to brow
     for (const invalid of [{ browserToken: createOpaqueToken() }, { origin: 'https://other.example.test' }, { method: 'passkey' as const }, { factors: 'bad' }]) {
       await expect(recovery.complete({ ...complete, ...invalid })).rejects.toMatchObject({ code: 'auth.invalid_credentials' })
     }
+    await expect(recovery.complete({ ...complete, newPassword: email.toUpperCase() }))
+      .rejects.toMatchObject({ code: 'validation.password_context' })
+    expect(await sessions.verify(session.token)).not.toBeNull()
+    expect(await verifier.verify({ email, password })).toBe(id)
     await pool.query("ALTER TABLE core.audit_log ADD CONSTRAINT fixture_recovery_rollback CHECK (action <> 'auth.sessions.revoked') NOT VALID")
     await expect(recovery.complete(complete)).rejects.toThrow()
     expect(await verifier.verify({ email, password })).toBe(id)

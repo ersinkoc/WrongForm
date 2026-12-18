@@ -86,8 +86,8 @@ function legacyHash(password: string): string {
   return 'scrypt$v1$' + salt.toString('base64url') + '$' + key.toString('base64url')
 }
 
-test('updates a verified legacy credential only while the stored hash is current', async () => {
-  const credentials = { email: 'person@example.test', password: 'Legacy fixture password' }
+test('upgrades a verified legacy password even when the new-password policy would refuse it', async () => {
+  const credentials = { email: 'person@example.test', password: ' WrongForm ' }
   const stored = legacyHash(credentials.password)
   const query = vi.fn<SqlExecutor['query']>().mockResolvedValueOnce([{ id: 'usr_fixture', password_hash: stored }])
     .mockImplementationOnce(async (_sql, params) => [{ password_hash: params?.[2] }])

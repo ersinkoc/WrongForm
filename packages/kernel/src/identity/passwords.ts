@@ -61,8 +61,18 @@ export async function readAccountPasswordPolicy(sql: SqlExecutor, userId: string
   return policyRow.parse(policy)
 }
 
+export function assertPasswordContext(password: string, email: string): void {
+  const normalize = (value: string) => value.normalize('NFKC').trim().toLowerCase()
+  const candidate = normalize(password)
+  const localPart = email.slice(0, email.lastIndexOf('@'))
+  if (['WrongForm', 'Wrong Form', email, localPart].some(word => normalize(word) === candidate)) {
+    throw new WfError('validation.password_context', 'Choose a password different from the application name and your sign-in address')
+  }
+}
+
 // The caller authenticates the operation and locks the active account before writing.
-export async function writeExistingLocalPassword(sql: SqlExecutor, userId: string, password: string): Promise<void> {
+export async function writeExistingLocalPassword(sql: SqlExecutor, userId: string, password: string, email: string): Promise<void> {
+  assertPasswordContext(password, email)
   const hash = await hashPassword(password)
   const length = [...password].length
   const [row] = await sql.query(`
