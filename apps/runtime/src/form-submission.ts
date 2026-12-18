@@ -1,5 +1,5 @@
 import { createRespondentClient, WrongformApiError } from '@wrongform/sdk/respondent'
-import type { RespondentPaymentIntent, RespondentSubmissionInput, RespondentSubmissionReceipt } from '@wrongform/sdk'
+import type { RecoverableRespondentPaymentIntent, RespondentSubmissionInput, RespondentSubmissionReceipt } from '@wrongform/sdk'
 import type { FormViewProps } from '@wrongform/renderer'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { captureDraft } from './draft-snapshot.js'
@@ -21,8 +21,8 @@ interface Attempt {
   readonly input: RespondentSubmissionInput
 }
 
-type RedirectCheckout = Omit<RespondentPaymentIntent, 'client'> & {
-  readonly client: Extract<RespondentPaymentIntent['client'], { kind: 'redirect' }>
+type Checkout = Omit<RecoverableRespondentPaymentIntent, 'client'> & {
+  readonly client: Exclude<RecoverableRespondentPaymentIntent['client'], { kind: 'secret' }>
 }
 
 function attemptKey(): string {
@@ -49,7 +49,7 @@ function failureMessage(error: unknown): string {
 
 export function useFormSubmission(form: PublishedForm, { id, token }: DraftSession, recordAccepted?: () => void) {
   const [state, setState] = useState<SubmissionState>({ kind: 'ready' })
-  const [reservation, setReservation] = useState<{ readonly sessionId: string; readonly checkout: RedirectCheckout }>()
+  const [reservation, setReservation] = useState<{ readonly sessionId: string; readonly checkout: Checkout }>()
   const checkout = reservation?.sessionId === id ? reservation.checkout : undefined
   const controller = useRef<AbortController | null>(null)
   const previous = useRef<Attempt | undefined>(undefined)
@@ -107,9 +107,9 @@ export function useFormSubmission(form: PublishedForm, { id, token }: DraftSessi
           return
         }
         try {
-          const payment = await client.createPaymentIntent(id, token, attempted.input.values, active.signal)
+          const payment = await client.createOrRecoverPaymentIntent(id, token, attempted.input.values, active.signal)
           if (active.signal.aborted) return
-          if (payment.client.kind === 'redirect') {
+          if (payment.client.kind !== 'secret') {
             setReservation({ sessionId: id, checkout: { ...payment, client: payment.client } })
             setState({ kind: 'ready' })
           } else {

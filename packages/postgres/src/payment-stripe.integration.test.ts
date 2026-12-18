@@ -5,9 +5,10 @@ import { join } from 'node:path'
 import { v } from '@oxog/vld'
 import { standardFunctions } from '@wrongform/engine'
 import { createIdentitySessions, createRateLimiter, createServerContext, createWrongformKernel, emptySchema, newId, parsePluginManifest,
-  runCoreMigrations, SecretKeyRing } from '@wrongform/kernel'
+  ResponseKeyRing, runCoreMigrations, SecretKeyRing, TenantResponseKeyStore } from '@wrongform/kernel'
 import { createHttpApp, createPaymentRefundRefreshRoute, createPaymentRefundRoute, createRespondentPaymentIntentRoute,
-  createRespondentPaymentQuoteRoute, createRespondentSubmitRoute, createSessionAuthenticator, createSubmissionDetailRoute,
+  createRespondentDraftRoute, createRespondentPaymentQuoteRoute, createRespondentResumeRoutes, createRespondentSubmitRoute,
+  createSessionAuthenticator, createSubmissionDetailRoute,
   identifyAccessLink, respondentCheckoutReturnRoute, startRespondentSession } from '@wrongform/server'
 import { expect, test } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
@@ -33,6 +34,7 @@ async function stripeAcceptance(apiKey: string, sandbox: boolean, loseRefundRepl
     await runCoreMigrations(pool)
     const masterKey = randomBytes(32)
     const { database, tenantId, formId, roleId, cookie, csrfToken } = await seedRealtimeForm(pool, masterKey)
+    const draftKeys = new TenantResponseKeyStore(new ResponseKeyRing(1, [{ version: 1, key: masterKey }]))
     await pool.query("UPDATE core.roles SET permissions = ARRAY['submissions:read','tenant:manage'] WHERE tenant_id = $1 AND id = $2", [tenantId, roleId])
     for (const [id, version] of Object.entries(versions)) {
       await pool.query("INSERT INTO core.plugin_installations (plugin_id,version,trust,manifest,status) VALUES ($1,$2,'core','{}','installed')", [id, version])
@@ -42,7 +44,9 @@ async function stripeAcceptance(apiKey: string, sandbox: boolean, loseRefundRepl
     const pageId = newId('pg')
     const quantityId = newId('nd')
     const paymentId = newId('nd')
-    const publication = { ...emptySchema('en'), pages: [{ id: pageId, children: [quantityId, paymentId] }], nodes: {
+    const base = emptySchema('en')
+    const publication = { ...base, settings: { ...base.settings, saveAndResume: { enabled: true, emailLink: true, ttlDays: 2 } },
+      pages: [{ id: pageId, children: [quantityId, paymentId] }], nodes: {
       [quantityId]: { id: quantityId, kind: 'field', type: 'core-fields/number', typeVersion: 1, key: 'quantity', props: {}, layout: { span: 12 } },
       [paymentId]: { id: paymentId, kind: 'field', type: pluginId + '/payment', typeVersion: 1, key: 'fee', layout: { span: 12 },
         props: { amount: 'money(quantity * 2.5, "EUR")', mode: 'capture', description: { en: 'WrongForm Stripe acceptance' } } },
@@ -57,7 +61,14 @@ async function stripeAcceptance(apiKey: string, sandbox: boolean, loseRefundRepl
     const started = await startRespondentSession({ database, location, expectedVersionId: versionId, now: new Date(), requestedLocale: null, acceptLanguage: null })
     if (started.kind !== 'started') return expect.unreachable('Could not start the checkout form session')
     const secretKeys = new SecretKeyRing(1, [{ version: 1, key: masterKey }])
-    const kernel = await createWrongformKernel({ directory: process.cwd(), database, secretKeys, plugins: [], hookLogger: { warn() {}, error() {} } })
+    let resumeToken: string | undefined
+    const kernel = await createWrongformKernel({ directory: process.cwd(), database, secretKeys, plugins: [], hookLogger: { warn() {}, error() {} },
+      platformNotify: { async send(message) {
+        const { url } = v.object({ url: v.string() }).parse(message.data)
+        resumeToken = new URL(url).hash.slice(1)
+        return { providerId: 'message' }
+      } },
+    })
     try {
       const secrets = kernel.secrets ?? expect.unreachable('Expected the tenant secret store')
       await secrets.put({ tenantId, owner: pluginId, name: 'api-key' }, apiKey)
@@ -101,11 +112,14 @@ async function stripeAcceptance(apiKey: string, sandbox: boolean, loseRefundRepl
       const { resolvePermissions } = kernel.authorization ?? expect.unreachable('Expected management authorization')
       const sessions = createIdentitySessions(database, { masterKey })
       const core = { ...kernel, configurations: { forTenant: async () => ({ mode: 'test' }) }, isCurrentPlugin: (id: string) => Object.hasOwn(versions, id) }
+      const notify = kernel.platformNotify ?? expect.unreachable('Expected the test notification channel')
       const app = createHttpApp({
         version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
         security: { requests: kernel.requests, authenticate: createSessionAuthenticator({ sessions, resolvePermissions }) },
         rateLimiter: createRateLimiter(database, { secret: masterKey }),
         routes: [createRespondentPaymentQuoteRoute({ database, kernel: core }),
+          createRespondentDraftRoute({ database, requests: kernel.requests, draftKeys }),
+          ...createRespondentResumeRoutes({ database, kernel, draftKeys, publicUrl: origin.href, delivery: { notify, ready: async () => true } }),
           createRespondentPaymentIntentRoute({ database, kernel: core, secretKeys, publicUrl: origin }),
           createRespondentSubmitRoute({ database, kernel: core, masterKey, paymentKeys: secretKeys, publicUrl: origin, guard: () => 'allow' }),
           respondentCheckoutReturnRoute, createPaymentRefundRoute(core), createPaymentRefundRefreshRoute(core), createSubmissionDetailRoute(core)],
@@ -114,7 +128,7 @@ async function stripeAcceptance(apiKey: string, sandbox: boolean, loseRefundRepl
         app.fetch(new Request(new URL(path, origin), { method: 'POST', body: JSON.stringify(body), headers: {
           ...headers, 'Content-Type': 'application/json', ...(key && { 'Idempotency-Key': key }),
         } }))
-      const respondent = { Authorization: 'Bearer ' + started.token }
+      let respondent = { Authorization: 'Bearer ' + started.token }
       const sessionPath = '/api/public/v1/sessions/' + started.session.id
       const values = { quantity: 2 }
       const quote = await post(sessionPath + '/payments/quote', { values }, respondent)
@@ -142,6 +156,26 @@ async function stripeAcceptance(apiKey: string, sandbox: boolean, loseRefundRepl
         const expired = await post(sessionPath + '/payments/intent', { values }, respondent)
         expect(expired.status).toBe(409)
         expect(await expired.json()).toMatchObject({ code: 'conflict.payment_unavailable' })
+        if (!loseRefundReply) {
+          const draft = { pageId, values }
+          const saved = await app.fetch(new Request(new URL(sessionPath + '/draft', origin), {
+            method: 'PUT', body: JSON.stringify(draft), headers: { ...respondent, 'Content-Type': 'application/json' },
+          }))
+          expect(saved.status).toBe(204)
+          expect((await post(sessionPath + '/resume-link', { email: 'resume@example.test' }, respondent)).status).toBe(204)
+          const reopened = await post('/api/public/v1/sessions/resume',
+            { token: resumeToken ?? expect.unreachable('Expected a saved draft link') }, {})
+          expect(reopened.status).toBe(200)
+          const fresh = v.object({ sessionToken: v.string(), bootstrap: v.unknown() }).parse(await reopened.json())
+          expect(fresh.bootstrap).toMatchObject({ session: { id: started.session.id }, draft })
+          expect((await post(sessionPath + '/payments/intent', { values, recoverCompleted: true }, respondent)).status).toBe(401)
+          respondent = { Authorization: 'Bearer ' + fresh.sessionToken }
+        }
+        const recovered = await post(sessionPath + '/payments/intent', { values, recoverCompleted: true }, respondent)
+        expect(recovered.status).toBe(200)
+        const verification: unknown = await recovered.json()
+        expect(verification).toMatchObject({ paymentIntentId: checkout.paymentIntentId })
+        expect(verification).toHaveProperty('client', { kind: 'verify' })
       }
       const changedPriceStatus = (await postResponse({ ...payload, values: { quantity: 1 } })).status
       expect(changedPriceStatus).toBe(402)
@@ -152,6 +186,7 @@ async function stripeAcceptance(apiKey: string, sandbox: boolean, loseRefundRepl
       const reply: unknown = await submitted.json()
       const { submissionId } = v.object({ submissionId: v.string() }).parse(reply)
       expect(await (await postResponse(payload, submitKey)).json()).toEqual(reply)
+      if (!sandbox) expect((await post(sessionPath + '/payments/intent', { values, recoverCompleted: true }, respondent)).status).toBe(409)
       const rows = await pool.query('SELECT id FROM core.submissions WHERE tenant_id = $1', [tenantId])
       expect(rows).toEqual([{ id: submissionId }])
       const responsePath = '/api/v1/submissions/' + submissionId

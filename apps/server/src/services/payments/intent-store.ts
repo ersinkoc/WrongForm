@@ -64,7 +64,8 @@ const scopeFilter = 'tenant_id = $1 AND session_id = $2 AND quote_hash = $3'
 const boundFilter = `${scopeFilter} AND provider_binding = $4`
 const checkoutDataColumns = 'checkout_data_ciphertext AS "checkoutCiphertext", checkout_data_key_version AS "checkoutKeyVersion"'
 // The provider verifies funds independently of the checkout link's deadline.
-const payableFilter = `${boundFilter} AND id = $5 AND consumed_by IS NULL AND provider_intent_id IS NOT NULL`
+const unconsumedFilter = `${boundFilter} AND consumed_by IS NULL AND provider_intent_id IS NOT NULL`
+const payableFilter = `${unconsumedFilter} AND id = $5`
 
 function scopeParameters(scope: PaymentScope, quote: PaymentQuote) {
   const { tenantId, sessionId, formId, formVersionId } = scope
@@ -158,6 +159,18 @@ export function createPaymentIntentStore(keys: SecretKeyRing) {
       const digest = scope.checkoutData && canonicalJsonHash(scope.checkoutData)
       if (!checkoutDataMatches(scope, id, payment, digest)) return null
       return { id: payment.id, providerIntentId: payment.providerIntentId }
+    },
+
+    async getExpiredCheckout(tx: SqlExecutor, scope: PaymentScope, quote: PaymentQuote) {
+      const [row] = await tx.query(`
+        SELECT id, provider_intent_id AS "providerIntentId", expires_at AS "expiresAt", ${checkoutDataColumns}
+        FROM core.payment_intents WHERE ${unconsumedFilter} AND expires_at <= statement_timestamp()`,
+      scopeParameters(scope, quote))
+      if (!row) return null
+      const payment = payableRow.extend({ expiresAt: v.date() }).parse(row)
+      const digest = scope.checkoutData && canonicalJsonHash(scope.checkoutData)
+      if (!checkoutDataMatches(scope, payment.id, payment, digest)) return null
+      return { id: payment.id, providerIntentId: payment.providerIntentId, expiresAt: payment.expiresAt }
     },
 
     async consume(tx: SqlExecutor, scope: PaymentScope, quote: PaymentQuote, intent: PayableIntent, submissionId: string): Promise<boolean> {

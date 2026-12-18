@@ -794,6 +794,8 @@ Caddy izin sorgusu `GET /api/internal/tls/allowed?domain=<hostname>` yalnız öz
 
 Ödeme bağlantısının `expiresAt` süresi dolduğunda aynı kaydın checkout bağlantısı yeniden verilmez. Özgün katılımcı oturumu geçerliyse gönderim, tamamlanmış yerel ödeme kaydının durumunu sağlayıcıdan sorgular. Yalnız aynı oturum, form yayını, hesap, tutar, para birimi ve ödeme kipine uyan doğrulama kabul edilir. Kayıt yanıtla aynı işlemde bir kez kullanılır. Bkz. [ADR 1531](../adr/1531-verify-paid-checkout-after-link-expiry.md).
 
+Özgün oturumda `POST /api/public/v1/sessions/:id/payments/intent` isteği `recoverCompleted: true` ile tamamlanmış bir ödeme arayabilir. Bağlantı süresi dolmuşsa sunucu eşleşen, tüketilmemiş kaydı ve güncel sağlayıcı sonucunu doğrular. Başarıda aynı `paymentIntentId` ve `client: { kind: 'verify' }` döner. İstemci adres veya sır almaz; yanıt normal gönderim isteğiyle doğrulanarak kaydedilir. Bekleyen veya uyuşmayan süresi dolmuş kayıt için 409 davranışı geçerlidir. Bkz. [ADR 1532](../adr/1532-recover-completed-checkout-in-the-original-session.md).
+
 `POST /api/public/v1/payments/:tenantId/:provider/webhook` etkin sağlayıcının imzalı JSON isteğini kabul eder. Geçersiz doğrulama 401, başarılı işlem, tekrar veya yok sayılan bildirim 204 döndürür. Sağlayıcı geçici olarak okunamıyorsa 503 döner. Bildirim sonucu, eşleşen kuruluş ve ödeme kaydının atanmış veritabanında kaydedilir. Bkz. [ADR 1397](../adr/1397-verify-stripe-payment-notifications.md).
 
 `payment-iyzico` için bildirim `X-IYZ-SIGNATURE-V3` taşır. İmzalı checkout sonucu henüz başarıyı kesinleştirmediyse başarı bildirimi 503 döndürür. Form yanıtının kaydı, katılımcı oturumundaki gönderim isteğiyle yapılır. Bkz. [ADR 1454](../adr/1454-verify-iyzico-hosted-payment-notifications.md).

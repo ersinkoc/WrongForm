@@ -4,7 +4,7 @@ import type { RespondentAnalyticsEvent, WorkflowActionContext, WorkflowActionInp
 import type { RespondentEditContext } from '@wrongform/schema/inbox'
 import { createWrongformRequest, json, openImagePreview, revision, WrongformApiError } from './request.js'
 import type { Revision, WrongformClientOptions } from './request.js'
-import { completedRespondentValidation, respondentBootstrap, respondentOptions, respondentPaymentIntent, respondentProofChallenge, respondentSubmissionReceipt, respondentVerification, startedRespondent } from './respondent-schemas.js'
+import { completedRespondentValidation, recoverableRespondentPaymentIntent, respondentBootstrap, respondentOptions, respondentPaymentIntent, respondentProofChallenge, respondentSubmissionReceipt, respondentVerification, startedRespondent } from './respondent-schemas.js'
 import type { RespondentDraft, RespondentProofChallenge, RespondentSubmissionInput, VerificationChannel } from './respondent-schemas.js'
 
 export { localeDirection } from '@wrongform/schema'
@@ -145,6 +145,9 @@ export function createRespondentClient(options: Pick<WrongformClientOptions, 'fe
     },
     createPaymentIntent(id: string, token: string, values: RespondentSubmissionInput['values'], signal?: AbortSignal) {
       return json(send(session(id) + '/payments/intent', 'POST', { values }, signal, bearer(token)), respondentPaymentIntent)
+    },
+    createOrRecoverPaymentIntent(id: string, token: string, values: RespondentSubmissionInput['values'], signal?: AbortSignal) {
+      return json(send(session(id) + '/payments/intent', 'POST', { values, recoverCompleted: true }, signal, bearer(token)), recoverableRespondentPaymentIntent)
     },
     async receiptDocument(id: string, token: string, submissionId: string, signal?: AbortSignal) {
       const { respondentReceiptDocumentSchema } = await import('@wrongform/schema/inbox')

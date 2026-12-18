@@ -25,9 +25,10 @@ const bootstrap: RespondentBootstrap = {
   theme: {}, messages: {}, verified: {}, initialValues: {}, lockedKeys: [], linkContext: { prefill: {}, url: {} },
 }
 
-test('can verify before a checkout click and retries with the original session and local payment ID', async () => {
+test.each(['redirect', 'verify'] as const)('can verify with the original session and payment ID (%s)', async kind => {
   const checkout = {
-    paymentIntentId: intent, client: { kind: 'redirect', url: providerUrl }, expiresAt: expiry,
+    paymentIntentId: intent, client: kind === 'redirect' ? { kind, url: providerUrl } : { kind },
+    expiresAt: kind === 'redirect' ? expiry : new Date(0).toISOString(),
     quote: { fieldId: 'nd_01', fieldPath: ['fee'], provider: 'payment-stripe/checkout', mode: 'capture',
       amountMinor: 1250, currency: 'USD', description: 'Application fee' },
   }
@@ -41,7 +42,7 @@ test('can verify before a checkout click and retries with the original session a
     expect(headers.get('Authorization')).toBe('Bearer ' + session.token)
     const body = JSON.parse(String(init?.body))
     if (path === `/api/public/v1/sessions/${session.id}/payments/intent`) {
-      expect(body).toEqual({ values: {} })
+      expect(body).toEqual({ values: {}, recoverCompleted: true })
       return Response.json(checkout)
     }
     expect(path).toBe(`/api/public/v1/sessions/${session.id}/submit`)
@@ -69,20 +70,28 @@ test('can verify before a checkout click and retries with the original session a
     await expect.element(page.getByText('$12.50')).toBeVisible()
     await expect.element(page.getByText('Application fee')).toBeVisible()
     const link = page.getByRole('link', { name: 'Open checkout' })
-    await expect.element(link).toHaveAttribute('href', providerUrl)
-    await expect.element(link).toHaveAttribute('target', '_blank')
-    await expect.element(link).toHaveAttribute('rel', 'noopener noreferrer')
     const submit = page.getByRole('button', { name: 'Verify payment and send' })
     await expect.element(submit).toBeVisible()
     const back = page.getByRole('button', { name: 'Back to answers' })
-    await expect.element(back).toBeVisible()
+    if (kind === 'redirect') {
+      await expect.element(link).toHaveAttribute('href', providerUrl)
+      await expect.element(link).toHaveAttribute('target', '_blank')
+      await expect.element(link).toHaveAttribute('rel', 'noopener noreferrer')
+      await expect.element(back).toBeVisible()
+    } else {
+      await expect.element(link).not.toBeInTheDocument()
+      await expect.element(back).not.toBeInTheDocument()
+      await expect.element(page.getByText('Your payment was found. Verify it and send your response.')).toBeVisible()
+    }
     expect(submissions).toHaveLength(1)
     await submit.click()
-    await expect.element(back).toBeDisabled()
+    if (kind === 'redirect') await expect.element(back).toBeDisabled()
     completePaymentCheck()
     await expect.element(page.getByRole('alert')).toHaveTextContent('This payment is still unconfirmed. Complete checkout and try again.')
-    await link.click()
-    await expect.element(back).not.toBeInTheDocument()
+    if (kind === 'redirect') {
+      await link.click()
+      await expect.element(back).not.toBeInTheDocument()
+    }
     await submit.click()
     await expect.element(page.getByRole('heading', { name: 'Response received' })).toBeVisible()
     expect(submissions).toEqual([

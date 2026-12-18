@@ -293,8 +293,15 @@ test.runIf(databasesEnabled).each(acceptanceCases)('$name', { timeout: sandboxEn
           expect(await expired.json()).toMatchObject({ code: 'conflict.payment_unavailable' })
           expect(initializations).toBe(1)
           fraudStatus = 0
+          const recover = () => post('payments/intent', { values: { ...buyer, quantity: 1 }, recoverCompleted: true })
+          expect((await recover()).status).toBe(409)
           expect((await submit()).status).toBe(402)
           fraudStatus = 1
+          const recovered = await recover()
+          expect(recovered.status).toBe(200)
+          const verification: unknown = await recovered.json()
+          expect(verification).toMatchObject({ paymentIntentId })
+          expect(verification).toHaveProperty('client', { kind: 'verify' })
         }
         const changedPriceStatus = (await submit(2)).status
         expect(changedPriceStatus).toBe(402)

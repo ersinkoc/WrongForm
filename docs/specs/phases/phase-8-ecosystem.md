@@ -536,6 +536,14 @@ CI, derlenmiş siteyi bir alt dizinde tarayıcıyla açar. Her iki dilde rehber,
 - Kabul kriterleri: Süresi dolan bağlantı aynı fiyat için yeniden açılmaz. Geçerli özgün form oturumunda, sağlayıcıdan yeniden doğrulanan doğru tutar ve durum aynı ödeme kaydını bir kez kullanır. Bekleyen veya uyuşmayan kanıt 402 döndürür.
 - Doğrulama: Dört kayıtlı Stripe ve iyzico senaryosunda doğru ödeme önce 402 ile reddedildi. Düzeltmeden sonra süresi dolan checkout isteği 409, bekleyen ve yanlış fiyatlı ödeme 402 döndürdü. Başarılı gönderim ve tekrarı tek makbuz ve tek yanıt üretti. Sekiz PostgreSQL ödeme testi geçti.
 
+### P8-T05ec — Açılan taslakta tamamlanmış ödemeyi yeniden bul
+- [x] Durum
+- Bağımlılık: P8-T05eb
+- Referans: §2.4, `07 §4.5–4.6`, ADR 1396, ADR 1531, ADR 1532
+- Dosyalar: katılımcı ödeme servisi, SDK, ödeme ekranı, Chromium ve PostgreSQL provaları
+- Kabul kriterleri: Özgün katılımcı oturumunda, süresi dolan ve sağlayıcıdan yeniden doğrulanan ödeme aynı fiyat ve eşlenmiş cevaplar için kendi yerel kimliğiyle bulunur. Yanıt checkout adresi içermez. Katılımcı açıkça gönderir, sunucu ödemeyi tekrar doğrular ve yalnız tek yanıt kaydeder. Bekleyen veya tüketilmiş ödeme geri verilmez.
+- Doğrulama: Stripe provası taslağı kaydedip e-posta bağlantısını açtı. Özgün oturum kimliği korundu, eski oturum anahtarı 401 döndürdü. Yeni anahtarla bulunan ödeme adres içermedi ve tek makbuzla sonuçlandı. iyzico provası bekleyen ödemeyi reddetti. On PostgreSQL testi ve iki Chromium ödeme senaryosu geçti. 50 alanlık mobil prova 115.481 bayt gzip ve 760 ms ortanca LCP ölçtü.
+
 ### P8-T05f — Stripe ödeme bildirimlerini doğrula ve işle
 - [x] Durum
 - Bağımlılık: P8-T05e
@@ -573,7 +581,7 @@ CI, derlenmiş siteyi bir alt dizinde tarayıcıyla açar. Her iki dilde rehber,
 
 ### P8-T05 — Ödeme çekirdeği ve `payment-stripe`
 - [ ] Durum
-- Bağımlılık: P8-T05eb, P8-T05i, P8-T06k
+- Bağımlılık: P8-T05ec, P8-T05i, P8-T06k
 - Referans: §2.4
 - Dosyalar: `packages/plugin-sdk/src/payments.ts`, `apps/server/src/services/payments/*`, `plugins/payment-stripe/*`
 - İş: registry, intent ucu, submit doğrulaması, webhook'lar, iade aksiyonu, CSP genişletmesi.

@@ -16,7 +16,9 @@ import { respondentPaymentQuoteSchema } from './quote.js'
 import { checkoutReturnPath } from './return-route.js'
 
 const intentResponse = v.strictObject({
-  paymentIntentId: respondentPaymentIntentIdSchema, client: checkoutClientSchema, expiresAt: v.string(), quote: respondentPaymentQuoteSchema,
+  paymentIntentId: respondentPaymentIntentIdSchema,
+  client: v.union([checkoutClientSchema, v.strictObject({ kind: v.literal('verify') })]),
+  expiresAt: v.string(), quote: respondentPaymentQuoteSchema,
 })
 
 export function createRespondentPaymentIntentRoute({ database, kernel, secretKeys, content, contactKeys, publicUrl }: {
@@ -38,7 +40,8 @@ export function createRespondentPaymentIntentRoute({ database, kernel, secretKey
   return jsonBodyRoute({
     path: '/api/public/v1/sessions/{id}/payments/intent', method: 'post', operationId: 'createRespondentPaymentIntent',
     summary: 'Create or resume a checkout for a published form payment',
-    body: v.strictObject({ values: rawRespondentValuesSchema }), maxBodyBytes: maxRespondentSubmissionBytes,
+    body: v.strictObject({ values: rawRespondentValuesSchema, recoverCompleted: v.literal(true).exactOptional() }),
+    maxBodyBytes: maxRespondentSubmissionBytes,
     parameters: [{ in: 'path', name: 'id', required: true, schema: respondentSessionIdSchema }],
     rateLimit: ({ clientIp }) => ({ namespace: 'respondent-payment-intent-ip', subject: clientIp ?? 'unavailable', limit: 30, windowMs: 60_000 }),
     responses: {
@@ -47,7 +50,7 @@ export function createRespondentPaymentIntentRoute({ database, kernel, secretKey
       410: { description: 'Form link closed' }, 422: { description: 'Payment field or amount is invalid' },
       429: { description: 'Too many requests' }, 503: { description: 'A required payment provider or form contribution is unavailable' },
     },
-  }, async ({ request, params, consumeRateLimit, customDomain }, { values }) => {
+  }, async ({ request, params, consumeRateLimit, customDomain }, { values, recoverCompleted }) => {
     const id = respondentSessionIdSchema.parse(params.id)
     const { now } = kernel.requests.require()
     const proof = await locateRespondentSession(database, id, request.headers.get('authorization'), now, customDomain?.tenantId, content !== undefined)
@@ -69,7 +72,19 @@ export function createRespondentPaymentIntentRoute({ database, kernel, secretKey
       }, options)
     const claim = await withCurrentPayment(tx => intents.claim(tx, account.scope, quote, account.createIsIdempotent))
     if (claim.kind === 'pending') throw new WfError('conflict.payment_pending', 'Checkout is being prepared. Try again shortly')
-    if (claim.kind === 'unavailable') throw new WfError('conflict.payment_unavailable', 'The previous checkout must be reconciled')
+    if (claim.kind === 'unavailable') {
+      if (recoverCompleted) {
+        const expired = await withCurrentPayment(tx => intents.getExpiredCheckout(tx, account.scope, quote))
+        if (expired && await account.verify(expired.providerIntentId)) {
+          const current = await withCurrentPayment(tx => intents.getPayable(tx, account.scope, quote, expired.id))
+          if (current?.providerIntentId === expired.providerIntentId) {
+            return jsonResponse({ paymentIntentId: expired.id, client: { kind: 'verify' }, expiresAt: expired.expiresAt.toISOString(), quote },
+              200, { 'Cache-Control': 'no-store' })
+          }
+        }
+      }
+      throw new WfError('conflict.payment_unavailable', 'The previous checkout must be reconciled')
+    }
     const checkout = claim.kind === 'ready' ? claim
       : await account.create(claim.id, prepared.returnUrl).then(result => withCurrentPayment(tx => intents.complete(tx, account.scope, quote, claim, result)))
     if (!checkout) throw new WfError('conflict.payment_stale', 'The checkout changed while contacting the payment provider')

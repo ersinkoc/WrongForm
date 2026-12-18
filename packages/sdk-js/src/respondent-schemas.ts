@@ -68,6 +68,10 @@ export const respondentPaymentIntent = v.strictObject({
   }),
 })
 export type RespondentPaymentIntent = v.infer<typeof respondentPaymentIntent>
+export const recoverableRespondentPaymentIntent = respondentPaymentIntent.extend({
+  client: v.union([respondentPaymentIntent.shape.client, v.strictObject({ kind: v.literal('verify') })]),
+})
+export type RecoverableRespondentPaymentIntent = v.infer<typeof recoverableRespondentPaymentIntent>
 
 const respondentSubmissionConfirmation = v.discriminatedUnion('kind', [
   v.object({ kind: v.literal('message'), title: v.string(), body: v.string(), showEditLink: v.boolean(), showPdfDownload: v.boolean() }),

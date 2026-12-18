@@ -225,7 +225,7 @@ export function PublishedFields({ form, title, languageControl, session, onVerif
             </div>}
           </div>}
       </div>
-      {submission.checkout && <PaymentCheckout checkout={submission.checkout} url={submission.checkout.client.url}
+      {submission.checkout && <PaymentCheckout checkout={submission.checkout}
         locale={form.locale} t={form.t} pending={pending} send={() => { void submission.send() }} reviewAnswers={submission.reviewAnswers} />}
     </>}
   </main>
