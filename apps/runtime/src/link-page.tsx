@@ -1,5 +1,5 @@
 import { Button } from '@wrongform/ui'
-import { lazy, Suspense } from 'react'
+import { lazy, Suspense, useSyncExternalStore } from 'react'
 import type { ComponentType, ReactNode } from 'react'
 
 const messages = {
@@ -31,4 +31,22 @@ export function LinkPage({ language, children }: LinkPageProps & { readonly chil
   return <Suspense fallback={<main className={layout}><p role="status">{messages[language].opening}</p></main>}>
     {children}
   </Suspense>
+}
+
+function subscribeToFragment(onChange: () => void) {
+  window.addEventListener('hashchange', onChange)
+  return () => window.removeEventListener('hashchange', onChange)
+}
+
+function readFragment() {
+  return window.location.hash.slice(1)
+}
+
+export function ProofLinkPage({ language, pathToken, children }: LinkPageProps & {
+  readonly pathToken: string | null
+  readonly children: (token: string) => ReactNode
+}) {
+  const fragment = useSyncExternalStore(subscribeToFragment, readFragment)
+  const token = pathToken ?? fragment
+  return <LinkPage key={token} language={language}>{children(token)}</LinkPage>
 }

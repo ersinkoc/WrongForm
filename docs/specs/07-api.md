@@ -1250,6 +1250,8 @@ Yanıt listesinde `workflowStatus` ve `workflowStep` geçici akış filtreleridi
 
 Takip, harici onay ve belge doğrulama bağlantılarında sayfa kodu yüklenirken diline uygun durum gösterilir. Kod yüklemesi başarısız olursa ziyaretçi aynı adresi yeniden yükleyebilir. Yenileme bağlantının yolunu, sorgusunu ve adres parçasını korur. [ADR 1540](../adr/1540-recover-respondent-link-page-loading.md)
 
+Takip ve harici onay adreslerinde aynı belge içinde bağlantı kanıtı değiştiğinde ekran güncel parçayı kullanır. Önceki bağlantının ekranı ve bekleyen okumaları kapanır. Açık onay kararları ve yorumlar yeni bağlantıya taşınmaz. Tarayıcı geçmişi bağlantıyı açarken yalnız durum veya karar bilgilerini okur. [ADR 1541](../adr/1541-refresh-public-link-views-on-fragment-navigation.md)
+
 Atanmış yanıtta durum postası güncel yanıt ve akış yayınını hedefte denetler. Birincil anahtar, alıcı kanıtını doğrular. Posta ve takip bağlantısı birincil kurulum ayarını kullanır. Bkz. [ADR 1088](../adr/1088-notify-assigned-respondents-of-status.md).
 
 Yeni tarayıcı makbuzu `locator.proof` biçiminde süre sınırı olmayan bir takip yetkisi taşır. E-posta bağlantısı `locator.expiresAt.proof` biçimindedir. İmzalı süre Unix milisaniyesi olarak yazılır ve en çok on dakikadır. Bir doğrulanmış adrese bağlı eski yalın tanıtıcı yalnız yenileme isteyebilir. Doğrulanmış adresi olmayan eski makbuzlar takipte kullanılabilir. Yenileme ucu Bearer başlığında yalın tanıtıcı ve `{}` gövdesiyle çağrılır, genel `204` döner. Uygun yanıtta yeni kanıt yalnız özgün doğrulanmış adrese gider. İstemci adres seçemez. Uç IP, yanıt ve alıcı başına sınırlıdır. Bkz. [ADR 1136](../adr/1136-scope-emailed-response-tracking.md).

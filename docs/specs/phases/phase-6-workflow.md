@@ -857,6 +857,14 @@ ALTER TABLE core.submissions ADD COLUMN tracking_token_hash text UNIQUE;
 - Kabul kriterleri: Takip, harici onay ve belge doğrulama bağlantıları, sayfa kodu yüklenirken yerelleştirilmiş durum bildirir. Sayfa modülü yüklenemezse yeniden yükleme eylemi görünür ve aynı bağlantıyı açar. Yenileme öncesi takip, onay veya doğrulama isteği gönderilmez. Katılımcı paketinin kalite hedefi karşılanır.
 - Doğrulama: Eski paket yükleme durumu provasında durdu. Düzeltilen Compose paketinde Chromium, geciktirilip kesilen takip, harici onay ve belge doğrulama modüllerinden özgün adreslere döndü. 50 alanlı mobil prova 115.814 bayt gzip ve 759 ms ortanca LCP ölçtü.
 
+### P6-T11f — Aynı sekmedeki takip ve onay bağlantılarını güncelle
+- [x] Durum
+- Bağımlılık: P6-T11e
+- Referans: §2.10, `07 §4.9`, ADR 1188, ADR 1189, ADR 1541
+- Dosyalar: katılımcı bağlantı girişleri ve paketli tarayıcı provası
+- Kabul kriterleri: Adres parçası değiştiğinde önceki yanıt veya onay içeriği kaldırılır ve güncel bağlantı okunur. Geçmiş gezinmesi geçerli bağlantıyı yeniden açar. Önceki bağlantının karar taslağı yeni bağlantıya taşınmaz. Gezinme mutasyon yapmaz. Yoldan okunan eski bağlantılar çalışmaya devam eder.
+- Doğrulama: Eski paket adres değiştikten sonra önceki takip yanıtını göstermeye devam etti. Düzeltilen Compose paketinde Chromium, yeni takip ve harici onay adreslerinde önceki içeriği gizledi. Geri gezinme özgün bağlantıları açtı, yorum geri gelmedi ve satın alma akışı ancak açık onaydan sonra tamamlandı. 50 alanlı mobil prova 115.916 bayt gzip ve 757 ms ortanca LCP ölçtü.
+
 ### P6-T12 — Inbox entegrasyonu
 - [x] Durum
 - Bağımlılık: P6-T03

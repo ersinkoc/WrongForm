@@ -250,6 +250,16 @@ export async function exercisePurchaseWorkflow({ page, browser, origin, mailbox,
         const shell = await visitor.goto(approvalUrl.href)
         markStep('open outside purchase page for amount ' + amount + ' (HTTP ' + shell?.status() + ')')
         await expect(visitor.getByRole('heading', { name: 'Outside purchase reviewer', exact: true })).toBeVisible()
+        if (amount === 10001) {
+          markStep('switch between approval links in the same tab')
+          await visitor.getByRole('textbox', { name: 'Comment', exact: true }).fill('Unsubmitted fixture comment')
+          await visitor.evaluate(() => { window.location.hash = 'X'.repeat(43) + '.' + 'Y'.repeat(43) })
+          await expect(visitor.getByRole('status')).toHaveText('This approval link is unavailable.')
+          await expect(visitor.getByRole('heading', { name: 'Outside purchase reviewer', exact: true })).toHaveCount(0)
+          await visitor.goBack()
+          await expect(visitor.getByRole('heading', { name: 'Outside purchase reviewer', exact: true })).toBeVisible()
+          await expect(visitor.getByRole('textbox', { name: 'Comment', exact: true })).toHaveValue('')
+        }
         markStep('verify opening the outside link left the purchase pending for amount ' + amount)
         expect(await awaitingOutsideDecision()).toEqual(pendingBranches)
         expect((await trackingInfo()).status.en).toBe('New')

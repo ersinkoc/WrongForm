@@ -385,6 +385,13 @@ try {
     const statusDocument = await tracking.request.get(trackingApi, { headers: { Authorization: 'Bearer ' + receipt.trackingToken } })
     expect(statusDocument.headers()['cache-control']).toBe('no-store')
     expect(Object.keys(await statusDocument.json()).sort()).toEqual(['number', 'status', 'submittedAt'])
+    step = 'read the new tracking fragment and remove the previous response'
+    await tracking.evaluate(() => { window.location.hash = 'X'.repeat(43) + '.' + 'Y'.repeat(43) })
+    await expect(tracking.getByText('New', { exact: true })).toHaveCount(0)
+    await expect(tracking.getByRole('status')).toHaveText('This tracking link is unavailable.')
+    step = 'restore the tracking response by going back'
+    await tracking.goBack()
+    await expect(tracking.getByText('New', { exact: true })).toBeVisible()
 
     step = 'start the workflow in the response inbox and verify its result'
     await page.goto(new URL('/admin/forms/' + form.id + '/submissions', origin).href)
