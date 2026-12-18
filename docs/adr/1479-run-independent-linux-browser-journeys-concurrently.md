@@ -1,6 +1,6 @@
 # ADR 1479 — Run independent Linux browser journeys concurrently
 
-Status: Accepted
+Status: Superseded by [ADR 1538](1538-sequence-linux-browser-traffic-on-one-runner.md).
 
 ## Context
 

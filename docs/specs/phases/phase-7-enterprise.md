@@ -5457,6 +5457,15 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Genel ve sağlayıcıya bağlı toplu çıkışta önceki sayfa onay anına kadar görünür. İstek beklerken ve başarısız olduğunda açık pencereler dahil gizli kalır. Hata sonrasında yeniden deneme, gerekli doğrulama ve sayfaya dönüş klavyeyle kullanılabilir. Başarıda giriş sayfasına kadar içerik gizli kalır. Başka cihaz veya hesap için oturum kapatma görünümü korunur.
 - Doğrulama: Genel, OIDC ve SAML Chromium senaryoları düzeltmeden önce başarısız oldu. 24 hedefli tarayıcı testi ve iki gerçek PostgreSQL testi geçti. Paketlenmiş yönetim uygulaması bekleyen istek sırasında hesap sayfasını gizledi, 204 yanıtından sonra giriş ekranına döndü ve diğer hesabın oturumu açık kaldı.
 
+### P7-T16ia — Linux tarayıcı provalarının ağ yaşam döngülerini sırala
+
+- [x] Durum
+- Bağımlılık: P7-T16gy, P7-T16hx
+- Referans: §2.9, `00 §6`, `02 §9`, ADR 1282, ADR 1538
+- Dosyalar: Compose dağıtım işinin CI adımları ve test konvansiyonları
+- Kabul kriterleri: Linux matrisi ve yerel Firefox aynı imajı sırayla kullanır. Yerel Firefox, matrisin Compose temizliği tamamlanınca başlar. Matris hatasında Firefox yine çalışır ve mevcut iki rapor işin hata durumunda da alınabilir. Her iki prova başarıya ulaşınca sonraki dağıtım kontrolleri çalışır.
+- Doğrulama: `552a4737` imajı ve yerelde bulunan tarayıcılarla iki gerçek Compose provası sırayla geçti. Matris 12 senaryoda 24, yerel Firefox dört senaryoda sekiz yanıtı doğruladı. `actionlint` ve altı kabuk senaryosu komut sırasını ve her hata yolunun çıkış kodunu denetledi. [Önceki CI hatası](https://github.com/ersinkoc/WrongForm/actions/runs/50285628431/job/155107986960)
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.
