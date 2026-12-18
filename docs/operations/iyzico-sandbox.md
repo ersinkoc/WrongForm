@@ -19,10 +19,15 @@ Set `WRONGFORM_IYZICO_SANDBOX_API_KEY` and `WRONGFORM_IYZICO_SANDBOX_SECRET_KEY`
 
 ```sh
 WRONGFORM_DATABASE_TESTS=1 WRONGFORM_IYZICO_SANDBOX=1 \
+  WRONGFORM_PAYMENT_SANDBOX_REPORT=/tmp/wrongform-iyzico-sandbox.json \
   pnpm exec vitest run --project node --maxWorkers=1 \
   packages/postgres/src/payment-iyzico.integration.test.ts -t 'accepts a real iyzico'
 ```
 
 Open the checkout URL from the temporary file named by the test. Complete payment within three minutes using a published iyzico test card. The test removes the file when polling ends. After verifying capture, the rehearsal records a single response and refunds 1.25 TRY and the remaining 4.00 TRY. The fixed browser POST return and signed notification handling are exercised in the recorded cases. [iyzico test cards](https://docs.iyzico.com/en/add-ons/test-cards)
 
-Record the commit, test result and date with the release evidence. Keep credentials and checkout URLs out of the evidence.
+Run the sandbox rehearsal from a clean checkout of the candidate. When the
+rehearsal and its cleanup succeed, the configured report path receives a new
+private JSON file with the commit, date, charge and refund checks. Choose an
+unused report path outside the checkout. The report excludes credentials,
+checkout URLs and provider identifiers. [Release checklist](../release/1.0-checklist.md#verify-the-payment-sandbox-reports)

@@ -557,7 +557,7 @@ CI, derlenmiş siteyi bir alt dizinde tarayıcıyla açar. Her iki dilde rehber,
 
 ### P8-T05 — Ödeme çekirdeği ve `payment-stripe`
 - [ ] Durum
-- Bağımlılık: P8-T05i
+- Bağımlılık: P8-T05i, P8-T06k
 - Referans: §2.4
 - Dosyalar: `packages/plugin-sdk/src/payments.ts`, `apps/server/src/services/payments/*`, `plugins/payment-stripe/*`
 - İş: registry, intent ucu, submit doğrulaması, webhook'lar, iade aksiyonu, CSP genişletmesi.
@@ -651,11 +651,19 @@ CI, derlenmiş siteyi bir alt dizinde tarayıcıyla açar. Her iki dilde rehber,
 
 ### P8-T06 — `payment-iyzico`
 - [ ] Durum
-- Bağımlılık: P8-T05, P8-T06j
+- Bağımlılık: P8-T05, P8-T06j, P8-T06k
 - Referans: §2.4
 - Dosyalar: `plugins/payment-iyzico/*`
 - İş: checkout form entegrasyonu, callback ve doğrulama, iade.
 - Kabul kriterleri: iyzico sandbox ile E2E.
+
+### P8-T06k — Sandbox ödeme raporlarını aday commit’e bağla
+- [x] Durum
+- Bağımlılık: P8-T05i, P8-T06j
+- Referans: §2.4, ADR 1402, ADR 1457, ADR 1498, 1.0 çıkış kontrol listesi
+- Dosyalar: Stripe ve iyzico PostgreSQL sandbox provaları, sürüm raporu denetleyicisi ve işletim kılavuzları
+- Kabul kriterleri: Yalnız tamamlanmış gerçek sandbox koşuları commit, kaynak durumu, reddedilen 402 denemeleri, tahsilat, tek yanıt kaydı ve iki başarılı iade için rapor üretir. Rapor sır, ödeme adresi veya sağlayıcı kimliği içermez. Denetleyici iki sağlayıcının aday commit’ini, tutarları, para birimini ve iade toplamlarını doğrular.
+- Doğrulama: Dört kayıtlı ödeme provası ve iki rapor denetleyicisi testi geçti. Kayıtlı provalar sandbox raporu üretmedi. Örnek rapor özel izinlerle yazıldı, kapsam dışı alanları dışarıda bıraktı ve mevcut dosyanın üzerine yazmadı. Genel `pnpm verify` kapsamında 3.411 test, ayrıca üç eklenti CLI testi ve sekiz PostgreSQL gelen kutusu testi geçti. Gerçek ödeme kanıtları P8-T05 ve P8-T06 kapsamında açık.
 
 ### P8-T07 — E-imza
 - [ ] Durum

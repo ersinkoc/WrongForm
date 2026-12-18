@@ -11,7 +11,7 @@ interface TestDatabase {
   readonly connection: Sql
 }
 
-export async function withTestDatabase(run: (database: TestDatabase) => Promise<void>, port = 5432): Promise<void> {
+export async function withTestDatabase<Result>(run: (database: TestDatabase) => Promise<Result>, port = 5432): Promise<Result> {
   const url = new URL(`postgres://wrongform:wrongform@127.0.0.1:${port}/wrongform`)
   const admin = postgres(url.href, { max: 1 })
   const name = `wf_test_${randomUUID().replaceAll('-', '')}`
@@ -21,7 +21,7 @@ export async function withTestDatabase(run: (database: TestDatabase) => Promise<
     const pool = postgresDriver({ url: url.href, max: 5 })
     const connection = postgres(url.href, { max: 2 })
     try {
-      await run({ pool, url: url.href, connection })
+      return await run({ pool, url: url.href, connection })
     } finally {
       try {
         await Promise.all([pool.close(), connection.end()])

@@ -10,6 +10,7 @@ import { createFormPublicationRoutes, createHttpApp, createPaymentRefundRefreshR
   postRespondentCheckoutReturnRoute, respondentCheckoutReturnRoute, startRespondentSession } from '@wrongform/server'
 import { expect, test } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
+import { prepareSandboxReport, sandboxPaymentDetail, sandboxRefundDetail } from './payment-sandbox-report.js'
 import { withTestDatabase } from './test-database.js'
 
 const pluginId = 'payment-iyzico'
@@ -53,6 +54,7 @@ const acceptanceCases = [
 test.runIf(databasesEnabled).each(acceptanceCases)('$name', { timeout: sandboxEnabled ? 300_000 : 35_000 },
   async ({ realSandbox, loseRefundReply }) => {
     const sandbox = realSandbox ? sandboxSettings(process.env) : undefined
+    const report = sandbox && prepareSandboxReport('iyzico')
     const { origin, apiKey, secretKey } = sandbox ?? {
       origin: fixtureOrigin, apiKey: 'sandbox-fixture-key', secretKey: 'sandbox-fixture-signing-key',
     }
@@ -60,7 +62,7 @@ test.runIf(databasesEnabled).each(acceptanceCases)('$name', { timeout: sandboxEn
     const manifest = parsePluginManifest(JSON.parse(await readFile(new URL('plugin.json', directory), 'utf8')))
     const bundle: unknown = await import(/* @vite-ignore */ new URL('server.js', directory).href)
     const { default: setup } = v.object({ default: v.custom<(context: object) => void | Promise<void>>(value => typeof value === 'function') }).parse(bundle)
-    await withTestDatabase(async ({ pool }) => {
+    const result = await withTestDatabase(async ({ pool }) => {
       await runCoreMigrations(pool)
       const masterKey = randomBytes(32)
       const { database, tenantId, formId, roleId, cookie, csrfToken } = await seedRealtimeForm(pool, masterKey)
@@ -227,8 +229,10 @@ test.runIf(databasesEnabled).each(acceptanceCases)('$name', { timeout: sandboxEn
         expect(replay.data.client.url === client.url, 'Checkout replay must reuse the hosted URL').toBe(true)
         const submit = (quantity = 1, key?: string) => post('submit', { values: { ...buyer, quantity },
           visitedPages: [pageId], clientDurationMs: 200, paymentIntentId }, key)
+        let unpaidStatus: number | undefined
         if (sandbox) {
-          expect((await submit()).status).toBe(402)
+          unpaidStatus = (await submit()).status
+          expect(unpaidStatus).toBe(402)
           const provider = kernel.registries.paymentProviders.get(pluginId + '/checkout') ?? expect.unreachable('Expected the iyzico contribution')
           const [stored] = await pool.query('SELECT provider_intent_id FROM core.payment_intents WHERE tenant_id = $1 AND id = $2', [tenantId, paymentIntentId])
           const { provider_intent_id: descriptor } = v.object({ provider_intent_id: v.string() }).parse(stored)
@@ -283,7 +287,8 @@ test.runIf(databasesEnabled).each(acceptanceCases)('$name', { timeout: sandboxEn
             .toEqual(['captured', 'failed'].map(status => ({ type: 'payment-iyzico.payment.' + status,
               data: { paymentId: paymentIntentId, submissionId: null, amountMinor: 525, currency: 'TRY' } })))
         }
-        expect((await submit(2)).status).toBe(402)
+        const changedPriceStatus = (await submit(2)).status
+        expect(changedPriceStatus).toBe(402)
         expect(await pool.query('SELECT id FROM core.submissions WHERE tenant_id = $1', [tenantId])).toEqual([])
         const submitKey = randomUUID()
         const submitted = await submit(1, submitKey)
@@ -353,12 +358,17 @@ test.runIf(databasesEnabled).each(acceptanceCases)('$name', { timeout: sandboxEn
         expect(await (await refund(125, key)).json()).toEqual(partial)
         const remaining = await refund(null)
         expect(remaining.status).toBe(200)
-        expect(await remaining.json()).toMatchObject({ amountMinor: 400, currency: 'TRY', status: 'succeeded' })
+        const remainder = sandboxRefundDetail.parse(await remaining.json())
+        expect(remainder).toEqual({ amountMinor: 400, currency: 'TRY', status: 'succeeded' })
         expect((await refund(1)).status).toBe(409)
         if (!sandbox) expect(refundPosts).toBe(2)
         const detail = await app.fetch(new Request(new URL(responsePath, origin), { headers: { Cookie: cookie } }))
         expect(detail.status).toBe(200)
-        expect(await detail.json()).toMatchObject({ payment: { amountMinor: 525, currency: 'TRY', refundedMinor: 525, status: 'refunded' } })
+        const { payment } = sandboxPaymentDetail.parse(await detail.json())
+        expect(payment).toEqual({ amountMinor: 525, currency: 'TRY', refundedMinor: 525, status: 'refunded' })
+        if (sandbox && unpaidStatus !== undefined) return { unpaidStatus, changedPriceStatus, storedResponses: rows.length,
+          payment, refunds: [sandboxRefundDetail.parse(partial), remainder] }
       } finally { await kernel.stop() }
     })
+    if (report) await report(result ?? expect.unreachable('Expected the completed sandbox evidence'))
   })

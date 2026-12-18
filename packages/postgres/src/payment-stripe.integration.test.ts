@@ -11,6 +11,7 @@ import { createHttpApp, createPaymentRefundRefreshRoute, createPaymentRefundRout
   identifyAccessLink, respondentCheckoutReturnRoute, startRespondentSession } from '@wrongform/server'
 import { expect, test } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
+import { prepareSandboxReport, sandboxPaymentDetail, sandboxRefundDetail } from './payment-sandbox-report.js'
 import { recordedStripeCheckout } from './stripe-checkout-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
 
@@ -28,7 +29,7 @@ async function stripeAcceptance(apiKey: string, sandbox: boolean, loseRefundRepl
   const manifest = parsePluginManifest(JSON.parse(await readFile(new URL('plugin.json', directory), 'utf8')))
   const bundle: unknown = await import(/* @vite-ignore */ new URL('server.js', directory).href)
   const { default: setup } = v.object({ default: v.custom<(context: object) => void | Promise<void>>(value => typeof value === 'function') }).parse(bundle)
-  await withTestDatabase(async ({ pool }) => {
+  return withTestDatabase(async ({ pool }) => {
     await runCoreMigrations(pool)
     const masterKey = randomBytes(32)
     const { database, tenantId, formId, roleId, cookie, csrfToken } = await seedRealtimeForm(pool, masterKey)
@@ -126,7 +127,8 @@ async function stripeAcceptance(apiKey: string, sandbox: boolean, loseRefundRepl
       const payload = { values, visitedPages: [pageId], clientDurationMs: 200, paymentIntentId: checkout.paymentIntentId }
       const postResponse = (body: typeof payload, key?: string) => post(sessionPath + '/submit', body, respondent, key)
       expect((await app.fetch(new Request(new URL(returnPath + '?status=paid', origin)))).status).toBe(200)
-      expect((await postResponse(payload)).status).toBe(402)
+      const unpaidStatus = (await postResponse(payload)).status
+      expect(unpaidStatus).toBe(402)
       if (sandbox) {
         const provider = kernel.registries.paymentProviders.get(pluginId + '/checkout') ?? expect.unreachable('Expected the Stripe contribution')
         const account = await kernel.requests.run({ tenantId, requestId: randomUUID(), locale: 'en', now: new Date(),
@@ -135,7 +137,8 @@ async function stripeAcceptance(apiKey: string, sandbox: boolean, loseRefundRepl
         await waitForSandboxPayment(checkout.client.url, async id => (await account.getIntent(id, AbortSignal.timeout(10_000))).status)
       }
       else recorded.complete()
-      expect((await postResponse({ ...payload, values: { quantity: 1 } })).status).toBe(402)
+      const changedPriceStatus = (await postResponse({ ...payload, values: { quantity: 1 } })).status
+      expect(changedPriceStatus).toBe(402)
       expect(await pool.query('SELECT id FROM core.submissions WHERE tenant_id = $1', [tenantId])).toEqual([])
       const submitKey = randomUUID()
       const submitted = await postResponse(payload, submitKey)
@@ -143,7 +146,8 @@ async function stripeAcceptance(apiKey: string, sandbox: boolean, loseRefundRepl
       const reply: unknown = await submitted.json()
       const { submissionId } = v.object({ submissionId: v.string() }).parse(reply)
       expect(await (await postResponse(payload, submitKey)).json()).toEqual(reply)
-      expect(await pool.query('SELECT id FROM core.submissions WHERE tenant_id = $1', [tenantId])).toEqual([{ id: submissionId }])
+      const rows = await pool.query('SELECT id FROM core.submissions WHERE tenant_id = $1', [tenantId])
+      expect(rows).toEqual([{ id: submissionId }])
       const responsePath = '/api/v1/submissions/' + submissionId
       const refundPath = responsePath + '/payment/refunds'
       const manager = { Cookie: cookie, 'X-WF-CSRF': csrfToken }
@@ -164,6 +168,7 @@ async function stripeAcceptance(apiKey: string, sandbox: boolean, loseRefundRepl
         expect(refundPosts).toBe(1)
         return
       }
+      const refunds: v.infer<typeof sandboxRefundDetail>[] = []
       for (const [requested, expected] of [[125, 125], [null, 375]] as const) {
         const key = randomUUID()
         const issued = await post(refundPath, { amountMinor: requested }, manager, key)
@@ -174,11 +179,15 @@ async function stripeAcceptance(apiKey: string, sandbox: boolean, loseRefundRepl
           await expect.poll(async () => refundSchema.parse(await (await post(refundPath + '/' + result.refundId + '/refresh', {}, manager)).json()).status,
             { timeout: 45_000, interval: 2_000 }).toBe('succeeded')
         } else expect(result.status).toBe('succeeded')
-        expect(await (await post(refundPath, { amountMinor: requested }, manager, key)).json()).toEqual({ ...result, status: 'succeeded' })
+        const replay: unknown = await (await post(refundPath, { amountMinor: requested }, manager, key)).json()
+        expect(replay).toEqual({ ...result, status: 'succeeded' })
+        refunds.push(sandboxRefundDetail.parse(replay))
       }
       const detail = await app.fetch(new Request(new URL(responsePath, origin), { headers: { Cookie: cookie } }))
       expect(detail.status).toBe(200)
-      expect(await detail.json()).toMatchObject({ payment: { amountMinor: 500, currency: 'EUR', refundedMinor: 500, status: 'refunded' } })
+      const { payment } = sandboxPaymentDetail.parse(await detail.json())
+      expect(payment).toEqual({ amountMinor: 500, currency: 'EUR', refundedMinor: 500, status: 'refunded' })
+      if (sandbox) return { unpaidStatus, changedPriceStatus, storedResponses: rows.length, payment, refunds }
     } finally { await kernel.stop() }
   })
 }
@@ -195,14 +204,16 @@ async function waitForSandboxPayment(url: string, status: (id: string) => Promis
 }
 
 test.runIf(databasesEnabled)('checks out through the Stripe adapter and refunds the recorded response balance',
-  { timeout: 35_000 }, () => stripeAcceptance('sk_test_recordedWrongformCheckout', false))
+  { timeout: 35_000 }, async () => { await stripeAcceptance('sk_test_recordedWrongformCheckout', false) })
 
 test.runIf(databasesEnabled)('keeps a single-attempt refund reserved when the provider reply is lost',
-  { timeout: 35_000 }, () => stripeAcceptance('sk_test_recordedWrongformCheckout', false, true))
+  { timeout: 35_000 }, async () => { await stripeAcceptance('sk_test_recordedWrongformCheckout', false, true) })
 
 test.runIf(databasesEnabled && process.env.WRONGFORM_STRIPE_SANDBOX === '1')('accepts a real Stripe test Checkout and refunds it',
   { timeout: 300_000 }, async () => {
     const key = process.env.WRONGFORM_STRIPE_TEST_KEY
     if (!key || !/^(?:sk|rk)_test_[A-Za-z0-9]+$/u.test(key)) throw new Error('Provide a Stripe test-mode key in WRONGFORM_STRIPE_TEST_KEY')
-    await stripeAcceptance(key, true)
+    const report = prepareSandboxReport('stripe')
+    const result = await stripeAcceptance(key, true)
+    if (report) await report(result ?? expect.unreachable('Expected the completed sandbox evidence'))
   })

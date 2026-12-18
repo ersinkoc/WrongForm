@@ -19,10 +19,15 @@ Use your own Stripe sandbox and provide its test-mode key in `WRONGFORM_STRIPE_T
 
 ```sh
 WRONGFORM_DATABASE_TESTS=1 WRONGFORM_STRIPE_SANDBOX=1 \
+  WRONGFORM_PAYMENT_SANDBOX_REPORT=/tmp/wrongform-stripe-sandbox.json \
   pnpm exec vitest run --project node --maxWorkers=1 \
   packages/postgres/src/payment-stripe.integration.test.ts -t 'accepts a real Stripe'
 ```
 
 Open the URL from the temporary file printed by the test and complete Checkout with Stripe's test card details and a synthetic email address. The harness has three minutes to see the captured payment. It checks the return handler separately because its installation URL is a fixture address. Once payment is captured, the test verifies the response and returns the test payment with two refunds. [Stripe test cards](https://docs.stripe.com/testing#cards)
 
-Record the commit, test result and date with the release evidence. Keep the key and checkout URL out of the evidence.
+Run the sandbox rehearsal from a clean checkout of the candidate. When the
+rehearsal and its cleanup succeed, the configured report path receives a new
+private JSON file with the commit, date, charge and refund checks. Choose an
+unused report path outside the checkout. The report excludes credentials,
+checkout URLs and provider identifiers. [Release checklist](../release/1.0-checklist.md#verify-the-payment-sandbox-reports)
