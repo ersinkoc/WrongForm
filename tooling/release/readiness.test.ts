@@ -388,6 +388,20 @@ describe('release candidate readiness', () => {
     expect(auditIos(null, iosReport).nativeIos.state).toBe('invalid')
   })
 
+  it('selects the latest iOS run that was not cancelled and keeps newer failures visible', () => {
+    const cancelled = { ...iosRun, id: 106, conclusion: 'cancelled' }
+    const push = { ...iosRun, event: 'push' }
+    const auditIos = (workflow_runs: unknown[], report: unknown = iosReport) =>
+      audit([run], phase7, phase8, reports, sdkDirectory, qualityDirectory, pluginDirectory, padesDirectory,
+        { response: { workflow_runs }, report }).nativeIos
+    expect(auditIos([cancelled, push])).toMatchObject({ state: 'passed', id: push.id })
+    expect(auditIos([cancelled, push], { ...iosReport, ciRunId: cancelled.id })).toMatchObject({ state: 'invalid', id: push.id })
+    expect(auditIos([cancelled])).toMatchObject({ state: 'cancelled', id: cancelled.id })
+    expect(auditIos([cancelled, { ...iosRun, id: 104, conclusion: 'failure' }, push])).toMatchObject({ state: 'failed', id: 104 })
+    expect(auditIos([cancelled, { ...iosRun, id: 104, status: 'in_progress', conclusion: null }, push]))
+      .toMatchObject({ state: 'pending', id: 104 })
+  })
+
   it('requires both PAdES profiles and the exact files from the candidate run', () => {
     const auditPades = (directory: string) => audit([run], phase7, phase8, reports, sdkDirectory, qualityDirectory, pluginDirectory, directory)
     const missing = auditPades(join(temporary, 'absent-pades'))

@@ -105,8 +105,8 @@ interface ReadinessInput {
   readonly offlineArchiveEvidence?: OfflineArchiveEvidence
 }
 
-function workflowCheck(candidate: string, repository: string, response: unknown, path: string, events: readonly string[]) {
-  const [run] = runs.parse(response).workflow_runs
+function workflowCheck(candidate: string, repository: string, run: v.infer<typeof workflowRun> | undefined,
+  path: string, events: readonly string[]) {
   if (!run) return { state: 'missing' as const }
   if (run.head_sha !== candidate || run.head_branch !== 'main' ||
       !events.includes(run.event) || run.path !== path) return { state: 'mismatch' as const }
@@ -127,10 +127,14 @@ function checkPlugins(candidate: string, repository: string, input: ReadinessInp
   return { ...run, state: catalog.state, catalog }
 }
 
-function checkOptionalWorkflow(candidate: string, repository: string, response: unknown, path: string, events: readonly string[]) {
+function checkOptionalWorkflow(candidate: string, repository: string, response: unknown, path: string, events: readonly string[],
+  { skipCancelled = false }: { readonly skipCancelled?: boolean } = {}) {
   if (response === undefined) return { state: 'missing' as const }
-  if (!runs.safeParse(response).success) return { state: 'invalid' as const }
-  return workflowCheck(candidate, repository, response, path, events)
+  const parsed = runs.safeParse(response)
+  if (!parsed.success) return { state: 'invalid' as const }
+  const available = parsed.data.workflow_runs
+  const run = skipCancelled ? available.find(item => item.status !== 'completed' || item.conclusion !== 'cancelled') ?? available[0] : available[0]
+  return workflowCheck(candidate, repository, run, path, events)
 }
 
 function checkDesktopSafari(candidate: string, runId: number | undefined, input: unknown) {
@@ -160,7 +164,7 @@ function checkNativeIos(candidate: string, repository: string, input: ReadinessI
   if (!input) return { state: 'missing' as const }
   const path = '.github/workflows/native-ios-safari.yml'
   const run = input.manualRun ? checkManualRun(repository, path, input.manualRun)
-    : checkOptionalWorkflow(candidate, repository, input.response, path, ['push', 'workflow_dispatch'])
+    : checkOptionalWorkflow(candidate, repository, input.response, path, ['push', 'workflow_dispatch'], { skipCancelled: true })
   if (run.state !== 'passed') return run
   if (input.report === undefined) return { ...run, state: 'missing' as const }
   const report = iosJourney.safeParse(input.report)
@@ -201,7 +205,7 @@ function checkHelmUpgrade(candidate: string, repository: string, input: Readines
 export function inspectReadiness(input: ReadinessInput) {
   const candidate = commit.parse(input.candidate)
   const repository = repositoryName.parse(input.repository)
-  const ci = workflowCheck(candidate, repository, input.response, '.github/workflows/ci.yml', ['push'])
+  const ci = workflowCheck(candidate, repository, runs.parse(input.response).workflow_runs[0], '.github/workflows/ci.yml', ['push'])
   const runId = 'id' in ci ? ci.id : undefined
   const desktopSafari = checkDesktopSafari(candidate, runId, input.desktopSafariReports)
   const nativeIos = checkNativeIos(candidate, repository, input.nativeIos)
