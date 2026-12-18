@@ -1232,9 +1232,17 @@ CI, derlenmiş siteyi bir alt dizinde tarayıcıyla açar. Her iki dilde rehber,
 - Kabul kriterleri: Ana dal geçmişinden seçilen aday temiz kaynakta geçici PostgreSQL üzerinde ölçülür. Küçük prova standart çalıştırıcıda 40.000 yanıt, tam prova özel çalıştırıcıda 50 milyon yanıt kullanır. Ham raporla adayın denetim sonucu saklanır. Küçük prova yalnız kısmi kanıt olarak kabul edilir.
 - Doğrulama: Temiz `6912303a` kaynağında geçici PostgreSQL 19.0 40.000 sentetik yanıtı yükledi. İlk ve devam sayfası P95 değerleri 33,33 ve 34,98 ms oldu. Ham rapor kısmi kanıt olarak doğrulandı ve tam kapasite denetimini geçmedi. İş akışı ve kabuk sözdizimi denetimleri geçti.
 
+### P8-T16t — Kapasite koşusunu sürüm adayı raporunda doğrula
+- [x] Durum
+- Bağımlılık: P8-T16s, P8-T16j
+- Referans: `00 §6`, ADR 1496, ADR 1514, ADR 1518
+- Dosyalar: sürüm adayı iş akışı, denetleyici, denetleyici testleri ve 1.0 çıkış listesi
+- Kabul kriterleri: Girilen koşu kimliği aynı reponun ana dalında elle çalıştırılan kapasite iş akışına ait olmalıdır. Başarılı koşunun ham raporu aday commit’e ve veri ölçeğine karşı doğrulanır. Küçük prova kısmi, eksik, başarısız ve geçersiz kanıt açık görünür. Otomatik kabul, kaynak ve CI kapılarının yanı sıra aynı adayın tam kapasite kanıtını gerektirir.
+- Doğrulama: 27 hedefli sürüm testi ve iş akışı denetimi geçti. [Gerçek GitHub raporu](https://github.com/ersinkoc/WrongForm/actions/runs/50255979478) 40.000 yanıtı ölçülen commit için kısmi kanıt olarak gösterdi ve başka commit için reddedildi.
+
 ### P8-T16 — 1.0 sürüm kontrol listesi
 - [ ] Durum
-- Bağımlılık: Faz 7 çıkış kapısı, P8-T01…P8-T15, P8-T16a, P8-T16b, P8-T16c, P8-T16d, P8-T16e, P8-T16f, P8-T16g, P8-T16h, P8-T16i, P8-T16j, P8-T16k, P8-T16l, P8-T16m, P8-T16n, P8-T16o, P8-T16p, P8-T16q, P8-T16r, P8-T16s
+- Bağımlılık: Faz 7 çıkış kapısı, P8-T01…P8-T15, P8-T16a, P8-T16b, P8-T16c, P8-T16d, P8-T16e, P8-T16f, P8-T16g, P8-T16h, P8-T16i, P8-T16j, P8-T16k, P8-T16l, P8-T16m, P8-T16n, P8-T16o, P8-T16p, P8-T16q, P8-T16r, P8-T16s, P8-T16t
 - Referans: §4, `00 §6`
 - Dosyalar: `docs/release/1.0-checklist.md`, `.github/workflows/release.yml`
 - İş: tüm fazların E2E paketlerinin birlikte koşusu, `00 §6` performans ölçümleri, 0.x → 1.0 yükseltme testi, güvenlik paketi tekrar koşusu, sürüm notları, imzalı imajlar ve npm yayınları.

@@ -3,6 +3,7 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { v } from '@oxog/vld'
+import { inspectCapacityEvidence } from './capacity-evidence.ts'
 import { verifyPadesEvidence } from './pades-evidence.ts'
 import { readPluginInventory, verifyPluginCatalog } from './plugin-evidence.ts'
 import type { PluginInventory } from './plugin-evidence.ts'
@@ -13,17 +14,17 @@ import { verifySdkEvidence } from './sdk-evidence.ts'
 
 const commit = v.string().regex(/^[0-9a-f]{40}$/u)
 const repositoryName = v.string().regex(/^[A-Za-z0-9-]+\/[A-Za-z0-9_.-]+$/u)
-const runs = v.object({
-  workflow_runs: v.array(v.object({
-    id: v.number().int().positive(),
-    head_sha: commit,
-    head_branch: v.string(),
-    event: v.string(),
-    path: v.string(),
-    status: v.string(),
-    conclusion: v.string().nullable(),
-  })),
+const workflowRun = v.object({
+  id: v.number().int().positive(),
+  head_sha: commit,
+  head_branch: v.string(),
+  event: v.string(),
+  path: v.string(),
+  status: v.string(),
+  conclusion: v.string().nullable(),
 })
+const runs = v.object({ workflow_runs: v.array(workflowRun) })
+const capacitySelection = v.strictObject({ runId: v.number().int().positive().max(Number.MAX_SAFE_INTEGER), run: v.unknown() })
 
 const architectures = ['arm64', 'x64'] as const
 const desktopSafariInput = v.strictObject({ arm64: v.unknown().optional(), x64: v.unknown().optional() })
@@ -89,6 +90,7 @@ interface ReadinessInput {
   readonly padesDirectory?: string
   readonly candidateSecurityReports?: CandidateSecurityReports
   readonly pluginEvidence?: { readonly directory: string; readonly inventory: PluginInventory }
+  readonly capacityEvidence?: { readonly runId: number; readonly run: unknown; readonly report?: unknown }
 }
 
 function workflowCheck(candidate: string, repository: string, response: unknown, path: string, events: readonly string[]) {
@@ -151,6 +153,20 @@ function checkNativeIos(candidate: string, repository: string, input: ReadinessI
   return { ...run, architecture, version, platformVersion, viewportWidth }
 }
 
+function checkCapacity(candidate: string, repository: string, input: ReadinessInput['capacityEvidence']) {
+  if (!input) return { state: 'missing' as const }
+  const parsed = workflowRun.safeParse(input.run)
+  if (!parsed.success) return { state: 'invalid' as const }
+  const { id, head_branch, path, event, status, conclusion } = parsed.data
+  if (id !== input.runId || head_branch !== 'main' || path !== '.github/workflows/installation-capacity.yml' ||
+      event !== 'workflow_dispatch') return { state: 'mismatch' as const }
+  const identity = { id, url: `https://github.com/${repository}/actions/runs/${id}` }
+  if (status !== 'completed') return { ...identity, state: 'pending' as const }
+  if (conclusion !== 'success') return { ...identity, state: 'failed' as const }
+  if (input.report === undefined) return { ...identity, state: 'missing' as const }
+  return { ...identity, ...inspectCapacityEvidence(input.report, candidate) }
+}
+
 export function inspectReadiness(input: ReadinessInput) {
   const candidate = commit.parse(input.candidate)
   const repository = repositoryName.parse(input.repository)
@@ -163,13 +179,16 @@ export function inspectReadiness(input: ReadinessInput) {
   const securityReports = verifySecurityEvidence(input.candidateSecurityReports, candidate, runId)
   const pades = verifyPadesEvidence(runId === undefined ? undefined : input.padesDirectory, candidate, runId)
   const plugins = checkPlugins(candidate, repository, input.pluginEvidence)
+  const capacity = checkCapacity(candidate, repository, input.capacityEvidence)
   const [security] = tasks(input.phase7, ['P7-T16'])
   const phase7Exit = securityExit(input.phase7)
   const features = tasks(input.phase8, Array.from({ length: 15 }, (_, index) => 'P8-T' + String(index + 1).padStart(2, '0')))
   const sourceAndCiPassed = ci.state === 'passed' && desktopSafari.state === 'passed' && sdk.state === 'passed' && quality.passed &&
     nativeIos.state === 'passed' && pades.state === 'passed' && plugins.state === 'passed' && securityReports.passed &&
     security?.state === 'passed' && phase7Exit.passed && features.every(task => task.state === 'passed')
-  return { candidate, sourceAndCiPassed, ci, desktopSafari, nativeIos, sdk, quality, pades, plugins, security, securityReports, phase7Exit, features }
+  const automatedAcceptancePassed = sourceAndCiPassed && capacity.state === 'passed'
+  return { candidate, sourceAndCiPassed, automatedAcceptancePassed, ci, desktopSafari, nativeIos, sdk, quality, capacity,
+    pades, plugins, security, securityReports, phase7Exit, features }
 }
 
 type ReadinessReport = ReturnType<typeof inspectReadiness>
@@ -182,6 +201,8 @@ export function markdownReport(report: ReadinessReport): string {
   const { plugins } = report
   const pluginRun = 'id' in plugins ? `[Plugin compatibility run ${plugins.id}](${plugins.url})` : 'Plugin compatibility'
   const catalog = 'catalog' in plugins ? plugins.catalog : undefined
+  const { capacity } = report
+  const capacityRun = 'id' in capacity ? `[Installation capacity run ${capacity.id}](${capacity.url})` : 'Installation capacity'
   const openFeatures = report.features.filter(task => task.state !== 'passed')
   return [
     '# WrongForm 1.0 candidate checks', '',
@@ -196,6 +217,10 @@ export function markdownReport(report: ReadinessReport): string {
       `  - \`wrongform-${name}-${sdk.version}.tgz\` · \`${digest}\``) : []),
     `- Candidate quality reports · ${report.quality.passed ? 'passed' : 'open'}`,
     ...Object.entries(report.quality.checks).map(([name, result]) => `  - ${name} · ${result.state}`),
+    `- ${capacityRun} · ${capacity.state}`,
+    ...('responses' in capacity ? [
+      `  - ${capacity.responses.toLocaleString('en-US')} responses · first page P95 ${capacity.p95Ms.first.toFixed(2)} ms · continuation P95 ${capacity.p95Ms.continuation.toFixed(2)} ms`,
+    ] : []),
     `- Candidate security reports · ${report.securityReports.passed ? 'passed' : 'open'}`,
     ...Object.entries(report.securityReports.checks).map(([name, result]) => `  - ${name} · ${result.state}`),
     `- PAdES evidence package · ${report.pades.state}`,
@@ -209,6 +234,7 @@ export function markdownReport(report: ReadinessReport): string {
     ...openFeatures.map(task => `  - ${task.id} · ${task.state}`),
     '',
     report.sourceAndCiPassed ? 'Source and CI gates passed.' : 'Source or CI gates are open.',
+    report.automatedAcceptancePassed ? 'Automated acceptance passed.' : 'Automated acceptance is open.',
     'See the release checklist for the other acceptance and publication evidence.', '',
   ].join('\n')
 }
@@ -224,13 +250,24 @@ function loadDesktopSafari(directory: string) {
     [architecture, loadEvidence(join(directory, architecture, 'wrongform-native-safari.json'))]))
 }
 
+function loadCapacity(directory: string): NonNullable<ReadinessInput['capacityEvidence']> | undefined {
+  const input = loadEvidence(join(directory, 'capacity-run.json'))
+  if (input === undefined) return undefined
+  const selected = capacitySelection.safeParse(input)
+  if (!selected.success) return { runId: 0, run: null }
+  const { runId, run } = selected.data
+  return { runId, run, report: loadEvidence(join(directory, 'wrongform-capacity.json')) }
+}
+
 function main(args: readonly string[]) {
-  const [sha, repository, runsPath, reportPath, safariDirectory, sdkDirectory, qualityDirectory, pluginDirectory, padesDirectory, iosDirectory, securityDirectory, extra] = args
+  const [sha, repository, runsPath, reportPath, safariDirectory, sdkDirectory, qualityDirectory, pluginDirectory, padesDirectory,
+    iosDirectory, securityDirectory, capacityDirectory, extra] = args
   if (!sha || !repository || !runsPath || extra !== undefined) {
-    throw new Error('Usage: node tooling/release/readiness.ts COMMIT OWNER/REPO CI_RUNS_JSON [REPORT_JSON] [SAFARI_ARTIFACTS_DIR] [SDK_ARTIFACTS_DIR] [QUALITY_ARTIFACTS_DIR] [PLUGIN_ARTIFACTS_DIR] [PADES_ARTIFACTS_DIR] [IOS_ARTIFACTS_DIR] [SECURITY_ARTIFACTS_DIR]')
+    throw new Error('Usage: node tooling/release/readiness.ts COMMIT OWNER/REPO CI_RUNS_JSON [REPORT_JSON] [SAFARI_ARTIFACTS_DIR] [SDK_ARTIFACTS_DIR] [QUALITY_ARTIFACTS_DIR] [PLUGIN_ARTIFACTS_DIR] [PADES_ARTIFACTS_DIR] [IOS_ARTIFACTS_DIR] [SECURITY_ARTIFACTS_DIR] [CAPACITY_ARTIFACTS_DIR]')
   }
   const candidate = commit.parse(sha)
   const spec = (file: string) => execFileSync('git', ['show', `${candidate}:docs/specs/phases/${file}`], { encoding: 'utf8' })
+  const capacityEvidence = capacityDirectory ? loadCapacity(capacityDirectory) : undefined
   const report = inspectReadiness({
     candidate, repository, response: JSON.parse(readFileSync(runsPath, 'utf8')),
     phase7: spec('phase-7-enterprise.md'), phase8: spec('phase-8-ecosystem.md'),
@@ -248,10 +285,11 @@ function main(args: readonly string[]) {
       authorization: loadEvidence(join(securityDirectory, 'wrongform-authorization-evidence.json')),
     } }),
     ...(pluginDirectory && { pluginEvidence: { directory: pluginDirectory, inventory: readPluginInventory(candidate) } }),
+    ...(capacityEvidence && { capacityEvidence }),
   })
   if (reportPath) writeFileSync(reportPath, JSON.stringify(report, null, 2) + '\n')
   process.stdout.write(markdownReport(report))
-  if (!report.sourceAndCiPassed) process.exitCode = 1
+  if (!report.automatedAcceptancePassed) process.exitCode = 1
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) main(process.argv.slice(2))

@@ -142,11 +142,52 @@ function preparePadesFixture(directory: string, identity: { commit?: string; ciR
 
 const audit = (workflow_runs: unknown[] = [run], security = phase7, features = phase8, desktopSafariReports: unknown = reports,
   sdk = sdkDirectory, quality = qualityDirectory, plugins = pluginDirectory, pades = padesDirectory,
-  nativeIos = iosEvidence, candidateSecurityReports = prepareSecurityFixture()) => inspectReadiness({ candidate, repository,
+  nativeIos = iosEvidence, candidateSecurityReports = prepareSecurityFixture(),
+  capacityEvidence?: { readonly runId: number; readonly run: unknown; readonly report?: unknown }) => inspectReadiness({ candidate, repository,
   phase7: security, phase8: features, response: { workflow_runs }, desktopSafariReports, sdkDirectory: sdk, qualityDirectory: quality,
-  pluginEvidence: { directory: plugins, inventory: pluginInventory }, padesDirectory: pades, nativeIos, candidateSecurityReports })
+  pluginEvidence: { directory: plugins, inventory: pluginInventory }, padesDirectory: pades, nativeIos, candidateSecurityReports,
+  ...(capacityEvidence && { capacityEvidence }) })
 
 describe('release candidate readiness', () => {
+  const capacityRun = { ...run, id: 104, head_sha: 'b'.repeat(40), event: 'workflow_dispatch',
+    path: '.github/workflows/installation-capacity.yml' }
+  const measurement = { mode: 'full', status: 'measured', headSha: candidate, sourceClean: true,
+    organizations: 1_000, versions: 100_000, responses: 50_000_000, measuredFormResponses: 1_000_000,
+    postgres: '19.0', databaseBytes: 100_000_000_000, p95Ms: { first: 20, continuation: 30 },
+    samplesMs: { first: Array<number>(20).fill(20), continuation: Array<number>(20).fill(30) } }
+  const auditCapacity = (workflowRun: unknown, report?: unknown) =>
+    audit(undefined, undefined, undefined, undefined, undefined, undefined, undefined,
+      undefined, undefined, undefined, { runId: capacityRun.id, run: workflowRun, report })
+
+  it('accepts a measured full capacity run whose checkout matches the selected candidate', () => {
+    const report = auditCapacity(capacityRun, measurement)
+    expect(report.sourceAndCiPassed).toBe(true)
+    expect(report.automatedAcceptancePassed).toBe(true)
+    expect(report.capacity).toMatchObject({ state: 'passed', id: 104, responses: 50_000_000 })
+    expect(markdownReport(report)).toContain('[Installation capacity run 104](https://github.com/ersinkoc/WrongForm/actions/runs/104) · passed')
+  })
+
+  it('keeps acceptance open for absent, partial, unrelated, unsuccessful, or invalid capacity evidence', () => {
+    expect(audit()).toMatchObject({ automatedAcceptancePassed: false, capacity: { state: 'missing' } })
+    const cases = [
+      [capacityRun, undefined, 'missing'],
+      [capacityRun, { ...measurement, mode: 'smoke', organizations: 4, versions: 12, responses: 40_000,
+        measuredFormResponses: 10_000 }, 'partial'],
+      [capacityRun, { ...measurement, headSha: capacityRun.head_sha }, 'mismatch'],
+      [{ ...capacityRun, id: 105 }, measurement, 'mismatch'],
+      [{ ...capacityRun, head_branch: 'review' }, measurement, 'mismatch'],
+      [{ ...capacityRun, event: 'push' }, measurement, 'mismatch'],
+      [{ ...capacityRun, path: run.path }, measurement, 'mismatch'],
+      [{ ...capacityRun, conclusion: 'failure' }, measurement, 'failed'],
+      [{ ...capacityRun, status: 'queued', conclusion: null }, measurement, 'pending'],
+      [capacityRun, { ...measurement, p95Ms: { first: 10, continuation: 30 } }, 'invalid'],
+    ] as const
+    for (const [workflowRun, raw, state] of cases) {
+      expect(auditCapacity(workflowRun, raw)).toMatchObject({
+        sourceAndCiPassed: true, automatedAcceptancePassed: false, capacity: { state },
+      })
+    }
+  })
   beforeAll(() => {
     temporary = mkdtempSync(join(tmpdir(), 'wrongform-release-evidence-'))
     sdkDirectory = join(temporary, 'candidate')

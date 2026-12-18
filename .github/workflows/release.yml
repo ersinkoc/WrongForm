@@ -7,6 +7,10 @@ on:
         description: Full commit SHA from main history (leave empty for the current main commit)
         type: string
         required: false
+      capacity_run:
+        description: Installation capacity run ID for the candidate
+        type: string
+        required: false
 
 permissions:
   contents: read
@@ -98,6 +102,30 @@ jobs:
               --name wrongform-plugin-directory --dir "$RUNNER_TEMP/plugins" ||
               printf 'Plugin directory unavailable in run %s.\n' "$plugin_run_id"
           fi
+      - name: Download the selected capacity evidence
+        if: inputs.capacity_run != ''
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CAPACITY_RUN: ${{ inputs.capacity_run }}
+        run: |
+          if [[ ! "$CAPACITY_RUN" =~ ^[1-9][0-9]{0,14}$ ]]; then
+            printf 'Provide the numeric Installation capacity run ID.\n' >&2
+            exit 1
+          fi
+          mkdir -p "$RUNNER_TEMP/capacity"
+          run=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$CAPACITY_RUN") || run=null
+          jq --argjson runId "$CAPACITY_RUN" '{runId: $runId, run: .}' <<<"$run" > "$RUNNER_TEMP/capacity/capacity-run.json"
+          if jq -e --argjson runId "$CAPACITY_RUN" '
+            .id == $runId and .path == ".github/workflows/installation-capacity.yml" and
+            .head_branch == "main" and .event == "workflow_dispatch" and .status == "completed" and .conclusion == "success"
+          ' <<<"$run" >/dev/null; then
+            gh run download "$CAPACITY_RUN" --repo "$GITHUB_REPOSITORY" \
+              --name wrongform-installation-capacity-full --dir "$RUNNER_TEMP/capacity" ||
+            gh run download "$CAPACITY_RUN" --repo "$GITHUB_REPOSITORY" \
+              --name wrongform-installation-capacity-smoke --dir "$RUNNER_TEMP/capacity" ||
+            printf 'Capacity report unavailable in run %s.\n' "$CAPACITY_RUN"
+          fi
       - name: Check candidate evidence
         id: readiness
         shell: bash
@@ -105,7 +133,7 @@ jobs:
           node tooling/release/readiness.ts "$CANDIDATE_SHA" "$GITHUB_REPOSITORY" \
             "$RUNNER_TEMP/ci-runs.json" "$RUNNER_TEMP/wrongform-release-candidate.json" "$RUNNER_TEMP/native-safari" \
             "$RUNNER_TEMP/sdk-release" "$RUNNER_TEMP/quality" "$RUNNER_TEMP/plugins" "$RUNNER_TEMP/pades" "$RUNNER_TEMP/native-ios" \
-            "$RUNNER_TEMP/security" \
+            "$RUNNER_TEMP/security" "$RUNNER_TEMP/capacity" \
             | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always() && steps.readiness.outcome != 'skipped'
