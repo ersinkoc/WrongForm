@@ -164,6 +164,7 @@ kube delete pod/bootstrap --wait=false >&2
 rollout() {
   helm --kubeconfig "$state/kubeconfig" --namespace "$namespace" upgrade --install \
     wrongform "$root/wrongform" --set-string "image=$1" --set imagePullPolicy=Never \
+    --set-string "installation.existingSecret=$2" \
     --wait --timeout 150s >&2
   kube rollout status deployment/wrongform-api --timeout=45s >&2
   kube rollout status deployment/wrongform-worker --timeout=45s >&2
@@ -193,7 +194,17 @@ describe_rollout_pods() {
   '
 }
 
-rollout "$previous_loaded"
+docker run --rm --network none --platform "$platform" --entrypoint cat "$previous_loaded" \
+  /opt/wrongform/wrongform.plugins.lock.json > "$state/previous-lock.json"
+docker run --rm --network none --platform "$platform" --entrypoint cat "$candidate_loaded" \
+  /opt/wrongform/wrongform.plugins.lock.json > "$state/candidate-lock.json"
+node "$root/../../tooling/release/helm-plugin-upgrade.ts" "$state/config.json" "$state/previous-lock.json" \
+  "$state/candidate-lock.json" "$state/candidate-config.json"
+kube create secret generic wrongform-candidate-installation \
+  --from-file=config.json="$state/candidate-config.json" \
+  --from-file=installation-url="$state/installation-url" >&2
+
+rollout "$previous_loaded" wrongform-installation
 describe_rollout_pods "$previous_loaded" "$previous_runtime_id" > "$state/previous-pods.json"
 core_migrations > "$state/migrations-before.json"
 jq -e 'type == "array" and length > 0' "$state/migrations-before.json" > /dev/null
@@ -237,7 +248,7 @@ fi
 candidate_runtime_id=$(kube get pod upgrade-probe -o jsonpath='{.status.containerStatuses[0].imageID}')
 test -n "$candidate_runtime_id"
 kube exec upgrade-probe -- touch /tmp/upgrade-start
-rollout "$candidate_loaded"
+rollout "$candidate_loaded" wrongform-candidate-installation
 jq -er '.[] | "pod/" + .name' "$state/previous-pods.json" > "$state/previous-pod-names"
 while IFS= read -r pod; do
   kube wait --for=delete "$pod" --timeout=60s >&2

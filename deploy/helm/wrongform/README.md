@@ -76,9 +76,31 @@ The API uses a pre-stop drain period, and the worker reports readiness through a
 
 The default API disruption budget protects one ready pod. Set `worker.disruptionBudget.enabled` or `renderer.disruptionBudget.enabled` to protect those deployments during voluntary eviction. Choose replica counts that allow the required availability during maintenance.
 
+When a first-party plugin changes version, prepare a separate candidate
+Secret from the existing installation configuration and the two image
+locks. In a checkout with the workspace dependencies installed, run:
+
+```sh
+docker run --rm --network none --entrypoint cat "$previous_image" /opt/wrongform/wrongform.plugins.lock.json > previous.lock.json
+docker run --rm --network none --entrypoint cat "$candidate_image" /opt/wrongform/wrongform.plugins.lock.json > candidate.lock.json
+node tooling/release/helm-plugin-upgrade.ts config.json previous.lock.json candidate.lock.json candidate-config.json
+```
+
+The command writes a new private file. It updates installed first-party
+versions when their identity and permission sets match, and stops if an
+installed plugin needs a different approval or package. Create a new
+installation Secret with `candidate-config.json` as its `config.json` and
+the existing `installation-url`. Set `installation.existingSecret` to that
+Secret in the same Helm upgrade that changes the image. Keep the old
+Secret for the previous pods and for rollback.
+
 ### Rehearse the upgrade in Kind
 
-Use Docker, Kind, kubectl, Helm 3, jq and OpenSSL. Load both application images and `postgres:19-alpine` into Docker before running the rehearsal. Use distinct version tags for the previous release and the candidate. Both images must support the standard chart readiness and drain settings.
+Use Docker, Kind, kubectl, Helm 3, jq, OpenSSL and the workspace Node.js
+and pnpm versions. Install the workspace dependencies. Load both application
+images and `postgres:19-alpine` into Docker before running the rehearsal.
+Use distinct image references. Both images must support the standard chart
+readiness and drain settings.
 
 ```sh
 kind create cluster --name wrongform-upgrade
@@ -109,10 +131,9 @@ On GitHub Actions, use **Helm upgrade rehearsal** to run this check in a
 disposable Kind cluster. Supply both published application image digests
 and the full commit SHA for the candidate if it differs from the current
 `main` commit. The runner needs pull access to both references.
-The rehearsal carries the baseline installation configuration forward.
-A candidate whose installed plugin versions differ from that configuration
-can fail to start with `plugin.lock_mismatch`. Review the candidate's plugin
-lock against the installation configuration before attempting such an upgrade.
+The rehearsal prepares a separate candidate configuration from the baseline
+configuration and both image locks. Candidate and previous pods mount their
+respective Secrets during the rollout.
 
 ```sh
 gh workflow run helm-upgrade.yml --ref main \
