@@ -9,6 +9,7 @@ import { page, userEvent } from 'vitest/browser'
 import { ApiProvider } from '../../api.js'
 import { createAdminI18n } from '../../i18n.js'
 import { afterLogin, loginPath, setupEntryPath, useRoute } from '../../router.js'
+import Setup from '../setup/setup.js'
 import Login from './login.js'
 
 function mount(path: string, prefilledEmail?: string) {
@@ -240,6 +241,71 @@ test('switches email recovery proofs and discards the previous password and fact
     await expect.element(page.getByRole('heading', { name: 'Forgot your password?' })).toBeVisible()
     await expect.element(password).not.toBeInTheDocument()
   } finally { dispose(); window.history.replaceState(originalState, '', original) }
+})
+
+test('validates recovery password length in Unicode code points and sends the full accepted value', async () => {
+  const challenge = 'A'.repeat(43)
+  const submitted: unknown[] = []
+  vi.stubGlobal('fetch', vi.fn<typeof globalThis.fetch>(async (url, init) => {
+    if (url === '/api/v1/auth/providers') return Response.json({ providers: ['password', 'magic-link'] })
+    if (url === '/api/v1/auth/password-recovery/complete') submitted.push(JSON.parse(String(init?.body)))
+    return new Response(null, { status: 204 })
+  }))
+  const dispose = mount('/admin/login?recovery=email#' + challenge)
+  try {
+    const password = page.getByLabelText(/^New password\b/u)
+    const confirmation = page.getByLabelText(/^Confirm new password\b/u)
+    const reset = page.getByRole('button', { name: 'Reset password', exact: true })
+    for (const [value, message] of [
+      ['😀'.repeat(4), 'Use at least 8 characters.'],
+      ['😀'.repeat(1_025), 'Use at most 1024 characters.'],
+    ] as const) {
+      await password.fill(value)
+      await confirmation.fill(value)
+      await reset.click()
+      await expect.element(page.getByText(message, { exact: true })).toBeVisible()
+      expect(submitted).toEqual([])
+    }
+    const newPassword = '😀'.repeat(1_024)
+    await password.fill(newPassword)
+    await confirmation.fill(newPassword)
+    await reset.click()
+    await expect.element(page.getByRole('heading', { name: 'Password reset', exact: true })).toBeVisible()
+    expect(submitted).toEqual([{ method: 'email', challenge, newPassword }])
+  } finally { dispose() }
+})
+
+test('preserves a full Unicode password on first administrator setup', async () => {
+  const submitted: unknown[] = []
+  vi.stubGlobal('fetch', vi.fn<typeof globalThis.fetch>(async (_url, init) => {
+    submitted.push(JSON.parse(String(init?.body)))
+    return Response.json({ code: 'validation.password_context' }, { status: 422 })
+  }))
+  const dispose = mountLogin(<Setup destination="/admin/platform" publicUrl={window.location.origin} smtpSetupAvailable={false} />)
+  try {
+    await page.getByLabelText(/^Installation key\b/u).fill('A'.repeat(43))
+    await page.getByLabelText(/^Name\b/u).fill('Setup fixture')
+    await page.getByLabelText(/^Email address\b/u).fill('setup@example.test')
+    const password = page.getByLabelText(/^Password\b/u)
+    const confirmation = page.getByLabelText(/^Confirm password\b/u)
+    const create = page.getByRole('button', { name: 'Create administrator' })
+    for (const [value, message] of [
+      ['😀'.repeat(4), 'Enter a password with at least eight characters.'],
+      ['😀'.repeat(1_025), 'Use at most 1024 characters.'],
+    ] as const) {
+      await password.fill(value)
+      await confirmation.fill(value)
+      await create.click()
+      await expect.element(page.getByText(message, { exact: true })).toBeVisible()
+      expect(submitted).toEqual([])
+    }
+
+    const accepted = '😀'.repeat(1_024)
+    await password.fill(accepted)
+    await confirmation.fill(accepted)
+    await create.click()
+    await expect.poll(() => submitted).toEqual([expect.objectContaining({ password: accepted })])
+  } finally { dispose() }
 })
 
 test.each([['oidc', 'oid'], ['saml', 'sam']] as const)('starts %s sign-in only when the user selects the provider', async (method, prefix) => {

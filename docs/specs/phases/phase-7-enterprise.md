@@ -5569,6 +5569,15 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - GitHub gözlemi: `e516d14b` provası gerçek iOS 16.0 formunda 22 karakter beklenen ad alanında 65 karakter gözledi. Tanı içerik yerine uzunluğu kaydetti. [Koşu](https://github.com/ersinkoc/WrongForm/actions/runs/50360101161)
 - Doğrulama: 121 odaklı WebDriver ve simülatör testi geçti. Chromium'da sekiz kontrol seçimi sınandı. 65 karakterlik sentetik örnekte yerel Backspace beklenen ilk 22 karakteri korudu. Uyuşmayan içerik ile odak kaybında seçim yapılmadı. Gerçek iOS sonucu CI'da izlenir.
 
+### P7-T16im — Yönetim ekranlarında parola uzunluğunu Unicode kod noktasıyla ölç
+
+- [x] Durum
+- Bağımlılık: P1-T24e, P7-T05zb, P7-T16cq
+- Referans: `07 §4.1`, ADR 1126, ADR 1185, ADR 1573
+- Dosyalar: yönetim kurulum, kurtarma ve hesap parola formları, Chromium testleri ve paketlenmiş kurulum provası
+- Kabul kriterleri: Kurulum ve kurtarma, sekizden kısa veya 1.024 kod noktasından uzun yeni parolayı göndermeden bildirir. Hesap parola değişikliği hesap için bilinen asgari değeri uygular. Unicode kod noktası sınırındaki kabul edilebilir parola eksiksiz gönderilir. Uzun parola yapıştırıldığında geçerli uzunluğa kesilerek gönderilmez.
+- Doğrulama: 20 Chromium giriş ve hesap güvenliği testi geçti. Güncel yönetim paketiyle izole Compose kurulumunda ilk yönetici 1.024 kod noktalı parola ve TOTP ile giriş yaptı. Konteynerler yeniden oluşturulunca aynı parolayla giriş tekrar doğrulandı.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.

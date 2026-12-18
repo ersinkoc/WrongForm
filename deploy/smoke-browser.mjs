@@ -10,7 +10,7 @@ if ((phase !== 'setup' && phase !== 'login') || !origin || !totpFile) {
 }
 
 const email = 'browser-packaging@example.test'
-let password = 'WrongForm browser packaging fixture password'
+let password = mode === '--browser' ? '🌿'.repeat(1_024) : 'WrongForm browser packaging fixture password'
 const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'
 const platformPath = '/admin/platform/tenants'
 

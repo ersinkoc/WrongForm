@@ -4,6 +4,7 @@ import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { RequestError, useAction, useApi, useResource } from '../../api.js'
 import { useMessages } from '../../i18n.js'
+import { maximumLocalPasswordLength } from './password-length.js'
 
 export function AccountPassword({ onOtherSessionsEnded }: { readonly onOtherSessionsEnded: () => void }) {
   const { t } = useMessages()
@@ -26,9 +27,6 @@ export function AccountPassword({ onOtherSessionsEnded }: { readonly onOtherSess
   </section>
 }
 
-const maxPasswordCharacters = 1_024
-const maxInputLength = maxPasswordCharacters * 2
-
 function ChangePasswordDialog({ minLength, done }: { readonly minLength: number; readonly done: (otherSessionsEnded: boolean) => void }) {
   const { t } = useMessages()
   const client = useApi()
@@ -45,7 +43,7 @@ function ChangePasswordDialog({ minLength, done }: { readonly minLength: number;
     const newPassword = String(form.get('newPassword') ?? '')
     const characters = [...newPassword].length
     if (characters < minLength) { setInvalid('short'); return }
-    if (characters > maxPasswordCharacters) { setInvalid('long'); return }
+    if (characters > maximumLocalPasswordLength) { setInvalid('long'); return }
     if (newPassword !== form.get('confirmation')) { setInvalid('mismatch'); return }
     setInvalid(null)
     const revokeOtherSessions = form.has('revokeOtherSessions')
@@ -55,7 +53,7 @@ function ChangePasswordDialog({ minLength, done }: { readonly minLength: number;
     })
   }
 
-  const lengthError = invalid === 'long' ? t('auth.newPasswordTooLong', { maxLength: maxPasswordCharacters })
+  const lengthError = invalid === 'long' ? t('auth.newPasswordTooLong', { maxLength: maximumLocalPasswordLength })
     : (invalid === 'short' || tooShort) && t('auth.newPasswordTooShort')
 
   return <Dialog.Content className="grid gap-4" onPointerDownOutside={event => event.preventDefault()}
@@ -65,14 +63,14 @@ function ChangePasswordDialog({ minLength, done }: { readonly minLength: number;
     <form className="grid gap-4" onSubmit={submit} aria-busy={busy}>
       <fieldset className="m-0 grid min-w-0 gap-4 border-0 p-0" disabled={busy}>
         <Field label={t('auth.currentPassword')} required error={incorrect && t('auth.currentPasswordIncorrect')}>{control =>
-          <Input {...control} name="currentPassword" type="password" autoComplete="current-password" maxLength={maxInputLength} />}
+          <Input {...control} name="currentPassword" type="password" autoComplete="current-password" />}
         </Field>
         <Field label={t('auth.newPassword')} required description={t('auth.newPasswordMinimum', { minLength })}
           error={lengthError}>{control =>
-          <Input {...control} name="newPassword" type="password" autoComplete="new-password" maxLength={maxInputLength} />}
+          <Input {...control} name="newPassword" type="password" autoComplete="new-password" />}
         </Field>
         <Field label={t('auth.confirmNewPassword')} required error={invalid === 'mismatch' && t('auth.newPasswordMismatch')}>{control =>
-          <Input {...control} name="confirmation" type="password" autoComplete="new-password" maxLength={maxInputLength} />}
+          <Input {...control} name="confirmation" type="password" autoComplete="new-password" />}
         </Field>
         <Field label={t('auth.revokeOtherSessions')} className="grid-cols-[auto_1fr] items-center gap-x-3 [&>label]:col-start-2 [&>label]:row-start-1">
           {control => <Checkbox {...control} name="revokeOtherSessions" className="col-start-1 row-start-1" />}

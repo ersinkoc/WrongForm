@@ -198,6 +198,8 @@ Parola kurtarma, beş dakika geçerli ayrı bir tarayıcı çerezi ve amaca bağ
 
 Giriş ekranı e-posta kurtarma kanıtını aldıktan sonra adres parçasını kaldırır. Aynı sekmede yeni bir kanıt açılınca parola ve ek faktör girdileri temizlenir. Kanıtı kaldırılmış bir geçmiş adresi kurtarma başlangıcını gösterir. Parola seçimi ve açık onay güncel kanıtla yapılır. [ADR 1543](../adr/1543-bind-password-recovery-form-to-the-current-email-link.md)
 
+Yönetim arayüzü kurulum, parola kurtarma ve hesap güvenliğindeki parola girdilerini olduğu gibi alır. Yeni parola uzunluğu Unicode kod noktasıyla ölçülür. Arayüz bilinen asgari uzunluğu ve 1.024 kod noktası üst sınırını gönderimden önce doğrular. Kurtarmada güncel kuruluş politikası yetkili sunucu işleminde uygulanır. [ADR 1573](../adr/1573-preserve-complete-local-password-input.md)
+
 İlk yönetici kurulumu, oturum içinden parola değişikliği ve yetkili kurtarma, yerel bağlam sözcüğüyle tam eşleşen parolaya `422 validation.password_context` döndürür. Eşleştirme verileri yanıta eklenmez. Kurtarma kanıtı geçerlilik süresi içinde yeni parola seçilerek yeniden kullanılabilir. [ADR 1490](../adr/1490-reject-context-specific-local-passwords.md)
 
 `POST /api/v1/auth/mfa/verify`, `totp` yönteminde şifreyle açılmış oturum ve CSRF kontrolünden sonra altı haneli TOTP veya kurtarma kodu kabul eder. `challengeId` cookie'nin oturumuyla eşleşir. Başarı `200 { mfaRequired: false }` ve yeni oturum cookie'leri döndürür. Geçersiz, adımı dolmuş veya kullanılmış kod `401 auth.invalid_mfa` döner. TOTP kurulumunda, ikinci faktör doğrulamasında ve faktör kaldırmada yalnız PostgreSQL saatinin güncel 30 saniyelik adımı kabul edilir. Kabul edilen adım tekrar kullanılamaz (ADR 1131).

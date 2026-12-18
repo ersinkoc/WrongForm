@@ -8,6 +8,7 @@ import styles from '../../app.module.css'
 import { useMessages } from '../../i18n.js'
 import { PageHeading } from '../../page-heading.js'
 import { afterLogin, Link, loginPath, organizationSignInMode, organizationSlug } from '../../router.js'
+import { maximumLocalPasswordLength, minimumLocalPasswordLength } from './password-length.js'
 
 type RecoveryProof = { readonly method: 'email' | 'passkey'; readonly challenge: string; readonly passkey?: object }
 
@@ -51,7 +52,7 @@ function PasswordRecoveryForm({ url, initialProof }: { readonly url: URL; readon
   const [proof, setProof] = useState(initialProof)
   const [sent, setSent] = useState(false)
   const [completed, setCompleted] = useState(false)
-  const [mismatch, setMismatch] = useState(false)
+  const [inputError, setInputError] = useState<'short' | 'long' | 'mismatch' | null>(null)
   const destination = afterLogin(url)
   const tenant = organizationSlug(url.searchParams.get('tenant') ?? '')
   const continuation = organizationSignInMode(url)
@@ -88,8 +89,11 @@ function PasswordRecoveryForm({ url, initialProof }: { readonly url: URL; readon
     if (!proof || !isCurrentRecoveryProof(proof)) return
     const data = new FormData(event.currentTarget)
     const newPassword = String(data.get('password') ?? '')
-    if (newPassword !== data.get('confirm')) { setMismatch(true); return }
-    setMismatch(false)
+    const length = [...newPassword].length
+    if (length < minimumLocalPasswordLength) { setInputError('short'); return }
+    if (length > maximumLocalPasswordLength) { setInputError('long'); return }
+    if (newPassword !== data.get('confirm')) { setInputError('mismatch'); return }
+    setInputError(null)
     const totp = String(data.get('totp') ?? '').trim()
     void run(async () => {
       await client.completePasswordRecovery({ ...proof, newPassword, ...(totp && { totp }) })
@@ -100,20 +104,23 @@ function PasswordRecoveryForm({ url, initialProof }: { readonly url: URL; readon
 
   const invalid = error instanceof WrongformApiError && error.code === 'auth.invalid_credentials'
   const validation = error instanceof WrongformApiError && error.code === 'validation.password_too_short'
+  const lengthError = inputError === 'short' ? t('auth.newPasswordMinimum', { minLength: minimumLocalPasswordLength })
+    : inputError === 'long' && t('auth.newPasswordTooLong', { maxLength: maximumLocalPasswordLength })
   return <>
     <PageHeading>{t(completed ? 'auth.passwordRecoveryDone' : proof ? 'auth.resetPassword' : 'auth.forgotPassword')}</PageHeading>
     {completed ? <p className={styles.success} role="status">{t('auth.passwordRecoveryDoneHelp')}</p>
       : proof ? <form className={styles.form} onSubmit={submit} aria-busy={busy}>
         <p>{t(proof.method === 'passkey' ? 'auth.passwordRecoveryVerifyPasskeyHelp' : 'auth.passwordRecoveryVerifyHelp')}</p>
-        <Field label={t('auth.newPassword')} required>{control => <Input {...control} name="password" type="password"
-          autoComplete="new-password" minLength={8} maxLength={1024} />}</Field>
-        <Field label={t('auth.confirmNewPassword')} required error={mismatch && t('auth.newPasswordMismatch')}>{control =>
-          <Input {...control} name="confirm" type="password" autoComplete="new-password" maxLength={1024} />}</Field>
+        <Field label={t('auth.newPassword')} error={lengthError} required>{control => <Input {...control} name="password" type="password"
+          autoComplete="new-password" />}</Field>
+        <Field label={t('auth.confirmNewPassword')} required error={inputError === 'mismatch' && t('auth.newPasswordMismatch')}>{control =>
+          <Input {...control} name="confirm" type="password" autoComplete="new-password" />}</Field>
         <Field label={t('auth.passwordRecoveryAuthenticator')}>{control => <Input {...control} name="totp" autoComplete="one-time-code"
           inputMode="numeric" pattern="[0-9]{6}" maxLength={6} />}</Field>
         {proof.method === 'email' && supported && <Button type="button" variant="secondary" disabled={busy || Boolean(proof.passkey)}
           onClick={() => void run(async () => {
             if (!isCurrentRecoveryProof(proof)) return
+            setInputError(null)
             const { options } = await client.beginPasswordRecoveryEmailMfa(proof.challenge)
             const passkey = await startAuthentication({ optionsJSON: options })
             setProof({ ...proof, passkey })
@@ -129,10 +136,10 @@ function PasswordRecoveryForm({ url, initialProof }: { readonly url: URL; readon
         {passkeyAvailable && <Button type="submit" value="passkey" variant={emailAvailable ? 'secondary' : 'primary'}
           disabled={busy}>{t('auth.passwordRecoveryUsePasskey')}</Button>}
       </form> : <p role="status">{t(discovery.kind === 'loading' ? 'app.loading' : 'auth.passwordRecoveryUnavailable')}</p>}
-    {invalid ? <p className={styles.error} role="alert">{t('auth.passwordRecoveryInvalid')}</p>
+    {!inputError && (invalid ? <p className={styles.error} role="alert">{t('auth.passwordRecoveryInvalid')}</p>
       : validation ? <p className={styles.error} role="alert">{t('auth.newPasswordTooShort')}</p>
       : error instanceof WebAuthnError ? <p className={styles.error} role="alert">{t('auth.passkeyDeviceError')}</p>
-      : <RequestError error={error} />}
+      : <RequestError error={error} />)}
     {(!completed && (sent || proof || url.searchParams.get('recovery') === 'email')) && <Link className={styles.secondaryLink}
       href={start}>{t('auth.passwordRecoveryStartAgain')}</Link>}
     <Link className={styles.secondaryLink} href={signIn}>{t('auth.signIn')}</Link>
