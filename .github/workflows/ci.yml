@@ -426,32 +426,39 @@ jobs:
           name: wrongform-packaged-accessibility
           path: ${{ runner.temp }}/wrongform-packaged-accessibility.json
           if-no-files-found: warn
-      - name: Verify packaged forms across browsers
-        id: company-browsers
+      - name: Verify packaged forms in Linux browsers
+        id: linux-browsers
         timeout-minutes: 7
+        shell: bash
         env:
           WRONGFORM_CHROME_PAIR_DIR: ${{ runner.temp }}/wrongform-chrome-pair
           WRONGFORM_EDGE_PAIR_DIR: ${{ runner.temp }}/wrongform-edge-pair
+          WRONGFORM_FIREFOX_PAIR_DIR: ${{ runner.temp }}/wrongform-firefox-pair
         run: |
-          bash tooling/browser-tests/install-chrome-pair.sh "$WRONGFORM_CHROME_PAIR_DIR"
-          bash tooling/browser-tests/install-edge-pair.sh "$WRONGFORM_EDGE_PAIR_DIR"
-          node apps/admin/test/e2e/company-browser-matrix.e2e.ts "$RUNNER_TEMP/wrongform-company-browsers.json" chrome-current chrome-previous edge-current edge-previous firefox webkit
+          (
+            bash tooling/browser-tests/install-chrome-pair.sh "$WRONGFORM_CHROME_PAIR_DIR"
+            bash tooling/browser-tests/install-edge-pair.sh "$WRONGFORM_EDGE_PAIR_DIR"
+            node apps/admin/test/e2e/company-browser-matrix.e2e.ts "$RUNNER_TEMP/wrongform-company-browsers.json" \
+              chrome-current chrome-previous edge-current edge-previous firefox webkit
+          ) 2>&1 | sed -u 's/^/[Browser matrix] /' &
+          matrix_pid=$!
+          (
+            bash tooling/browser-tests/install-firefox-pair.sh "$WRONGFORM_FIREFOX_PAIR_DIR"
+            node apps/admin/test/e2e/company-native-firefox.e2e.ts "$RUNNER_TEMP/wrongform-native-firefox.json"
+          ) 2>&1 | sed -u 's/^/[Native Firefox] /' &
+          firefox_pid=$!
+          failed=0
+          if ! wait "$matrix_pid"; then failed=1; fi
+          if ! wait "$firefox_pid"; then failed=1; fi
+          exit "$failed"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: ${{ always() && steps.company-browsers.outcome != 'skipped' }}
+        if: ${{ always() && steps.linux-browsers.outcome != 'skipped' }}
         with:
           name: wrongform-company-browsers
           path: ${{ runner.temp }}/wrongform-company-browsers.json
           if-no-files-found: warn
-      - name: Verify packaged forms in native Firefox releases
-        id: native-firefox
-        timeout-minutes: 7
-        env:
-          WRONGFORM_FIREFOX_PAIR_DIR: ${{ runner.temp }}/wrongform-firefox-pair
-        run: |
-          bash tooling/browser-tests/install-firefox-pair.sh "$WRONGFORM_FIREFOX_PAIR_DIR"
-          node apps/admin/test/e2e/company-native-firefox.e2e.ts "$RUNNER_TEMP/wrongform-native-firefox.json"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: ${{ always() && steps.native-firefox.outcome != 'skipped' }}
+        if: ${{ always() && steps.linux-browsers.outcome != 'skipped' }}
         with:
           name: wrongform-native-firefox
           path: ${{ runner.temp }}/wrongform-native-firefox.json

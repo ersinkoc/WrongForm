@@ -5193,6 +5193,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Altı genel imaj işi Docker çalıştırmadan önce iş başına temiz bir istemci dizini oluşturur. Compose ile doğrudan Docker komutları aynı ayarı kullanır. İşler mevcut imajlarını çekip mevcut kabul kontrollerini tamamlar.
 - GitHub doğrulaması: Altı iş tanımından açılan 12 işin tamamı temiz Docker yapılandırmasını kullandı ve mevcut kabul kontrollerini geçti. İki PostgreSQL parçası, dört editör parçası, gecikme, Compose dağıtımı, atanmış veritabanı, iki Keycloak protokolü ve PDF görsel denetimi başarılı oldu. [CI](https://github.com/ersinkoc/WrongForm/actions/runs/49901985084)
 
+### P7-T16gy — Linux tarayıcı provalarını birlikte çalıştır
+- [x] Durum
+- Bağımlılık: P7-T16gj, P7-T16gx
+- Referans: §2.9, `00 §6`, ADR 1479
+- Dosyalar: `.github/workflows/ci.yml`
+- Kabul kriterleri: Paketli Chrome/Edge/Playwright matrisi ve yerel Firefox sürüm provası, aynı uygulama imajını ayrı geçici kurulumlarda eşzamanlı kullanır. Her iki koşu tamamlanmadan adım başarı bildirmez. İki raporun mevcut dosya adları, tarayıcı ve sürüm kapsamı korunur. Her iki koşunun tanı çıktısı başarısızlıkta da görünür.
+- Doğrulama: `5f732276` imajıyla iki paralel yerel prova 204,25 saniyede tamamlandı. İndirmeler önceden yapıldı. Matris 12, yerel Firefox dört senaryoda paylaşılan ve atanmış depolama üzerinde toplam 32 kaydedilmiş yanıtı doğruladı. Benzetilen matris, Firefox ve kurulum hatalarının her biri çıkış kodu 1 ile döndü ve iki koşunun tanısı görüntülendi. `actionlint`, genel `pnpm verify` ve ayrı konteynerdeki üç eklenti CLI testi geçti.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.
