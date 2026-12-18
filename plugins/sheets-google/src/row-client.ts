@@ -1,22 +1,21 @@
 import { v } from '@oxog/vld'
 import type { PluginNetContext } from '@wrongform/plugin-sdk'
+import { accessToken, sheetInteger, sheetsApi, spreadsheetId } from './sheets-api.js'
 
-const sheetApi = 'https://sheets.googleapis.com/v4/spreadsheets/'
 const metadataKey = 'wrongform.submission'
-const int32 = v.number().int().nonnegative().max(2_147_483_647)
 const cell = v.union([v.string(), v.number().refine(Number.isFinite, 'Expected a finite cell value'), v.boolean(), v.null()])
 const rowInput = v.strictObject({
-  spreadsheetId: v.string().min(1).max(128).regex(/^[A-Za-z0-9_-]+$/u),
-  sheetId: int32,
-  metadataId: int32.min(1),
+  spreadsheetId,
+  sheetId: sheetInteger,
+  metadataId: sheetInteger.min(1),
   submissionId: v.string().regex(/^sub_[0-9A-HJKMNP-TV-Z]{26}$/u),
-  accessToken: v.string().max(8192).regex(/^[A-Za-z0-9_.~+/-]+=*$/u),
+  accessToken,
   cells: v.array(cell).max(18_277),
 })
 const metadataResponse = v.object({
-  metadataId: int32, metadataKey: v.string(), metadataValue: v.string(), visibility: v.literal('PROJECT'),
+  metadataId: sheetInteger, metadataKey: v.string(), metadataValue: v.string(), visibility: v.literal('PROJECT'),
   location: v.object({ locationType: v.literal('ROW'), dimensionRange: v.object({
-    sheetId: int32, dimension: v.literal('ROWS'), startIndex: int32, endIndex: int32,
+    sheetId: sheetInteger, dimension: v.literal('ROWS'), startIndex: sheetInteger, endIndex: sheetInteger,
   }) }),
 })
 const creationResponse = v.object({
@@ -64,7 +63,7 @@ export function createSheetsRowClient(net: PluginNetContext) {
       if (!parsed.success) throw new SheetsRowError('Invalid Google Sheets row input', false)
       const row = parsed.data
       const { spreadsheetId, sheetId, metadataId, submissionId, accessToken } = row
-      const endpoint = sheetApi + spreadsheetId
+      const endpoint = sheetsApi + spreadsheetId
       const headers = { Authorization: 'Bearer ' + accessToken, 'Content-Type': 'application/json' }
       const values = [submissionId, ...row.cells.map(value => value ?? '')]
 

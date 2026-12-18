@@ -767,10 +767,18 @@ WFX referansı, `05`'teki grameri, standart işlev imzalarını, operatör önce
 
 ### P8-T10f — Kuruluşun Google Sheets OAuth bağlantısını yönet
 - [ ] Durum
-- Bağımlılık: P8-T10e
-- Referans: §2.7
+- Bağımlılık: P8-T10f1
+- Referans: §2.7, ADR 1460
 - İş: Kuruluş yöneticisi yetkili Google hesabını bağlar ve ayrılmış hedef dosyayı seçer. Erişim ve yenileme kanıtları sunucuda kuruluş kapsamında kalır.
 - Kabul kriterleri: Yanlış kuruluş veya doğrulanamayan yetkilendirme bağlantı oluşturmaz. Geçerli bağlantı seçilen dosyaya erişir ve belirteç süresi dolduğunda güncellenir.
+
+### P8-T10f1 — Google Sheets dosya yetkisi ve belirteç taşımasını doğrula
+- [x] Durum
+- Bağımlılık: P8-T10e
+- Referans: §2.7, ADR 1460
+- Dosyalar: `plugins/sheets-google` OAuth taşıması ve protokol testleri
+- Kabul kriterleri: Yetki adresi yalnız `drive.file` ister ve S256 kanıtını taşır. Kod değişimi ve yenileme, sabit Google hedefine gider. Eksik veya daha geniş yetki reddedilir. Dosya erişimi okuması hücre verisi istemez.
+- Doğrulama: 12 OAuth testi sabit callback'i, S256 kanıtını, kapsam sınırını, yenilemeyi ve alan maskesini doğruladı. Paketli istemci yerel HTTP sunucusunda kod değişiminden sonra belirteci yeniledi ve seçili dosyanın sayfa üstverisini okudu.
 
 ### P8-T10g — Yanıt olaylarından Google Sheets aktarımını çalıştır
 - [ ] Durum

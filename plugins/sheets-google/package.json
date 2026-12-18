@@ -5,9 +5,12 @@
   "type": "module",
   "license": "MIT",
   "files": ["dist"],
-  "exports": "./dist/row-client.js",
+  "exports": {
+    ".": "./dist/row-client.js",
+    "./oauth": "./dist/oauth.js"
+  },
   "scripts": {
-    "build": "tsup src/row-client.ts --format esm --dts --clean",
+    "build": "tsup src/row-client.ts src/oauth.ts --format esm --dts --clean",
     "typecheck": "node ../../node_modules/typescript-native/bin/tsc --noEmit",
     "lint": "eslint src"
   },
