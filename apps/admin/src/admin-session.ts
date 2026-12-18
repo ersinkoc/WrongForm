@@ -65,9 +65,13 @@ export function watchAdminSession(documentBody: HTMLElement, profile: AccountPro
     refresh()
   }
 
+  function credentialChanged() {
+    return csrfFromCookie(document.cookie) !== csrf
+  }
+
   function check() {
     if (refreshing) return
-    if (csrf && csrfFromCookie(document.cookie) !== csrf) {
+    if (credentialChanged()) {
       refreshDocument()
       return
     }
@@ -77,7 +81,7 @@ export function watchAdminSession(documentBody: HTMLElement, profile: AccountPro
     const timeout = window.setTimeout(() => current.abort(), 5_000)
     void readProfile(current.signal).then(next => {
       if (probe !== current) return
-      if (next.user.id !== profile.user.id || next.activeTenantId !== profile.activeTenantId ||
+      if (credentialChanged() || next.user.id !== profile.user.id || next.activeTenantId !== profile.activeTenantId ||
         next.user.isPlatformAdmin !== profile.user.isPlatformAdmin || !samePermissions(profile.permissions, next.permissions)) {
         refreshDocument()
       } else if (awaitingRestore) {

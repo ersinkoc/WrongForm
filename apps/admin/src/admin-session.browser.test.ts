@@ -39,6 +39,32 @@ test('hides a cached document and its portalled dialog until the management sess
 })
 
 test.each([
+  ['__Host-wf_csrf=' + 'a'.repeat(43), '__Host-wf_csrf=' + 'b'.repeat(43)],
+  ['wf_csrf=' + 'a'.repeat(43), ''],
+  ['', '__Host-wf_csrf=' + 'b'.repeat(43)],
+])('keeps restored management hidden when its session cookie changes during the profile request', async (before, after) => {
+  const cookie = vi.spyOn(document, 'cookie', 'get').mockReturnValue(before)
+  const host = document.createElement('main')
+  let resolveProbe!: (value: AccountProfile) => void
+  const pending = new Promise<AccountProfile>(resolve => { resolveProbe = resolve })
+  const verify = vi.fn<WrongformClient['profile']>(() => pending)
+  const refresh = vi.fn(() => { expect(host.hidden).toBe(true) })
+  const close = watchAdminSession(host, profile, verify, refresh)
+  try {
+    window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }))
+    window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }))
+    expect(verify).toHaveBeenCalledOnce()
+    expect(host.hidden).toBe(true)
+
+    cookie.mockReturnValue(after)
+    resolveProbe(profile)
+    await pending
+    expect(host.hidden).toBe(true)
+    expect(refresh).toHaveBeenCalledOnce()
+  } finally { close(); cookie.mockRestore(); resolveProbe(profile) }
+})
+
+test.each([
   async () => { throw new WrongformApiError(401, 'auth.unauthenticated') },
   async () => { throw new TypeError('Network unavailable') },
   async () => ({ ...profile, activeTenantId: 'tnt_11111111111111111111111111' }),

@@ -5422,6 +5422,15 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Yalnız çıkış onayından sonra düzenleyici içeriği gizlenir. Bekleme durumu ve istek hatası pencerede bildirilir. Başarısız istekten sonra tekrar denenebilir veya aynı taslağa dönülebilir. Başarılı istek mevcut giriş sayfası ve sekme bildirim akışını sürdürür.
 - Doğrulama: Chromium provası onay öncesinde düzenleyiciyi görür. Bekleyen ve iki kez başarısız olan isteklerde görünüm gizlendi. İptal aynı DOM öğesini ve kaydedilmemiş başlığı geri gösterdi. 18 hedefli yönetim testi geçti.
 
+### P7-T16hx — Geçmişten açılan yönetim görünümünde oturum çerezini yeniden denetle
+
+- [x] Durum
+- Bağımlılık: P7-T16hu, P7-T16hn
+- Referans: §2.2, ADR 1155, ADR 1183, ADR 1527
+- Dosyalar: yönetim oturum izleyicisi, Chromium senaryosu ve ASVS kanıtı
+- Kabul kriterleri: Profil isteği sürerken çerez değişirse, eklenirse veya kalkarsa eski yönetim görünümü ve açık pencereleri gizli kalır. Yeni oturum profili mevcut yenileme yoluyla alınır. Aynı çerez, hesap, kuruluş ve izinler eski görünümün normal olarak geri gelmesini sağlar.
+- Doğrulama: Üç Chromium regresyonunda geciken eski profil önceden görünümü açtı. Düzeltmeden sonra her biri görünümü gizli tuttu ve yönetim oturumunu yeniden doğruladı. 21 hedefli yönetim testi geçti.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.
