@@ -1,13 +1,18 @@
 import { hkdfSync, randomBytes } from 'node:crypto'
-import { link, readFile, rename, rm, writeFile } from 'node:fs/promises'
+import { link, open, readFile, rename, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { parseWrongformConfig, readLockedPluginInstallations, runCoreMigrations, WfError } from '@wrongform/kernel'
 import { postgresDriver } from '@wrongform/postgres/runtime'
 
 export async function writeSecret(path: string, value: string, onlyFirst = false): Promise<void> {
   const temporary = `${path}.${randomBytes(8).toString('hex')}.tmp`
-  await writeFile(temporary, value, { encoding: 'utf8', mode: 0o600, flag: 'wx' })
+  const file = await open(temporary, 'wx', 0o600)
   try {
+    try {
+      await file.writeFile(value, 'utf8')
+    } finally {
+      await file.close()
+    }
     if (onlyFirst) {
       await link(temporary, path).catch((error: unknown) => {
         if (!(error instanceof Error) || !('code' in error) || error.code !== 'EEXIST') throw error

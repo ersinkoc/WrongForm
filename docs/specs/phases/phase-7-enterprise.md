@@ -5647,6 +5647,15 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: İlk kurulumdaki üç farklı parola 32 baytlık kanonik Base64URL biçimindedir. Her bağlantı beklenen PostgreSQL kimliği ve rol yetkileriyle açılır. Aynı volume'larla yeniden oluşturmada aynı kanıt geçer ve kurulum dosyaları korunur. Çıktıda parola veya bağlantı adresi bulunmaz.
 - Doğrulama: Paketli PostgreSQL 19 provası iki aşamada da üç rolü doğruladı. Kurulum dosyaları, yönetici girişi ve denetim zinciri yeniden oluşturmadan sonra korundu.
 
+### P7-T16ir — Yarım kalan kurulum anahtarı yazımını temizle
+
+- [x] Durum
+- Bağımlılık: P7-T16iq
+- Referans: `01 §3`, ADR 1584
+- Dosyalar: CLI kurulum yazıcısı ve testleri
+- Kabul kriterleri: Kısmi yazma hatasında hedef dosyanın önceki içeriği korunur ve denemenin geçici dosyası temizlenir. Geçici yol başka yazıcıya aitse dosyaya dokunulmaz. Yeniden deneme başarılı olur, eşzamanlı kurulum tek anahtar çifti yayımlar.
+- Doğrulama: Üç odaklı test geçti. Linux dosya sınırı provası, eski yazıcıda 1 KiB geçici dosya kaldığını ve yeni yazıcıda hedef korunarak geçici dosyanın kaldırıldığını gösterdi. Yeni CLI ile paketli Compose kurulum ve yeniden açılış provası geçti.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.
