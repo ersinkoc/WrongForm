@@ -4,6 +4,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect } from '@playwright/test'
+import { ciApplicationArchive } from './ci-application-archive.ts'
 import { receiveMessage, testPdf } from './company-form.e2e.ts'
 import { companyApplication, companyApplicationTitle } from './company-form.fixture.ts'
 import { applicant, button, checkEditor, control, fillAddressAndSubmit, fillContact, fillExperience, street } from './company-native-journeys.ts'
@@ -20,8 +21,9 @@ const browserDirectory = process.env.WRONGFORM_FIREFOX_PAIR_DIR
 const image = process.env.WRONGFORM_IMAGE
 if (!report || !browserDirectory || !image) throw new Error('Provide a report path, WRONGFORM_FIREFOX_PAIR_DIR and WRONGFORM_IMAGE.')
 const imageId = execFileSync('docker', ['image', 'inspect', '--format', '{{.Id}}', '--', image], { encoding: 'utf8' }).trim()
+const applicationArchive = ciApplicationArchive(imageId)
 const results: { browser: string; version: string; placement: string; publishedResponses: number }[] = []
-const writeReport = () => writeFile(report, JSON.stringify({ imageId, results }, null, 2) + '\n')
+const writeReport = () => writeFile(report, JSON.stringify({ imageId, applicationArchive, results }, null, 2) + '\n')
 
 async function saveForLater(page: NativePage, form: URL, mailpit: URL, person: Applicant) {
   await fillContact(page, form, mailpit, person, false)

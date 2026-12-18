@@ -241,14 +241,14 @@ export function inspectReadiness(input: ReadinessInput) {
   const desktopSafari = checkDesktopSafari(candidate, runId, input.desktopSafariReports)
   const nativeIos = checkNativeIos(candidate, repository, input.nativeIos)
   const sdk = verifySdkEvidence(input.sdkDirectory, candidate, runId)
-  const [reflowTask, signingTask] = tasks(input.phase8, ['P8-T16ag', 'P8-T07p'])
+  const [reflowTask, signingTask, portableImageTask] = tasks(input.phase8, ['P8-T16ag', 'P8-T07p', 'P8-T16aj'])
   const quality = verifyQualityEvidence(input.qualityDirectory, candidate, runId, {
     requireReflow: reflowTask?.state === 'passed', requirePackagedSigning: signingTask?.state === 'passed',
   })
   const linuxBrowsers = verifyLinuxBrowserEvidence(
     input.qualityDirectory && loadEvidence(join(input.qualityDirectory, 'wrongform-company-browsers.json')),
     input.qualityDirectory && loadEvidence(join(input.qualityDirectory, 'wrongform-native-firefox.json')),
-    quality.checks.pdf.images?.application,
+    quality.checks.pdf, { candidate, runId, requireArchive: portableImageTask?.state === 'passed' },
   )
   const offlineArchive = verifyOfflineArchiveEvidence(input.offlineArchiveEvidence, candidate, runId, quality.checks.pdf.images)
   const securityReports = verifySecurityEvidence(input.candidateSecurityReports, candidate, runId)

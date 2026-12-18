@@ -27,5 +27,7 @@ runs:
         EXPECTED_ARCHIVE_SHA256: ${{ inputs.archive-sha256 }}
         EXPECTED_IMAGE_ID: ${{ inputs.image-id }}
       run: |
-        bash tooling/ci/application-image.sh load "$CI_APPLICATION_IMAGE" "$GITHUB_SHA" \
-          "$RUNNER_TEMP/wrongform-application/image.tar.gz" "$EXPECTED_ARCHIVE_SHA256" "$EXPECTED_IMAGE_ID"
+        loaded_image_id=$(bash tooling/ci/application-image.sh load "$CI_APPLICATION_IMAGE" "$GITHUB_SHA" \
+          "$RUNNER_TEMP/wrongform-application/image.tar.gz" "$EXPECTED_ARCHIVE_SHA256" "$EXPECTED_IMAGE_ID")
+        printf 'WRONGFORM_CI_APPLICATION_ARCHIVE_SHA256=%s\nWRONGFORM_CI_APPLICATION_PREPARED_ID=%s\nWRONGFORM_CI_APPLICATION_LOADED_ID=%s\n' \
+          "$EXPECTED_ARCHIVE_SHA256" "$EXPECTED_IMAGE_ID" "$loaded_image_id" >> "$GITHUB_ENV"

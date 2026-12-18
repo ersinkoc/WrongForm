@@ -45,7 +45,9 @@ test.runIf(process.platform === 'linux')('shares one immutable application image
     const { stdout } = await run('save')
     const checksum = /^archive-sha256=([a-f0-9]{64})$/mu.exec(stdout)?.[1] ?? expect.unreachable('Missing archive checksum')
     expect(stdout).toContain(`image-id=${imageId}\n`)
-    await expect(run('load', [checksum, imageId])).resolves.toMatchObject({ stderr: expect.stringContaining('Loaded image') })
+    await expect(run('load', [checksum, imageId])).resolves.toMatchObject({
+      stdout: `${imageId}\n`, stderr: expect.stringContaining('Loaded image'),
+    })
     await expect(run('load', [checksum, 'sha256:' + 'c'.repeat(64)])).rejects.toMatchObject({
       stderr: expect.stringContaining('Application image ID does not match'),
     })
@@ -80,7 +82,7 @@ test.runIf(process.platform === 'linux')('shares one immutable application image
     }
     const portableChecksum = await pack()
     const metadataFor = (id: string) => valid.replace(imageId, id)
-    await expect(run('load', [portableChecksum, configuration], metadataFor(manifest))).resolves.toBeDefined()
+    await expect(run('load', [portableChecksum, configuration], metadataFor(manifest))).resolves.toMatchObject({ stdout: `${manifest}\n` })
     await expect(run('load', [portableChecksum, manifest], metadataFor(configuration))).resolves.toBeDefined()
     await expect(run('load', [portableChecksum, configuration], metadataFor(index))).resolves.toBeDefined()
     for (const id of [imageId, wrongManifest, wrongPlatformIndex]) {

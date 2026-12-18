@@ -4,6 +4,15 @@ import { v } from '@oxog/vld'
 
 const provenance = v.object({ headSha: v.string(), ciRunId: v.number().int().positive() })
 const digest = v.string().regex(/^sha256:[0-9a-f]{64}$/u)
+export const applicationArchiveProof = v.strictObject({
+  headSha: v.string().regex(/^[0-9a-f]{40}$/u),
+  ciRunId: v.number().int().positive(),
+  archiveSha256: v.string().regex(/^[0-9a-f]{64}$/u),
+  preparedImageId: digest,
+  loadedImageId: digest,
+})
+export type ApplicationArchiveProof = v.infer<typeof applicationArchiveProof>
+
 const imagePair = v.object({ application: digest, renderer: digest })
 const duration = v.number().positive().max(Number.MAX_VALUE)
 const samples = (count: number) => v.array(duration).min(count).max(count)
@@ -27,7 +36,7 @@ const packagedSigning = v.object({
 })
 const pdfReport = v.object({
   pages: v.literal(5), warmupMs: duration, samplesMs: samples(20), p95Ms: duration, images: imagePair,
-  signing: packagedSigning.exactOptional(),
+  signing: packagedSigning.exactOptional(), applicationArchive: applicationArchiveProof.exactOptional(),
 })
 const placement = v.enum(['shared', 'assigned'])
 const tags = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22a', 'wcag22aa'] as const
@@ -57,6 +66,7 @@ interface QualityCheck {
   readonly state: 'passed' | 'failed' | 'missing' | 'invalid' | 'mismatch'
   readonly metrics?: Readonly<Record<string, number>>
   readonly images?: { readonly application: string; readonly renderer?: string }
+  readonly applicationArchive?: ApplicationArchiveProof
 }
 
 function percentile(values: readonly number[], proportion: number) {
@@ -105,7 +115,10 @@ export function verifyQualityEvidence(directory: string | undefined, candidate: 
     pdf: check('wrongform-automatic-pdf-latency', pdfReport, report => {
       if (percentile(report.samplesMs, 0.95) !== report.p95Ms) return { state: 'invalid' }
       if (requirePackagedSigning && !report.signing) return { state: 'invalid' }
-      return measurement(report.p95Ms < 3000, { p95Ms: report.p95Ms, ...(report.signing && { signedDocuments: 1 }) }, report.images)
+      return {
+        ...measurement(report.p95Ms < 3000, { p95Ms: report.p95Ms, ...(report.signing && { signedDocuments: 1 }) }, report.images),
+        ...(report.applicationArchive && { applicationArchive: report.applicationArchive }),
+      }
     }),
     accessibility: check('wrongform-packaged-accessibility', accessibilityReport, report => {
       const scenarios = new Set(report.results.map(({ placement, stage, width }) => `${placement}/${stage}/${width}`))

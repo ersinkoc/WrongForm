@@ -5,6 +5,7 @@ import { setTimeout as pause } from 'node:timers/promises'
 import { expect } from '@playwright/test'
 import { createRespondentClient } from '@wrongform/sdk'
 import type { FormSchema } from '@wrongform/sdk'
+import { ciApplicationArchive } from './ci-application-archive.ts'
 import { companyApplication } from './company-form.fixture.ts'
 import { withCompanyInstallation } from './company-installation.e2e.ts'
 import { checkPackagedLocalization } from './packaged-localization.e2e.ts'
@@ -17,6 +18,7 @@ if (!reportPath || !applicationImage || !rendererImage) {
 }
 const imageId = (image: string) => execFileSync('docker', ['image', 'inspect', '--format', '{{.Id}}', image], { encoding: 'utf8' }).trim()
 const images = { application: imageId(applicationImage), renderer: imageId(rendererImage) }
+const applicationArchive = ciApplicationArchive(images.application)
 const source = { headSha: process.env.GITHUB_SHA, ciRunId: process.env.GITHUB_RUN_ID && Number(process.env.GITHUB_RUN_ID) }
 const pages = 5
 const sampleCount = 20
@@ -86,7 +88,7 @@ await withCompanyInstallation(async fixture => {
   for (let count = 0; count < sampleCount; count++) samplesMs.push(await produce())
   const p95Ms = samplesMs.toSorted((a, b) => a - b)[Math.ceil(samplesMs.length * 0.95) - 1]
   if (p95Ms === undefined) throw new Error('No automatic PDF latency samples were collected')
-  const measurement = { ...source, images, pages, limitMs, warmupMs, samplesMs, p95Ms }
+  const measurement = { ...source, images, applicationArchive, pages, limitMs, warmupMs, samplesMs, p95Ms }
   await writeFile(reportPath, JSON.stringify(measurement, null, 2) + '\n')
   process.stdout.write(`Automatic A4 PDF P95 ${p95Ms.toFixed(2)} ms across ${sampleCount} samples.\n`)
   expect(p95Ms).toBeLessThan(limitMs)

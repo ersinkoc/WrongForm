@@ -92,6 +92,7 @@ case "$mode" in
       printf '%s\n' 'Application image ID does not match the prepared image' >&2
       exit 1
     fi
+    printf '%s\n' "$image_id"
     ;;
   *)
     printf '%s\n' 'Unknown application image operation' >&2

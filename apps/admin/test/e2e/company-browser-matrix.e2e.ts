@@ -4,6 +4,7 @@ import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { v } from '@oxog/vld'
 import { chromium, expect, firefox, webkit } from '@playwright/test'
+import { ciApplicationArchive } from './ci-application-archive.ts'
 import { editorTimeoutMs, withCompanyEditor } from './company-editor.e2e.ts'
 import { fillCompanyApplication } from './company-form.e2e.ts'
 import { companyApplication, companyApplicationTitle } from './company-form.fixture.ts'
@@ -39,12 +40,13 @@ const image = process.env.WRONGFORM_IMAGE
 if (!report || !image || !requestedBrowsers.length) throw new Error('Provide a report path, browser names and a local WRONGFORM_IMAGE.')
 const selected = [...new Set(requestedBrowsers.map(name => browserName.parse(name)))]
 const imageId = execFileSync('docker', ['image', 'inspect', '--format', '{{.Id}}', '--', image], { encoding: 'utf8' }).trim()
+const applicationArchive = ciApplicationArchive(imageId)
 const results: { browser: string; version: string; placement: string; publishedResponses: number }[] = []
 const draft = v.object({
   rev: v.number().int().nonnegative(),
   schema: v.object({ nodes: v.record(v.object({ label: v.record(v.string()).optional() })) }),
 })
-const writeReport = () => writeFile(report, JSON.stringify({ imageId, requestedBrowsers: selected, results }, null, 2) + '\n')
+const writeReport = () => writeFile(report, JSON.stringify({ imageId, applicationArchive, requestedBrowsers: selected, results }, null, 2) + '\n')
 
 const verifyGroup = (group: readonly (keyof typeof browsers)[]) => withCompanyInstallation(async fixture => {
   const { client, request, origin, placement, sampleFormId } = fixture

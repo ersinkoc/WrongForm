@@ -364,6 +364,38 @@ describe('release candidate readiness', () => {
     })
   })
 
+  it('joins portable Docker image IDs only for the same verified CI application archive', () => {
+    const proof = { headSha: candidate, ciRunId: run.id, archiveSha256: 'c'.repeat(64), preparedImageId: images.application,
+      loadedImageId: images.application }
+    const browserId = 'sha256:' + 'd'.repeat(64)
+    const browserProof = { ...proof, loadedImageId: browserId }
+    const matrix = { ...matrixReport, imageId: browserId, applicationArchive: browserProof }
+    const firefox = { ...nativeFirefoxReport, imageId: browserId, applicationArchive: browserProof }
+    const directory = join(temporary, 'portable-linux-browser-image')
+    prepareQualityFixture(directory, { 'wrongform-automatic-pdf-latency': { applicationArchive: proof } })
+    writeFileSync(join(directory, 'wrongform-company-browsers.json'), JSON.stringify(matrix))
+    const features = phase8 + '\n\n### P8-T16aj — Portable image proof\n- [x] Durum\n'
+    const check = () => audit([run], phase7, features, reports, sdkDirectory, directory)
+    const cases = [
+      [firefox, 'passed'],
+      [{ ...firefox, applicationArchive: undefined }, 'mismatch'],
+      [{ ...firefox, imageId: images.application }, 'mismatch'],
+      [{ ...firefox, applicationArchive: { ...browserProof, archiveSha256: 'e'.repeat(64) } }, 'mismatch'],
+      [{ ...firefox, applicationArchive: { ...browserProof, preparedImageId: browserId } }, 'mismatch'],
+      [{ ...firefox, applicationArchive: { ...browserProof, headSha: 'f'.repeat(40) } }, 'mismatch'],
+      [{ ...firefox, applicationArchive: { ...browserProof, ciRunId: run.id + 1 } }, 'mismatch'],
+      [{ ...firefox, applicationArchive: { ...browserProof, archiveSha256: 'invalid' } }, 'invalid'],
+    ] as const
+    for (const [report, state] of cases) {
+      writeFileSync(join(directory, 'wrongform-native-firefox.json'), JSON.stringify(report))
+      expect(check()).toMatchObject({ quality: { passed: true }, linuxBrowsers: { state } })
+    }
+    const legacy = join(temporary, 'legacy-linux-browser-image')
+    prepareQualityFixture(legacy)
+    expect(audit([run], phase7, features, reports, sdkDirectory, legacy).linuxBrowsers.state).toBe('mismatch')
+    expect(audit([run], phase7, phase8, reports, sdkDirectory, legacy).linuxBrowsers.state).toBe('passed')
+  })
+
   it('requires all security reports from the candidate and checks their contents', () => {
     const auditSecurity = (checks: CandidateSecurityReports) => audit([run], phase7, phase8, reports, sdkDirectory,
       qualityDirectory, pluginDirectory, padesDirectory, iosEvidence, checks)
