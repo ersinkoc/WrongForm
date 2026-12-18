@@ -5210,6 +5210,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: ASVS 5.0.0 kapsamındaki bağlama özgü kodlama, URL politikası, şablon, SMTP ve XML kontrolleri gerçek sınamalarına bağlanır. Paketlenmeyen protokoller gerekçeyle ayrılır. Word XML’inde belge türü bildirimi reddedilir, normal paragraf okunur. Üretilen Seviye 2 tablosu sabit katalogla doğrulanır.
 - Doğrulama: Yedi gereksinime kapsamlı kanıt bağlandı ve dört uygulanabilirlik kararı paketlenmiş dağıtım envanteriyle kaydedildi. Sabit OWASP kataloğuna karşı tablo denetimi, 88 hedefli test, 18 PostgreSQL senaryosu, genel `pnpm verify` ve ayrı konteynerdeki üç eklenti CLI testi geçti. [ASVS listesi](../../security/asvs.md#level-2-checklist)
 
+### P7-T16ha — Kriptografik anahtarları ve yaşam döngüsünü belgeye bağla
+- [x] Durum
+- Bağımlılık: P7-T16gz
+- Referans: §2.9, `02 §11`, ADR 0933, ADR 1123, ADR 1481
+- Dosyalar: `docs/security/{cryptography,asvs}.md`, güvenlik konvansiyonları, kurulum rehberi, `packages/kernel/src/identity/session-tokens.test.ts`
+- Kabul kriterleri: Paketlenmiş anahtarların kullanım kapsamı, dosya ve veri şifreleme farkı, kurulum geri yüklemesi, kuruluş anahtarı döndürme ve harici sertifika sorumluluğu kaynaklara bağlanır. ASVS kapsam sınırları kaydedilir. Sabit sentetik vektör token özeti ve CSRF türetimini doğrular. Kabul edilen token dolgusuz 32 bayt Base64url biçimindedir.
+- Doğrulama: Sabit kataloğa karşı ASVS liste denetimi ve yerel belge bağlantıları doğrulandı. 44 hedefli test, genel `pnpm verify` kapsamında 3.382 test ve ayrı konteynerdeki üç eklenti CLI testi geçti. [Kriptografi envanteri](../../security/cryptography.md)
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.

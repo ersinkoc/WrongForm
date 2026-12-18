@@ -247,6 +247,8 @@ The required Docker Compose CI job runs both commands with freshly packaged imag
 
 WrongForm uses the bundled local key provider to protect organization response keys. Back up the installation master key with the database and keep both backups in protected storage. Organization managers can open **Settings → General → Response encryption** to check whether their active key can be opened. The check leaves the key and response data untouched. If the check reports that no key exists, select **Prepare response key** before collecting sensitive responses in an assigned organization.
 
+The [cryptographic inventory](../security/cryptography.md) records which data the installation master key and organization keys protect, which copies a restore needs, and how to track provider credentials and certificates.
+
 Rotate a tenant's response data key using the current key version. The scheduled worker rewrites older response envelopes on the organization’s current storage placement. The primary database retains wrapped key versions for encrypted data that still uses them. To encrypt legacy sensitive values, run `seal-legacy` in batches and pass the reported `next` value to `--after` until `next` is null.
 
 ```sh
