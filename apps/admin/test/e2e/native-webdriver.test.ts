@@ -793,9 +793,10 @@ test('records the verification interaction and preserves a missing dialog failur
 })
 
 test.each([
-  { experienced: true, heading: 'İş deneyimi', blocked: true },
-  { experienced: false, heading: 'Adres ve CV', blocked: false },
-])('uses native activation and checks the expected contact-page branch ($heading)', async ({ experienced, heading, blocked }) => {
+  { experienced: true, heading: 'İş deneyimi', blocked: 'contact-next' },
+  { experienced: false, heading: 'Adres ve CV', blocked: undefined },
+  { experienced: false, heading: 'Adres ve CV', blocked: 'email-code' },
+] as const)('uses native activation and checks the expected contact-page branch ($heading, $blocked)', async ({ experienced, heading, blocked }) => {
   const { page, locate } = fixture([true, { sent: true }], true)
   const recipient = 'respondent@example.test'
   const error = new Error('Expected page is missing')
@@ -804,10 +805,12 @@ test.each([
     .mockResolvedValueOnce(Response.json({ messages: [{ ID: 'code', Subject: 'Form doğrulama kodunuz', To: [{ Address: recipient }] }] }))
     .mockResolvedValueOnce(Response.json({ Text: '123456' }))
   vi.spyOn(page, 'fill').mockResolvedValue(undefined)
-  const fillCharacters = vi.spyOn(page, 'fillCharacters').mockResolvedValue(undefined)
+  const fillCharacters = vi.spyOn(page, 'fillCharacters').mockImplementation(async (_selector, _text, label) => {
+    if (blocked === 'email-code' && label === 'Doğrulama kodu') throw error
+  })
   const tap = vi.spyOn(page, 'tap').mockResolvedValue(undefined)
   locate.mockReset().mockImplementation(async (_selector, label) => {
-    if (blocked && label === heading) throw error
+    if (blocked === 'contact-next' && label === heading) throw error
     return '/element/fixture'
   })
   vi.stubGlobal('fetch', mailpit)
@@ -820,9 +823,15 @@ test.each([
       { wholeTextFirst: true, focusBeforeInput: true })
     expect(fillCharacters).toHaveBeenNthCalledWith(2, 'input,textarea', recipient, 'E-posta adresi',
       { focusBeforeInput: true })
-    expect(tap).toHaveBeenLastCalledWith('button,[role="button"]', 'İleri')
-    expect(locate).toHaveBeenLastCalledWith('h1,h2,h3', heading)
-    if (blocked) expect(capture).toHaveBeenCalledExactlyOnceWith('contact-next')
+    expect(fillCharacters).toHaveBeenNthCalledWith(3, '[role="dialog"] input[autocomplete="one-time-code"]:not(:disabled)',
+      '123456', 'Doğrulama kodu', { focusBeforeInput: true })
+    if (blocked === 'email-code') {
+      expect(tap).toHaveBeenLastCalledWith('[role="dialog"] button', 'Kod gönder')
+    } else {
+      expect(tap).toHaveBeenLastCalledWith('button,[role="button"]', 'İleri')
+      expect(locate).toHaveBeenLastCalledWith('h1,h2,h3', heading)
+    }
+    if (blocked) expect(capture).toHaveBeenCalledExactlyOnceWith(blocked)
     else expect(capture).not.toHaveBeenCalled()
   } finally { vi.unstubAllGlobals() }
 })

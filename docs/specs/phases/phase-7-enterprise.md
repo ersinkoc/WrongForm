@@ -5367,6 +5367,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Süresi dolan komutun süreç grubuna sinyal gönderimi `EPERM` veya `ESRCH` döndürürse yalnız komutun doğrudan süreci hedeflenir. İzlenen çıktı kapanır ve 124 korunur. Başarısız pencere açılışı Safari provasına geçmez. Yalnız koşunun aygıtı temizlenir.
 - Doğrulama: Intel koşusundaki `EPERM` yerel regresyonda canlandırıldı. Başlatıcı 124 döndürdü, doğrudan komutu durdurdu ve yalnız test aygıtını kapatıp sildi. 109 hedefli başlatıcı ve WebDriver testi geçti. [Intel koşusu](https://github.com/ersinkoc/WrongForm/actions/runs/50248200638/attempts/1)
 
+### P7-T16hr — iPhone doğrulama kodunu odaklı alanda denetle
+- [x] Durum
+- Bağımlılık: P7-T16hf, P7-T16grat
+- Referans: `00 §6`, ADR 1346, ADR 1421, ADR 1515
+- Dosyalar: yerel katılımcı tarayıcı provası ve WebDriver testleri
+- Kabul kriterleri: E-posta doğrulama kodu etkin tek kullanımlık alana yerel tuşlarla girilir. Kodun tamamı eşleşmeden onay düğmesi çalıştırılmaz. Başarısız giriş ayrı aşamada ve yalnız alan durumu ile uzunluklarla raporlanır.
+- Doğrulama: 110 odaklı WebDriver ve tarayıcı başlatıcı testi geçti. Hatalı kod girişinde onay tuşu kullanılmadı ve ayrı tanı aşaması kaydedildi. [Önceki iOS koşusu](https://github.com/ersinkoc/WrongForm/actions/runs/50253806925/job/154995307563)
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.

@@ -54,7 +54,8 @@ export function applicant(): Applicant {
   return { name: 'Firefox adayı ' + marker, email: `firefox-${marker}@example.test` }
 }
 
-export type FormJourneyStage = 'form-input' | 'email-dialog' | 'contact-next' | 'experience-next'
+const emailCodeInput = '[role="dialog"] input[autocomplete="one-time-code"]:not(:disabled)'
+export type FormJourneyStage = 'form-input' | 'email-dialog' | 'email-code' | 'contact-next' | 'experience-next'
 type CaptureFormFailure = (stage: FormJourneyStage) => Promise<void>
 
 interface ContactStartDiagnostics {
@@ -94,14 +95,15 @@ export async function fillContact(page: NativePage, form: URL, mailpit: URL, per
       const request = performance.getEntriesByType('resource')
         .findLast(entry => new URL(entry.name).pathname.endsWith('/verify/email/start'))
       return {
-        sent: Boolean(dialog?.querySelector('input[autocomplete="one-time-code"]')),
+        sent: Boolean(document.querySelector(arguments[0])),
         alert: dialog?.querySelector('[role="alert"]')?.textContent,
         responseStatus: request?.responseStatus
       }
-    `), { timeout: 20_000, message: 'Verification did not reach the email code step' }).toMatchObject({ sent: true })
+    `, [emailCodeInput]), { timeout: 20_000, message: 'Verification did not reach the email code step' }).toMatchObject({ sent: true })
+    stage = 'email-code'
     const code = (await receiveMessage(mailpit, person.email, 'Form doğrulama kodunuz')).match(/\b[0-9]{6}\b/u)?.[0]
     if (!code) throw new Error('The verification message contained no six-digit code')
-    await page.fillCharacters('[role="dialog"] input', code, 'Doğrulama kodu')
+    await page.fillCharacters(emailCodeInput, code, 'Doğrulama kodu', { focusBeforeInput: true })
     await page.tap('[role="dialog"] button', 'Kodu doğrula')
     await page.element(text, 'E-posta doğrulandı')
     stage = 'contact-next'

@@ -131,6 +131,7 @@ async function captureFormStartup(page: NativePage, url: URL, directory: string,
       const trace = window.__wrongformEmailDialogTrace
       const boot = document.querySelector('script[data-entry]')
       const dialogs = [...document.querySelectorAll('[role="dialog"]')]
+      const codeControl = document.querySelector('[role="dialog"] input[autocomplete="one-time-code"]')
       const headings = [...document.querySelectorAll('h1,h2,h3')].map(heading => heading.textContent.trim())
       return {
         stage,
@@ -154,6 +155,11 @@ async function captureFormStartup(page: NativePage, url: URL, directory: string,
           visibleDialogs: dialogs.filter(dialog => dialog.getClientRects().length && getComputedStyle(dialog).visibility !== 'hidden').length,
           events: trace?.events ?? []
         } } : {}),
+        ...(stage === 'email-code' ? { verificationCode: {
+          present: Boolean(codeControl), enabled: Boolean(codeControl && !codeControl.disabled),
+          focused: Boolean(codeControl && document.activeElement === codeControl),
+          enteredLength: codeControl?.value.length ?? 0
+        } } : {}),
         ...(stage === 'contact-next' || stage === 'experience-next' ? { transition: {
           contact: headings.includes('İletişim'),
           experience: headings.includes('İş deneyimi'),
@@ -167,7 +173,7 @@ async function captureFormStartup(page: NativePage, url: URL, directory: string,
     `, [url.origin, url.pathname, stage])
     await writeFile(join(directory, 'form-startup.json'), JSON.stringify(snapshot, null, 2) + '\n')
   } finally {
-    await writeFile(join(directory, 'form-startup.png'), await page.screenshot())
+    if (stage !== 'email-code') await writeFile(join(directory, 'form-startup.png'), await page.screenshot())
   }
 }
 
