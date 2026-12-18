@@ -86,7 +86,7 @@ export function PaymentPanel({ id, payment, canRefund, onReload }: {
               <Badge tone={refund.status === 'succeeded' ? 'success' : refund.status === 'failed' ? 'danger' : 'neutral'}>
                 {t(refundLabels[refund.status])}
               </Badge>
-              {canRefund && refund.status === 'pending' && <Button variant="secondary" disabled={check.busy}
+              {canRefund && (refund.status === 'pending' || refund.canCheck) && <Button variant="secondary" disabled={check.busy}
                 onClick={() => void check.run(async () => { await client.refreshSubmissionRefund(id, refund.refundId); onReload() })}>
                 {t('inbox.paymentCheckRefund')}
               </Button>}

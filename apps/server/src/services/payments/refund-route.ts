@@ -161,7 +161,7 @@ export function createPaymentRefundRefreshRoute(kernel: RefundKernel, content?: 
     body: v.strictObject({}), maxBodyBytes: 64,
     responses: {
       200: { description: 'Recorded refund state', schema: refundReceipt }, 403: { description: 'Refund authority is required' },
-      404: { description: 'No accessible refund on the response' }, 409: { description: 'The provider refund ID is not yet available' },
+      404: { description: 'No accessible refund on the response' }, 409: { description: 'The refund could not yet be confirmed' },
       503: { description: 'The payment provider or refund storage is unavailable' },
     },
   }, async ({ request, params }) => {
@@ -172,12 +172,21 @@ export function createPaymentRefundRefreshRoute(kernel: RefundKernel, content?: 
       const refund = await readRefundById(tx, [scope.tenantId, current.id], refundId)
       if (!refund) throw new WfError('payment.not_found', 'The response has no matching refund')
       if (refund.status === 'succeeded' || refund.status === 'failed') return { receipt: toRefundReceipt(refund) }
-      if (!refund.providerRefundId) throw new WfError('conflict.refund_pending', 'The provider refund ID is not yet available')
-      return { current, refund, providerRefundId: refund.providerRefundId, scope, ...await selectProvider(kernel, authority, scope.tenantId, current) }
+      if (!refund.providerRefundId && !refund.canReconcile) {
+        throw new WfError('conflict.refund_pending', 'The provider refund ID is not yet available')
+      }
+      return { current, refund, scope, ...await selectProvider(kernel, authority, scope.tenantId, current) }
     })
     if ('receipt' in initial) return refundResponse(initial.receipt)
-    const { current, refund, scope, providerRefundId } = initial
+    const { current, refund, scope } = initial
     const { run, refunds } = await openRefunds(kernel, request, scope.tenantId, current, initial)
+    const { providerRefundId } = refund
+    if (!providerRefundId) {
+      const { reconcile } = refunds
+      const result = reconcile && await run(signal => reconcile(current.providerIntentId, refund.refundId, signal))
+      if (result?.status !== 'succeeded') throw new WfError('conflict.refund_pending', 'The provider has not confirmed the original refund')
+      return saveProviderRefund(kernel, content, scope, current.id, refund, result)
+    }
     const result = await run(signal => refunds.read(current.providerIntentId, providerRefundId, signal))
     return saveProviderRefund(kernel, content, scope, current.id, refund, result)
   })

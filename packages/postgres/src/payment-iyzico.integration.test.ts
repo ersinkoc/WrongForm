@@ -4,7 +4,7 @@ import { v } from '@oxog/vld'
 import { standardFunctions } from '@wrongform/engine'
 import { createIdentitySessions, createRateLimiter, createServerContext, createWrongformKernel, emptySchema, formSchema, newId, parsePluginManifest,
   runCoreMigrations, SecretKeyRing } from '@wrongform/kernel'
-import { createFormPublicationRoutes, createHttpApp, createPaymentRefundRoute, createPaymentWebhookRoute, createSessionAuthenticator, createSubmissionDetailRoute, createRespondentPaymentIntentRoute, createRespondentSubmitRoute, identifyAccessLink,
+import { createFormPublicationRoutes, createHttpApp, createPaymentRefundRefreshRoute, createPaymentRefundRoute, createPaymentWebhookRoute, createSessionAuthenticator, createSubmissionDetailRoute, createRespondentPaymentIntentRoute, createRespondentSubmitRoute, identifyAccessLink,
   postRespondentCheckoutReturnRoute, respondentCheckoutReturnRoute, startRespondentSession } from '@wrongform/server'
 import { expect, test } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
@@ -135,7 +135,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each([
           security: { requests: kernel.requests, authenticate: createSessionAuthenticator({ sessions, resolvePermissions }) }, rateLimiter: createRateLimiter(database, { secret: masterKey }),
           routes: [...createFormPublicationRoutes(core), createRespondentPaymentIntentRoute({ database, kernel: core, secretKeys, publicUrl: origin }),
             createRespondentSubmitRoute({ database, kernel: core, masterKey, paymentKeys: secretKeys, publicUrl: origin, guard: () => 'allow' }),
-            createPaymentWebhookRoute({ database, kernel: core }), createPaymentRefundRoute(core), createSubmissionDetailRoute(core),
+            createPaymentWebhookRoute({ database, kernel: core }), createPaymentRefundRoute(core), createPaymentRefundRefreshRoute(core), createSubmissionDetailRoute(core),
             respondentCheckoutReturnRoute, postRespondentCheckoutReturnRoute],
         })
         const saveDraft = (draft: Readonly<Record<string, unknown>>) => pool.query(
@@ -245,12 +245,39 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each([
         const issued = await refund(125, key)
         if (loseRefundReply) {
           expect(issued.status).toBe(503)
+          const [reservation] = await pool.query('SELECT id, status, create_is_idempotent FROM core.payment_refunds WHERE tenant_id = $1', [tenantId])
+          expect(reservation).toMatchObject({ status: 'reserved', create_is_idempotent: false })
+          const { id: refundId } = v.object({ id: v.string() }).parse(reservation)
+          const detail = () => app.fetch(new Request(new URL(responsePath, origin), { headers: { Cookie: cookie } }))
+          const refresh = (authenticated = true) => app.fetch(new Request(new URL(responsePath + '/payment/refunds/' + refundId + '/refresh', origin), {
+            method: 'POST', headers: { ...(authenticated && { Cookie: cookie, 'X-WF-CSRF': csrfToken }), 'Content-Type': 'application/json' },
+            body: '{}',
+          }))
+          expect(await (await detail()).json()).toMatchObject({ payment: { refundedMinor: 0,
+            refunds: [{ refundId, status: 'reserved', canCheck: true }] } })
+          expect((await refresh(false)).status).toBe(401)
+          await pool.query("UPDATE core.roles SET permissions = array_remove(permissions, 'tenant:manage') WHERE tenant_id = $1 AND id = $2", [tenantId, roleId])
+          expect((await refresh()).status).toBe(403)
+          await pool.query("UPDATE core.roles SET permissions = array_append(permissions, 'tenant:manage') WHERE tenant_id = $1 AND id = $2", [tenantId, roleId])
+          const reported = reportedRefunds.pop() ?? expect.unreachable('Expected the refund to exist at the provider')
+          expect((await refresh()).status).toBe(409)
+          reportedRefunds.push({ ...reported, refundPrice: 1.5 })
+          expect((await refresh()).status).toBe(503)
+          reportedRefunds.pop()
+          reportedRefunds.push(reported)
           await pool.query("UPDATE core.payment_refunds SET claim_until = statement_timestamp() - interval '1 second' WHERE tenant_id = $1", [tenantId])
           expect((await refund(125, key)).status).toBe(409)
           expect((await refund(125)).status).toBe(409)
           expect(refundPosts).toBe(1)
-          expect(await pool.query('SELECT status, create_is_idempotent FROM core.payment_refunds WHERE tenant_id = $1', [tenantId]))
-            .toEqual([{ status: 'reserved', create_is_idempotent: false }])
+          const receipt = { refundId, amountMinor: 125, currency: 'TRY', status: 'succeeded' }
+          const checked = await Promise.all([refresh(), refresh()])
+          for (const result of checked) {
+            expect(result.status).toBe(200)
+            expect(await result.json()).toEqual(receipt)
+          }
+          expect(await (await refund(125, key)).json()).toEqual(receipt)
+          expect(await (await detail()).json()).toMatchObject({ payment: { refundedMinor: 125, status: 'partially_refunded' } })
+          expect(refundPosts).toBe(1)
           return
         }
         expect(issued.status, await issued.clone().text()).toBe(200)

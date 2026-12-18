@@ -208,6 +208,54 @@ test('confirms exact partial and full refunds and rechecks pending state after r
   }
 })
 
+test('checks one reserved refund by reference and reloads the confirmed balance', async () => {
+  const refundId = 'prf_' + '1'.repeat(26)
+  const manager = { ...profile, permissions: { ...profile.permissions, tenant: ['submissions:read', 'tenant:manage'] } }
+  const refundPath = '/api/v1/submissions/' + id + '/payment/refunds'
+  let confirmed = false
+  let checks = 0
+  const fetch = vi.fn<typeof globalThis.fetch>(async (url, init) => {
+    if (init?.method === 'POST') {
+      expect(url).toBe(refundPath + '/' + refundId + '/refresh')
+      if (++checks === 1) return Response.json({ code: 'conflict.refund_pending' }, { status: 409 })
+      confirmed = true
+      return Response.json({ refundId, amountMinor: 425, status: 'succeeded', currency: 'TRY' })
+    }
+    return Response.json({
+      ...record, meta, values: {}, events: [], files: [], nextEventCursor: null,
+      publication: { id: versionId, version: 1, schema: snapshot, pluginLock: {} },
+      payment: { amountMinor: 1200, currency: 'TRY', status: confirmed ? 'partially_refunded' : 'captured',
+        refundedMinor: confirmed ? 425 : 0, refunds: [{ refundId, amountMinor: 425, createdAt: at,
+          status: confirmed ? 'succeeded' : 'reserved', ...(!confirmed && { canCheck: true }) }] },
+    })
+  })
+  vi.stubGlobal('fetch', fetch)
+  const host = document.createElement('main')
+  document.body.append(host)
+  const root = createRoot(host)
+  try {
+    flushSync(() => root.render(<I18nProvider i18n={createAdminI18n('en')}><TenantScope profile={manager}>
+      <TestInbox />
+    </TenantScope></I18nProvider>))
+    await page.getByRole('button', { name: 'Open response' }).click()
+    const drawer = page.getByRole('dialog', { name: 'Response 2' })
+    await drawer.getByRole('tab', { name: 'Payment' }).click()
+    const panel = drawer.getByRole('tabpanel', { name: 'Payment' })
+    await expect.element(panel.getByRole('button', { name: 'Refund payment' })).not.toBeInTheDocument()
+    await panel.getByRole('button', { name: 'Check status' }).click()
+    await expect.element(panel.getByRole('alert')).toBeVisible()
+    await expect.element(panel.getByRole('button', { name: 'Refund payment' })).not.toBeInTheDocument()
+    await panel.getByRole('button', { name: 'Check status' }).click()
+    await expect.element(panel.getByText('Partially refunded', { exact: true })).toBeVisible()
+    await expect.element(panel.getByRole('button', { name: 'Check status' })).not.toBeInTheDocument()
+    expect(checks).toBe(2)
+  } finally {
+    root.unmount()
+    host.remove()
+    vi.unstubAllGlobals()
+  }
+})
+
 test('previews stored PDF pages and streams a download from the selected organization', async () => {
   const documentId = 'doc_' + '1'.repeat(26)
   const resource = `/api/v1/documents/${documentId}`

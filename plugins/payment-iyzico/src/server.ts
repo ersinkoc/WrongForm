@@ -57,6 +57,16 @@ export function createIyzicoProvider(net: PluginNetContext, secrets: Pick<Plugin
         return result.status === 'captured' ? { ...quote, paymentId: result.paymentId } : null
       }
 
+      async function findRefund(intentId: string, refundId: string, signal: AbortSignal) {
+        if (!refundReference.safeParse(refundId).success) return unavailable()
+        const payment = await capturedPayment(intentId, signal)
+        if (!payment) return null
+        const { entries } = await checkout.refundLedger(payment, signal)
+        const [entry, ...duplicates] = entries.filter(refund => refund.refundId === refundId)
+        if (!entry || duplicates.length) return null
+        return { refundId, amountMinor: entry.amountMinor, currency: payment.currency, status: 'succeeded' as const }
+      }
+
       return {
         binding, createIsIdempotent: false,
         refunds: {
@@ -74,14 +84,9 @@ export function createIyzicoProvider(net: PluginNetContext, secrets: Pick<Plugin
             return { refundId: reference, amountMinor: input.amountMinor, currency: payment.currency, status }
           },
           async read(intentId, refundId, signal) {
-            if (!refundReference.safeParse(refundId).success) return unavailable()
-            const payment = await capturedPayment(intentId, signal)
-            if (!payment) return unavailable()
-            const { entries } = await checkout.refundLedger(payment, signal)
-            const [entry, ...duplicates] = entries.filter(refund => refund.refundId === refundId)
-            if (!entry || duplicates.length) return unavailable()
-            return { refundId, amountMinor: entry.amountMinor, currency: payment.currency, status: 'succeeded' }
+            return await findRefund(intentId, refundId, signal) ?? unavailable()
           },
+          reconcile: findRefund,
         },
         async createIntent(input, signal) {
           const quote = checkoutQuoteSchema.parse({ reference: input.reference, currency: input.currency,

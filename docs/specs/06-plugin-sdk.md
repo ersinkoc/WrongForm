@@ -248,6 +248,8 @@ iyzico, HPP V3 imzasını etkin ortamın sırrıyla doğrular ve checkout sonucu
 
 iyzico, imzalı checkout sonucunu kuruluş hesabındaki Transaction Details kaydıyla eşleştirir. Tek kalem için başarılı iade kayıtlarını toplar ve sağlayıcının bakiye durumuyla karşılaştırır. Refund V2 isteğindeki yerel referans sağlayıcıda ilişkilendirme içindir. İade her rezervasyon için en fazla bir kez gönderilir. Bkz. [ADR 1455](../adr/1455-connect-iyzico-administrator-refunds.md).
 
+İsteğe bağlı `PaymentRefunds.reconcile(intentId, reference, signal)` tek denemelik rezervasyonun sağlayıcıdaki doğrulanmış başarı kaydını özgün referansla okur. Kesin sonuç bulunmazsa `null` döner. Uygulama özgün hesap bağını, tutarı ve para birimini doğrular. Bu metot iade başlatmaz. Bkz. [ADR 1456](../adr/1456-reconcile-single-attempt-refunds.md).
+
 `SigningProviderDef.sign(pdf, input, config, signal)` son PDF baytlarını üretir. Belge işçisi etkin sağlayıcının kuruluş yapılandırmasını doğrular ve zaman sınırlı iptal sinyali geçirir. Görünür imza dikdörtgeni PDF noktası, sayfa numarası bir tabanlıdır. Bkz. [ADR 1403](../adr/1403-version-document-signing-policy.md).
 
 `BuilderLintDef.run(schema, context?)` isteğe bağlı `context.isPii(type, version)` ile editöre gelen etkin alan kataloğunun tam sürümündeki PII işaretini sorgulayabilir. Önceki tek parametreli katkılar aynı biçimde çalışır.

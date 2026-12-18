@@ -1,6 +1,7 @@
 import { submissionPaymentSchema } from '@wrongform/builder-core/query'
 import { v } from '@oxog/vld'
 import type { SqlExecutor } from '@wrongform/kernel'
+import { canReconcileRefundSql } from './refund-store.js'
 
 export const paymentStateSql = `CASE
   WHEN refunded.amount = p.amount_minor THEN 'refunded'
@@ -40,9 +41,11 @@ export async function readPaymentSnapshot(tx: SqlExecutor, tenantId: string, for
       SELECT jsonb_agg(jsonb_build_object(
         'refundId', id, 'amountMinor', amount_minor, 'status', status,
         'createdAt', to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
-      ) ORDER BY unresolved DESC, created_at DESC, id DESC) AS refunds
+      ) || CASE WHEN can_reconcile THEN '{"canCheck":true}'::jsonb ELSE '{}'::jsonb END
+      ORDER BY unresolved DESC, created_at DESC, id DESC) AS refunds
       FROM (
-        SELECT id, amount_minor, status, created_at, status IN ('reserved', 'pending') AS unresolved
+        SELECT id, amount_minor, status, created_at, status IN ('reserved', 'pending') AS unresolved,
+          (${canReconcileRefundSql}) AS can_reconcile
         FROM core.payment_refunds
         WHERE tenant_id = p.tenant_id AND payment_id = p.id AND currency = p.currency
         ORDER BY unresolved DESC, created_at DESC, id DESC LIMIT 20

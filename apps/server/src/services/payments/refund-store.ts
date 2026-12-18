@@ -10,7 +10,7 @@ export { refundReceipt }
 export const providerRefund = refundReceipt.extend({ refundId: v.string().min(1).max(256) })
 const storedRefund = refundReceipt.omit({ status: true }).extend({
   status: v.enum(['reserved', 'pending', 'succeeded', 'failed']),
-  requestedMinor: amount.nullable(), providerRefundId: v.string().nullable(), claimToken: v.string().nullable(),
+  requestedMinor: amount.nullable(), providerRefundId: v.string().nullable(), claimToken: v.string().nullable(), canReconcile: v.boolean(),
 })
 type StoredRefund = v.infer<typeof storedRefund>
 export interface RefundBalance {
@@ -19,8 +19,9 @@ export interface RefundBalance {
   currency: v.infer<typeof refundReceipt.shape.currency>
 }
 
+export const canReconcileRefundSql = "status = 'reserved' AND NOT create_is_idempotent"
 const columns = `id AS "refundId", amount_minor::float8 AS "amountMinor", currency, status, requested_minor::float8 AS "requestedMinor",
-  provider_refund_id AS "providerRefundId", claim_token AS "claimToken"`
+  provider_refund_id AS "providerRefundId", claim_token AS "claimToken", (${canReconcileRefundSql}) AS "canReconcile"`
 const scopeFilter = 'tenant_id = $1 AND payment_id = $2 AND request_key_hash = $3'
 const idFilter = 'tenant_id = $1 AND payment_id = $2 AND id = $3'
 

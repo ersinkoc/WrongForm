@@ -87,6 +87,7 @@ export const submissionPaymentSchema = v.strictObject({
   refunds: v.array(v.strictObject({
     refundId: paymentRefundIdSchema, amountMinor: paymentAmount.positive(),
     status: v.enum(['reserved', 'pending', 'succeeded', 'failed']), createdAt: v.iso.datetime(),
+    canCheck: v.literal(true).exactOptional(),
   })).max(20),
 })
 export type SubmissionPayment = v.infer<typeof submissionPaymentSchema>

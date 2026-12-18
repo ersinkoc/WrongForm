@@ -617,9 +617,17 @@ WFX referansı, `05`'teki grameri, standart işlev imzalarını, operatör önce
 - Kabul kriterleri: Aynı ödeme ve hesap için imzalı checkout ile sağlayıcının tek kalemli iade defteri eşleşir. Kuruluş yöneticisi doğrulanan bakiye içinde tam ve kısmi iade yapabilir. Harici iadeler bakiyeyi azaltır. İmzalı sonuç alınırsa tekrar mevcut makbuzu döndürür. Yanıt kaybolursa yerel rezervasyon korunur ve hiçbir anahtar ikinci sağlayıcı iadesi oluşturmaz.
 - Doğrulama: Paketli sağlayıcı ve PostgreSQL provasında harici iade bakiyeyi azalttı. Yönetim API'si 125 ve 400 kuruşluk iadeleri kaydetti ve önceki makbuzu yeniden kullandı. Kayıp yanıtta süresi dolan kayıt korundu. Aynı veya farklı anahtarla ikinci mutasyon engellendi.
 
+### P8-T06i — Belirsiz iyzico iadesini panelden doğrula
+- [x] Durum
+- Bağımlılık: P8-T06h
+- Referans: §2.4, `06`, `07`, ADR 1456
+- Dosyalar: ödeme SDK ve API sözleşmesi, iyzico sağlayıcısı, gelen kutusu ödeme paneli ve testleri
+- Kabul kriterleri: Yönetici tek denemelik kaydı mevcut durum sorgusuyla kontrol edebilir. Sağlayıcı kaydı özgün ödeme, hesap, iade referansı, tutar ve para birimiyle eşleşirse rezervasyon sonuçlanır. Eksik kanıtta kayıt açık kalır. Eşzamanlı kontroller ve makbuz tekrarları yeni iade göndermez.
+- Doğrulama: PostgreSQL provasında yetkisiz sorgular, görünmeyen iade ve yanlış tutar kaydı değiştirmedi. İki eşzamanlı kontrol tek sağlayıcı mutasyonuyla aynı makbuzu döndürdü. Chromium'da yönetici kesinleşmeyen sonucu tekrar kontrol etti ve güncellenen bakiyeyi gördü.
+
 ### P8-T06 — `payment-iyzico`
 - [ ] Durum
-- Bağımlılık: P8-T05, P8-T06h
+- Bağımlılık: P8-T05, P8-T06i
 - Referans: §2.4
 - Dosyalar: `plugins/payment-iyzico/*`
 - İş: checkout form entegrasyonu, callback ve doğrulama, iade.

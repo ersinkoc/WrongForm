@@ -297,6 +297,8 @@ export interface PaymentRefunds {
   /** When idempotent, use input.reference as a provider idempotency key for at least 24 hours. */
   create(intentId: string, input: PaymentRefundInput, signal: AbortSignal): Promise<PaymentRefundResult>
   read(intentId: string, refundId: string, signal: AbortSignal): Promise<PaymentRefundResult>
+  /** Read a confirmed single-attempt refund by its original create reference without sending another refund. */
+  reconcile?(intentId: string, reference: string, signal: AbortSignal): Promise<(PaymentRefundResult & { readonly status: 'succeeded' }) | null>
 }
 
 export interface PaymentCheckoutAccount {

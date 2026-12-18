@@ -157,8 +157,11 @@ async function stripeAcceptance(apiKey: string, sandbox: boolean, loseRefundRepl
         expect((await refund(key)).status).toBe(409)
         expect((await refund(randomUUID())).status).toBe(409)
         expect(refundPosts).toBe(1)
-        expect(await pool.query('SELECT status, create_is_idempotent, provider_refund_id FROM core.payment_refunds WHERE tenant_id = $1', [tenantId]))
-          .toEqual([{ status: 'reserved', create_is_idempotent: false, provider_refund_id: null }])
+        const [reservation] = await pool.query('SELECT id, status, create_is_idempotent, provider_refund_id FROM core.payment_refunds WHERE tenant_id = $1', [tenantId])
+        expect(reservation).toMatchObject({ status: 'reserved', create_is_idempotent: false, provider_refund_id: null })
+        const { id } = v.object({ id: v.string() }).parse(reservation)
+        expect((await post(refundPath + '/' + id + '/refresh', {}, manager)).status).toBe(409)
+        expect(refundPosts).toBe(1)
         return
       }
       for (const [requested, expected] of [[125, 125], [null, 375]] as const) {
