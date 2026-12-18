@@ -823,9 +823,17 @@ CI, derlenmiş siteyi bir alt dizinde tarayıcıyla açar. Her iki dilde rehber,
 - Kabul kriterleri: Yönetici bağlı dosyanın sekmesini seçer, alanları sütun sırasına dizer ve eşlemeyi doğrulayıp kaydeder. Duraklatma alanları korur. Sürüm çakışması yeniden yükleme olanağı verir. Yayımı olmayan forma aktarım açılamaz.
 - Doğrulama: Chromium prova akışı 390 pikselde sekme seçimi, sütun sıralaması, kayıt, sürüm çakışmasından sonra ayarları yükleme ve eşlemeyi saklayarak duraklatmayı kapsadı.
 
+### P8-T10g3 — Google Sheets uçlarının varsayılan rol kapsamını doğrula
+- [x] Durum
+- Bağımlılık: P8-T10f2, P8-T10g1
+- Referans: `07-api.md §4.2 ve §4.4`, ADR 1225, ADR 1461, ADR 1463, ADR 1469
+- Dosyalar: `packages/postgres/src/google-sheets-oauth.integration.test.ts`, `tooling/security/authorization-cases.ts`, `tooling/security/authorization-evidence.test.ts`, `docs/specs/07-api.md`
+- Kabul kriterleri: Gerçek PostgreSQL ve HTTP uçları iki kuruluşta beş varsayılan rolün altı Sheets işlemini sınar. Kuruluş sahibi kendi bağlantısını ve eşlemesini yönetir. Diğer varsayılan roller reddedilir. Doğru onay kanıtı yalnız başlatan yetkili oturumda kullanılır. Paketlenmiş OpenAPI denetimi altı uç için varsayılan rol matrisini ister.
+- Doğrulama: İki PostgreSQL senaryosu ve 14 yetki kanıtı testi geçti. 50202829353 koşusunun paketli OpenAPI belgesi ve CI sonuçları, yeni yerel rol matrisiyle birleştirildi. 479 işlemin yetki ve matris denetimi geçti. Genel `pnpm verify` ve ayrı konteynerdeki üç CLI testi geçti.
+
 ### P8-T10 — Slack, Teams, Google Sheets
 - [ ] Durum
-- Bağımlılık: P8-T10c, P8-T10d, P8-T10g
+- Bağımlılık: P8-T10c, P8-T10d, P8-T10g, P8-T10g3
 - Referans: §2.7
 - Dosyalar: `plugins/notify-slack/*`, `plugins/notify-teams/*`, `plugins/sheets-google/*`
 - İş: kanallar, OAuth bağlantısı ve eşleme, senkron.

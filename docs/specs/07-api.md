@@ -450,6 +450,8 @@ Bearer token `wf_live_<base64url-entropy>.<tenantId>` biçimindedir. Tenant kiml
 
 Bu uçlar yalnız HTTPS kurulum adresinde, Google OAuth istemci kimliği ve sırrı yapılandırıldığında açılır. Her uç etkin bir `tenant:manage` tarayıcı oturumu gerektirir. OpenAPI sözleşmesi baştan yayımlanır. OAuth ayarı olmadan uçlar 404 döner. Dönüş ve sayfa keşfi yalnız GET ile işlenir.
 
+Varsayılan rollerden kuruluş sahibi `tenant:manage` yetkisine sahiptir. Paketli OpenAPI denetimi dört kuruluş ve iki form ucu için iki kuruluşta beş varsayılan rolün HTTP kanıtını ister (ADR 1469).
+
 - `GET /api/v1/tenant/google-sheets` bağlantı durumunu ve varsa seçili dosyanın `spreadsheetId` değerini verir.
 - `POST /api/v1/tenant/google-sheets/authorize`, CSRF kanıtı ve `{ spreadsheetId }` alır, `{ authorizationUrl }` ve beş dakikalık, tarayıcıya bağlı bir çerez döndürür.
 - `GET /api/v1/tenant/google-sheets/oauth/callback` Google’ın `state` değerini ve bununla birlikte `code` veya `error=access_denied` alır. Yalnız başlatan tarayıcı oturumu, yönetici ve kuruluş eşleştiğinde tek kullanımlık durumu tüketir. Seçili dosyaya erişim doğrulanınca yenileme belirteci şifreli kaydedilir ve kuruluşun eklentiler sayfasına dönülür. Onay iptali veya sağlayıcı erişim hatası sabit bir durumla eklentiler sayfasına döner ve mevcut bağlantıyı korur.

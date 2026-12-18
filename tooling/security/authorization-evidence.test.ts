@@ -216,6 +216,21 @@ test('requires the applicable packaged matrix, including installation discovery'
   ].join('\n'))
 })
 
+test('requires a role matrix in addition to consent evidence for all Google Sheets operations', () => {
+  const operations = [
+    ['get', '/api/v1/tenant/google-sheets', 'getGoogleSheetsConnection'],
+    ['post', '/api/v1/tenant/google-sheets/authorize', 'authorizeGoogleSheetsConnection'],
+    ['get', '/api/v1/tenant/google-sheets/oauth/callback', 'completeGoogleSheetsConnection'],
+    ['get', '/api/v1/tenant/google-sheets/tabs', 'listGoogleSheetsTabs'],
+    ['get', '/api/v1/forms/{id}/google-sheets', 'getFormGoogleSheetsMapping'],
+    ['put', '/api/v1/forms/{id}/google-sheets', 'saveFormGoogleSheetsMapping'],
+  ].map(([method, path, operationId]) => ({ method, path, operationId, authentication: 'required',
+    evidence: ['google-sheets-tenant-consent-contract', 'default-role-google-sheets-contract'] }))
+  expect(requireAuthorizationMatrixEvidence({ operations })).toBe(6)
+  expect(() => requireAuthorizationMatrixEvidence({ operations: operations.map(entry => ({ ...entry, evidence: entry.evidence.slice(0, 1) })) }))
+    .toThrow('default organization roles')
+})
+
 test('requires operation-specific browser and setup results and rejects unclassified paths', () => {
   const operations = [
     { method: 'get', path: '/_runtime/assets/{file}', operationId: 'getRuntimeAsset', authentication: 'none',

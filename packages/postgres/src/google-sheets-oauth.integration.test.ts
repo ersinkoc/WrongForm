@@ -1,16 +1,26 @@
 import { randomBytes } from 'node:crypto'
 import { EventEmitter, once } from 'node:events'
 import { v } from '@oxog/vld'
-import { createIdentitySessions, createRateLimiter, createWrongformKernel, emptySchema, newId, runCoreMigrations, SecretKeyRing } from '@wrongform/kernel'
+import { createIdentitySessions, createRateLimiter, createWrongformKernel, emptySchema, newId, runCoreMigrations, SecretKeyRing, systemRolePermissions } from '@wrongform/kernel'
 import { createGoogleSheetsRoutes, createHttpApp, createSessionAuthenticator, sessionCookies } from '@wrongform/server'
 import { expect, test } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
+import { identityDatabase } from './identity-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
 
 const origin = 'https://sheets-fixture.example.test'
 const path = '/api/v1/tenant/google-sheets'
 const spreadsheetId = 'fixture-sheet'
 const scope = 'https://www.googleapis.com/auth/drive.file'
+
+async function consentProof(response: Response, code: string) {
+  expect(response.status).toBe(200)
+  const { authorizationUrl } = v.object({ authorizationUrl: v.string() }).parse(await response.json())
+  const state = new URL(authorizationUrl).searchParams.get('state') ?? expect.unreachable('Expected OAuth state')
+  const proof = response.headers.get('set-cookie')?.split(';')[0] ?? expect.unreachable('Expected consent cookie')
+  expect(proof).toMatch(/^__Host-wf_sheets_connect=/u)
+  return { callback: '/oauth/callback?' + new URLSearchParams({ code, state }), proof }
+}
 
 test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('binds Google Sheets consent to its manager and browser, then rotates the encrypted grant',
   { timeout: 35_000 }, async () => {
@@ -74,12 +84,8 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('binds Google Sheets co
         const begin = async (target = spreadsheetId) => {
           const started = await request('/authorize', cookie, { method: 'POST',
             headers: { 'X-WF-CSRF': csrfToken, 'Content-Type': 'application/json' }, body: JSON.stringify({ spreadsheetId: target }) })
-          expect(started.status).toBe(200)
-          const { authorizationUrl } = v.object({ authorizationUrl: v.string() }).parse(await started.json())
-          const state = new URL(authorizationUrl).searchParams.get('state')
-          const proof = started.headers.get('set-cookie')?.split(';')[0]
-          expect(proof).toMatch(/^__Host-wf_sheets_connect=/u)
-          return { callback: '/oauth/callback?code=fixture-code&state=' + state, browser: cookie + '; ' + proof, proof }
+          const { callback, proof } = await consentProof(started, 'fixture-code')
+          return { callback, browser: cookie + '; ' + proof, proof }
         }
         expect((await request('', '')).status).toBe(401)
         expect((await request('/authorize', cookie, { method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -215,6 +221,134 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('binds Google Sheets co
         expect((await request('')).status).toBe(403)
         expect((await request('/tabs')).status).toBe(403)
         expect(exchanges).toBe(2)
+      } finally { await kernel.stop() }
+    })
+  })
+
+test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('enforces Google Sheets permissions for every default role in two organizations',
+  { timeout: 35_000 }, async () => {
+    await withTestDatabase(async ({ pool }) => {
+      await runCoreMigrations(pool)
+      const masterKey = randomBytes(32)
+      const database = identityDatabase(pool, ['jobs', 'outbox', 'migrations', 'plugins', 'tenancy'])
+      const secretKeys = new SecretKeyRing(1, [{ version: 1, key: masterKey }])
+      const kernel = await createWrongformKernel({ directory: process.cwd(), database, secretKeys, plugins: [], hookLogger: { warn() {}, error() {} } })
+      try {
+        const secrets = kernel.secrets ?? expect.unreachable('Expected the tenant secret store')
+        const authorization = kernel.authorization ?? expect.unreachable('Expected the tenant authorizer')
+        const sessions = createIdentitySessions(database, { masterKey })
+        const files = ['north-sheets', 'south-sheets']
+        const exchanged: string[] = []
+        const app = createHttpApp({
+          version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
+          security: { requests: kernel.requests, authenticate: createSessionAuthenticator({ ...authorization, sessions }) },
+          rateLimiter: createRateLimiter(database, { secret: masterKey }),
+          routes: createGoogleSheetsRoutes({ kernel, secrets, secretKeys, publicOrigin: origin, credentials: {
+            clientId: 'fixture-client', clientSecret: 'fixture-client-secret', net: {
+              async fetch(input, init) {
+                const url = new URL(String(input))
+                if (url.hostname === 'oauth2.googleapis.com') {
+                  const body = new URLSearchParams(String(init?.body))
+                  const code = body.get('code')
+                  const file = files.find(id => code === 'code-' + id || body.get('refresh_token') === 'refresh-' + id)
+                    ?? expect.unreachable('Expected the grant for a fixture spreadsheet')
+                  if (code) exchanged.push(file)
+                  return Response.json({ access_token: 'access-' + file, token_type: 'Bearer', expires_in: 3600,
+                    refresh_token: 'refresh-' + file, scope })
+                }
+                const file = files.find(id => url.origin + url.pathname === `https://sheets.googleapis.com/v4/spreadsheets/${id}`)
+                  ?? expect.unreachable('Expected a spreadsheet metadata request')
+                expect(new Headers(init?.headers).get('authorization')).toBe('Bearer access-' + file)
+                return Response.json({ spreadsheetId: file, properties: { title: file },
+                  sheets: [{ properties: { sheetId: 1, title: 'Responses', sheetType: 'GRID', gridProperties: { rowCount: 20, columnCount: 5 } } }] })
+              },
+            },
+          } }),
+        })
+        await pool.query("INSERT INTO core.plans (id,name,limits) VALUES ('sheets-role-fixture','Sheets role fixture','{}')")
+
+        async function seedOrganization(file: string) {
+          const tenantId = newId('tnt')
+          const workspaceId = newId('ws')
+          const formId = newId('frm')
+          const fieldId = newId('nd')
+          const publicationId = newId('fv')
+          await pool.query("INSERT INTO core.tenants (id,slug,name,plan_id,status) VALUES ($1,$2,$2,'sheets-role-fixture','active')", [tenantId, file])
+          await pool.query('INSERT INTO core.workspaces (id,tenant_id,name) VALUES ($1,$2,$3)', [workspaceId, tenantId, file])
+          const members = []
+          for (const [role, permissions] of Object.entries(systemRolePermissions)) {
+            const userId = newId('usr')
+            const roleId = newId('rol')
+            await pool.query('INSERT INTO core.users (id,name,email) VALUES ($1,$2,$3)', [userId, role, `${role}@${file}.example.test`])
+            await pool.query('INSERT INTO core.roles (id,tenant_id,key,name,permissions,is_system) VALUES ($1,$2,$3,$3,$4,true)',
+              [roleId, tenantId, role, permissions])
+            await pool.query("INSERT INTO core.memberships (id,tenant_id,user_id,role_id,status) VALUES ($1,$2,$3,$4,'active')",
+              [newId('mem'), tenantId, userId, roleId])
+            const session = await sessions.issue(userId, { mfaSatisfied: false })
+            await sessions.switchTenant(session, tenantId)
+            const cookie = sessionCookies(session).map(value => value.split(';', 1)[0]).join('; ')
+            members.push({ role, userId, request: async (route: string, status: number, init?: RequestInit, proof?: string) => {
+              const headers = new Headers(init?.headers)
+              headers.set('Cookie', proof ? `${cookie}; ${proof}` : cookie)
+              headers.set('X-WF-CSRF', session.csrfToken)
+              const response = await app.fetch(new Request(origin + route, { ...init, headers }))
+              expect(response.status, `${file} ${role} ${init?.method ?? 'GET'} ${route.split('?')[0]}`).toBe(status)
+              return response
+            } })
+          }
+          const owner = members.find(member => member.role === 'owner') ?? expect.unreachable('Expected the default owner')
+          const schema = { ...emptySchema('en'), pages: [{ id: newId('pg'), children: [fieldId] }], nodes: {
+            [fieldId]: { id: fieldId, key: 'name', kind: 'field', type: 'core-fields/text', typeVersion: 1, props: {}, layout: { span: 12 } },
+          } }
+          await pool.query(`INSERT INTO core.forms (id,tenant_id,workspace_id,title,slug,status,draft_schema,created_by)
+            VALUES ($1,$2,$3,$4,'sheet-form','draft',$5::jsonb,$6)`, [formId, tenantId, workspaceId, file, schema, owner.userId])
+          await pool.query(`INSERT INTO core.form_versions (id,tenant_id,form_id,version,schema,schema_hash,plugin_lock,draft_rev,published_by)
+            VALUES ($1,$2,$3,1,$4::jsonb,'fixture','{}',0,$5)`, [publicationId, tenantId, formId, schema, owner.userId])
+          await pool.query("UPDATE core.forms SET current_version_id=$3,status='published' WHERE tenant_id=$1 AND id=$2",
+            [tenantId, formId, publicationId])
+          return { file, formId, fieldId, publicationId, owner, members, mappingPath: `/api/v1/forms/${formId}/google-sheets` }
+        }
+
+        const north = await seedOrganization('north-sheets')
+        const south = await seedOrganization('south-sheets')
+        const json = (method: string, body: object, headers?: Record<string, string>) => ({
+          method, headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body),
+        })
+        for (const [current, other] of [[north, south], [south, north]] as const) {
+          const authorize = json('POST', { spreadsheetId: current.file })
+          const { callback, proof } = await consentProof(await current.owner.request(path + '/authorize', 200, authorize), 'code-' + current.file)
+          const callbackPath = path + callback
+          const initial = await current.owner.request(current.mappingPath, 200)
+          const revision = (response: Response) => response.headers.get('etag') ?? expect.unreachable('Expected a mapping ETag')
+          const mapping = { enabled: true, sheetId: 1, fieldIds: [current.fieldId] }
+          const deniedSave = json('PUT', mapping, { 'If-Match': revision(initial) })
+          for (const route of [path, path + '/tabs', current.mappingPath, callbackPath]) {
+            expect((await app.fetch(new Request(origin + route))).status).toBe(401)
+          }
+          for (const member of current.members.filter(member => member.role !== 'owner')) {
+            await member.request(path, 403)
+            await member.request(path + '/authorize', 403, authorize)
+            await member.request(callbackPath, 403, undefined, proof)
+            await member.request(path + '/tabs', 403)
+            await member.request(current.mappingPath, 403)
+            await member.request(current.mappingPath, 403, deniedSave)
+          }
+          await current.owner.request(other.mappingPath, 404)
+          await current.owner.request(other.mappingPath, 404, deniedSave)
+          await other.owner.request(callbackPath, 422, undefined, proof)
+          expect(exchanged).not.toContain(current.file)
+
+          const linked = await current.owner.request(callbackPath, 303, undefined, proof)
+          expect(linked.headers.get('location')).toBe('/admin/settings/plugins')
+          expect(await (await current.owner.request(path, 200)).json()).toEqual({ connected: true, spreadsheetId: current.file })
+          expect(await (await current.owner.request(path + '/tabs', 200)).json()).toMatchObject({ spreadsheetId: current.file,
+            tabs: [{ sheetId: 1, title: 'Responses' }] })
+          const loaded = await current.owner.request(current.mappingPath, 200)
+          expect(await loaded.json()).toMatchObject({ publicationId: current.publicationId, spreadsheetId: current.file, mapping: null })
+          const saved = await current.owner.request(current.mappingPath, 200, json('PUT', mapping, { 'If-Match': revision(loaded) }))
+          expect(await saved.json()).toMatchObject({ active: true, mapping: { ...mapping, spreadsheetId: current.file } })
+        }
+        expect(exchanged).toEqual(files)
       } finally { await kernel.stop() }
     })
   })
