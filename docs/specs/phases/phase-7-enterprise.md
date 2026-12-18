@@ -5656,6 +5656,15 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Kısmi yazma hatasında hedef dosyanın önceki içeriği korunur ve denemenin geçici dosyası temizlenir. Geçici yol başka yazıcıya aitse dosyaya dokunulmaz. Yeniden deneme başarılı olur, eşzamanlı kurulum tek anahtar çifti yayımlar.
 - Doğrulama: Üç odaklı test geçti. Linux dosya sınırı provası, eski yazıcıda 1 KiB geçici dosya kaldığını ve yeni yazıcıda hedef korunarak geçici dosyanın kaldırıldığını gösterdi. Yeni CLI ile paketli Compose kurulum ve yeniden açılış provası geçti.
 
+### P7-T16is — Compose kurulum sırlarının volume erişimini doğrula
+
+- [x] Durum
+- Bağımlılık: P7-T16iq
+- Referans: `01 §3`, ASVS 13.3.2, ADR 1586
+- Dosyalar: Compose dağıtım provası ve ASVS kanıt haritası
+- Kabul kriterleri: İlk kurulumda ve yeniden oluşturmada kurulum ve PostgreSQL parola volume'ları yalnız beklenen servislerde ve beklenen erişim kipinde bulunur. Prova yanlış volume'u, beklenmeyen tüketiciyi ve yetkisiz yazma iznini saptar. Çıktıda sır değeri yer almaz.
+- Doğrulama: Paketli Compose provası her iki aşamada volume sınırlarını doğruladı. Sentetik denetim testleri ek tüketiciyi, eksik okuyucuyu, yanlış volume'u ve uygulamaya yazma izni verilmesini reddetti.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.
