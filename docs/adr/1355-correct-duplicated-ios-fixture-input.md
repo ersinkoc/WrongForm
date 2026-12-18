@@ -1,6 +1,6 @@
 # ADR 1355 — Correct duplicated iPhone fixture input
 
-Status: Accepted
+Status: Accepted. ADR 1570 extends the verified trailing selection.
 
 ## Context
 

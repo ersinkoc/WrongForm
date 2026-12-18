@@ -576,7 +576,7 @@ test.each([true, false])('uses one native Backspace only for a verified second c
     else await expect(filled).rejects.toThrow(/^WebDriver did not enter the expected input for Şirket$/u)
 
     expect(read).toHaveBeenCalledWith(
-      expect.stringContaining('control.value !== expected + expected'),
+      expect.stringContaining('expected.repeat(2).startsWith(extra)'),
       [expect.any(Object), 'ab'],
     )
     expect(command.mock.calls).toEqual([
@@ -588,6 +588,45 @@ test.each([true, false])('uses one native Backspace only for a verified second c
       ...(selected ? [['/element/second/value', 'POST', backspace]] : []),
     ])
   } finally { write.mockRestore() }
+})
+
+test.each([
+  { trailing: 'abcab', selected: true, erased: true },
+  { trailing: 'abcab', selected: true, erased: false },
+  { trailing: 'abcax', selected: false, erased: false },
+])('checks delayed iPhone input after native prefix completion ($trailing, $erased)', async ({ trailing, selected, erased }) => {
+  let time = 0
+  const clock = vi.spyOn(performance, 'now').mockImplementation(() => (time += 1500))
+  const { page, command, read } = fixture([], true)
+  const text = 'abc'
+  const retryCommands = () => command.mock.calls.filter(([route]) => route === '/element/second/value')
+  const backspace = { text: '\uE003' }
+  read.mockImplementation((script, args) => {
+    if (args?.[1] === true) return Promise.resolve(0)
+    if (script.includes('expected.slice(0, length)')) return Promise.resolve(true)
+    if (script.includes('expected.repeat(2).startsWith(extra)')) return Promise.resolve(selected)
+    const sent = retryCommands()
+    const complete = erased && sent.some(([, , body]) => body?.text === backspace.text)
+    const length = complete ? text.length : sent.length >= 5 ? text.length + trailing.length : sent.length ? 1 : 0
+    return Promise.resolve({ matches: complete, length, focused: sent.length > 0, connected: true })
+  })
+  const write = vi.spyOn(process.stderr, 'write').mockImplementation(() => true)
+  try {
+    const fill = page.fillCharacters('input', text, 'Ad ve soyad', { focusBeforeInput: true })
+    if (erased) await expect(fill).resolves.toBeUndefined()
+    else await expect(fill).rejects.toThrow('WebDriver did not enter the expected input')
+    expect(read).toHaveBeenCalledWith(
+      expect.stringContaining('control.value.startsWith(expected)'),
+      [expect.any(Object), text],
+    )
+    expect(retryCommands()).toEqual([
+      ...[...text, ...text.slice(1)].map(character => ['/element/second/value', 'POST', { text: character }]),
+      ...(selected ? [['/element/second/value', 'POST', backspace]] : []),
+    ])
+  } finally {
+    clock.mockRestore()
+    write.mockRestore()
+  }
 })
 
 test.each([true, false])('finishes native iPhone text only when the partial value is the exact prefix (%s)', async prefixMatches => {

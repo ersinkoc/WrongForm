@@ -5558,6 +5558,16 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - GitHub gözlemi: `67467893` koşusu Apple indirmesinde %17,5 seviyesinde bu hata ile durdu. Form provası başlamadı. [Koşu](https://github.com/ersinkoc/WrongForm/actions/runs/50361920520)
 - Yerel doğrulama: 31 simülatör betiği testi geçti. Kurulum testleri mevcut ortamı, başarıyı, bir kez toparlanan zaman aşımını, zaman aşımına rağmen hazır ortamı, ikinci başarısız denemeyi, farklı kurulum hatasını ve kullanılamayan ortamı ayrı ayrı denetledi.
 
+### P7-T16il — iPhone provasındaki doğrulanmış yinelenen metni sil
+
+- [x] Durum
+- Bağımlılık: P7-T16graj, P7-T16hs
+- Referans: `00 §6`, ADR 1355, ADR 1421, ADR 1570
+- Dosyalar: `apps/admin/test/e2e/native-webdriver{.ts,.test.ts}`
+- Kabul kriterleri: İkinci yerel girişten ve varsa başlangıç tamamlamasından sonra, odaktaki bağlı iPhone alanı beklenen tam metin ve en çok iki kopyasının başlangıcını taşıyorsa yalnız fazlalık seçilir. Seçim doğrulandığında tek yerel Backspace gönderilir ve alanın tam değeri tekrar doğrulanır. Uyuşmayan içerik veya seçim ek tuş üretmez.
+- GitHub gözlemi: `e516d14b` provası gerçek iOS 16.0 formunda 22 karakter beklenen ad alanında 65 karakter gözledi. Tanı içerik yerine uzunluğu kaydetti. [Koşu](https://github.com/ersinkoc/WrongForm/actions/runs/50360101161)
+- Doğrulama: 121 odaklı WebDriver ve simülatör testi geçti. Chromium'da sekiz kontrol seçimi sınandı. 65 karakterlik sentetik örnekte yerel Backspace beklenen ilk 22 karakteri korudu. Uyuşmayan içerik ile odak kaybında seçim yapılmadı. Gerçek iOS sonucu CI'da izlenir.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.

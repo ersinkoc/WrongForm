@@ -412,20 +412,6 @@ export class NativePage {
       }
       let state = await waitForValue()
       let commands = entries.length
-      if (attempt === 1 && text.length > 0 && state.length === text.length * 2 && state.focused && state.connected) {
-        const selected = await this.script(`
-          const [control, expected] = arguments
-          if (!control.isConnected || document.activeElement !== control ||
-            control.value !== expected + expected || control.selectionStart === null) return false
-          control.setSelectionRange(expected.length, control.value.length)
-          return control.selectionStart === expected.length && control.selectionEnd === control.value.length
-        `, [element, text])
-        if (selected === true) {
-          await this.request(target + '/value', 'POST', { text: '\uE003' })
-          commands++
-          state = await waitForValue()
-        }
-      }
       if (state.focused && state.connected && state.length > 0 && state.length < text.length) {
         const missing = [...text.slice(state.length)]
         if (missing.length <= 32 && await this.script(`
@@ -439,6 +425,22 @@ export class NativePage {
             await this.request(target + '/value', 'POST', { text: character === ' ' ? '\uE00D' : character })
           }
           commands += missing.length
+          state = await waitForValue()
+        }
+      }
+      if (attempt === 1 && text.length > 0 && state.length > text.length && state.focused && state.connected) {
+        const selected = await this.script(`
+          const [control, expected] = arguments
+          if (!control.isConnected || document.activeElement !== control ||
+            control.selectionStart === null || !control.value.startsWith(expected)) return false
+          const extra = control.value.slice(expected.length)
+          if (!extra || !expected.repeat(2).startsWith(extra)) return false
+          control.setSelectionRange(expected.length, control.value.length)
+          return control.selectionStart === expected.length && control.selectionEnd === control.value.length
+        `, [element, text])
+        if (selected === true) {
+          await this.request(target + '/value', 'POST', { text: '\uE003' })
+          commands++
           state = await waitForValue()
         }
       }
