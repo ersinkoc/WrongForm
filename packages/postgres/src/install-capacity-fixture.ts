@@ -23,12 +23,18 @@ export async function seedInstallCapacity(pool: SqlExecutor, { tenantId, formId 
   const storage = process.env.WRONGFORM_CAPACITY_STORAGE_PATH ?? process.cwd()
   const reserveGiB = reserveGiBSchema.parse(Number(process.env.WRONGFORM_CAPACITY_RESERVE_GIB ?? minimumReserveGiB))
   const reserveBytes = reserveGiB * GiB
+  let seeded = 0
   const available = async () => {
     const { bavail, bsize } = await statfs(storage)
     return bavail * bsize
   }
   async function checkSpace() {
-    if (await available() < reserveBytes) throw new Error(`Capacity fixture storage has less than ${reserveGiB} GiB available`)
+    const availableBytes = await available()
+    if (availableBytes >= reserveBytes) return
+    const shortage = { mode, status: 'insufficient-disk', sampleResponses: seeded, targetResponses: size.responses,
+      availableBytes, reserveBytes }
+    await writeFile(report, JSON.stringify(shortage, null, 2) + '\n')
+    throw new Error(`Capacity fixture storage has less than ${reserveGiB} GiB available`)
   }
   async function readDatabaseInfo() {
     const [row] = await pool.query(`SELECT pg_database_size(current_database())::double precision AS "databaseBytes",
@@ -77,7 +83,6 @@ export async function seedInstallCapacity(pool: SqlExecutor, { tenantId, formId 
   const responsesPerBackgroundTenant = Math.floor(background / (size.organizations - 1))
   const extra = background % (size.organizations - 1)
   const baseline = await readDatabaseInfo()
-  let seeded = 0
   let nextProgress = progressInterval
   const startedAt = performance.now()
   for (let organization = 1; organization <= size.organizations; organization++) {

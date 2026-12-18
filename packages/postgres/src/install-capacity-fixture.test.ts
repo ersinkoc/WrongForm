@@ -56,6 +56,31 @@ test.each([
 
   await expect(seedInstallCapacity({ query }, scope, 'full', report)).rejects.toThrow(`less than ${minimum} GiB available`)
   expect(query).not.toHaveBeenCalled()
+  expect(vi.mocked(writeFile).mock.calls.map(([path, data]) => [path, JSON.parse(String(data))])).toEqual([[report, {
+    mode: 'full', status: 'insufficient-disk', sampleResponses: 0, targetResponses: 50_000_000,
+    availableBytes: minimum * GiB - 1, reserveBytes: minimum * GiB,
+  }]])
+})
+
+test('records the inserted count and stops before the next batch below reserve', async () => {
+  vi.stubEnv('WRONGFORM_CAPACITY_RESERVE_GIB', '8')
+  availableSpace(12 * GiB)
+  let inserted = 0
+  const query: SqlExecutor['query'] = async (statement, parameters) => {
+    if (statement.includes('INSERT INTO core.submissions')) {
+      inserted += Number(parameters?.[4]) - Number(parameters?.[3]) + 1
+      availableSpace(7 * GiB)
+    }
+    if (statement.includes('pg_database_size')) return [{ databaseBytes: GiB, postgres: '19.0' }]
+    return []
+  }
+
+  await expect(seedInstallCapacity({ query }, scope, 'smoke', report)).rejects.toThrow('less than 8 GiB available')
+  expect(inserted).toBe(10_000)
+  expect(vi.mocked(writeFile).mock.calls.map(([, data]) => JSON.parse(String(data)))).toEqual([{
+    mode: 'smoke', status: 'insufficient-disk', sampleResponses: 10_000, targetResponses: 40_000,
+    availableBytes: 7 * GiB, reserveBytes: 8 * GiB,
+  }])
 })
 
 test('rejects a reserve below the minimum before accessing storage', async () => {

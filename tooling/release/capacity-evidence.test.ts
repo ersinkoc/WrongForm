@@ -19,6 +19,8 @@ test('requires a clean candidate and the full measured installation', () => {
   expect(inspectCapacityEvidence({ ...measured, mode: 'smoke', organizations: 4, versions: 12, responses: 40_000,
     measuredFormResponses: 10_000 }, candidate)).toMatchObject({ state: 'partial' })
   expect(inspectCapacityEvidence({ mode: 'full', status: 'insufficient-disk' }, candidate)).toEqual({ state: 'incomplete' })
+  expect(inspectCapacityEvidence({ mode: 'smoke', status: 'insufficient-disk' }, candidate)).toEqual({ state: 'incomplete' })
+  expect(inspectCapacityEvidence({ mode: 'smoke', status: 'seeding' }, candidate)).toEqual({ state: 'invalid' })
 })
 
 test('recalculates the nearest-rank percentiles and enforces the strict threshold', () => {

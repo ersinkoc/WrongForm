@@ -5,7 +5,10 @@ const commit = v.string().regex(/^[0-9a-f]{40}$/u)
 const duration = v.number().positive().max(Number.MAX_VALUE)
 const count = v.number().int().positive().max(Number.MAX_SAFE_INTEGER)
 const timings = v.array(duration).length(20)
-const forecast = v.object({ mode: v.literal('full'), status: v.enum(['seeding', 'insufficient-disk']) })
+const incomplete = v.union([
+  v.object({ mode: v.literal('full'), status: v.literal('seeding') }),
+  v.object({ mode: v.enum(['full', 'smoke']), status: v.literal('insufficient-disk') }),
+])
 const evidence = v.strictObject({
   mode: v.enum(['full', 'smoke']), status: v.literal('measured'), headSha: commit.exactOptional(), sourceClean: v.boolean().exactOptional(),
   organizations: count, versions: count, responses: count, measuredFormResponses: count,
@@ -20,7 +23,7 @@ const expected = {
 
 export function inspectCapacityEvidence(input: unknown, candidate: string) {
   const expectedCommit = commit.parse(candidate)
-  if (forecast.safeParse(input).success) return { state: 'incomplete' as const }
+  if (incomplete.safeParse(input).success) return { state: 'incomplete' as const }
   const report = evidence.safeParse(input)
   const invalid = { state: 'invalid' as const }
   if (!report.success) return invalid
