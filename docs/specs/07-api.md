@@ -143,7 +143,7 @@ Yönetim dağıtımı açıkken kurulum adresinin `GET /` yolu herkese açık an
 | `POST /api/v1/auth/magic-link/confirm` | aynı kökenli gövdede `token`, `proof` ve onay cookie'si | Tek kullanımlık doğrulama, oturum ve 303 yönlendirmesi |
 | `GET /api/v1/auth/magic-link/:token` | — | Önceden gönderilen bağlantının tarayıcı onayı |
 | `POST /api/v1/auth/magic-link/:token` | form kanıtı + cookie | Önceki bağlantının tek kullanımlık doğrulaması ve 303 yönlendirmesi |
-| `POST /api/v1/auth/logout` | oturum + CSRF | Oturumu iptal eder, oturum ve CSRF cookie'lerinin geçerli ve önceki adlarını sonlandırır, 204 döner |
+| `POST /api/v1/auth/logout` | oturum + CSRF | Etkin oturumu iptal eder. Geçerli biçimde sunulan oturum artık etkin değilse tekrarlanan istek de 204 döner. İki durumda oturum ve CSRF cookie'lerinin geçerli ve önceki adları sonlandırılır. Eksik kimlik bilgisi ve geçersiz CSRF reddedilir. [ADR 1525](../adr/1525-repeat-confirmed-session-logout.md) |
 | `GET /api/v1/auth/providers` | — | Hazır birincil yöntemler (`?tenant=slug`). Geçiş anahtarı açıksa `passkeyOrigin` döner. |
 | `POST /api/v1/auth/passkey/options`, `POST /api/v1/auth/passkey` | kanonik WebAuthn origin'i | Keşfedilebilir anahtar seçenekleri ve giriş |
 | `POST /api/v1/auth/password-recovery/email` | kurulum kökeni | `{ email }` ile kurtarma bağlantısı ister ve genel 202 döner |

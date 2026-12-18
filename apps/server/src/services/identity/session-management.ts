@@ -89,9 +89,14 @@ export function createSessionManagementRoutes({ sessions, resolvePermissions, te
     return new Response(null, { status: 204, headers: noStore })
   }), {
     method: 'post', path: '/api/v1/auth/logout', operationId: 'logout', summary: 'Revoke the current session',
-    responses: { 204: { description: 'Session revoked' } },
+    responses: { 204: { description: 'Session revoked or already inactive' } },
     async handler({ request }) {
-      await sessions.logout(sessionProof(request))
+      const proof = sessionProof(request)
+      try {
+        await sessions.logout(proof)
+      } catch (error) {
+        if (!(error instanceof WfError) || error.code !== 'auth.unauthenticated') throw error
+      }
       return clearedSession()
     },
   }]

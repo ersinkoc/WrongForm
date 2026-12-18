@@ -335,13 +335,22 @@ test.runIf(databaseTests)('manages account visibility, tenant selection and logo
     expect((await request('auth/logout', issued, { csrf: another.csrfToken })).status).toBe(403)
     expect((await request('auth/logout', pending)).status).toBe(204)
     expect(await sessions.verify(pending.token)).toBeNull()
-    const logout = await request('auth/logout')
-    expect(logout.status).toBe(204)
-    expect(logout.headers.getSetCookie()).toEqual([
+    const clearedCookies = [
       '__Host-wf_session=; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0',
       '__Host-wf_csrf=; Path=/; Secure; SameSite=Lax; Max-Age=0',
       'wf_session=; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0', 'wf_csrf=; Path=/; Secure; SameSite=Lax; Max-Age=0',
-    ])
+    ]
+    for (const logout of await Promise.all([request('auth/logout'), request('auth/logout')])) {
+      expect(logout.status).toBe(204)
+      expect(logout.headers.getSetCookie()).toEqual(clearedCookies)
+      expect(logout.headers.get('Cache-Control')).toBe('no-store')
+    }
+    const repeated = await request('auth/logout', issued, { legacy: true })
+    expect(repeated.status).toBe(204)
+    expect(repeated.headers.getSetCookie()).toEqual(clearedCookies)
+    const missing = await app.fetch(new Request('https://wrongform.test/api/v1/auth/logout', { method: 'POST' }))
+    expect(missing.status).toBe(401)
+    expect(missing.headers.getSetCookie()).toEqual([])
     expect((await request('me')).status).toBe(401)
     expect(await sessions.verify(another.token)).toMatchObject({ tenantId: null })
     expect(await pool.query('SELECT seq::int, tenant_id, action, subject_id, data FROM core.audit_log ORDER BY seq')).toEqual([

@@ -5404,6 +5404,15 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Sunucunun doğruladığı oturum kapanışı, BroadcastChannel ve geçici yerel depolama olayıyla aynı kökenli sekmelere ulaşır. Sabit işaret kimlik verisi taşımaz ve saklanmaz. Aynı bildirimin iki yolu görünümü yalnız bir kez yeniler. Hatalı veya başka kökene ait yanıt bildirim üretmez.
 - Doğrulama: İki tarayıcı regresyonu önce başarısız oldu, düzeltmeden sonra geçti. Chromium'da kanal kapalıyken ikinci belge iki depolama olayını aldı ve işaret kalmadı. Yinelenen bildirim görünümü bir kez yeniledi. 18 hedefli yönetim testi geçti.
 
+### P7-T16hv — Yanıt kaybı sonrasında çıkış isteğinin tekrarını tamamla
+
+- [x] Durum
+- Bağımlılık: P7-T16hu
+- Referans: §2.2, `07 §4.1`, ADR 1525
+- Dosyalar: oturum API'si ve PostgreSQL HTTP entegrasyon testi
+- Kabul kriterleri: CSRF başlığı çereziyle eşleşen eski oturum bilgisiyle tekrar, 204 ve dört çerez temizleme başlığı döndürür. İlk oturum iptali tek denetim kaydı üretir. Eksik kimlik bilgisi, geçersiz CSRF ve diğer oturumların durumu korunur.
+- Doğrulama: Düzeltmeden önce eşzamanlı ikinci HTTP isteği 401 döndü. Düzeltmeden sonra iki paralel istek ve eski çerez adlarıyla üçüncü istek 204 döndü. İlk iptal tek denetim kaydı yazdı, diğer oturum açık kaldı ve kimlik bilgisi olmayan istek çerezleri temizlemedi. 11 gerçek PostgreSQL oturum testi geçti.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.
