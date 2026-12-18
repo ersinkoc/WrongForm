@@ -680,6 +680,7 @@
   "navigation.language": "Language",
   "navigation.logout": "Sign out",
   "navigation.logoutPending": "Signing out…",
+  "navigation.returnAfterLogoutError": "Return to page",
   "navigation.confirmLogout": "Sign out of WrongForm?",
   "navigation.editorLogoutDescription": "Save any unfinished changes before signing out.",
   "navigation.organizationGroup": "Organization",

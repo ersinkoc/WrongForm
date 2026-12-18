@@ -2,8 +2,9 @@ import { AlertDialog, BuildingIcon, Button, ChevronEndIcon, CloseIcon, Dialog, F
 import type { IconProps } from '@wrongform/ui'
 import type { AccountProfile } from '@wrongform/sdk'
 import { WrongformApiError } from '@wrongform/sdk'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { ComponentType, ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { RequestError, useAction, useApi } from './api.js'
 import { languageOf, rememberLanguage, useMessages } from './i18n.js'
 import type { Message } from './i18n.js'
@@ -49,17 +50,50 @@ async function revokeSession(client: ReturnType<typeof useApi>) {
   }
 }
 
-function PublicSignOut() {
+function DirectSignOut({ disabled, returnTo }: {
+  readonly disabled?: boolean
+  readonly returnTo?: string
+}) {
   const { t } = useMessages()
   const client = useApi()
-  const { busy, error, run } = useAction()
-  return <div className="grid gap-2">
-    <Button className="justify-self-end" variant="secondary" disabled={busy} onClick={() => void run(async () => {
+  const { error, run } = useAction()
+  const [view, setView] = useState<'idle' | 'signingOut' | 'returning'>('idle')
+  const trigger = useRef<HTMLButtonElement>(null)
+  const heading = useRef<HTMLHeadingElement>(null)
+  useLayoutEffect(() => {
+    if (view === 'signingOut') heading.current?.focus()
+    if (view === 'returning') trigger.current?.focus()
+  }, [view])
+
+  function signOut() {
+    heading.current?.focus()
+    void run(async () => {
+      setView('signingOut')
       await revokeSession(client)
-      window.location.replace(loginPath())
-    })}>{t('navigation.logout')}</Button>
-    <RequestError error={error} />
-  </div>
+      window.location.replace(loginPath(returnTo))
+    })
+  }
+
+  return <>
+    <Button ref={trigger} variant="secondary" disabled={disabled} onClick={signOut}>
+      {t('navigation.logout')}
+    </Button>
+    {view === 'signingOut' && createPortal(
+      <main className={`${styles.signOutScreen} grid min-h-dvh place-items-center`}>
+        <div className={styles.authPanel}>
+          <h1 ref={heading} tabIndex={-1}>{t('navigation.logout')}</h1>
+          {error ? <>
+            <RequestError error={error} />
+            <div className="flex flex-wrap gap-2">
+              <Button onClick={signOut}>{t('app.retry')}</Button>
+              <Button variant="secondary" onClick={() => setView('returning')}>{t('navigation.returnAfterLogoutError')}</Button>
+            </div>
+          </> : <p role="status">{t('navigation.logoutPending')}</p>}
+        </div>
+      </main>,
+      document.body,
+    )}
+  </>
 }
 
 export function PublicFrame({ children, signedIn = false }: { readonly children: ReactNode; readonly signedIn?: boolean }) {
@@ -80,7 +114,7 @@ export function PublicFrame({ children, signedIn = false }: { readonly children:
       <p>{t('auth.workspace')}</p>
     </aside>
     <div className={styles.publicBody}>
-      <header className={styles.publicHeader}><LanguagePicker />{signedIn && <PublicSignOut />}</header>
+      <header className={styles.publicHeader}><LanguagePicker />{signedIn && <DirectSignOut />}</header>
       <main className={styles.authPanel}>{children}</main>
     </div>
   </div>
@@ -186,13 +220,6 @@ export function AppShell({ profile, pages, pathname, platform, children }: {
     })
   }
 
-  function signOut() {
-    void run(async () => {
-      await revokeSession(client)
-      window.location.replace(loginPath(platform ? platformHomePath : undefined))
-    })
-  }
-
   return <div className={styles.shell}>
     <a href="#content" className={styles.skip}>{t('navigation.skip')}</a>
     <aside className={styles.sidebar}>
@@ -236,7 +263,7 @@ export function AppShell({ profile, pages, pathname, platform, children }: {
             {!platform && otherScope}
           </Popover.Content>
         </Popover.Root>
-        <Button variant="secondary" disabled={busy} onClick={signOut}>{t('navigation.logout')}</Button>
+        <DirectSignOut disabled={busy} returnTo={platform ? platformHomePath : homePath} />
       </header>
       <main className={styles.content} id="content" ref={main} tabIndex={-1}>
         <RequestError error={error} />

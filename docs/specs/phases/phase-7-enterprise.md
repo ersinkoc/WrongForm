@@ -5439,6 +5439,15 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Profil isteği sürerken çerez değişirse, eklenirse veya kalkarsa eski yönetim görünümü ve açık pencereleri gizli kalır. Yeni oturum profili mevcut yenileme yoluyla alınır. Aynı çerez, hesap, kuruluş ve izinler eski görünümün normal olarak geri gelmesini sağlar.
 - Doğrulama: Üç Chromium regresyonunda geciken eski profil önceden görünümü açtı. Düzeltmeden sonra her biri görünümü gizli tuttu ve yönetim oturumunu yeniden doğruladı. 21 hedefli yönetim testi geçti.
 
+### P7-T16hy — Doğrudan çıkış sırasında yönetim ekranını gizle
+
+- [x] Durum
+- Bağımlılık: P7-T16hv, P7-T16hw
+- Referans: §2.2, `07 §4.1`, ADR 1183, ADR 1526, ADR 1536
+- Dosyalar: yönetim kabukları, yönetim mesajları, Chromium senaryosu ve ASVS kanıtı
+- Kabul kriterleri: Kuruluş, platform, hesap ve kuruluş seçimi sayfalarında çıkış tek tıklamayla başlar. İstek beklerken ve başarısız olduğunda önceki sayfa ve açık pencereler gizli kalır. Yeniden deneme ve önceki sayfaya dönme eylemleri klavyeyle kullanılabilir. Geri dönüş aynı yerel düzenleme durumunu ve çıkış düğmesinin odağını korur.
+- Doğrulama: Dört Chromium senaryosu düzeltme öncesi başarısız oldu. Düzeltmeden sonra 21 hedefli yönetim ve oturum testi geçti. Paketlenmiş yönetim uygulaması ile gerçek PostgreSQL provasında bekleyen ikinci faktör aşamasından çıkış ve sonraki giriş doğrulandı.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.

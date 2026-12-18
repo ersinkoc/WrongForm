@@ -1,8 +1,9 @@
 import { I18nProvider } from '@oxog/i18n-react'
 import type { AccountProfile } from '@wrongform/sdk'
+import { createPortal } from 'react-dom'
 import { createRoot } from 'react-dom/client'
 import { expect, test, vi } from 'vitest'
-import { page } from 'vitest/browser'
+import { page, userEvent } from 'vitest/browser'
 import { ApiProvider } from './api.js'
 import { AppShell, FullscreenFrame, PublicFrame } from './app-shell.js'
 import { createAdminI18n } from './i18n.js'
@@ -22,21 +23,58 @@ function mount(children: ReactNode) {
 }
 
 test.each([
-  ['organization', <AppShell profile={profile} pages={[]} pathname="/admin/forms" platform={false}>Organization</AppShell>],
-  ['platform', <AppShell profile={profile} pages={[]} pathname="/admin/platform" platform>Platform</AppShell>],
-  ['account', <AppShell profile={profile} pages={[]} pathname="/admin/account/security" platform={false}>Account</AppShell>],
-  ['organization chooser', <PublicFrame signedIn>Organization chooser</PublicFrame>],
-] as const)('shows a direct sign-out action on the %s screen at mobile width', async (_, frame) => {
+  ['organization', '/admin/forms'],
+  ['platform', '/admin/platform'],
+  ['account', '/admin/account/security'],
+  ['organization chooser', null],
+] as const)('conceals the %s screen during direct sign-out at mobile width', async (screen, pathname) => {
   await page.viewport(390, 844)
-  const dispose = mount(frame)
+  const unavailable = () => Response.json({ code: 'server.unavailable' }, { status: 503 })
+  let respond!: (response: Response) => void
+  const pending = new Promise<Response>(resolve => { respond = resolve })
+  const fetch = vi.fn<typeof globalThis.fetch>(async () => unavailable()).mockReturnValueOnce(pending)
+  vi.stubGlobal('fetch', fetch)
+  const content = <><label>Private note<input /></label>
+    {createPortal(<div>Private overlay</div>, document.body)}
+  </>
+  const dispose = mount(pathname === null ? <PublicFrame signedIn>{content}</PublicFrame>
+    : <AppShell profile={profile} pages={[]} pathname={pathname} platform={screen === 'platform'}>{content}</AppShell>)
   try {
     const signOut = page.getByRole('button', { name: 'Sign out', exact: true })
     await expect.element(signOut).toBeVisible()
-    const bounds = signOut.element().getBoundingClientRect()
+    const trigger = signOut.element()
+    const bounds = trigger.getBoundingClientRect()
     expect(bounds.left).toBeGreaterThanOrEqual(0)
     expect(bounds.right).toBeLessThanOrEqual(390)
+    const note = page.getByRole('textbox', { name: 'Private note' })
+    await note.fill('Unsubmitted note')
+    const field = note.element()
+    const overlay = page.getByText('Private overlay').element()
+    await signOut.click()
+    await expect.element(page.getByRole('status')).toHaveTextContent('Signing out…')
+    expect(field.getClientRects()).toHaveLength(0)
+    expect(overlay.getClientRects()).toHaveLength(0)
+    respond(unavailable())
+    await expect.element(page.getByRole('alert')).toBeVisible()
+    expect(field.getClientRects()).toHaveLength(0)
+    expect(overlay.getClientRects()).toHaveLength(0)
+    const retry = page.getByRole('button', { name: 'Try again' })
+    await userEvent.keyboard('{Tab}')
+    await expect.element(retry).toHaveFocus()
+    await userEvent.keyboard('{Enter}')
+    await expect.element(page.getByRole('alert')).toBeVisible()
+    expect(fetch).toHaveBeenCalledTimes(2)
+    expect(field.getClientRects()).toHaveLength(0)
+    const back = page.getByRole('button', { name: 'Return to page' })
+    await userEvent.keyboard('{Tab}{Tab}')
+    await expect.element(back).toHaveFocus()
+    await userEvent.keyboard('{Enter}')
+    await expect.element(note).toHaveValue('Unsubmitted note')
+    expect(note.element()).toBe(field)
+    expect(overlay.getClientRects().length).toBeGreaterThan(0)
+    expect(document.activeElement).toBe(trigger)
   }
-  finally { dispose() }
+  finally { respond(unavailable()); dispose() }
 })
 
 test('editor sign-out conceals an open draft until the user returns after a failure', async () => {

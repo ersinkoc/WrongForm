@@ -86,6 +86,7 @@
 }
 .editorViewport { min-inline-size: 0; overflow: auto; }
 .editorViewport > main { min-block-size: 100%; }
+:global(body):has(> .signOutScreen) > :not(.signOutScreen) { display: none; }
 .language { min-inline-size: 7rem; }
 .authPanel {
   display: grid;
