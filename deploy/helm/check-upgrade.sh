@@ -79,7 +79,8 @@ docker image tag "$candidate_id" "wrongform-upgrade:$namespace-candidate"
 candidate_loaded="wrongform-upgrade:$namespace-candidate"
 set -- "$previous_loaded" "$candidate_loaded" "$postgres"
 if [ -n "$renderer" ]; then
-  renderer_id=$(docker image inspect --format '{{.Id}}' -- "$renderer")
+  describe_image "$renderer" > "$state/renderer-image.json"
+  renderer_id=$(jq -er '.id' "$state/renderer-image.json")
   renderer_loaded="wrongform-upgrade:$namespace-renderer"
   docker image tag "$renderer_id" "$renderer_loaded"
   set -- "$@" "$renderer_loaded"
@@ -87,15 +88,22 @@ if [ -n "$renderer" ]; then
 fi
 docker image save --platform "$platform" --output "$state/images.tar" -- "$@"
 tar -xOf "$state/images.tar" -- manifest.json > "$state/image-manifest.json"
-candidate_configuration=$(jq -er --arg image "$candidate_loaded" '
-  [.[] | select(.RepoTags | index($image)) | .Config] |
-  select(length == 1) | .[0] |
-  select(test("^(blobs/sha256/[0-9a-f]{64}|[0-9a-f]{64}\\.json)$"))
-' "$state/image-manifest.json")
-tar -xOf "$state/images.tar" -- "$candidate_configuration" > "$state/candidate-image-config.json"
-candidate_configuration_digest=${candidate_configuration##*/}
-candidate_configuration_digest=${candidate_configuration_digest%.json}
-printf '%s  %s\n' "$candidate_configuration_digest" "$state/candidate-image-config.json" | sha256sum --strict --check --status -
+image_configuration_digest() (
+  config=$(jq -er --arg image "$1" '
+    [.[] | select(.RepoTags | index($image)) | .Config] |
+    select(length == 1) | .[0] |
+    select(test("^(blobs/sha256/[0-9a-f]{64}|[0-9a-f]{64}\\.json)$"))
+  ' "$state/image-manifest.json")
+  digest=${config##*/}
+  digest=${digest%.json}
+  tar -xOf "$state/images.tar" -- "$config" > "$state/image-config.json"
+  printf '%s  %s\n' "$digest" "$state/image-config.json" | sha256sum --strict --check --status -
+  printf 'sha256:%s\n' "$digest"
+)
+candidate_configuration_digest=$(image_configuration_digest "$candidate_loaded")
+if [ "$pdf_enabled" = true ]; then
+  renderer_configuration_digest=$(image_configuration_digest "$renderer_loaded")
+fi
 kind load image-archive --name "$cluster" "$state/images.tar" >&2
 rm -- "$state/images.tar"
 
@@ -323,8 +331,17 @@ if ! kube wait --for="jsonpath=$probe_exit" pod/upgrade-probe --timeout="$probe_
   kube logs upgrade-probe >&2
   exit 1
 fi
+printf 'null\n' > "$state/renderer-evidence.json"
 if [ "$pdf_enabled" = true ]; then
   kube rollout status deployment/wrongform-renderer --timeout=45s >&2
+  renderer_runtime_id=$(kube get pods -l 'app.kubernetes.io/instance=wrongform,app.kubernetes.io/component=renderer' -o json |
+    jq -er --arg image "$renderer_loaded" '
+      .items |
+      select(length == 1 and .[0].spec.containers[0].image == $image and .[0].status.containerStatuses[0].ready) |
+      .[0].status.containerStatuses[0].imageID | strings | select(length > 0)
+    ')
+  jq --arg loadedAs "$renderer_loaded" --arg runtimeId "$renderer_runtime_id" --arg configurationDigest "$renderer_configuration_digest" \
+    '. + {$loadedAs, $runtimeId, $configurationDigest}' "$state/renderer-image.json" > "$state/renderer-evidence.json"
 fi
 kube logs upgrade-probe > "$state/probe-report.json"
 core_migrations > "$state/migrations-after.json"
@@ -342,10 +359,11 @@ fi
 
 jq --slurpfile previous "$state/previous-image.json" --slurpfile candidate "$state/candidate-image.json" \
   --arg previousLoaded "$previous_loaded" --arg candidateLoaded "$candidate_loaded" \
-  --arg candidateConfigurationDigest "sha256:$candidate_configuration_digest" \
+  --arg candidateConfigurationDigest "$candidate_configuration_digest" \
   --arg previousRuntimeId "$previous_runtime_id" --arg candidateRuntimeId "$candidate_runtime_id" \
   --arg platform "$platform" \
   --slurpfile previousPods "$state/previous-pods.json" --slurpfile candidatePods "$state/candidate-pods.json" \
+  --slurpfile renderer "$state/renderer-evidence.json" \
   --slurpfile before "$state/migrations-before.json" --slurpfile after "$state/migrations-after.json" '
   {
     platform: $platform,
@@ -359,5 +377,5 @@ jq --slurpfile previous "$state/previous-image.json" --slurpfile candidate "$sta
       after: ($after[0] | length),
       added: (($after[0] - $before[0]) | map(.name))
     },
-    data: .data
-  }' "$state/probe-report.json"
+    data: (.data | del(.documents))
+  } + (if $renderer[0] then {documents: (.data.documents + {renderer: $renderer[0]})} else {} end)' "$state/probe-report.json"

@@ -236,6 +236,27 @@ describe('release candidate readiness', () => {
     expect(inspect({ ...helmReport.data, managementSessionRetained: true, passwordLoginAfterUpgrade: true }).state).toBe('passed')
   })
 
+  it('requires complete Helm documents evidence from the renderer tested by candidate CI', () => {
+    const newPhase7 = phase7 + '\n### P7-T14ha — Split-workload document rehearsal\n- [x] Durum\n'
+    const rendererImage = 'registry.example.test/wrongform-renderer@sha256:' + 'b'.repeat(64)
+    const renderer = { image: rendererImage, repoDigests: [rendererImage], id: images.renderer, revision: candidate,
+      runtimeId: 'renderer-image', configurationDigest: images.renderer }
+    const documents = { renderer, anonymousDenied: true, draftPreview: true, queuedPdf: true }
+    const verification = { ...helmVerification, documents: { renderer: rendererImage } }
+    const inspect = (evidence: NonNullable<Parameters<typeof inspectReadiness>[0]['helmUpgradeEvidence']> = helmEvidence) =>
+      audit(undefined, newPhase7, undefined, undefined, undefined, undefined,
+      undefined, undefined, undefined, undefined, undefined, evidence)
+    expect(inspect().helmUpgrade).toMatchObject({ state: 'missing', missingDocuments: true })
+    expect(inspect({ ...helmEvidence, verification, report: { ...helmReport, documents: { ...documents, queuedPdf: false } } }).helmUpgrade)
+      .toMatchObject({ state: 'failed' })
+    expect(inspect({ ...helmEvidence, verification, report: { ...helmReport, documents: {
+      ...documents, renderer: { ...renderer, configurationDigest: 'sha256:' + 'f'.repeat(64) },
+    } } }).helmUpgrade).toMatchObject({ state: 'mismatch', expectedRendererDigest: images.renderer })
+    const passed = inspect({ ...helmEvidence, verification, report: { ...helmReport, documents } })
+    expect(passed.helmUpgrade).toMatchObject({ state: 'passed', documents: { renderer: rendererImage } })
+    expect(markdownReport(passed)).toContain('Split Helm document rehearsal · passed')
+  })
+
   it('requires a verified Helm rehearsal for the selected candidate', () => {
     const auditHelm = (helm?: Parameters<typeof audit>[11], archive?: Parameters<typeof audit>[12]) =>
       audit(undefined, undefined, undefined, undefined, undefined, undefined, undefined,

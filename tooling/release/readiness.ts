@@ -200,18 +200,22 @@ function checkCapacity(candidate: string, repository: string, input: ReadinessIn
 }
 
 function checkHelmUpgrade(candidate: string, repository: string, input: ReadinessInput['helmUpgradeEvidence'],
-  expectedConfigurationDigest: string | undefined, requireSessionEvidence: boolean) {
+  expectedDigests: { application: string; renderer: string } | undefined, required: { session: boolean; documents: boolean }) {
   const run = checkManualRun(repository, '.github/workflows/helm-upgrade.yml', input)
   if (run.state !== 'passed') return run
   if (input?.report === undefined || input.verification === undefined) return { ...run, state: 'missing' as const }
   const report = recheckHelmUpgradeEvidence(input.report, input.verification, candidate)
   if (report.state !== 'passed') return { ...run, ...report }
-  if (requireSessionEvidence && (!report.data.managementSessionRetained || !report.data.passwordLoginAfterUpgrade)) {
+  if (required.session && (!report.data.managementSessionRetained || !report.data.passwordLoginAfterUpgrade)) {
     return { ...run, ...report, state: 'missing' as const }
   }
-  if (!expectedConfigurationDigest || !report.configurationDigest) return { ...run, ...report, state: 'unbound' as const }
-  if (report.configurationDigest !== expectedConfigurationDigest) {
-    return { ...run, ...report, state: 'mismatch' as const, expectedConfigurationDigest }
+  if (required.documents && !report.documents) return { ...run, ...report, state: 'missing' as const, missingDocuments: true }
+  if (!expectedDigests || !report.configurationDigest) return { ...run, ...report, state: 'unbound' as const }
+  if (report.configurationDigest !== expectedDigests.application) {
+    return { ...run, ...report, state: 'mismatch' as const, expectedConfigurationDigest: expectedDigests.application }
+  }
+  if (report.documents && report.documents.configurationDigest !== expectedDigests.renderer) {
+    return { ...run, ...report, state: 'mismatch' as const, expectedRendererDigest: expectedDigests.renderer }
   }
   const baseline = inspectHelmBaseline(input.baseline, report.previous)
   return { ...run, ...report, baseline, state: baseline.state === 'passed' ? 'passed' as const : 'unbound' as const }
@@ -261,9 +265,10 @@ export function inspectReadiness(input: ReadinessInput) {
   const { pades, manualAcceptance } = checkOperatorEvidence(input.manualEvidence, candidate, runId, input.padesDirectory)
   const plugins = checkPlugins(candidate, repository, input.pluginEvidence)
   const capacity = checkCapacity(candidate, repository, input.capacityEvidence)
-  const [security, sessionUpgrade] = tasks(input.phase7, ['P7-T16', 'P7-T14g'])
+  const [security, sessionUpgrade, documentUpgrade] = tasks(input.phase7, ['P7-T16', 'P7-T14g', 'P7-T14ha'])
   const helmUpgrade = checkHelmUpgrade(candidate, repository, input.helmUpgradeEvidence,
-    offlineArchive.state === 'passed' ? offlineArchive.configurationDigests.application : undefined, sessionUpgrade?.state === 'passed')
+    offlineArchive.state === 'passed' ? offlineArchive.configurationDigests : undefined,
+    { session: sessionUpgrade?.state === 'passed', documents: documentUpgrade?.state === 'passed' })
   const phase7Exit = securityExit(input.phase7)
   const features = tasks(input.phase8, Array.from({ length: 15 }, (_, index) => 'P8-T' + String(index + 1).padStart(2, '0')))
   const sourceAndCiPassed = ci.state === 'passed' && desktopSafari.state === 'passed' && linuxBrowsers.state === 'passed' &&
@@ -320,6 +325,11 @@ export function markdownReport(report: ReadinessReport): string {
       'tag' in helmUpgrade.baseline ? ' · ' + helmUpgrade.baseline.tag : ''}`] : []),
     ...('expectedConfigurationDigest' in helmUpgrade
       ? [`  - Upgrade image \`${helmUpgrade.configurationDigest}\` · tested CI image \`${helmUpgrade.expectedConfigurationDigest}\``] : []),
+    ...('missingDocuments' in helmUpgrade ? ['  - Split Helm document rehearsal · missing'] : []),
+    ...(helmUpgrade.state === 'passed' && helmUpgrade.documents
+      ? [`  - Split Helm document rehearsal · passed · \`${helmUpgrade.documents.renderer}\``] : []),
+    ...('expectedRendererDigest' in helmUpgrade
+      ? [`  - Upgrade renderer \`${helmUpgrade.documents?.configurationDigest}\` · tested CI renderer \`${helmUpgrade.expectedRendererDigest}\``] : []),
     `- Candidate security reports · ${report.securityReports.passed ? 'passed' : 'open'}`,
     ...Object.entries(report.securityReports.checks).map(([name, result]) => `  - ${name} · ${result.state}`),
     `- PAdES evidence package · ${report.pades.state}`,

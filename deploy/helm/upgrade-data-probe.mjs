@@ -120,12 +120,13 @@ export async function prepareUpgradeData() {
     await assertManagementSession(session, formPath, form.id)
     const freshSession = await signIn(password)
     await assertManagementSession(freshSession, formPath, form.id)
+    let documents
     if (process.env.WRONGFORM_PROBE_DOCUMENTS === 'true') {
       const { rev } = await request(formPath + '/draft', 200, { session: freshSession })
-      await verifyUpgradeDocuments({ origin, session: freshSession, formPath, draftRev: rev, submissionId: second.submissionId })
+      documents = await verifyUpgradeDocuments({ origin, session: freshSession, formPath, draftRev: rev, submissionId: second.submissionId })
     }
     return { publicationRetained: true, originalResponseRetained: true, responseAcceptedAfterUpgrade: true,
       managementSessionRetained: true, passwordLoginAfterUpgrade: true,
-      responseNumbers: [first.number, second.number] }
+      responseNumbers: [first.number, second.number], ...(documents && { documents }) }
   }
 }

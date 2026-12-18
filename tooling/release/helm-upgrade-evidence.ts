@@ -5,8 +5,9 @@ import { v } from '@oxog/vld'
 const digest = v.string().regex(/^sha256:[0-9a-f]{64}$/u)
 const reference = v.string().regex(/^[^\s@]+@sha256:[0-9a-f]{64}$/u)
 const commit = v.string().regex(/^[0-9a-f]{40}$/u)
-const expectedImages = v.strictObject({ previous: reference, candidate: reference, commit })
-const verifiedImages = v.object({ state: v.literal('passed'), previous: reference, candidate: reference, revision: commit })
+const expectedImages = v.strictObject({ previous: reference, candidate: reference, commit, renderer: reference.exactOptional() })
+const verifiedImages = v.object({ state: v.literal('passed'), previous: reference, candidate: reference, revision: commit,
+  documents: v.object({ renderer: reference }).exactOptional() })
 const baselineTag = v.string().regex(/^v?0\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$/u)
 const baselineRelease = v.object({
   requestedTag: baselineTag, tag_name: baselineTag, draft: v.literal(false),
@@ -30,6 +31,7 @@ const evidence = v.strictObject({
   data: v.strictObject({ publicationRetained: v.boolean(), originalResponseRetained: v.boolean(),
     responseAcceptedAfterUpgrade: v.boolean(), responseNumbers: v.array(count),
     managementSessionRetained: v.boolean().exactOptional(), passwordLoginAfterUpgrade: v.boolean().exactOptional() }),
+  documents: v.strictObject({ anonymousDenied: v.boolean(), draftPreview: v.boolean(), queuedPdf: v.boolean(), renderer: image }).exactOptional(),
 })
 
 export interface HelmBaselineEvidence {
@@ -64,7 +66,7 @@ export function inspectHelmUpgradeEvidence(input: unknown, expected: v.infer<typ
   const parsed = evidence.safeParse(input)
   const invalid = { state: 'invalid' as const }
   if (!parsed.success) return invalid
-  const { previous, candidate, previousPods, candidatePods, samples, coreMigrations, data, platform } = parsed.data
+  const { previous, candidate, previousPods, candidatePods, samples, coreMigrations, data, platform, documents } = parsed.data
   if (new Set([...previousPods, ...candidatePods].map(pod => pod.name)).size !== 6 || new Set(samples.map(sample => sample.path)).size !== 2 ||
     samples.some(sample => sample.attemptsDuringUpgrade > sample.attempts || sample.errors > sample.attempts ||
       (sample.errors === 0) !== (sample.firstError === null)) ||
@@ -73,6 +75,8 @@ export function inspectHelmUpgradeEvidence(input: unknown, expected: v.infer<typ
 
   const measurement = { previous: previous.image, candidate: candidate.image, revision: candidate.revision,
     configurationDigest: candidate.configurationDigest, platform, coreMigrations, data,
+    ...(documents && { documents: { renderer: documents.renderer.image, configurationDigest: documents.renderer.configurationDigest,
+      anonymousDenied: documents.anonymousDenied, draftPreview: documents.draftPreview, queuedPdf: documents.queuedPdf } }),
     samples: samples.map(({ path, attempts, attemptsDuringUpgrade, errors }) => ({ path, attempts, attemptsDuringUpgrade, errors })) }
   if (samples.some(sample => sample.attemptsDuringUpgrade < 10 || sample.errors !== 0) ||
     !data.publicationRetained || !data.originalResponseRetained || !data.responseAcceptedAfterUpgrade ||
@@ -83,23 +87,33 @@ export function inspectHelmUpgradeEvidence(input: unknown, expected: v.infer<typ
   if (!platform || !previous.runtimeId || !candidate.runtimeId) return { ...measurement, state: 'unbound' as const }
   if (previous.id === candidate.id || previous.runtimeId === candidate.runtimeId ||
     wanted.previous.split('@')[1] === wanted.candidate.split('@')[1]) return invalid
+  if (wanted.renderer && !documents) return { ...measurement, state: 'missing' as const }
+  if (documents) {
+    const { renderer } = documents
+    if (!documents.anonymousDenied || !documents.draftPreview || !documents.queuedPdf) return { ...measurement, state: 'failed' as const }
+    if (!wanted.renderer || !renderer.runtimeId || !renderer.configurationDigest) return { ...measurement, state: 'unbound' as const }
+    if (renderer.image !== wanted.renderer || !renderer.repoDigests.includes(wanted.renderer) ||
+        renderer.revision !== wanted.commit) return { ...measurement, state: 'mismatch' as const }
+  }
   return { ...measurement, state: 'passed' as const }
 }
 
 export function recheckHelmUpgradeEvidence(input: unknown, verification: unknown, expectedCommit: string) {
   const selected = verifiedImages.safeParse(verification)
   if (!selected.success) return { state: 'invalid' as const }
-  const { previous, candidate, revision } = selected.data
+  const { previous, candidate, revision, documents } = selected.data
   if (revision !== expectedCommit) return { state: 'mismatch' as const }
-  return inspectHelmUpgradeEvidence(input, { previous, candidate, commit: expectedCommit })
+  return inspectHelmUpgradeEvidence(input, { previous, candidate, commit: expectedCommit, ...(documents && { renderer: documents.renderer }) })
 }
 
 if (import.meta.main) {
-  const [file, previous, candidate, revision, ...extra] = process.argv.slice(2)
+  const [file, previous, candidate, revision, renderer, ...extra] = process.argv.slice(2)
   if (!file || !previous || !candidate || !revision || extra.length) {
-    throw new Error('Usage: node tooling/release/helm-upgrade-evidence.ts REPORT_JSON PREVIOUS_DIGEST CANDIDATE_DIGEST CANDIDATE_COMMIT')
+    throw new Error('Usage: node tooling/release/helm-upgrade-evidence.ts REPORT_JSON PREVIOUS_DIGEST CANDIDATE_DIGEST CANDIDATE_COMMIT [RENDERER_DIGEST]')
   }
-  const result = inspectHelmUpgradeEvidence(JSON.parse(readFileSync(file, 'utf8')), { previous, candidate, commit: revision })
+  const result = inspectHelmUpgradeEvidence(JSON.parse(readFileSync(file, 'utf8')), {
+    previous, candidate, commit: revision, ...(renderer && { renderer }),
+  })
   process.stdout.write(JSON.stringify(result, null, 2) + '\n')
   if (result.state !== 'passed') process.exitCode = 1
 }

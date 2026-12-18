@@ -57,3 +57,19 @@ test('reports historical measurements without accepting missing runtime provenan
   })
   expect(result).toMatchObject({ state: 'unbound', samples: expect.arrayContaining([expect.objectContaining({ path: '/readyz' })]) })
 })
+
+test('requires the selected renderer digest and candidate revision when document evidence is requested', () => {
+  const rendererImage = 'registry.example.test/wrongform-renderer@' + digest('e')
+  const renderer = { image: rendererImage, id: digest('9'), repoDigests: [rendererImage],
+    runtimeId: digest('a'), configurationDigest: digest('9'), revision: commit }
+  const documents = { renderer, anonymousDenied: true, draftPreview: true, queuedPdf: true }
+  const requested = { ...expected, renderer: rendererImage }
+  expect(inspectHelmUpgradeEvidence(report, requested)).toMatchObject({ state: 'missing' })
+  expect(inspectHelmUpgradeEvidence({ ...report, documents }, expected)).toMatchObject({ state: 'unbound' })
+  expect(inspectHelmUpgradeEvidence({ ...report, documents }, requested))
+    .toMatchObject({ state: 'passed', documents: { renderer: rendererImage, configurationDigest: digest('9') } })
+  expect(inspectHelmUpgradeEvidence({ ...report, documents: { ...documents, renderer: { ...renderer, revision: '1'.repeat(40) } } }, requested))
+    .toMatchObject({ state: 'mismatch' })
+  expect(inspectHelmUpgradeEvidence({ ...report, documents: { ...documents, renderer: { ...renderer, repoDigests: [] } } }, requested))
+    .toMatchObject({ state: 'mismatch' })
+})

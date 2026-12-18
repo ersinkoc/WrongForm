@@ -11,6 +11,10 @@ on:
         description: Candidate application image by registry digest
         type: string
         required: true
+      renderer_image:
+        description: Candidate renderer image by registry digest for the split document rehearsal
+        type: string
+        required: false
       candidate:
         description: Full commit SHA from main history (leave empty for the current main commit)
         type: string
@@ -51,9 +55,10 @@ jobs:
         env:
           PREVIOUS_IMAGE: ${{ inputs.previous_image }}
           CANDIDATE_IMAGE: ${{ inputs.candidate_image }}
+          RENDERER_IMAGE: ${{ inputs.renderer_image }}
         run: |
           bash "$RUNNER_TEMP/rehearse-helm-upgrade.sh" "$PREVIOUS_IMAGE" "$CANDIDATE_IMAGE" \
-            "$RUNNER_TEMP/wrongform-helm-upgrade" | tee -a "$GITHUB_STEP_SUMMARY"
+            "$RUNNER_TEMP/wrongform-helm-upgrade" "$RENDERER_IMAGE" | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always() && steps.rehearse.outcome != 'skipped'
         with:

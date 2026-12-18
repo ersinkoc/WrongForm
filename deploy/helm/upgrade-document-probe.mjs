@@ -54,4 +54,5 @@ export async function verifyUpgradeDocuments({ origin, session, formPath, draftR
   assert.equal(download.headers.get('content-type'), 'application/pdf')
   assert.equal(download.headers.get('cache-control'), 'private, no-store')
   assert.equal(Buffer.from(await download.arrayBuffer()).subarray(0, 5).toString(), '%PDF-')
+  return { anonymousDenied: true, draftPreview: true, queuedPdf: true }
 }

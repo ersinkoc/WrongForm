@@ -147,13 +147,15 @@ respective Secrets during the rollout.
 ```sh
 gh workflow run helm-upgrade.yml --ref main \
   -f previous_image="$previous_image" -f candidate_image="$candidate_image" \
-  -f candidate="$(git rev-parse HEAD)"
+  -f renderer_image="$renderer_image" -f candidate="$(git rev-parse HEAD)"
 ```
 
 Attach `helm-upgrade.json` and `verification.json` from the
 `wrongform-helm-upgrade` artifact to the release. The workflow only passes
 when the candidate revision, repository digests, pod identities, availability
-checks and application data checks all verify.
+checks and application data checks all verify. Supply the candidate renderer
+registry digest for the document rehearsal. Release readiness matches its
+configuration digest with the renderer in the candidate's tested CI archive.
 
 ## Scale and monitor the release
 
