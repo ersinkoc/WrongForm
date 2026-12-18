@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process'
 import { writeFile } from 'node:fs/promises'
 import { v } from '@oxog/vld'
 import { createIdentitySessions, createWrongformKernel, emptySchema, newId, runCoreMigrations } from '@wrongform/kernel'
@@ -455,12 +456,21 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1' && process.env.WRONGFORM
   600_000,
 )
 
+function capacitySource() {
+  const options = { cwd: new URL('../../../', import.meta.url), encoding: 'utf8', timeout: 10_000 } as const
+  return {
+    headSha: execFileSync('git', ['rev-parse', 'HEAD'], options).trim(),
+    clean: execFileSync('git', ['status', '--porcelain=v1', '--untracked-files=normal'], options).length === 0,
+  }
+}
+
 test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1' && Boolean(process.env.WRONGFORM_INSTALL_CAPACITY))(
   'measures filtered inbox pagination at shared installation capacity',
   { timeout: 4 * 60 * 60 * 1_000 }, async () => {
     const mode = process.env.WRONGFORM_INSTALL_CAPACITY
     const report = process.env.WRONGFORM_CAPACITY_REPORT
     if ((mode !== 'smoke' && mode !== 'full') || !report) throw new Error('Specify smoke or full and a capacity report path')
+    const source = capacitySource()
     const size = capacitySizes[mode]
     const rawPort = process.env.WRONGFORM_CAPACITY_DATABASE_PORT
     const port = rawPort === undefined ? undefined : v.number().int().min(1).max(65_535).parse(Number(rawPort))
@@ -498,7 +508,9 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1' && Boolean(process.env.W
       }
       const p95 = (values: number[]) => values.toSorted((a, b) => a - b)[18] ?? Number.POSITIVE_INFINITY
       const p95Ms = { first: p95(firstMs), continuation: p95(continuationMs) }
-      await writeFile(report, JSON.stringify({ mode, status: 'measured', ...counts, p95Ms,
+      const end = capacitySource()
+      const sourceClean = source.clean && end.clean && source.headSha === end.headSha
+      await writeFile(report, JSON.stringify({ mode, status: 'measured', headSha: source.headSha, sourceClean, ...counts, p95Ms,
         samplesMs: { first: firstMs, continuation: continuationMs } }, null, 2) + '\n')
       expect(p95Ms.first).toBeLessThan(500)
       expect(p95Ms.continuation).toBeLessThan(500)

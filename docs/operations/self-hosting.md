@@ -157,6 +157,19 @@ WRONGFORM_DATABASE_TESTS=1 WRONGFORM_INSTALL_CAPACITY=full \
 
 The report records actual database counts and size, the PostgreSQL version, and twenty samples each for the first and continuation pages of the filtered inbox. Set the mode to `smoke` to check the rehearsal with a smaller data set.
 
+For candidate evidence, prepare the build and run the full rehearsal from a
+clean checkout of the candidate. Keep the report outside the checkout. The
+report records the starting commit and whether the same checkout was clean
+at both ends of the run. Verify the raw report without reloading the database.
+
+```sh
+node tooling/release/capacity-evidence.ts /tmp/wrongform-capacity.json "$(git rev-parse HEAD)"
+```
+
+The checker recomputes both nearest-rank P95 values and exits successfully
+when they are below 500 ms and the full counts and candidate match. Keep the
+raw report and the command output with the release evidence.
+
 ## Backup, restore, and audit
 
 Use PostgreSQL-compatible `pg_dump` and `pg_restore` on the machine that runs the CLI. Keep connection files readable by the installation operator only.

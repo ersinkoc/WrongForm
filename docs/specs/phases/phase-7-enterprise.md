@@ -5294,6 +5294,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Aynı kuruluşta dört etkin sağlayıcı denemesi ayrılabilir. Beşinci çağrı sağlayıcıya ulaşmadan `ai.busy` döndürür ve kullanım kaydı yazmaz. Kuruluş anahtarı muafiyetinde de sınır uygulanır. Biten veya iptal edilen deneme hemen yer açar. Süresi geçmiş rezervasyon yeni çağrıyı engellemez. Diğer kuruluşların kapasitesi ayrıdır.
 - Doğrulama: 41 hedefli test PostgreSQL yarışlarını, HTTP ve SSE yanıtlarını ve sağlayıcı zaman aşımını kapsadı. 0207 yükseltme provası mevcut rezervasyonu koruyarak 0208 indeksini bir kez uyguladı. Sabit ASVS kataloğu, genel `pnpm verify` kapsamında 3.402 test ve ayrı üç eklenti CLI testi doğrulandı.
 
+### P7-T16hk — Kurulum kapasitesi raporunu aday commit’e bağla
+- [x] Durum
+- Bağımlılık: P7-T16gi, P7-T16gia
+- Referans: `00 §6`, ADR 1281, ADR 1496, 1.0 çıkış kontrol listesi
+- Dosyalar: PostgreSQL kapasite provası, sürüm raporu denetleyicisi, işletim kılavuzu
+- Kabul kriterleri: Tam raporun commit’i adayla eşleşir ve prova temiz kaynakta başlayıp biter. Denetleyici gerçek satır sayımlarını, yirmişer ham örneği ve 500 ms P95 eşiğini doğrular. Küçük prova, disk tahmini ve kimliği doğrulanamayan geçmiş rapor aday kabulü yerine geçmez.
+- Doğrulama: 40.000 yanıtlık PostgreSQL 19.0 provası ilk sayfa için 21,33 ms ve devam sayfası için 22,16 ms P95 üretti. Denetleyici küçük ve geçmiş tam raporların ölçümlerini yeniden hesaplayıp aday kabulünü açık bıraktı. Yedi odaklı test, genel `pnpm verify` kapsamında 3.406 test ve ayrı üç eklenti CLI testi geçti.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.
