@@ -124,6 +124,10 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('reconciles analytics w
       await append(versions[1], abandoned[1], 'T13:00:00Z', [{ kind: 'submit' }])
       await rollup()
       await rollup()
+      // The report reader needs the aggregates, even when it cannot read the raw events.
+      await pool.query('REVOKE SELECT ON plugin_analytics.events FROM wrongform_app')
+      await expect(database.withTenant(tenantId, tx => tx.query('SELECT 1 FROM plugin_analytics.events LIMIT 0')))
+        .rejects.toMatchObject({ code: '42501' })
       expect(await (await get('funnel?' + dates)).json()).toMatchObject({
         totals: { views: 5, starts: 4, submissions: 3 },
         versions: [{ version: 2, submissions: 2 }, { version: 1, submissions: 1 }],

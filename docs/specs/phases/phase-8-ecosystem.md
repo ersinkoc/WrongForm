@@ -25,6 +25,7 @@
 - **Metrikler:** görüntüleme → başlama → tamamlama hunisi; sayfa bazında terk; alan bazında ortalama süre, hata oranı, terk edilen son alan; cihaz ve dil kırılımı; versiyon karşılaştırması; seçimli alanlar için yanıt dağılımları (submissions'tan, toplu ve küçük grup maskeli); zaman serisi.
 - **Workflow analitiği:** adım başına ortalama/medyan süre, SLA ihlal oranı, onay/red oranları, darboğaz adımları (bekleyen görev yaşı dağılımı).
 - **Okuma:** analitik sorguları Faz 7 §2.7'deki replika havuzunu kullanabilir. İzin denetimleri ve yazımlar birincilde yapılır. Yanıt verisi kullanılan sorgular güncel anlık görüntü koşulunu uygular.
+- **Kabul bağımlılığı:** Form raporları tamamlanmış günlük toplamları, seçenek dağılımları yetkili yanıt kayıtlarını ve iş akışı raporları kendi yürütme kayıtlarını kullanır. Form raporu kabulü için günlük toplama işçisi gerekir. Ham olay saklama işi toplama görevinin ve 1.0 çıkış kabulünün parçasıdır (ADR 1483).
 
 ### 2.2 Dashboard'lar
 
@@ -282,20 +283,22 @@ CI, derlenmiş siteyi bir alt dizinde tarayıcıyla açar. Her iki dilde rehber,
 - Kabul kriterleri: Gerçek günlük toplama işçisi iki yayının ham olaylarından huni, dil, cihaz, sayfa ve alan raporlarını besler. Aynı oturumun tekrarları sayaçları şişirmez. Geç gelen tamamlanma, yeniden toplamada yalnız ilgili yayının gönderim ve terk sonuçlarını günceller.
 
 ### P8-T02 — Form ve workflow analitiği arayüzü
-- [ ] Durum
-- Bağımlılık: P8-T01, P8-T02b, P8-T02c, P8-T02d
-- Referans: §2.1, `07 §4.10`
-- Dosyalar: `plugins/analytics/src/builder/*`, `apps/admin/src/pages/forms/analytics/*`
+- [x] Durum
+- Bağımlılık: P8-T01d, P8-T02b, P8-T02c, P8-T02d
+- Referans: §2.1, `07 §4.10`, ADR 1483
+- Dosyalar: `apps/admin/src/pages/forms/analytics/*`, `packages/postgres/src/form-analytics.integration.test.ts`
 - İş: huni, alan tablosu, dağılımlar, versiyon karşılaştırması, workflow metrikleri.
-- Kabul kriterleri: Toplamlar ham olaylardan yeniden hesaplanan değerlerle eşleşir (doğrulama işi).
+- Kabul kriterleri: Toplamlar ham olaylardan yeniden hesaplanan değerlerle eşleşir. Uygulama rolü ham olay tablosunu okuyamadığında huni ve alan raporu tamamlanmış günlük toplamları döndürür.
+- Doğrulama: İki yayın PostgreSQL'de gece işçisiyle toplandı. Ham olay okuması test veritabanındaki uygulama rolüne kapatıldıktan sonra yetkili HTTP istekleri doğru huni, sayfa ve alan sonuçlarını döndürdü. Seçim dağılımı ve iş akışı raporu senaryoları geçti.
 
 ### P8-T03 — Dashboard'lar
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P8-T02, P8-T03l, P8-T03d1
 - Referans: §2.2
 - Dosyalar: `plugins/analytics/src/dashboards/*`
 - İş: `dashboardWidgets` registry'si, çekirdek widget'lar, grid editör (dragkit), paylaşım, zamanlanmış PDF rapor.
 - Kabul kriterleri: Paylaşım ayarları izinlere uyar; zamanlanmış rapor PDF'i e-postayla gelir.
+- Doğrulama: İki kuruluşta beş varsayılan rol, kaynak kapsamı ve kayıtlı görünüm paylaşımı gerçek PostgreSQL ve HTTP ile doğrulandı. Yapılandırılmış sunucu ve işçi, Mailpit'e zamanlanmış PDF eki ve oturumlu pano bağlantısı teslim etti. Chromium pano yerleşimini ve güncel ETag ile kart eklemeyi doğruladı.
 
 ### P8-T03a — Analitik panolarının depolama ve widget sözleşmesini kur
 - [x] Durum
@@ -885,12 +888,13 @@ CI, derlenmiş siteyi bir alt dizinde tarayıcıyla açar. Her iki dilde rehber,
 - Doğrulama: Kurulan paket aynı provada yanıt, PDF ve görev aksiyonlarını çalıştırdı. Yayımlanmış ikinci iş akışında imzalı webhook yanıt okuma düğümünü çağırdı.
 
 ### P8-T12 — Genişletme noktalarının son hali ve örnek eklentiler
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P8-T03, P8-T12a, P8-T12b, P8-T12c, P8-T12d, P8-T12e
 - Referans: §2.8, `06 §4`
 - Dosyalar: `plugins/examples/{admin-page,inbox-action,dashboard-widget,builder-panel}/*`
 - İş: dört örnek, her registry için dokümantasyon sayfası.
 - Kabul kriterleri: Örnekler conformance'tan ve kendi E2E'lerinden geçer.
+- Doğrulama: Yönetim sayfası, builder paneli ve pano bileşeni derlenmiş uygulama ve Vite ortamında açıldı. Gelen kutusu örneği ortak ve atanmış PostgreSQL depolamasında sınandı. Dört örnek dizin conformance koşusunu geçti. [Uyumluluk kataloğu](https://github.com/ersinkoc/WrongForm/actions/runs/50222425352/artifacts/17194157540)
 
 ### P8-T12a — Gelen kutusu eklenti eylemini örnekle
 - [x] Durum
@@ -957,12 +961,13 @@ CI, derlenmiş siteyi bir alt dizinde tarayıcıyla açar. Her iki dilde rehber,
 - Doğrulama: Docker üzerinde ağ ve dosya sistemi sınırları, yapılandırma uyumsuzluğu ve erken çıkış sınandı. 46 çalışma alanı paketi geçti. npm taraması sıfır paket döndürdü. `pnpm verify` geçti.
 
 ### P8-T13 — Eklenti dizini ve uyumluluk matrisi
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P8-T12, P8-T13a, P8-T13b, P8-T13c
 - Referans: §2.8
 - Dosyalar: `apps/plugins-site/*`, `.github/workflows/plugin-compat.yml`
 - İş: statik site üretimi, npm taraması, gece uyumluluk koşusu, rozetler.
 - Kabul kriterleri: Birinci parti tüm eklentiler matriste yeşil.
+- Doğrulama: `d9344557` için katalog SHA-256 özeti, koşu ve commit kimliği ile git ağacındaki 47 paket adı ve sürümü karşılaştırıldı. 47 paketin tamamı uyumlu. [GitHub çalışma alanı matrisi](https://github.com/ersinkoc/WrongForm/actions/runs/50222425352)
 
 ### P8-T14a — SDK katkı tablosunu ve hook kataloğunu doğrula
 - [x] Durum
@@ -981,13 +986,13 @@ CI, derlenmiş siteyi bir alt dizinde tarayıcıyla açar. Her iki dilde rehber,
 - Doğrulama: Temiz checkout'ta üç 1.0.0 arşivi üretildi. Bağımsız npm tüketicisi yalnız SDK'yı doğrudan istedi ve iki WrongForm bağımlılığını yerel arşivlerden çözdü. İki giriş ve dört bağlam Node.js ve strict TypeScript ile geçti. `pnpm verify` ve `actionlint` geçti.
 
 ### P8-T14 — SDK 1.0 incelemesi
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P8-T12, P8-T14a, P8-T14b
 - Referans: §2.8, `06`, ADR 1474
 - Dosyalar: `packages/plugin-sdk/*`, `docs/plugin-sdk/versioning.md`
 - İş: API incelemesi, isim tutarlılığı, deprecation temizliği, `06-plugin-sdk.md`'nin koda göre son güncellemesi.
 - Kabul kriterleri: `pnpm sdk:api:check`, yayımlanacak deklarasyonları API raporuyla ve spec’in katkı ve hook kataloglarıyla karşılaştırır. `pnpm sdk:release:check 1.0.0` iki SDK girişini ve dört kurulum bağlamını arşivlerden doğrular. 1.0.0 etiketinin doğrulanması P8-T16’nın yayın aşamasındadır.
-- Doğrulama: `pnpm sdk:release:check 1.0.0` deklarasyon, katkı ve hook eşleşmelerini doğruladı. Üç arşivden yapılan bağımsız Node.js ve TypeScript kurulumları geçti. P8-T12 kapanışı bekleniyor.
+- Doğrulama: `pnpm sdk:release:check 1.0.0` deklarasyon, katkı ve hook eşleşmelerini doğruladı. Üç arşivden yapılan bağımsız Node.js ve TypeScript kurulumları geçti. SDK kaynakları ve API raporunda kaldırılmayı bekleyen `@deprecated` öğe bulunmadı. [GitHub SDK yayın provası](https://github.com/ersinkoc/WrongForm/actions/runs/50219205030/artifacts/17192879818)
 
 ### P8-T15a — Paketli OpenAPI belgesinden HTTP referansını üret
 - [x] Durum
@@ -1030,12 +1035,13 @@ CI, derlenmiş siteyi bir alt dizinde tarayıcıyla açar. Her iki dilde rehber,
 - Doğrulama: 50202829353 koşusunun paketli OpenAPI belgesiyle Chromium iki dilde 479 HTTP işlemini, 382 SDK girdisini ve 54 WFX işlevini açtı. Galeriye eklenen geçici kırık bağlantı kaynak ve hedef URL bilgisiyle yakalandı. Genel `pnpm verify` ve ayrı konteynerdeki üç CLI testi geçti.
 
 ### P8-T15 — Dokümantasyon sitesi
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P8-T14, P8-T15a, P8-T15b, P8-T15c, P8-T15d, P8-T15e
 - Referans: §2.9
 - Dosyalar: `apps/docs/*`
 - İş: tüm bölümler, iki dil, referansların üretimi, arama.
 - Kabul kriterleri: Kırık link sıfır (link denetleyicisi); her API ucu ve her SDK tipi referansta.
+- Doğrulama: Paketli OpenAPI ile site yeniden derlendi. Chromium alt dizinde iki dilin rehberlerini, galeriyi, 479 HTTP işlemini, 383 SDK girdisini ve 54 WFX işlevini denetledi. Yerel sayfa ve bölüm bağlantıları ile indirilebilir kataloglar doğrulandı. [GitHub dokümantasyon çıktısı](https://github.com/ersinkoc/WrongForm/actions/runs/50219205030/artifacts/17192682277)
 
 ### P8-T16a — Sürüm adayının mevcut kanıtlarını denetle
 - [x] Durum
