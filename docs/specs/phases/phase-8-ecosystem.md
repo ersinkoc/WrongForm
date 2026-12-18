@@ -1471,6 +1471,7 @@ CI, derlenmiş siteyi bir alt dizinde tarayıcıyla açar. Her iki dilde rehber,
 - Dosyalar: sürüm adayı iş akışı, OpenAPI işlemlerinin ayrıştırıcısı, sürüm güvenlik kanıtı ve testleri
 - Kabul kriterleri: Yetki raporu ile aynı CI koşusunun paketli OpenAPI belgesindeki işlem kimlikleri, yöntemleri, yolları ve kimlik doğrulama kategorileri birebir eşleşir. Eksik belge, eksik veya fazla işlem, yinelenen kimlik ve yanlış rota adayın kaynak kapısını açık bırakır.
 - Doğrulama: 47 odaklı test geçti. `e682d9e1` ana dal koşusunun paketli OpenAPI belgesiyle 480 işlemin tamamı eşleşti. Eksik, fazla veya yinelenen işlemler ve değişen yöntem, yol veya kimlik doğrulama kategorisi reddedildi. [GitHub kanıtı](https://github.com/ersinkoc/WrongForm/actions/runs/50364921225)
+- İndirme doğrulaması: Sürüm iş akışının güvenlik adımı seçili CI koşusundan dört arşiv ister. Bunlar üretim bağımlılığı uyarıları, pasif HTTP taraması, yetki raporu ve paketli OpenAPI belgesidir. `1a6d6bc3` koşusunda dört arşivin SHA-256 özetleri doğrulandı ve aday denetimi 480 işlemin tamamını kabul etti. [GitHub kanıtı](https://github.com/ersinkoc/WrongForm/actions/runs/50368156534)
 
 ### P8-T16 — 1.0 sürüm kontrol listesi
 - [ ] Durum
