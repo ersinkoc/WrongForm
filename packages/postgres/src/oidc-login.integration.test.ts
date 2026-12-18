@@ -150,6 +150,26 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('signs into separate or
         expect(secondaryStart.status).toBe(200)
         const otherProof = secondaryStart.headers.getSetCookie()[0]?.split(';', 1)[0] ?? expect.unreachable('Expected the other provider proof')
 
+        const navigationHeaders = { 'Sec-Fetch-Mode': 'navigate', 'Sec-Fetch-Dest': 'document', 'Sec-Fetch-Site': 'cross-site' }
+        const callbackPath = `${base}/${providerId}/callback?state=fixture`
+        const head = await app.fetch(new Request(callbackPath, { method: 'HEAD' }))
+        expect(head.status).toBe(405)
+        expect(head.headers.get('allow')).toBe('GET')
+        expect(head.headers.getSetCookie()).toEqual([])
+        expect(await head.text()).toBe('')
+        const otherContexts: readonly Record<string, string>[] = [
+          { ...navigationHeaders, 'Sec-Fetch-Dest': 'iframe' },
+          { ...navigationHeaders, 'Sec-Fetch-Mode': 'cors' },
+          { 'Sec-Fetch-Site': 'same-site' },
+        ]
+        for (const headers of otherContexts) {
+          const denied = await app.fetch(new Request(callbackPath, { headers }))
+          expect(denied.status).toBe(403)
+          expect(denied.headers.getSetCookie()).toEqual([])
+          expect(await denied.json()).toMatchObject({ code: 'auth.forbidden' })
+        }
+        expect((await app.fetch(new Request(callbackPath, { headers: navigationHeaders }))).status).toBe(401)
+
         async function authorization(groups: string[], started?: Response, claims: ClaimOverrides = {}, id = providerId) {
           const response = started ?? await start()
           const target = new URL(authorizationLink.parse(await response.json()).authorizationUrl)
@@ -166,8 +186,8 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('signs into separate or
           expect(callback.href).toBe(`${base}/${id}/callback`)
           callback.search = new URLSearchParams({ state: target.searchParams.get('state') ?? '', code: selected.code(target, groups, claims) }).toString()
           const proof = browser.split(';', 1)[0] ?? ''
-          return (cookieValue = (cookie: string) => cookie, peer = '192.0.2.19') =>
-            app.fetch(new Request(callback, { headers: { cookie: cookieValue(proof) } }), peer)
+          return (cookieValue = (cookie: string) => cookie, peer = '192.0.2.19', metadata?: typeof navigationHeaders) =>
+            app.fetch(new Request(callback, { headers: { ...metadata, cookie: cookieValue(proof) } }), peer)
         }
         const blockedCallback = await (await authorization(['edit']))(undefined, '198.51.100.4')
         expect(blockedCallback.status).toBe(303)
@@ -192,7 +212,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('signs into separate or
         const legacyCookie = (cookie: string) => cookie.replace(/^__Secure-/u, '')
         expect((await finish(cookie => `__Secure-wf_oidc=; ${legacyCookie(cookie)}`)).status).toBe(401)
         expect((await finish(() => otherProof)).status).toBe(401)
-        const first = await finish()
+        const first = await finish(undefined, undefined, navigationHeaders)
         expect(first.status, await first.clone().text()).toBe(303)
         expect(first.headers.get('location')).toBe('/admin/forms')
         const firstSession = readIdentityCookies(first)

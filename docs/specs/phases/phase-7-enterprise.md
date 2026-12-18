@@ -20,6 +20,8 @@ Kurumsal satın alma listelerindeki maddeleri karşılamak: SSO (OIDC, SAML), SC
 
 OIDC kimlik belirtecinin hedefi yapılandırılmış `clientId` dizesi veya yalnız bu değeri taşıyan bir dizidir. `azp` varsa aynı istemciyi belirtir. Bu denetim sağlayıcıdan gelen kimlik, kullanıcı eşleme ve oturum açma işlemlerine girmeden önce yapılır (ADR 1487).
 
+OIDC GET dönüşü, Fetch Metadata başlıkları varsa yalnız üst düzey belge gezinmesini kabul eder. Bu denetim sağlayıcı yapılandırmasını yüklemeden ve tek kullanımlık kanıtı tüketmeden önce uygulanır. Fetch Metadata göndermeyen istemciler aynı durum, tarayıcı kanıtı, PKCE ve nonce denetimlerine tabidir (ADR 1491).
+
 **SAML (`auth-saml`):** SP-initiated ve IdP-initiated (opsiyonel, varsayılan kapalı), imzalı assertion zorunlu, `InResponseTo` denetimi, saat sapması ±3 dk, SP metadata ucu, IdP metadata URL/XML içe aktarma.
 
 **Rol eşleme (her ikisi):**
@@ -5267,6 +5269,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Dosyalar: çekirdek parola yazma ve kurulum yolları, yerelleştirilmiş yönetim mesajları, PostgreSQL kimlik testleri ve ASVS kanıtı
 - Kabul kriterleri: Kurulum, değişiklik ve kurtarma, belgelenen yerel sözcüklerle tam eşleşmeye `422` döndürür. Reddedilen işlem parola, oturum veya kurtarma kanıtını tüketmez. Başarılı giriş aynı parola baytlarını doğrular. İhlal kataloğu gerekmez.
 - Doğrulama: 41 hedefli çekirdek ve PostgreSQL testi, iki yönetim Chromium testi ve sabit katalogla ASVS denetimi geçti. Genel `pnpm verify` kapsamında 3.401 test ve ayrı konteynerdeki üç eklenti CLI testi geçti. ASVS 6.1.2 ve 6.2.11 için uygulama kanıtı kaydedildi.
+
+### P7-T16hh — OIDC dönüşünün belge gezinmesi olduğunu doğrula
+- [x] Durum
+- Bağımlılık: P7-T16hd, P7-T16hg
+- Referans: §2.1, §2.9, `07 §4.1`, ADR 0821, ADR 1141, ADR 1491
+- Dosyalar: OIDC dönüş ucu, PostgreSQL OIDC ve Keycloak senaryoları, API ve güvenlik belgeleri
+- Kabul kriterleri: HEAD, `405` ve `Allow: GET` döndürür. Fetch Metadata mevcutsa dönüş `navigate` ve `document` değerlerini birlikte gerektirir. Uygun olmayan bağlam `403` döndürür ve tarayıcı çerezi üretmez veya silmez. Gerçek sağlayıcıdan normal gezinme ve yeniden doğrulama başarılıdır. Başlıksız istemcide mevcut kanıt doğrulaması çalışır.
+- Doğrulama: Beş odaklı PostgreSQL testi ve gerçek Keycloak/Chromium giriş ve yeniden doğrulama provası geçti. Sabit ASVS kataloğu, genel `pnpm verify` kapsamında 3.401 test ve ayrı üç eklenti CLI testi doğrulandı.
 
 ## 4. Çıkış kapısı
 

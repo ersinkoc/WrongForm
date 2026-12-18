@@ -43,6 +43,15 @@ function invalidState(): never {
   throw new WfError('auth.invalid_oidc_state', 'The organization sign-in request could not be verified')
 }
 
+function requireCallbackNavigation(headers: Headers): void {
+  const mode = headers.get('sec-fetch-mode')
+  const destination = headers.get('sec-fetch-dest')
+  if (mode === null && destination === null && !headers.has('sec-fetch-site') && !headers.has('sec-fetch-user')) return
+  if (mode !== 'navigate' || destination !== 'document') {
+    throw new WfError('auth.forbidden', 'Open the organization sign-in return as a page')
+  }
+}
+
 export function activeOidcProvider(kernel: Pick<WrongformKernel, 'plugins' | 'registries'>) {
   const provider = kernel.registries.authProviders.get(providerName)
   return provider?.oidc && kernel.plugins.status(provider.pluginId)?.state === 'ready' ? provider.oidc : null
@@ -170,9 +179,12 @@ export function createOidcLoginRoutes({ publicUrl, database, kernel, secretKeys,
     method: 'get', path: `${base}/{id}/callback`, operationId: 'finishOidcSignIn', summary: 'Finish organization sign-in',
     rateLimit: ipLimit('oidc-callback-ip'), parameters: [idParameter, { in: 'query', name: 'state', required: true, schema: v.string(), repetition: 'handler' },
       { in: 'query', name: 'code', required: false, schema: v.string() }],
-    responses: { 303: { description: 'Redirect to management or second factor verification' }, 401: { description: 'Invalid sign-in proof' } },
+    responses: { 303: { description: 'Redirect to management or second factor verification' }, 401: { description: 'Invalid sign-in proof' },
+      403: { description: 'The browser request context is not a top-level document navigation' } },
     async handler(event) {
+      if (event.request.method === 'HEAD') return new Response(null, { status: 405, headers: { ...noStore, Allow: 'GET' } })
       const provider = requireProvider(event)
+      requireCallbackNavigation(event.request.headers)
       const id = providerId.parse(event.params.id)
       const callback = new URL(event.request.url)
       const [state] = callback.searchParams.getAll('state')

@@ -107,7 +107,15 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1' && process.env.WRONGFORM
                 expect((await page.request.get(publicUrl + '/api/v1/me')).status()).toBe(401)
                 await page.locator('#username').fill(userName)
                 await page.locator('#password').fill('synthetic-keycloak-fixture-password')
+                const callback = page.waitForResponse(response => new URL(response.url()).pathname === `/api/v1/auth/oidc/${providerId}/callback`)
                 await page.locator('#kc-login').click()
+                const completed = await callback
+                expect(completed.status()).toBe(303)
+                const request = completed.request()
+                const headers = await request.allHeaders()
+                expect(request.isNavigationRequest()).toBe(true)
+                expect(headers['sec-fetch-mode']).toBe('navigate')
+                expect(headers['sec-fetch-dest']).toBe('document')
                 if (secret) {
                   clock.advanceStep()
                   const active = await verifyKeycloakSessionTotp(page, publicUrl, 'realtime-test', authenticatorCode(secret, clock.counter()))
