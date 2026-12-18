@@ -723,12 +723,13 @@ test.each([
     return null
   })
 
-  await expect(page.fillCharacters('input', 'ab', 'Sign-in email', { clearOnlyIfPopulated: true })).resolves.toBeUndefined()
+  await expect(page.fillSignInField('input[type="email"]', 'ab')).resolves.toBeUndefined()
 
   expect(command.mock.calls).toEqual([
     ...(clear ? [['/element/first/clear', 'POST', {}]] : []),
-    ['/element/first/value', 'POST', { text: 'a' }],
-    ['/element/first/value', 'POST', { text: 'b' }],
+    ...(browser === 'desktop-safari' ? [['/element/first/value', 'POST', { text: 'ab' }]] : [
+      ['/element/first/value', 'POST', { text: 'a' }], ['/element/first/value', 'POST', { text: 'b' }],
+    ]),
   ])
   expect(read).toHaveBeenCalledTimes(browser === 'desktop-safari' ? 2 : 1)
   if (browser === 'desktop-safari') expect(read).toHaveBeenNthCalledWith(1,
@@ -741,13 +742,27 @@ test('requires a native clear on retry after an incomplete Safari sign-in value'
   vi.spyOn(page, 'element').mockResolvedValueOnce('/element/first').mockResolvedValueOnce('/element/second')
   vi.spyOn(page, 'script').mockResolvedValueOnce(true).mockResolvedValueOnce('a').mockResolvedValueOnce('ab')
 
-  await page.fillCharacters('input', 'ab', 'Sign-in password', { clearOnlyIfPopulated: true })
+  await page.fillSignInField('input[type="password"]', 'ab')
 
   expect(command.mock.calls).toEqual([
-    ['/element/first/value', 'POST', { text: 'a' }], ['/element/first/value', 'POST', { text: 'b' }],
+    ['/element/first/value', 'POST', { text: 'ab' }],
     ['/element/second/clear', 'POST', {}],
     ['/element/second/value', 'POST', { text: 'a' }], ['/element/second/value', 'POST', { text: 'b' }],
   ])
+})
+
+test('stops desktop Safari sign-in when the native typing command times out', async () => {
+  const timeout = new DOMException('The operation was aborted due to timeout', 'TimeoutError')
+  const command = vi.fn<ConstructorParameters<typeof NativePage>[0]>().mockRejectedValueOnce(timeout)
+  const page = new NativePage(command, 'desktop-safari')
+  const locate = vi.spyOn(page, 'element').mockResolvedValue('/element/first')
+  const read = vi.spyOn(page, 'script').mockResolvedValueOnce(true)
+
+  await expect(page.fillSignInField('input[type="email"]', 'ab')).rejects.toBe(timeout)
+
+  expect(command).toHaveBeenCalledExactlyOnceWith('/element/first/value', 'POST', { text: 'ab' })
+  expect(locate).toHaveBeenCalledTimes(1)
+  expect(read).toHaveBeenCalledTimes(1)
 })
 
 test.each([

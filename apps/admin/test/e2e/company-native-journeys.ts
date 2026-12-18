@@ -21,9 +21,8 @@ export async function checkEditor(fixture: EditorFixture, page: NativePage, labe
   const login = new URL('/admin/login', fixture.origin)
   login.search = new URLSearchParams({ tenant: fixture.tenant, returnTo: '/admin/forms' }).toString()
   await page.goto(login)
-  const credentialsInput = { clearOnlyIfPopulated: true }
-  await page.fillCharacters('input[type="email"]', credentials.email, undefined, credentialsInput)
-  await page.fillCharacters('input[type="password"]', credentials.password, undefined, credentialsInput)
+  await page.fillSignInField('input[type="email"]', credentials.email)
+  await page.fillSignInField('input[type="password"]', credentials.password)
   await page.click(button, 'Sign in')
   await page.click(button, 'Open this organization')
   await page.element('h1,h2', 'Forms')

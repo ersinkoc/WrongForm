@@ -5503,6 +5503,15 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Yönetim uygulaması ve SDK, davet kanıtını sabit kabul adresine Bearer başlığıyla gönderir ve oturum kimliği taşımaz. Önceki uç çalışır. İki uç ortak IP sınırını ve tek kullanımlık tüketimi paylaşır. Kabul oturum üretmez.
 - Doğrulama: İki Chromium senaryosu düzeltmeden önce başarısız oldu. Sonrasında 70 odaklı test ve iki PostgreSQL provası geçti. Paketlenmiş yönetim uygulaması gerçek SMTP davetini kabul etti ve oturumun seçili kuruluşunu korudu. İki uç tek IP sayacını kullandı ve eşzamanlı kabulde yalnız bir üyelik etkinleşti.
 
+### P7-T16if — Masaüstü Safari kuruluş girişinde yerel yazımı grupla
+
+- [x] Durum
+- Bağımlılık: P7-T16go, P7-T16he, P7-T16hp
+- Referans: `00 §6`, `02 §9`, ADR 1442, ADR 1504, ADR 1546
+- Dosyalar: yerel WebDriver istemcisi, editör provası ve komut düzeyi testleri
+- Kabul kriterleri: Masaüstü Safari ilk denemede e-posta ve parola alanlarının her birini tek yerel klavye komutuyla doldurur. Tamamlanan komut eksik değer bırakırsa alan temizlenerek karakterler ayrı ayrı girilir. Zaman aşımı ikinci bir yazım başlatmaz. Firefox ve ürünün giriş, düzenleme ve kaydetme doğrulamaları korunur.
+- Doğrulama: Dört Safari komut testi önce başarısız oldu. Sonrasında 85 WebDriver testi geçti. Aynı test istemcisiyle mevcut paket imajı üzerinde Firefox 162 ve 161, iki veritabanı yerleşiminde editör değişikliğini yeniden açtı ve toplam sekiz yanıtı doğruladı. Gerçek Safari sonucu ana dal koşusundan izlenir.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.

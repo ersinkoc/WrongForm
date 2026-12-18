@@ -338,6 +338,13 @@ export class NativePage {
     }
   }
 
+  fillSignInField(selector: string, text: string) {
+    return this.fillCharacters(selector, text, undefined, {
+      clearOnlyIfPopulated: true,
+      wholeTextFirst: this.input !== 'default',
+    })
+  }
+
   async fillCharacters(selector: string, text: string, label?: string,
     { wholeTextFirst = this.input === 'iphone', focusBeforeInput = false, clearOnlyIfPopulated = false }: {
       readonly wholeTextFirst?: boolean; readonly focusBeforeInput?: boolean; readonly clearOnlyIfPopulated?: boolean;
