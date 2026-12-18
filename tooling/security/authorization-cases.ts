@@ -556,7 +556,7 @@ export const authorizationCases = [
     file: 'packages/postgres/src/tenant-invitations.integration.test.ts',
     title: 'delivers and consumes independent invitations in both organizations through pg-boss',
     scenario: 'Independent organization invitation delivery and single-use acceptance, role preservation and scoped revocation.',
-    operations: ['inviteTenantMember', 'acceptTenantInvitation', 'getTenantMember', 'removeTenantMember'],
+    operations: ['inviteTenantMember', 'acceptTenantInvitation', 'acceptTenantInvitationWithProof', 'getTenantMember', 'removeTenantMember'],
   },
   {
     id: 'tenant-member-session-contract',

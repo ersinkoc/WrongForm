@@ -21,6 +21,7 @@ export interface WrongformClientOptions {
 export interface Revision<T> { readonly value: T; readonly etag: string }
 interface SendOptions {
   readonly headers?: Record<string, string>
+  readonly bearer?: string
   readonly acceptStatus?: number
   readonly keepalive?: boolean
   readonly body?: Blob
@@ -33,12 +34,14 @@ export function createWrongformRequest(options: WrongformClientOptions = {}) {
   }
   const { apiKey } = options
   return async function send(path: string, method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE', input?: object, signal?: AbortSignal,
-    { headers: extra, acceptStatus, keepalive, body }: SendOptions = {}): Promise<Response> {
+    { headers: extra, bearer, acceptStatus, keepalive, body }: SendOptions = {}): Promise<Response> {
     const headers = new Headers({ Accept: 'application/json' })
     const respondent = path.startsWith('/api/public/v1/')
     const platform = path.startsWith('/api/platform/v1/')
-    if (apiKey && !respondent && !platform) headers.set('Authorization', 'Bearer ' + apiKey)
-    const csrf = method !== 'GET' && !respondent && !apiKey ? options.csrfToken?.() : undefined
+    const useSession = !respondent && !apiKey && bearer === undefined
+    if (bearer !== undefined) headers.set('Authorization', 'Bearer ' + bearer)
+    else if (apiKey && !respondent && !platform) headers.set('Authorization', 'Bearer ' + apiKey)
+    const csrf = method !== 'GET' && useSession ? options.csrfToken?.() : undefined
     if (csrf) headers.set('X-WF-CSRF', csrf)
     if (input) headers.set('Content-Type', 'application/json')
     if (options.tenantId && /^\/(?:tenant|members|roles|workspaces|api-keys|plugins|audit|forms|submissions|tasks|workflows|workflow-runs|documents|document-batches|exports|files|registry|ai|themes|webhooks|domains|datasets|gdpr-requests|dashboards)(?:[/?]|$)/u.test(path)) headers.set('X-WF-Tenant', options.tenantId)
@@ -46,7 +49,7 @@ export function createWrongformRequest(options: WrongformClientOptions = {}) {
     const request = options.fetch ?? globalThis.fetch
     const target = respondent || platform ? path : `/api/v1${path}`
     const response = await request(base ? new URL(target, base).href : target, {
-      method, headers, credentials: respondent || apiKey ? 'omit' : 'same-origin', cache: 'no-store', redirect: 'error',
+      method, headers, credentials: useSession ? 'same-origin' : 'omit', cache: 'no-store', redirect: 'error',
       ...(signal && { signal }), ...(keepalive && { keepalive: true }), ...(body ? { body } : input && { body: JSON.stringify(input) }),
     })
     if (response.ok || response.status === acceptStatus) return response

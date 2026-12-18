@@ -90,7 +90,8 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('delivers and consumes 
       return fetch(`${base}/members`, { method: 'POST', headers: { ...auth(session, csrf), 'content-type': 'application/json',
         ...(key && { 'idempotency-key': key }) }, body: JSON.stringify({ email, roleId }) })
     }
-    const accept = (token: string) => fetch(`${base}/invitations/${token}/accept`, { method: 'POST' })
+    const accept = (token: string) => fetch(`${base}/invitations/accept`, { method: 'POST', headers: { authorization: `Bearer ${token}` } })
+    const acceptLegacy = (token: string) => fetch(`${base}/invitations/${token}/accept`, { method: 'POST' })
     const queue = new PostgresJobQueue(url, () => {})
     let stopWorker: (() => Promise<void>) | undefined
     try {
@@ -139,6 +140,12 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('delivers and consumes 
       expect(JSON.stringify(await pool.query('SELECT data FROM pgboss.job WHERE name = $1', [`evt.${subscriber.id}`]))).not.toContain(token)
       expect((await fetch(`${base}/members/${initial.id}`, { headers: auth(south) })).headers.get('etag')).toBe(etag)
       expect((await accept(token.replace(tenantId, otherTenant))).status).toBe(404)
+      const noProof = await fetch(`${base}/invitations/accept`, { method: 'POST', headers: auth(south) })
+      expect(await noProof.json()).toMatchObject({ code: 'invitation.not_found' })
+      const ambiguous = await fetch(`${base}/invitations/accept`, {
+        method: 'POST', headers: [['authorization', `Bearer ${token}`], ['authorization', `Bearer ${token}`]],
+      })
+      expect(await ambiguous.json()).toMatchObject({ code: 'invitation.not_found' })
       expect((await fetch(`${base}/invitations/${token}/accept`)).status).toBe(404)
       await pool.query(`UPDATE core.tenants SET status = 'suspended' WHERE id = $1`, [tenantId])
       expect(await (await accept(token)).json()).toMatchObject({ code: 'tenant.suspended' })
@@ -152,8 +159,13 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('delivers and consumes 
       expect(await pool.query(`SELECT status, invite_token_hash FROM core.memberships WHERE id = $1`, [initial.id]))
         .toEqual([{ status: 'invited', invite_token_hash: invitationDigest(token, email) }])
       await pool.query(`ALTER TABLE core.outbox DROP CONSTRAINT fixture_join_failure`)
-      const redemptions = await Promise.all([accept(token), accept(token)])
+      const invitationBudget = () => pool.query(`
+        SELECT key, SUM(count)::integer AS used FROM core.rate_limit_buckets WHERE key LIKE 'invitation-ip:%' GROUP BY key
+      `)
+      const [budgetBefore] = await invitationBudget()
+      const redemptions = await Promise.all([accept(token), acceptLegacy(token)])
       expect(redemptions.map(response => response.status).sort()).toEqual([204, 404])
+      expect(await invitationBudget()).toEqual([{ key: budgetBefore?.key, used: Number(budgetBefore?.used) + 2 }])
       expect(redemptions.flatMap(response => response.headers.getSetCookie())).toEqual([])
       expect(await pool.query(`SELECT status, invite_token_hash, invite_delivery FROM core.memberships WHERE id = $1`, [initial.id]))
         .toEqual([{ status: 'active', invite_token_hash: null, invite_delivery: null }])
@@ -207,7 +219,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('delivers and consumes 
       expect((await accept(retryToken.replace(otherTenant, tenantId))).status).toBe(404)
       expect(await pool.query('SELECT status, role_id FROM core.memberships WHERE tenant_id = $1 AND id = $2', [otherTenant, retryMember]))
         .toEqual([{ status: 'invited', role_id: foreignViewerRole }])
-      const acceptedNorth = await accept(retryToken)
+      const acceptedNorth = await acceptLegacy(retryToken)
       expect(acceptedNorth.status).toBe(204)
       expect(acceptedNorth.headers.getSetCookie()).toEqual([])
       expect((await accept(retryToken)).status).toBe(404)

@@ -582,8 +582,18 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('uses the compiled admi
           const before = await (await member.request.get(base + '/api/v1/me')).json()
           expect(before).toMatchObject({ activeTenantId: expect.stringMatching(/^tnt_/u), memberships: [{ tenantSlug: 'other' }] })
           await member.goto(linkFrom('invite', 'owner@example.test'))
+          const acceptance = member.waitForResponse(response => response.url() === base + '/api/v1/invitations/accept' &&
+            response.request().method() === 'POST')
           await member.getByRole('button', { name: 'Accept invitation' }).click()
+          const accepted = await acceptance
+          expect(accepted.status()).toBe(204)
+          expect(await accepted.headerValue('set-cookie')).toBeNull()
+          const acceptanceHeaders = await accepted.request().allHeaders()
+          expect(acceptanceHeaders.authorization).toBe('Bearer ' + new URL(linkFrom('invite', 'owner@example.test')).hash.slice(1))
+          expect(acceptanceHeaders.cookie).toBeUndefined()
+          expect(acceptanceHeaders['x-wf-csrf']).toBeUndefined()
           await browserExpect(heading(member, 'Invitation accepted')).toBeVisible()
+          expect(await (await member.request.get(base + '/api/v1/me')).json()).toMatchObject({ activeTenantId: before.activeTenantId })
           expect(await (await operator.request.get(base + ownerInvitation)).json()).toEqual({ pending: false })
           const closedInvitation = await operator.request.post(base + ownerInvitation, { headers: { 'X-WF-CSRF': csrf } })
           expect(closedInvitation.status()).toBe(409)

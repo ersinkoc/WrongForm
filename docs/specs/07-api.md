@@ -395,7 +395,8 @@ Yönetim denetimi ve önizleme atanmış taslak, blok, veri kümesi, medya ve et
 | `GET/PATCH /api/v1/tenant` | `tenant:read` / `tenant:manage` |
 | `GET /api/v1/tenant/usage` | `tenant:read` |
 | `GET/POST /api/v1/members`, `GET/PATCH/DELETE /api/v1/members/:id` | `members:manage` |
-| `POST /api/v1/invitations/:token/accept` | — (token) |
+| `POST /api/v1/invitations/accept` | — (davet kanıtı, Bearer başlığı) |
+| `POST /api/v1/invitations/:token/accept` | — (önceki istemciler için yol parametresi) |
 | `GET/POST /api/v1/roles`, `GET/PATCH/DELETE /api/v1/roles/:id` | `roles:manage` |
 | `GET/POST /api/v1/workspaces`, `GET/PATCH/DELETE /api/v1/workspaces/:id` | `workspaces:manage` |
 | `GET/POST /api/v1/workspaces/:id/grants`, `GET/PATCH/DELETE /api/v1/workspaces/:id/grants/:grantId` | `workspaces:manage` |
@@ -437,7 +438,7 @@ Eklenti ayrıntısı GET ve başarılı PATCH, güncel tenant gösterimi için g
 
 Bildirim sağlayıcısı yapılandırılmamışsa yeni davet isteği `503 plugin.unavailable` döner. Önceden çıkarılmış geçerli bağlantılar kabul edilebilir. Açık bildirim işleri sağlayıcı geri gelene kadar olay yeniden deneme politikasına tabidir.
 
-`POST /api/v1/invitations/:token/accept` 48 saatlik, tek kullanımlık bağlantıyı tüketir ve `204` döner. Hatalı, eski veya iptal edilmiş bağlantı `404`, doğru bağlantının tenant'ı askıdaysa `403 tenant.suspended`, yeni plan aktif üyeliğe izin vermiyorsa `402 quota.members` döner. Doğrulama istemci IP'si başına 15 dakikada 50 denemeyle sınırlıdır. Kabul davete bağlı hesabın üyeliğini etkinleştirir. Oturum veya kimlik doğrulama çerezi üretmez. Alıcı normal kimlik akışı ile giriş yapar ve tenant'ı seçer. E-posta bağlantısı yönetim davet sayfasına token'ı fragment olarak taşır. Bkz. [ADR 1135](../adr/1135-invitation-activation-is-separate-from-sign-in.md).
+`POST /api/v1/invitations/accept` 48 saatlik, tek kullanımlık davet kanıtını `Authorization: Bearer <token>` başlığından tüketir ve `204` döner. Yönetim uygulaması ve JavaScript SDK'sı bu isteği oturum çerezi veya CSRF başlığı olmadan gönderir. Önceki istemciler için `POST /api/v1/invitations/:token/accept` korunur. İki uç aynı kanıtı ve istemci IP'si başına 15 dakikada 50 deneme sınırını paylaşır. Eksik, hatalı, eski veya iptal edilmiş kanıt `404`, doğru bağlantının tenant'ı askıdaysa `403 tenant.suspended`, yeni plan aktif üyeliğe izin vermiyorsa `402 quota.members` döner. Kabul davete bağlı hesabın üyeliğini etkinleştirir. Oturum veya kimlik doğrulama çerezi üretmez. Alıcı normal kimlik akışı ile giriş yapar ve tenant'ı seçer. E-posta bağlantısı yönetim davet sayfasına token'ı fragment olarak taşır. [ADR 1135](../adr/1135-invitation-activation-is-separate-from-sign-in.md) · [ADR 1545](../adr/1545-send-invitation-proofs-in-headers.md)
 
 Aynı sekmede yeni davet bağlantısı açıldığında yönetim ekranı yeni bağlantının onayını gösterir. Önceki bağlantının bekleyen yanıtı yeni ekranı değiştiremez. Kabulün başarılı olduğu güncel bağlantının adres parçası temizlenir. [ADR 1544](../adr/1544-keep-invitation-confirmation-bound-to-the-current-link.md)
 

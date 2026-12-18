@@ -8,6 +8,22 @@ test('shares the respondent client and error class between the SDK entries', () 
   expect(respondentError).toBe(WrongformApiError)
 })
 
+test.each([undefined, 'fixture-api-key'])('sends only invitation authority to the acceptance endpoint with API key %s', async apiKey => {
+  const fetch = vi.fn<typeof globalThis.fetch>(async () => new Response(null, { status: 204 }))
+  const csrfToken = vi.fn(() => 'fixture-csrf')
+  const client = createWrongformClient({ baseUrl: 'https://forms.example.test', fetch, csrfToken, tenantId: 'tnt_fixture',
+    ...(apiKey && { apiKey }) })
+  const { signal } = new AbortController()
+  await client.acceptInvitation('fixture-invitation', signal)
+  const [url, request] = fetch.mock.calls[0] ?? []
+  expect(url).toBe('https://forms.example.test/api/v1/invitations/accept')
+  expect(request).toMatchObject({ method: 'POST', credentials: 'omit', signal, redirect: 'error' })
+  expect(Object.fromEntries(new Headers(request?.headers))).toEqual({
+    accept: 'application/json', authorization: 'Bearer fixture-invitation',
+  })
+  expect(csrfToken).not.toHaveBeenCalled()
+})
+
 test('reads authenticated response-edit options through the SDK root', async () => {
   const fetch = vi.fn<typeof globalThis.fetch>(async () => Response.json([]))
   const client = createWrongformClient({ fetch, csrfToken: () => 'fixture-csrf' })

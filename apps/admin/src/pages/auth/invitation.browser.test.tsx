@@ -11,7 +11,7 @@ import Invitation from './invitation.js'
 const first = 'A'.repeat(43) + '.tnt_' + '0'.repeat(26) + '.mem_' + '1'.repeat(26)
 const second = 'B'.repeat(43) + '.tnt_' + '1'.repeat(26) + '.mem_' + '0'.repeat(26)
 const acceptRoute = '/admin/invitations/accept'
-const requestPath = (token: string) => `/api/v1/invitations/${encodeURIComponent(token)}/accept`
+const requestPath = '/api/v1/invitations/accept'
 
 function RoutedInvitation() {
   const url = useRoute()
@@ -54,8 +54,8 @@ test('opens a new confirmation after a different invitation is accepted', async 
     await accept.click()
     await expect.element(accepted).toBeVisible()
     expect(window.location.hash).toBe('')
-    expect(fetch.mock.calls.map(([url, init]) => [url, init?.method])).toEqual([
-      [requestPath(first), 'POST'], [requestPath(second), 'POST'],
+    expect(fetch.mock.calls.map(([url, init]) => [url, init?.method, init?.credentials, new Headers(init?.headers).get('authorization')])).toEqual([
+      [requestPath, 'POST', 'omit', 'Bearer ' + first], [requestPath, 'POST', 'omit', 'Bearer ' + second],
     ])
   } finally { dispose() }
 })
@@ -81,6 +81,6 @@ test('retains the current invitation when the earlier acceptance response arrive
     expect(fetch).toHaveBeenCalledTimes(1)
     await accept.click()
     await expect.element(page.getByRole('heading', { name: 'Invitation accepted' })).toBeVisible()
-    expect(fetch).toHaveBeenLastCalledWith(requestPath(second), expect.objectContaining({ method: 'POST' }))
+    expect(fetch).toHaveBeenLastCalledWith(requestPath, expect.objectContaining({ method: 'POST' }))
   } finally { release(); dispose() }
 })

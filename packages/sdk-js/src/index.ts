@@ -702,7 +702,7 @@ function createManagementClient(options: WrongformClientOptions, send: ReturnTyp
       await send('/auth/password-recovery/complete', 'POST', input)
     },
     async acceptInvitation(token: string, signal?: AbortSignal) {
-      await send(`/invitations/${encodeURIComponent(token)}/accept`, 'POST', undefined, signal)
+      await send('/invitations/accept', 'POST', undefined, signal, { bearer: token })
     },
     async selectTenant(tenantId: string) { await send('/session/switch-tenant', 'POST', { tenantId }) },
     async logout() { await send('/auth/logout', 'POST') },

@@ -27,6 +27,33 @@ export function createTenantInvitationRoutes({ kernel, secretKeys, deliveryAvail
   if (!outbox) throw new WfError('event.outbox_unavailable', 'Tenant invitations require a transactional outbox')
   const { mutate } = tenantManagement(kernel, 'members:manage')
 
+  const accept = async (token: string, requestId: string): Promise<Response> => {
+    const target = readInvitationToken(token)
+    if (!target) throw invalidInvitation()
+    const { tenantId, memberId } = target
+    await outbox.transaction({ tenantId, requestId, now: kernel.requests.require().now, actor: { kind: 'system' } }, async tx => {
+      await tx.query('SELECT id FROM core.tenants WHERE id = $1 FOR NO KEY UPDATE', [tenantId])
+      const invite = await readPendingInvitation(tx, tenantId, memberId)
+      if (!invite || !isInvitationToken(token, invite)) throw invalidInvitation()
+      if (invite.tenantStatus === 'suspended') throw new WfError('tenant.suspended', 'The tenant is suspended')
+      await requireMemberCapacity(tx, tenantId, 'active')
+      const [updated] = await tx.query(`
+        UPDATE core.memberships SET status = 'active', invite_token_hash = NULL, invite_expires_at = NULL, invite_delivery = NULL
+        WHERE tenant_id = $1 AND id = $2 AND status = 'invited' AND invite_token_hash = $3 AND invite_expires_at > statement_timestamp()
+        RETURNING id
+      `, [tenantId, memberId, invite.tokenHash])
+      if (!updated) throw invalidInvitation()
+      await tx.emit('member.joined', { userId: invite.userId, roleKey: invite.roleKey }, { subject: { type: 'membership', id: memberId } })
+    })
+    return new Response(null, { status: 204, headers: noStore })
+  }
+
+  const acceptance: Pick<HttpRoute, 'method' | 'rateLimit' | 'responses'> = {
+    method: 'post',
+    rateLimit: ({ clientIp }) => ({ namespace: 'invitation-ip', subject: clientIp ?? 'unavailable', limit: 50, windowMs: 900_000 }),
+    responses: { 204: { description: 'Invitation accepted' }, 404: { description: 'Invalid or expired invitation' } },
+  }
+
   return [jsonBodyRoute({
     path: '/api/v1/members', method: 'post', operationId: 'inviteTenantMember', summary: 'Invite a member by email',
     authentication: 'required', body: createInvitationSchema, maxBodyBytes: 1_024, parameters: [idempotencyKey],
@@ -55,30 +82,17 @@ export function createTenantInvitationRoutes({ kernel, secretKeys, deliveryAvail
     })
     return jsonResponse(result, 201, noStore)
   }), {
-    path: '/api/v1/invitations/{token}/accept', method: 'post', operationId: 'acceptTenantInvitation', summary: 'Accept a tenant invitation',
+    ...acceptance,
+    path: '/api/v1/invitations/{token}/accept', operationId: 'acceptTenantInvitation', summary: 'Accept a tenant invitation',
     parameters: [{ name: 'token', in: 'path', required: true, schema: v.string() }],
-    rateLimit: ({ clientIp }) => ({ namespace: 'invitation-ip', subject: clientIp ?? 'unavailable', limit: 50, windowMs: 900_000 }),
-    responses: { 204: { description: 'Invitation accepted' }, 404: { description: 'Invalid or expired invitation' } },
-    async handler({ params, requestId }) {
-      const token = params.token ?? ''
-      const target = readInvitationToken(token)
-      if (!target) throw invalidInvitation()
-      const { tenantId, memberId } = target
-      await outbox.transaction({ tenantId, requestId, now: kernel.requests.require().now, actor: { kind: 'system' } }, async tx => {
-        await tx.query('SELECT id FROM core.tenants WHERE id = $1 FOR NO KEY UPDATE', [tenantId])
-        const invite = await readPendingInvitation(tx, tenantId, memberId)
-        if (!invite || !isInvitationToken(token, invite)) throw invalidInvitation()
-        if (invite.tenantStatus === 'suspended') throw new WfError('tenant.suspended', 'The tenant is suspended')
-        await requireMemberCapacity(tx, tenantId, 'active')
-        const [updated] = await tx.query(`
-          UPDATE core.memberships SET status = 'active', invite_token_hash = NULL, invite_expires_at = NULL, invite_delivery = NULL
-          WHERE tenant_id = $1 AND id = $2 AND status = 'invited' AND invite_token_hash = $3 AND invite_expires_at > statement_timestamp()
-          RETURNING id
-        `, [tenantId, memberId, invite.tokenHash])
-        if (!updated) throw invalidInvitation()
-        await tx.emit('member.joined', { userId: invite.userId, roleKey: invite.roleKey }, { subject: { type: 'membership', id: memberId } })
-      })
-      return new Response(null, { status: 204, headers: noStore })
+    handler: ({ params, requestId }) => accept(params.token ?? '', requestId),
+  }, {
+    ...acceptance,
+    path: '/api/v1/invitations/accept', operationId: 'acceptTenantInvitationWithProof',
+    summary: 'Accept a tenant invitation with a Bearer credential',
+    handler({ request, requestId }) {
+      const proof = /^Bearer ([^\s,]+)$/iu.exec(request.headers.get('authorization') ?? '')?.[1]
+      return accept(proof ?? '', requestId)
     },
   }]
 }

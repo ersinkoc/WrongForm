@@ -5494,6 +5494,15 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Yeni davet aynı sekmede kendi onay düğmesini gösterir. Önceki istek beklerken geçiş yapılırsa yeni davet hemen kullanılabilir ve eski yanıt yeni adresi temizleyemez. Başarılı onay güncel kanıtı adresten kaldırır ve tamamlanma ekranını gösterir.
 - Doğrulama: Düzeltme öncesi iki Chromium senaryosu başarısız oldu. Sonrasında 18 davet ve giriş tarayıcı testi ile iki PostgreSQL provası geçti. Gecikmiş eski yanıt yeni davet adresini değiştirmedi. Açık onay yeni daveti kabul edip kanıtı adresten kaldırdı. Paketlenmiş tarayıcı provasında gerçek SMTP teslimi ve davet kabulü sunucu yeniden başlatılmadan önce ve sonra çalıştı.
 
+### P7-T16ie — Davet kanıtını API adresinden çıkar
+
+- [x] Durum
+- Bağımlılık: P1-T18h, P7-T16id
+- Referans: §2.9, `07 §4.2`, ADR 1135, ADR 1545
+- Dosyalar: davet HTTP uçları, JavaScript SDK, Chromium ve PostgreSQL provaları, yetki ve denetim kanıtı
+- Kabul kriterleri: Yönetim uygulaması ve SDK, davet kanıtını sabit kabul adresine Bearer başlığıyla gönderir ve oturum kimliği taşımaz. Önceki uç çalışır. İki uç ortak IP sınırını ve tek kullanımlık tüketimi paylaşır. Kabul oturum üretmez.
+- Doğrulama: İki Chromium senaryosu düzeltmeden önce başarısız oldu. Sonrasında 70 odaklı test ve iki PostgreSQL provası geçti. Paketlenmiş yönetim uygulaması gerçek SMTP davetini kabul etti ve oturumun seçili kuruluşunu korudu. İki uç tek IP sayacını kullandı ve eşzamanlı kabulde yalnız bir üyelik etkinleşti.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.
