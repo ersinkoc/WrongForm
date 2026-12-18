@@ -41,9 +41,8 @@ export function PaymentCheckout({ checkout, url, locale, t, pending, send, revie
             setOpened(true)
           }
         }}>{t('payment.open')}</a>
-      {opened
-        ? <Button variant="secondary" type="button" disabled={pending} onClick={send}>{t(pending ? 'submit.sending' : 'payment.send')}</Button>
-        : <Button variant="ghost" type="button" onClick={reviewAnswers}>{t('payment.back')}</Button>}
+      <Button variant="secondary" type="button" disabled={pending} onClick={send}>{t(pending ? 'submit.sending' : 'payment.send')}</Button>
+      {!opened && <Button variant="ghost" type="button" disabled={pending} onClick={reviewAnswers}>{t('payment.back')}</Button>}
     </div>
   </section>
 }

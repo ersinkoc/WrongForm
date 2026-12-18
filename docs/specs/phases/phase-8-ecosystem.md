@@ -520,6 +520,14 @@ CI, derlenmiş siteyi bir alt dizinde tarayıcıyla açar. Her iki dilde rehber,
 - Dosyalar: Stripe form alanı, katılımcı SDK ve arayüzü, kurulum dönüş sayfası ve dağıtım kataloğu
 - Kabul kriterleri: Editör ödeme tutarını yapılandırır. Açık formda katılımcı sunucunun fiyatını görür, Stripe'ı ayrı sekmede açar ve aynı form oturumundan yanıtı gönderir. Dönüş sayfası kendi başına tahsilat kanıtı oluşturmaz. Ödeme bilgisi veya oturum kanıtı dönüş URL'sine yazılmaz.
 
+### P8-T05ea — Ödeme doğrulamasını bağlantı tıklamasından bağımsız göster
+- [x] Durum
+- Bağımlılık: P8-T05e
+- Referans: §2.4, ADR 1396, ADR 1513
+- Dosyalar: katılımcı ödeme ekranı ve Chromium testi
+- Kabul kriterleri: Sunucu ödeme bağlantısını verince doğrulama düğmesi görünür. Sunucu aynı form oturumunu ve yerel ödeme kaydını kullanır. Henüz doğrulanmamış ödeme makbuz oluşturmaz. Sonraki deneme aynı gönderim anahtarını kullanabilir.
+- Doğrulama: Chromium provası bağlantı tıklamasından önce doğrulamayı başlattı. İstek beklerken cevaplara dönüş kapalı kaldı, 402’den sonra aynı anahtarla gönderim tamamlandı. Beş yerel PostgreSQL ödeme testi geçti. 50 alanlık mobil prova 115.333 bayt gzip ve 754 ms ortanca LCP ölçtü.
+
 ### P8-T05f — Stripe ödeme bildirimlerini doğrula ve işle
 - [x] Durum
 - Bağımlılık: P8-T05e
@@ -557,7 +565,7 @@ CI, derlenmiş siteyi bir alt dizinde tarayıcıyla açar. Her iki dilde rehber,
 
 ### P8-T05 — Ödeme çekirdeği ve `payment-stripe`
 - [ ] Durum
-- Bağımlılık: P8-T05i, P8-T06k
+- Bağımlılık: P8-T05ea, P8-T05i, P8-T06k
 - Referans: §2.4
 - Dosyalar: `packages/plugin-sdk/src/payments.ts`, `apps/server/src/services/payments/*`, `plugins/payment-stripe/*`
 - İş: registry, intent ucu, submit doğrulaması, webhook'lar, iade aksiyonu, CSP genişletmesi.

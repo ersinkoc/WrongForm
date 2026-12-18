@@ -25,7 +25,7 @@ const bootstrap: RespondentBootstrap = {
   theme: {}, messages: {}, verified: {}, initialValues: {}, lockedKeys: [], linkContext: { prefill: {}, url: {} },
 }
 
-test('opens Stripe separately and sends the original respondent session with the local payment ID', async () => {
+test('can verify before a checkout click and retries with the original session and local payment ID', async () => {
   const checkout = {
     paymentIntentId: intent, client: { kind: 'redirect', url: providerUrl }, expiresAt: expiry,
     quote: { fieldId: 'nd_01', fieldPath: ['fee'], provider: 'payment-stripe/checkout', mode: 'capture',
@@ -33,6 +33,8 @@ test('opens Stripe separately and sends the original respondent session with the
   }
   const submissions: unknown[] = []
   const keys: (string | null)[] = []
+  let completePaymentCheck = () => {}
+  const paymentCheck = new Promise<void>(resolve => { completePaymentCheck = resolve })
   const send = vi.fn<typeof fetch>(async (url, init) => {
     const path = String(url)
     const headers = new Headers(init?.headers)
@@ -45,6 +47,7 @@ test('opens Stripe separately and sends the original respondent session with the
     expect(path).toBe(`/api/public/v1/sessions/${session.id}/submit`)
     submissions.push(body)
     keys.push(headers.get('Idempotency-Key'))
+    if (submissions.length === 2) await paymentCheck
     if (submissions.length < 3) return Response.json({ code: 'payment.required' }, { status: 402 })
     return Response.json({ submissionId: 'sub_' + '3'.repeat(26), number: 1,
       confirmation: { kind: 'message', title: 'Response received', body: 'Thank you', showPdfDownload: false, showEditLink: false } })
@@ -69,10 +72,17 @@ test('opens Stripe separately and sends the original respondent session with the
     await expect.element(link).toHaveAttribute('href', providerUrl)
     await expect.element(link).toHaveAttribute('target', '_blank')
     await expect.element(link).toHaveAttribute('rel', 'noopener noreferrer')
-    await link.click()
     const submit = page.getByRole('button', { name: 'Verify payment and send' })
+    await expect.element(submit).toBeVisible()
+    const back = page.getByRole('button', { name: 'Back to answers' })
+    await expect.element(back).toBeVisible()
+    expect(submissions).toHaveLength(1)
     await submit.click()
+    await expect.element(back).toBeDisabled()
+    completePaymentCheck()
     await expect.element(page.getByRole('alert')).toHaveTextContent('This payment is still unconfirmed. Complete checkout and try again.')
+    await link.click()
+    await expect.element(back).not.toBeInTheDocument()
     await submit.click()
     await expect.element(page.getByRole('heading', { name: 'Response received' })).toBeVisible()
     expect(submissions).toEqual([
@@ -83,5 +93,5 @@ test('opens Stripe separately and sends the original respondent session with the
     expect(keys[0]).not.toBe(keys[1])
     expect(keys[1]).toBe(keys[2])
     expect(send.mock.calls).toHaveLength(4)
-  } finally { root.unmount(); host.remove(); importMap.remove(); vi.unstubAllGlobals() }
+  } finally { completePaymentCheck(); root.unmount(); host.remove(); importMap.remove(); vi.unstubAllGlobals() }
 })
