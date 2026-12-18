@@ -1106,6 +1106,7 @@ CI, derlenmiş siteyi bir alt dizinde tarayıcıyla açar. Her iki dilde rehber,
 - Dosyalar: `.github/workflows/release.yml`, `tooling/release/*`, `apps/admin/test/e2e/{automatic-pdf-latency,packaged-accessibility,packaged-localization}.e2e.ts`, `docs/release/1.0-checklist.md`
 - Kabul kriterleri: Aday denetimi aynı commit’in son ana dal CI’ından runtime, motor, gönderim, PDF, erişilebilirlik ve yerelleştirme raporlarını kullanır. Ham örneklerden ortanca ve P95’i doğrular, imaj kimliklerini ve kapsanan senaryoları karşılaştırır. Eksik, yanlış koşuya ait, bozuk veya eşiği aşan rapor aday kontrolünü durdurur. Kapasite ve diğer elle incelenen çıkış kanıtları kontrol listesinde kalır.
 - Doğrulama: GitHub’dan alınan runtime, gönderim ve motor raporları kendi koşularına karşı denetlendi. Temiz `f271b0d7` kaynağıyla yerel olarak üretilen altı rapor birlikte geçti. Yanlış P95 ve farklı renderer imajı reddedildi. 14 denetleyici testi, `actionlint`, genel `pnpm verify` ve ayrı konteynerdeki üç CLI testi geçti.
+- GitHub doğrulaması: [50212893006 koşusuna](https://github.com/ersinkoc/WrongForm/actions/runs/50212893006) ait altı gerçek rapor birlikte doğrulandı. Koşunun genel sonucu Intel Safari zaman aşımı nedeniyle başarısızdı.
 
 ### P8-T16k — Eklenti uyumluluk kataloğunu aday commit’ine bağla
 - [x] Durum
@@ -1124,9 +1125,18 @@ CI, derlenmiş siteyi bir alt dizinde tarayıcıyla açar. Her iki dilde rehber,
 - Doğrulama: Geçici yerel registry’de `c60fd61a` ve temiz `5f732276` imajları depo özetiyle sabitlendi. Kind’da 344 hizmet isteği hatasız döndü. Ayrı provada önceki geliştirme etiketiyle 194 çekirdek migration özeti korundu, 12 yeni migration uygulandı ve 346 hizmet isteği hatasız döndü. İki koşu da yayımı ve ilk yanıtı korudu ve yeni yanıtı kabul etti. [Özetle sabitlenen imaj çifti](../../operations/evidence/helm-upgrade-5f732276.json) · [Eski etiket ve güncel özet](../../operations/evidence/helm-upgrade-5f732276-older-baseline.json)
 - Geçersiz depo özeti ve aynı imajla başlatılan prova rapor üretmedi. Shell sözdizimi, Helm lint, `pnpm verify` ve ayrı konteynerdeki üç CLI testi geçti. 1.0 çıkış listesi yayımlanacak imaj çiftinin provasını gerektirir.
 
+### P8-T16m — npm yayınını doğrulanmış SDK arşivleriyle karşılaştır
+- [x] Durum
+- Bağımlılık: P8-T16d
+- Referans: §2.8, §4, `06`, ADR 1467, ADR 1477
+- Dosyalar: `tooling/release/sdk-publication{,.test}.ts`, `docs/plugin-sdk/versioning.md`, `docs/release/1.0-checklist.md`
+- Kabul kriterleri: Yalnız aday commit ve koşuya ait üç geçerli arşivle karşılaştırma yapılır. Her npm sürümünün paket kimliği, SHA-512 bütünlüğü ve indirilen arşivin SHA-256 özeti doğrulanır. Eksik, farklı veya ulaşılamayan yayın raporda ayrı görünür ve doğrulama başarısız olur. Komut registry’ye yazmaz.
+- Doğrulama: [50214592218 koşusunun](https://github.com/ersinkoc/WrongForm/actions/runs/50214592218) üç SDK arşiviyle çevrimdışı `npm publish --dry-run` ve yerel registry yanıt provası geçti. Gerçek public npm üç sürüm için 404 döndürdü ve doğrulayıcı çıkış kodu 1 ile üç eksik paketi raporladı. Testler aynı boyutta olup farklı SHA-256 taşıyan paketi, yanlış npm bütünlüğünü, başka URL’yi ve değişen aday arşivini reddetti.
+- Genel `pnpm verify` ve ayrı konteynerdeki üç eklenti CLI testi geçti. 1.0 çıkış listesi yayımlanan üç paketin başarılı registry raporunu gerektirir.
+
 ### P8-T16 — 1.0 sürüm kontrol listesi
 - [ ] Durum
-- Bağımlılık: Faz 7 çıkış kapısı, P8-T01…P8-T15, P8-T16a, P8-T16b, P8-T16c, P8-T16d, P8-T16e, P8-T16f, P8-T16g, P8-T16h, P8-T16i, P8-T16j, P8-T16k, P8-T16l
+- Bağımlılık: Faz 7 çıkış kapısı, P8-T01…P8-T15, P8-T16a, P8-T16b, P8-T16c, P8-T16d, P8-T16e, P8-T16f, P8-T16g, P8-T16h, P8-T16i, P8-T16j, P8-T16k, P8-T16l, P8-T16m
 - Referans: §4, `00 §6`
 - Dosyalar: `docs/release/1.0-checklist.md`, `.github/workflows/release.yml`
 - İş: tüm fazların E2E paketlerinin birlikte koşusu, `00 §6` performans ölçümleri, 0.x → 1.0 yükseltme testi, güvenlik paketi tekrar koşusu, sürüm notları, imzalı imajlar ve npm yayınları.
