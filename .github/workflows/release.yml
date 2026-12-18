@@ -2,6 +2,11 @@ name: Release candidate evidence
 
 on:
   workflow_dispatch:
+    inputs:
+      candidate:
+        description: Full commit SHA from main history (leave empty for the current main commit)
+        type: string
+        required: false
 
 permissions:
   contents: read
@@ -16,22 +21,39 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
+      - name: Select candidate from main history
+        shell: bash
+        env:
+          REQUESTED_CANDIDATE: ${{ inputs.candidate }}
+        run: |
+          candidate="${REQUESTED_CANDIDATE:-$GITHUB_SHA}"
+          if [[ ! "$candidate" =~ ^[0-9a-f]{40}$ ]]; then
+            printf 'Provide the complete, lowercase candidate commit SHA.\n' >&2
+            exit 1
+          fi
+          if [[ "$(git cat-file -t "$candidate" 2>/dev/null)" != commit ]] ||
+            ! git merge-base --is-ancestor "$candidate" "$GITHUB_SHA"; then
+            printf 'The candidate must be a commit in the history of this main revision.\n' >&2
+            exit 1
+          fi
+          printf 'CANDIDATE_SHA=%s\n' "$candidate" >> "$GITHUB_ENV"
       - uses: ./.github/actions/setup-workspace
       - name: Find the candidate CI and plugin runs
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh api --method GET "repos/${GITHUB_REPOSITORY}/actions/workflows/ci.yml/runs" \
-            -f branch=main -f event=push -f "head_sha=$GITHUB_SHA" -F per_page=1 \
+            -f branch=main -f event=push -f "head_sha=$CANDIDATE_SHA" -F per_page=1 \
             > "$RUNNER_TEMP/ci-runs.json"
           mkdir -p "$RUNNER_TEMP/plugins"
           gh api --method GET "repos/${GITHUB_REPOSITORY}/actions/workflows/plugin-compat.yml/runs" \
-            -f branch=main -f "head_sha=$GITHUB_SHA" -F per_page=1 > "$RUNNER_TEMP/plugins/runs.json"
+            -f branch=main -f "head_sha=$CANDIDATE_SHA" -F per_page=1 > "$RUNNER_TEMP/plugins/runs.json"
       - name: Download candidate browser, SDK, quality, PAdES, and plugin evidence
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if run_id=$(jq -er --arg sha "$GITHUB_SHA" '
+          if run_id=$(jq -er --arg sha "$CANDIDATE_SHA" '
             .workflow_runs[0] | select(.head_sha == $sha and .head_branch == "main" and .event == "push") | .id | numbers
           ' "$RUNNER_TEMP/ci-runs.json"); then
             for architecture in arm64 x64; do
@@ -54,7 +76,7 @@ jobs:
                 printf 'Quality report %s unavailable in CI run %s.\n' "$name" "$run_id"
             done
           fi
-          if plugin_run_id=$(jq -er --arg sha "$GITHUB_SHA" '
+          if plugin_run_id=$(jq -er --arg sha "$CANDIDATE_SHA" '
             .workflow_runs[0] | select(.head_sha == $sha and .head_branch == "main" and .conclusion == "success") | .id | numbers
           ' "$RUNNER_TEMP/plugins/runs.json"); then
             gh run download "$plugin_run_id" --repo "$GITHUB_REPOSITORY" \
@@ -65,7 +87,7 @@ jobs:
         id: readiness
         shell: bash
         run: |
-          node tooling/release/readiness.ts "$GITHUB_SHA" "$GITHUB_REPOSITORY" \
+          node tooling/release/readiness.ts "$CANDIDATE_SHA" "$GITHUB_REPOSITORY" \
             "$RUNNER_TEMP/ci-runs.json" "$RUNNER_TEMP/wrongform-release-candidate.json" "$RUNNER_TEMP/native-safari" \
             "$RUNNER_TEMP/sdk-release" "$RUNNER_TEMP/quality" "$RUNNER_TEMP/plugins" "$RUNNER_TEMP/pades" \
             | tee -a "$GITHUB_STEP_SUMMARY"
