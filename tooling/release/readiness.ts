@@ -243,9 +243,10 @@ export function inspectReadiness(input: ReadinessInput) {
   const desktopSafari = checkDesktopSafari(candidate, runId, input.desktopSafariReports)
   const nativeIos = checkNativeIos(candidate, repository, input.nativeIos)
   const sdk = verifySdkEvidence(input.sdkDirectory, candidate, runId)
-  const [reflowTask, signingTask, portableImageTask] = tasks(input.phase8, ['P8-T16ag', 'P8-T07p', 'P8-T16aj'])
+  const [reflowTask, signingTask, portableImageTask, submissionCohort] = tasks(input.phase8, ['P8-T16ag', 'P8-T07p', 'P8-T16aj', 'P8-T16ao'])
   const quality = verifyQualityEvidence(input.qualityDirectory, candidate, runId, {
     requireReflow: reflowTask?.state === 'passed', requirePackagedSigning: signingTask?.state === 'passed',
+    requireSubmissionCohort: submissionCohort?.state === 'passed',
   })
   const linuxBrowsers = verifyLinuxBrowserEvidence(
     input.qualityDirectory && loadEvidence(join(input.qualityDirectory, 'wrongform-company-browsers.json')),

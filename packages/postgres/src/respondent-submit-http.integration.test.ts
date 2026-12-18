@@ -33,6 +33,14 @@ function requestBody(values: Readonly<Record<string, unknown>>, visitedPages: re
   return { values, visitedPages, clientDurationMs: 1, ...(honeypot !== undefined && { honeypot }) }
 }
 
+function submissionRequest(body: object, sessionId: string, token: string | null, key?: string) {
+  return new Request(new URL('/api/public/v1/sessions/' + sessionId + '/submit', publicUrl), {
+    method: 'POST', headers: { 'Content-Type': 'application/json', ...(token && { Authorization: 'Bearer ' + token }),
+      ...(key && { 'Idempotency-Key': key }) },
+    body: JSON.stringify(body),
+  })
+}
+
 async function fixture(pool: Parameters<typeof seedRealtimeForm>[0], count: number, maxSubmissions: number | null, {
   printReceipt = false, mailReceipt = false, protectAnswer = false, protectEmail = false, receiptStorage, tenantValidator, configurePublication,
 }: {
@@ -148,11 +156,7 @@ async function fixture(pool: Parameters<typeof seedRealtimeForm>[0], count: numb
   const app = appFor()
   const first = await begin()
   const send = (body: object, key?: string, token: string | null = first.token, sessionId = first.session.id, target = app) =>
-    target.fetch(new Request(new URL('/api/public/v1/sessions/' + sessionId + '/submit', publicUrl), {
-      method: 'POST', headers: { 'Content-Type': 'application/json', ...(token && { Authorization: 'Bearer ' + token }),
-        ...(key && { 'Idempotency-Key': key }) },
-      body: JSON.stringify(body),
-    }), '192.0.2.41')
+    target.fetch(submissionRequest(body, sessionId, token, key), '192.0.2.41')
   const saveDraft = (respondent: Awaited<ReturnType<typeof begin>>, answer: string) =>
     app.fetch(new Request(new URL('/api/public/v1/sessions/' + respondent.session.id + '/draft', publicUrl), {
       method: 'PUT', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + respondent.token },
@@ -791,33 +795,51 @@ runInPostgres('sends a private receipt PDF once after rendering and sends a plai
   })
 })
 
-runInPostgres('accepts a 100-field response in under 300 ms at p95', { tags: ['respondent-timing'] }, async () => {
+runInPostgres('accepts a 100-field response in under 300 ms at p95', { tags: ['respondent-timing'], timeout: 45_000 }, async () => {
   const submissionFields = 100
   const limitMs = 300
+  const rounds = 15
   await withTestDatabase(async ({ pool }) => {
-    const { send, kernel } = await fixture(pool, submissionFields, null)
+    const { app, begin, first, send, kernel, tenantId, formId } = await fixture(pool, submissionFields, null)
     try {
       const body = requestBody(Object.fromEntries(Array.from({ length: submissionFields }, (_, index) => ['answer_' + index, 'Value ' + index])), [])
-      expect((await send(body, 'warmup')).status).toBe(200)
-      const latency: number[] = []
-      for (let index = 0; index < 12; index++) {
-        const start = performance.now()
-        expect((await send(body, 'attempt-' + index)).status).toBe(200)
-        latency.push(performance.now() - start)
+      const clients = [first, await begin(), await begin(), await begin()].map((respondent, index) => ({
+        respondent, index, ip: `192.0.2.${41 + index}`,
+      }))
+      const sendFor = ({ respondent, ip }: typeof clients[number], key: string) =>
+        app.fetch(submissionRequest(body, respondent.session.id, respondent.token, key), ip)
+      for (const client of clients) {
+        const warmup = await sendFor(client, `warmup-${client.index}`)
+        expect(warmup.status).toBe(200)
+        await warmup.body?.cancel()
       }
+      const latency: number[] = []
+      for (let round = 0; round < rounds; round++) {
+        for (const client of clients) {
+          const key = `attempt-${round}-${client.index}`
+          const start = performance.now()
+          const response = await sendFor(client, key)
+          latency.push(performance.now() - start)
+          expect(response.status, key).toBe(200)
+          await response.body?.cancel()
+        }
+      }
+      const [stored] = await pool.query('SELECT count(*)::int AS count FROM core.submissions WHERE tenant_id = $1 AND form_id = $2', [tenantId, formId])
+      expect(stored?.count).toBe(latency.length + clients.length)
       const p95 = latency.toSorted((left, right) => left - right)[Math.ceil(latency.length * 0.95) - 1]
         ?? expect.unreachable('Missing submission samples')
       const evidence = { headSha: process.env.GITHUB_SHA, ciRunId: process.env.GITHUB_RUN_ID && Number(process.env.GITHUB_RUN_ID),
+        respondents: clients.length, warmupSubmissions: clients.length, acceptedSubmissions: stored?.count,
         submissionFields, samples: latency.length, samplesMs: latency, submissionP95Ms: p95, limitMs }
       const output = process.env.WRONGFORM_SUBMISSION_LATENCY_REPORT
       if (output) await writeFile(output, JSON.stringify(evidence, null, 2) + '\n')
       process.stdout.write(JSON.stringify(evidence) + '\n')
-      expect(p95).toBeLessThan(limitMs)
-      for (let index = 0; index < 7; index++) expect((await send(body, 'warmup')).status).toBe(200)
-      const limited = await send(body, 'warmup')
+      for (let index = rounds + 1; index < 20; index++) expect((await send(body, 'warmup-0')).status).toBe(200)
+      const limited = await send(body, 'warmup-0')
       expect(limited.status).toBe(429)
       expect(limited.headers.get('RateLimit-Limit')).toBe('20')
       expect(limited.headers.get('Retry-After')).toMatch(/^\d+$/u)
+      expect(p95).toBeLessThan(limitMs)
     } finally { await kernel.stop() }
   })
 })

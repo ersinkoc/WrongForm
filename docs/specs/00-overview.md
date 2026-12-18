@@ -76,7 +76,7 @@ Konumlandırma: anket aracı değil, kurumsal e-form, belge ve süreç dijitalle
 | --- | --- |
 | Runtime ilk yükleme | 50 alanlı form, Lighthouse mobil Slow 4G profilinde üç gezinmenin ortanca LCP değeri < 2,0 sn; runtime dağıtım JS toplamı < 120.000 bayt gzip |
 | Engine | 500 node'luk formda tek alan değişiminde yeniden değerlendirme < 5 ms (orta seviye dizüstü) |
-| Submission | P95 kabul süresi < 300 ms (dosyasız, 100 alan) |
+| Submission | P95 kabul süresi < 300 ms (dosyasız, 100 alan, dört test oturumundan 60 gerçek gönderim). [ADR 1579](../adr/1579-measure-submission-p95-across-four-respondents.md) |
 | PDF | Otomatik A4 çıktı, 5 sayfa, P95 < 3 sn (sıcak Chromium havuzu). Paketlenmiş uygulamada bir ısınma sonrası 20 belge isteğinden özel indirmeye kadar ölçülür. [ADR 1280](../adr/1280-measure-packaged-automatic-pdf-latency.md) |
 | Erişilebilirlik | Runtime ve admin: WCAG 2.2 AA. Paketlenmiş altı ekranda 320 CSS pikselde belge düzeyinde yatay taşma ölçülür. [Erişilebilirlik provası](../adr/1283-audit-packaged-company-accessibility.md) · [Yeniden akış ölçümü](../adr/1559-measure-packaged-page-reflow.md) |
 | Tarayıcılar | Son 2 sürüm Chrome, Edge, Firefox, Safari; iOS Safari 16+. [Paketlenmiş tarayıcı provası](../adr/1282-check-packaged-browser-flows.md) |

@@ -745,6 +745,27 @@ describe('release candidate readiness', () => {
       submission: { state: 'invalid' }, pdf: { state: 'failed' } })
   })
 
+  it('requires and recomputes the expanded submission evidence for new candidates', () => {
+    const expandedPhase = phase8 + '\n### P8-T16ao — Expanded submission measurement\n- [x] Durum\n'
+    function inspect(label: string, override: object = {}) {
+      const directory = join(temporary, `submission-${label}`)
+      prepareQualityFixture(directory, { 'wrongform-submission-latency': override })
+      return audit([run], phase7, expandedPhase, reports, sdkDirectory, directory).quality.checks.submission
+    }
+
+    expect(inspect('old-format').state).toBe('invalid')
+    const expanded = {
+      samples: 60, respondents: 4, warmupSubmissions: 4, acceptedSubmissions: 64,
+      samplesMs: [...Array<number>(57).fill(95), 305, 312, 350], submissionP95Ms: 95,
+    }
+    expect(inspect('complete', expanded)).toMatchObject({ state: 'passed', metrics: { p95Ms: 95, samples: 60 } })
+    expect(inspect('incomplete', { ...expanded, samplesMs: expanded.samplesMs.slice(1) }).state).toBe('invalid')
+    expect(inspect('wrong-count', { ...expanded, acceptedSubmissions: 63 }).state).toBe('invalid')
+    expect(inspect('wrong-percentile', { ...expanded, submissionP95Ms: 305 }).state).toBe('invalid')
+    expect(inspect('over-budget', { ...expanded, samplesMs: [...Array<number>(56).fill(95), 300, 305, 312, 350],
+      submissionP95Ms: 300 }).state).toBe('failed')
+  })
+
   it('requires complete browser coverage and consistent deployment images', () => {
     const accessibility = qualityFixtures['wrongform-packaged-accessibility']
     const localization = qualityFixtures['wrongform-packaged-localization']

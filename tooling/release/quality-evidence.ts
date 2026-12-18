@@ -26,9 +26,14 @@ const engineReport = v.object({ results: v.array(v.object({
   runtime: v.enum(['chromium (chromium)', 'node']), fieldCount: v.literal(500), warmupRuns: v.literal(16),
   status: v.enum(['passed', 'failed']), creation: engineMeasurement, reevaluation: engineMeasurement,
 })).min(2).max(2) })
-const submitReport = v.object({
-  submissionFields: v.literal(100), samples: v.literal(12), samplesMs: samples(12), submissionP95Ms: duration,
-})
+const submissionMeasurement = { submissionFields: v.literal(100), submissionP95Ms: duration }
+const submitReport = v.union([
+  v.object({ ...submissionMeasurement, samples: v.literal(12), samplesMs: samples(12) }),
+  v.object({
+    ...submissionMeasurement, samples: v.literal(60), samplesMs: samples(60),
+    respondents: v.literal(4), warmupSubmissions: v.literal(4), acceptedSubmissions: v.literal(64),
+  }),
+])
 const packagedSigning = v.object({
   validUploadStatus: v.literal(204), expiredReplacementStatus: v.literal(422),
   originalCertificateSigned: v.literal(true), popplerSignatureValid: v.literal(true),
@@ -78,7 +83,11 @@ function measurement(passed: boolean, metrics: Readonly<Record<string, number>>,
 }
 
 export function verifyQualityEvidence(directory: string | undefined, candidate: string, runId: number | undefined,
-  { requireReflow = false, requirePackagedSigning = false }: { readonly requireReflow?: boolean; readonly requirePackagedSigning?: boolean } = {}) {
+  { requireReflow = false, requirePackagedSigning = false, requireSubmissionCohort = false }: {
+    readonly requireReflow?: boolean
+    readonly requirePackagedSigning?: boolean
+    readonly requireSubmissionCohort?: boolean
+  } = {}) {
   function check<T>(file: string, schema: { parse(input: unknown): T }, verify: (report: T) => QualityCheck): QualityCheck {
     if (!directory) return { state: 'missing' }
     let contents: string
@@ -109,8 +118,9 @@ export function verifyQualityEvidence(directory: string | undefined, candidate: 
         { nodeReevaluationMs: node.reevaluation.medianMs, chromiumReevaluationMs: chromium.reevaluation.medianMs })
     }),
     submission: check('wrongform-submission-latency', submitReport, report => {
+      if (requireSubmissionCohort && report.samples !== 60) return { state: 'invalid' }
       if (percentile(report.samplesMs, 0.95) !== report.submissionP95Ms) return { state: 'invalid' }
-      return measurement(report.submissionP95Ms < 300, { p95Ms: report.submissionP95Ms })
+      return measurement(report.submissionP95Ms < 300, { p95Ms: report.submissionP95Ms, samples: report.samples })
     }),
     pdf: check('wrongform-automatic-pdf-latency', pdfReport, report => {
       if (percentile(report.samplesMs, 0.95) !== report.p95Ms) return { state: 'invalid' }
