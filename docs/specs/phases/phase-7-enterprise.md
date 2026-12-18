@@ -5244,6 +5244,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Tek hedefin iki geçerli gösterimi aynı istemciye bağlanır. Eksik, çoklu ya da farklı hedef ile farklı yetkili taraf kimlik üretmez. Normal giriş, kuruluş sınırları ve rol eşleme çalışır. ASVS tablosu uygulamanın ve dış sağlayıcının doğrulama kapsamını yansıtır.
 - Doğrulama: 11 hedefli test, gerçek Keycloak giriş provası, OIDC eklenti uyumluluğu ve genel `pnpm verify` kapsamında 3.401 test geçti. Ayrı konteynerdeki üç eklenti CLI testi ve sabit OWASP kataloğuna karşı ASVS liste denetimi de geçti.
 
+### P7-T16he — Tarayıcı matrisinde yeniden açılan taslağı doğrula
+- [x] Durum
+- Bağımlılık: P7-T16gy
+- Referans: §2.9, `00 §6`, ADR 1479, ADR 1488
+- Dosyalar: `apps/admin/test/e2e/company-{browser-matrix,editor}.e2e.ts`
+- Kabul kriterleri: Tarayıcının yeniden yükleme sırasında aldığı taslak, sunucuda doğrulanmış revizyonu ve düzenlenen aynı alan kimliğini içerir. Alanın çizilmesi mevcut editör süresiyle beklenir. Başarısızlık aşama, tarayıcı, yerleşim ve ilgili revizyonu tanımlar. Paketli tarayıcı ve depolama kapsamı doğrulanır.
+- Doğrulama: Temiz `10af4e26` kaynak ağacından oluşturulan tek imajda Linux matrisi ve yerel Firefox 16 senaryoda 32 yanıtı doğruladı. Edge 6,5 saniye geciken taslağı iki yerleşimde de açabildi. Kontrollü eski taslak revizyonu, tarayıcı ve yerleşim bilgisiyle reddedildi. Genel `pnpm verify` ikinci koşuda 3.401 testle geçti. Ayrı konteynerdeki üç eklenti CLI testi geçti.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.

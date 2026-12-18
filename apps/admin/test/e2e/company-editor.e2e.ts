@@ -5,7 +5,7 @@ import type { withCompanyInstallation } from './company-installation.e2e.ts'
 type Installation = Pick<Parameters<Parameters<typeof withCompanyInstallation>[0]>[0],
   'origin' | 'tenant' | 'tenantId' | 'sampleFormId' | 'editorSignIn'>
 type EditorStage = 'sign-in' | 'organization-confirmation' | 'forms' | 'editor'
-const editorTimeoutMs = 20_000
+export const editorTimeoutMs = 20_000
 const expect = playwrightExpect.configure({ timeout: editorTimeoutMs })
 
 export async function signInCompanyFixture(fixture: Pick<Installation, 'origin' | 'tenantId' | 'editorSignIn'>) {
