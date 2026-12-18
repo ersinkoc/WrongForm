@@ -24,7 +24,7 @@ jobs:
           gh api --method GET "repos/${GITHUB_REPOSITORY}/actions/workflows/ci.yml/runs" \
             -f branch=main -f event=push -f "head_sha=$GITHUB_SHA" -F per_page=1 \
             > "$RUNNER_TEMP/ci-runs.json"
-      - name: Download candidate Safari reports
+      - name: Download candidate Safari reports and SDK archives
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -36,6 +36,9 @@ jobs:
                 --name "wrongform-native-safari-$architecture" --dir "$RUNNER_TEMP/native-safari/$architecture" ||
                 printf 'Safari report unavailable for %s in CI run %s.\n' "$architecture" "$run_id"
             done
+            gh run download "$run_id" --repo "$GITHUB_REPOSITORY" \
+              --name wrongform-sdk-release-1.0.0 --dir "$RUNNER_TEMP/sdk-release" ||
+              printf 'SDK release archives unavailable in CI run %s.\n' "$run_id"
           fi
       - name: Check candidate evidence
         id: readiness
@@ -43,6 +46,7 @@ jobs:
         run: |
           node tooling/release/readiness.ts "$GITHUB_SHA" "$GITHUB_REPOSITORY" \
             "$RUNNER_TEMP/ci-runs.json" "$RUNNER_TEMP/wrongform-release-candidate.json" "$RUNNER_TEMP/native-safari" \
+            "$RUNNER_TEMP/sdk-release" \
             | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always() && steps.readiness.outcome != 'skipped'

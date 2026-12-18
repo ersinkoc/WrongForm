@@ -3,6 +3,7 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { v } from '@oxog/vld'
+import { verifySdkEvidence } from './sdk-evidence.ts'
 
 const commit = v.string().regex(/^[0-9a-f]{40}$/u)
 const repositoryName = v.string().regex(/^[A-Za-z0-9-]+\/[A-Za-z0-9_.-]+$/u)
@@ -66,6 +67,7 @@ interface ReadinessInput {
   readonly phase8: string
   readonly response: unknown
   readonly desktopSafariReports?: unknown
+  readonly sdkDirectory?: string
 }
 
 function ciCheck(candidate: string, repository: string, response: unknown) {
@@ -103,18 +105,22 @@ function checkDesktopSafari(candidate: string, runId: number | undefined, input:
 export function inspectReadiness(input: ReadinessInput) {
   const candidate = commit.parse(input.candidate)
   const ci = ciCheck(candidate, repositoryName.parse(input.repository), input.response)
-  const desktopSafari = checkDesktopSafari(candidate, 'id' in ci ? ci.id : undefined, input.desktopSafariReports)
+  const runId = 'id' in ci ? ci.id : undefined
+  const desktopSafari = checkDesktopSafari(candidate, runId, input.desktopSafariReports)
+  const sdk = verifySdkEvidence(input.sdkDirectory, candidate, runId)
   const [security] = tasks(input.phase7, ['P7-T16'])
   const phase7Exit = securityExit(input.phase7)
   const features = tasks(input.phase8, Array.from({ length: 15 }, (_, index) => 'P8-T' + String(index + 1).padStart(2, '0')))
-  const sourceAndCiPassed = ci.state === 'passed' && desktopSafari.state === 'passed' && security?.state === 'passed' && phase7Exit.passed && features.every(task => task.state === 'passed')
-  return { candidate, sourceAndCiPassed, ci, desktopSafari, security, phase7Exit, features }
+  const sourceAndCiPassed = ci.state === 'passed' && desktopSafari.state === 'passed' && sdk.state === 'passed' &&
+    security?.state === 'passed' && phase7Exit.passed && features.every(task => task.state === 'passed')
+  return { candidate, sourceAndCiPassed, ci, desktopSafari, sdk, security, phase7Exit, features }
 }
 
 type ReadinessReport = ReturnType<typeof inspectReadiness>
 
 export function markdownReport(report: ReadinessReport): string {
   const ci = 'id' in report.ci ? `[CI run ${report.ci.id}](${report.ci.url})` : 'Main CI'
+  const { sdk } = report
   const openFeatures = report.features.filter(task => task.state !== 'passed')
   return [
     '# WrongForm 1.0 candidate checks', '',
@@ -122,6 +128,9 @@ export function markdownReport(report: ReadinessReport): string {
     `- ${ci} · ${report.ci.state}`,
     `- Native desktop Safari version coverage · ${report.desktopSafari.state}`,
     ...report.desktopSafari.reports.map(({ architecture, version, platformVersion }) => `  - ${architecture} Safari ${version} (macOS ${platformVersion})`),
+    `- SDK release archive verification · ${sdk.state}`,
+    ...(sdk.state === 'passed' ? Object.entries(sdk.archives).map(([name, digest]) =>
+      `  - \`wrongform-${name}-${sdk.version}.tgz\` · \`${digest}\``) : []),
     `- Phase 7 security suite · ${report.security?.state ?? 'invalid'}`,
     `- Phase 7 exit checklist · ${report.phase7Exit.passed ? 'passed' : 'open'}`,
     ...report.phase7Exit.open.map(label => `  - ${label}`),
@@ -145,9 +154,9 @@ function loadDesktopSafari(directory: string) {
 }
 
 function main(args: readonly string[]) {
-  const [sha, repository, runsPath, reportPath, safariDirectory, extra] = args
+  const [sha, repository, runsPath, reportPath, safariDirectory, sdkDirectory, extra] = args
   if (!sha || !repository || !runsPath || extra !== undefined) {
-    throw new Error('Usage: node tooling/release/readiness.ts COMMIT OWNER/REPO CI_RUNS_JSON [REPORT_JSON] [SAFARI_ARTIFACTS_DIR]')
+    throw new Error('Usage: node tooling/release/readiness.ts COMMIT OWNER/REPO CI_RUNS_JSON [REPORT_JSON] [SAFARI_ARTIFACTS_DIR] [SDK_ARTIFACTS_DIR]')
   }
   const candidate = commit.parse(sha)
   const spec = (file: string) => execFileSync('git', ['show', `${candidate}:docs/specs/phases/${file}`], { encoding: 'utf8' })
@@ -155,6 +164,7 @@ function main(args: readonly string[]) {
     candidate, repository, response: JSON.parse(readFileSync(runsPath, 'utf8')),
     phase7: spec('phase-7-enterprise.md'), phase8: spec('phase-8-ecosystem.md'),
     ...(safariDirectory && { desktopSafariReports: loadDesktopSafari(safariDirectory) }),
+    ...(sdkDirectory && { sdkDirectory }),
   })
   if (reportPath) writeFileSync(reportPath, JSON.stringify(report, null, 2) + '\n')
   process.stdout.write(markdownReport(report))
