@@ -1,0 +1,57 @@
+import { readFileSync } from 'node:fs'
+import { expect, test } from 'vitest'
+import { inspectHelmUpgradeEvidence } from './helm-upgrade-evidence.ts'
+
+const digest = (character: string) => 'sha256:' + character.repeat(64)
+const previous = 'registry.example.test/wrongform@' + digest('a')
+const candidate = 'registry.example.test/wrongform@' + digest('b')
+const commit = 'c'.repeat(40)
+const pods = (prefix: string, imageId: string) => ['api', 'api', 'worker'].map((role, index) => ({
+  name: `${prefix}-${role}-${index}`, role, imageId,
+}))
+const report = {
+  platform: 'linux/amd64',
+  previous: { image: previous, repoDigests: [previous], id: digest('c'), runtimeId: digest('e'), revision: null },
+  candidate: { image: candidate, repoDigests: [candidate], id: digest('d'), runtimeId: digest('f'), revision: commit },
+  previousPods: pods('previous', digest('e')),
+  candidatePods: pods('candidate', digest('f')),
+  samples: ['/readyz', '/admin/login'].map(path => ({ path, attempts: 13, attemptsDuringUpgrade: 10, errors: 0, firstError: null })),
+  coreMigrations: { before: 207, after: 208, added: ['0208_ai_reserved_tenant_index.sql'] },
+  data: { publicationRetained: true, originalResponseRetained: true, responseAcceptedAfterUpgrade: true, responseNumbers: [1, 2] },
+}
+const expected = { previous, candidate, commit }
+
+test('requires the selected image digests, candidate revision and observed runtime image IDs', () => {
+  expect(inspectHelmUpgradeEvidence(report, expected)).toMatchObject({ state: 'passed', coreMigrations: report.coreMigrations })
+  expect(inspectHelmUpgradeEvidence(report, { ...expected, commit: 'a'.repeat(40) })).toMatchObject({ state: 'mismatch' })
+  expect(inspectHelmUpgradeEvidence(report, { ...expected, previous: 'registry.example.test/wrongform@' + digest('9') }))
+    .toMatchObject({ state: 'mismatch' })
+  expect(inspectHelmUpgradeEvidence({ ...report, candidatePods: pods('candidate', digest('e')) }, expected))
+    .toMatchObject({ state: 'invalid' })
+  expect(inspectHelmUpgradeEvidence({ ...report, candidate: { ...report.candidate, repoDigests: [] } }, expected))
+    .toMatchObject({ state: 'mismatch' })
+})
+
+test('requires distinct healthy deployments, sufficient samples and intact application data', () => {
+  const [readiness, login] = report.samples
+  for (const sample of [
+    { ...report, samples: [{ ...readiness, errors: 1, firstError: 'Fixture downtime' }, login] },
+    { ...report, samples: [{ ...readiness, attemptsDuringUpgrade: 9 }, login] },
+    { ...report, data: { ...report.data, originalResponseRetained: false } },
+  ]) expect(inspectHelmUpgradeEvidence(sample, expected)).toMatchObject({ state: 'failed' })
+  for (const sample of [
+    { ...report, coreMigrations: { ...report.coreMigrations, after: 209 } },
+    { ...report, samples: [readiness, readiness] },
+    { ...report, candidatePods: report.previousPods },
+  ]) expect(inspectHelmUpgradeEvidence(sample, expected)).toEqual({ state: 'invalid' })
+})
+
+test('reports historical measurements without accepting missing runtime provenance', () => {
+  const historical: unknown = JSON.parse(readFileSync(new URL('../../docs/operations/evidence/helm-upgrade-5f732276.json', import.meta.url), 'utf8'))
+  const result = inspectHelmUpgradeEvidence(historical, {
+    previous: '127.0.0.1:32869/wrongform@' + 'sha256:7042a57dbc67f7bd93d4d9075444467edebb1fcdb2ccad1bbca0d206e47853c8',
+    candidate: '127.0.0.1:32869/wrongform@' + 'sha256:9545382f42cade8c228dc6a32cd71e0003bae8c52f4aa9310a5f6f46b5a2d9b3',
+    commit: '5f73227619d9a8fbfa69f3d95e49ef024307f114',
+  })
+  expect(result).toMatchObject({ state: 'unbound', samples: expect.arrayContaining([expect.objectContaining({ path: '/readyz' })]) })
+})

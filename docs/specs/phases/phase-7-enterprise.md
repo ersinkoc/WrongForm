@@ -5302,6 +5302,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Tam raporun commit’i adayla eşleşir ve prova temiz kaynakta başlayıp biter. Denetleyici gerçek satır sayımlarını, yirmişer ham örneği ve 500 ms P95 eşiğini doğrular. Küçük prova, disk tahmini ve kimliği doğrulanamayan geçmiş rapor aday kabulü yerine geçmez.
 - Doğrulama: 40.000 yanıtlık PostgreSQL 19.0 provası ilk sayfa için 21,33 ms ve devam sayfası için 22,16 ms P95 üretti. Denetleyici küçük ve geçmiş tam raporların ölçümlerini yeniden hesaplayıp aday kabulünü açık bıraktı. Yedi odaklı test, genel `pnpm verify` kapsamında 3.406 test ve ayrı üç eklenti CLI testi geçti.
 
+### P7-T16hl — Helm yükseltme kanıtını aday imaj özetlerine bağla
+- [x] Durum
+- Bağımlılık: P7-T16gg, P7-T16hk
+- Referans: §2.8, ADR 1279, ADR 1497, 1.0 çıkış kontrol listesi
+- Dosyalar: Helm yükseltme raporu, sürüm kanıtı denetleyicisi ve işletim kılavuzu
+- Kabul kriterleri: Rapor beklenen önceki ve aday depo özetlerini, aday commit’ini ve iki ayrı imajın kümede gözlenen kimliklerini içerir. Her iki tarafta iki API ve bir işçi kimliği doğrulanır. İki HTTP ucu yükseltme boyunca hatasızdır. Yayın, eski yanıt, yeni yanıt ve migration kayıtları değerlendirilir. Etiketli geliştirme provası aday kabulü yerine geçmez.
+- Doğrulama: Yerel `5f732276` imajına depo özetleriyle yapılan yükseltmede her uç 164 yükseltme isteğini hatasız karşıladı. 12 migration eklendi, önceki ve yeni yanıtlar doğrulandı. Denetleyici ham raporu kabul etti. Üç hedefli test, genel `pnpm verify` ve ayrı üç eklenti CLI testi geçti. [Yerel Kind provası](../../operations/evidence/helm-upgrade-5f732276-runtime-ids.json)
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.

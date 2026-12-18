@@ -264,13 +264,14 @@ fi
 
 jq --slurpfile previous "$state/previous-image.json" --slurpfile candidate "$state/candidate-image.json" \
   --arg previousLoaded "$previous_loaded" --arg candidateLoaded "$candidate_loaded" \
+  --arg previousRuntimeId "$previous_runtime_id" --arg candidateRuntimeId "$candidate_runtime_id" \
   --arg platform "$platform" \
   --slurpfile previousPods "$state/previous-pods.json" --slurpfile candidatePods "$state/candidate-pods.json" \
   --slurpfile before "$state/migrations-before.json" --slurpfile after "$state/migrations-after.json" '
   {
     platform: $platform,
-    previous: ($previous[0] + {loadedAs: $previousLoaded}),
-    candidate: ($candidate[0] + {loadedAs: $candidateLoaded}),
+    previous: ($previous[0] + {loadedAs: $previousLoaded, runtimeId: $previousRuntimeId}),
+    candidate: ($candidate[0] + {loadedAs: $candidateLoaded, runtimeId: $candidateRuntimeId}),
     previousPods: $previousPods[0],
     candidatePods: $candidatePods[0],
     samples: .samples,

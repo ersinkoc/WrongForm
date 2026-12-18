@@ -90,18 +90,20 @@ The script creates a disposable namespace in the selected Kind cluster and loads
 
 The rehearsal verifies two ready API pods and one ready worker on each side of the upgrade. Their runtime image IDs must match the corresponding bootstrap or probe container. After the candidate is ready, the probe checks the saved publication and response and submits a second response through the same link.
 
-For a release rehearsal, pull the previous and candidate images by full registry digest before running the script. Pass the same references to the rehearsal.
+For a release rehearsal, pull the previous and candidate images by full registry digest before running the script. Build the candidate with the full source commit in its `org.opencontainers.image.revision` label. Pass the same digest references to the rehearsal and the verifier.
 
 ```sh
 docker pull "$previous_image"
 docker pull "$candidate_image"
 sh deploy/helm/check-upgrade.sh wrongform-upgrade \
   "$previous_image" "$candidate_image" > helm-upgrade.json
+node tooling/release/helm-upgrade-evidence.ts helm-upgrade.json \
+  "$previous_image" "$candidate_image" "$(git rev-parse HEAD)"
 ```
 
 The report records the requested references, the image IDs and the temporary names used to load those images into Kind. The cluster uses the imported images throughout the rehearsal.
 
-The JSON report records both deployments' pod identities, local image IDs, available repository digests and revision labels, request counts, added core migrations, and data checks. Keep this report with the baseline and candidate release digests. The command emits a report after the deployment, data and availability assertions pass. The script removes its namespace when it exits.
+The JSON report records both deployments' pod identities, local image IDs, Kubernetes runtime IDs, available repository digests and revision labels, request counts, added core migrations, and data checks. Keep the report and verification output with the baseline and candidate release digests. The rehearsal emits a report after the deployment, data and availability assertions pass. The script removes its namespace when it exits.
 
 ## Scale and monitor the release
 
