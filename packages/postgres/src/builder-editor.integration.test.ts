@@ -1599,6 +1599,10 @@ async function checkReusableBlocks(page: Page, canvas: Locator, saved: Locator, 
 
 async function checkBlockUpdates(page: Page, canvas: Locator, saved: Locator, remote: ReturnType<typeof createHttpBuilderTransport>, origin: string, formId: string) {
   page.setDefaultTimeout(7500)
+  const duplicateKeys = new Set<string>()
+  page.on('console', message => {
+    if (message.type() === 'error' && message.text().includes('Encountered two children with the same key')) duplicateKeys.add(message.text())
+  })
   const fieldLabel = page.getByRole('textbox', { name: 'Field label', exact: true })
   const rename = async (label: string) => {
     await fieldLabel.fill(label)
@@ -1640,12 +1644,28 @@ async function checkBlockUpdates(page: Page, canvas: Locator, saved: Locator, re
   await rename('Updated order reference')
   await blocks.press('Enter')
   await library.getByRole('tab', { name: 'Save selection', exact: true }).press('Enter')
-  await library.getByRole('combobox', { name: 'Save as', exact: true }).press('Space')
-  await page.getByRole('option', { name: 'Reference block · Version 1', exact: true }).click()
-  await browserExpect(library.getByRole('textbox', { name: 'Block name', exact: true })).toHaveValue('Reference block')
+  const destination = library.getByRole('combobox', { name: 'Save as', exact: true })
+  const blockName = library.getByRole('textbox', { name: 'Block name', exact: true })
+  const description = library.getByRole('textbox', { name: 'Description', exact: true })
+  const saveVersion = library.getByRole('button', { name: 'Save new version', exact: true })
+  await destination.press('Space')
+  await browserExpect(page.getByRole('option', { name: 'New block', exact: true })).toBeFocused()
+  await page.keyboard.press('ArrowDown')
+  await browserExpect(page.getByRole('option', { name: 'Reference block · Version 1', exact: true })).toBeFocused()
+  await page.keyboard.press('Enter')
+  await browserExpect(destination).toHaveAttribute('aria-expanded', 'false')
+  await browserExpect(destination).toBeFocused()
+  await browserExpect(blockName).toHaveValue('Reference block')
+  await page.keyboard.press('Tab')
+  await browserExpect(blockName).toBeFocused()
+  await page.keyboard.press('Tab')
+  await browserExpect(description).toBeFocused()
+  await page.keyboard.press('Tab')
+  await browserExpect(saveVersion).toBeFocused()
+  await browserExpect(saveVersion).toBeEnabled()
   const [blockSaved] = await Promise.all([
     page.waitForResponse(response => response.request().method() === 'PATCH' && /^\/api\/v1\/blocks\/[^/]+$/u.test(new URL(response.url()).pathname)),
-    library.getByRole('button', { name: 'Save new version', exact: true }).press('Enter'),
+    page.keyboard.press('Enter'),
   ])
   expect(blockSaved.status()).toBe(200)
   await browserExpect(library.getByText('Reference block version 2 saved.', { exact: true })).toBeVisible()
@@ -1684,6 +1704,7 @@ async function checkBlockUpdates(page: Page, canvas: Locator, saved: Locator, re
   } })
   await pressHistoryButton(page, 'Undo')
   await expect.poll(async () => (await savedEditorDraft(remote)).schema.nodes[attached.id]).toEqual(attached)
+  expect([...duplicateKeys]).toEqual([])
 }
 
 async function checkCommentPanel(page: Page, canvas: Locator, saved: Locator, remote: ReturnType<typeof createHttpBuilderTransport>) {

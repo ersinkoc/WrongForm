@@ -546,7 +546,7 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
     sensitiveFieldOptions={properties?.some(property => property.kind === 'field-mapping')
       ? sensitiveTextFields(schema, engineRegistry).map(field => ({ value: field.id, label: label(field) || field.key }))
       : undefined}
-    linkedBlock={selected?.blockRef && <LinkedBlock key={selected.id} reference={selected.blockRef} t={t}
+    linkedBlock={selected?.blockRef && <LinkedBlock key={`linked-block/${selected.id}`} reference={selected.blockRef} t={t}
       load={blockLibrary?.load} epoch={blockEpoch} revision={snapshot.rev} pending={pending.length > 0}
       detach={() => {
         if (!edit) return

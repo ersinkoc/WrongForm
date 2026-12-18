@@ -1696,7 +1696,8 @@ Düzenleme yetkisi olan kullanıcı doldurma ayarlarında otomatik kayıt, e-pos
 - Referans: `04 §11`, `07 §4.4`
 - İş: Seçimle kitaplıkta yeni sürüm yayımla. Düzenleyici bağlı örnekte güncel sürümü gösterir ve onaylı farkı uygular.
 - Kabul kriterleri: Güncelleme tek taslak düzenlemesidir. Aynı örneğin devam eden alanları, kapsama bağlı başvurular ve ayrılmış örnekler korunur.
-- Tarayıcı sınaması, sürüm seçiminin blok adını doldurduğunu ve yeni sürüm isteğinin başarılı olduğunu doğrular. Ardından kitaplıkta gösterilen kayıt mesajını ve bağlı örneğe uygulanmasını denetler.
+- Tarayıcı sınaması mevcut bloğu klavyeyle seçer, seçici kapandığında odağın geri geldiğini ve blok adının dolduğunu doğrular. Tab ile kaydetme düğmesine ilerler, yeni sürüm isteğini ve kayıt mesajını denetler. Daha sonra sürümü bağlı örneğe uygular.
+- Bağlı blok bilgisi ve alan metni aynı denetçide ayrı bileşenler olarak kalır. Geliştirme tarayıcı provası, blok gezinmesi ve sürüm uygulama sırasında yinelenen React anahtarı oluşmadığını denetler.
 
 ### P2-T14c2a — Onaylanan taslak revizyonunu koru
 - [x] Durum

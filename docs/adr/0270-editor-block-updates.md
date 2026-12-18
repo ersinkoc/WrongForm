@@ -13,6 +13,8 @@ Blok kitaplığının seçim sekmesi yeni kayıt veya mevcut tenant bloğunda ye
 
 Uygulama diyaloğu seçilen sürümü, işlem etkisini ve taslak revizyonunu gösterir. Onay oluşturulan planı `mode: 'exact'` ile gönderir. Arada değişiklik varsa güncel plan yeniden incelenir.
 
+Bağlı blok bilgisi denetçide alan metni editöründen ayrı bileşen kimliğiyle kalır. İkisi de seçilen alanın kimliğine göre sıfırlanabilir.
+
 ## Sonuçlar
 
 Kaynak değişikliği bekleyen form örneklerine kullanıcı onayıyla ulaşır. Ayrılmış örneklere güncelleme sunulmaz. Yayımlanmış form sürümleri ve kaynak blok geçmişi tutulur.
