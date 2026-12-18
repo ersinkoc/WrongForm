@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { copyFile, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
@@ -8,9 +8,9 @@ import { v } from '@oxog/vld'
 import { createIdentitySessions, createRateLimiter, createServerContext, createWrongformKernel, emptySchema, newId, parsePluginManifest,
   runCoreMigrations, runtimeConfigSchema, SecretKeyRing } from '@wrongform/kernel'
 import { createDocumentRenderJob, createDocumentRenderRoutes, createDocumentSigningProvidersRoute, createDocumentTemplateRoutes, createDocumentVerifyRoutes, createHttpApp, createLocalStorage,
-  createTenantAuthenticator, createTenantPluginRoutes } from '@wrongform/server'
+  createTenantAuthenticator, createTenantPluginRoutes, sessionCookies } from '@wrongform/server'
 import { expect, test, vi } from 'vitest'
-import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
+import { seedRealtimeForm, seedRealtimeFormRows } from './draft-realtime-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
 
 const publicUrl = 'https://signing.example.test'
@@ -26,6 +26,41 @@ const localSignerId = 'signing-pades'
 const command = promisify(execFile)
 const policy = { provider: signerId + '/pdf', reason: 'Publication approved',
   visible: { page: 1, rect: { xPt: 10, yPt: 20, wPt: 80, hPt: 26 } } }
+
+test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('keeps existing queued and failed document jobs during the signing reason migration', { timeout: 20_000 }, async () => {
+  const migration = '0210_document_signing_failure_code.sql'
+  const source = new URL('../../kernel/migrations/', import.meta.url)
+  const previous = await mkdtemp(join(tmpdir(), 'wf-signing-migrations-'))
+  try {
+    const files = (await readdir(source)).filter(file => file.endsWith('.sql') && file < migration)
+    await Promise.all(files.map(file => copyFile(new URL(file, source), join(previous, file))))
+    await withTestDatabase(async ({ pool }) => {
+      await runCoreMigrations(pool, previous)
+      const { tenantId, formId, userId } = await seedRealtimeFormRows(pool)
+      const templateId = newId('dt')
+      await pool.transaction(async tx => {
+        await tx.query(`INSERT INTO core.document_templates (id, tenant_id, form_id, name, kind, current_version)
+          VALUES ($1,$2,$3,'Fixture','designed',1)`, [templateId, tenantId, formId])
+        await tx.query("INSERT INTO core.document_template_versions (tenant_id, template_id, version, definition) VALUES ($1,$2,1,'{}')",
+          [tenantId, templateId])
+      })
+      const workspace = await pool.query('SELECT workspace_id AS id FROM core.forms WHERE tenant_id = $1 AND id = $2', [tenantId, formId])
+      const workspaceId = v.string().parse(workspace[0]?.id)
+      const submissionId = newId('sub')
+      for (const status of ['queued', 'failed']) {
+        await pool.query(`INSERT INTO core.document_render_jobs (id, tenant_id, submission_id, workspace_id, revision, template_id, template_version,
+          file_id, requested_by, requested_by_kind, locale, status, requested_at, completed_at)
+          VALUES ($1,$2,$3,$4,'1',$5,1,$6,$7,'user','en',$8,now(),CASE WHEN $8 = 'failed' THEN now() END)`,
+        [newId('doc'), tenantId, submissionId, workspaceId, templateId, newId('fil'), userId, status])
+      }
+      expect((await runCoreMigrations(pool)).applied).toContain(migration)
+      expect(await pool.query('SELECT status, failure_code FROM core.document_render_jobs WHERE tenant_id = $1 ORDER BY status', [tenantId]))
+        .toEqual([{ status: 'failed', failure_code: null }, { status: 'queued', failure_code: null }])
+      await expect(pool.query(`UPDATE core.document_render_jobs SET failure_code = 'signing_identity_unavailable'
+        WHERE tenant_id = $1 AND status = 'queued'`, [tenantId])).rejects.toMatchObject({ code: '23514' })
+    })
+  } finally { await rm(previous, { recursive: true, force: true }) }
+})
 
 test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('pins the signing policy and stores only final signer output', { timeout: 25_000 }, async () => {
   await withTestDatabase(async ({ pool }) => {
@@ -90,6 +125,8 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('pins the signing polic
         method: etag ? 'PATCH' : 'POST', body: JSON.stringify(body), headers: { cookie, origin: publicUrl, 'x-wf-csrf': csrfToken,
           'content-type': 'application/json', 'idempotency-key': randomUUID(), ...(etag && { 'if-match': etag }) },
       }))
+      const readJob = (id: string, credential?: string) => app.fetch(new Request(publicUrl + '/api/v1/document-jobs/' + id,
+        credential ? { headers: { cookie: credential } } : undefined))
       const templatePath = '/api/v1/document-templates'
       const templateInput = { formId, name: 'Signed document', definition: {} }
       expect((await write(templatePath, { ...templateInput, sign: { ...policy, provider: 'unavailable/plugin' } })).status).toBe(503)
@@ -122,6 +159,8 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('pins the signing polic
       expect(sign).toHaveBeenCalledOnce()
       invalid = true
       await expect(worker.handle({ tenantId, documentId: fails }, signal)).rejects.toMatchObject({ code: 'document.invalid_output' })
+      await worker.markExhausted({ tenantId, documentId: fails })
+      expect(await (await readJob(fails, cookie)).json()).toEqual({ id: fails, status: 'failed' })
       const records = await pool.query(`SELECT d.id,d.sha256,d.template_version AS version,f.storage_key AS "storageKey"
         FROM core.documents d JOIN core.files f ON f.tenant_id = d.tenant_id AND f.id = d.file_id
         WHERE d.tenant_id = $1 ORDER BY version`, [tenantId])
@@ -165,7 +204,6 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('pins the signing polic
       const local = await write(templateItem, localTemplate, previousRevision)
       expect(local.status).toBe(200)
       const missingIdentity = await queue()
-      const signedLocally = await queue()
       const expiredIdentity = await queue()
       const password = 'Synthetic signing test'
       const run = (binary: string, args: string[]) => command(binary, args, { cwd: directory, timeout: 5000, env: { ...process.env, LC_ALL: 'C' } })
@@ -190,7 +228,18 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('pins the signing polic
       const expired = await datedArchive('expired', '20010101000000Z', '20010102000000Z')
       const future = await datedArchive('future', '20990101000000Z', '20990102000000Z')
       await secrets.put({ tenantId: null, owner: localSignerId, name: 'identity' }, value)
-      await expect(worker.handle({ tenantId, documentId: missingIdentity }, signal)).rejects.toThrow('Signing identity is not configured')
+      await worker.handle({ tenantId, documentId: missingIdentity }, signal)
+      const failedIdentity = { status: 'failed', failureCode: 'signing_identity_unavailable' }
+      expect(await (await readJob(missingIdentity, cookie)).json()).toEqual({ id: missingIdentity, ...failedIdentity })
+      expect((await readJob(missingIdentity)).status).toBe(401)
+      const otherUserId = newId('usr')
+      await pool.query("INSERT INTO core.users (id, email, name) VALUES ($1, 'other-editor@example.test', 'Other editor')", [otherUserId])
+      await pool.query("INSERT INTO core.memberships (id, tenant_id, user_id, role_id, status) VALUES ($1,$2,$3,$4,'active')",
+        [newId('mem'), tenantId, otherUserId, roleId])
+      const otherSession = await sessions.issue(otherUserId, { mfaSatisfied: false })
+      await sessions.switchTenant(otherSession, tenantId)
+      const otherCookie = sessionCookies(otherSession).map(header => header.split(';', 1)[0]).join('; ')
+      expect((await readJob(missingIdentity, otherCookie)).status).toBe(404)
       const saveIdentity = (value: string) => app.fetch(new Request(publicUrl + pluginPath + '/secrets/identity', {
         method: 'PUT', body: JSON.stringify({ value }), headers: { cookie, origin: publicUrl, 'x-wf-csrf': csrfToken,
           'content-type': 'application/json', 'idempotency-key': randomUUID() },
@@ -210,9 +259,14 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('pins the signing polic
       )).toEqual([{ data: { pluginId: localSignerId, version: manifest.version } }])
       const configured = await app.fetch(new Request(publicUrl + pluginPath, { headers: { cookie } }))
       expect(await configured.json()).toMatchObject({ enabled: true, secrets: [{ name: 'identity', configured: true }] })
-      await worker.handle({ tenantId, documentId: signedLocally }, signal)
       await secrets.put({ tenantId, owner: localSignerId, name: 'identity' }, JSON.stringify({ pkcs12: expired, password }))
-      await expect(worker.handle({ tenantId, documentId: expiredIdentity }, signal)).rejects.toThrow('Signing certificate is outside its validity period')
+      await worker.handle({ tenantId, documentId: expiredIdentity }, signal)
+      await worker.markExhausted({ tenantId, documentId: expiredIdentity })
+      expect(await (await readJob(expiredIdentity, cookie)).json()).toEqual({ id: expiredIdentity, ...failedIdentity })
+      expect((await saveIdentity(value)).status).toBe(204)
+      const signedLocally = await queue()
+      await worker.handle({ tenantId, documentId: signedLocally }, signal)
+      expect(await (await readJob(signedLocally, cookie)).json()).toEqual({ id: signedLocally, status: 'ready' })
       const localFiles = await pool.query(`SELECT d.id,d.sha256,f.storage_key AS "storageKey"
         FROM core.documents d JOIN core.files f ON f.tenant_id = d.tenant_id AND f.id = d.file_id
         WHERE d.tenant_id = $1 AND d.id IN ($2,$3,$4)`, [tenantId, missingIdentity, signedLocally, expiredIdentity])

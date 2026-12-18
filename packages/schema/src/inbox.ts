@@ -120,7 +120,12 @@ export const respondentReceiptDocumentSchema = v.discriminatedUnion('status', [
   v.strictObject({ status: v.literal('ready'), url: v.string(), expiresAt: v.iso.datetime(), filename: v.string() }),
 ])
 export type RespondentReceiptDocument = v.infer<typeof respondentReceiptDocumentSchema>
-export const documentRenderStatusSchema = v.strictObject({ id: responseDocumentIdSchema, status: v.enum(['queued', 'ready', 'failed']) })
+export const documentRenderFailureCodeSchema = v.literal('signing_identity_unavailable')
+export const documentRenderStatusSchema = v.strictObject({
+  id: responseDocumentIdSchema, status: v.enum(['queued', 'ready', 'failed']),
+  failureCode: documentRenderFailureCodeSchema.exactOptional(),
+})
+export type DocumentRenderStatus = v.infer<typeof documentRenderStatusSchema>
 
 const documentTemplateDefinition = v.record(v.json<unknown>())
 const draftPrintRevision = v.number().int().min(0).max(Number.MAX_SAFE_INTEGER)

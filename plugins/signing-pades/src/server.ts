@@ -1,5 +1,5 @@
 import { v } from '@oxog/vld'
-import { defineServer } from '@wrongform/plugin-sdk'
+import { defineServer, SigningIdentityUnavailableError } from '@wrongform/plugin-sdk'
 import { createDetachedCadesSignature, validateSigningIdentity } from './cades.js'
 import { localSigningConfig } from './config.js'
 import { signPdf } from './pdf-signature.js'
@@ -12,7 +12,7 @@ const identitySchema = v.strictObject({
 })
 
 async function openIdentity(secret: string | null, signal: AbortSignal) {
-  if (secret === null) throw new Error('Signing identity is not configured')
+  if (secret === null) throw new SigningIdentityUnavailableError('Signing identity is not configured')
   try {
     if (secret.length > maxBase64Length + 1600) throw new Error()
     const { pkcs12, password } = identitySchema.parse(JSON.parse(secret))
@@ -26,7 +26,7 @@ async function openIdentity(secret: string | null, signal: AbortSignal) {
     }
   } catch {
     signal.throwIfAborted()
-    throw new Error('Signing identity could not be opened')
+    throw new SigningIdentityUnavailableError('Signing identity could not be opened')
   }
 }
 

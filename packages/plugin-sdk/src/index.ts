@@ -14,6 +14,7 @@ export { AiProviderHttpError } from './ai.js'
 export type * from './ai.js'
 export type * from './extensions.js'
 export type * from './providers.js'
+export { SigningIdentityUnavailableError } from './providers.js'
 export { durationMilliseconds, workflowActionSummaryKeysSchema, workflowAssigneeSchema, workflowDataKeySchema, workflowDurationSchema, workflowFormValuesSchema,
   workflowSlaSchema, workflowStepIdSchema, workflowTextSchema } from './workflow.js'
 export type * from './workflow.js'

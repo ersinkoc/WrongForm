@@ -501,6 +501,7 @@
   "inbox.documentQueued": "PDF hazırlanıyor…",
   "inbox.documentReady": "PDF indirilmeye hazır.",
   "inbox.documentFailed": "PDF oluşturulamadı. Tekrar deneyebilirsin.",
+  "inbox.documentSigningIdentityUnavailable": "PDF imza sertifikası kullanılamıyor. Kuruluş yöneticisinden sertifikayı kontrol etmesini isteyin, ardından tekrar deneyin.",
   "inbox.timeline": "Geçmiş",
   "inbox.notifications": "Bildirimler",
   "inbox.refreshNotifications": "Teslim durumunu yenile",

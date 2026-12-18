@@ -693,7 +693,7 @@ CI, derlenmiş siteyi bir alt dizinde tarayıcıyla açar. Her iki dilde rehber,
 
 ### P8-T07 — E-imza
 - [ ] Durum
-- Bağımlılık: P8-T07i, P8-T07j, P8-T07k, P8-T07l, P8-T07m, P8-T07n, P8-T07o, P8-T07p
+- Bağımlılık: P8-T07i, P8-T07j, P8-T07k, P8-T07l, P8-T07m, P8-T07n, P8-T07o, P8-T07p, P8-T07q
 - Referans: §2.5
 - Dosyalar: `packages/plugin-sdk/src/providers.ts`, `plugins/signing-pades/*`, belge şablonu ayarı, doğrulama sayfası genişletmesi
 - İş: registry, PAdES-B-B ve B-T, görünür imza alanı, doğrulama sayfasında imza bilgisi.
@@ -816,6 +816,14 @@ CI, derlenmiş siteyi bir alt dizinde tarayıcıyla açar. Her iki dilde rehber,
 - Dosyalar: paketli PDF ve imza provaları, tarayıcı kurulum fikstürü, sürüm adayı rapor denetimi
 - Kabul kriterleri: Chromium geçerli sentetik kimliği yükler ve süresi dolan bir değişikliği reddeder. İşçi yayımlanmış şablonla PDF üretir. Poppler belge imzasını ve önceki imzalayanı doğrular. İstek sonuçları ve belge özeti gecikme raporunda yer alır. Aday denetimi eksik veya geçersiz kanıtı reddeder.
 - Doğrulama: Paketli provada yükleme 204, süresi dolan değişiklik 422 döndürdü. Poppler PDF’nin tamamının önceki sertifika ile imzalandığını doğruladı. İmzalama, 20 örnekten hesaplanan 1.967 ms PDF P95 ölçümünden sonra çalıştı. 31 sürüm adayı rapor testi geçti.
+
+### P8-T07q — İmzalı PDF işinde kullanılamayan kimliği açıkla
+- [x] Durum
+- Bağımlılık: P8-T07n
+- Referans: §2.5, `06`, `07 §4.7`, ADR 1564
+- Dosyalar: eklenti SDK'sı, yerel PAdES sağlayıcısı, belge işçisi ve iş durumu API'si, gelen kutusu ve testler
+- Kabul kriterleri: Eksik veya geçersiz yerel imza sertifikası yeni PDF üretimini durdurur ve başlatan yetkili kullanıcıya sabit hata nedeni verir. Genel hatalar mevcut tekrar ve hata yolundan geçer. Diğer aktörler ve ziyaretçiler imza kimliğine ilişkin hata nedeni görmez. Kimlik düzeltildiğinde yeni PDF işi tamamlanabilir.
+- Doğrulama: 12 PostgreSQL ve migration testi ile iki Chromium senaryosu geçti. Önceki sürümden gelen bekleyen ve başarısız işler saklandı. İstek sahibi dışında bir üye ile oturumsuz ziyaretçi hata nedenini alamadı. Kimlik yenilendikten sonra yeni PDF üretildi ve Poppler imzayı doğruladı.
 
 ### P8-T08 — `locale-ee`
 - [x] Durum

@@ -1,4 +1,4 @@
-import type { DocumentRevocationInput, ResponseDocument } from '@wrongform/sdk'
+import type { DocumentRenderStatus, DocumentRevocationInput, ResponseDocument } from '@wrongform/sdk'
 import { AlertDialog, Badge, Button, Dialog, LocalImagePreview, RadioGroup, Skeleton } from '@wrongform/ui'
 import { FileIcon } from '@wrongform/ui/icons'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -6,13 +6,17 @@ import { RequestError, useAction, useActiveTenantId, useApi, useCreationKey, use
 import { useMessages } from '../../i18n.js'
 import { downloadPrivateContent } from '../../private-download.js'
 
+const jobStatusLabels = {
+  queued: 'inbox.documentQueued', ready: 'inbox.documentReady', failed: 'inbox.documentFailed',
+} as const
+
 export function DocumentsTab({ submissionId, canRegenerate }: { readonly submissionId: string; readonly canRegenerate: boolean }) {
   const client = useApi()
   const { t } = useMessages()
   const create = useAction()
   const makeKey = useCreationKey()
   const [submitted, setSubmitted] = useState(0)
-  const [job, setJob] = useState<{ id: string; status: 'queued' | 'ready' | 'failed' }>()
+  const [job, setJob] = useState<DocumentRenderStatus>()
   const [pollError, setPollError] = useState<unknown>(null)
   const [retry, setRetry] = useState(0)
   const [cursors, setCursors] = useState<readonly (string | null)[]>([null])
@@ -55,10 +59,12 @@ export function DocumentsTab({ submissionId, canRegenerate }: { readonly submiss
     <RequestError error={result.error} /><Button variant="secondary" onClick={reload}>{t('app.retry')}</Button>
   </div>
   const { items, nextCursor, generationAvailable, revocationAvailable } = result.value
+  const jobMessage = job?.status === 'failed' && job.failureCode === 'signing_identity_unavailable'
+    ? 'inbox.documentSigningIdentityUnavailable'
+    : job && jobStatusLabels[job.status]
   return <div className="grid min-w-0 gap-4">
     {(generationAvailable || job) && <div className="flex flex-wrap items-center justify-between gap-3">
-      {job && <p role="status" className="m-0 text-sm text-(--wf-color-muted)">{t(job.status === 'queued' ? 'inbox.documentQueued'
-        : job.status === 'ready' ? 'inbox.documentReady' : 'inbox.documentFailed')}</p>}
+      {jobMessage && <p role="status" className="m-0 text-sm text-(--wf-color-muted)">{t(jobMessage)}</p>}
       {generationAvailable && <Button className="ms-auto" disabled={create.busy || pendingId !== undefined} onClick={() => generatePdf()}>{t('inbox.generatePdf')}</Button>}
     </div>}
     <RequestError error={create.error} />

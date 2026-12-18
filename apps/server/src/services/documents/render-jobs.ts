@@ -139,16 +139,17 @@ export function createDocumentRenderJob({ database, kernel, storage, publicUrl, 
     const origin = { tenantId, actor: { kind: 'system' } as const, now: new Date(), requestId: documentId }
     await outbox.bind(tx, origin, cause).emit('core.notify_receipt_pdf_requested', { documentId }, { subject: { type: 'submission', id: submissionId } })
   }
-  const fail = (job: Job) => transaction({ tenantId: job.tenantId, requestId: job.documentId, actor: { kind: 'system' }, now: new Date() }, async tx => {
-    const [updated] = await tx.query(`UPDATE core.document_render_jobs SET status = 'failed', completed_at = clock_timestamp()
-      WHERE tenant_id = $1 AND id = $2 AND status = 'queued'
-      RETURNING submission_id AS "submissionId", receipt_email_event_id AS "eventId", ${workflowBinding}`,
-    [job.tenantId, job.documentId])
-    if (!updated) return
-    const request = ending.parse(updated)
-    await sendReceiptRequest(tx, job, request.submissionId, request.eventId)
-    await resumeWorkflowDocument(tx, request.workflow)
-  })
+  const fail = (job: Job, failureCode: 'signing_identity_unavailable' | null = null) =>
+    transaction({ tenantId: job.tenantId, requestId: job.documentId, actor: { kind: 'system' }, now: new Date() }, async tx => {
+      const [updated] = await tx.query(`UPDATE core.document_render_jobs SET status = 'failed', completed_at = clock_timestamp(), failure_code = $3
+        WHERE tenant_id = $1 AND id = $2 AND status = 'queued'
+        RETURNING submission_id AS "submissionId", receipt_email_event_id AS "eventId", ${workflowBinding}`,
+      [job.tenantId, job.documentId, failureCode])
+      if (!updated) return
+      const request = ending.parse(updated)
+      await sendReceiptRequest(tx, job, request.submissionId, request.eventId)
+      await resumeWorkflowDocument(tx, request.workflow)
+    })
   return {
     async handle(data: unknown, signal: AbortSignal) {
       const job = jobPayload.parse(data)
@@ -253,7 +254,12 @@ export function createDocumentRenderJob({ database, kernel, storage, publicUrl, 
           await resumeWorkflowDocument(tx, record.workflow)
         })
       } catch (error) {
-        if (signal.aborted || !(error instanceof WfError) || !terminal.has(error.code)) throw error
+        if (signal.aborted || !(error instanceof WfError)) throw error
+        if (error.code === 'document.signing_identity_unavailable') {
+          await fail(job, 'signing_identity_unavailable')
+          return
+        }
+        if (!terminal.has(error.code)) throw error
         await fail(job)
       }
     },

@@ -518,6 +518,8 @@ Yerleşik MCP eklentisinin `mcp.streamable-http` servisi `McpTransport` tipini u
 
 `tenantSecretValidators.register(name, validate)` yalnız kurulum sırasında, onaylanmış `secrets` iznine ve aynı eklentinin manifestinde belirtilen tenant sırrına bağlı olarak kaydedilir. Doğrulayıcı önerilen değeri ve isteğin iptal sinyalini alır. Değeri kabul ederse `true` döndürür. Değer veya hata ayrıntısı yanıta ya da denetim olayına yazılmaz. [ADR 1560](../adr/1560-validate-the-pdf-signing-identity-before-storage.md)
 
+Belge imza sağlayıcısı, mevcut kuruluş kimliği değişmeden imza üretilemeyecekse `SigningIdentityUnavailableError` kullanabilir. Bu hata sabit bir iş durumu nedenine çevrilir ve otomatik tekrar yapılmaz. İptal ve geçici hatalar mevcut iş davranışını kullanır. [ADR 1564](../adr/1564-explain-unavailable-document-signing-identities.md)
+
 `config.platform()` kuruluma verilen eklenti konfigürasyonunu okur. `config.forTenant(tenantId)` etkin tenant kapsamını gerektirir ve her çağrıda PostgreSQL'deki geçerli ayarı okur. `both` kapsamındaki tenant değerleri platform girdisinin üst düzey alanlarını ezer. Her iki görünüm vld ile doğrulanır ve varsayılan değerleri alır. Tenant yazımı doğrulamadan sonra ham JSON girdisini saklar. Bkz. [ADR 1273](../adr/1273-read-tenant-plugin-settings-from-postgres.md).
 
 Tenant etkinliği, saklanan tercihin yanı sıra hazır bir platform kurulumu ve aynı tenant'ta etkin bağımlılık zinciri gerektirir. Sunucu kayıtları, hook, HTTP, istemci paketleri, event ve iş yürütmesi bu etkinliği kullanır. Platform güncellemesi sırasında etkisiz kalan bir tercih korunur. Yönetim olayları ayar ve sır değerlerini taşımaz.

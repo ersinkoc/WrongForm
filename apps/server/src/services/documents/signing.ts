@@ -66,7 +66,16 @@ export async function signDocumentBytes(configurations: Pick<WrongformKernel['co
     const config = provider.configSchema.safeParse(await configurations.forTenant(provider.pluginId, tenantId))
     if (!config.success) throw new WfError('plugin.unavailable', 'The document signing configuration is unavailable')
     deadline.throwIfAborted()
-    return provider.sign(new Uint8Array(bytes), input, config.data, deadline)
+    try {
+      return await provider.sign(new Uint8Array(bytes), input, config.data, deadline)
+    } catch (error) {
+      deadline.throwIfAborted()
+      // Built plugin bundles may contain their own copy of the SDK error.
+      if (error instanceof Error && error.name === 'SigningIdentityUnavailableError') {
+        throw new WfError('document.signing_identity_unavailable', 'The document signing identity is unavailable')
+      }
+      throw error
+    }
   })
   if (!isDocumentPdf(result) || Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).equals(result)) {
     throw new WfError('document.invalid_output', 'Document signing did not produce updated PDF bytes')

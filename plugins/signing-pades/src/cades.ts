@@ -1,3 +1,4 @@
+import { SigningIdentityUnavailableError } from '@wrongform/plugin-sdk'
 import { concatenate, der, oid, ordered, positiveInteger, readCertificate, readCertificateValidity, sequence } from './der.js'
 import { timestampSignature } from './timestamp.js'
 import type { TimestampAuthority } from './timestamp.js'
@@ -83,7 +84,7 @@ async function signAndVerify(algorithm: SigningAlgorithm, privateKey: CryptoKey,
   signal.throwIfAborted()
   const signature = new Uint8Array(await crypto.subtle.sign(algorithm.sign, privateKey, data))
   if (!await crypto.subtle.verify(algorithm.sign, verificationKey, signature, data)) {
-    throw new Error('The signing key does not match the signing certificate')
+    throw new SigningIdentityUnavailableError('The signing key does not match the signing certificate')
   }
   signal.throwIfAborted()
   return signature
@@ -99,9 +100,14 @@ export async function validateSigningIdentity(identity: SigningIdentity, at: Dat
 }
 
 function requireValidCertificate(validity: ReturnType<typeof readCertificate>['validity'], at: Date) {
-  const { start, end } = readCertificateValidity(validity)
   const time = at.getTime()
-  if (!Number.isFinite(time) || time < start || time > end) throw new Error('Signing certificate is outside its validity period')
+  try {
+    const { start, end } = readCertificateValidity(validity)
+    if (time >= start && time <= end) return
+  } catch {
+    throw new SigningIdentityUnavailableError('Signing certificate validity could not be read')
+  }
+  throw new SigningIdentityUnavailableError('Signing certificate is outside its validity period')
 }
 
 export async function createDetachedCadesSignature(ranges: readonly [Uint8Array, Uint8Array], identity: SigningIdentity, signal: AbortSignal,

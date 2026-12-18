@@ -501,6 +501,7 @@
   "inbox.documentQueued": "Preparing your PDF…",
   "inbox.documentReady": "PDF ready to download.",
   "inbox.documentFailed": "The PDF could not be generated. Try again.",
+  "inbox.documentSigningIdentityUnavailable": "The PDF signing certificate is unavailable. Ask an organization manager to check it, then try again.",
   "inbox.timeline": "History",
   "inbox.notifications": "Notifications",
   "inbox.refreshNotifications": "Refresh delivery status",

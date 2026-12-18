@@ -1000,6 +1000,8 @@ Görünüm `{ name, visibility, query }` ile oluşturulur. PATCH isteği güncel
 
 Yönetilen şablon oluşturma ve sürüm yayımlama girdileri isteğe bağlı `sign: { provider, reason, visible? }` alanını kabul eder. `visible`, bir tabanlı `page` ve PDF noktası cinsinden `rect: { xPt, yPt, wPt, hPt }` taşır. Sürüm güncellemesinde alanı atlamak mevcut seçimi korur; `null` yeni sürümü imzasız yayımlar. İmzalı şablon detayı seçimi döndürür. Bkz. [ADR 1403](../adr/1403-version-document-signing-policy.md).
 
+Belge işinin durumu, imzalama kimliğinin kullanılamadığı başarısız işlerde isteğe bağlı `failureCode: "signing_identity_unavailable"` döndürür. Kod yalnız aynı işi isteyen ve yanıta erişimi devam eden yönetim aktörüne açıklanır. Sertifika ve sağlayıcı hata ayrıntıları yanıta eklenmez. [ADR 1564](../adr/1564-explain-unavailable-document-signing-identities.md)
+
 | Metot ve yol | İzin |
 | --- | --- |
 | `GET /api/v1/document-templates` | `documents:manage` — `formId?`, `kind?` ve `status?` (`active` veya `archived`), sayfalı tasarım listesi |

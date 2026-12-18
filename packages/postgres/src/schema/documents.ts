@@ -142,6 +142,7 @@ export const documentRenderJobs = core.table('document_render_jobs', {
   workflowRunId: text('workflow_run_id'),
   workflowTokenId: text('workflow_token_id'),
   workflowStepId: text('workflow_step_id'),
+  failureCode: text('failure_code', { enum: ['signing_identity_unavailable'] }),
 }, table => [
   check('document_render_jobs_id_check', sql`${table.id} ~ '^doc_[0-9A-HJKMNP-TV-Z]{26}$'`),
   check('document_render_jobs_file_id_check', sql`${table.fileId} ~ '^fil_[0-9A-HJKMNP-TV-Z]{26}$'`),
@@ -161,6 +162,7 @@ export const documentRenderJobs = core.table('document_render_jobs', {
   uniqueIndex('document_render_jobs_receipt_idx').on(table.tenantId, table.submissionId).where(sql`${table.requestedByKind} = 'respondent'`),
   check('document_render_jobs_status_check', sql`${table.status} IN ('queued', 'ready', 'failed')`),
   check('document_render_jobs_check', sql`(${table.status} = 'queued') = (${table.completedAt} IS NULL)`),
+  check('document_render_jobs_failure_code_check', sql`${table.failureCode} IS NULL OR (${table.status} = 'failed' AND ${table.failureCode} = 'signing_identity_unavailable')`),
   foreignKey({ name: 'document_render_jobs_template_fkey', columns: [table.tenantId, table.templateId, table.templateVersion],
     foreignColumns: [documentTemplateVersions.tenantId, documentTemplateVersions.templateId, documentTemplateVersions.version] }),
   foreignKey({ name: 'document_render_jobs_bulk_fkey', columns: [table.tenantId, table.bulkId],

@@ -316,6 +316,38 @@ test('previews stored PDF pages and streams a download from the selected organiz
   }
 })
 
+test('explains a PDF signing identity failure and offers a new generation attempt', async () => {
+  const documentId = 'doc_' + '1'.repeat(26)
+  const collection = `/api/v1/submissions/${id}/documents`
+  const fetch = vi.fn<typeof globalThis.fetch>(async (input, options) => {
+    if (input === collection && options?.method === 'POST') return Response.json({ id: documentId, status: 'queued' }, { status: 202 })
+    if (input === `/api/v1/document-jobs/${documentId}`) {
+      return Response.json({ id: documentId, status: 'failed', failureCode: 'signing_identity_unavailable' })
+    }
+    if (input === collection) return Response.json({ generationAvailable: true, nextCursor: null, items: [] })
+    return Response.json({ ...record, meta, values: { title: 'Replace team laptop' }, nextEventCursor: null,
+      publication: { id: versionId, version: 1, schema: snapshot, pluginLock: {} }, files: [], events: [] })
+  })
+  vi.stubGlobal('fetch', fetch)
+  const host = document.createElement('main')
+  document.body.append(host)
+  const root = createRoot(host)
+  try {
+    const reader = { ...profile, permissions: { tenant: ['submissions:read', 'documents:read', 'documents:generate'], workspaces: {} } }
+    flushSync(() => root.render(<I18nProvider i18n={createAdminI18n('en')}><TenantScope profile={reader}>
+      <TestInbox canReadDocuments />
+    </TenantScope></I18nProvider>))
+    await page.getByRole('button', { name: 'Open response' }).click()
+    await page.getByRole('tab', { name: 'Documents' }).click()
+    const produce = page.getByRole('button', { name: 'Generate PDF' })
+    await produce.click()
+    await expect.element(page.getByText('The PDF signing certificate is unavailable. Ask an organization manager to check it, then try again.')).toBeVisible()
+    await expect.element(produce).toBeEnabled()
+    await produce.click()
+    await expect.poll(() => fetch.mock.calls.filter(([input, options]) => input === collection && options?.method === 'POST')).toHaveLength(2)
+  } finally { root.unmount(); host.remove(); vi.unstubAllGlobals() }
+})
+
 test('generates a PDF, waits for its job and refreshes the response document list', async () => {
   const documentId = 'doc_' + '1'.repeat(26)
   const collection = `/api/v1/submissions/${id}/documents`

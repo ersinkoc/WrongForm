@@ -88,7 +88,7 @@ export type { AccountProfile, AuditEntry, JsonValue, LoginResult, OidcProviderIn
 export type { TenantSmtpSettings } from './schemas.js'
 export { webhookEventTypes } from '@wrongform/schema'
 export type { WebhookEventType } from '@wrongform/schema'
-export type { DocumentRevocationInput, DocumentSigningPolicy, InboxPaymentStatus, PaymentRefundReceipt, RespondentReceiptDocument, ResponseDocument, SubmissionPayment, WorkflowInboxFilter } from '@wrongform/schema/inbox'
+export type { DocumentRenderStatus, DocumentRevocationInput, DocumentSigningPolicy, InboxPaymentStatus, PaymentRefundReceipt, RespondentReceiptDocument, ResponseDocument, SubmissionPayment, WorkflowInboxFilter } from '@wrongform/schema/inbox'
 export type { Dashboard, DashboardDefinition, DashboardsPage } from '@wrongform/schema'
 export type { DashboardScopeKind, DashboardScopeOptions } from '@wrongform/schema'
 export type { DashboardReportRecipientKind, DashboardReportSchedule, DashboardReportScheduleState } from '@wrongform/schema'

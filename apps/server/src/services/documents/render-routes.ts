@@ -1,5 +1,5 @@
 import { v } from '@oxog/vld'
-import { documentRenderAcceptedSchema, documentRenderStatusSchema, documentTemplateIdSchema, responseDocumentIdSchema, submissionIdSchema } from '@wrongform/builder-core/query'
+import { documentRenderAcceptedSchema, documentRenderFailureCodeSchema, documentRenderStatusSchema, documentTemplateIdSchema, responseDocumentIdSchema, submissionIdSchema } from '@wrongform/builder-core/query'
 import { WfError } from '@wrongform/kernel'
 import type { RateLimitRule, RequestContext, TenantContentRouter, WrongformKernel } from '@wrongform/kernel'
 import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
@@ -18,7 +18,9 @@ export function documentRenderRateLimit({ tenantId, actor }: Pick<RequestContext
   return tenantId && actor ? { namespace: 'document-render', subject: tenantId + ':' + actor.id, limit: 60, windowMs: 600_000 } : null
 }
 const originalDocument = v.strictObject({ submissionId: submissionIdSchema, templateId: documentTemplateIdSchema, version: v.number().int().positive() })
-const renderStatus = documentRenderStatusSchema.extend({ submissionId: submissionIdSchema })
+const renderStatus = documentRenderStatusSchema.extend({
+  submissionId: submissionIdSchema, failureCode: documentRenderFailureCodeSchema.nullable(),
+})
 
 interface DocumentRenderOptions {
   readonly kernel: Pick<WrongformKernel, 'events' | 'requests' | 'registries' | 'isCurrentPlugin'>
@@ -89,12 +91,12 @@ export function createDocumentRenderRoutes(options: DocumentRenderOptions): read
     async handler({ params }) {
       const id = responseDocumentIdSchema.parse(params.id)
       const status = await read(async (tx, scope, authority) => {
-        const [stored] = await tx.query(`SELECT id, status, submission_id AS "submissionId" FROM core.document_render_jobs
+        const [stored] = await tx.query(`SELECT id, status, failure_code AS "failureCode", submission_id AS "submissionId" FROM core.document_render_jobs
           WHERE tenant_id = $1 AND id = $2 AND requested_by = $3 AND requested_by_kind = $4`, [scope.tenantId, id, scope.actor.id, scope.actor.kind])
         if (!stored) throw new WfError('job.not_found', 'The document job was not found')
         const record = renderStatus.parse(stored)
         await requireDocumentSource(tx, scope, record.submissionId, false, authority)
-        return { id: record.id, status: record.status }
+        return { id: record.id, status: record.status, ...(record.failureCode && { failureCode: record.failureCode }) }
       })
       return jsonResponse(documentRenderStatusSchema.parse(status), 200, privateFileHeaders)
     },
