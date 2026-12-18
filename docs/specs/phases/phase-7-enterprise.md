@@ -5413,6 +5413,15 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: CSRF başlığı çereziyle eşleşen eski oturum bilgisiyle tekrar, 204 ve dört çerez temizleme başlığı döndürür. İlk oturum iptali tek denetim kaydı üretir. Eksik kimlik bilgisi, geçersiz CSRF ve diğer oturumların durumu korunur.
 - Doğrulama: Düzeltmeden önce eşzamanlı ikinci HTTP isteği 401 döndü. Düzeltmeden sonra iki paralel istek ve eski çerez adlarıyla üçüncü istek 204 döndü. İlk iptal tek denetim kaydı yazdı, diğer oturum açık kaldı ve kimlik bilgisi olmayan istek çerezleri temizlemedi. 11 gerçek PostgreSQL oturum testi geçti.
 
+### P7-T16hw — Çıkış isteği sürerken form düzenleyicisini gizle
+
+- [x] Durum
+- Bağımlılık: P7-T16hv
+- Referans: §2.2, ADR 1183, ADR 1526
+- Dosyalar: tam ekran düzenleyici kabuğu, yönetim mesajları ve Chromium testi
+- Kabul kriterleri: Yalnız çıkış onayından sonra düzenleyici içeriği gizlenir. Bekleme durumu ve istek hatası pencerede bildirilir. Başarısız istekten sonra tekrar denenebilir veya aynı taslağa dönülebilir. Başarılı istek mevcut giriş sayfası ve sekme bildirim akışını sürdürür.
+- Doğrulama: Chromium provası onay öncesinde düzenleyiciyi görür. Bekleyen ve iki kez başarısız olan isteklerde görünüm gizlendi. İptal aynı DOM öğesini ve kaydedilmemiş başlığı geri gösterdi. 18 hedefli yönetim testi geçti.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.

@@ -39,15 +39,23 @@ test.each([
   finally { dispose() }
 })
 
-test('editor sign-out requires confirmation and leaves the editor open when the request fails', async () => {
+test('editor sign-out conceals an open draft until the user returns after a failure', async () => {
   await page.viewport(390, 844)
-  const fetch = vi.fn<typeof globalThis.fetch>(async () => Response.json({ code: 'server.unavailable' }, { status: 503 }))
+  const unavailable = () => Response.json({ code: 'server.unavailable' }, { status: 503 })
+  let respond!: (response: Response) => void
+  const pending = new Promise<Response>(resolve => { respond = resolve })
+  const fetch = vi.fn<typeof globalThis.fetch>(async () => unavailable()).mockReturnValueOnce(pending)
   vi.stubGlobal('fetch', fetch)
-  const dispose = mount(<FullscreenFrame><main style={{ height: '150dvh' }}>Editor workspace</main></FullscreenFrame>)
+  const dispose = mount(<FullscreenFrame><main style={{ height: '150dvh' }}>
+    <label>Draft title<input /></label>
+  </main></FullscreenFrame>)
   try {
     const signOut = page.getByRole('button', { name: 'Sign out', exact: true })
     await expect.element(signOut).toBeVisible()
-    const viewport = page.getByRole('main').element().parentElement
+    const workspace = page.getByRole('main').element()
+    const viewport = workspace.parentElement
+    const title = page.getByRole('textbox', { name: 'Draft title' })
+    await title.fill('Unsaved draft title')
     const before = signOut.element().getBoundingClientRect().top
     viewport?.scrollTo(0, 600)
     expect(viewport?.scrollTop).toBeGreaterThan(0)
@@ -55,14 +63,25 @@ test('editor sign-out requires confirmation and leaves the editor open when the 
     await signOut.click()
     const dialog = page.getByRole('alertdialog')
     await expect.element(dialog).toBeVisible()
+    expect(workspace.getClientRects().length).toBeGreaterThan(0)
     await dialog.getByRole('button', { name: 'Cancel' }).click()
     await expect.element(dialog).not.toBeInTheDocument()
     expect(fetch).not.toHaveBeenCalled()
     await signOut.click()
     await dialog.getByRole('button', { name: 'Sign out', exact: true }).click()
+    await expect.element(dialog.getByRole('status')).toHaveTextContent('Signing out…')
+    expect(workspace.getClientRects()).toHaveLength(0)
+    await expect.element(dialog.getByRole('button', { name: 'Cancel' })).toBeDisabled()
+    respond(unavailable())
     await expect.element(dialog.getByRole('alert')).toBeVisible()
+    expect(workspace.getClientRects()).toHaveLength(0)
     expect(fetch).toHaveBeenCalledExactlyOnceWith('/api/v1/auth/logout', expect.objectContaining({ method: 'POST' }))
+    await dialog.getByRole('button', { name: 'Sign out', exact: true }).click()
+    await expect.element(dialog.getByRole('alert')).toBeVisible()
+    expect(fetch).toHaveBeenCalledTimes(2)
+    expect(workspace.getClientRects()).toHaveLength(0)
     await dialog.getByRole('button', { name: 'Cancel' }).click()
-    await expect.element(page.getByText('Editor workspace')).toBeVisible()
-  } finally { dispose() }
+    await expect.element(title).toHaveValue('Unsaved draft title')
+    expect(page.getByRole('main').element()).toBe(workspace)
+  } finally { respond(unavailable()); dispose() }
 })

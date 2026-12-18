@@ -679,6 +679,7 @@
   "navigation.backToWorkspace": "Çalışma alanına dön",
   "navigation.language": "Dil",
   "navigation.logout": "Çıkış yap",
+  "navigation.logoutPending": "Çıkış yapılıyor…",
   "navigation.confirmLogout": "WrongForm’dan çıkış yapılsın mı?",
   "navigation.editorLogoutDescription": "Çıkış yapmadan önce tamamlanmamış değişiklikleri kaydedin.",
   "navigation.organizationGroup": "Kuruluş",

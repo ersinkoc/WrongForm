@@ -90,33 +90,34 @@ export function FullscreenFrame({ children }: { readonly children: ReactNode }) 
   const { t } = useMessages()
   const client = useApi()
   const { busy, error, run } = useAction()
-  const [confirm, setConfirm] = useState(false)
-  const [signedOut, setSignedOut] = useState(false)
-  useEffect(() => { if (signedOut) window.location.replace(loginPath()) }, [signedOut])
-  if (signedOut) return null
+  const [signOut, setSignOut] = useState<'idle' | 'confirm' | 'requested' | 'complete'>('idle')
+  useEffect(() => { if (signOut === 'complete') window.location.replace(loginPath()) }, [signOut])
+  if (signOut === 'complete') return null
 
   return <div className={styles.editorFrame}>
     <header className={styles.editorBar}>
       <Brand documentNavigation />
-      <AlertDialog.Root open={confirm} onOpenChange={value => { if (!busy) setConfirm(value) }}>
+      <AlertDialog.Root open={signOut !== 'idle'} onOpenChange={value => { if (!busy) setSignOut(value ? 'confirm' : 'idle') }}>
         <AlertDialog.Trigger asChild><Button variant="secondary">{t('navigation.logout')}</Button></AlertDialog.Trigger>
-        <AlertDialog.Content className="grid gap-4" aria-busy={busy} onEscapeKeyDown={event => {
+        <AlertDialog.Content className="grid gap-4" onEscapeKeyDown={event => {
           if (busy) event.preventDefault()
         }}>
           <AlertDialog.Title>{t('navigation.confirmLogout')}</AlertDialog.Title>
           <AlertDialog.Description>{t('navigation.editorLogoutDescription')}</AlertDialog.Description>
-          <RequestError error={error} />
-          <div className="flex flex-wrap justify-end gap-2">
+          {busy && <p role="status">{t('navigation.logoutPending')}</p>}
+          {signOut === 'requested' && <RequestError error={error} />}
+          <div className="flex flex-wrap justify-end gap-2" aria-busy={busy}>
             <AlertDialog.Cancel asChild><Button variant="secondary" disabled={busy}>{t('settings.cancel')}</Button></AlertDialog.Cancel>
             <Button variant="danger" disabled={busy} onClick={() => void run(async () => {
+              setSignOut('requested')
               await revokeSession(client)
-              setSignedOut(true)
+              setSignOut('complete')
             })}>{t('navigation.logout')}</Button>
           </div>
         </AlertDialog.Content>
       </AlertDialog.Root>
     </header>
-    <div className={styles.editorViewport}>{children}</div>
+    <div className={styles.editorViewport} hidden={signOut === 'requested'}>{children}</div>
   </div>
 }
 
