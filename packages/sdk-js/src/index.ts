@@ -159,7 +159,8 @@ export function readFormJson(source: string): FormSchema | undefined {
 }
 
 export class WrongformApiError extends Error {
-  constructor(readonly status: number, readonly code: string, readonly requestId?: string, readonly issues: readonly WrongformFieldIssue[] = []) {
+  constructor(readonly status: number, readonly code: string, readonly requestId?: string,
+    readonly issues: readonly WrongformFieldIssue[] = [], readonly retryAfterSeconds?: number) {
     super(code)
     this.name = 'WrongformApiError'
   }
@@ -309,8 +310,11 @@ export function createWrongformRequest(options: WrongformClientOptions = {}) {
     const failure: unknown = await response.json().catch(() => null)
     const problem = problemSchema.safeParse(failure)
     const issues = problemIssuesSchema.safeParse(failure).data?.issues
+    const retryAfter = response.status === 429 ? response.headers.get('Retry-After') : null
+    const seconds = retryAfter !== null && /^\d+$/u.test(retryAfter) ? Number(retryAfter) : undefined
     throw new WrongformApiError(response.status, problem.success ? problem.data.code : 'http.failed',
-      problem.success ? problem.data.requestId : undefined, issues)
+      problem.success ? problem.data.requestId : undefined, issues,
+      seconds !== undefined && Number.isSafeInteger(seconds) ? seconds : undefined)
   }
 }
 

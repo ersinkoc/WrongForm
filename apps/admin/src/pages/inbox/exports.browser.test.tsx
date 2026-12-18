@@ -89,3 +89,40 @@ test('exports selected responses, follows progress and requests a fresh download
     await expect.element(trigger).toHaveFocus()
   } finally { root.unmount(); host.remove(); anchorClick.mockRestore(); vi.unstubAllGlobals() }
 })
+
+test('shows when manual export can be retried and preserves its selection and key', async () => {
+  const host = document.createElement('main')
+  document.body.append(host)
+  const root = createRoot(host)
+  const requests: { body: unknown; key: string | null }[] = []
+  const accepted = vi.fn()
+  vi.stubGlobal('fetch', vi.fn<typeof globalThis.fetch>(async (_input, init) => {
+    if (init?.method !== 'POST') return Response.json({ items: [], formats: ['csv', 'xlsx'], nextCursor: null })
+    requests.push({ body: JSON.parse(String(init.body)), key: new Headers(init.headers).get('idempotency-key') })
+    return requests.length === 1
+      ? Response.json({ code: 'rate_limited' }, { status: 429, headers: { 'Retry-After': '3' } })
+      : Response.json({ id: exportId, status: 'queued' }, { status: 202 })
+  }))
+  try {
+    flushSync(() => root.render(<I18nProvider i18n={createAdminI18n('en')}><TenantScope profile={profile}>
+      <ResponseExports formId={formId} ids={['sub_01']} columns={['number']} onRequested={accepted} />
+    </TenantScope></I18nProvider>))
+    await page.getByRole('button', { name: 'Export selection' }).click()
+    const dialog = page.getByRole('dialog', { name: 'Export responses' })
+    const csv = dialog.getByRole('radio', { name: /CSV/ })
+    const create = dialog.getByRole('button', { name: 'Create export' })
+    await csv.click()
+    await create.click()
+    const alert = dialog.getByRole('alert')
+    await expect.element(alert).toBeVisible()
+    expect(alert.element().textContent).toMatch(/Export limit reached\. Try again at [0-9]/u)
+    await expect.element(create).toBeDisabled()
+    await expect.element(csv).toBeChecked()
+    await expect.element(create, { timeout: 8_000 }).toBeEnabled()
+    expect(requests).toHaveLength(1)
+    await create.click()
+    await expect.poll(() => accepted.mock.calls).toEqual([[exportId]])
+    expect(requests[0]?.key).toBeTruthy()
+    expect(requests).toEqual([requests[0], requests[0]])
+  } finally { root.unmount(); host.remove(); vi.unstubAllGlobals() }
+})

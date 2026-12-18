@@ -888,6 +888,8 @@ Dışa aktarma isteği `{ id, status: 'queued' }` döndürür. `Idempotency-Key`
 
 Anlık dışa aktarma POST ucu, tüm form ve biçimleri kapsayan kuruluş ve kimlik başına 10 dakikada 12 istek kabul eder. Tekrarlar aynı bütçeye dahildir. Sınır aşıldığında `429 rate_limited` ve saniye cinsinden `Retry-After` döner. İş durumu, indirme ve zamanlanmış dışa aktarma ayrı akışlarını kullanır. Bkz. [ADR 1485](../adr/1485-bound-manual-response-export-requests.md).
 
+JS SDK, 429 yanıtındaki geçerli saniye değerini `WrongformApiError.retryAfterSeconds` olarak taşır. Gelen kutusu açık dışa aktarma penceresinde yerel yeniden deneme saatini gösterir. Saat geldiğinde kullanıcı kalan seçeneklerle yeniden gönderebilir. Girdi aynıysa işlem anahtarı korunur. Bkz. [ADR 1486](../adr/1486-show-the-export-retry-time.md).
+
 İsteğe bağlı çıktı temizliği, süresi dolan hazır çıktıyı güncel veritabanı atamasında doğrular ve iş geçmişini saklar. Atanmış hedefin dosya durumu ve denetim olayı aynı işlemde yazılır. Denetim birincil zincire işlenir. Bkz. [ADR 0444](../adr/0444-expired-export-object-cleanup.md) ve [ADR 1075](../adr/1075-prune-expired-exports-on-assigned-databases.md).
 
 Atanmış kuruluşun anlık dışa aktarma isteği, denemesi, tamamlanma olayı ve özel dosya kaydı yanıtların veritabanında tutulur. Birincil kuruluş, çalışma alanı, izin ve etkin biçimleri doğrular. Sürüm, dönüşüm betiği, yanıt ve arındırma geçmişi hedefte okunur. Atama değişiminden sonra eski iş durum veya çıktı yayımlayamaz. Bkz. [ADR 1070](../adr/1070-export-responses-on-assigned-databases.md).

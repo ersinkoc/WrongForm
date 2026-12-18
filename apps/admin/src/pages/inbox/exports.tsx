@@ -1,3 +1,4 @@
+import { WrongformApiError } from '@wrongform/sdk'
 import type { Cond, ExportFormat, QueryField, ResponseExport, ResponseExportRequest, ResponseExportsPage } from '@wrongform/sdk'
 import { Badge, Button, Checkbox, Dialog, Field, IconButton, RadioGroup, Select, Skeleton, Tabs } from '@wrongform/ui'
 import { CloseIcon, FileIcon } from '@wrongform/ui/icons'
@@ -63,7 +64,7 @@ function useExportHistory(formId: string, cursor: string | null, revision: numbe
 }
 
 function ExportDialog({ formId, ids, filter, columns, selectedExport, onRequested }: ExportOptions) {
-  const { t } = useMessages()
+  const { t, locale } = useMessages()
   const client = useApi()
   const action = useAction()
   const makeKey = useCreationKey()
@@ -79,6 +80,7 @@ function ExportDialog({ formId, ids, filter, columns, selectedExport, onRequeste
   const [focusId, setFocusId] = useState(selectedExport)
   const [tab, setTab] = useState('manual')
   const [visitedSchedules, setVisitedSchedules] = useState(false)
+  const [retryAt, setRetryAt] = useState<number | null>(null)
   const historyTitle = useId()
   const history = useExportHistory(formId, cursors.at(-1) ?? null, revision, focusId)
   const recent = history.kind === 'ready' ? history.value : undefined
@@ -87,8 +89,20 @@ function ExportDialog({ formId, ids, filter, columns, selectedExport, onRequeste
   const transformers = recent?.transformers ?? []
   const transformerMissing = transformer !== noTransformer && !transformers.some(({ id }) => id === transformer)
 
+  useEffect(() => {
+    if (retryAt === null) return
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const release = () => {
+      const delay = retryAt - Date.now()
+      if (delay <= 0) setRetryAt(null)
+      else timer = setTimeout(release, Math.min(delay, 2_147_483_647))
+    }
+    release()
+    return () => clearTimeout(timer)
+  }, [retryAt])
+
   function startExport() {
-    if (!format || transformerMissing) return
+    if (!format || transformerMissing || retryAt !== null) return
     const input: ResponseExportRequest = {
       format, ...(ids && { ids: [...ids] }), ...(filter && { filter }),
       ...(visibleColumns && columns.length && { columns: [...columns] }),
@@ -97,7 +111,14 @@ function ExportDialog({ formId, ids, filter, columns, selectedExport, onRequeste
       ...(transformer !== noTransformer && { transformer }),
     }
     void action.run(async () => {
-      const created = await client.createResponseExport(formId, input, makeKey([startNumber, input]))
+      const created = await client.createResponseExport(formId, input, makeKey([startNumber, input])).catch((failure: unknown) => {
+        if (!(failure instanceof WrongformApiError) || !failure.retryAfterSeconds) throw failure
+        const deadline = Date.now() + failure.retryAfterSeconds * 1_000
+        if (!Number.isFinite(new Date(deadline).getTime())) throw failure
+        setRetryAt(deadline)
+        return null
+      })
+      if (created === null) return
       setFocusId(created.id)
       onRequested?.(created.id)
       setStartNumber(number => number + 1)
@@ -142,7 +163,10 @@ function ExportDialog({ formId, ids, filter, columns, selectedExport, onRequeste
         </div>
       </details>
       <RequestError error={action.error} />
-      <Button className="justify-self-end" type="submit" disabled={action.busy || transformerMissing}>
+      {retryAt !== null && <p role="alert" className="m-0 text-sm text-(--wf-color-danger)">
+        {t('export.retryAt', { time: new Intl.DateTimeFormat(locale, { timeStyle: 'medium' }).format(retryAt) })}
+      </p>}
+      <Button className="justify-self-end" type="submit" disabled={action.busy || transformerMissing || retryAt !== null}>
         {t(action.busy ? 'export.creating' : 'export.create')}
       </Button>
     </form>}

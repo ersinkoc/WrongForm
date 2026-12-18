@@ -1689,6 +1689,14 @@ interface ThemeTokens {
 - Kabul kriterleri: Kullanıcı filtre veya seçili yanıtlarla biçim seçer, ilerlemeyi görür ve hazır çıktıyı indirir. Dosya geçmişinde uygun olmayan çıktının durumu görünür.
 - Doğrulama: Chromium seçili yanıt, biçim, ekler ve kolon seçenekleriyle iş oluşturdu. İşlenen yanıt ve hazır satır gösterildi, güncel indirme istendi ve dialog kapanınca odak geri döndü. İki gelen kutusu regresyonu geçti. Docker önizlemesinde çıktı tarayıcıdan indirildi ve iş bağlantısı 390 piksel mobil ekranda yeniden açıldı. Axe ihlali ve tarayıcı hatası görülmedi. `pnpm verify --maxWorkers=2` 2037 başarılı, 227 isteğe bağlı test atlandı.
 
+### P3-T10c2c2a — Dışa aktarma için yeniden deneme saatini göster
+- [x] Durum
+- Bağımlılık: P3-T10c2c2, P7-T16hc
+- Referans: §2.9, `07 §4.6`, ADR 1485, ADR 1486
+- Dosyalar: JS SDK istek hatası, dışa aktarma penceresi, İngilizce ve Türkçe çeviriler, SDK ve Chromium senaryoları
+- Kabul kriterleri: 429 yanıtında geçerli pozitif gecikmenin bitiş saati gösterilir. Pencere süre boyunca yeni işi engeller ve girişleri korur. Süre sonunda yalnız kullanıcı işlemi yeniden başlatır. Aynı girdiler aynı işlem anahtarını kullanır. Kullanılabilir gecikme yoksa mevcut hata gösterilir.
+- Doğrulama: SDK geçerli, eksik ve geçersiz gecikme başlıklarını sınadı. Chromium bitiş saatini, kapalı kayıt düğmesini, korunan biçimi ve elle tekrar gönderimde eşleşen gövde ile işlem anahtarını doğruladı. 54 hedefli test, genel `pnpm verify` kapsamında 3.392 test ve ayrı konteynerdeki üç eklenti CLI testi geçti.
+
 ### P3-T10c2c3 — Hazır çıktının bildirilmesi
 - [x] Durum
 - Bağımlılık: P3-T10c2c2, P3-T11c

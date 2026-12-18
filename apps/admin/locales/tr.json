@@ -300,6 +300,7 @@
   "export.bom": "CSV için UTF-8 işareti ekle",
   "export.create": "Çıktı oluştur",
   "export.creating": "Dışa aktarma başlatılıyor…",
+  "export.retryAt": "Dışa aktarma sınırına ulaştınız. Saat {time} itibarıyla tekrar deneyin.",
   "export.history": "Çıktı geçmişi",
   "export.empty": "Henüz çıktı yok.",
   "export.unavailable": "Yayımlanmış formlarda, dosya deposu ve dışa aktarma eklentisi etkinken çıktı oluşturabilirsin.",

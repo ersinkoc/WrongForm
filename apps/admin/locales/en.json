@@ -300,6 +300,7 @@
   "export.bom": "Add a UTF-8 marker for CSV",
   "export.create": "Create export",
   "export.creating": "Starting export…",
+  "export.retryAt": "Export limit reached. Try again at {time}.",
   "export.history": "Export history",
   "export.empty": "No exports yet.",
   "export.unavailable": "Exports are available for published forms when file storage and the export plugin are enabled.",

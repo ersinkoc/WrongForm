@@ -545,6 +545,23 @@ test('paginates lazily and rejects a repeated server cursor', async () => {
   expect(load.mock.calls).toContainEqual(['opaque+/=', undefined])
 })
 
+test.each([
+  { status: 429, header: '12', seconds: 12 },
+  { status: 429, header: '0', seconds: 0 },
+  { status: 429, header: undefined, seconds: undefined },
+  { status: 429, header: '1.5', seconds: undefined },
+  { status: 429, header: '9007199254740992', seconds: undefined },
+  { status: 503, header: '12', seconds: undefined },
+])('exposes an integer rate-limit delay from $status with header $header', async ({ status, header, seconds }) => {
+  const fetch = vi.fn<typeof globalThis.fetch>(async () => Response.json({ code: 'rate_limited' }, {
+    status, ...(header !== undefined && { headers: { 'Retry-After': header } }),
+  }))
+  const client = createWrongformClient({ fetch })
+  await expect(client.createResponseExport(newId('frm'), { format: 'csv' }, 'export-fixture'))
+    .rejects.toMatchObject({ status, code: 'rate_limited', retryAfterSeconds: seconds })
+  expect(fetch).toHaveBeenCalledOnce()
+})
+
 test('creates and downloads a response export within the configured tenant origin', async () => {
   const formId = newId('frm')
   const exportId = newId('exp')
