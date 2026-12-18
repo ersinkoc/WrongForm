@@ -35,11 +35,12 @@ async function ownedBatch(tx: SqlExecutor, scope: FormScope, batchId: string, au
   return record
 }
 
-export function createDocumentBatchRoutes({ kernel, storage, masterKey, publicUrl, content }: {
+export function createDocumentBatchRoutes({ kernel, storage, masterKey, publicUrl, content, pdfWorkerRendering = false }: {
   readonly kernel: Pick<WrongformKernel, 'events' | 'requests' | 'registries' | 'isCurrentPlugin'>
   readonly storage: UploadStorageSelection | undefined
   readonly masterKey: Uint8Array
   readonly publicUrl: string
+  readonly pdfWorkerRendering?: boolean
   readonly content?: Pick<TenantContentRouter, 'read' | 'write'>
 }): readonly HttpRoute[] {
   const withReadScope = withFormReadScope(kernel, content)
@@ -79,7 +80,7 @@ export function createDocumentBatchRoutes({ kernel, storage, masterKey, publicUr
       return replayCreation(tx, { tenantId: scope.tenantId, actorId: scope.actor.id, operation: 'document.batch' },
         request.headers.get('idempotency-key'), [canonicalJsonHash(input)], documentBatchAcceptedSchema, async () => {
           if (!storage) throw new WfError('plugin.unavailable', 'Private document storage is unavailable')
-          return queueDocumentBatch(tx, kernel, scope, form, input, authority)
+          return queueDocumentBatch(tx, kernel, scope, form, input, authority, pdfWorkerRendering)
         })
     })
     return jsonResponse(accepted, 202, { ...privateFileHeaders, Location: '/api/v1/document-batches/' + accepted.id })

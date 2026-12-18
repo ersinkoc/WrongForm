@@ -115,7 +115,7 @@ spec:
           readinessProbe:
             {{- include "wrongform.workerProbe" $ | nindent 12 }}
           {{- end }}
-          {{- if or $render $.Values.installation.requireDatabaseTls }}
+          {{- if or $.Values.renderer.enabled $.Values.installation.requireDatabaseTls }}
           env:
             {{- if $.Values.installation.requireDatabaseTls }}
             - name: WRONGFORM_DATABASE_TLS_REQUIRED
@@ -126,6 +126,9 @@ spec:
               value: http://renderer:3000
             - name: WRONGFORM_PDF_RENDERER_TOKEN_FILE
               value: /run/wrongform-renderer/token
+            {{- else if $.Values.renderer.enabled }}
+            - name: WRONGFORM_PDF_WORKER_RENDERING
+              value: "true"
             {{- end }}
           {{- end }}
           volumeMounts:

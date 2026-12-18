@@ -371,6 +371,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
     signal?.throwIfAborted()
     const config = parseWrongformConfig(options.config)
     const httpOptions = config.mode === 'worker' ? null : http
+    const pdfWorkerRendering = config.mode === 'api' && config.pdfWorkerRendering === true
     if (httpOptions === undefined) throw new WfError('validation.server_http', 'HTTP mode requires the admin and browser distributions')
     const tls = httpOptions && config.httpTls ? await loadHttpListenerTls(config.httpTls) : undefined
     const masterKey = Buffer.from(config.masterKey, 'base64')
@@ -718,7 +719,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
           const handler = kernel.services.use('mcp.streamable-http')
           if (typeof handler === 'function') return handler as McpTransport
         }, resolveInstallationOrigin, options.tenantContent, {
-          gateway: tenantAi, draftReviewKey: masterKey, documentStorageAvailable: storage !== undefined,
+          gateway: tenantAi, draftReviewKey: masterKey, documentStorageAvailable: storage !== undefined, pdfWorkerRendering,
           workflow: { authenticateMember: createSessionAuthenticator({ sessions, resolvePermissions, tenantSso }), invoke: invokeWorkflowStep },
           ...(responseRetentionMaxDays !== undefined && { maximumNewRuleDays: responseRetentionMaxDays }),
         }) : []
@@ -770,7 +771,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
           createPaymentWebhookRoute({ database, kernel, ...(options.tenantContent && { content: options.tenantContent }) }),
           createRespondentPaymentIntentRoute({ database, kernel, secretKeys, contactKeys: responseKeys, publicUrl: new URL(config.publicUrl),
             ...(options.tenantContent && { content: options.tenantContent }) }),
-          createRespondentSubmitRoute({ database, kernel, masterKey, paymentKeys: secretKeys, protection: responseValues, contactKeys: responseKeys, publicUrl: new URL(config.publicUrl), documentsAvailable: storage !== undefined,
+          createRespondentSubmitRoute({ database, kernel, masterKey, paymentKeys: secretKeys, protection: responseValues, contactKeys: responseKeys, publicUrl: new URL(config.publicUrl), documentsAvailable: storage !== undefined, pdfWorkerRendering,
             ...(config.security.confirmationRedirectOrigins && { confirmationRedirectOrigins: config.security.confirmationRedirectOrigins }),
             ...(submissionGuard && { guard: submissionGuard }), ...(telemetry && { rejectedSpam: telemetry.rejectSubmissionSpam }),
             ...(options.tenantContent && { content: options.tenantContent }) }),
@@ -817,13 +818,13 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
           ...createResponseExportRoutes({ kernel, storage, masterKey, publicUrl: config.publicUrl,
             ...(options.tenantContent && { content: options.tenantContent }) }),
           createDocumentDraftPreviewRoute(kernel, storage, options.tenantContent), createDocumentDraftTemplateOptionsRoute(kernel, options.tenantContent),
-          ...createDocumentReadRoutes({ kernel, storage, masterKey, publicUrl: config.publicUrl,
+          ...createDocumentReadRoutes({ kernel, storage, masterKey, publicUrl: config.publicUrl, pdfWorkerRendering,
             ...(options.tenantContent && { content: options.tenantContent }) }),
           ...createDocumentTemplateRoutes(kernel, storage, options.tenantContent), createPublishedTemplatePreviewRoute(kernel, storage, options.tenantContent), createDocumentPdfElementsRoute(kernel, options.tenantContent),
           createDocumentSigningProvidersRoute(kernel, options.tenantContent),
-          ...createDocumentRenderRoutes({ kernel, storageAvailable: storage !== undefined,
+          ...createDocumentRenderRoutes({ kernel, storageAvailable: storage !== undefined, pdfWorkerRendering,
             ...(options.tenantContent && { content: options.tenantContent }) }),
-          ...createDocumentBatchRoutes({ kernel, storage, masterKey, publicUrl: config.publicUrl,
+          ...createDocumentBatchRoutes({ kernel, storage, masterKey, publicUrl: config.publicUrl, pdfWorkerRendering,
             ...(options.tenantContent && { content: options.tenantContent }) }),
           ...createDocumentVerifyRoutes(database, storage && { storage, masterKey, requests: kernel.requests }, options.tenantContent),
           ...createExportScheduleRoutes({ kernel, clock: queue, storageAvailable: storage !== undefined,

@@ -90,7 +90,8 @@ async function exerciseBatch(pool: DatabasePool, authority: DatabasePool) {
       security: { requests: kernel.requests, publicUrl, authenticate: createTenantAuthenticator({
         database, sessions, resolvePermissions,
       }) },
-      rateLimiter: createRateLimiter(database, { secret: masterKey }), routes: createDocumentBatchRoutes(options),
+      rateLimiter: createRateLimiter(database, { secret: masterKey }),
+      routes: createDocumentBatchRoutes({ ...options, pdfWorkerRendering: pool !== authority }),
     })
     const request = (path: string, headers: Record<string, string> = { cookie }, method = 'GET') =>
       app.fetch(new Request(new URL(path, publicUrl), { headers, method }))
@@ -101,7 +102,8 @@ async function exerciseBatch(pool: DatabasePool, authority: DatabasePool) {
     const valid = { formId, submissionIds: [second, first], merge: true }
     expect((await queue({ ...valid, submissionIds: [first, first] }, 'duplicate')).status).toBe(422)
     expect((await queue({ ...valid, submissionIds: [first, newId('sub')] }, 'unknown')).status).toBe(404)
-    const accepted = await queue(valid, 'merge')
+    const apiRenderer = pool !== authority ? vi.spyOn(kernel.registries.pdfRenderers, 'get').mockReturnValue(undefined) : undefined
+    const accepted = await queue(valid, 'merge').finally(() => apiRenderer?.mockRestore())
     expect(accepted.status, await accepted.clone().text()).toBe(202)
     const { id: batchId, total } = documentBatchAcceptedSchema.parse(await accepted.json())
     expect(total).toBe(2)

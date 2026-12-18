@@ -43,7 +43,7 @@ function closedLink(): never {
 }
 
 export function createRespondentSubmitRoute({ database, kernel, masterKey, publicUrl, confirmationRedirectOrigins = [],
-  guard, rejectedSpam, documentsAvailable = false, protection, contactKeys, content, paymentKeys }: {
+  guard, rejectedSpam, documentsAvailable = false, pdfWorkerRendering = false, protection, contactKeys, content, paymentKeys }: {
   readonly database: DatabasePools
   readonly kernel: SubmissionKernel
   readonly masterKey: Uint8Array
@@ -52,6 +52,7 @@ export function createRespondentSubmitRoute({ database, kernel, masterKey, publi
   readonly guard?: FormSubmissionGuard
   readonly rejectedSpam?: () => void
   readonly documentsAvailable?: boolean
+  readonly pdfWorkerRendering?: boolean
   readonly contactKeys?: ContactKeys
   readonly paymentKeys?: SecretKeyRing
   readonly protection?: Pick<ReturnType<typeof createProtectedResponseValues>, 'seal'>
@@ -179,7 +180,7 @@ export function createRespondentSubmitRoute({ database, kernel, masterKey, publi
         const recipient = documentsAvailable && receiptRecipient(respondent.form.schema, result.values, saved.respondentEmail, respondent.verified.email)
         const emailEventId = recipient && recipient.verified && recipient.settings.includePdf ? saved.eventId : undefined
         const queued = documentsAvailable && (publicDownload || emailEventId !== undefined) && await queueRespondentReceiptDocument({
-          tx, authority, kernel, respondent, submissionId: saved.id, now: commitTime,
+          tx, authority, kernel, respondent, submissionId: saved.id, now: commitTime, pdfWorkerRendering,
           purpose: { publicDownload, ...(emailEventId && { emailEventId }) },
         })
         const renderedReceipt = { submissionId: saved.id, number: saved.number, confirmation, editable: saved.editable,

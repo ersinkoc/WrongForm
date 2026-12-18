@@ -28,7 +28,7 @@ function pageRequest(request: Request, { limit, cursor }: McpFormListInput) {
 
 export function createMcpRoutes(kernel: McpHost, transport: () => McpTransport | undefined,
   resolveOrigin: () => Promise<URL>, content?: Pick<TenantContentRouter, 'read'> & Partial<Pick<TenantContentRouter, 'write'>>,
-  options: McpAuthoringOptions & { readonly documentStorageAvailable?: boolean; readonly workflow?: McpWorkflowOptions } = {}): readonly HttpRoute[] {
+  options: McpAuthoringOptions & { readonly documentStorageAvailable?: boolean; readonly pdfWorkerRendering?: boolean; readonly workflow?: McpWorkflowOptions } = {}): readonly HttpRoute[] {
   const withScope = withFormScope(kernel)
   const list = createFormList(kernel, content)
   const getForm = createMcpFormSnapshots(kernel, content)
@@ -38,7 +38,8 @@ export function createMcpRoutes(kernel: McpHost, transport: () => McpTransport |
   const workflow = options.workflow && createMcpWorkflowTasks(kernel, options.workflow.invoke, content, writable)
   const updateSubmission = !content || writable ? createMcpSubmissionUpdater(kernel, writable) : undefined
   const queueDocument = options.documentStorageAvailable && (!content || writable)
-    ? createDocumentRenderRequest({ kernel, storageAvailable: true, ...(writable && { content: writable }) }) : undefined
+    ? createDocumentRenderRequest({ kernel, storageAvailable: true, pdfWorkerRendering: options.pdfWorkerRendering === true,
+      ...(writable && { content: writable }) }) : undefined
   const authoring = !content || writable ? createMcpFormAuthoring(kernel, writable, options) : undefined
   const edits = authoring && options.draftReviewKey && createMcpFormEdits(kernel, options.draftReviewKey, writable)
 

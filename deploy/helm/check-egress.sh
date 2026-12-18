@@ -26,6 +26,22 @@ printf '%s\n' "$worker" | grep -Fq 'cidr: 192.0.2.0/28'
 printf '%s\n' "$worker" | grep -Fq 'app.kubernetes.io/component: renderer'
 printf '%s\n' "$worker" | grep -Fq 'port: 3000'
 
+if printf '%s\n' "$default" | grep -Fq 'WRONGFORM_PDF_WORKER_RENDERING'; then
+  printf '%s\n' 'The chart enabled queued PDF rendering without a renderer.' >&2
+  exit 1
+fi
+applications=$(helm template egress-fixture "$chart" --set renderer.enabled=true --show-only templates/application.yaml)
+api_app=$(printf '%s\n' "$applications" | awk '/^  name: egress-fixture-api$/ { print_doc=1 } /^---$/ { print_doc=0 } print_doc')
+worker_app=$(printf '%s\n' "$applications" | awk '/^  name: egress-fixture-worker$/ { print_doc=1 } /^---$/ { print_doc=0 } print_doc')
+printf '%s\n' "$api_app" | grep -Fq 'WRONGFORM_PDF_WORKER_RENDERING'
+printf '%s\n' "$worker_app" | grep -Fq 'WRONGFORM_PDF_RENDERER_ORIGIN'
+printf '%s\n' "$worker_app" | grep -Fq 'WRONGFORM_PDF_RENDERER_TOKEN_FILE'
+if printf '%s\n' "$api_app" | grep -Eq 'WRONGFORM_PDF_RENDERER_|mountPath: /run/wrongform-renderer' ||
+   printf '%s\n' "$worker_app" | grep -Fq 'WRONGFORM_PDF_WORKER_RENDERING'; then
+  printf '%s\n' 'PDF worker transport and API queue settings must remain in their deployment.' >&2
+  exit 1
+fi
+
 reject_rules() {
   if helm template egress-fixture "$chart" --set api.egress.enabled=true \
     --set-json "api.egress.rules=$1" >/dev/null 2>&1; then

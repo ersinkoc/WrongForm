@@ -132,6 +132,7 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 ### 2.8 Dağıtım ve operasyon
 
 - **Helm chart:** `api`, `worker`, `renderer` Deployment'ları; HPA (CPU + kuyruk derinliği metriği), PDB, NetworkPolicy (renderer sadece worker'dan erişilebilir), harici Postgres ve depolama, Secret'lar, ServiceMonitor.
+- Renderer etkin olduğunda Helm, API sürecine işçinin PDF üretebildiğini bildirir. API, etkin ve güncel PDF eklentisini kuruluş kapsamında doğrulayıp mevcut belge kuyruğuna yazar. Renderer taşıması ve sırrı worker'da kalır. [ADR 1594](../../adr/1594-queue-pdfs-from-split-api.md)
 - **Sıfır kesintili güncelleme politikası:** migration'lar genişlet/daralt (expand/contract) kuralına uyar: bir sürüm N, N−1 koduyla uyumlu şema bırakmalıdır. `tooling/migration-lint`: kolon silme/yeniden adlandırma, NOT NULL ekleme (varsayılansız), tip daraltma içeren migration'ları "contract" etiketi olmadan reddeder.
 - **Helm yükseltme provası:** İki paketlenmiş imajı ayrı bir Kind namespace'inde çalıştırır. Yükseltme boyunca Kubernetes Service üzerinden hazırlık ve giriş belgesini ölçer. Önceki podlar kapanınca aday API ve worker hazırlığını, ölçüm raporunu, mevcut kuruluş oturumunu ve yeniden parola girişini doğrular. Bkz. [ADR 1279](../../adr/1279-repeat-helm-availability-smoke.md) ve [ADR 1580](../../adr/1580-prove-management-sign-in-across-helm-upgrades.md).
 - **Yedekleme:** `wrongform backup create` (pg_dump özel format + depolama nesne listesi manifest'i + sürüm bilgisi), `backup restore` (boş hedefe), `backup verify` (geçici veritabanına geri yükleyip sayım ve audit zinciri doğrulaması). Oluşturma komutu `wrongform backup create --database-url-file <yol> --output <yeni-dizin>` biçimindedir. Bkz. [ADR 0916](../../adr/0916-postgresql-backup-snapshot.md).
@@ -2920,6 +2921,15 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Dosyalar: Kind yükseltme provası ve belge istekleri
 - Kabul kriterleri: İsteğe bağlı renderer imajıyla aynı sentetik kuruluş, oturumsuz istek reddini, yetkili taslak PNG önizlemesini, belge işinin kabulünü ve işçinin ürettiği özel PDF'yi doğrular. Mevcut Helm ağ kurallarında başarısız olan istekler ayrı durum kodlarıyla raporlanır. Renderer verilmediğinde mevcut yükseltme provası çalışır.
 - Doğrulama: Standart Kind yükseltmesinde 370 istek hatasız tamamlandı. Renderer'lı provada oturumsuz istekler 401, yetkili önizleme ve iş kuyruğu 503 döndü. Yerel renderer ayrıca Chromium'un sandbox başlatamadığını bildirdi. Başarılı PNG ve PDF akışının raporlanması sentetik yanıtlarla sınandı. Tam belge kabulü P7-T14h kapsamında açık.
+
+### P7-T14hb — Ayrı API sürecinden PDF işlerini kuyruğa al
+
+- [x] Durum
+- Bağımlılık: P7-T14a, P7-T14ha, P4-T05
+- Referans: §2.8, Faz 4 §2.8, ADR 0477, ADR 1594
+- Dosyalar: kurulum yapılandırması, Helm, belge istemleri ve PostgreSQL işçi provası
+- Kabul kriterleri: Renderer taşıması olmayan API, yapılandırılmış işçi için normal, yeniden üretim, toplu, makbuz ve MCP üzerinden gelen PDF işlerini kabul edebilir. Kurulu ve etkin sağlayıcı sürümü, kuruluş yetkisi ve özel depolama denetimleri uygulanır. İşçi işi üretir ve çıktı aynı kapsamda okunur.
+- Doğrulama: Kind'da paketlenmiş ayrı API ve worker kurulumunda yetkili PDF isteği 202, oturumsuz istek 401 döndü. PostgreSQL provasında işçi ayrı kayıt defteriyle PDF'yi tamamladı. Yeniden üretim, toplu üretim, makbuz, MCP ve devre dışı sağlayıcı senaryoları geçti. Kind taslak önizlemesi 503 döndü ve P7-T14h açık kaldı.
 
 ### P7-T15 — Yedekleme ve geri yükleme
 - [x] Durum

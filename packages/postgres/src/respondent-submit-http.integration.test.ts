@@ -595,7 +595,7 @@ runInPostgres('releases a ready PDF only to the same respondent session with a l
   })
 })
 
-runInPostgres('serves an assigned receipt only while its session and primary workspace remain available', { timeout: 25_000 }, async () => {
+runInPostgres('queues a receipt without API renderer access and serves it within the assigned session and workspace', { timeout: 25_000 }, async () => {
   await withTestDatabase(async ({ pool: source }) => {
     await withTestDatabase(async ({ pool: target }) => {
       const directory = await mkdtemp(join(tmpdir(), 'wrongform-assigned-receipt-'))
@@ -627,18 +627,22 @@ runInPostgres('serves an assigned receipt only while its session and primary wor
           security: { requests: kernel.requests, authenticate() { throw new Error('Public forms do not use a management session') } },
           rateLimiter: createRateLimiter(database, { secret: masterKey }), routes: [
             ...createRespondentReceiptDocumentRoutes(options),
-            createRespondentSubmitRoute({ database, kernel, publicUrl, masterKey, documentsAvailable: true, content, guard: () => 'allow' }),
+            createRespondentSubmitRoute({ database, kernel, publicUrl, masterKey, documentsAvailable: true, pdfWorkerRendering: true, content, guard: () => 'allow' }),
           ],
         })
         const submit = () => app.fetch(new Request(new URL(`/api/public/v1/sessions/${first.session.id}/submit`, publicUrl), {
           method: 'POST', headers: { authorization: 'Bearer ' + first.token, 'content-type': 'application/json', 'idempotency-key': 'assigned-receipt' },
           body: JSON.stringify(requestBody({ answer_0: 'Private receipt' }, [])),
         }))
-        const accepted = await submit()
+        const submitWithoutRenderer = async () => {
+          const apiRenderer = vi.spyOn(kernel.registries.pdfRenderers, 'get').mockReturnValue(undefined)
+          try { return await submit() } finally { apiRenderer.mockRestore() }
+        }
+        const accepted = await submitWithoutRenderer()
         expect(accepted.status).toBe(200)
         const result = receipt.parse(await accepted.json())
         expect(result.receiptPdf).toBe(true)
-        expect(await (await submit()).json()).toMatchObject(result)
+        expect(await (await submitWithoutRenderer()).json()).toMatchObject(result)
         const { submissionId } = result
         expect(await source.query('SELECT id FROM core.document_render_jobs WHERE tenant_id = $1', [tenantId])).toEqual([])
         const status = `/api/public/v1/sessions/${first.session.id}/receipts/${submissionId}/document`

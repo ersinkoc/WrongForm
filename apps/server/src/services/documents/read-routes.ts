@@ -21,7 +21,7 @@ import { activeSource, authorizeDocumentWorkspace, documentJoin, findDocument, s
 import { readDocumentTemplate } from './document-template.js'
 import { isDocumentPdf } from './pdf-bytes.js'
 import { printImagePixels } from './print-image-size.js'
-import { resolveDocumentProvider } from './render-jobs.js'
+import { canQueueDocumentRender, resolveDocumentProvider } from './render-jobs.js'
 
 const documentId = responseDocumentIdSchema
 const documentPath = '/api/v1/documents/{id}'
@@ -44,11 +44,12 @@ const responseGenerationScope = v.strictObject({
 const metadataColumns = `d.id, s.id AS "submissionId", t.name AS "templateName", d.template_version AS "templateVersion",
   d.created_at AS "createdAt", d.revoked_at AS "revokedAt", f.adapter`
 
-export function createDocumentReadRoutes({ kernel, storage, masterKey, publicUrl, content }: {
+export function createDocumentReadRoutes({ kernel, storage, masterKey, publicUrl, content, pdfWorkerRendering = false }: {
   readonly kernel: Pick<WrongformKernel, 'events' | 'requests' | 'registries' | 'isCurrentPlugin'>
   readonly storage: UploadStorageSelection | undefined
   readonly masterKey: Uint8Array
   readonly publicUrl: string
+  readonly pdfWorkerRendering?: boolean
   readonly content?: Pick<TenantContentRouter, 'read' | 'write'>
 }): readonly HttpRoute[] {
   const read = withFormReadScope(kernel, content)
@@ -67,7 +68,7 @@ export function createDocumentReadRoutes({ kernel, storage, masterKey, publicUrl
         const template = await readDocumentTemplate(tx, kernel, tenantId, source.formId, source.defaultTemplateId, undefined, authority)
         if (template.kind === 'overlay') return true
       }
-      return Boolean(await resolveDocumentProvider(authority, kernel, tenantId))
+      return await canQueueDocumentRender(authority, kernel, tenantId, pdfWorkerRendering)
     } catch (error) {
       if (error instanceof WfError && (error.code === 'plugin.unavailable' || error.code === 'documents.not_found'
         || error.code === 'validation.document_template')) return false

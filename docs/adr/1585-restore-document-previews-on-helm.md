@@ -10,6 +10,9 @@ cannot render authorized document previews or resolve the provider when
 accepting a document request. The Compose application runs both roles
 in a single process and can reach the renderer.
 
+ADR 1594 restores queued document requests while retaining worker-only
+transport. This decision still covers the synchronous preview path.
+
 ## Decision
 
 With explicit approval, permit the API pod of the same Helm release to reach

@@ -320,7 +320,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('publishes and archives
   })
 })
 
-test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('renders assigned PDFs with primary authority and keeps the code on a retry', { timeout: 25_000 }, async () => {
+test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('queues assigned PDFs from a split API and keeps the code on a worker retry', { timeout: 25_000 }, async () => {
   await withTestDatabase(async ({ pool: source }) => {
     await withTestDatabase(async ({ pool: target, url }) => {
       await Promise.all([runCoreMigrations(source), runCoreMigrations(target)])
@@ -361,27 +361,31 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('renders assigned PDFs 
       const kernel = await createWrongformKernel({ directory, database: primary, plugins: [], hookLogger: { warn() {}, error() {} } })
       const queue = new PostgresJobQueue(url, () => {})
       let stop: (() => Promise<void>) | undefined
+      let stopApiKernel: (() => Promise<void>) | undefined
       try {
         const database = identityDatabase(target)
         const storage = { name: 'local', driver: createLocalStorage(directory) }
         const bytes = Buffer.from('%PDF-1.7\nAssigned render fixture\n%%EOF\n')
         const render = vi.fn<(input: unknown) => Promise<Uint8Array>>(async () => bytes)
         kernel.registries.pdfRenderers.registerForReload('pdf-chromium', { name: 'chromium', configSchema: v.strictObject({}), render })
-        const routeKernel = { ...kernel, isCurrentPlugin: (plugin: string, candidate: string | null) =>
-          plugin === 'pdf-chromium' && candidate === 'fixture-pdf' }
+        const apiKernel = await createWrongformKernel({ directory, database: primary, plugins: [], hookLogger: { warn() {}, error() {} } })
+        stopApiKernel = () => apiKernel.stop()
+        const isCurrentPlugin = (plugin: string, candidate: string | null) => plugin === 'pdf-chromium' && candidate === 'fixture-pdf'
+        const routeKernel = { ...apiKernel, isCurrentPlugin }
+        expect(routeKernel.registries.pdfRenderers.get('pdf-chromium/chromium')).toBeUndefined()
         const publicUrl = 'https://fallback.example.test'
         const content: Pick<TenantContentRouter, 'read' | 'write'> = {
           read: (id, _, run) => database.withTenant(id, run, { snapshot: true }),
           write: (id, _, run) => database.withTenant(id, run),
         }
-        const generation = { kernel: routeKernel, storageAvailable: true, content }
+        const generation = { kernel: routeKernel, storageAvailable: true, content, pdfWorkerRendering: true }
         const sessions = createIdentitySessions(primary, { masterKey })
         const authorization = kernel.authorization ?? expect.unreachable()
         const app = createHttpApp({ version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
-          security: { requests: kernel.requests, publicUrl, authenticate: createTenantAuthenticator({ database: primary, sessions,
+          security: { requests: apiKernel.requests, publicUrl, authenticate: createTenantAuthenticator({ database: primary, sessions,
             resolvePermissions: authorization.resolvePermissions }) },
           rateLimiter: createRateLimiter(primary, { secret: masterKey }),
-          routes: [...createDocumentReadRoutes({ kernel: routeKernel, storage, masterKey, publicUrl, content }), ...createDocumentRenderRoutes(generation),
+          routes: [...createDocumentReadRoutes({ ...generation, storage, masterKey, publicUrl }), ...createDocumentRenderRoutes(generation),
             ...createDocumentVerifyRoutes(primary, undefined, content)] })
         const collection = `/api/v1/submissions/${submissionId}/documents`
         const get = (path: string) => app.fetch(new Request(publicUrl + path, { headers: { cookie } }))
@@ -398,8 +402,9 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('renders assigned PDFs 
         expect(await (await get(collection)).json()).toMatchObject({ generationAvailable: true })
         await source.query("UPDATE core.tenant_plugins SET enabled = false WHERE tenant_id = $1 AND plugin_id = 'pdf-chromium'", [tenantId])
         expect(await (await get(collection)).json()).toMatchObject({ generationAvailable: false })
+        expect((await post(collection, 'assigned-disabled-provider', { templateId })).status).toBe(503)
         await source.query("UPDATE core.tenant_plugins SET enabled = true WHERE tenant_id = $1 AND plugin_id = 'pdf-chromium'", [tenantId])
-        const worker = createDocumentRenderJob({ database, kernel: routeKernel, storage, publicUrl, assignment: { primary, tenantId, reference } })
+        const worker = createDocumentRenderJob({ database, kernel: { ...kernel, isCurrentPlugin }, storage, publicUrl, assignment: { primary, tenantId, reference } })
         const work = { tenantId, documentId }
         const signal = new AbortController().signal
         const status = () => target.query('SELECT status FROM core.document_render_jobs WHERE tenant_id = $1 AND id = $2', [tenantId, documentId])
@@ -450,6 +455,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('renders assigned PDFs 
       } finally {
         await stop?.()
         await queue.close()
+        await stopApiKernel?.()
         await kernel.stop()
         await rm(directory, { recursive: true, force: true })
       }

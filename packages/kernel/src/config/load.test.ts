@@ -38,6 +38,14 @@ test('loads the configured renderer token from a private file', async () => {
     .rejects.toMatchObject({ code: 'validation.wrongform_config_env' })
 })
 
+test('enables queued PDF rendering without configuring a renderer connection', async () => {
+  const env = { ...minimumEnv, WRONGFORM_MODE: 'api', WRONGFORM_PDF_WORKER_RENDERING: 'true' }
+  const config = await loadWrongformConfig({ directory, env })
+  expect(config).toMatchObject({ mode: 'api', pdfWorkerRendering: true })
+  expect(config).not.toHaveProperty('pdfRenderer')
+  await expect(loadWrongformConfig({ directory, env: minimumEnv })).resolves.not.toHaveProperty('pdfWorkerRendering')
+})
+
 test('loads a private CA path for the approved HTTPS renderer', async () => {
   const caFile = join(directory, 'renderer-ca.pem')
   const token = 'synthetic-only-renderer-config-token'

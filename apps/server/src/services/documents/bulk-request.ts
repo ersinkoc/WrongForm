@@ -11,7 +11,7 @@ import { effectivePluginInstallations } from '../plugins/effective-installations
 import { submissionRevisionSchema } from '../submissions/metadata.js'
 import { currentSubmissionQueryCatalog } from '../submissions/query-catalog.js'
 import { compileSubmissionQuery, setSubmissionQueryTimeout } from '../submissions/query-compiler.js'
-import { resolveDocumentProvider } from './render-jobs.js'
+import { canQueueDocumentRender } from './render-jobs.js'
 import { chooseDocumentTemplate } from './render-request.js'
 
 type DocumentBatchForm = Awaited<ReturnType<typeof loadForm>>
@@ -46,7 +46,7 @@ async function selectSources(tx: SqlExecutor, kernel: DocumentBatchKernel, tenan
 }
 
 export async function queueDocumentBatch(tx: OutboxTransaction, kernel: DocumentBatchKernel, scope: FormScope, form: DocumentBatchForm,
-  input: DocumentBatchInput, authority: SqlExecutor = tx) {
+  input: DocumentBatchInput, authority: SqlExecutor, pdfWorkerRendering: boolean) {
   const { tenantId, actor, locale, now } = scope
   const { id: formId, workspaceId, currentVersionId } = form
   await setSubmissionQueryTimeout(tx)
@@ -57,7 +57,7 @@ export async function queueDocumentBatch(tx: OutboxTransaction, kernel: Document
   `, [tenantId, formId, currentVersionId])
   const defaults = stored ? printDefaults.parse(stored) : { formLocale: null, templateId: null }
   const template = await chooseDocumentTemplate(tx, kernel, tenantId, formId, input.templateId ?? defaults.templateId, defaults.formLocale, authority)
-  if (template.kind !== 'overlay' && !await resolveDocumentProvider(authority, kernel, tenantId)) {
+  if (template.kind !== 'overlay' && !await canQueueDocumentRender(authority, kernel, tenantId, pdfWorkerRendering)) {
     throw new WfError('plugin.unavailable', 'PDF generation is unavailable')
   }
   if (!input.merge) resolveExportFormat(kernel, await effectivePluginInstallations(authority, tenantId), 'zip')

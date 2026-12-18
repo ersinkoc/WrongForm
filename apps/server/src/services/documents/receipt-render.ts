@@ -3,10 +3,10 @@ import type { SqlExecutor, WrongformKernel } from '@wrongform/kernel'
 import type { StoredRespondent } from '../respondent/session-access.js'
 import { requireReceiptDocumentSource } from './receipt-source.js'
 import type { ReceiptPurpose } from './receipt-source.js'
-import { resolveDocumentProvider } from './render-jobs.js'
+import { canQueueDocumentRender } from './render-jobs.js'
 import { chooseDocumentTemplate, enqueueDocumentRender } from './render-request.js'
 
-export async function queueRespondentReceiptDocument({ tx, authority = tx, kernel, respondent, submissionId, now, purpose }: {
+export async function queueRespondentReceiptDocument({ tx, authority = tx, kernel, respondent, submissionId, now, purpose, pdfWorkerRendering }: {
   readonly tx: SqlExecutor
   readonly authority?: SqlExecutor
   readonly kernel: Pick<WrongformKernel, 'events' | 'registries' | 'isCurrentPlugin' | 'requests'>
@@ -14,15 +14,16 @@ export async function queueRespondentReceiptDocument({ tx, authority = tx, kerne
   readonly submissionId: string
   readonly now: Date
   readonly purpose: ReceiptPurpose
+  readonly pdfWorkerRendering: boolean
 }) {
   const { tenantId } = respondent.link
   const { id, locale } = respondent.session
   const source = await requireReceiptDocumentSource(tx, tenantId, id, submissionId, now, purpose, authority)
   try {
-    const renderer = () => resolveDocumentProvider(authority, kernel, tenantId)
-    if (!source.defaultTemplateId && !await renderer()) return false
+    const canRender = () => canQueueDocumentRender(authority, kernel, tenantId, pdfWorkerRendering)
+    if (!source.defaultTemplateId && !await canRender()) return false
     const template = await chooseDocumentTemplate(tx, kernel, tenantId, source.formId, source.defaultTemplateId, source.formLocale, authority)
-    if (source.defaultTemplateId && template.kind !== 'overlay' && !await renderer()) return false
+    if (source.defaultTemplateId && template.kind !== 'overlay' && !await canRender()) return false
     const outbox = kernel.events.outbox
     if (!outbox) throw new WfError('event.outbox_unavailable', 'Documents require a transactional outbox')
     const actor = { kind: 'respondent', id } as const

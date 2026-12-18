@@ -589,7 +589,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('queues authorized MCP 
         expect(await source.query(jobs, [tenantId, submissionId])).toEqual([])
         expect(await assigned.query(`SELECT payload#>>'{subject,id}' AS id FROM core.outbox
           WHERE tenant_id = $1 AND type = 'core.document_render_requested'`, [tenantId])).toEqual([{ id: job.id }])
-      }, content, { documentStorageAvailable: true })
+      }, content, { documentStorageAvailable: true, pdfWorkerRendering: true })
       await withMcpApp(source, key.token, async ({ callRpc }) => {
         expect(await callRpc(makeTool(input))).toMatchObject({ error: { code: -32602 } })
       }, { read: content.read }, { documentStorageAvailable: true })
@@ -902,7 +902,7 @@ async function withMcpApp(pool: DatabasePool, key: string, run: (fixture: {
     ) }))
     const database = identityDatabase(pool, ['jobs', 'outbox', 'migrations', 'plugins', 'tenancy'])
     const kernel = await createWrongformKernel({ directory, database, installationPool: pool, plugins,
-      ...(documents && { pdfRendererTransport: {
+      ...(documents && !options?.pdfWorkerRendering && { pdfRendererTransport: {
         async render() { throw new Error('The request must queue generation before rendering') },
         async rasterize() { throw new Error('The request must not rasterize a document') },
       } }),
@@ -934,7 +934,8 @@ async function withMcpApp(pool: DatabasePool, key: string, run: (fixture: {
             workflow: { invoke: options.workflowInvoke, authenticateMember: createSessionAuthenticator({ sessions, resolvePermissions }) },
           }) }),
           ...(documents && (!content || documentContent)
-            ? createDocumentRenderRoutes({ kernel, storageAvailable: true, ...(documentContent && { content: documentContent }) }) : []),
+            ? createDocumentRenderRoutes({ kernel, storageAvailable: true, pdfWorkerRendering: options?.pdfWorkerRendering === true,
+              ...(documentContent && { content: documentContent }) }) : []),
         ],
       })
       const post: Post = async (rpc, token = key, extra = {}) => app.fetch(new Request(path, { method: 'POST', headers: {

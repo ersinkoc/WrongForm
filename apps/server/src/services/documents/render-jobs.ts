@@ -30,6 +30,8 @@ import { assertWorkflowDocumentActive, resumeWorkflowDocument, workflowDocumentB
 
 const queueName = 'core.documents.render'
 const failedQueue = 'core.documents.fail'
+const documentRendererPlugin = 'pdf-chromium'
+const documentRenderer = `${documentRendererPlugin}/chromium`
 const permissionNames = new Set(['submissions:read', 'documents:read', 'documents:generate'])
 const workflowBinding = `CASE WHEN workflow_run_id IS NOT NULL THEN jsonb_build_object(
   'runId', workflow_run_id, 'tokenId', workflow_token_id, 'stepId', workflow_step_id) END AS workflow`
@@ -70,11 +72,21 @@ export async function requireDocumentSource(tx: SqlExecutor, scope: FormScope, i
   return source
 }
 
-export async function resolveDocumentProvider(tx: SqlExecutor, kernel: Pick<JobKernel, 'registries' | 'isCurrentPlugin'>, tenantId: string) {
-  const renderer = kernel.registries.pdfRenderers.get('pdf-chromium/chromium')
-  if (!renderer) return undefined
-  const installed = (await effectivePluginInstallations(tx, tenantId)).get(renderer.pluginId)
-  return installed && kernel.isCurrentPlugin?.(renderer.pluginId, installed.candidate) ? renderer : undefined
+type DocumentProviderKernel = Pick<JobKernel, 'registries' | 'isCurrentPlugin'>
+
+async function hasCurrentDocumentPlugin(tx: SqlExecutor, kernel: DocumentProviderKernel, tenantId: string) {
+  const installed = (await effectivePluginInstallations(tx, tenantId)).get(documentRendererPlugin)
+  return installed !== undefined && kernel.isCurrentPlugin?.(documentRendererPlugin, installed.candidate) === true
+}
+
+export async function resolveDocumentProvider(tx: SqlExecutor, kernel: DocumentProviderKernel, tenantId: string) {
+  const renderer = kernel.registries.pdfRenderers.get(documentRenderer)
+  return renderer && await hasCurrentDocumentPlugin(tx, kernel, tenantId) ? renderer : undefined
+}
+
+export async function canQueueDocumentRender(tx: SqlExecutor, kernel: DocumentProviderKernel, tenantId: string, pdfWorkerRendering: boolean) {
+  if (!pdfWorkerRendering && !kernel.registries.pdfRenderers.get(documentRenderer)) return false
+  return hasCurrentDocumentPlugin(tx, kernel, tenantId)
 }
 
 function requireRequestedRevision(record: RequestRow, source: { readonly workspaceId: string; readonly revision: string }) {
