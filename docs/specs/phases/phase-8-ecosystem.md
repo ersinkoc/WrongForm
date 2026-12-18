@@ -1240,9 +1240,17 @@ CI, derlenmiş siteyi bir alt dizinde tarayıcıyla açar. Her iki dilde rehber,
 - Kabul kriterleri: Girilen koşu kimliği aynı reponun ana dalında elle çalıştırılan kapasite iş akışına ait olmalıdır. Başarılı koşunun ham raporu aday commit’e ve veri ölçeğine karşı doğrulanır. Küçük prova kısmi, eksik, başarısız ve geçersiz kanıt açık görünür. Otomatik kabul, kaynak ve CI kapılarının yanı sıra aynı adayın tam kapasite kanıtını gerektirir.
 - Doğrulama: 27 hedefli sürüm testi ve iş akışı denetimi geçti. [Gerçek GitHub raporu](https://github.com/ersinkoc/WrongForm/actions/runs/50255979478) 40.000 yanıtı ölçülen commit için kısmi kanıt olarak gösterdi ve başka commit için reddedildi.
 
+### P8-T16u — Depo özetli Helm yükseltmesini GitHub iş akışında çalıştır
+- [x] Durum
+- Bağımlılık: P7-T16hl, P8-T16l, P8-T16p
+- Referans: Faz 7 §2.7, ADR 1497, ADR 1519
+- Dosyalar: Helm yükseltme iş akışı, prova başlatıcısı, Helm kılavuzu ve çıkış listesi
+- Kabul kriterleri: Ana dal geçmişindeki seçilen commit’in Helm grafiği ve doğrulayıcısı kullanılır. İki farklı depo özeti çekilir, aday imajının revizyonu commit’le eşleşir. Geçici Kind kümesinde prova çalışır ve ham JSON ile doğrulama sonucu saklanır. Eksik ya da hatalı kanıt iş akışını başarısız kılar.
+- Doğrulama: Yerel registry'den `dc333729` ve temiz `9be07d52` imajları özetle çekildi. Geçici Kind yükseltmesinde 346 geçiş isteği hatasız döndü. İki taraftaki iki API pod’u ve işçi doğrulandı. 209 migration kaydı, form yayımı ve ilk yanıt korundu. İkinci yanıt kabul edildi. Yanlış revizyon ve eşit özetler reddedildi. İş akışı, kabuk ve üç kanıt denetleyicisi testi geçti. Resmî 0.x/1.0 imaj çifti P8-T16 altında izlenir.
+
 ### P8-T16 — 1.0 sürüm kontrol listesi
 - [ ] Durum
-- Bağımlılık: Faz 7 çıkış kapısı, P8-T01…P8-T15, P8-T16a, P8-T16b, P8-T16c, P8-T16d, P8-T16e, P8-T16f, P8-T16g, P8-T16h, P8-T16i, P8-T16j, P8-T16k, P8-T16l, P8-T16m, P8-T16n, P8-T16o, P8-T16p, P8-T16q, P8-T16r, P8-T16s, P8-T16t
+- Bağımlılık: Faz 7 çıkış kapısı, P8-T01…P8-T15, P8-T16a, P8-T16b, P8-T16c, P8-T16d, P8-T16e, P8-T16f, P8-T16g, P8-T16h, P8-T16i, P8-T16j, P8-T16k, P8-T16l, P8-T16m, P8-T16n, P8-T16o, P8-T16p, P8-T16q, P8-T16r, P8-T16s, P8-T16t, P8-T16u
 - Referans: §4, `00 §6`
 - Dosyalar: `docs/release/1.0-checklist.md`, `.github/workflows/release.yml`
 - İş: tüm fazların E2E paketlerinin birlikte koşusu, `00 §6` performans ölçümleri, 0.x → 1.0 yükseltme testi, güvenlik paketi tekrar koşusu, sürüm notları, imzalı imajlar ve npm yayınları.

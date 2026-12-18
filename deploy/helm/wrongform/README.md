@@ -105,6 +105,26 @@ The report records the requested references, the image IDs and the temporary nam
 
 The JSON report records both deployments' pod identities, local image IDs, Kubernetes runtime IDs, available repository digests and revision labels, request counts, added core migrations, and data checks. Keep the report and verification output with the baseline and candidate release digests. The rehearsal emits a report after the deployment, data and availability assertions pass. The script removes its namespace when it exits.
 
+On GitHub Actions, use **Helm upgrade rehearsal** to run this check in a
+disposable Kind cluster. Supply both published application image digests
+and the full commit SHA for the candidate if it differs from the current
+`main` commit. The runner needs pull access to both references.
+The rehearsal carries the baseline installation configuration forward.
+A candidate whose installed plugin versions differ from that configuration
+can fail to start with `plugin.lock_mismatch`. Review the candidate's plugin
+lock against the installation configuration before attempting such an upgrade.
+
+```sh
+gh workflow run helm-upgrade.yml --ref main \
+  -f previous_image="$previous_image" -f candidate_image="$candidate_image" \
+  -f candidate="$(git rev-parse HEAD)"
+```
+
+Attach `helm-upgrade.json` and `verification.json` from the
+`wrongform-helm-upgrade` artifact to the release. The workflow only passes
+when the candidate revision, repository digests, pod identities, availability
+checks and application data checks all verify.
+
 ## Scale and monitor the release
 
 Enable `api.autoscaling.enabled` or `worker.autoscaling.enabled` to scale on CPU usage. The cluster must provide the Kubernetes resource metrics API. To scale workers on pending jobs, enable `worker.autoscaling.queueMetric.enabled` and configure the external metrics adapter to return the total ready job count for this installation. The HPA targets `queueMetric.averageValue` jobs per worker.
