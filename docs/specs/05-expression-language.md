@@ -298,6 +298,8 @@ Mantık grafiği için analiz, yapısal denetim geçerse ifade sorunlarıyla ber
 
 `getRemoteRequest` alanın etkin değerini ve çözülmüş parametreleri verir. Asenkron çağıran, aynı isteği `setRemote` ile geri verir. Uyuşmayan sonuç uygulanmaz. Değer veya parametre değişince önceki sonuç temizlenir. `$remote` en yakın satırda geçerli sonuçları kısa validator adıyla sunar. Aynı satırda bir ad birden çok alanda kullanılıyorsa alan kendi sonucunu görür. Diğer ifadelerde belirsiz kısa ad `null` olur. Aktif bir uzak kuralın sonucu bekliyorsa veya başarısızsa gönderim hata döndürür. Yayımlanan özel doğrulama mesajı geçersiz sonuca uygulanır. Bekleme ve bağlantı hatası ortak durum mesajlarını kullanır.
 
+Kısa validator adları ifade bağlamına kayıtların kendi veri özellikleri olarak aktarılır. Adlar nesne kalıtımına başvurmadan işlenir. [ADR 1578](../adr/1578-keep-remote-validator-names-in-data-maps.md)
+
 ## 11. Engine API
 
 ```ts

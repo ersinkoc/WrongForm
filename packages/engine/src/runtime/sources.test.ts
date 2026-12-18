@@ -17,7 +17,7 @@ const registry: EngineRegistry = {
   functions: new Map(standardFunctions.map(definition => [definition.name, definition])),
 }
 
-function field(id: Node['id'], key: string, props: Node['props'] = {}): Node {
+function field(id: Node['id'], key: string, props: Node['props'] = {}): Extract<Node, { kind: 'field' }> {
   return { id, key, kind: 'field', type: 'test/text', typeVersion: 1, props, layout: { span: 12 } }
 }
 
@@ -136,6 +136,38 @@ test('remote results update dependent expressions and cannot be reused for diffe
   expect(engine.collectSubmission().error).toEqual([{ code: 'core.remote_invalid', message: 'test.invalid', path: ['code'] }])
   engine.setRemote('test/lookup', ['code'], { status: 'error', valid: null, data: null })
   expect(engine.validate('all')[0]?.code).toBe('core.remote_error')
+})
+
+test('resolves remote names by field and repeat row without falling back through an ambiguous result', () => {
+  const first = 'test/lookup'
+  const second = 'other-test/lookup'
+  const remoteRegistry: EngineRegistry = { ...registry, remoteValidators: new Set([first, second]) }
+  const required = { required: '$remote.lookup.valid == true' }
+  const engine = build([
+    { ...field('nd_01', 'root_code'), validations: [{ id: first }] },
+    { id: 'nd_02', kind: 'repeat', key: 'rows', type: 'test/repeat', typeVersion: 1,
+      props: { min: 2 }, layout: { span: 12 }, children: ['nd_03', 'nd_04', 'nd_05'] },
+    { ...field('nd_03', 'first_code'), logic: required, validations: [{ id: first }] },
+    { ...field('nd_04', 'second_code'), logic: required, validations: [{ id: second }] },
+    { ...field('nd_05', 'observed'), logic: { value: '$remote.lookup.data.label' } },
+  ], {
+    initialValues: { root_code: 'root', rows: [{ first_code: 'A', second_code: 'B' }, { first_code: 'C' }] },
+    registry: remoteRegistry,
+  })
+  const observed = (index: number) => engine.getState().nodes.get(`nd_05@rows.${index}`)?.value
+  engine.setRemote(first, ['root_code'], { status: 'done', valid: true, data: { label: 'parent' } })
+  expect(observed(0)).toBe('parent')
+  expect(observed(1)).toBe('parent')
+
+  engine.setRemote(first, ['rows', 0, 'first_code'], { status: 'done', valid: true, data: { label: 'first row' } })
+  expect(observed(0)).toBe('first row')
+  expect(observed(1)).toBe('parent')
+
+  engine.setRemote(second, ['rows', 0, 'second_code'], { status: 'done', valid: false, data: null })
+  expect(observed(0)).toBeNull()
+  expect(observed(1)).toBe('parent')
+  expect(engine.getState().nodes.get('nd_03@rows.0')?.required).toBe(true)
+  expect(engine.getState().nodes.get('nd_04@rows.0')?.required).toBe(false)
 })
 
 test('uses the authored remote error only for a rejected answer', () => {

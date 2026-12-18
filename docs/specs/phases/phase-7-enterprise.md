@@ -5603,6 +5603,15 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Tablolar ve bölüm köklerinde zorunlu RLS, okuma ve yazma koşulları ve kapsam anahtarını doğrula. `tenants.id`, `audit_seq.tenant_key`, platforma ait denetim kontrol tablosu ve salt okunur sistem şablonlarını kapsa. Beklenmeyen ek politika için tablo adıyla hata ver.
 - Doğrulama: Boş PostgreSQL veritabanında migration ön kontrolü geçti. Yönetim provasının kurulu kataloğunda 111 kapsamlı tablo eşleşti. Beş salt okunur karşılaştırmada her farklı okuma, yazma, kapsam anahtarı veya istisna beklentisi ilgili tabloyu bildirdi.
 
+### P7-T16io — Uzak doğrulama sonucu adlarını veri olarak sakla
+
+- [x] Durum
+- Bağımlılık: P3-T03c3c1
+- Referans: `05 §10`, ADR 0328, ADR 0330, ADR 1578
+- Dosyalar: ortak form motoru, motor testleri, ASVS kanıtı
+- Kabul kriterleri: Uzak validator adları yalnız kendi veri özelliklerini oluşturur. Alan kendi sonucunu alır. Aynı satırda yinelenen kısa ad eşleşmesiz ifadede boş kalır ve üst satır sonucunu maskeleyebilir. Kardeş satırlar birbirinin sonuçlarını kullanmaz.
+- Doğrulama: 19 odaklı motor testi geçti. Aynı kısa adı paylaşan iki alan kendi sonucunu korudu. Satırın diğer ifadeleri belirsiz sonucu boş gördü. Kardeş satır yalnız ortak üst sonucu kullandı.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.

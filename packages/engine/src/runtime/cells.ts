@@ -594,18 +594,19 @@ export class FormCells {
   }
 
   #remoteContext(row: Row, owner?: NodeId): ExprRecord {
-    const result: Values = {}
+    const result = new Map<string, ExprValue>()
     for (let current: Row | undefined = row; current; current = current.parent) {
       const local = new Map<string, ExprValue>()
       for (const [id, entries] of current.remote) for (const [validator, { result: entry }] of entries) {
         const name = validator.split('/').at(-1) ?? validator
-        if (!local.has(name)) local.set(name, { status: entry.status, valid: entry.valid, data: entry.data })
+        const value = { status: entry.status, valid: entry.valid, data: entry.data }
+        if (!local.has(name)) local.set(name, value)
         else local.set(name, null)
-        if (current === row && id === owner) result[name] = { status: entry.status, valid: entry.valid, data: entry.data }
+        if (current === row && id === owner) result.set(name, value)
       }
-      for (const [name, value] of local) if (!Object.hasOwn(result, name)) result[name] = value
+      for (const [name, value] of local) if (!result.has(name)) result.set(name, value)
     }
-    return result
+    return Object.fromEntries(result)
   }
 
   #invalidateRemote(plan: NodePlan, row: Row): void {
