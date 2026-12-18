@@ -5,6 +5,7 @@ const digest = v.string().regex(/^sha256:[0-9a-f]{64}$/u)
 const reference = v.string().regex(/^[^\s@]+@sha256:[0-9a-f]{64}$/u)
 const commit = v.string().regex(/^[0-9a-f]{40}$/u)
 const expectedImages = v.strictObject({ previous: reference, candidate: reference, commit })
+const verifiedImages = v.object({ state: v.literal('passed'), previous: reference, candidate: reference, revision: commit })
 const identifier = v.string().regex(/^\S+$/u)
 const count = v.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER)
 const image = v.strictObject({
@@ -51,6 +52,14 @@ export function inspectHelmUpgradeEvidence(input: unknown, expected: v.infer<typ
   if (previous.id === candidate.id || previous.runtimeId === candidate.runtimeId ||
     wanted.previous.split('@')[1] === wanted.candidate.split('@')[1]) return invalid
   return { ...measurement, state: 'passed' as const }
+}
+
+export function recheckHelmUpgradeEvidence(input: unknown, verification: unknown, expectedCommit: string) {
+  const selected = verifiedImages.safeParse(verification)
+  if (!selected.success) return { state: 'invalid' as const }
+  const { previous, candidate, revision } = selected.data
+  if (revision !== expectedCommit) return { state: 'mismatch' as const }
+  return inspectHelmUpgradeEvidence(input, { previous, candidate, commit: expectedCommit })
 }
 
 if (import.meta.main) {

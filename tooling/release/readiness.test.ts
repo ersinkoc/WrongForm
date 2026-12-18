@@ -33,6 +33,21 @@ const iosReport = {
   platformVersion: '16.0', architecture: 'x64', viewportWidth: 390, attachmentSelection: 'browser-drop', publishedResponses: 1,
 }
 const iosEvidence: { response: unknown; report?: unknown } = { response: { workflow_runs: [iosRun] }, report: iosReport }
+const helmRun = { ...run, id: 105, head_sha: 'b'.repeat(40), event: 'workflow_dispatch', path: '.github/workflows/helm-upgrade.yml' }
+const previousDigest = 'registry.example.test/wrongform@sha256:' + 'a'.repeat(64)
+const candidateDigest = 'registry.example.test/wrongform@sha256:' + 'b'.repeat(64)
+const helmPods = (name: string, imageId: string) => ['api', 'api', 'worker'].map((role, index) => ({ name: `${name}-${index}`, role, imageId }))
+const helmReport = {
+  platform: 'linux/amd64',
+  previous: { image: previousDigest, repoDigests: [previousDigest], id: 'sha256:' + 'c'.repeat(64), revision: null, runtimeId: 'old-image' },
+  candidate: { image: candidateDigest, repoDigests: [candidateDigest], id: 'sha256:' + 'd'.repeat(64), revision: candidate, runtimeId: 'new-image' },
+  previousPods: helmPods('old', 'old-image'), candidatePods: helmPods('new', 'new-image'),
+  coreMigrations: { before: 10, after: 10, added: [] },
+  samples: ['/readyz', '/admin/login'].map(path => ({ path, attempts: 13, attemptsDuringUpgrade: 12, errors: 0, firstError: null })),
+  data: { publicationRetained: true, originalResponseRetained: true, responseAcceptedAfterUpgrade: true, responseNumbers: [1, 2] },
+}
+const helmVerification = { state: 'passed', previous: previousDigest, candidate: candidateDigest, revision: candidate }
+const helmEvidence = { runId: helmRun.id, run: helmRun, report: helmReport, verification: helmVerification }
 let temporary: string
 let sdkDirectory: string
 let qualityDirectory: string
@@ -143,10 +158,13 @@ function preparePadesFixture(directory: string, identity: { commit?: string; ciR
 const audit = (workflow_runs: unknown[] = [run], security = phase7, features = phase8, desktopSafariReports: unknown = reports,
   sdk = sdkDirectory, quality = qualityDirectory, plugins = pluginDirectory, pades = padesDirectory,
   nativeIos = iosEvidence, candidateSecurityReports = prepareSecurityFixture(),
-  capacityEvidence?: { readonly runId: number; readonly run: unknown; readonly report?: unknown }) => inspectReadiness({ candidate, repository,
+  capacityEvidence?: { readonly runId: number; readonly run: unknown; readonly report?: unknown },
+  helmUpgradeEvidence?: { readonly runId: number; readonly run: unknown; readonly report?: unknown; readonly verification?: unknown }) =>
+  inspectReadiness({ candidate, repository,
   phase7: security, phase8: features, response: { workflow_runs }, desktopSafariReports, sdkDirectory: sdk, qualityDirectory: quality,
   pluginEvidence: { directory: plugins, inventory: pluginInventory }, padesDirectory: pades, nativeIos, candidateSecurityReports,
-  ...(capacityEvidence && { capacityEvidence }) })
+    ...(capacityEvidence && { capacityEvidence }), ...(helmUpgradeEvidence && { helmUpgradeEvidence }),
+  })
 
 describe('release candidate readiness', () => {
   const capacityRun = { ...run, id: 104, head_sha: 'b'.repeat(40), event: 'workflow_dispatch',
@@ -157,7 +175,36 @@ describe('release candidate readiness', () => {
     samplesMs: { first: Array<number>(20).fill(20), continuation: Array<number>(20).fill(30) } }
   const auditCapacity = (workflowRun: unknown, report?: unknown) =>
     audit(undefined, undefined, undefined, undefined, undefined, undefined, undefined,
-      undefined, undefined, undefined, { runId: capacityRun.id, run: workflowRun, report })
+      undefined, undefined, undefined, { runId: capacityRun.id, run: workflowRun, report }, helmEvidence)
+
+  it('requires a verified Helm rehearsal for the selected candidate', () => {
+    const auditHelm = (helm?: Parameters<typeof audit>[11]) =>
+      audit(undefined, undefined, undefined, undefined, undefined, undefined, undefined,
+        undefined, undefined, undefined, { runId: capacityRun.id, run: capacityRun, report: measurement }, helm)
+    const passed = auditHelm(helmEvidence)
+    expect(passed.automatedAcceptancePassed).toBe(true)
+    expect(passed.helmUpgrade).toMatchObject({ state: 'passed', id: 105, previous: previousDigest, candidate: candidateDigest })
+    expect(markdownReport(passed)).toContain('[Helm upgrade run 105](https://github.com/ersinkoc/WrongForm/actions/runs/105) · passed')
+
+    expect(auditHelm()).toMatchObject({ automatedAcceptancePassed: false, helmUpgrade: { state: 'missing' } })
+    const cases = [
+      [{ run: { ...helmRun, id: 106 } }, 'mismatch'],
+      [{ run: { ...helmRun, path: run.path } }, 'mismatch'],
+      [{ run: { ...helmRun, status: 'queued', conclusion: null } }, 'pending'],
+      [{ run: { ...helmRun, conclusion: 'failure' } }, 'failed'],
+      [{ report: undefined }, 'missing'],
+      [{ verification: undefined }, 'missing'],
+      [{ verification: { ...helmVerification, revision: 'd'.repeat(40) } }, 'mismatch'],
+      [{ verification: { ...helmVerification, previous: 'test:latest' } }, 'invalid'],
+      [{ report: { ...helmReport, data: { ...helmReport.data, originalResponseRetained: false } } }, 'failed'],
+      [{ report: { ...helmReport, previousPods: helmPods('old', 'wrong-image') } }, 'invalid'],
+    ] as const
+    for (const [change, state] of cases) {
+      expect(auditHelm({ ...helmEvidence, ...change })).toMatchObject({
+        sourceAndCiPassed: true, automatedAcceptancePassed: false, helmUpgrade: { state },
+      })
+    }
+  })
 
   it('accepts a measured full capacity run whose checkout matches the selected candidate', () => {
     const report = auditCapacity(capacityRun, measurement)

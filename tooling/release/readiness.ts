@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { v } from '@oxog/vld'
 import { inspectCapacityEvidence } from './capacity-evidence.ts'
+import { recheckHelmUpgradeEvidence } from './helm-upgrade-evidence.ts'
 import { verifyPadesEvidence } from './pades-evidence.ts'
 import { readPluginInventory, verifyPluginCatalog } from './plugin-evidence.ts'
 import type { PluginInventory } from './plugin-evidence.ts'
@@ -24,7 +25,7 @@ const workflowRun = v.object({
   conclusion: v.string().nullable(),
 })
 const runs = v.object({ workflow_runs: v.array(workflowRun) })
-const capacitySelection = v.strictObject({ runId: v.number().int().positive().max(Number.MAX_SAFE_INTEGER), run: v.unknown() })
+const manualSelection = v.strictObject({ runId: v.number().int().positive().max(Number.MAX_SAFE_INTEGER), run: v.unknown() })
 
 const architectures = ['arm64', 'x64'] as const
 const desktopSafariInput = v.strictObject({ arm64: v.unknown().optional(), x64: v.unknown().optional() })
@@ -77,6 +78,12 @@ function securityExit(text: string) {
   return { passed: open.length === 0, open }
 }
 
+interface ManualEvidence {
+  readonly runId: number
+  readonly run: unknown
+  readonly report?: unknown
+}
+
 interface ReadinessInput {
   readonly candidate: string
   readonly repository: string
@@ -90,7 +97,8 @@ interface ReadinessInput {
   readonly padesDirectory?: string
   readonly candidateSecurityReports?: CandidateSecurityReports
   readonly pluginEvidence?: { readonly directory: string; readonly inventory: PluginInventory }
-  readonly capacityEvidence?: { readonly runId: number; readonly run: unknown; readonly report?: unknown }
+  readonly capacityEvidence?: ManualEvidence
+  readonly helmUpgradeEvidence?: ManualEvidence & { readonly verification?: unknown }
 }
 
 function workflowCheck(candidate: string, repository: string, response: unknown, path: string, events: readonly string[]) {
@@ -153,18 +161,31 @@ function checkNativeIos(candidate: string, repository: string, input: ReadinessI
   return { ...run, architecture, version, platformVersion, viewportWidth }
 }
 
-function checkCapacity(candidate: string, repository: string, input: ReadinessInput['capacityEvidence']) {
+function checkManualRun(repository: string, expectedPath: string, input: ManualEvidence | undefined) {
   if (!input) return { state: 'missing' as const }
   const parsed = workflowRun.safeParse(input.run)
   if (!parsed.success) return { state: 'invalid' as const }
   const { id, head_branch, path, event, status, conclusion } = parsed.data
-  if (id !== input.runId || head_branch !== 'main' || path !== '.github/workflows/installation-capacity.yml' ||
+  if (id !== input.runId || head_branch !== 'main' || path !== expectedPath ||
       event !== 'workflow_dispatch') return { state: 'mismatch' as const }
   const identity = { id, url: `https://github.com/${repository}/actions/runs/${id}` }
   if (status !== 'completed') return { ...identity, state: 'pending' as const }
   if (conclusion !== 'success') return { ...identity, state: 'failed' as const }
-  if (input.report === undefined) return { ...identity, state: 'missing' as const }
-  return { ...identity, ...inspectCapacityEvidence(input.report, candidate) }
+  return { ...identity, state: 'passed' as const }
+}
+
+function checkCapacity(candidate: string, repository: string, input: ReadinessInput['capacityEvidence']) {
+  const run = checkManualRun(repository, '.github/workflows/installation-capacity.yml', input)
+  if (run.state !== 'passed') return run
+  if (input?.report === undefined) return { ...run, state: 'missing' as const }
+  return { ...run, ...inspectCapacityEvidence(input.report, candidate) }
+}
+
+function checkHelmUpgrade(candidate: string, repository: string, input: ReadinessInput['helmUpgradeEvidence']) {
+  const run = checkManualRun(repository, '.github/workflows/helm-upgrade.yml', input)
+  if (run.state !== 'passed') return run
+  if (input?.report === undefined || input.verification === undefined) return { ...run, state: 'missing' as const }
+  return { ...run, ...recheckHelmUpgradeEvidence(input.report, input.verification, candidate) }
 }
 
 export function inspectReadiness(input: ReadinessInput) {
@@ -180,14 +201,15 @@ export function inspectReadiness(input: ReadinessInput) {
   const pades = verifyPadesEvidence(runId === undefined ? undefined : input.padesDirectory, candidate, runId)
   const plugins = checkPlugins(candidate, repository, input.pluginEvidence)
   const capacity = checkCapacity(candidate, repository, input.capacityEvidence)
+  const helmUpgrade = checkHelmUpgrade(candidate, repository, input.helmUpgradeEvidence)
   const [security] = tasks(input.phase7, ['P7-T16'])
   const phase7Exit = securityExit(input.phase7)
   const features = tasks(input.phase8, Array.from({ length: 15 }, (_, index) => 'P8-T' + String(index + 1).padStart(2, '0')))
   const sourceAndCiPassed = ci.state === 'passed' && desktopSafari.state === 'passed' && sdk.state === 'passed' && quality.passed &&
     nativeIos.state === 'passed' && pades.state === 'passed' && plugins.state === 'passed' && securityReports.passed &&
     security?.state === 'passed' && phase7Exit.passed && features.every(task => task.state === 'passed')
-  const automatedAcceptancePassed = sourceAndCiPassed && capacity.state === 'passed'
-  return { candidate, sourceAndCiPassed, automatedAcceptancePassed, ci, desktopSafari, nativeIos, sdk, quality, capacity,
+  const automatedAcceptancePassed = sourceAndCiPassed && capacity.state === 'passed' && helmUpgrade.state === 'passed'
+  return { candidate, sourceAndCiPassed, automatedAcceptancePassed, ci, desktopSafari, nativeIos, sdk, quality, capacity, helmUpgrade,
     pades, plugins, security, securityReports, phase7Exit, features }
 }
 
@@ -203,6 +225,8 @@ export function markdownReport(report: ReadinessReport): string {
   const catalog = 'catalog' in plugins ? plugins.catalog : undefined
   const { capacity } = report
   const capacityRun = 'id' in capacity ? `[Installation capacity run ${capacity.id}](${capacity.url})` : 'Installation capacity'
+  const { helmUpgrade } = report
+  const helmRun = 'id' in helmUpgrade ? `[Helm upgrade run ${helmUpgrade.id}](${helmUpgrade.url})` : 'Helm upgrade'
   const openFeatures = report.features.filter(task => task.state !== 'passed')
   return [
     '# WrongForm 1.0 candidate checks', '',
@@ -221,6 +245,8 @@ export function markdownReport(report: ReadinessReport): string {
     ...('responses' in capacity ? [
       `  - ${capacity.responses.toLocaleString('en-US')} responses · first page P95 ${capacity.p95Ms.first.toFixed(2)} ms · continuation P95 ${capacity.p95Ms.continuation.toFixed(2)} ms`,
     ] : []),
+    `- ${helmRun} · ${helmUpgrade.state}`,
+    ...(helmUpgrade.state === 'passed' ? [`  - \`${helmUpgrade.previous}\` → \`${helmUpgrade.candidate}\``] : []),
     `- Candidate security reports · ${report.securityReports.passed ? 'passed' : 'open'}`,
     ...Object.entries(report.securityReports.checks).map(([name, result]) => `  - ${name} · ${result.state}`),
     `- PAdES evidence package · ${report.pades.state}`,
@@ -250,24 +276,25 @@ function loadDesktopSafari(directory: string) {
     [architecture, loadEvidence(join(directory, architecture, 'wrongform-native-safari.json'))]))
 }
 
-function loadCapacity(directory: string): NonNullable<ReadinessInput['capacityEvidence']> | undefined {
-  const input = loadEvidence(join(directory, 'capacity-run.json'))
+function loadManualEvidence(directory: string, selectionFile: string, reportFile: string): ManualEvidence | undefined {
+  const input = loadEvidence(join(directory, selectionFile))
   if (input === undefined) return undefined
-  const selected = capacitySelection.safeParse(input)
+  const selected = manualSelection.safeParse(input)
   if (!selected.success) return { runId: 0, run: null }
   const { runId, run } = selected.data
-  return { runId, run, report: loadEvidence(join(directory, 'wrongform-capacity.json')) }
+  return { runId, run, report: loadEvidence(join(directory, reportFile)) }
 }
 
 function main(args: readonly string[]) {
   const [sha, repository, runsPath, reportPath, safariDirectory, sdkDirectory, qualityDirectory, pluginDirectory, padesDirectory,
-    iosDirectory, securityDirectory, capacityDirectory, extra] = args
+    iosDirectory, securityDirectory, capacityDirectory, helmDirectory, extra] = args
   if (!sha || !repository || !runsPath || extra !== undefined) {
-    throw new Error('Usage: node tooling/release/readiness.ts COMMIT OWNER/REPO CI_RUNS_JSON [REPORT_JSON] [SAFARI_ARTIFACTS_DIR] [SDK_ARTIFACTS_DIR] [QUALITY_ARTIFACTS_DIR] [PLUGIN_ARTIFACTS_DIR] [PADES_ARTIFACTS_DIR] [IOS_ARTIFACTS_DIR] [SECURITY_ARTIFACTS_DIR] [CAPACITY_ARTIFACTS_DIR]')
+    throw new Error('Usage: node tooling/release/readiness.ts COMMIT OWNER/REPO CI_RUNS_JSON [REPORT_JSON] [SAFARI_ARTIFACTS_DIR] [SDK_ARTIFACTS_DIR] [QUALITY_ARTIFACTS_DIR] [PLUGIN_ARTIFACTS_DIR] [PADES_ARTIFACTS_DIR] [IOS_ARTIFACTS_DIR] [SECURITY_ARTIFACTS_DIR] [CAPACITY_ARTIFACTS_DIR] [HELM_ARTIFACTS_DIR]')
   }
   const candidate = commit.parse(sha)
   const spec = (file: string) => execFileSync('git', ['show', `${candidate}:docs/specs/phases/${file}`], { encoding: 'utf8' })
-  const capacityEvidence = capacityDirectory ? loadCapacity(capacityDirectory) : undefined
+  const capacityEvidence = capacityDirectory ? loadManualEvidence(capacityDirectory, 'capacity-run.json', 'wrongform-capacity.json') : undefined
+  const helmEvidence = helmDirectory ? loadManualEvidence(helmDirectory, 'helm-run.json', 'helm-upgrade.json') : undefined
   const report = inspectReadiness({
     candidate, repository, response: JSON.parse(readFileSync(runsPath, 'utf8')),
     phase7: spec('phase-7-enterprise.md'), phase8: spec('phase-8-ecosystem.md'),
@@ -286,6 +313,7 @@ function main(args: readonly string[]) {
     } }),
     ...(pluginDirectory && { pluginEvidence: { directory: pluginDirectory, inventory: readPluginInventory(candidate) } }),
     ...(capacityEvidence && { capacityEvidence }),
+    ...(helmDirectory && helmEvidence && { helmUpgradeEvidence: { ...helmEvidence, verification: loadEvidence(join(helmDirectory, 'verification.json')) } }),
   })
   if (reportPath) writeFileSync(reportPath, JSON.stringify(report, null, 2) + '\n')
   process.stdout.write(markdownReport(report))

@@ -11,6 +11,10 @@ on:
         description: Installation capacity run ID for the candidate
         type: string
         required: false
+      helm_upgrade_run:
+        description: Helm upgrade rehearsal run ID for the candidate
+        type: string
+        required: false
 
 permissions:
   contents: read
@@ -102,30 +106,37 @@ jobs:
               --name wrongform-plugin-directory --dir "$RUNNER_TEMP/plugins" ||
               printf 'Plugin directory unavailable in run %s.\n' "$plugin_run_id"
           fi
-      - name: Download the selected capacity evidence
-        if: inputs.capacity_run != ''
+      - name: Download the selected capacity and Helm evidence
+        if: inputs.capacity_run != '' || inputs.helm_upgrade_run != ''
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           CAPACITY_RUN: ${{ inputs.capacity_run }}
+          HELM_UPGRADE_RUN: ${{ inputs.helm_upgrade_run }}
         run: |
-          if [[ ! "$CAPACITY_RUN" =~ ^[1-9][0-9]{0,14}$ ]]; then
-            printf 'Provide the numeric Installation capacity run ID.\n' >&2
-            exit 1
-          fi
-          mkdir -p "$RUNNER_TEMP/capacity"
-          run=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$CAPACITY_RUN") || run=null
-          jq --argjson runId "$CAPACITY_RUN" '{runId: $runId, run: .}' <<<"$run" > "$RUNNER_TEMP/capacity/capacity-run.json"
-          if jq -e --argjson runId "$CAPACITY_RUN" '
-            .id == $runId and .path == ".github/workflows/installation-capacity.yml" and
-            .head_branch == "main" and .event == "workflow_dispatch" and .status == "completed" and .conclusion == "success"
-          ' <<<"$run" >/dev/null; then
-            gh run download "$CAPACITY_RUN" --repo "$GITHUB_REPOSITORY" \
-              --name wrongform-installation-capacity-full --dir "$RUNNER_TEMP/capacity" ||
-            gh run download "$CAPACITY_RUN" --repo "$GITHUB_REPOSITORY" \
-              --name wrongform-installation-capacity-smoke --dir "$RUNNER_TEMP/capacity" ||
-            printf 'Capacity report unavailable in run %s.\n' "$CAPACITY_RUN"
-          fi
+          download_manual() {
+            local id=$1 name=$2 workflow=$3 artifact=$4 fallback=${5:-} run
+            local directory="$RUNNER_TEMP/$name"
+            if [[ -z "$id" ]]; then return 0; fi
+            if [[ ! "$id" =~ ^[1-9][0-9]{0,14}$ ]]; then
+              printf 'Provide a numeric run ID for %s.\n' "$workflow" >&2
+              return 1
+            fi
+            mkdir -p "$directory"
+            run=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id") || run=null
+            jq --argjson runId "$id" '{runId: $runId, run: .}' <<<"$run" > "$directory/$name-run.json"
+            if jq -e --argjson runId "$id" --arg path ".github/workflows/$workflow" '
+              .id == $runId and .path == $path and .head_branch == "main" and
+              .event == "workflow_dispatch" and .status == "completed" and .conclusion == "success"
+            ' <<<"$run" >/dev/null; then
+              gh run download "$id" --repo "$GITHUB_REPOSITORY" --name "$artifact" --dir "$directory" ||
+                { [[ -n "$fallback" ]] && gh run download "$id" --repo "$GITHUB_REPOSITORY" --name "$fallback" --dir "$directory"; } ||
+                printf 'Evidence unavailable in run %s.\n' "$id"
+            fi
+          }
+          download_manual "$CAPACITY_RUN" capacity installation-capacity.yml \
+            wrongform-installation-capacity-full wrongform-installation-capacity-smoke
+          download_manual "$HELM_UPGRADE_RUN" helm helm-upgrade.yml wrongform-helm-upgrade
       - name: Check candidate evidence
         id: readiness
         shell: bash
@@ -133,7 +144,7 @@ jobs:
           node tooling/release/readiness.ts "$CANDIDATE_SHA" "$GITHUB_REPOSITORY" \
             "$RUNNER_TEMP/ci-runs.json" "$RUNNER_TEMP/wrongform-release-candidate.json" "$RUNNER_TEMP/native-safari" \
             "$RUNNER_TEMP/sdk-release" "$RUNNER_TEMP/quality" "$RUNNER_TEMP/plugins" "$RUNNER_TEMP/pades" "$RUNNER_TEMP/native-ios" \
-            "$RUNNER_TEMP/security" "$RUNNER_TEMP/capacity" \
+            "$RUNNER_TEMP/security" "$RUNNER_TEMP/capacity" "$RUNNER_TEMP/helm" \
             | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always() && steps.readiness.outcome != 'skipped'
