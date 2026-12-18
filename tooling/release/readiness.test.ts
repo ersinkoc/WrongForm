@@ -644,6 +644,30 @@ describe('release candidate readiness', () => {
     expect(incomplete.quality.checks).toMatchObject({ accessibility: { state: 'invalid' }, localization: { state: 'failed' } })
   })
 
+  it('checks complete and consistent 320-pixel measurements in packaged accessibility reports', () => {
+    const accessibility = qualityFixtures['wrongform-packaged-accessibility']
+    const reflow = accessibility.results.filter(result => result.width === 390).map(({ placement, stage }) =>
+      ({ placement, stage, viewportWidth: 320, clientWidth: 315, scrollWidth: 315 }))
+    const [first, ...others] = reflow
+    const inspect = (name: string, evidence?: unknown, features = phase8) => {
+      const directory = join(temporary, name)
+      prepareQualityFixture(directory, { 'wrongform-packaged-accessibility': evidence === undefined ? {} : { reflow: evidence } })
+      return audit([run], phase7, features, reports, sdkDirectory, directory).quality.checks.accessibility
+    }
+    const legacy = inspect('reflow-legacy')
+    expect(legacy).toMatchObject({ state: 'passed', metrics: { scenarios: 24 } })
+    expect(legacy.metrics).not.toHaveProperty('reflowScenarios')
+    const currentFeatures = phase8 + '\n\n### P8-T16ag — Reflow\n- [x] Durum\n'
+    expect(inspect('reflow-required', undefined, currentFeatures).state).toBe('invalid')
+    expect(inspect('reflow-complete', reflow, currentFeatures))
+      .toMatchObject({ state: 'passed', metrics: { reflowScenarios: 12, reflowOverflows: 0 } })
+    expect(inspect('reflow-overflow', [{ ...first, scrollWidth: 316 }, ...others]))
+      .toMatchObject({ state: 'failed', metrics: { reflowScenarios: 12, reflowOverflows: 1 } })
+    expect(inspect('reflow-invalid-width', [{ ...first, scrollWidth: 310 }, ...others]).state).toBe('invalid')
+    expect(inspect('reflow-missing-scenario', others).state).toBe('invalid')
+    expect(inspect('reflow-repeated-scenario', [...others, others[0]]).state).toBe('invalid')
+  })
+
   it('requires all three SDK archives from the selected CI run and verifies their bytes', () => {
     const auditSdk = (directory: string) => audit([run], phase7, phase8, reports, directory)
     expect(auditSdk(join(temporary, 'absent')).sdk.state).toBe('missing')

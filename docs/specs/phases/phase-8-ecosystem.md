@@ -1376,9 +1376,17 @@ CI, derlenmiş siteyi bir alt dizinde tarayıcıyla açar. Her iki dilde rehber,
 - Kabul kriterleri: Başarılı yükseltme raporundaki aday imajının yapılandırma özeti, adayın doğrulanmış CI arşivindeki uygulama özetiyle eşleşir. Arşiv kanıtı eksik veya geçersizse yükseltme sonucu aday imajına bağlanamaz. Farklı özetler raporda birlikte görünür. Bağımsız yükseltme provası ölçümlerini raporlamaya devam eder.
 - Doğrulama: GitHub CI'ın ürettiği `41443a09` uygulama imajı yerel registry'ye aktarıldı ve `b1bc2428` geliştirme imajı üzerinden Kind yükseltmesinde kullanıldı. Yapılandırma özeti CI arşivi ve paketli PDF raporuyla doğrulandı. Geçişte 392 istek hatasız döndü, yayım ve ilk yanıt korundu, ikinci yanıt kabul edildi. Eksik arşiv, değişen SBOM ve farklı imaj özeti dahil 38 odaklı test geçti. [Aday CI koşusu](https://github.com/ersinkoc/WrongForm/actions/runs/50324269946)
 
+### P8-T16ag — Paketli ekranların 320 piksel yerleşimini doğrula
+- [x] Durum
+- Bağımlılık: P8-T16j
+- Referans: `00 §6`, ADR 1283, ADR 1559
+- Dosyalar: paketlenmiş erişilebilirlik provası, sürüm denetleyicisi ve testleri
+- Kabul kriterleri: Altı ekran ortak ve atanmış veritabanlarında 320 CSS piksel genişlikte ölçülür. Bu görevi içeren adayda eksik veya yinelenen ölçüm raporu geçersiz kılar. Belge düzeyinde yatay taşma varsa prova ve adayın erişilebilirlik kontrolü başarısız olur. Önceki raporlar kendi axe ve klavye kapsamlarını gösterir.
+- Doğrulama: Paketli HTTPS uygulamasında 12 ölçümde belge genişliği 320 piksel kaldı. 24 axe taraması bulgusuzdu ve iki klavye provasında odak açıcıya döndü. Sürüm denetleyicisi taşmayı, eksik ya da yinelenen ölçümü ve tutarsız belge genişliğini reddetti.
+
 ### P8-T16 — 1.0 sürüm kontrol listesi
 - [ ] Durum
-- Bağımlılık: Faz 7 çıkış kapısı, P8-T01…P8-T15, P8-T16a, P8-T16b, P8-T16c, P8-T16d, P8-T16e, P8-T16f, P8-T16g, P8-T16h, P8-T16i, P8-T16j, P8-T16k, P8-T16l, P8-T16m, P8-T16n, P8-T16o, P8-T16p, P8-T16q, P8-T16r, P8-T16s, P8-T16t, P8-T16u, P8-T16v, P8-T16w, P8-T16x, P8-T16y, P8-T16z, P8-T16aa, P8-T16ab, P8-T16ac, P8-T16ad, P8-T16ae, P8-T16af
+- Bağımlılık: Faz 7 çıkış kapısı, P8-T01…P8-T15, P8-T16a, P8-T16b, P8-T16c, P8-T16d, P8-T16e, P8-T16f, P8-T16g, P8-T16h, P8-T16i, P8-T16j, P8-T16k, P8-T16l, P8-T16m, P8-T16n, P8-T16o, P8-T16p, P8-T16q, P8-T16r, P8-T16s, P8-T16t, P8-T16u, P8-T16v, P8-T16w, P8-T16x, P8-T16y, P8-T16z, P8-T16aa, P8-T16ab, P8-T16ac, P8-T16ad, P8-T16ae, P8-T16af, P8-T16ag
 - Referans: §4, `00 §6`
 - Dosyalar: `docs/release/1.0-checklist.md`, `.github/workflows/release.yml`
 - İş: tüm fazların E2E paketlerinin birlikte koşusu, `00 §6` performans ölçümleri, 0.x → 1.0 yükseltme testi, güvenlik paketi tekrar koşusu, sürüm notları, imzalı imajlar ve npm yayınları.

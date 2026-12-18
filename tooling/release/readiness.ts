@@ -57,7 +57,7 @@ const iosJourney = v.object({
 type TaskState = 'passed' | 'open' | 'approval' | 'invalid'
 
 function tasks(text: string, ids: readonly string[]) {
-  const matches = Array.from(text.matchAll(/^### (P[78]-T\d{2}) — [^\r\n]+(?=\r?\n(?:[\t ]*\r?\n)*([^\r\n]*))/gmu))
+  const matches = Array.from(text.matchAll(/^### (P[78]-T\d{2}[a-z0-9]*) — [^\r\n]+(?=\r?\n(?:[\t ]*\r?\n)*([^\r\n]*))/gmu))
   return ids.map(id => {
     const found = matches.filter(match => match[1] === id)
     const line = found.length === 1 ? found[0]?.[2] : undefined
@@ -217,7 +217,8 @@ export function inspectReadiness(input: ReadinessInput) {
   const desktopSafari = checkDesktopSafari(candidate, runId, input.desktopSafariReports)
   const nativeIos = checkNativeIos(candidate, repository, input.nativeIos)
   const sdk = verifySdkEvidence(input.sdkDirectory, candidate, runId)
-  const quality = verifyQualityEvidence(input.qualityDirectory, candidate, runId)
+  const [reflowTask] = tasks(input.phase8, ['P8-T16ag'])
+  const quality = verifyQualityEvidence(input.qualityDirectory, candidate, runId, { requireReflow: reflowTask?.state === 'passed' })
   const linuxBrowsers = verifyLinuxBrowserEvidence(
     input.qualityDirectory && loadEvidence(join(input.qualityDirectory, 'wrongform-company-browsers.json')),
     input.qualityDirectory && loadEvidence(join(input.qualityDirectory, 'wrongform-native-firefox.json')),

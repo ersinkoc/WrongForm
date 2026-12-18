@@ -14,12 +14,15 @@ if (!report || !image) throw new Error('Provide a report path and set WRONGFORM_
 const imageId = execFileSync('docker', ['image', 'inspect', '--format', '{{.Id}}', '--', image], { encoding: 'utf8' }).trim()
 const browser = await chromium.launch()
 const widths = [1440, 390] as const
+const reflowWidth = 320
 const tags = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22a', 'wcag22aa']
 type Stage = 'sign-in' | 'organization-confirmation' | 'forms' | 'editor' | 'respondent' | 'verification-dialog'
 const results: { placement: string; stage: Stage; width: number; violations: { rule: string; targets: unknown[] }[] }[] = []
 const keyboard: { placement: string; width: number; returnedFocus: boolean }[] = []
+const reflow: { placement: string; stage: Stage; viewportWidth: number; clientWidth: number; scrollWidth: number }[] = []
 const source = { headSha: process.env.GITHUB_SHA, ciRunId: process.env.GITHUB_RUN_ID && Number(process.env.GITHUB_RUN_ID) }
-const writeReport = () => writeFile(report, JSON.stringify({ ...source, imageId, browser: browser.version(), axe: axe.version, tags, results, keyboard }, null, 2) + '\n')
+const writeReport = () => writeFile(report, JSON.stringify({ ...source, imageId, browser: browser.version(), axe: axe.version, tags,
+  results, keyboard, reflow }, null, 2) + '\n')
 
 async function audit(placement: string, stage: Stage, page: Page) {
   const size = page.viewportSize()
@@ -37,6 +40,12 @@ async function audit(placement: string, stage: Stage, page: Page) {
       results.push({ placement, stage, width, violations })
       await writeReport()
     }
+    await page.setViewportSize({ width: reflowWidth, height: 844 })
+    const dimensions = await page.evaluate(() => ({
+      viewportWidth: window.innerWidth, clientWidth: document.documentElement.clientWidth, scrollWidth: document.documentElement.scrollWidth,
+    }))
+    reflow.push({ placement, stage, ...dimensions })
+    await writeReport()
   } finally { await page.setViewportSize(size) }
 }
 
@@ -78,4 +87,6 @@ try {
   }, { bothPlacements: true, https: true })
   expect(results).toHaveLength(24)
   expect(results.filter(result => result.violations.length)).toEqual([])
+  expect(reflow).toHaveLength(12)
+  expect(reflow.filter(result => result.viewportWidth !== reflowWidth || result.scrollWidth > result.clientWidth)).toEqual([])
 } finally { await browser.close() }

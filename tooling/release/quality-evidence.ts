@@ -23,13 +23,18 @@ const submitReport = v.object({
 const pdfReport = v.object({ pages: v.literal(5), warmupMs: duration, samplesMs: samples(20), p95Ms: duration, images: imagePair })
 const placement = v.enum(['shared', 'assigned'])
 const tags = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22a', 'wcag22aa'] as const
+const accessibilityStage = v.enum(['sign-in', 'organization-confirmation', 'forms', 'editor', 'respondent', 'verification-dialog'])
 const accessibilityReport = v.object({
   imageId: digest, tags: v.array(v.enum(tags)).min(tags.length).max(tags.length),
   results: v.array(v.object({
-    placement, stage: v.enum(['sign-in', 'organization-confirmation', 'forms', 'editor', 'respondent', 'verification-dialog']),
+    placement, stage: accessibilityStage,
     width: v.union([v.literal(390), v.literal(1440)]), violations: v.array(v.unknown()),
   })).min(24).max(24),
   keyboard: v.array(v.object({ placement, width: v.literal(390), returnedFocus: v.boolean() })).min(2).max(2),
+  reflow: v.array(v.object({
+    placement, stage: accessibilityStage, viewportWidth: v.literal(320),
+    clientWidth: v.number().int().positive().max(320), scrollWidth: v.number().int().positive().max(Number.MAX_SAFE_INTEGER),
+  })).length(12).exactOptional(),
 })
 const localizationReport = v.object({
   images: imagePair,
@@ -54,7 +59,8 @@ function measurement(passed: boolean, metrics: Readonly<Record<string, number>>,
   return { state: passed ? 'passed' : 'failed', metrics, ...(images && { images }) }
 }
 
-export function verifyQualityEvidence(directory: string | undefined, candidate: string, runId: number | undefined) {
+export function verifyQualityEvidence(directory: string | undefined, candidate: string, runId: number | undefined,
+  { requireReflow = false }: { readonly requireReflow?: boolean } = {}) {
   function check<T>(file: string, schema: { parse(input: unknown): T }, verify: (report: T) => QualityCheck): QualityCheck {
     if (!directory) return { state: 'missing' }
     let contents: string
@@ -98,8 +104,15 @@ export function verifyQualityEvidence(directory: string | undefined, candidate: 
         return { state: 'invalid' }
       }
       const violations = report.results.reduce((count, result) => count + result.violations.length, 0)
-      return measurement(violations === 0 && report.keyboard.every(entry => entry.returnedFocus), { scenarios: scenarios.size, violations },
-        { application: report.imageId })
+      const metrics = { scenarios: scenarios.size, violations }
+      const keyboardPassed = report.keyboard.every(entry => entry.returnedFocus)
+      const image = { application: report.imageId }
+      if (!report.reflow) return requireReflow ? { state: 'invalid' } : measurement(violations === 0 && keyboardPassed, metrics, image)
+      const reflowScenarios = new Set(report.reflow.map(({ placement, stage }) => `${placement}/${stage}`)).size
+      if (reflowScenarios !== 12 || report.reflow.some(result => result.scrollWidth < result.clientWidth)) return { state: 'invalid' }
+      const reflowOverflows = report.reflow.filter(result => result.scrollWidth > result.clientWidth).length
+      return measurement(violations === 0 && keyboardPassed && reflowOverflows === 0,
+        { ...metrics, reflowScenarios, reflowOverflows }, image)
     }),
     localization: check('wrongform-packaged-localization', localizationReport, report => {
       if (new Set(report.admin.locales).size !== 2 || new Set(report.forms.map(form => form.locale)).size !== 2) return { state: 'invalid' }
