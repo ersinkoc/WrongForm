@@ -199,6 +199,8 @@ Geçiş anahtarı kayıt başlangıcı `{ challenge, options }`, onay ise `{ cha
 
 Kuruluş OIDC sağlayıcı listesi `limit` ve `cursor` kullanır. Sağlayıcı kaydı `name, issuer, clientId, clientSecret, scopes, trustedOrigins, claimMapping` alır ve etkin olmayan bir kayıt oluşturur. Öğe PATCH isteği `If-Match` ile bu alanları ve `enabled` değerini günceller. Başarılı tekil yanıtlar `ETag` taşır. Yapılandırma yanıtında istemci sırrı bulunmaz. Bkz. [ADR 0818](../adr/0818-tenant-oidc-provider-configuration.md).
 
+Geri çağrı, kimlik belirtecinde yalnız ilgili sağlayıcı ayarındaki `clientId` değerini hedef olarak kabul eder. `aud` dize veya tek öğeli dizidir. `azp` varsa aynı değer olmalıdır. Bkz. [ADR 1487](../adr/1487-bind-oidc-id-tokens-to-the-configured-client.md).
+
 `GET /api/v1/tenant/oidc-provider-options`, sağlayıcı ayarı yetkisine sahip kuruluş yöneticisine kurulumun giriş origin'ini ve atayabileceği etkin yerel rolleri döndürür. Kuruluş ayarlarında sağlayıcı ekleme ve düzenleme penceresi, rol eşleme kurallarını ve istemci yapılandırmasını aynı formda gösterir. Kuruluşun paylaşılabilir giriş adresi ve sağlayıcı kaydedildikten sonra geri çağrı adresi ekranda bulunur.
 
 Her iki TOTP kurulum ucu yeni veya değiştirilen bekleyen faktörle aynı işlemde `auth.mfa.enrollment_started` platform denetim kaydını yazar. Mevcut bekleyen kurulumun aynı oturuma yeniden verilmesi kayıt sayısını artırmaz.

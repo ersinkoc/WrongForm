@@ -18,6 +18,8 @@ Kurumsal satın alma listelerindeki maddeleri karşılamak: SSO (OIDC, SAML), SC
 
 **OIDC (`auth-oidc`):** tenant başına bir veya daha fazla sağlayıcı (`issuer`, `clientId`, `clientSecret` sır, `scopes`, `claimMapping`). Authorization Code + PKCE, `nonce`, `state`. Kullanıcı eşleme: `(provider, sub)` → `auth_identities`; yoksa doğrulanmış e-posta ile mevcut kullanıcı (sadece tenant'ın sahiplendiği domain'lerde) veya JIT oluşturma.
 
+OIDC kimlik belirtecinin hedefi yapılandırılmış `clientId` dizesi veya yalnız bu değeri taşıyan bir dizidir. `azp` varsa aynı istemciyi belirtir. Bu denetim sağlayıcıdan gelen kimlik, kullanıcı eşleme ve oturum açma işlemlerine girmeden önce yapılır (ADR 1487).
+
 **SAML (`auth-saml`):** SP-initiated ve IdP-initiated (opsiyonel, varsayılan kapalı), imzalı assertion zorunlu, `InResponseTo` denetimi, saat sapması ±3 dk, SP metadata ucu, IdP metadata URL/XML içe aktarma.
 
 **Rol eşleme (her ikisi):**
@@ -5233,6 +5235,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Dosyalar: Dışa aktarma HTTP ucu, ortak istek sınırı ve PostgreSQL senaryoları, API ve güvenlik belgeleri
 - Kabul kriterleri: Anlık POST, kuruluş ve kimlik başına on dakikada 12 isteği kabul eder. Sınırdan sonraki POST, `429` ve `Retry-After` döndürür ve bir iş veya olay yazmaz. Kabul edilen tekrar aynı işi döndürür. Kuruluşlar, API anahtarları, iş okuma ve zamanlanmış dışa aktarma kendi kapsamlarında kalır.
 - Doğrulama: Gerçek HTTP ve PostgreSQL senaryosu sınırı, tekrar kaydını, OpenAPI başlığını ve reddin ardından değişmeyen iş ve outbox sayılarını doğruladı. Atanmış hedefin sayacı birincilde kaldı. Dokuz PostgreSQL testi, genel `pnpm verify` kapsamında 3.385 test ve ayrı konteynerdeki üç eklenti CLI testi geçti.
+
+### P7-T16hd — OIDC kimlik belirtecini yapılandırılmış istemciye bağla
+- [x] Durum
+- Bağımlılık: P7-T16ca, P7-T16hc
+- Referans: §2.1, §2.9, `07 §4.1`, ADR 0816, ADR 1487
+- Dosyalar: `auth-oidc` protokolü, kimlik iddiası denetimi ve OIDC PostgreSQL senaryosu, API ve güvenlik belgeleri
+- Kabul kriterleri: Tek hedefin iki geçerli gösterimi aynı istemciye bağlanır. Eksik, çoklu ya da farklı hedef ile farklı yetkili taraf kimlik üretmez. Normal giriş, kuruluş sınırları ve rol eşleme çalışır. ASVS tablosu uygulamanın ve dış sağlayıcının doğrulama kapsamını yansıtır.
+- Doğrulama: 11 hedefli test, gerçek Keycloak giriş provası, OIDC eklenti uyumluluğu ve genel `pnpm verify` kapsamında 3.401 test geçti. Ayrı konteynerdeki üç eklenti CLI testi ve sabit OWASP kataloğuna karşı ASVS liste denetimi de geçti.
 
 ## 4. Çıkış kapısı
 

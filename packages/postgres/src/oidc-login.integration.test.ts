@@ -17,7 +17,7 @@ const clientId = 'wrongform'
 const clientSecret = 'fixturesecret'
 const accessToken = 'fixture-oidc-access-token'
 const refreshToken = 'fixture-oidc-refresh-token'
-type ClaimOverrides = { aud?: string; nonce?: string; email?: string }
+type ClaimOverrides = { aud?: string | readonly string[]; azp?: string; nonce?: string; email?: string }
 
 function signedProvider(providerIssuer = issuer) {
   const metadata = {
@@ -203,7 +203,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('signs into separate or
         expect(browserOutput).not.toContain(accessToken)
         expect(browserOutput).not.toContain(refreshToken)
         expect(await profile.json()).toMatchObject({ activeTenantId: tenantId, memberships: [{ tenantId, roleId }] })
-        const otherFinish = await authorization([], secondaryStart, { email: secondaryEmail }, secondaryId)
+        const otherFinish = await authorization([], secondaryStart, { email: secondaryEmail, aud: [clientId], azp: clientId }, secondaryId)
         const signedInOther = await otherFinish()
         expect(signedInOther.status).toBe(303)
         expect(signedInOther.headers.get('location')).toBe('/admin/tasks')

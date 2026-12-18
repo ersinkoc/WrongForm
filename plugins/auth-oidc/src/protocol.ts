@@ -9,7 +9,11 @@ const publicUrl = v.string().min(1).refine(value => {
 const issuerSchema = publicUrl.refine(value => !new URL(value).search, 'Expected an issuer without query parameters.')
 const protocolValue = v.string().regex(/^[A-Za-z0-9_-]{43,128}$/u)
 const browserState = v.string().regex(/^tnt_[0-9A-HJKMNP-TV-Z]{26}\.[A-Za-z0-9_-]{43}$/u)
-const identity = v.object({ iss: v.string(), sub: v.string().min(1).max(255) })
+const clientIdentifier = v.string().min(1)
+const identity = v.object({
+  iss: v.string(), sub: v.string().min(1).max(255),
+  aud: v.union([clientIdentifier, v.array(clientIdentifier).length(1)]), azp: clientIdentifier.optional(),
+})
 const authenticationTime = v.number().int().positive()
 const requestLifetime = 5 * 60_000
 
@@ -42,6 +46,15 @@ async function configure(input: OidcClientConfiguration, exchange: OidcTransport
   return config
 }
 
+export function parseOidcIdentity(claims: unknown, clientId: string) {
+  const parsed = identity.safeParse(claims)
+  if (!parsed.success) return undefined
+  const { iss, sub, aud, azp } = parsed.data
+  const audience = typeof aud === 'string' ? aud : aud[0]
+  if (audience !== clientId || (azp !== undefined && azp !== clientId)) return undefined
+  return { issuer: iss, subject: sub }
+}
+
 export const oidcProvider: OidcProvider = {
   async authorizationUrl(input, proof, fetch) {
     const redirect = redirectAddress(input.redirectUri)
@@ -65,9 +78,10 @@ export const oidcProvider: OidcProvider = {
         pkceCodeVerifier: protocolValue.parse(proof.codeVerifier),
       })
       const claims = tokens.claims()
-      const parsed = identity.safeParse(claims)
-      if (!parsed.success || !claims) return null
-      const verified = { issuer: parsed.data.iss, subject: parsed.data.sub, claims }
+      if (!claims) return null
+      const verifiedIdentity = parseOidcIdentity(claims, input.clientId)
+      if (!verifiedIdentity) return null
+      const verified = { ...verifiedIdentity, claims }
       if (proof.reauthenticationStartedAt === undefined) return verified
       const start = v.date().parse(proof.reauthenticationStartedAt).getTime()
       const now = Date.now()

@@ -100,6 +100,7 @@ The release target is Level 2 of the [OWASP Application Security Verification St
 | v5.0.0-9.1.3 | [Private download signer](../../apps/server/src/services/files/signed-url.ts), [installation key check](../../apps/server/src/services/files/signed-url.test.ts) | The signing key is derived from the configured installation key with HKDF and the download purpose. Verification with a different installation key fails. |
 | v5.0.0-9.2.1 | [Private download lifetime tests](../../apps/server/src/services/files/signed-url.test.ts) | An application attachment grant is valid for up to five minutes. Its last valid instant and exact expiry boundary are exercised. |
 | v5.0.0-9.2.2 | [Purpose separation test](../../apps/server/src/services/files/signed-url.test.ts) | Private attachment, privacy archive, document, batch and receipt signatures are isolated by purpose. Tests give each verifier a matching resource, tenant, disposition, expiry and installation key. |
+| v5.0.0-9.2.3 | [OIDC audience tests](../../plugins/auth-oidc/src/protocol.test.ts) · [Organization sign-in integration](../../packages/postgres/src/oidc-login.integration.test.ts) | The bundled OIDC client validates the configured client ID as the sole ID token audience, with a matching authorized party when present. The integration covers both supported audience representations through the ordinary sign-in flow. |
 | v5.0.0-10.1.1 | [OIDC client](../../plugins/auth-oidc/src/protocol.ts), [OIDC HTTP integration](../../packages/postgres/src/oidc-login.integration.test.ts) | The server performs the token exchange and returns verified identity to the session layer. The fixture returns access and refresh tokens. Neither appears in the browser's callback or current-account response. |
 | v5.0.0-10.1.2 | [PostgreSQL login proof](../../packages/postgres/src/oidc-login-states.integration.test.ts), [OIDC HTTP integration](../../packages/postgres/src/oidc-login.integration.test.ts) | Starts produce distinct transaction proofs. The server requires the originating browser cookie and stored provider binding. The test verifies one successful claim under concurrency, after which reuse is refused. |
 | v5.0.0-10.2.1 | [OIDC HTTP integration](../../packages/postgres/src/oidc-login.integration.test.ts), [PostgreSQL login proof](../../packages/postgres/src/oidc-login-states.integration.test.ts) | The authorization request uses PKCE S256. The fixture verifies the code exchange against the original challenge. The callback also requires the stored state and browser proof before the exchange. |
@@ -173,6 +174,7 @@ The session rotation check runs in both `deploy/smoke.sh --browser` and `deploy/
 | v5.0.0-6.3.3 | Open for mandatory multifactor coverage. The default installation requires MFA for platform administrators. Organization requirements can be scoped to roles and enabled methods. [Sign-in policy inventory](authentication.md#sign-in-methods) |
 | v5.0.0-6.4.4 | Open for loss of every required factor. Enrollment supplies single-use recovery codes and authenticator removal requires a current code. An account recovery process with equivalent identity proofing is pending. [Account recovery guide](authentication.md#account-recovery) |
 | v5.0.0-7.4.5 | Open for installation-wide administration. An active organization owner can close a single member session, all sessions of a selected member, or the active sessions of all other members in that organization. The database test checks organization scope and audit rollback. [Organization session integration](../../packages/postgres/src/tenant-member-sessions.integration.test.ts) · [ADR 1142](../adr/1142-end-active-organization-member-sessions.md) |
+| v5.0.0-9.2.4 | WrongForm validates the audience of OIDC identity tokens it consumes. The installation still needs evidence for the configured identity provider's token issuance and key sharing across its clients. [Client audience policy](../adr/1487-bind-oidc-id-tokens-to-the-configured-client.md) |
 | v5.0.0-11.1.1 | The inventory records recovery and rotation responsibilities. A complete standards-aligned lifecycle policy and operator evidence for key access and retirement remain open. [Cryptographic inventory](cryptography.md) |
 | v5.0.0-11.2.1 | Core operations have source evidence for Node Crypto, Web Crypto and the bundled AES helper. Validation evidence for every implementation and deployed provider remains open. [Cryptographic inventory](cryptography.md) |
 | v5.0.0-11.2.2 | Organization response keys and password verifiers support versioned upgrades. A coordinated installation root replacement and general algorithm migration remain open. [Cryptographic inventory](cryptography.md) |
@@ -259,7 +261,7 @@ Run `node tooling/security/asvs-checklist.ts /path/to/ASVS-5.0.0-en-flat.json` w
 
 <!-- asvs-level-2:start -->
 
-**135 mapped, 49 tracked open, 38 not applicable, 31 awaiting assessment**
+**136 mapped, 50 tracked open, 38 not applicable, 29 awaiting assessment**
 
 | Chapter | Mapped evidence | Tracked open | Not applicable | Awaiting assessment |
 | --- | --- | --- | --- | --- |
@@ -271,7 +273,7 @@ Run `node tooling/security/asvs-checklist.ts /path/to/ASVS-5.0.0-en-flat.json` w
 | V6 | 6.1.1, 6.1.3, 6.2.1, 6.2.2, 6.2.3, 6.2.5, 6.2.6, 6.2.7, 6.2.8, 6.2.9, 6.2.10, 6.3.1, 6.3.2, 6.3.4, 6.4.1, 6.4.2, 6.4.3, 6.5.1, 6.5.2, 6.5.3, 6.5.4, 6.5.5, 6.6.2, 6.8.1, 6.8.2, 6.8.3, 6.8.4 | 6.1.2, 6.2.4, 6.2.11, 6.2.12, 6.3.3, 6.4.4 | 6.6.1, 6.6.3 | — |
 | V7 | 7.1.1, 7.1.2, 7.1.3, 7.2.1, 7.2.2, 7.2.3, 7.2.4, 7.3.1, 7.3.2, 7.4.1, 7.4.2, 7.4.3, 7.4.4, 7.5.1, 7.5.2, 7.6.1, 7.6.2 | 7.4.5 | — | — |
 | V8 | 8.1.1, 8.1.2, 8.2.1, 8.2.2, 8.2.3, 8.3.1, 8.4.1 | — | — | — |
-| V9 | 9.1.1, 9.1.2, 9.1.3, 9.2.1, 9.2.2 | — | — | 9.2.3, 9.2.4 |
+| V9 | 9.1.1, 9.1.2, 9.1.3, 9.2.1, 9.2.2, 9.2.3 | 9.2.4 | — | — |
 | V10 | 10.1.1, 10.1.2, 10.2.1, 10.2.2, 10.5.1, 10.5.2, 10.5.3, 10.5.4 | — | 10.3.1, 10.3.2, 10.3.3, 10.3.4, 10.4.1, 10.4.2, 10.4.3, 10.4.4, 10.4.5, 10.4.6, 10.4.7, 10.4.8, 10.4.9, 10.4.10, 10.4.11, 10.5.5, 10.6.1, 10.6.2, 10.7.1, 10.7.2, 10.7.3 | — |
 | V11 | 11.1.2, 11.3.2, 11.3.3, 11.4.3 | 11.1.1, 11.2.1, 11.2.2, 11.2.3, 11.3.1, 11.4.1, 11.4.2, 11.4.4, 11.5.1, 11.6.1 | — | — |
 | V12 | 12.1.1, 12.1.2, 12.2.1, 12.3.2, 12.3.4 | 12.3.1, 12.3.3 | — | 12.1.3, 12.2.2 |
