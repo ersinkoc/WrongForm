@@ -43,6 +43,8 @@ const environmentFields = Object.entries({
   SMTP_URL: ['smtp.url', 'string'],
   SMTP_FROM: ['smtp.from', 'string'],
   SMS: ['sms', 'json'],
+  GOOGLE_SHEETS_CLIENT_ID: ['googleSheets.clientId', 'string'],
+  GOOGLE_SHEETS_CLIENT_SECRET: ['googleSheets.clientSecret', 'string'],
   SECURITY_SESSION_TTL_HOURS: ['security.sessionTtlHours', 'integer'],
   SECURITY_MFA_REQUIRED_FOR_PLATFORM_ADMINS: ['security.mfaRequiredForPlatformAdmins', 'boolean'],
   SECURITY_TRUSTED_PROXIES: ['security.trustedProxies', 'json'],

@@ -533,6 +533,9 @@ importers:
       '@wrongform/kernel':
         specifier: workspace:*
         version: link:../../packages/kernel
+      '@wrongform/plugin-sheets-google':
+        specifier: workspace:*
+        version: link:../../plugins/sheets-google
       '@wrongform/renderer':
         specifier: workspace:*
         version: link:../../packages/renderer

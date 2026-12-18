@@ -32,6 +32,7 @@
     "@wrongform/builder-core": "workspace:*",
     "@wrongform/engine": "workspace:*",
     "@wrongform/kernel": "workspace:*",
+    "@wrongform/plugin-sheets-google": "workspace:*",
     "@wrongform/renderer": "workspace:*",
     "@wrongform/script-sandbox": "workspace:*",
     "@wrongform/workflow-engine": "workspace:*",

@@ -446,6 +446,15 @@ API anahtarı oluşturma `{ name, scopes, expiresAt? }` alır. Kapsamlar boş ol
 
 Bearer token `wf_live_<base64url-entropy>.<tenantId>` biçimindedir. Tenant kimliği yalnız RLS kapsamını kurar, erişim token özetinin eşleşmesini gerektirir. Bir `Authorization` başlığı verildiğinde başarısız Bearer doğrulaması `401` döner. Doğrulanmış anahtarın kapsamı, aktif sahibinin güncel doğrudan tenant izinleriyle kesişir. Askıya alınmış tenant'ın geçerli anahtarı `403 tenant.suspended` döner. Anahtar yanıtları önbelleğe alınmaz.
 
+#### Google Sheets kuruluş bağlantısı (Faz 8)
+
+Bu uçlar yalnız HTTPS kurulum adresinde, Google OAuth istemci kimliği ve sırrı yapılandırıldığında açılır. Her uç etkin bir `tenant:manage` tarayıcı oturumu gerektirir. OpenAPI sözleşmesi baştan yayımlanır. OAuth ayarı olmadan uçlar 404 döner. Dönüş ve sayfa keşfi yalnız GET ile işlenir.
+
+- `GET /api/v1/tenant/google-sheets` bağlantı durumunu ve varsa seçili dosyanın `spreadsheetId` değerini verir.
+- `POST /api/v1/tenant/google-sheets/authorize`, CSRF kanıtı ve `{ spreadsheetId }` alır, `{ authorizationUrl }` ve beş dakikalık, tarayıcıya bağlı bir çerez döndürür.
+- `GET /api/v1/tenant/google-sheets/oauth/callback` Google’ın `code` ve `state` değerlerini alır. Yalnız başlatan tarayıcı oturumu, yönetici ve kuruluş eşleştiğinde tek kullanımlık durumu tüketir. Seçili dosyaya erişim doğrulanınca yenileme belirteci şifreli kaydedilir ve kuruluşun eklentiler sayfasına dönülür. Başarısız yeni bağlantı mevcut bağlantıyı değiştirmez.
+- `GET /api/v1/tenant/google-sheets/tabs` seçili dosyanın `spreadsheetId`, `title` ve tablo sayfalarının `tabs` üstverisini verir. Erişim belirteci sunucuda yenilenir. Hücreler ve OAuth belirteçleri yanıtlanmaz.
+
 ### 4.3 Platform (Faz 1)
 
 | Metot ve yol | Açıklama |

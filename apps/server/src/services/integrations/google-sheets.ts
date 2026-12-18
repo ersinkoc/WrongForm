@@ -1,0 +1,193 @@
+import { v } from '@oxog/vld'
+import { appendAudit, createOpaqueToken, digestOpaqueToken, opaqueTokenSchema, WfError } from '@wrongform/kernel'
+import type { SecretKeyRing, SecretStore } from '@wrongform/kernel'
+import { createSheetsOAuthClient, sheetsOAuthCallback, sheetsOAuthTokenSchema, sheetsSpreadsheetIdSchema } from '@wrongform/plugin-sheets-google/oauth'
+import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
+import type { HttpRequest, HttpRoute } from '../../http/route.js'
+import { readSessionCredentials, readUniqueCookie } from '../../http/security.js'
+import { canonicalJsonHash } from '../canonical-json.js'
+import { runPublishedContribution } from '../respondent/published-contributions.js'
+import { tenantManagement } from '../tenancy/tenant-management.js'
+import type { TenantManagementKernel } from '../tenancy/tenant-management.js'
+
+const base = '/api/v1/tenant/google-sheets'
+const proofCookie = '__Host-wf_sheets_connect'
+const cookieAttributes = 'Path=/; Secure; HttpOnly; SameSite=Lax'
+const privateHeaders = { 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' }
+const auth = { authentication: 'required' } as const
+const connectionSchema = v.strictObject({
+  spreadsheetId: sheetsSpreadsheetIdSchema,
+  refreshToken: sheetsOAuthTokenSchema,
+  configurationBinding: v.string().regex(/^[0-9a-f]{64}$/u),
+  revision: opaqueTokenSchema,
+})
+const proofRow = v.strictObject({
+  spreadsheet_id: sheetsSpreadsheetIdSchema,
+  verifier: v.custom<Uint8Array>(value => value instanceof Uint8Array),
+  key_version: v.number().int().positive(),
+})
+const codeSchema = v.string().min(1).max(4096).regex(/^[\x21-\x7e]+$/u)
+const authorizeBody = v.strictObject({ spreadsheetId: sheetsSpreadsheetIdSchema })
+
+const connectionAddress = (tenantId: string) => ({ tenantId, owner: 'sheets-google', name: 'connection' })
+const verifierAddress = (tenantId: string, stateHash: string) => ({ tenantId, owner: 'sheets-google', name: 'oauth-state:' + stateHash })
+
+function invalidProof(): never {
+  throw new WfError('validation.google_sheets_oauth', 'The Google authorization request is missing, invalid or expired')
+}
+
+function changedConnection(): never {
+  throw new WfError('conflict.google_sheets_connection_changed', 'The Google Sheets connection changed during the request')
+}
+
+function browserBinding(request: Request, proof: string) {
+  const session = readSessionCredentials(request).token
+  if (!session) return invalidProof()
+  return canonicalJsonHash([digestOpaqueToken(session), digestOpaqueToken(proof)])
+}
+
+function runGoogle<Result>(request: Request, call: (signal: AbortSignal) => Promise<Result>) {
+  return runPublishedContribution(request.signal, 10_000, call).catch(() => {
+    throw new WfError('plugin.unavailable', 'Google Sheets could not verify the configured connection')
+  })
+}
+
+interface GoogleSheetsOptions {
+  readonly kernel: TenantManagementKernel
+  readonly secrets: Pick<SecretStore, 'getWithin' | 'putWithin'>
+  readonly secretKeys: SecretKeyRing
+  readonly publicOrigin: string
+  readonly credentials?: {
+    readonly clientId: string
+    readonly clientSecret: string
+    readonly net: Parameters<typeof createSheetsOAuthClient>[0]
+  }
+}
+
+export function createGoogleSheetsRoutes({ kernel, secrets, secretKeys, publicOrigin, credentials }: GoogleSheetsOptions): HttpRoute[] {
+  const origin = new URL(publicOrigin).origin
+  const provider = credentials && {
+    binding: canonicalJsonHash([origin, credentials.clientId, credentials.clientSecret]),
+    oauth: createSheetsOAuthClient(credentials.net, { publicOrigin, clientId: credentials.clientId, clientSecret: credentials.clientSecret }),
+  }
+  const manager = tenantManagement(kernel, 'tenant:manage', 'session')
+
+  function installationRequest(event: HttpRequest) {
+    if (!provider || event.customDomain || new URL(event.request.url).origin !== origin) {
+      throw new WfError('http.not_found', 'The requested route was not found')
+    }
+    return { request: event.request, ...provider }
+  }
+
+  function readConnection(raw: string | null, binding: string) {
+    if (!raw) return null
+    const connection = connectionSchema.parse(JSON.parse(raw))
+    return connection.configurationBinding === binding ? connection : null
+  }
+
+  return [
+    { ...auth, method: 'get', path: base, operationId: 'getGoogleSheetsConnection', summary: 'Read the organization Google Sheets connection',
+      responses: { 200: { description: 'Connection status and selected spreadsheet ID' } },
+      async handler(event) {
+        const { binding } = installationRequest(event)
+        const connection = await manager.read(async (tx, scope) => readConnection(await secrets.getWithin(tx, connectionAddress(scope.tenantId)), binding))
+        return jsonResponse({ connected: connection !== null, spreadsheetId: connection?.spreadsheetId ?? null }, 200, privateHeaders)
+      },
+    },
+    jsonBodyRoute({ ...auth, method: 'post', path: `${base}/authorize`, operationId: 'authorizeGoogleSheetsConnection',
+      summary: 'Start consent for the selected spreadsheet', body: authorizeBody, maxBodyBytes: 1024,
+      responses: { 200: { description: 'Google authorization URL' } },
+    }, async (event, { spreadsheetId }) => {
+      const { request, binding, oauth } = installationRequest(event)
+      const browserProof = createOpaqueToken()
+      const browserHash = browserBinding(request, browserProof)
+      const { authorizationUrl, state, codeVerifier } = await oauth.begin()
+      const stateHash = digestOpaqueToken(state)
+      await manager.mutate(async (tx, scope) => {
+        const { ciphertext, keyVersion } = secretKeys.encrypt(verifierAddress(scope.tenantId, stateHash), codeVerifier)
+        await tx.query(`
+          INSERT INTO core.google_sheets_oauth_states (tenant_id, actor_id, state_hash, browser_hash, configuration_binding,
+            spreadsheet_id, verifier, key_version, expires_at)
+          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, statement_timestamp() + interval '5 minutes')
+          ON CONFLICT (tenant_id) DO UPDATE SET actor_id = EXCLUDED.actor_id, state_hash = EXCLUDED.state_hash,
+            browser_hash = EXCLUDED.browser_hash, configuration_binding = EXCLUDED.configuration_binding,
+            spreadsheet_id = EXCLUDED.spreadsheet_id, verifier = EXCLUDED.verifier,
+            key_version = EXCLUDED.key_version, expires_at = EXCLUDED.expires_at, consumed_at = NULL
+        `, [scope.tenantId, scope.actor.id, stateHash, browserHash, binding, spreadsheetId, ciphertext, keyVersion])
+      })
+      return jsonResponse({ authorizationUrl }, 200, { ...privateHeaders,
+        'Set-Cookie': `${proofCookie}=${browserProof}; ${cookieAttributes}; Max-Age=300` })
+    }),
+    { ...auth, method: 'get', path: sheetsOAuthCallback, operationId: 'completeGoogleSheetsConnection', summary: 'Finish Google Sheets consent',
+      parameters: [{ in: 'query', name: 'code', required: true, schema: codeSchema },
+        { in: 'query', name: 'state', required: true, schema: opaqueTokenSchema }],
+      responses: { 303: { description: 'Return to organization integration settings' }, 422: { description: 'Invalid or expired consent' } },
+      async handler(event) {
+        const { request, binding, oauth } = installationRequest(event)
+        if (request.method === 'HEAD') return new Response(null, { status: 405, headers: { ...privateHeaders, Allow: 'GET' } })
+        const { searchParams } = new URL(request.url)
+        const state = opaqueTokenSchema.safeParse(searchParams.get('state'))
+        const code = codeSchema.safeParse(searchParams.get('code'))
+        const proof = opaqueTokenSchema.safeParse(readUniqueCookie(request, proofCookie))
+        if (!state.success || !code.success || !proof.success) {
+          return invalidProof()
+        }
+        const stateHash = digestOpaqueToken(state.data)
+        const browserHash = browserBinding(request, proof.data)
+        const { spreadsheetId, codeVerifier } = await manager.mutate(async (tx, scope) => {
+          const [row] = await tx.query(`
+            UPDATE core.google_sheets_oauth_states SET consumed_at = statement_timestamp()
+            WHERE tenant_id = $1 AND actor_id = $2 AND state_hash = $3 AND browser_hash = $4
+              AND configuration_binding = $5 AND consumed_at IS NULL AND expires_at > statement_timestamp()
+            RETURNING spreadsheet_id, verifier, key_version
+          `, [scope.tenantId, scope.actor.id, stateHash, browserHash, binding])
+          if (!row) return invalidProof()
+          const { spreadsheet_id: spreadsheetId, verifier, key_version: version } = proofRow.parse(row)
+          return { spreadsheetId, codeVerifier: secretKeys.decrypt(verifierAddress(scope.tenantId, stateHash), verifier, version) }
+        })
+        const grant = await runGoogle(request, signal => oauth.exchange({ code: code.data, codeVerifier }, signal))
+        await runGoogle(request, signal => oauth.inspectFile(spreadsheetId, grant.accessToken, signal))
+        await manager.mutate(async (tx, scope) => {
+          const [current] = await tx.query(`
+            SELECT state_hash FROM core.google_sheets_oauth_states
+            WHERE tenant_id = $1 AND actor_id = $2 AND state_hash = $3 AND consumed_at IS NOT NULL
+          `, [scope.tenantId, scope.actor.id, stateHash])
+          if (!current) return changedConnection()
+          await secrets.putWithin(tx, connectionAddress(scope.tenantId), JSON.stringify({
+            spreadsheetId, refreshToken: grant.refreshToken, configurationBinding: binding, revision: createOpaqueToken(),
+          }))
+          await appendAudit(tx, {
+            tenantId: scope.tenantId, actor: { type: scope.actor.kind, id: scope.actor.id }, action: 'integration.google_sheets_connected',
+            subject: { type: 'tenant', id: scope.tenantId }, data: {}, occurredAt: scope.now.toISOString(),
+          })
+        })
+        return new Response(null, { status: 303, headers: { ...privateHeaders, Location: '/admin/settings/plugins',
+          'Set-Cookie': `${proofCookie}=; ${cookieAttributes}; Max-Age=0` } })
+      },
+    },
+    { ...auth, method: 'get', path: `${base}/tabs`, operationId: 'listGoogleSheetsTabs', summary: 'List authorized spreadsheet tabs',
+      responses: { 200: { description: 'Grid tab metadata for the selected spreadsheet' } },
+      async handler(event) {
+        const { request, binding, oauth } = installationRequest(event)
+        if (request.method === 'HEAD') return new Response(null, { status: 405, headers: { ...privateHeaders, Allow: 'GET' } })
+        const connection = await manager.read(async (tx, scope) => readConnection(await secrets.getWithin(tx, connectionAddress(scope.tenantId)), binding))
+        if (!connection) throw new WfError('http.not_found', 'No active Google Sheets connection was found')
+        const grant = await runGoogle(request, signal => oauth.refresh(connection.refreshToken, signal))
+        await manager.mutate(async (tx, scope) => {
+          const address = connectionAddress(scope.tenantId)
+          const current = await readConnection(await secrets.getWithin(tx, address), binding)
+          if (!current || current.revision !== connection.revision) return changedConnection()
+          if (current.refreshToken === grant.refreshToken) return
+          if (current.refreshToken !== connection.refreshToken) return changedConnection()
+          await secrets.putWithin(tx, address, JSON.stringify({ ...current, refreshToken: grant.refreshToken }))
+        })
+        const file = await runGoogle(request, signal => oauth.inspectFile(connection.spreadsheetId, grant.accessToken, signal))
+        await manager.read(async (tx, scope) => {
+          const current = await readConnection(await secrets.getWithin(tx, connectionAddress(scope.tenantId)), binding)
+          if (current?.revision !== connection.revision) return changedConnection()
+        })
+        return jsonResponse(file, 200, privateHeaders)
+      },
+    },
+  ]
+}

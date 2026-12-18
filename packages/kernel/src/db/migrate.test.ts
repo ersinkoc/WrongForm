@@ -269,6 +269,7 @@ const coreFiles = [
   '0201_document_signing_policy.sql',
   '0202_payment_creation_retry_policy.sql',
   '0203_payment_checkout_data_binding.sql',
+  '0204_google_sheets_oauth_states.sql',
 ]
 
 test('uses the installed core baseline and records exact file checksums', async () => {

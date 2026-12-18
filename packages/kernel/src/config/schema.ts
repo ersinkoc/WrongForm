@@ -109,6 +109,10 @@ export const wrongformConfigSchema = v.strictObject({
     url: endpoint(['smtp:', 'smtps:']),
     from: v.string().refine(value => value.trim().length > 0 && !['\r', '\n', '\0'].some(character => value.includes(character)), 'Expected an SMTP sender.'),
   }).exactOptional(),
+  googleSheets: v.strictObject({
+    clientId: v.string().min(1).max(512).regex(/^[A-Za-z0-9._-]+$/u),
+    clientSecret: v.string().min(1).max(512),
+  }).exactOptional(),
   sms: v.strictObject({
     channel: v.string().regex(/^[a-z][a-z0-9-]{1,39}\/sms$/u),
     config: v.record(v.unknown()),
@@ -130,5 +134,10 @@ export function parseWrongformConfig(input: unknown): WrongformConfig {
     const paths = result.error.issues.map(issue => issue.path)
     throw new WfError('validation.wrongform_config', 'Invalid WrongForm configuration', { paths })
   }
-  return result.data
+  const config = result.data
+  const origin = URL.parse(config.publicUrl)
+  if (config.googleSheets && (origin?.protocol !== 'https:' || origin.href !== origin.origin + '/')) {
+    throw new WfError('validation.wrongform_config', 'Google Sheets requires an HTTPS installation origin', { paths: [['publicUrl']] })
+  }
+  return config
 }

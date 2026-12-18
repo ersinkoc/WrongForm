@@ -1,7 +1,7 @@
 import { hkdfSync } from 'node:crypto'
 import {
   createIdentityMagicLinks, createIdentitySessions, createIdentityTotp, createOllamaTransport, createPdfRendererTransport, createRateLimiter, createWrongformKernel,
-  EventDeliveries, EventProcessor, kernelVersion, Outbox, OutboxDispatcher, parseWrongformConfig, resolveInstallationPublicUrl, ResponseKeyRing, SecretKeyRing, SecretStore, startEventWorker,
+  createSafeFetch, EventDeliveries, EventProcessor, kernelVersion, Outbox, OutboxDispatcher, parseWrongformConfig, resolveInstallationPublicUrl, ResponseKeyRing, SecretKeyRing, SecretStore, startEventWorker,
   TenantResponseKeyStore, WfError,
 } from '@wrongform/kernel'
 import type {
@@ -135,6 +135,7 @@ import { createRespondentPaymentQuoteRoute } from './services/payments/quote-rou
 import { createRespondentPaymentIntentRoute } from './services/payments/intent-route.js'
 import { postRespondentCheckoutReturnRoute, respondentCheckoutReturnRoute } from './services/payments/return-route.js'
 import { createPaymentWebhookRoute } from './services/payments/webhook-route.js'
+import { createGoogleSheetsRoutes } from './services/integrations/google-sheets.js'
 import { createPaymentRefundRefreshRoute, createPaymentRefundRoute } from './services/payments/refund-route.js'
 import { createRespondentDraftRoute } from './services/respondent/session-draft-route.js'
 import { createRespondentEditRoutes } from './services/submissions/respondent-edit.js'
@@ -826,6 +827,9 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
           ...createTenantInvitationRoutes({ kernel, secretKeys, deliveryAvailable: platformNotificationsAvailable }), ...createTenantRoleRoutes({ kernel }),
           ...createTenantWorkspaceRoutes({ kernel, ...(options.tenantContent && { content: options.tenantContent }) }),
           ...createTenantApiKeyRoutes({ kernel, secretKeys }),
+          ...createGoogleSheetsRoutes({ kernel, secretKeys, secrets: new SecretStore(database, secretKeys), publicOrigin: config.publicUrl,
+            ...(config.googleSheets && { credentials: { ...config.googleSheets,
+              net: { fetch: createSafeFetch(['oauth2.googleapis.com', 'sheets.googleapis.com']) } } }) }),
           ...createScimCredentialSettingsRoutes(kernel, secretKeys), ...createScimRoleSettingsRoutes(kernel), ...createScimProvisioningOptionsRoutes(kernel),
           ...createTenantScriptRoutes(kernel, options.tenantContent),
           ...createScimDiscoveryRoutes({ publicUrl: config.publicUrl, kernel, database }),

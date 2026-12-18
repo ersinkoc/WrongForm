@@ -112,6 +112,7 @@ function importViolation(root: string, file: string, specifier: string, typeOnly
   }
   if (group === 'apps' && dependency.startsWith('@wrongform/')) {
     if (name === 'server' && specifier === '@wrongform/renderer/print') return
+    if (specifier === '@wrongform/plugin-sheets-google/oauth' && file === 'apps/server/src/services/integrations/google-sheets.ts') return
     if (specifier === '@wrongform/script-sandbox' && file.startsWith('apps/server/src/services/scripts/')) return
     if (specifier === '@wrongform/script-sandbox' && dynamic &&
       ['apps/runtime/src/published-form.tsx', 'apps/admin/src/pages/forms/admin-preview-scripts.ts'].includes(file)) return
