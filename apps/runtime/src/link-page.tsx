@@ -1,5 +1,5 @@
 import { Button } from '@wrongform/ui'
-import { lazy, Suspense, useSyncExternalStore } from 'react'
+import { Fragment, lazy, Suspense, useSyncExternalStore } from 'react'
 import type { ComponentType, ReactNode } from 'react'
 
 const messages = {
@@ -42,11 +42,15 @@ function readFragment() {
   return window.location.hash.slice(1)
 }
 
-export function ProofLinkPage({ language, pathToken, children }: LinkPageProps & {
+export function isCurrentReviewProof(path: string, token: string) {
+  return window.location.pathname !== path || readFragment() === token
+}
+
+export function ProofLink({ pathToken, children }: {
   readonly pathToken: string | null
   readonly children: (token: string) => ReactNode
 }) {
   const fragment = useSyncExternalStore(subscribeToFragment, readFragment)
   const token = pathToken ?? fragment
-  return <LinkPage key={token} language={language}>{children(token)}</LinkPage>
+  return <Fragment key={token}>{children(token)}</Fragment>
 }

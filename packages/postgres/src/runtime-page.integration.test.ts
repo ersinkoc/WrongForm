@@ -571,13 +571,21 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each(['single', 'wizard
           const resumed = await browser.newPage({ locale: 'tr-TR', viewport: { width: 390, height: 844 } })
           try {
             const exchanges: number[] = []
+            const continuations: string[] = []
             resumed.on('pageerror', failure => errors.push(failure.message))
             resumed.on('response', response => { if (response.url() === api + '/resume') exchanges.push(response.status()) })
+            resumed.on('request', request => { if (request.url() === origin + '/r/continue') continuations.push(request.method()) })
             const review = await resumed.goto(resumeUrl)
             expect(review?.status()).toBe(200)
             expect(review?.url()).toBe(origin + '/r/review')
             await browserExpect(resumed.getByRole('heading', { name: 'Formunuza devam edin' })).toBeVisible()
             await browserExpect(resumed.getByRole('textbox')).toHaveCount(0)
+            expect(await resumed.goto(origin + '/r/review#unavailable')).toBeNull()
+            await browserExpect(resumed.getByRole('button', { name: 'Forma devam et' })).toHaveCount(0)
+            await browserExpect(resumed.getByText('Bu devam bağlantısı artık kullanılamıyor.')).toBeVisible()
+            await resumed.goBack()
+            await browserExpect(resumed.getByRole('button', { name: 'Forma devam et' })).toBeVisible()
+            expect(continuations).toEqual([])
             expect(exchanges).toEqual([])
             const prepared = resumed.waitForResponse(response => response.url() === origin + '/r/continue')
             await resumed.getByRole('button', { name: 'Forma devam et' }).click()
@@ -676,6 +684,29 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each(['single', 'wizard
             const review = await editor.goto(origin + '/e/review#' + authorization)
             expect(review?.url()).toBe(origin + '/e/review')
             expect(review?.headers()['content-security-policy']).not.toContain("'wasm-unsafe-eval'")
+            const authorizePath = '/api/public/v1/response-edit/authorize'
+            let releaseAuthorization!: () => void
+            const pendingAuthorization = new Promise<void>(resolve => { releaseAuthorization = resolve })
+            await editor.route('**' + authorizePath, async route => {
+              await pendingAuthorization
+              await route.abort()
+            }, { times: 1 })
+            const editorPosts: string[] = []
+            editor.on('request', request => { if (request.url() === origin + '/e/editor') editorPosts.push(request.method()) })
+            const startedAuthorization = editor.waitForRequest(request => new URL(request.url()).pathname === authorizePath)
+            const abortedAuthorization = editor.waitForEvent('requestfailed', { predicate: request =>
+              new URL(request.url()).pathname === authorizePath })
+            try {
+              await editor.getByRole('button', { name: 'Düzenleyiciyi aç' }).click()
+              expect((await (await startedAuthorization).allHeaders()).authorization).toBe('Bearer ' + authorization)
+              expect(await editor.goto(origin + '/e/review#unavailable')).toBeNull()
+              await browserExpect(editor.getByRole('button', { name: 'Düzenleyiciyi aç' })).toHaveCount(0)
+              await browserExpect(editor.getByText('Bu düzeltme bağlantısı kullanılamıyor.')).toBeVisible()
+              expect((await abortedAuthorization).failure()).toMatchObject({ errorText: 'net::ERR_ABORTED' })
+            } finally { releaseAuthorization() }
+            expect(editorPosts).toEqual([])
+            await editor.goBack()
+            await browserExpect(editor.getByRole('button', { name: 'Düzenleyiciyi aç' })).toBeVisible()
             const editorDocument = editor.waitForResponse(response => response.url() === origin + '/e/editor')
             await editor.getByRole('button', { name: 'Düzenleyiciyi aç' }).click()
             const openedEditor = await editorDocument

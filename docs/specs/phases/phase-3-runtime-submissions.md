@@ -2710,6 +2710,15 @@ interface ThemeTokens {
 - Kabul kriterleri: Katılımcı uygulaması SDK'nın respondent girişini yükler. Mevcut SDK girişi aynı istemci, hata sınıfı ve istek davranışını sunar. İstemci kimlik, doğrulama ve özel dosya sözleşmelerini paylaşır. Tüm çalışma zamanı JS gzip toplamı azalır ve üretim mobil form provası geçer.
 - Doğrulama: Derlenmiş iki girişin istemci fonksiyonu ve hata sınıfı özdeşti. Yönetim yanıt düzenleme seçenekleri ETag ve CSRF başlıklarıyla çalıştı. 50 alanlık mobil provada JS toplamı 115.327 bayt gzip, LCP ortancası 754 ms. Paketli PostgreSQL ve SDK testleri, genel `pnpm verify` kapsamında 3.424 test ve ayrı üç eklenti CLI testi geçti.
 
+### P3-T02d3 — Taslak ve düzeltme onayını güncel bağlantıya bağla
+
+- [x] Durum
+- Bağımlılık: P3-T02d2, P3-T09c3
+- Referans: §2.2, §2.8, `07 §3 ve §4.5`, ADR 1190, ADR 1192, ADR 1542
+- Dosyalar: katılımcı bağlantı girişleri, onay ekranları ve Chromium/PostgreSQL provası
+- Kabul kriterleri: Aynı sekmede adres parçası değişirse eski taslak veya düzeltme onayı ekrandan kalkar. Bekleyen düzeltme yetkilendirmesi iptal edilir ve eski düzenleyiciye gidilmez. Geri gezinme doğru bağlantıyı açar. Sunucu yalnız açık onaydan sonra mevcut form POST'unu alır.
+- Doğrulama: Düzeltme öncesinde taslak onayı farklı adrese geçince ekranda kaldı. İki Chromium/PostgreSQL senaryosu ve beş düzeltme tarayıcı testi geçti. Adres değiştiğinde bekleyen yetkilendirme iptal oldu ve önceki düzenleyiciye form gönderilmedi. Geri dönüp güncel bağlantıyı onaylayınca önceki taslak ve düzeltme işlemleri tamamlandı. 50 alanlı mobil prova 116.034 bayt gzip ve 761 ms ortanca LCP ölçtü.
+
 ## 4. Çıkış kapısı
 
 - [x] P3-T20 bütün faz önkoşullarıyla tamamlandı. Ayrı Compose kurulumundaki senaryo arka arkaya 10 kez başarılı oldu.

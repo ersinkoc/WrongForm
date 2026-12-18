@@ -2,6 +2,7 @@ import { createRespondentClient, localeDirection, WrongformApiError } from '@wro
 import type { RespondentLocator, StartRespondentInput } from '@wrongform/sdk'
 import { Button, DirectionProvider, Select } from '@wrongform/ui'
 import { Suspense, use, useLayoutEffect, useRef, useState } from 'react'
+import { isCurrentReviewProof } from './link-page.js'
 import { applyPublishedLocale, applyVerifiedField, loadPublishedForm, PublishedFields } from './published-form.js'
 import type { PublishedForm } from './published-form.js'
 import { solveFormProof } from './pow-solver.js'
@@ -152,7 +153,9 @@ export function ResumeForm({ token, mode }: { readonly token: string; readonly m
           <Button className="justify-self-start" disabled={recovery === 'pending'} onClick={() => { void sendNewLink() }}>{copy.recoveryAction}</Button>
           {recovery === 'failed' && <p role="alert">{copy.recoveryFailed}</p>}
         </>)}
-      {token && mode === 'review' && <form action="/r/continue" method="post">
+      {token && mode === 'review' && <form action="/r/continue" method="post" onSubmit={event => {
+        if (!isCurrentReviewProof('/r/review', token)) event.preventDefault()
+      }}>
         <input type="hidden" name="proof" value={token} />
         <Button type="submit">{copy.resumeAction}</Button>
       </form>}

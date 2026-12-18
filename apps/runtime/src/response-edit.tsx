@@ -4,6 +4,7 @@ import { createRespondentClient, localeDirection, WrongformApiError } from '@wro
 import { Button, DirectionProvider, formattingLocale } from '@wrongform/ui'
 import { Suspense, use, useCallback, useEffect, useRef, useState } from 'react'
 import { focusFirstInvalid } from './focus-field.js'
+import { isCurrentReviewProof } from './link-page.js'
 import { registerPublishedRuntime } from './published-form.js'
 import { RemoteFieldValidation } from './remote-field-validation.js'
 import type { LoadRemoteField } from './remote-field-validation.js'
@@ -47,6 +48,8 @@ export function ResponseCorrectionAccess({ token, mode }: { readonly token: stri
   const [state, setState] = useState<'pending' | 'sent' | 'failed'>()
   const [recover, setRecover] = useState(mode !== 'authorize' || !token.includes('.'))
   const navigation = useRef<HTMLFormElement>(null)
+  const active = useRef<AbortController | null>(null)
+  useEffect(() => () => { active.current?.abort(); active.current = null }, [token])
   const locator = readResponseEditToken('/e/' + token)?.split('.', 1)[0]
   const tr = document.documentElement.lang === 'tr'
   const title = tr ? 'Yanıtınızı düzeltin' : 'Correct your response'
@@ -57,11 +60,14 @@ export function ResponseCorrectionAccess({ token, mode }: { readonly token: stri
     ? (tr ? 'Daha önce doğrulanan adrese yeni bir bağlantı isteyin.' : 'Request a new link at the address already verified for this response.')
     : (tr ? 'Düzeltme isteğini açmak için devam edin.' : 'Continue to open the correction request.')
   async function submit() {
-    if (!locator) return
+    if (!locator || active.current || !isCurrentReviewProof('/e/review', token)) return
+    const request = new AbortController()
+    active.current = request
     setState('pending')
     try {
       if (!recover) {
-        const editor = await client.authorizeCorrection(token)
+        const editor = await client.authorizeCorrection(token, request.signal)
+        if (request.signal.aborted || !isCurrentReviewProof('/e/review', token)) return
         const form = navigation.current
         const proof = form?.elements.namedItem('proof')
         if (!form || !(proof instanceof HTMLInputElement)) throw new Error('Editor navigation is unavailable')
@@ -69,11 +75,14 @@ export function ResponseCorrectionAccess({ token, mode }: { readonly token: stri
         form.submit()
         return
       }
-      await client.refreshCorrection(locator)
-      setState('sent')
+      await client.refreshCorrection(locator, request.signal)
+      if (!request.signal.aborted) setState('sent')
     } catch (error) {
+      if (request.signal.aborted) return
       if (!recover && error instanceof WrongformApiError && error.status === 401) setRecover(true)
       setState('failed')
+    } finally {
+      if (active.current === request) active.current = null
     }
   }
   return <main className={shellClass}><section className={cardClass}>
