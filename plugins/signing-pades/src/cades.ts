@@ -1,4 +1,4 @@
-import { concatenate, der, oid, ordered, positiveInteger, readCertificate, sequence } from './der.js'
+import { concatenate, der, oid, ordered, positiveInteger, readCertificate, readCertificateValidity, sequence } from './der.js'
 import { timestampSignature } from './timestamp.js'
 import type { TimestampAuthority } from './timestamp.js'
 
@@ -65,19 +65,50 @@ async function digest(name: Digest, data: readonly Uint8Array[]) {
   return new Uint8Array(await crypto.subtle.digest(name, concatenate(data)))
 }
 
-export async function createDetachedCadesSignature(ranges: readonly [Uint8Array, Uint8Array], identity: SigningIdentity, signal: AbortSignal,
-  timestampAuthority?: TimestampAuthority) {
-  signal.throwIfAborted()
-  const { privateKey } = identity
+function inspectIdentity(identity: SigningIdentity) {
   const chain = identity.chain ?? []
   if ([identity.certificate, ...chain].reduce((size, entry) => size + entry.byteLength, 0) > maxCertificateBytes) {
     throw new Error('The signing certificate chain is too large')
   }
   const certificate = new Uint8Array(identity.certificate)
   const issuers = chain.map(entry => new Uint8Array(entry))
-  const { serial, issuer, publicKey } = readCertificate(certificate)
+  const { serial, issuer, validity, publicKey } = readCertificate(certificate)
   for (const issuerCertificate of issuers) readCertificate(issuerCertificate)
-  const algorithm = chooseAlgorithm(privateKey)
+  const algorithm = chooseAlgorithm(identity.privateKey)
+  return { algorithm, certificate, issuers, serial, issuer, validity, publicKey }
+}
+
+async function signAndVerify(algorithm: SigningAlgorithm, privateKey: CryptoKey, verificationKey: CryptoKey, data: Uint8Array<ArrayBuffer>,
+  signal: AbortSignal) {
+  signal.throwIfAborted()
+  const signature = new Uint8Array(await crypto.subtle.sign(algorithm.sign, privateKey, data))
+  if (!await crypto.subtle.verify(algorithm.sign, verificationKey, signature, data)) {
+    throw new Error('The signing key does not match the signing certificate')
+  }
+  signal.throwIfAborted()
+  return signature
+}
+
+export async function validateSigningIdentity(identity: SigningIdentity, at: Date, signal: AbortSignal) {
+  signal.throwIfAborted()
+  const { algorithm, validity, publicKey } = inspectIdentity(identity)
+  requireValidCertificate(validity, at)
+  const verificationKey = await crypto.subtle.importKey('spki', concatenate([publicKey]), algorithm.import, false, ['verify'])
+  const challenge = new TextEncoder().encode('WrongForm PDF signing identity check')
+  await signAndVerify(algorithm, identity.privateKey, verificationKey, challenge, signal)
+}
+
+function requireValidCertificate(validity: ReturnType<typeof readCertificate>['validity'], at: Date) {
+  const { start, end } = readCertificateValidity(validity)
+  const time = at.getTime()
+  if (!Number.isFinite(time) || time < start || time > end) throw new Error('Signing certificate is outside its validity period')
+}
+
+export async function createDetachedCadesSignature(ranges: readonly [Uint8Array, Uint8Array], identity: SigningIdentity, signal: AbortSignal,
+  timestampAuthority?: TimestampAuthority, signedAt = new Date()) {
+  signal.throwIfAborted()
+  const { algorithm, certificate, issuers, serial, issuer, validity, publicKey } = inspectIdentity(identity)
+  requireValidCertificate(validity, signedAt)
   const [messageDigest, certDigest, verificationKey] = await Promise.all([
     digest(algorithm.digest, ranges),
     digest('SHA-256', [certificate]),
@@ -92,12 +123,7 @@ export async function createDetachedCadesSignature(ranges: readonly [Uint8Array,
   ])
   // Sign the universal SET encoding, even though CMS carries the content under an implicit context tag.
   const signedAttributes = der(0x31, ...attributes)
-  signal.throwIfAborted()
-  const signature = new Uint8Array(await crypto.subtle.sign(algorithm.sign, privateKey, signedAttributes))
-  if (!await crypto.subtle.verify(algorithm.sign, verificationKey, signature, signedAttributes)) {
-    throw new Error('The signing key does not match the signing certificate')
-  }
-  signal.throwIfAborted()
+  const signature = await signAndVerify(algorithm, identity.privateKey, verificationKey, signedAttributes, signal)
   const signatureValue = algorithm.encode(signature)
   const timestamp = timestampAuthority ? await timestampSignature(signatureValue, timestampAuthority, signal) : undefined
   const digestAlgorithm = sequence(oid(digestOids[algorithm.digest]))

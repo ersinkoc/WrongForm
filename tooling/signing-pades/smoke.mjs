@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { Buffer } from 'node:buffer'
 import { execFile } from 'node:child_process'
-import { createHash, webcrypto } from 'node:crypto'
+import { createHash, webcrypto, X509Certificate } from 'node:crypto'
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
@@ -16,7 +16,7 @@ if (option !== undefined && (option !== '--artifacts' || !destination || extra.l
   throw new Error('Usage: node tooling/signing-pades/smoke.mjs [--artifacts NEW_DIRECTORY]')
 }
 const { signPdf } = await import(new URL('../../plugins/signing-pades/dist/pdf-signature.js', import.meta.url).href)
-const { createDetachedCadesSignature } = await import(new URL('../../plugins/signing-pades/dist/cades.js', import.meta.url).href)
+const { createDetachedCadesSignature, validateSigningIdentity } = await import(new URL('../../plugins/signing-pades/dist/cades.js', import.meta.url).href)
 const { readPkcs12Identity } = await import(new URL('../../plugins/signing-pades/dist/pkcs12.js', import.meta.url).href)
 const require = createRequire(new URL('../../plugins/signing-pades/package.json', import.meta.url))
 const { PDFDocument } = require('pdf-lib')
@@ -69,6 +69,11 @@ async function checkSignature(keyOptions, algorithm, label, authority) {
   const signal = globalThis.AbortSignal.timeout(10_000)
   const identity = await readPkcs12Identity(archive, password, signal)
   assert.equal(identity.privateKey.extractable, false)
+  const certificate = new X509Certificate(identity.certificate)
+  await validateSigningIdentity(identity, certificate.validFromDate, signal)
+  await validateSigningIdentity(identity, certificate.validToDate, signal)
+  await assert.rejects(validateSigningIdentity(identity, new Date(certificate.validFromDate.getTime() - 1), signal), /outside its validity period/u)
+  await assert.rejects(validateSigningIdentity(identity, new Date(certificate.validToDate.getTime() + 1), signal), /outside its validity period/u)
   if (algorithm.name === 'RSASSA-PKCS1-v1_5') {
     assert.equal(identity.chain.length, 1)
     await assert.rejects(readPkcs12Identity(archive, 'Wrong password', signal), /integrity check failed/u)
@@ -80,12 +85,13 @@ async function checkSignature(keyOptions, algorithm, label, authority) {
   }
   let documentRanges
   let cmsVerification
+  const signedAt = new Date()
   const signed = await signPdf(source, {
-    reason: 'Publication approved', signedAt: new Date(), visible: { page: 1, rect: { xPt: 28, yPt: 30, wPt: 118, hPt: 32 } },
+    reason: 'Publication approved', signedAt, visible: { page: 1, rect: { xPt: 28, yPt: 30, wPt: 118, hPt: 32 } },
   }, async ranges => {
     documentRanges = ranges
     await writeFile(join(directory, 'content.bin'), Buffer.concat(ranges))
-    const cms = await createDetachedCadesSignature(ranges, identity, signal, authority)
+    const cms = await createDetachedCadesSignature(ranges, identity, signal, authority, signedAt)
     await writeFile(join(directory, 'fixture.der'), cms)
     cmsVerification = await command('openssl', ['cms', '-verify', '-binary', '-cades', '-inform', 'DER', '-in', 'fixture.der', '-content', 'content.bin',
       '-CAfile', 'fixture-cert.pem', '-out', 'verified.bin'])
@@ -119,7 +125,9 @@ async function checkSignature(keyOptions, algorithm, label, authority) {
   assert.match(tampered.stdout, /Digest Mismatch|Signature is Invalid/u)
   if (algorithm.name === 'ECDSA') {
     const wrongKey = await webcrypto.subtle.generateKey(algorithm, false, ['sign', 'verify'])
-    await assert.rejects(createDetachedCadesSignature([source, new Uint8Array()], { ...identity, privateKey: wrongKey.privateKey }, signal),
+    const wrongIdentity = { ...identity, privateKey: wrongKey.privateKey }
+    await assert.rejects(validateSigningIdentity(wrongIdentity, signedAt, signal), /does not match the signing certificate/u)
+    await assert.rejects(createDetachedCadesSignature([source, new Uint8Array()], wrongIdentity, signal),
       /does not match the signing certificate/u)
   }
   if (authority && algorithm.name === 'RSASSA-PKCS1-v1_5') {

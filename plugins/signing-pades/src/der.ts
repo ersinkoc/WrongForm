@@ -94,7 +94,31 @@ export function readCertificate(derBytes: Uint8Array) {
   }
   const fields = children(body.value, 7)
   const offset = fields[0]?.tag === 0xa0 ? 1 : 0
-  const [serial, , issuer, , , publicKey] = fields.slice(offset)
+  const [serial, , issuer, validity, , publicKey] = fields.slice(offset)
   if (serial?.tag !== 0x02 || issuer?.tag !== 0x30 || publicKey?.tag !== 0x30) throw new Error('Invalid X.509 signing identity')
-  return { serial: serial.encoded, issuer: issuer.encoded, publicKey: publicKey.encoded }
+  return { serial: serial.encoded, issuer: issuer.encoded, validity, publicKey: publicKey.encoded }
+}
+
+export function readAsn1Time(element: Element | undefined, profile: 'certificate' | 'timestamp') {
+  const text = new TextDecoder().decode(element?.value)
+  const utc = profile === 'certificate' && element?.tag === 0x17 ? /^(\d{2})(\d{10})Z$/u.exec(text) : null
+  const generalized = profile === 'certificate' ? /^(\d{4})(\d{10})Z$/u : /^(\d{4})(\d{10})(?:\.(\d{0,8}[1-9]))?Z$/u
+  const precise = element?.tag === 0x18 ? generalized.exec(text) : null
+  if (!utc && !precise) throw new Error('Invalid ASN.1 time')
+  const year = utc ? (Number(utc[1]) < 50 ? '20' : '19') + utc[1] : precise?.[1]
+  const calendar = (utc ?? precise)?.[2] ?? ''
+  const stem = `${year}-${calendar.slice(0, 2)}-${calendar.slice(2, 4)}T${calendar.slice(4, 6)}:${calendar.slice(6, 8)}:${calendar.slice(8, 10)}`
+  const date = new Date(stem + '.' + (precise?.[3] ?? '').padEnd(3, '0').slice(0, 3) + 'Z')
+  if (!Number.isFinite(date.getTime()) || !date.toISOString().startsWith(stem + '.')) throw new Error('Invalid ASN.1 time')
+  return date.getTime()
+}
+
+export function readCertificateValidity(validity: Element | undefined) {
+  if (validity?.tag !== 0x30) throw new Error('Invalid X.509 certificate validity')
+  const [startTime, endTime, unexpected] = children(validity.value, 3)
+  if (unexpected) throw new Error('Invalid X.509 certificate validity')
+  const start = readAsn1Time(startTime, 'certificate')
+  const end = readAsn1Time(endTime, 'certificate')
+  if (start > end) throw new Error('Invalid X.509 certificate validity')
+  return { start, end }
 }

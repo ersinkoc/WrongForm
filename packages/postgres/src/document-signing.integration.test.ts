@@ -166,6 +166,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('pins the signing polic
       expect(local.status).toBe(200)
       const missingIdentity = await queue()
       const signedLocally = await queue()
+      const expiredIdentity = await queue()
       const password = 'Synthetic signing test'
       const run = (binary: string, args: string[]) => command(binary, args, { cwd: directory, timeout: 5000, env: { ...process.env, LC_ALL: 'C' } })
       await run('openssl', ['req', '-new', '-x509', '-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:prime256v1', '-noenc', '-days', '1',
@@ -173,6 +174,21 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('pins the signing polic
       await run('openssl', ['pkcs12', '-export', '-inkey', 'key.pem', '-in', 'certificate.pem', '-out', 'identity.p12', '-passout', 'pass:' + password])
       const pkcs12 = (await readFile(join(directory, 'identity.p12'))).toString('base64')
       const value = JSON.stringify({ pkcs12, password })
+      await writeFile(join(directory, 'index.txt'), '')
+      await writeFile(join(directory, 'serial'), '01\n')
+      await writeFile(join(directory, 'ca.cnf'), [
+        '[ca]', 'default_ca=fixture', '[fixture]', 'database=index.txt', 'serial=serial', 'new_certs_dir=.',
+        'default_md=sha256', 'policy=subject', 'unique_subject=no', '[subject]', 'commonName=supplied',
+      ].join('\n'))
+      await run('openssl', ['req', '-new', '-key', 'key.pem', '-subj', '/CN=WrongForm date fixture', '-out', 'request.pem'])
+      async function datedArchive(name: string, start: string, end: string) {
+        await run('openssl', ['ca', '-config', 'ca.cnf', '-batch', '-selfsign', '-cert', 'certificate.pem', '-keyfile', 'key.pem',
+          '-startdate', start, '-enddate', end, '-in', 'request.pem', '-out', name + '.pem'])
+        await run('openssl', ['pkcs12', '-export', '-inkey', 'key.pem', '-in', name + '.pem', '-out', name + '.p12', '-passout', 'pass:' + password])
+        return (await readFile(join(directory, name + '.p12'))).toString('base64')
+      }
+      const expired = await datedArchive('expired', '20010101000000Z', '20010102000000Z')
+      const future = await datedArchive('future', '20990101000000Z', '20990102000000Z')
       await secrets.put({ tenantId: null, owner: localSignerId, name: 'identity' }, value)
       await expect(worker.handle({ tenantId, documentId: missingIdentity }, signal)).rejects.toThrow('Signing identity is not configured')
       const saveIdentity = (value: string) => app.fetch(new Request(publicUrl + pluginPath + '/secrets/identity', {
@@ -180,7 +196,8 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('pins the signing polic
           'content-type': 'application/json', 'idempotency-key': randomUUID() },
       }))
       expect((await saveIdentity(value)).status).toBe(204)
-      for (const invalid of [{ pkcs12, password: 'Incorrect synthetic password' }, { pkcs12: 'AA==', password }]) {
+      for (const invalid of [{ pkcs12, password: 'Incorrect synthetic password' }, { pkcs12: 'AA==', password },
+        { pkcs12: expired, password }, { pkcs12: future, password }]) {
         const rejected = await saveIdentity(JSON.stringify(invalid))
         expect(rejected.status).toBe(422)
         const problem = await rejected.json()
@@ -194,9 +211,11 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('pins the signing polic
       const configured = await app.fetch(new Request(publicUrl + pluginPath, { headers: { cookie } }))
       expect(await configured.json()).toMatchObject({ enabled: true, secrets: [{ name: 'identity', configured: true }] })
       await worker.handle({ tenantId, documentId: signedLocally }, signal)
+      await secrets.put({ tenantId, owner: localSignerId, name: 'identity' }, JSON.stringify({ pkcs12: expired, password }))
+      await expect(worker.handle({ tenantId, documentId: expiredIdentity }, signal)).rejects.toThrow('Signing certificate is outside its validity period')
       const localFiles = await pool.query(`SELECT d.id,d.sha256,f.storage_key AS "storageKey"
         FROM core.documents d JOIN core.files f ON f.tenant_id = d.tenant_id AND f.id = d.file_id
-        WHERE d.tenant_id = $1 AND d.id IN ($2,$3)`, [tenantId, missingIdentity, signedLocally])
+        WHERE d.tenant_id = $1 AND d.id IN ($2,$3,$4)`, [tenantId, missingIdentity, signedLocally, expiredIdentity])
       expect(localFiles).toEqual([{ id: signedLocally, sha256: expect.any(String), storageKey: expect.any(String) }])
       const stored = await storage.driver.get(v.string().parse(localFiles[0]?.storageKey))
       const pdf = Buffer.from(await new Response(stored).arrayBuffer())
@@ -220,6 +239,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('pins the signing polic
       })
       expect(await (await publicVerification(unsigned)).json()).not.toHaveProperty('signatureRecordedAt')
       expect((await publicVerification(missingIdentity)).status).toBe(404)
+      expect((await publicVerification(expiredIdentity)).status).toBe(404)
       await pool.query('UPDATE core.documents SET revoked_at = clock_timestamp() WHERE tenant_id = $1 AND id = $2', [tenantId, signedLocally])
       expect(await (await publicVerification(signedLocally)).json()).toMatchObject({ status: 'revoked', signatureRecordedAt })
       await pool.query("UPDATE core.roles SET permissions = array_remove(permissions, 'documents:manage') WHERE tenant_id = $1 AND id = $2",

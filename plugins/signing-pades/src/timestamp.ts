@@ -1,4 +1,4 @@
-import { concatenate, der, oid, ordered, positiveInteger, readCertificate, readElement, sequence } from './der.js'
+import { concatenate, der, oid, ordered, positiveInteger, readAsn1Time, readCertificate, readCertificateValidity, readElement, sequence } from './der.js'
 import type { Element } from './der.js'
 
 const sha2 = [
@@ -68,26 +68,12 @@ function digestAlgorithm(element: Element | undefined) {
   return sha2.find(item => identified(algorithm, item.digest)) ?? invalid('digest algorithm')
 }
 
-function readTime(element: Element | undefined, generalized = false) {
-  const text = new TextDecoder().decode(element?.value)
-  const utc = !generalized && element?.tag === 0x17 ? /^(\d{2})(\d{10})Z$/u.exec(text) : null
-  const precise = element?.tag === 0x18 ? /^(\d{4})(\d{10})(?:\.(\d{0,8}[1-9]))?Z$/u.exec(text) : null
-  if (!utc && !precise) return invalid('time')
-  const year = utc ? (Number(utc[1]) < 50 ? '20' : '19') + utc[1] : precise?.[1]
-  const calendar = (utc ?? precise)?.[2] ?? ''
-  const stem = `${year}-${calendar.slice(0, 2)}-${calendar.slice(2, 4)}T${calendar.slice(4, 6)}:${calendar.slice(6, 8)}:${calendar.slice(8, 10)}`
-  const date = new Date(stem + '.' + (precise?.[3] ?? '').padEnd(3, '0').slice(0, 3) + 'Z')
-  if (!Number.isFinite(date.getTime()) || !date.toISOString().startsWith(stem + '.')) return invalid('time')
-  return date.getTime()
-}
-
 function signingCertificate(certificate: Uint8Array) {
   const identity = readCertificate(certificate)
   const [body] = fields(only(certificate), 0x30, 3)
   const entries = fields(body, 0x30, 8, 10)
   if (!matches(bytes(entries[0], 0xa0), der(0x02, Uint8Array.of(2)))) return invalid('certificate version')
-  const [, , , , validity, subject] = entries
-  const [start, end] = fields(validity, 0x30, 2)
+  const subject = entries[5]
   const extensionContainer = entries.find(entry => entry.tag === 0xa3)
   const extensions = fields(only(bytes(extensionContainer, 0xa3)), 0x30, 1, 32)
   const purposes = extensions.filter(extension => identified(fields(extension, 0x30, 2, 3)[0], '2.5.29.37'))
@@ -97,7 +83,7 @@ function signingCertificate(certificate: Uint8Array) {
     return invalid('certificate purpose')
   }
   if (!subject || subject.tag !== 0x30) return invalid('certificate subject')
-  return { ...identity, start: readTime(start), end: readTime(end), subject: subject.encoded }
+  return { ...identity, ...readCertificateValidity(identity.validity), subject: subject.encoded }
 }
 
 function timestampInfo(content: Element | undefined, imprint: Uint8Array, nonce: Uint8Array, requestTime: number,
@@ -115,7 +101,7 @@ function timestampInfo(content: Element | undefined, imprint: Uint8Array, nonce:
     if (!matches(bytes(name, 0xa4), certificate.subject)) return invalid('authority name')
   }
   if (optional.length !== index) return invalid('info extensions')
-  const time = readTime(generatedAt, true)
+  const time = readAsn1Time(generatedAt, 'timestamp')
   if (Math.abs(time - requestTime) > timestampWindowMs || time < certificate.start || time > certificate.end) {
     return invalid('time outside the request or certificate validity window')
   }

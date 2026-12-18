@@ -148,6 +148,7 @@ interface SigningProviderDef {
 - `signing-pades`: tenant'ın PKCS#12 sertifikası (sır olarak), PAdES-B-B imza; isteğe bağlı RFC 3161 zaman damgası sunucusu (PAdES-B-T). Yerel imza Web Crypto ve kendi CMS kodlayıcımızı kullanır. PKCS#12 v3 arşivinde SHA-256 MAC, PBES2 AES-CBC/PBKDF2 ile şifrelenmiş tek özel anahtar ve anahtarla aynı yerel kimliği taşıyan X.509 sertifikası gerekir (ADR 1405–1406).
 - Yönetilen belge şablonunun sürümü `sign: { provider, reason, visible? }` ayarını taşır. İmzalama, olağan `document.afterRender` hook'ları tamamlandıktan sonra ve dosya özeti hesaplanmadan önce yapılır (ADR 1403). Doğrulama sayfası başarılı imzalamanın belgeyle birlikte kaydedildiği zamanı gösterir (ADR 1409).
 - Standart dağıtımdaki `signing-pades/pades-local` sağlayıcısı, kuruluş etkinleştirdiğinde kullanılabilir. Belge işçisi kuruluşun `identity` sırrından `{ pkcs12, password }` kaydını okur. `pkcs12` standart base64 kodlu arşivdir. Geçersiz veya eksik kimlik imzalı belge işini durdurur (ADR 1407).
+- Yerel PAdES imzalayan sertifikasının X.509 geçerlilik aralığı yükleme ve belge imzalama zamanını kapsamalıdır. Aralığın uçları dahildir. Geçersiz tarih aralığı olan yükleme mevcut kimliği değiştirmez. İmzalama sırasında geçersiz hale gelen sertifika ile yeni belge yayımlanamaz (ADR 1561).
 - Kuruluş yöneticisi eklenti ayarlarında PKCS#12 dosyası ile parolasını yükler. PDF tasarımcısı ve mevcut PDF düzenleyici, etkin sağlayıcıyı seçip imza gerekçesini ve isteğe bağlı görünür alanı şablon sürümüyle yayımlar. Sağlayıcı listesi formun çalışma alanında `documents:manage` yetkisi ister (ADR 1408).
 - Uzaktan imza sağlayıcıları (nitelikli e-imza servisleri) için yönlendirmeli akış arayüzü tanımlanır, somut entegrasyonlar topluluk/ülke paketlerine bırakılır.
 
@@ -691,7 +692,7 @@ CI, derlenmiş siteyi bir alt dizinde tarayıcıyla açar. Her iki dilde rehber,
 
 ### P8-T07 — E-imza
 - [ ] Durum
-- Bağımlılık: P8-T07i, P8-T07j, P8-T07k, P8-T07l, P8-T07m
+- Bağımlılık: P8-T07i, P8-T07j, P8-T07k, P8-T07l, P8-T07m, P8-T07n
 - Referans: §2.5
 - Dosyalar: `packages/plugin-sdk/src/providers.ts`, `plugins/signing-pades/*`, belge şablonu ayarı, doğrulama sayfası genişletmesi
 - İş: registry, PAdES-B-B ve B-T, görünür imza alanı, doğrulama sayfasında imza bilgisi.
@@ -792,6 +793,14 @@ CI, derlenmiş siteyi bir alt dizinde tarayıcıyla açar. Her iki dilde rehber,
 - Dosyalar: eklenti sır SDK'sı, çekirdek servis kaydı, tenant sır yazma ucu, yerel PAdES sağlayıcısı, ayarlar ekranı ve testler
 - Kabul kriterleri: Hatalı parola veya desteklenmeyen PKCS#12 arşivi kaydı engeller. Önceki kimlik ve denetim kayıtları korunur. Doğru kimlik saklanır ve sonraki PDF'yi imzalar. Eklenti yalnız kendi tanımlı tenant sırrı için doğrulayıcı kaydedebilir.
 - Doğrulama: Dokuz hedefli test, tarayıcıda tekrar deneme, imzalayıcı eklenti uygunluk denetimi ve üç SDK arşivinin bağımsız tüketici testleri geçti. PostgreSQL provasında iki reddedilen yüklemeden sonra eski kimlik PDF'yi imzaladı ve `pdfsig` imzayı doğruladı. Denetim kuyruğunda yalnız başarılı yüklemenin olayı kaldı.
+
+### P8-T07n — Yerel imzalayan sertifikasının geçerlilik süresini uygula
+- [x] Durum
+- Bağımlılık: P8-T07m
+- Referans: §2.5, ADR 1406, ADR 1407, ADR 1561
+- Dosyalar: yerel PAdES sağlayıcısı, sertifika tarih okuyucusu, imza ayarları ve testler
+- Kabul kriterleri: Süresi dolmuş veya henüz geçerli olmayan imzalayan sertifikaları ve sertifikayla eşleşmeyen anahtarlar yükleme sırasında reddedilir. Önceki kimlik korunur. Saklanmış bir sertifikanın süresi imzalama anında geçmişse işçi PDF yayımlamaz. Geçerli kimlikle imzalama çalışır.
+- Doğrulama: PostgreSQL provasında süresi dolan ve gelecekte geçerli olacak yüklemeler reddedildi. Saklanmış, süresi dolan sertifikayla belge dosyası ve doğrulama kaydı yayımlanmadı. OpenSSL ve Poppler beş imza örneğini doğruladı. Süre uçları, eşleşmeyen anahtar ve tarayıcı hata metni denetlendi.
 
 ### P8-T08 — `locale-ee`
 - [x] Durum

@@ -1,6 +1,6 @@
 import { v } from '@oxog/vld'
 import { defineServer } from '@wrongform/plugin-sdk'
-import { createDetachedCadesSignature } from './cades.js'
+import { createDetachedCadesSignature, validateSigningIdentity } from './cades.js'
 import { localSigningConfig } from './config.js'
 import { signPdf } from './pdf-signature.js'
 import { maxPkcs12Bytes, readPkcs12Identity } from './pkcs12.js'
@@ -32,7 +32,10 @@ async function openIdentity(secret: string | null, signal: AbortSignal) {
 
 export default defineServer(ctx => {
   ctx.tenantSecretValidators.register('identity', async (value, signal) => {
-    try { await openIdentity(value, signal) } catch { signal.throwIfAborted(); return false }
+    try {
+      const identity = await openIdentity(value, signal)
+      await validateSigningIdentity(identity, new Date(), signal)
+    } catch { signal.throwIfAborted(); return false }
     return true
   })
   ctx.signingProviders.register({
@@ -41,8 +44,9 @@ export default defineServer(ctx => {
     async sign(pdf, input, _config, signal) {
       signal.throwIfAborted()
       const identity = await openIdentity(await ctx.secrets.get('identity'), signal)
-      return signPdf(pdf, { reason: input.reason, ...(input.visible && { visible: input.visible }), signedAt: new Date() },
-        ranges => createDetachedCadesSignature(ranges, identity, signal))
+      const signedAt = new Date()
+      return signPdf(pdf, { reason: input.reason, ...(input.visible && { visible: input.visible }), signedAt },
+        ranges => createDetachedCadesSignature(ranges, identity, signal, undefined, signedAt))
     },
   })
 })

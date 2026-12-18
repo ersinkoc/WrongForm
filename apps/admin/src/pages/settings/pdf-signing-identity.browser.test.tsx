@@ -47,7 +47,7 @@ test('uploads a file and password through the write-only plugin secret form', as
     certificate.dispatchEvent(new Event('change', { bubbles: true }))
     await page.getByLabelText(/^Certificate password/u).fill('Test credential')
     await page.getByRole('button', { name: 'Save signing certificate' }).click()
-    await expect.element(page.getByRole('alert')).toHaveTextContent('Check that the certificate file and password are correct.')
+    await expect.element(page.getByRole('alert')).toHaveTextContent('Check the certificate file, its validity dates, and the password.')
     await page.getByLabelText(/^Certificate password/u).fill('Correct credential')
     await page.getByRole('button', { name: 'Save signing certificate' }).click()
     await expect.element(page.getByRole('dialog')).not.toBeInTheDocument()

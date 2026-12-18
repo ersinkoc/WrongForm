@@ -12,14 +12,14 @@ const labels = {
     upload: 'Upload certificate', replace: 'Replace certificate', activate: 'Manage activation',
     help: 'Choose a .p12 or .pfx file with its private key. The file and password are stored in the organization’s secret vault.',
     limit: 'Choose a PKCS#12 file between 1 byte and 44 KiB.',
-    invalid: 'Check that the certificate file and password are correct.',
+    invalid: 'Check the certificate file, its validity dates, and the password.',
   },
   tr: {
     file: 'PKCS#12 sertifikası', password: 'Sertifika parolası', save: 'İmza sertifikasını kaydet',
     upload: 'Sertifika yükle', replace: 'Sertifikayı değiştir', activate: 'Etkinleştirmeyi yönet',
     help: 'Özel anahtarı içeren bir .p12 veya .pfx dosyası seçin. Dosya ve parola kuruluşun sır kasasında saklanır.',
     limit: 'Boyutu 44 KiB’ı aşmayan, boş olmayan bir PKCS#12 dosyası seçin.',
-    invalid: 'Sertifika dosyasını ve parolasını kontrol edin.',
+    invalid: 'Sertifika dosyasını, geçerlilik tarihlerini ve parolayı kontrol edin.',
   },
 } as const
 
