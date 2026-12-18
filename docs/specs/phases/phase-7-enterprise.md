@@ -793,6 +793,7 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Dosyalar: e-posta bağlantısı sağlayıcısı, kimlik deposu, HTTP, SDK, giriş ve PostgreSQL testleri
 - Kabul kriterleri: İstek aynı kurulumdaki kuruluş veya platform yolunu tek kullanımlık bağlantıya bağlar. Tarayıcı onayı veya gereken MFA sonunda aynı sayfa açılır. Dış adres, diğer yönetim alanı ve giriş, kurulum veya davet sayfası kabul edilmez. Eski istek, iş ve kayıtlar önceki hedefi kullanır. Sayfa ve kuruluş erişimi mevcut izinleri gerektirir.
 - Doğrulama: 41 hedefli sunucu, çekirdek ve PostgreSQL testi ile 13 Chromium yönetim testi geçti. PostgreSQL ve Chromium provası kuruluş hedefini, platform MFA devamını, önceki işler ile bağlantıları ve yetkisiz kuruluş seçiminin reddini doğruladı.
+- `dc333729` üretim imajıyla paketli SMTP provası geçti. Yeniden başlatma sonrası Mailpit bağlantısı ve MFA tamamlandığında ilk açılan `/admin/platform/tenants` sayfasına doğrudan dönüldü. [Önceki CI koşusu](https://github.com/ersinkoc/WrongForm/actions/runs/50251189645/job/154986822411)
 
 ### P7-T06 — Alan şifreleme çekirdeği
 - [x] Durum
