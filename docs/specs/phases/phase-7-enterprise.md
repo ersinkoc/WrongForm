@@ -5334,6 +5334,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Görsel ve yerel model denetimleri API ve işçi kopyaları arasında kuruluş başına kayan bir dakikada 60 katalog çağrısı paylaşır. Yeni çağrı öncesi bütçe denetlenir. Sınır sağlayıcıya çağrı veya yeni token rezervasyonu yapmadan `rate_limited` döndürür. Aynı sağlayıcı yedeği mevcut kataloğu kullanır. Katalog gerektirmeyen istek ve ayarlardaki manuel bağlantı denetimi ayrı kalır.
 - Doğrulama: İki bağımsız geçit PostgreSQL’deki son hakkı eşzamanlı istedi. Tek katalog okundu ve iki isteğin hiçbiri token rezervasyonu yazmadı. Ardından katalog gerektirmeyen metin isteği tamamlandı. Aynı sağlayıcı yedeği ve iptal sınandı. 35 odaklı test, sabit ASVS katalog denetimi, genel `pnpm verify` kapsamında 3.415 test ve ayrı üç eklenti CLI testi geçti.
 
+### P7-T16hp — Masaüstü SafariDriver bağlantı zaman aşımını bir kez yeniden dene
+- [x] Durum
+- Bağımlılık: P7-T16go, P7-T16grr, P7-T16he
+- Referans: `00 §6`, ADR 1289, ADR 1328, ADR 1504
+- Dosyalar: yerel WebDriver istemcisi ve komut düzeyi testleri
+- Kabul kriterleri: Masaüstü SafariDriver ilk istekte hem `session not created` hem `RWIApplication` bağlantı zaman aşımı döndürürse aynı oturum isteği bir kez yeniden gönderilir. Belirsiz ağ hatasında ve oturum açıldıktan sonra yeniden deneme yapılmaz. İkinci başarısızlık koşuyu durdurur. Firefox ve iPhone'un kendi başlangıç akışları korunur. Başarı için gerçek uygulama akışı ve kaydedilen yanıt gerekir.
+- Doğrulama: Intel CI hatasından alınan WebDriver yanıtıyla iki masaüstü testi önce başarısız oldu ve düzeltmeden sonra geçti. İkinci başlangıç hatası, belirsiz ağ hatası ve oturum içindeki hata koşuyu durdurdu. Odaklı testler, genel `pnpm verify` kapsamında 3.421 test ve ayrı üç eklenti CLI testi geçti. Yerel WebDriver testleri iki başlıca Safari sürümü için ürün akışı kanıtının yerine geçmez.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.

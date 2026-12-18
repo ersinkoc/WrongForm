@@ -1,6 +1,6 @@
 import { expect, test, vi } from 'vitest'
 import { fillAddressAndSubmit, fillContact, fillExperience } from './company-native-journeys.js'
-import { NativePage, openIPhoneHealthPage, reopenIPhoneSafari, withSafari } from './native-webdriver.js'
+import { NativePage, openIPhoneHealthPage, reopenIPhoneSafari, withFirefox, withSafari } from './native-webdriver.js'
 
 function fixture(values: readonly unknown[] = [], iphone = false) {
   const command = vi.fn<ConstructorParameters<typeof NativePage>[0]>().mockResolvedValue(null)
@@ -262,10 +262,14 @@ test('preserves ordinary iPhone element clicks where the journey has not request
   expect(command).toHaveBeenCalledExactlyOnceWith('/element/first/click', 'POST', {})
 })
 
-test.each([false, true])('preserves the native session result when cleanup also fails (journey failure %s)', async journeyFails => {
+test.each([
+  { device: 'fixture-device', journeyFails: false },
+  { device: 'fixture-device', journeyFails: true },
+  { device: undefined, journeyFails: true },
+])('preserves the native session result when cleanup also fails ($device, $journeyFails)', async ({ device, journeyFails }) => {
   const driver = vi.fn<typeof fetch>()
     .mockResolvedValueOnce(Response.json({ value: {
-      sessionId: 'fixture', capabilities: { browserName: 'safari', browserVersion: '16.0', platformName: 'iOS' },
+      sessionId: 'fixture', capabilities: { browserName: 'safari', browserVersion: device ? '16.0' : '27.2', platformName: device ? 'iOS' : 'macOS' },
     } }))
     .mockResolvedValueOnce(Response.json({ value: { message: 'cleanup failed' } }, { status: 500 }))
   vi.stubGlobal('fetch', driver)
@@ -273,13 +277,15 @@ test.each([false, true])('preserves the native session result when cleanup also 
   try {
     const journey = withSafari('http://127.0.0.1:6105', async () => {
       if (journeyFails) throw error
-    }, 'fixture-device')
+    }, device)
     if (journeyFails) await expect(journey).rejects.toBe(error)
     else await expect(journey).rejects.toThrow('WebDriver DELETE /session/fixture failed: cleanup failed')
+    expect(driver.mock.calls.map(([, request]) => request?.method)).toEqual(['POST', 'DELETE'])
   } finally { vi.unstubAllGlobals() }
 })
 
 const iosAttachTimeout = 'The session timed out while connecting to a Safari instance and waiting for its RWIApplication to appear.'
+const desktopAttachTimeout = 'Could not create a session: The session timed out while connecting to a Safari instance. The following asynchronous operation timed out: Finding or launching a compatible local Safari and waiting for its RWIApplication to appear and become ready.'
 
 test.each([false, true])('keeps MobileSafari running for the final attachment attempt (warm-up fails %s)', async warmupFails => {
   const health = 'http://127.0.0.1:6105/healthz'
@@ -308,12 +314,17 @@ test.each([
   { device: 'fixture-device', code: 'session not created', message: iosAttachTimeout, retries: true, retrySucceeds: false },
   { device: 'fixture-device', code: 'session not created', message: 'Simulator is unavailable', retries: false, retrySucceeds: false },
   { device: 'fixture-device', code: 'unknown error', message: iosAttachTimeout, retries: false, retrySucceeds: false },
-  { device: undefined, code: 'session not created', message: iosAttachTimeout, retries: false, retrySucceeds: false },
-])('retries only an uncreated iPhone session after the attachment timeout ($device, $code, $retries, $retrySucceeds)',
+  { device: undefined, code: 'session not created', message: desktopAttachTimeout, retries: true, retrySucceeds: true },
+  { device: undefined, code: 'session not created', message: desktopAttachTimeout, retries: true, retrySucceeds: false },
+  { device: undefined, code: 'session not created', message: 'Safari automation is disabled', retries: false, retrySucceeds: false },
+  { device: undefined, code: 'unknown error', message: desktopAttachTimeout, retries: false, retrySucceeds: false },
+])('retries only an uncreated Safari session after the attachment timeout ($device, $code, $retries, $retrySucceeds)',
   async ({ device, code, message, retries, retrySucceeds }) => {
     const failure = () => Response.json({ value: { error: code, message } }, { status: 500 })
     const driver = vi.fn<typeof fetch>().mockResolvedValueOnce(failure()).mockResolvedValueOnce(retrySucceeds
-      ? Response.json({ value: { sessionId: 'fixture', capabilities: { browserName: 'safari', browserVersion: '16.0', platformName: 'iOS' } } })
+      ? Response.json({ value: { sessionId: 'fixture', capabilities: {
+        browserName: 'safari', browserVersion: device ? '16.0' : '27.2', platformName: device ? 'iOS' : 'macOS',
+      } } })
       : failure()).mockResolvedValueOnce(Response.json({ value: null }))
     const work = vi.fn<() => Promise<void>>().mockResolvedValue(undefined)
     vi.stubGlobal('fetch', driver)
@@ -328,13 +339,26 @@ test.each([
     } finally { vi.unstubAllGlobals() }
   })
 
-test('does not retry iPhone session creation after an ambiguous transport failure', async () => {
+test.each(['fixture-device', undefined])('does not retry Safari session creation after an ambiguous transport failure (%s)', async device => {
   const driver = vi.fn<typeof fetch>().mockRejectedValue(new Error('Connection reset'))
   vi.stubGlobal('fetch', driver)
   try {
-    await expect(withSafari('http://127.0.0.1:6105', async () => {}, 'fixture-device'))
+    await expect(withSafari('http://127.0.0.1:6105', async () => {}, device))
       .rejects.toThrow('WebDriver POST /session did not return a response')
     expect(driver).toHaveBeenCalledOnce()
+  } finally { vi.unstubAllGlobals() }
+})
+
+test('does not apply Safari session recovery to Firefox', async () => {
+  const driver = vi.fn<typeof fetch>().mockResolvedValue(
+    Response.json({ value: { error: 'session not created', message: desktopAttachTimeout } }, { status: 500 }))
+  const work = vi.fn<() => Promise<void>>().mockResolvedValue(undefined)
+  vi.stubGlobal('fetch', driver)
+  try {
+    await expect(withFirefox('http://127.0.0.1:6105', '/fixture/firefox', { width: 1440, height: 900 }, work))
+      .rejects.toThrow('WebDriver POST /session failed')
+    expect(driver).toHaveBeenCalledOnce()
+    expect(work).not.toHaveBeenCalled()
   } finally { vi.unstubAllGlobals() }
 })
 
