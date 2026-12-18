@@ -24,7 +24,8 @@ function fixture(appIdentity = role('wrongform_app'), platformIdentity = role('w
   function fake(identity: ReturnType<typeof role>) {
     const close = vi.fn(async () => {})
     const query = vi.fn<SqlExecutor['query']>(async () => [identity])
-    const transactionQuery = vi.fn<SqlExecutor['query']>(async () => [])
+    const transactionQuery = vi.fn<SqlExecutor['query']>(async statement =>
+      statement.includes('pg_try_advisory_xact_lock') ? [{ matches: true }] : [])
     const transaction = vi.fn()
     const pool: DatabasePool = {
       close, query,
@@ -46,6 +47,13 @@ function fixture(appIdentity = role('wrongform_app'), platformIdentity = role('w
 test('opens separate roles and binds the tenant only inside its transaction', async () => {
   const { app, platform, driver } = fixture()
   const db = await createDatabasePools(configuration, driver)
+  const [probe] = app.transactionQuery.mock.calls
+  expect(probe).toEqual(['SELECT pg_catalog.pg_advisory_xact_lock($1::bigint)', [expect.any(BigInt)]])
+  expect(platform.transactionQuery.mock.calls).toEqual([
+    ['SELECT NOT pg_catalog.pg_try_advisory_xact_lock($1::bigint) AS matches', probe?.[1]],
+  ])
+  app.transactionQuery.mockClear()
+  platform.transaction.mockClear()
   const tenant = newId('tnt')
   const executor = await db.withTenant(tenant, async sql => {
     await sql.query('SELECT id FROM core.tenants WHERE id = $1', [tenant])
@@ -93,6 +101,8 @@ test('invalidates nested executors at savepoint exit and blocks savepoints after
 test('rejects invalid tenant and platform scopes before acquiring a transaction', async () => {
   const { app, platform, driver } = fixture()
   const db = await createDatabasePools(configuration, driver)
+  app.transaction.mockClear()
+  platform.transaction.mockClear()
   try {
     await expect(db.withTenant('', async () => {})).rejects.toMatchObject({ code: 'validation.tenant_id' })
     await expect(db.withPlatform('plugin-raw' as PlatformOperation, async () => {})).rejects.toMatchObject({
@@ -124,6 +134,14 @@ test('requires both configured connections to refer to the same database name', 
   await expect(createDatabasePools(configuration, driver)).rejects.toMatchObject({ code: 'db.database_mismatch' })
 })
 
+test('closes both pools when matching database names do not share the startup lock', async () => {
+  const { app, platform, driver } = fixture()
+  platform.transactionQuery.mockResolvedValueOnce([{ matches: false }])
+  await expect(createDatabasePools(configuration, driver)).rejects.toMatchObject({ code: 'db.database_mismatch' })
+  expect(app.close).toHaveBeenCalledOnce()
+  expect(platform.close).toHaveBeenCalledOnce()
+})
+
 test('supports an application-only pool and closes transaction access even if the callback rejects', async () => {
   const { app, driver } = fixture()
   const db = await createDatabasePools({ url: configuration.url, poolSize: 1 }, driver)
@@ -142,6 +160,7 @@ test('supports an application-only pool and closes transaction access even if th
 test('sets read-only repeatable isolation before the first tenant snapshot query', async () => {
   const { app, driver } = fixture()
   const db = await createDatabasePools(configuration, driver)
+  app.transactionQuery.mockClear()
   const tenant = newId('tnt')
   try {
     await db.withTenant(tenant, sql => sql.query('SELECT 1'), { snapshot: true })

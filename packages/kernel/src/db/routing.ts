@@ -1,10 +1,9 @@
-import { randomBytes } from 'node:crypto'
 import { v } from '@oxog/vld'
 import type { WrongformConfig } from '../config/schema.js'
 import { WfError } from '../errors.js'
 import { pluginDatabaseNames } from '../plugins/database-names.js'
 import { appendAudit } from './audit.js'
-import { createDatabasePools } from './pools.js'
+import { createDatabasePools, databaseIdentity } from './pools.js'
 import type { DatabaseDriver, DatabasePool, DatabasePools, SqlExecutor } from './pools.js'
 import { copyArchiveState } from './tenant-move-archives.js'
 import { copyCollaborationState } from './tenant-move-collaboration.js'
@@ -34,16 +33,6 @@ const probeTenant = 'tnt_00000000000000000000000000'
 const migrationLedgerSchema = v.array(v.strictObject({
   owner: v.string(), name: v.string(), checksum: v.string(),
 }))
-
-async function databaseIdentity<T>(locked: SqlExecutor, verify: (matches: (sql: SqlExecutor) => Promise<boolean>) => Promise<T>): Promise<T> {
-  // Advisory transaction locks are scoped to a PostgreSQL database, independent of how each host was addressed.
-  const key = randomBytes(8).readBigInt64BE()
-  await locked.query('SELECT pg_catalog.pg_advisory_xact_lock($1::bigint)', [key])
-  return verify(async sql => {
-    const [row] = await sql.query('SELECT NOT pg_catalog.pg_try_advisory_xact_lock($1::bigint) AS matches', [key])
-    return row?.matches === true
-  })
-}
 
 export async function verifyDatabaseTarget(installation: DatabasePool, runtime: DatabasePools): Promise<void> {
   await installation.transaction(tx => databaseIdentity(tx, async matches => {

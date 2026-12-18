@@ -5629,6 +5629,15 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Uzak validator adları yalnız kendi veri özelliklerini oluşturur. Alan kendi sonucunu alır. Aynı satırda yinelenen kısa ad eşleşmesiz ifadede boş kalır ve üst satır sonucunu maskeleyebilir. Kardeş satırlar birbirinin sonuçlarını kullanmaz.
 - Doğrulama: 19 odaklı motor testi geçti. Aynı kısa adı paylaşan iki alan kendi sonucunu korudu. Satırın diğer ifadeleri belirsiz sonucu boş gördü. Kardeş satır yalnız ortak üst sonucu kullandı.
 
+### P7-T16ip — Çalışma zamanı havuzlarının aynı fiziksel veritabanında olduğunu doğrula
+
+- [x] Durum
+- Bağımlılık: P1-T07g, P7-T16i
+- Referans: `01 §3`, ADR 1582
+- Dosyalar: Kernel veritabanı havuzları ve PostgreSQL entegrasyonu
+- Kabul kriterleri: Kimlik kontrolü yalnız veritabanı adına dayanmaz. Aynı adlı ayrı PostgreSQL örneklerinde uygulama ve platform bağlantısı birlikte açılmaz. Başarısız açılış iki havuzu da kapatır. Tek uygulama havuzu ve salt okunur replika sözleşmeleri korunur.
+- Doğrulama: 39 odaklı Kernel testi, iki PostgreSQL 19 entegrasyon testi ve atanmış veritabanı olay provası geçti. Adı aynı olan iki ayrı PostgreSQL örneği birlikte kullanılmadı. Aynı örnekte iki rol açıldı ve API, worker ve birleşik süreçler çalıştı.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.

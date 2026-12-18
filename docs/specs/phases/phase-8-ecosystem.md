@@ -1490,6 +1490,7 @@ CI, derlenmiş siteyi bir alt dizinde tarayıcıyla açar. Her iki dilde rehber,
 - Dosyalar: PostgreSQL gönderim provası ve sürüm kalite doğrulayıcısı
 - Kabul kriterleri: Dört test oturumu ısındıktan sonra 60 yeni dosyasız 100 alanlı yanıt kaydeder. Rapor bütün süreleri saklar ve sürüm denetimi 300 ms eşiğini ham örneklerden doğrular. İstek kotası ayrıca sınanır. Eski adaylar özgün ölçüm biçimleriyle incelenebilir.
 - Doğrulama: Yerel PostgreSQL provası dört ısınma ve 60 ölçülen gönderimin tamamını kaydetti. P95 48,70 ms oldu ve mevcut istek kotası doğrulandı. 34 sürüm denetimi testi geçti. Yeni adayda eksik örnek, yanlış sayaç veya yanlış P95 reddedildi.
+- GitHub doğrulaması: `87a9e349` ana dal koşusunun raporunda dört oturumda 64 kabul, 60 ölçüm ve 37,65 ms P95 doğrulandı. [Ham gecikme raporu](https://github.com/ersinkoc/WrongForm/actions/runs/50392378190/artifacts/17269977503)
 
 ### P8-T16 — 1.0 sürüm kontrol listesi
 - [ ] Durum

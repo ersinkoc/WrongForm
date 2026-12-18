@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import { v } from '@oxog/vld'
-import { defaultTenantSecurityPolicy, EventCatalog, newId, Outbox, ResponseKeyRing, runCoreMigrations, TenantResponseKeyStore } from '@wrongform/kernel'
+import { createDatabasePools, defaultTenantSecurityPolicy, EventCatalog, newId, Outbox, ResponseKeyRing, runCoreMigrations, TenantResponseKeyStore } from '@wrongform/kernel'
 import { expect, test, vi } from 'vitest'
 import { connectRealtime, seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { identityDatabase } from './identity-test-fixture.js'
@@ -45,6 +45,34 @@ async function stop(process: ReturnType<typeof launchInstallationCli>, signal: N
     })])
   } finally { clearTimeout(timeout) }
 }
+
+test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('rejects split runtime roles across same-named PostgreSQL databases', async () => {
+  const containers: string[] = []
+  async function startCluster() {
+    const container = await docker(['run', '--rm', '-d', '--pull', 'never', '--tmpfs', '/var/lib/postgresql',
+      '--env', 'POSTGRES_USER=wrongform', '--env', 'POSTGRES_PASSWORD=pool-test-owner',
+      '--publish', '127.0.0.1::5432', 'postgres:19-alpine'])
+    containers.push(container)
+    const address = v.string().regex(/^127\.0\.0\.1:\d+$/u).parse(await docker(['port', container, '5432/tcp']))
+    await vi.waitFor(() => docker(['exec', container, 'pg_isready', '-h', '127.0.0.1', '-U', 'wrongform', '-d', 'wrongform']),
+      { timeout: 9_000, interval: 100 })
+    const pool = postgresDriver({ url: `postgres://wrongform:pool-test-owner@${address}/wrongform`, max: 1 })
+    try {
+      await pool.query("CREATE ROLE wrongform_app LOGIN NOINHERIT PASSWORD 'pool-test-app'")
+      await pool.query("CREATE ROLE wrongform_platform LOGIN NOINHERIT BYPASSRLS PASSWORD 'pool-test-platform'")
+    } finally { await pool.close() }
+    return { url: `postgres://wrongform_app:pool-test-app@${address}/wrongform`,
+      platformUrl: `postgres://wrongform_platform:pool-test-platform@${address}/wrongform`, poolSize: 1 }
+  }
+  try {
+    const first = await startCluster()
+    const second = await startCluster()
+    const connect = (platformUrl: string) => createDatabasePools({ ...first, platformUrl }, postgresDriver)
+    const colocated = await connect(first.platformUrl)
+    await colocated.close()
+    await expect(connect(second.platformUrl).then(async db => db.close())).rejects.toMatchObject({ code: 'db.database_mismatch' })
+  } finally { await Promise.all(containers.map(container => docker(['stop', '-t', '1', container]))) }
+}, 35_000)
 
 test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('runs API, worker and combined modes with separate PostgreSQL login roles', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'wrongform-serve-'))

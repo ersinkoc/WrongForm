@@ -132,7 +132,7 @@ API süreci `SIGUSR2` sonrasında HTTP isteklerini yanıtlamayı sürdürür ve 
 
 API kipinde `--metrics-port <port>` ve `--metrics-token-file <yol>` birlikte sağlanırsa ayrı dinleyici kurulumun tek toplu kuyruk metriğini Bearer anahtarıyla sunar. Bkz. [ADR 0970](../adr/0970-private-queue-metric-listener.md).
 
-Kurulum URL'si migration yetkisi taşıyan bağlantıdır. Çalışma zamanı `database.url` ve `database.platformUrl` üzerinden doğrudan `wrongform_app` ve `wrongform_platform` rolleriyle bağlanır. Açılış üç bağlantının aynı veritabanına ait olduğunu migration öncesi denetler. pg-boss ve outbox dinleyicisi platform rolünü kullanır. `wrongform.config.ts` ve `WRONGFORM_*` yükleme kuralları P1-T07g kapsamındadır.
+Kurulum URL'si migration yetkisi taşıyan bağlantıdır. Çalışma zamanı `database.url` ve `database.platformUrl` üzerinden doğrudan `wrongform_app` ve `wrongform_platform` rolleriyle bağlanır. Ortak havuz açılışı iki çalışma zamanı bağlantısının aynı fiziksel veritabanını kullandığını işlem kilidiyle doğrular. Sunucu aynı denetimi kurulum bağlantısı için de migration öncesi uygular. pg-boss ve outbox dinleyicisi platform rolünü kullanır. `wrongform.config.ts` ve `WRONGFORM_*` yükleme kuralları P1-T07g kapsamındadır. [ADR 1582](../adr/1582-verify-runtime-pools-share-the-database.md)
 
 HTTP modlarında `--setup-key-file <yol>` tarayıcı kurulumunu etkinleştirir. Dosya 32 rastgele baytın dolgusuz kanonik Base64URL karşılığını içerir. Sunucu başlangıçta anahtarı okur ve bellekte özetini tutar. Compose bu dosyayı kurulum volume'unda `/var/lib/wrongform/setup-key` yolunda 0600 izinleriyle hazırlar. Operatör anahtarı kurulum ortamından alır. HTTP kurulumu çalışma zamanı platform rolünü ve CLI ile aynı transaction kilidini kullanır.
 

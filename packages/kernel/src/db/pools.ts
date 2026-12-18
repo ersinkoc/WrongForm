@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto'
 import { v } from '@oxog/vld'
 import { WfError } from '../errors.js'
 import { withPlatform } from './platform.js'
@@ -16,6 +17,16 @@ export interface SqlExecutor {
 export interface DatabasePool extends SqlExecutor {
   transaction<Value>(run: (sql: SqlExecutor) => Promise<Value>): Promise<Value>
   close(): Promise<void>
+}
+
+export async function databaseIdentity<T>(locked: SqlExecutor, verify: (matches: (sql: SqlExecutor) => Promise<boolean>) => Promise<T>): Promise<T> {
+  // Transaction advisory locks are scoped to a PostgreSQL database.
+  const key = randomBytes(8).readBigInt64BE()
+  await locked.query('SELECT pg_catalog.pg_advisory_xact_lock($1::bigint)', [key])
+  return verify(async sql => {
+    const [row] = await sql.query('SELECT NOT pg_catalog.pg_try_advisory_xact_lock($1::bigint) AS matches', [key])
+    return row?.matches === true
+  })
 }
 
 export interface DriverPoolOptions {
@@ -152,8 +163,11 @@ export async function createDatabasePools(config: DatabasePoolConfig, driver: Da
     if (platform) opened.push(platform)
 
     const appDatabase = await verifyRole(app, 'wrongform_app')
-    if (platform && await verifyRole(platform, 'wrongform_platform') !== appDatabase) {
-      throw new WfError('db.database_mismatch', 'The application and platform pools must use the same database')
+    if (platform) {
+      const platformDatabase = await verifyRole(platform, 'wrongform_platform')
+      if (platformDatabase !== appDatabase || !await app.transaction(tx => databaseIdentity(tx, matches => platform.transaction(matches)))) {
+        throw new WfError('db.database_mismatch', 'The application and platform pools must use the same database')
+      }
     }
     const replica = readUrl === undefined ? undefined : driver({ url: readUrl, max, connectTimeoutSeconds: 1 })
     if (replica) opened.push(replica)
