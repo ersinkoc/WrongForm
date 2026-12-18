@@ -1473,9 +1473,18 @@ CI, derlenmiş siteyi bir alt dizinde tarayıcıyla açar. Her iki dilde rehber,
 - Doğrulama: 47 odaklı test geçti. `e682d9e1` ana dal koşusunun paketli OpenAPI belgesiyle 480 işlemin tamamı eşleşti. Eksik, fazla veya yinelenen işlemler ve değişen yöntem, yol veya kimlik doğrulama kategorisi reddedildi. [GitHub kanıtı](https://github.com/ersinkoc/WrongForm/actions/runs/50364921225)
 - İndirme doğrulaması: Sürüm iş akışının güvenlik adımı seçili CI koşusundan dört arşiv ister. Bunlar üretim bağımlılığı uyarıları, pasif HTTP taraması, yetki raporu ve paketli OpenAPI belgesidir. `1a6d6bc3` koşusunda dört arşivin SHA-256 özetleri doğrulandı ve aday denetimi 480 işlemin tamamını kabul etti. [GitHub kanıtı](https://github.com/ersinkoc/WrongForm/actions/runs/50368156534)
 
+### P8-T16an — İmaj ve AI değerlendirme işleri için sabit kaynak arşivi indir
+
+- [x] Durum
+- Bağımlılık: P8-T16ai
+- Referans: `02 §9`, ADR 1574
+- Dosyalar: ana CI iş akışı, kaynak arşivi ve imaj hazırlama doğrulaması
+- Kabul kriterleri: Ana dala gönderimde iki imaj işi ve kayıtlı AI değerlendirmesi, arşivden doğruladığı tam commit SHA'sının kaynak ağacını kullanır. İndirilemeyen, bozuk veya başka commit’e ait arşivde aynı commit için olağan Git checkout çalışır. Pull request işleri olağan checkout yolunu kullanır. İmaj kimliği ve zorunlu CI kontrolleri korunur.
+- Doğrulama: GitHub'ın `b21b8f13` arşivi yerel Git arşiviyle bayt düzeyinde eşleşti. Yanlış commit, bozuk arşiv, indirme hatası ve geçersiz SHA yerel provalarda kaynak ağacını boş bıraktı. Git geçmişi olmadan alınan kaynakta PostgreSQL imaj arşivi yeniden yüklendi, AI değerlendirmesi tamamlandı ve uygulama imajının katmanları yerel Git arşivinden derlenen imajla eşleşti.
+
 ### P8-T16 — 1.0 sürüm kontrol listesi
 - [ ] Durum
-- Bağımlılık: Faz 7 çıkış kapısı, P8-T01…P8-T15, P8-T16a, P8-T16b, P8-T16c, P8-T16d, P8-T16e, P8-T16f, P8-T16g, P8-T16h, P8-T16i, P8-T16j, P8-T16k, P8-T16l, P8-T16m, P8-T16n, P8-T16o, P8-T16p, P8-T16q, P8-T16r, P8-T16s, P8-T16t, P8-T16u, P8-T16v, P8-T16w, P8-T16x, P8-T16y, P8-T16z, P8-T16aa, P8-T16ab, P8-T16ac, P8-T16ad, P8-T16ae, P8-T16af, P8-T16ag, P8-T16ah, P8-T16ai, P8-T16aj, P8-T16ak, P8-T16al, P8-T16am
+- Bağımlılık: Faz 7 çıkış kapısı, P8-T01…P8-T15, P8-T16a, P8-T16b, P8-T16c, P8-T16d, P8-T16e, P8-T16f, P8-T16g, P8-T16h, P8-T16i, P8-T16j, P8-T16k, P8-T16l, P8-T16m, P8-T16n, P8-T16o, P8-T16p, P8-T16q, P8-T16r, P8-T16s, P8-T16t, P8-T16u, P8-T16v, P8-T16w, P8-T16x, P8-T16y, P8-T16z, P8-T16aa, P8-T16ab, P8-T16ac, P8-T16ad, P8-T16ae, P8-T16af, P8-T16ag, P8-T16ah, P8-T16ai, P8-T16aj, P8-T16ak, P8-T16al, P8-T16am, P8-T16an
 - Referans: §4, `00 §6`
 - Dosyalar: `docs/release/1.0-checklist.md`, `.github/workflows/release.yml`
 - İş: tüm fazların E2E paketlerinin birlikte koşusu, `00 §6` performans ölçümleri, 0.x → 1.0 yükseltme testi, güvenlik paketi tekrar koşusu, sürüm notları, imzalı imajlar ve npm yayınları.

@@ -128,7 +128,37 @@ jobs:
       cache-key: ${{ steps.image-cache.outputs.cache-primary-key }}
       archive-sha256: ${{ steps.prepare.outputs.archive-sha256 }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - &ci-source-archive
+        name: Fetch the exact source archive
+        id: source-archive
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        continue-on-error: true
+        timeout-minutes: 2
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$GITHUB_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            printf 'Expected the full CI source commit.\n' >&2
+            exit 1
+          fi
+          directory=$(mktemp -d "$RUNNER_TEMP/wrongform-source.XXXXXX")
+          trap 'rm -rf -- "$directory"' EXIT
+          gh api "repos/$GITHUB_REPOSITORY/tarball/$GITHUB_SHA" > "$directory/source.tar.gz"
+          gzip -dc "$directory/source.tar.gz" > "$directory/source.tar"
+          archive_commit=$(git get-tar-commit-id < "$directory/source.tar")
+          if [[ "$archive_commit" != "$GITHUB_SHA" ]]; then
+            printf 'The source archive does not identify the CI commit.\n' >&2
+            exit 1
+          fi
+          mkdir "$directory/tree"
+          tar -xf "$directory/source.tar" -C "$directory/tree" --strip-components=1 --no-same-owner
+          cp -a -- "$directory/tree/." "$GITHUB_WORKSPACE/"
+          printf 'Using the source archive for %s.\n' "$archive_commit"
+      - &checkout-source-if-needed
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.source-archive.outcome != 'success'
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup-public-docker
@@ -348,9 +378,8 @@ jobs:
       archive-sha256: ${{ steps.prepare.outputs.archive-sha256 }}
       image-id: ${{ steps.prepare.outputs.image-id }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
+      - *ci-source-archive
+      - *checkout-source-if-needed
       - uses: ./.github/actions/setup-public-docker
       - name: Build and save the application image
         id: prepare
@@ -685,16 +714,16 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
+      - *ci-source-archive
+      - *checkout-source-if-needed
       - uses: ./.github/actions/setup-workspace
       - run: pnpm exec turbo run build --filter=@wrongform/server
       - name: Run recorded builder evaluation
+        id: evaluation
         timeout-minutes: 2
         run: pnpm ai-eval --feature builder.generate --report "$RUNNER_TEMP/wrongform-builder-ai.json"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: ${{ always() }}
+        if: ${{ always() && steps.evaluation.outcome != 'skipped' }}
         with:
           name: wrongform-builder-ai
           path: |
