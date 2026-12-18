@@ -1918,11 +1918,20 @@ async function checkFormContent(page: Page, canvas: Locator, saved: Locator, rem
   await browserExpect(saved).toBeVisible()
   await page.getByRole('button', { name: 'Add Callout', exact: true }).press('Enter')
   await page.getByRole('tab', { name: 'Field options', exact: true }).press('Enter')
-  await page.getByRole('combobox', { name: 'Tone', exact: true }).press('Enter')
+  const tone = page.getByRole('combobox', { name: 'Tone', exact: true })
+  await browserExpect(saved).toBeVisible()
+  await tone.press('Enter')
   await page.getByRole('option', { name: 'Warning', exact: true }).press('Enter')
+  await browserExpect(tone).toHaveAttribute('aria-expanded', 'false')
+  await browserExpect(tone).toBeFocused()
+  await browserExpect(tone).toHaveText('Warning')
   const noteText = 'One contact per department.'
   await content.fill(noteText)
   await apply.press('Enter')
+  await browserExpect.poll(async () => Object.values((await savedEditorDraft(remote)).schema.nodes)
+    .find(node => node.kind === 'display' && node.type === 'core-display/callout')?.props).toMatchObject({
+    tone: 'warning', text: { en: noteText },
+  })
   await browserExpect(saved).toBeVisible()
 
   await page.getByRole('button', { name: 'Add Content image', exact: true }).press('Enter')

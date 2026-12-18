@@ -822,6 +822,7 @@ Düzenleme yetkisi olan kullanıcı doldurma ayarlarında otomatik kayıt, e-pos
 - İş: Paragraf ve vurgu kutusunu palete ekle. Metni ve kutu tonunu düzenle. Paragrafın Markdown ve WFX parçalarını güvenli içerik olarak göster.
 - Kabul kriterleri: Yalnız yazılmış biçim ve HTTP(S) bağlantısı uygulanır. İfade sonucu metin olarak görünür. Geçersiz ifade revizyon üretmez. İki öğe dil seçimini ve küçük ekranı destekler.
 - Doğrulama: 52 hedef test, SDK API raporu, core-display conformance, `pnpm verify --maxWorkers=2` ile 1.560 test ve `pnpm test:db --maxWorkers=2` ile 68 test geçti. On Chromium/PostgreSQL koşusu içinde biçim, bağlantı, yazılan yanıtın düz metin olarak eklenmesi, geçersiz ifade, uyarı tonu, Türkçe önizleme ve yayın kilidi doğrulandı. Pano testi kopyalanan alanın başvurusunu yeniden bağladı. Yerel denetim `@oxog/strkit@1.1.1` ve `@oxog/codeshine@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
+- Tarayıcı kapsamı: Uyarı tonu klavyeyle seçildikten sonra odağın ton seçicisine döndüğü ve taslak API’sinin uyarı tonu ile düzenlenen metni birlikte sakladığı doğrulanır. Chromium/PostgreSQL editör grubunun 24 senaryosu geçti.
 
 ### P2-T07b6 — Standart metin, sayı ve desen doğrulayıcıları
 - [x] Durum
