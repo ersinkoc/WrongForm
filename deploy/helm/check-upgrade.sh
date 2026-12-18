@@ -15,6 +15,8 @@ namespace="wrongform-upgrade-$(date +%s)-$$"
 umask 077
 state=$(mktemp -d)
 created=false
+previous_loaded=
+candidate_loaded=
 
 kube() {
   kubectl --kubeconfig "$state/kubeconfig" --namespace "$namespace" "$@"
@@ -32,6 +34,11 @@ cleanup() {
       status=1
     fi
   fi
+  for image in "$previous_loaded" "$candidate_loaded"; do
+    if [ -n "$image" ]; then
+      docker image rm -- "$image" >&2 || true
+    fi
+  done
   rm -rf -- "$state"
   exit "$status"
 }
@@ -42,7 +49,10 @@ trap 'exit 143' TERM
 describe_image() {
   docker image inspect --format '{{json .}}' -- "$1" | jq -e --arg image "$1" '
     {image: $image, id: .Id, repoDigests: (.RepoDigests // []),
-      revision: .Config.Labels["org.opencontainers.image.revision"]}
+      revision: .Config.Labels["org.opencontainers.image.revision"]} |
+    if ($image | contains("@")) and (.repoDigests | index($image) == null)
+    then error("Local image does not have the requested repository digest: " + $image)
+    else . end
   '
 }
 
@@ -58,7 +68,13 @@ kind get kubeconfig --name "$cluster" > "$state/kubeconfig"
 platform=$(kube get nodes -o json | jq -er '
   [.items[].status.nodeInfo | .operatingSystem + "/" + .architecture]
   | unique | select(length == 1) | .[0]')
-docker image save --platform "$platform" --output "$state/images.tar" -- "$previous" "$candidate" "$postgres"
+
+# A locally tagged image is addressable by the same name after Kind imports the archive.
+docker image tag "$previous_id" "wrongform-upgrade:$namespace-previous"
+previous_loaded="wrongform-upgrade:$namespace-previous"
+docker image tag "$candidate_id" "wrongform-upgrade:$namespace-candidate"
+candidate_loaded="wrongform-upgrade:$namespace-candidate"
+docker image save --platform "$platform" --output "$state/images.tar" -- "$previous_loaded" "$candidate_loaded" "$postgres"
 kind load image-archive --name "$cluster" "$state/images.tar" >&2
 rm -- "$state/images.tar"
 
@@ -104,7 +120,7 @@ YAML
 kube wait --for=condition=Ready pod/postgres --timeout=90s >&2
 
 # Pass the image through JSON to preserve the reference as data.
-jq -n --arg image "$previous" '{
+jq -n --arg image "$previous_loaded" '{
   apiVersion: "v1", kind: "Pod", metadata: {name: "bootstrap"},
   spec: {
     automountServiceAccountToken: false, restartPolicy: "Never",
@@ -177,8 +193,8 @@ describe_rollout_pods() {
   '
 }
 
-rollout "$previous"
-describe_rollout_pods "$previous" "$previous_runtime_id" > "$state/previous-pods.json"
+rollout "$previous_loaded"
+describe_rollout_pods "$previous_loaded" "$previous_runtime_id" > "$state/previous-pods.json"
 core_migrations > "$state/migrations-before.json"
 jq -e 'type == "array" and length > 0' "$state/migrations-before.json" > /dev/null
 
@@ -193,7 +209,7 @@ kube create secret generic upgrade-fixture --from-file=token="$state/token" >&2
 
 kube create configmap upgrade-probe --from-file="$root/upgrade-probe.mjs" \
   --from-file="$root/upgrade-data-probe.mjs" >&2
-jq -n --arg image "$candidate" '{
+jq -n --arg image "$candidate_loaded" '{
   apiVersion: "v1", kind: "Pod", metadata: {name: "upgrade-probe"},
   spec: {
     automountServiceAccountToken: false, restartPolicy: "Never", activeDeadlineSeconds: 420,
@@ -221,12 +237,12 @@ fi
 candidate_runtime_id=$(kube get pod upgrade-probe -o jsonpath='{.status.containerStatuses[0].imageID}')
 test -n "$candidate_runtime_id"
 kube exec upgrade-probe -- touch /tmp/upgrade-start
-rollout "$candidate"
+rollout "$candidate_loaded"
 jq -er '.[] | "pod/" + .name' "$state/previous-pods.json" > "$state/previous-pod-names"
 while IFS= read -r pod; do
   kube wait --for=delete "$pod" --timeout=60s >&2
 done < "$state/previous-pod-names"
-describe_rollout_pods "$candidate" "$candidate_runtime_id" > "$state/candidate-pods.json"
+describe_rollout_pods "$candidate_loaded" "$candidate_runtime_id" > "$state/candidate-pods.json"
 
 kube exec upgrade-probe -- touch /tmp/upgrade-finished
 if ! kube wait --for=jsonpath='{.status.phase}'=Succeeded pod/upgrade-probe --timeout=45s >&2; then
@@ -247,11 +263,14 @@ if ! jq -e '
 fi
 
 jq --slurpfile previous "$state/previous-image.json" --slurpfile candidate "$state/candidate-image.json" \
+  --arg previousLoaded "$previous_loaded" --arg candidateLoaded "$candidate_loaded" \
+  --arg platform "$platform" \
   --slurpfile previousPods "$state/previous-pods.json" --slurpfile candidatePods "$state/candidate-pods.json" \
   --slurpfile before "$state/migrations-before.json" --slurpfile after "$state/migrations-after.json" '
   {
-    previous: $previous[0],
-    candidate: $candidate[0],
+    platform: $platform,
+    previous: ($previous[0] + {loadedAs: $previousLoaded}),
+    candidate: ($candidate[0] + {loadedAs: $candidateLoaded}),
     previousPods: $previousPods[0],
     candidatePods: $candidatePods[0],
     samples: .samples,

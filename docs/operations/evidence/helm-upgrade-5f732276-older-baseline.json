@@ -1,0 +1,100 @@
+{
+  "platform": "linux/amd64",
+  "previous": {
+    "image": "wrongform:cache-policy-1274",
+    "id": "sha256:7bc6d08104ef069fab88f384c4c6fd91a64a1fb65edea71d07656537e3f5dd6d",
+    "repoDigests": [
+      "wrongform@sha256:7bc6d08104ef069fab88f384c4c6fd91a64a1fb65edea71d07656537e3f5dd6d"
+    ],
+    "revision": null,
+    "loadedAs": "wrongform-upgrade:wrongform-upgrade-1797563521-894253-previous"
+  },
+  "candidate": {
+    "image": "127.0.0.1:32869/wrongform@sha256:9545382f42cade8c228dc6a32cd71e0003bae8c52f4aa9310a5f6f46b5a2d9b3",
+    "id": "sha256:9545382f42cade8c228dc6a32cd71e0003bae8c52f4aa9310a5f6f46b5a2d9b3",
+    "repoDigests": [
+      "127.0.0.1:32869/wrongform@sha256:9545382f42cade8c228dc6a32cd71e0003bae8c52f4aa9310a5f6f46b5a2d9b3",
+      "wrongform-upgrade@sha256:9545382f42cade8c228dc6a32cd71e0003bae8c52f4aa9310a5f6f46b5a2d9b3",
+      "wrongform@sha256:9545382f42cade8c228dc6a32cd71e0003bae8c52f4aa9310a5f6f46b5a2d9b3"
+    ],
+    "revision": "5f73227619d9a8fbfa69f3d95e49ef024307f114",
+    "loadedAs": "wrongform-upgrade:wrongform-upgrade-1797563521-894253-candidate"
+  },
+  "previousPods": [
+    {
+      "name": "wrongform-api-5466d9dc48-fbgz5",
+      "role": "api",
+      "imageId": "sha256:9d7afdab2e386d908c5424870bbb5bcd37d6da93bcc64bd924b82ecfedf67c8e"
+    },
+    {
+      "name": "wrongform-api-5466d9dc48-lkslz",
+      "role": "api",
+      "imageId": "sha256:9d7afdab2e386d908c5424870bbb5bcd37d6da93bcc64bd924b82ecfedf67c8e"
+    },
+    {
+      "name": "wrongform-worker-655d485b6d-qshpc",
+      "role": "worker",
+      "imageId": "sha256:9d7afdab2e386d908c5424870bbb5bcd37d6da93bcc64bd924b82ecfedf67c8e"
+    }
+  ],
+  "candidatePods": [
+    {
+      "name": "wrongform-api-f54798458-dvvxw",
+      "role": "api",
+      "imageId": "sha256:72026ef3fc5dd9dbd210ffc10f08ec9f2f5e659409465e9c1dc36c793f5cebfc"
+    },
+    {
+      "name": "wrongform-api-f54798458-vjfdj",
+      "role": "api",
+      "imageId": "sha256:72026ef3fc5dd9dbd210ffc10f08ec9f2f5e659409465e9c1dc36c793f5cebfc"
+    },
+    {
+      "name": "wrongform-worker-8699c6bbc8-mfdpn",
+      "role": "worker",
+      "imageId": "sha256:72026ef3fc5dd9dbd210ffc10f08ec9f2f5e659409465e9c1dc36c793f5cebfc"
+    }
+  ],
+  "samples": [
+    {
+      "path": "/readyz",
+      "attempts": 180,
+      "attemptsDuringUpgrade": 173,
+      "errors": 0,
+      "firstError": null
+    },
+    {
+      "path": "/admin/login",
+      "attempts": 180,
+      "attemptsDuringUpgrade": 173,
+      "errors": 0,
+      "firstError": null
+    }
+  ],
+  "coreMigrations": {
+    "before": 194,
+    "after": 206,
+    "added": [
+      "0195_password_recovery_challenges.sql",
+      "0196_workflow_step_timing.sql",
+      "0197_payment_intents.sql",
+      "0198_payment_provider_events.sql",
+      "0199_payment_refunds.sql",
+      "0200_payment_inbox_index.sql",
+      "0201_document_signing_policy.sql",
+      "0202_payment_creation_retry_policy.sql",
+      "0203_payment_checkout_data_binding.sql",
+      "0204_google_sheets_oauth_states.sql",
+      "0205_google_sheets_form_mappings.sql",
+      "0206_google_sheets_row_reservations.sql"
+    ]
+  },
+  "data": {
+    "publicationRetained": true,
+    "originalResponseRetained": true,
+    "responseAcceptedAfterUpgrade": true,
+    "responseNumbers": [
+      1,
+      2
+    ]
+  }
+}

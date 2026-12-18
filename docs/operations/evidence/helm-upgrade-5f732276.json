@@ -1,0 +1,87 @@
+{
+  "platform": "linux/amd64",
+  "previous": {
+    "image": "127.0.0.1:32869/wrongform@sha256:7042a57dbc67f7bd93d4d9075444467edebb1fcdb2ccad1bbca0d206e47853c8",
+    "id": "sha256:7042a57dbc67f7bd93d4d9075444467edebb1fcdb2ccad1bbca0d206e47853c8",
+    "repoDigests": [
+      "127.0.0.1:32869/wrongform@sha256:7042a57dbc67f7bd93d4d9075444467edebb1fcdb2ccad1bbca0d206e47853c8",
+      "wrongform@sha256:7042a57dbc67f7bd93d4d9075444467edebb1fcdb2ccad1bbca0d206e47853c8"
+    ],
+    "revision": "c60fd61ab4180e9121e39463ca294006b3435b9a",
+    "loadedAs": "wrongform-upgrade:wrongform-upgrade-1797563439-874952-previous"
+  },
+  "candidate": {
+    "image": "127.0.0.1:32869/wrongform@sha256:9545382f42cade8c228dc6a32cd71e0003bae8c52f4aa9310a5f6f46b5a2d9b3",
+    "id": "sha256:9545382f42cade8c228dc6a32cd71e0003bae8c52f4aa9310a5f6f46b5a2d9b3",
+    "repoDigests": [
+      "127.0.0.1:32869/wrongform@sha256:9545382f42cade8c228dc6a32cd71e0003bae8c52f4aa9310a5f6f46b5a2d9b3",
+      "wrongform@sha256:9545382f42cade8c228dc6a32cd71e0003bae8c52f4aa9310a5f6f46b5a2d9b3"
+    ],
+    "revision": "5f73227619d9a8fbfa69f3d95e49ef024307f114",
+    "loadedAs": "wrongform-upgrade:wrongform-upgrade-1797563439-874952-candidate"
+  },
+  "previousPods": [
+    {
+      "name": "wrongform-api-7c4c9c8d9d-5n7bt",
+      "role": "api",
+      "imageId": "sha256:95d01c2417aa1c4868d06aa962312bf6e6338a3609a0f33479c6f94758ff2807"
+    },
+    {
+      "name": "wrongform-api-7c4c9c8d9d-bk9x5",
+      "role": "api",
+      "imageId": "sha256:95d01c2417aa1c4868d06aa962312bf6e6338a3609a0f33479c6f94758ff2807"
+    },
+    {
+      "name": "wrongform-worker-784d97b794-lq569",
+      "role": "worker",
+      "imageId": "sha256:95d01c2417aa1c4868d06aa962312bf6e6338a3609a0f33479c6f94758ff2807"
+    }
+  ],
+  "candidatePods": [
+    {
+      "name": "wrongform-api-794c5d574d-swpvs",
+      "role": "api",
+      "imageId": "sha256:72026ef3fc5dd9dbd210ffc10f08ec9f2f5e659409465e9c1dc36c793f5cebfc"
+    },
+    {
+      "name": "wrongform-api-794c5d574d-wv48l",
+      "role": "api",
+      "imageId": "sha256:72026ef3fc5dd9dbd210ffc10f08ec9f2f5e659409465e9c1dc36c793f5cebfc"
+    },
+    {
+      "name": "wrongform-worker-689794c7bd-z4p74",
+      "role": "worker",
+      "imageId": "sha256:72026ef3fc5dd9dbd210ffc10f08ec9f2f5e659409465e9c1dc36c793f5cebfc"
+    }
+  ],
+  "samples": [
+    {
+      "path": "/readyz",
+      "attempts": 182,
+      "attemptsDuringUpgrade": 172,
+      "errors": 0,
+      "firstError": null
+    },
+    {
+      "path": "/admin/login",
+      "attempts": 182,
+      "attemptsDuringUpgrade": 172,
+      "errors": 0,
+      "firstError": null
+    }
+  ],
+  "coreMigrations": {
+    "before": 206,
+    "after": 206,
+    "added": []
+  },
+  "data": {
+    "publicationRetained": true,
+    "originalResponseRetained": true,
+    "responseAcceptedAfterUpgrade": true,
+    "responseNumbers": [
+      1,
+      2
+    ]
+  }
+}

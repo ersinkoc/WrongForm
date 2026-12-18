@@ -1115,9 +1115,18 @@ CI, derlenmiş siteyi bir alt dizinde tarayıcıyla açar. Her iki dilde rehber,
 - Kabul kriterleri: Aday denetimi aynı commit’in ana dalda tamamlanan son eklenti uyumluluk koşusunu ve özetini doğrular. Katalogdaki kernel sürümü ve birinci parti paket yolları, adları ve sürümleri aday ağacıyla eşleşir. Eksik, yinelenen veya başarısız paket ve farklı kataloğun özeti aday kabulünü durdurur.
 - Doğrulama: [50213454688 koşusundan](https://github.com/ersinkoc/WrongForm/actions/runs/50213454688) alınan kataloğa yeni iş akışı adımı yerelde uygulandı. Aday denetleyicisi 47 eklentiyi kaynak ağacına karşı doğruladı. Paket çıkarılmış kopya hem eski özetle hem yeniden hesaplanan özetle reddedildi. 16 denetleyici testi, `actionlint`, genel `pnpm verify` ve ayrı konteynerdeki üç CLI testi geçti.
 
+### P8-T16l — Helm yükseltmesini depo özetiyle sabitlenen imajlarla çalıştır
+- [x] Durum
+- Bağımlılık: P8-T16e
+- Referans: §4, Faz 7 §2.7, ADR 1468, ADR 1476
+- Dosyalar: `deploy/helm/check-upgrade.sh`, `deploy/helm/wrongform/README.md`, `docs/release/1.0-checklist.md`, `docs/operations/evidence/helm-upgrade-5f732276*.json`
+- Kabul kriterleri: Kind provası Docker’da bulunan iki depo özeti referansını doğrular. İmajları doğrulanan yerel kimliklerinden Kind’a yükler. Rapor istenen referansları, kullanılan yerel adları ve iki tarafta çalışan pod kimliklerini kaydeder. Etiketle çalıştırılan geliştirme provaları da sürer. Veri ve süreklilik denetimleri aynıdır.
+- Doğrulama: Geçici yerel registry’de `c60fd61a` ve temiz `5f732276` imajları depo özetiyle sabitlendi. Kind’da 344 hizmet isteği hatasız döndü. Ayrı provada önceki geliştirme etiketiyle 194 çekirdek migration özeti korundu, 12 yeni migration uygulandı ve 346 hizmet isteği hatasız döndü. İki koşu da yayımı ve ilk yanıtı korudu ve yeni yanıtı kabul etti. [Özetle sabitlenen imaj çifti](../../operations/evidence/helm-upgrade-5f732276.json) · [Eski etiket ve güncel özet](../../operations/evidence/helm-upgrade-5f732276-older-baseline.json)
+- Geçersiz depo özeti ve aynı imajla başlatılan prova rapor üretmedi. Shell sözdizimi, Helm lint, `pnpm verify` ve ayrı konteynerdeki üç CLI testi geçti. 1.0 çıkış listesi yayımlanacak imaj çiftinin provasını gerektirir.
+
 ### P8-T16 — 1.0 sürüm kontrol listesi
 - [ ] Durum
-- Bağımlılık: Faz 7 çıkış kapısı, P8-T01…P8-T15, P8-T16a, P8-T16b, P8-T16c, P8-T16d, P8-T16e, P8-T16f, P8-T16g, P8-T16h, P8-T16i, P8-T16j, P8-T16k
+- Bağımlılık: Faz 7 çıkış kapısı, P8-T01…P8-T15, P8-T16a, P8-T16b, P8-T16c, P8-T16d, P8-T16e, P8-T16f, P8-T16g, P8-T16h, P8-T16i, P8-T16j, P8-T16k, P8-T16l
 - Referans: §4, `00 §6`
 - Dosyalar: `docs/release/1.0-checklist.md`, `.github/workflows/release.yml`
 - İş: tüm fazların E2E paketlerinin birlikte koşusu, `00 §6` performans ölçümleri, 0.x → 1.0 yükseltme testi, güvenlik paketi tekrar koşusu, sürüm notları, imzalı imajlar ve npm yayınları.

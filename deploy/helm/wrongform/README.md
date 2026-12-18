@@ -90,6 +90,17 @@ The script creates a disposable namespace in the selected Kind cluster and loads
 
 The rehearsal verifies two ready API pods and one ready worker on each side of the upgrade. Their runtime image IDs must match the corresponding bootstrap or probe container. After the candidate is ready, the probe checks the saved publication and response and submits a second response through the same link.
 
+For a release rehearsal, pull the previous and candidate images by full registry digest before running the script. Pass the same references to the rehearsal.
+
+```sh
+docker pull "$previous_image"
+docker pull "$candidate_image"
+sh deploy/helm/check-upgrade.sh wrongform-upgrade \
+  "$previous_image" "$candidate_image" > helm-upgrade.json
+```
+
+The report records the requested references, the image IDs and the temporary names used to load those images into Kind. The cluster uses the imported images throughout the rehearsal.
+
 The JSON report records both deployments' pod identities, local image IDs, available repository digests and revision labels, request counts, added core migrations, and data checks. Keep this report with the baseline and candidate release digests. The command emits a report after the deployment, data and availability assertions pass. The script removes its namespace when it exits.
 
 ## Scale and monitor the release
