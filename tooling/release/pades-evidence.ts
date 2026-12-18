@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto'
+import { createHash, X509Certificate } from 'node:crypto'
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import type { Dirent } from 'node:fs'
 import { join } from 'node:path'
@@ -43,7 +43,7 @@ const reviewSchema = v.strictObject({
 const digest = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex')
 const normalizedFingerprint = (value: string) => value.replaceAll(':', '').toLowerCase()
 
-function inspectReaderReview(input: unknown, manifest: v.infer<typeof evidence>, manifestSha256: string) {
+function inspectReaderReview(input: unknown, manifest: v.infer<typeof evidence>, manifestSha256: string, certificateBytes: readonly Buffer[]) {
   const parsed = reviewSchema.safeParse(input)
   if (!parsed.success) return { state: 'invalid' as const }
   const review = parsed.data
@@ -60,6 +60,13 @@ function inspectReaderReview(input: unknown, manifest: v.infer<typeof evidence>,
     normalizedFingerprint(bt.timestampAuthorityFingerprintSha256) !== digests.get('rsa-bt-timestamp-authority.cer')) {
     return { state: 'mismatch' as const }
   }
+  try {
+    const certificates = certificateBytes.map(bytes => new X509Certificate(bytes))
+    const validFrom = Math.max(...certificates.map(certificate => certificate.validFromDate.getTime()))
+    const validTo = Math.min(...certificates.map(certificate => certificate.validToDate.getTime()))
+    if (!Number.isFinite(validFrom) || !Number.isFinite(validTo)) return { state: 'invalid' as const }
+    if (reviewed < validFrom || reviewed > validTo) return { state: 'failed' as const }
+  } catch { return { state: 'invalid' as const } }
   if (!bt.timestampValid || [bb, bt].some(result =>
     !result.signatureValid || !result.signerTrusted || !result.appearanceVisible || !result.modifiedRejected)) {
     return { state: 'failed' as const }
@@ -95,17 +102,20 @@ export function verifyPadesEvidence(directory: string | undefined, candidate: st
     if (manifest.commit !== candidate || (ciRunId !== undefined && manifest.ciRunId !== ciRunId)) return invalid
     const profiles = manifest.samples.map(result => result.profile)
     if (new Set(profiles).size !== 2) return invalid
+    const certificateBytes: Buffer[] = []
     for (const result of manifest.samples) {
       const expectedFiles = profileFiles[result.profile]
       const digests = new Map(result.files.map(file => [file.file, file.sha256]))
       if (result.files.length !== expectedFiles.length || digests.size !== expectedFiles.length ||
         digests.get(expectedFiles[0]) === digests.get(expectedFiles[1])) return invalid
       for (const file of expectedFiles) {
-        if (digests.get(file) !== digest(artifactBytes(directory, file))) return invalid
+        const bytes = artifactBytes(directory, file)
+        if (digests.get(file) !== digest(bytes)) return invalid
+        if (review && file.endsWith('.cer')) certificateBytes.push(bytes)
       }
     }
     return { state: 'passed' as const, profiles, fileCount: files.length,
-      ...(review && { reader: inspectReaderReview(review.input, manifest, digest(manifestBytes)) }) }
+      ...(review && { reader: inspectReaderReview(review.input, manifest, digest(manifestBytes), certificateBytes) }) }
   } catch { return invalid }
 }
 

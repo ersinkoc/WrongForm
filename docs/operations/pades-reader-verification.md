@@ -73,4 +73,4 @@ Save the review outside the artifact directory. Keep both the review record and 
 node tooling/release/pades-evidence.ts ./pades-evidence "$candidate" "$run_id" ./reader-review.json > ./reader-review-verification.json
 ```
 
-The verifier checks the artifact bytes and the completeness and consistency of the operator's observations. The live Reader review is a separate release check from the automated OpenSSL and Poppler validation.
+The verifier checks the artifact bytes and the completeness and consistency of the operator's observations. The recorded review time must fall within the validity intervals of both signer certificates and the timestamp authority certificate. The live Reader review is a separate release check from the automated OpenSSL and Poppler validation.

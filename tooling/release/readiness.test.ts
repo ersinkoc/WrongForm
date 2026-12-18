@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto'
+import { createHash, X509Certificate } from 'node:crypto'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -154,14 +154,15 @@ function prepareArchiveFixture(directory: string, commit = candidate, runId = ru
   writeSdkEvidence(directory, commit, runId)
 }
 
-function preparePadesFixture(directory: string, identity: { commit?: string; ciRunId?: number } = {}) {
+function preparePadesFixture(directory: string, identity: { commit?: string; ciRunId?: number; generatedAt?: string } = {},
+  certificates = new Map<string, Buffer>()) {
   mkdirSync(directory)
   const samples = (['PAdES-B-B', 'PAdES-B-T'] as const).map(profile => {
     const name = profile === 'PAdES-B-B' ? 'rsa-bb' : 'rsa-bt'
     const names = [name + '.pdf', name + '-modified.pdf', name + '-signer.cer']
     if (profile === 'PAdES-B-T') names.push(name + '-timestamp-authority.cer')
     const files = names.map(file => {
-      const contents = 'Fixture bytes for ' + file
+      const contents = certificates.get(file) ?? 'Fixture bytes for ' + file
       writeFileSync(join(directory, file), contents)
       return { file, sha256: createHash('sha256').update(contents).digest('hex') }
     })
@@ -460,17 +461,29 @@ describe('release candidate readiness', () => {
   })
 
   it('checks both Reader profiles against the verified manifest and certificate bytes', () => {
-    const digest = (file: string) => createHash('sha256').update(readFileSync(join(padesDirectory, file))).digest('hex')
+    const certificateFiles = ['rsa-bb-signer.cer', 'rsa-bt-signer.cer', 'rsa-bt-timestamp-authority.cer']
+    const pem = readFileSync(new URL('./fixtures/pades-reader-certificates.pem', import.meta.url), 'utf8')
+    const fixtureCertificates = pem.match(/-----BEGIN CERTIFICATE-----[^-]+-----END CERTIFICATE-----/gu) ?? []
+    expect(fixtureCertificates).toHaveLength(certificateFiles.length)
+    const validity = fixtureCertificates.map(certificate => new X509Certificate(certificate))
+    const certificates = new Map(certificateFiles.map((file, index) => [file, validity[index]!.raw]))
+    const validFrom = Math.max(...validity.map(certificate => certificate.validFromDate.getTime()))
+    const validTo = Math.min(...validity.map(certificate => certificate.validToDate.getTime()))
+    const generatedAt = new Date(validFrom - 60_000).toISOString()
+    const readerDirectory = join(temporary, 'reader-certificates')
+    preparePadesFixture(readerDirectory, { generatedAt }, certificates)
+    const digest = (file: string, directory = readerDirectory) =>
+      createHash('sha256').update(readFileSync(join(directory, file))).digest('hex')
     const observed = { signatureValid: true, signerTrusted: true, appearanceVisible: true, modifiedRejected: true }
     const review = {
       version: 1, commit: candidate, ciRunId: run.id, manifestSha256: digest('manifest.json'),
-      reviewedAt: '2026-03-16T08:40:00.000Z', readerVersion: '2025.001.001', os: 'Windows fixture',
+      reviewedAt: new Date(validFrom + 1_000).toISOString(), readerVersion: '2025.001.001', os: 'Windows fixture',
       bb: { ...observed, signerFingerprintSha256: digest('rsa-bb-signer.cer') },
       bt: { ...observed, signerFingerprintSha256: digest('rsa-bt-signer.cer'), timestampValid: true,
         timestampAuthorityFingerprintSha256: digest('rsa-bt-timestamp-authority.cer').match(/../gu)?.join(':').toUpperCase() },
     }
-    const check = (input: unknown, directory = padesDirectory) => verifyPadesEvidence(directory, candidate, run.id, { input })
-    expect(verifyPadesEvidence(padesDirectory, candidate, run.id)).not.toHaveProperty('reader')
+    const check = (input: unknown, directory = readerDirectory) => verifyPadesEvidence(directory, candidate, run.id, { input })
+    expect(verifyPadesEvidence(readerDirectory, candidate, run.id)).not.toHaveProperty('reader')
     expect(check(review)).toMatchObject({ state: 'passed', reader: { state: 'passed', commit: candidate, ciRunId: run.id,
       manifestSha256: review.manifestSha256,
       reviewedAt: review.reviewedAt, readerVersion: review.readerVersion, os: review.os } })
@@ -481,16 +494,25 @@ describe('release candidate readiness', () => {
       expect(check({ ...review, ...mismatch })).toMatchObject({ state: 'passed', reader: { state: 'mismatch' } })
     }
     for (const failed of [{ bb: { ...review.bb, modifiedRejected: false } }, { bt: { ...review.bt, timestampValid: false } },
-      { bt: { ...review.bt, signerTrusted: false } }, { bb: { ...review.bb, appearanceVisible: false } }]) {
+      { bt: { ...review.bt, signerTrusted: false } }, { bb: { ...review.bb, appearanceVisible: false } },
+      { reviewedAt: new Date(validFrom - 1).toISOString() }, { reviewedAt: new Date(validTo + 1).toISOString() }]) {
       expect(check({ ...review, ...failed })).toMatchObject({ state: 'passed', reader: { state: 'failed' } })
     }
-    for (const invalid of [{ reviewedAt: '2026-03-16T08:30:11.000Z' }, { reviewedAt: '2026-02-31T08:40:00.000Z' },
+    for (const invalid of [{ reviewedAt: new Date(validFrom - 60_001).toISOString() }, { reviewedAt: '2026-02-31T08:40:00.000Z' },
       { bt: review.bb }, { readerVersion: '' }]) {
       expect(check({ ...review, ...invalid })).toMatchObject({ state: 'passed', reader: { state: 'invalid' } })
     }
 
+    const invalidCertificate = join(temporary, 'reader-with-invalid-certificate')
+    const certificate = 'rsa-bt-timestamp-authority.cer'
+    preparePadesFixture(invalidCertificate, { generatedAt },
+      new Map(certificates).set(certificate, Buffer.from('not a certificate')))
+    expect(check({ ...review, manifestSha256: digest('manifest.json', invalidCertificate),
+      bt: { ...review.bt, timestampAuthorityFingerprintSha256: digest(certificate, invalidCertificate) } }, invalidCertificate))
+      .toMatchObject({ state: 'passed', reader: { state: 'invalid' } })
+
     const changed = join(temporary, 'reader-with-changed-comparison')
-    preparePadesFixture(changed)
+    preparePadesFixture(changed, { generatedAt }, certificates)
     writeFileSync(join(changed, 'rsa-bt-modified.pdf'), 'Different comparison PDF')
     expect(check(review, changed)).toEqual({ state: 'invalid' })
   })
