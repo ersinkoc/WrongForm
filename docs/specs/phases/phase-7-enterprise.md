@@ -2933,6 +2933,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Mevcut sürüm 1 bildirimiyle gerçek geri yükleme geçer. Sayaç aynı kaldığında bile farklı nesne üstverisi reddedilir. Karşılaştırma tüm listeyi belleğe almadan yapılır. Hata nesne üstverisini çıktılamaz.
 - Doğrulama: Dört PostgreSQL 19 yedekleme sınaması geçti. Prova 501 nesnelik listeyi ikinci sayfaya kadar karşılaştırır ve son kaydın depolama anahtarı değiştiğinde hata verir. Önceki bir derlemenin tek nesneli sürüm 1 arşivi de doğrulandı.
 
+### P7-T15e — Gerçek yedekleme ve geri yükleme provalarını ana CI'a ekle
+- [x] Durum
+- Bağımlılık: P7-T15d
+- Referans: §2.8, ADR 1577
+- Dosyalar: ana CI, PostgreSQL yedekleme sınama çalıştırıcısı
+- Kabul kriterleri: Ana CI, PostgreSQL işlerinden birinde dört yedekleme senaryosunu etkinleştirir. Komutlar test veritabanının çalıştığı imajın istemcilerini ve yalnız geçici çalışma dizinini kullanır. Başarısız prova CI'ı durdurur.
+- Doğrulama: CI'da çağrılan komut dört senaryoyu yerel PostgreSQL 19 imajıyla da çalıştırdı. Manifest doğrulaması, arşiv sağlama toplamı, işlem halinde geri yükleme ve doğrulama veritabanı temizliği geçti.
+
 ### P7-T16 — Güvenlik test paketi (çıkış kapısı)
 - [ ] Durum
 - Bağımlılık: P7-T01…P7-T15

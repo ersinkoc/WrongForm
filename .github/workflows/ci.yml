@@ -248,6 +248,9 @@ jobs:
           path: ${{ runner.temp }}/wrongform-authorization-shard-${{ matrix.shard }}.json
           if-no-files-found: error
       - if: matrix.shard == 1
+        name: Rehearse installation backup and restore
+        run: bash tooling/db-tests/backup.sh
+      - if: matrix.shard == 1
         name: Verify generated PAdES signatures
         run: |
           node tooling/signing-pades/smoke.mjs --artifacts "$RUNNER_TEMP/wrongform-pades-evidence"
