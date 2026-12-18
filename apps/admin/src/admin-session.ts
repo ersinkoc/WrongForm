@@ -4,6 +4,7 @@ import type { AccountProfile, WrongformClient } from '@wrongform/sdk'
 const channelName = 'wrongform-admin-session'
 const storageMarker = 'wrongform-admin-session-ended'
 const ended = 'ended'
+const sessionRejected = 'wrongform-admin-session-rejected'
 
 function sessionChannel() {
   try { return new BroadcastChannel(channelName) } catch { return undefined }
@@ -11,11 +12,18 @@ function sessionChannel() {
 
 export const fetchAdmin: typeof fetch = async (input, init) => {
   const response = await globalThis.fetch(input, init)
-  if (response.status !== 204 || typeof input !== 'string') return response
+  if ((response.status !== 204 && response.status !== 401) || typeof input !== 'string') return response
   const { origin, pathname } = new URL(input, window.location.origin)
+  if (origin !== window.location.origin) return response
+  if (response.status === 401) {
+    const managedRequest = pathname.startsWith('/api/platform/v1/') ||
+      (pathname.startsWith('/api/v1/') && !pathname.startsWith('/api/v1/auth/') && pathname !== '/api/v1/setup')
+    if (managedRequest && pathname !== '/api/v1/me') window.dispatchEvent(new Event(sessionRejected))
+    return response
+  }
   const revokesSession = (init?.method === 'POST' && pathname === '/api/v1/auth/logout') ||
     (init?.method === 'DELETE' && (pathname === '/api/v1/me/sessions' || pathname === '/api/v1/me/totp'))
-  if (origin === window.location.origin && revokesSession) {
+  if (revokesSession) {
     const channel = sessionChannel()
     try { channel?.postMessage(ended) } catch { /* Local storage can still notify other tabs. */ }
     finally { channel?.close() }
@@ -46,14 +54,14 @@ function samePermissions(previous: AccountProfile['permissions'], next: AccountP
 export function watchAdminSession(documentBody: HTMLElement, profile: AccountProfile, readProfile: WrongformClient['profile'], refresh: () => void) {
   const channel = sessionChannel()
   const csrf = csrfFromCookie(document.cookie)
-  let probe: AbortController | undefined
+  let probe: { controller: AbortController; afterRejection: boolean } | undefined
   let awaitingRestore = false
   let refreshing = false
 
   function cancelProbe() {
     const current = probe
     probe = undefined
-    current?.abort()
+    current?.controller.abort()
   }
 
   function refreshDocument() {
@@ -69,17 +77,21 @@ export function watchAdminSession(documentBody: HTMLElement, profile: AccountPro
     return csrfFromCookie(document.cookie) !== csrf
   }
 
-  function check() {
+  function check(afterRejection = false) {
     if (refreshing) return
     if (credentialChanged()) {
       refreshDocument()
       return
     }
-    if (probe) return
-    const current = new AbortController()
+    if (probe) {
+      if (!afterRejection || probe.afterRejection) return
+      cancelProbe()
+    }
+    const controller = new AbortController()
+    const current = { controller, afterRejection }
     probe = current
-    const timeout = window.setTimeout(() => current.abort(), 5_000)
-    void readProfile(current.signal).then(next => {
+    const timeout = window.setTimeout(() => controller.abort(), 5_000)
+    void readProfile(controller.signal).then(next => {
       if (probe !== current) return
       if (credentialChanged() || next.user.id !== profile.user.id || next.activeTenantId !== profile.activeTenantId ||
         next.user.isPlatformAdmin !== profile.user.isPlatformAdmin || !samePermissions(profile.permissions, next.permissions)) {
@@ -111,6 +123,10 @@ export function watchAdminSession(documentBody: HTMLElement, profile: AccountPro
     if (document.visibilityState === 'visible') check()
   }
 
+  function rejected() {
+    check(true)
+  }
+
   function stored(event: StorageEvent) {
     if (event.key !== storageMarker || event.newValue !== ended) return
     try {
@@ -120,6 +136,7 @@ export function watchAdminSession(documentBody: HTMLElement, profile: AccountPro
   }
 
   channel?.addEventListener('message', event => { if (event.data === ended) refreshDocument() })
+  window.addEventListener(sessionRejected, rejected)
   window.addEventListener('storage', stored)
   document.addEventListener('visibilitychange', visible)
   window.addEventListener('pagehide', hide)
@@ -127,6 +144,7 @@ export function watchAdminSession(documentBody: HTMLElement, profile: AccountPro
   return () => {
     cancelProbe()
     channel?.close()
+    window.removeEventListener(sessionRejected, rejected)
     window.removeEventListener('storage', stored)
     document.removeEventListener('visibilitychange', visible)
     window.removeEventListener('pagehide', hide)

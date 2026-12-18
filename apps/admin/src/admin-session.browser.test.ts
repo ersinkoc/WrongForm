@@ -132,6 +132,48 @@ test('refreshes a revoked session when the tab becomes visible', async () => {
   } finally { close(); visibility.mockRestore() }
 })
 
+test('hides a visible management view when a rejected API request leads to a confirmed revocation', async () => {
+  const host = document.createElement('main')
+  const refresh = vi.fn(() => { expect(host.hidden).toBe(true) })
+  const verify = vi.fn().mockRejectedValue(new WrongformApiError(401, 'auth.unauthenticated'))
+  const close = watchAdminSession(host, profile, verify, refresh)
+  const fetch = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(null, { status: 401 }))
+  try {
+    expect((await fetchAdmin('/api/v1/forms')).status).toBe(401)
+    await expect.poll(() => refresh.mock.calls.length).toBe(1)
+    expect(host.hidden).toBe(true)
+    expect(verify).toHaveBeenCalledOnce()
+  } finally { close(); fetch.mockRestore() }
+})
+
+test('rechecks after authorization changes without trusting an older profile or restarting for each denial', async () => {
+  const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible')
+  const host = document.createElement('main')
+  let resolveOlder!: (value: AccountProfile) => void
+  let resolveCurrent!: (value: AccountProfile) => void
+  const older = new Promise<AccountProfile>(resolve => { resolveOlder = resolve })
+  const current = new Promise<AccountProfile>(resolve => { resolveCurrent = resolve })
+  const verify = vi.fn<WrongformClient['profile']>().mockReturnValueOnce(older).mockReturnValueOnce(current)
+  const refresh = vi.fn()
+  const close = watchAdminSession(host, profile, verify, refresh)
+  const fetch = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(null, { status: 401 }))
+  try {
+    document.dispatchEvent(new Event('visibilitychange'))
+    await fetchAdmin('https://another.example.test/api/v1/forms')
+    await fetchAdmin('/api/v1/auth/login', { method: 'POST' })
+    expect(verify).toHaveBeenCalledOnce()
+    await Promise.all([fetchAdmin('/api/platform/v1/tenants'), fetchAdmin('/api/v1/forms')])
+    expect(verify).toHaveBeenCalledTimes(2)
+    expect(verify.mock.calls[0]?.[0]?.aborted).toBe(true)
+    expect(verify.mock.calls[1]?.[0]?.aborted).toBe(false)
+    resolveOlder({ ...profile, activeTenantId: workspaceProfile.activeTenantId })
+    resolveCurrent(profile)
+    await current
+    expect(refresh).not.toHaveBeenCalled()
+    expect(host.hidden).toBe(false)
+  } finally { close(); fetch.mockRestore(); visibility.mockRestore(); resolveOlder(profile); resolveCurrent(profile) }
+})
+
 test('sends a same-origin notification only after confirmed session termination', async () => {
   const messages = vi.fn()
   vi.stubGlobal('BroadcastChannel', class {

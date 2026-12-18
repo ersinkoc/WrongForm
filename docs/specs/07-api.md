@@ -131,6 +131,8 @@ Yönetim sayfaları ve aynı URL içindeki kimlik adımları geçerli görünüm
 
 Yönetim giriş yöntemleri, ikinci faktör kapsamı, süreli deneme bütçeleri ve hesap kurtarma yolları [kimlik doğrulama kılavuzunda](../security/authentication.md) birlikte tanımlanır.
 
+Görünür bir yönetim sekmesindeki aynı kökenli yönetim API isteği 401 dönerse, istemci güncel hesabı `/api/v1/me` üzerinden doğrular. Önceki profil sorgusunun sonucu artık kullanılmaz. Profil oturumun sona erdiğini veya yetkinin değiştiğini doğrularsa eski yönetim içeriği gizlenir ve oturum görünümü yenilenir. [ADR 1590](../adr/1590-recheck-visible-management-after-unauthorized-response.md)
+
 HTTPS ters vekilden gelen e-posta onayı, kurulumda kayıtlı origin'i yalnız istek aynı host ve portu taşıyorsa kabul eder. İletilen origin başlıkları doğrulamaya katılmaz. Bkz. [ADR 1193](../adr/1193-send-magic-link-proof-outside-addresses.md).
 
 E-posta giriş onayı aynı sekmede adres parçası değiştiğinde önceki form değerlerini temizler. Ortak tarayıcı çerezi için hazırlama istekleri sırayla tamamlanır. Kullanıcı yalnız güncel adres için hazırlanmış formu açıkça gönderebilir. [ADR 1549](../adr/1549-follow-the-current-email-sign-in-link.md)

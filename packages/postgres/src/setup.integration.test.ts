@@ -220,6 +220,41 @@ dbTest('sets up the first administrator in Chromium and reaches the platform thr
   })
 }, 60_000)
 
+dbTest('returns a visible management tab to sign-in after the server revokes its session', async () => {
+  await withSetupServer(async (base, pool) => {
+    expect((await submit(base, { 'X-WF-Setup-Key': key })).status).toBe(204)
+    const userId = newId('usr')
+    const password = 'Synthetic browser session password'
+    const email = 'visible-session@example.test'
+    await pool.query('INSERT INTO core.users (id, name, email, password_hash) VALUES ($1,$2,$3,$4)',
+      [userId, 'Visible session fixture', email, await hashPassword(password)])
+    const browser = await chromium.launch()
+    try {
+      const page = await browser.newPage({ locale: 'en-US' })
+      const security = base + '/admin/account/security'
+      await page.goto(security)
+      await page.getByLabel('Email address').fill(email)
+      await page.locator('input[autocomplete="current-password"]').fill(password)
+      await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+      await browserExpect(page).toHaveURL(security)
+      await page.getByRole('button', { name: 'Change password', exact: true }).click()
+      const dialog = page.getByRole('dialog', { name: 'Change password' })
+      await dialog.getByLabel(/^Current password\b/u).fill(password)
+      await dialog.getByLabel(/^New password\b/u).fill('Another synthetic password')
+      await dialog.getByLabel(/^Confirm new password\b/u).fill('Another synthetic password')
+
+      expect(await pool.query('UPDATE core.sessions SET revoked_at = clock_timestamp() WHERE user_id = $1 RETURNING id', [userId]))
+        .toHaveLength(1)
+      const denied = page.waitForResponse(response => response.request().method() === 'POST' &&
+        new URL(response.url()).pathname === '/api/v1/me/password')
+      await dialog.getByRole('button', { name: 'Save password', exact: true }).click()
+      expect((await denied).status()).toBe(401)
+      await browserExpect(page).toHaveURL(url => url.pathname === '/admin/login')
+      await browserExpect(dialog).toBeHidden()
+    } finally { await browser.close() }
+  })
+}, 60_000)
+
 dbTest('opens a password sign-in link only for the requested organization membership', async () => {
   await withSetupServer(async (base, pool) => {
     expect((await submit(base, { 'X-WF-Setup-Key': key })).status).toBe(204)

@@ -5692,6 +5692,15 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Her iki parola da 1.024 ek düzlem kod noktası içerdiğinde, JSON kaçışlı istek geçerli kimlik ve CSRF kanıtıyla kabul edilir. Gövde sınırını aşan ve çözüldüğünde parola sınırını aşan istekler reddedilir. Oturumları kapatma işlemi başarısız olursa parola ve oturumlar korunur.
 - Doğrulama: İki PostgreSQL hesap parola testi geçti. 24.642 baytlık istek 204 döndü ve yeni parola girişte doğrulandı. 32 KiB üzeri gövde 413, 1.025 kod noktalı parola 422 döndü. Denetim kaydı hatasında parola ve diğer oturumlar değişmedi.
 
+### P7-T16iu — Görünür yönetim sekmesinde reddedilen oturumu doğrula
+
+- [x] Durum
+- Bağımlılık: P7-T16bh
+- Referans: `07 §4.1`, ADR 1155, ADR 1590
+- Dosyalar: yönetim oturum izleyicisi ve Chromium testleri
+- Kabul kriterleri: Aynı kökenli yönetim API'sinin 401 yanıtı görünür sekmede profil doğrulamasını başlatır. Daha eski profil yanıtı kullanılamaz. Eşzamanlı 401 yanıtları tek doğrulamada birleşir. İptal doğrulanırsa eski içerik gizlenir ve oturum görünümü yenilenir. Geçerli oturum ve dış kökenli hata yönetim içeriğini kapatmaz.
+- Doğrulama: 23 Chromium testi geçti. Paketlenmiş yönetim ve PostgreSQL provasında sunucuda oturumu kapatılan açık sekme, parola kaydetme isteğinin 401 yanıtından sonra giriş ekranına döndü.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.
