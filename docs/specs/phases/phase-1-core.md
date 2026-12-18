@@ -1378,6 +1378,15 @@ Sayaçlar aynı milisaniyede kabul edilen istekleri aynı satırda birleştirir.
 - Kabul kriterleri: Oturumsuz yönetim bağlantısının yol, sorgu ve sayfa işareti ilk kurulum, giriş yöntemi geçişi ve MFA boyunca korunur. Tarayıcının oluşturduğu giriş ve kurulum adresinin HTTP sorgusu sayfa işaretini içermez. Mevcut giriş ve e-posta kurtarma bağlantıları aynı biçimde açılır.
 - Doğrulama: 21 odaklı Chromium testi geçti. Paketli uygulama temiz PostgreSQL kurulumunda parola ve MFA sonrasında, yeniden başlatıldığında ise Mailpit giriş bağlantısı ve MFA sonrasında başlangıçtaki platform adresini sorgusu ve sayfa işaretiyle açtı. Anonim kuruluş bağlantısı e-posta yöntemine geçerken aynı sayfa işaretini korudu.
 
+### P1-T22ib — Kuruluş seçiminden sonra yönetim belgesini yenile
+
+- [x] Durum
+- Bağımlılık: P1-T22ia
+- Referans: §2.4, `07 §4.1`, ADR 0145, ADR 1260, ADR 1558
+- Dosyalar: yönetim yönlendiricisi, kuruluş seçim ekranı, tarayıcı testi ve paketli kurulum provası
+- Kabul kriterleri: Kuruluş seçimi başarılı olduğunda tarayıcı hedef yol ve sorgu değişmese bile yeni belge isteği yapar. Sayfa işareti korunur. Oturum kapalıyken açılan editör bağlantısı kuruluş seçildikten sonra güncel eklenti haritasıyla açılır.
+- Doğrulama: Düzeltmeden önce Chromium kuruluş seçiminden sonra aynı belgeye gitti ve demo editörü açılmadı. 23 hedefli tarayıcı testi geçti. GitHub CI imajına yeni yönetim paketinin eklendiği yerel demoda e-posta girişi ve kuruluş seçimi, editörü sayfa işaretiyle açtı. Sayfa yenilendiğinde taslak ve daha önce kaydedilen yanıt okunabildi. Temiz Docker Compose provasında farklı bir kuruluş seçiliyken açılan yanıt bağlantısı da sayfa işaretini koruyarak yanıtı açtı.
+
 ### P1-T22j — Kuruluş girişi için genel ana sayfa
 
 - [x] Durum

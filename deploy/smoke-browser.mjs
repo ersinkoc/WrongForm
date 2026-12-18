@@ -943,12 +943,14 @@ try {
     const destination = new URL('/admin/forms/' + form.id + '/submissions', origin)
     destination.searchParams.set('response', receipt.submissionId)
     destination.searchParams.set('organization', tenant.id)
+    destination.hash = 'response-details'
     await page.goto(destination.href)
     await expect(page.getByRole('heading', { name: 'Workflow test organization', exact: true })).toBeVisible()
     await expect(page.getByRole('button', { name: 'Sign out', exact: true })).toBeVisible()
     await expect(page.getByRole('button', { name: 'Open this organization', exact: true })).toBeVisible()
     await page.getByRole('button', { name: 'Open this organization', exact: true }).click()
     await expect(page.getByRole('dialog', { name: 'Response ' + receipt.number, exact: true })).toBeVisible()
+    await expect(page).toHaveURL(destination.href)
     step = 'verify sign-out remains reachable in fullscreen management editors'
     const originalViewport = page.viewportSize()
     await page.setViewportSize({ width: 390, height: 844 })

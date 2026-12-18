@@ -119,6 +119,8 @@ Oturum kapalıyken açılan yönetim bağlantısının yolu, sorgusu ve sayfa i�
 
 Yerel giriş, geçerli bağlantı slug'ını güvenli kuruluş dönüş adresine taşır. Oturum açıldıktan sonra hedef yalnız hesabın etkin üyeliklerinden çözülür. Kuruluş farklıysa kullanıcı geçişi onaylar. Üyelik yoksa kuruluş bağlantısı kullanılamıyor ekranı gösterilir. Başarılı seçimden sonra slug ipucu adresten kaldırılır. Hesap ve platform sayfalarına ipucu eklenmez. [ADR 1260](../adr/1260-preserve-local-organization-sign-in-target.md).
 
+Kuruluş seçimi tamamlandığında hedef yol ve sorgu mevcut belgeyle aynıysa tarayıcı hedef sayfa işaretini geçmişin mevcut kaydına yazar ve belgeyi yeniden yükler. Yeni belge güncel oturum profilini ve editör eklenti haritasını kullanır. [ADR 1558](../adr/1558-reload-management-documents-after-organization-selection.md)
+
 İlk yönetici kurulumu açıksa düz giriş sayfası `/admin/setup` yoluna yönlendirir. Kurulum tamamlandıysa veya bu dağıtımda kapalıysa kurulum sayfası girişe döner. Başarılı hesap oluşturma sonrasında kullanıcı normal giriş ve MFA akışını izler.
 
 Yönetim sayfaları ve aynı URL içindeki kimlik adımları geçerli görünümü belirten yerelleştirilmiş bir belge başlığı kullanır. Başlık sayfa, kimlik adımı veya dil değiştiğinde güncellenir. Geçici yükleme görünümünde `WrongForm` başlığı kullanılır. Alt bölüm ve dialog başlıkları geçerli sayfanın belge başlığını korur.

@@ -73,6 +73,17 @@ export function navigate(path: string, replace = false): void {
   window.dispatchEvent(new PopStateEvent('popstate'))
 }
 
+export function replaceAdminDocument(path: string): void {
+  const { location, history } = window
+  const target = new URL(adminPath(path), location.origin)
+  if (target.pathname !== location.pathname || target.search !== location.search) {
+    location.replace(target.href)
+    return
+  }
+  if (target.hash !== location.hash) history.replaceState(history.state, '', target)
+  location.reload()
+}
+
 export function matchPath(pattern: string, pathname: string): Readonly<Record<string, string>> | null {
   const target = pathname.replace(/\/$/u, '').split('/')
   const segments = pattern.replace(/\/$/u, '').split('/')

@@ -18,12 +18,12 @@ const profile: AccountProfile = {
   ],
 }
 
-function mount(organization: string) {
+function mount(organization: string, destination = '/admin/tasks') {
   const host = document.createElement('main')
   document.body.append(host)
   const root = createRoot(host)
   root.render(<I18nProvider i18n={createAdminI18n('en')}><ApiProvider>
-    <WorkspaceEntry profile={profile} organization={organization} destination="/admin/tasks" />
+    <WorkspaceEntry profile={profile} organization={organization} destination={destination} />
   </ApiProvider></I18nProvider>)
   return () => { root.unmount(); host.remove(); vi.unstubAllGlobals() }
 }
@@ -40,6 +40,32 @@ test('asks before switching to the organization named in an email link', async (
     expect(fetch.mock.calls.map(([url, init]) => [String(url), init?.method, JSON.parse(String(init?.body))]))
       .toEqual([['/api/v1/session/switch-tenant', 'POST', { tenantId: target }]])
   } finally { dispose() }
+})
+
+test.each(['#details', '#previous'])('loads a new document after switching organizations from %s', async previousFragment => {
+  vi.stubGlobal('fetch', vi.fn<typeof globalThis.fetch>(async () => new Response(null, { status: 204 })))
+  const original = window.location.href
+  const originalState = window.history.state
+  const path = '/admin/tasks?organization=target'
+  const destination = path + '#details'
+  window.history.replaceState(null, '', path + previousFragment)
+  const navigations: { type: string; sameDocument: boolean; url: string }[] = []
+  function record(event: NavigateEvent) {
+    if (new URL(event.destination.url).pathname !== '/admin/tasks') return
+    if (!event.destination.sameDocument || event.hashChange) event.preventDefault()
+    navigations.push({ type: event.navigationType, sameDocument: event.destination.sameDocument, url: event.destination.url })
+  }
+  window.navigation.addEventListener('navigate', record)
+  const dispose = mount(target, destination)
+  try {
+    await page.getByRole('button', { name: 'Open this organization', exact: true }).click()
+    await expect.poll(() => navigations, { timeout: 2_000 })
+      .toContainEqual({ type: 'reload', sameDocument: false, url: new URL(destination, window.location.origin).href })
+  } finally {
+    window.navigation.removeEventListener('navigate', record)
+    window.history.replaceState(originalState, '', original)
+    dispose()
+  }
 })
 
 test('does not disclose or request an organization outside the active profile memberships', async () => {

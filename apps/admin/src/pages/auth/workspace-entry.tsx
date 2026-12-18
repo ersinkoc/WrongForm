@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react'
 import { RequestError, useAction, useApi } from '../../api.js'
 import { useMessages } from '../../i18n.js'
 import { PageHeading } from '../../page-heading.js'
-import { accountSecurityPath, homePath, Link, platformHomePath, tenantSignInContinuation } from '../../router.js'
+import { accountSecurityPath, homePath, Link, platformHomePath, replaceAdminDocument, tenantSignInContinuation } from '../../router.js'
 import styles from '../../app.module.css'
 
 export function WorkspaceEntry({ profile, destination, organization }: {
@@ -28,7 +28,7 @@ export function WorkspaceEntry({ profile, destination, organization }: {
         if (failure instanceof WrongformApiError) setContinuation(tenantSignInContinuation(failure.code, member, destination))
         throw failure
       }
-      window.location.replace(destination)
+      replaceAdminDocument(destination)
     })
   }
   const continueSignIn = continuation && <>
