@@ -5485,6 +5485,15 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Aynı sekmede yeni e-posta bağlantısı açılınca önceki parola ve ek faktör girdileri temizlenir. Adres parçası alındıktan sonra kaldırılır. Onay yalnız güncel kanıtı gönderir. Kanıtı kaldırılmış geçmiş adresi, eski formu veya kanıtı geri getirmez.
 - Doğrulama: Düzeltme öncesinde ikinci bağlantı açılınca eski parola alanda kaldı. Sonrasında 16 Chromium testi ve dört gerçek PostgreSQL testi geçti. Aynı sekmede ikinci form önceki girdileri temizledi, yalnız güncel kanıtı gönderdi ve geçmişteki temiz adres kurtarma başlangıcını gösterdi.
 
+### P7-T16id — Davet onayını güncel e-posta bağlantısına bağla
+
+- [x] Durum
+- Bağımlılık: P1-T18h, P7-T16ic
+- Referans: §2.1, §2.9, `07 §4.2`, ADR 1135, ADR 1544
+- Dosyalar: davet onay ekranı, SDK istemcisi ve Chromium provası
+- Kabul kriterleri: Yeni davet aynı sekmede kendi onay düğmesini gösterir. Önceki istek beklerken geçiş yapılırsa yeni davet hemen kullanılabilir ve eski yanıt yeni adresi temizleyemez. Başarılı onay güncel kanıtı adresten kaldırır ve tamamlanma ekranını gösterir.
+- Doğrulama: Düzeltme öncesi iki Chromium senaryosu başarısız oldu. Sonrasında 18 davet ve giriş tarayıcı testi ile iki PostgreSQL provası geçti. Gecikmiş eski yanıt yeni davet adresini değiştirmedi. Açık onay yeni daveti kabul edip kanıtı adresten kaldırdı. Paketlenmiş tarayıcı provasında gerçek SMTP teslimi ve davet kabulü sunucu yeniden başlatılmadan önce ve sonra çalıştı.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.

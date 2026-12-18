@@ -701,7 +701,9 @@ function createManagementClient(options: WrongformClientOptions, send: ReturnTyp
       readonly newPassword: string; readonly passkey?: object; readonly totp?: string }) {
       await send('/auth/password-recovery/complete', 'POST', input)
     },
-    async acceptInvitation(token: string) { await send(`/invitations/${encodeURIComponent(token)}/accept`, 'POST') },
+    async acceptInvitation(token: string, signal?: AbortSignal) {
+      await send(`/invitations/${encodeURIComponent(token)}/accept`, 'POST', undefined, signal)
+    },
     async selectTenant(tenantId: string) { await send('/session/switch-tenant', 'POST', { tenantId }) },
     async logout() { await send('/auth/logout', 'POST') },
     tenant: (signal?: AbortSignal) => json(send('/tenant', 'GET', undefined, signal), tenantSchema),
