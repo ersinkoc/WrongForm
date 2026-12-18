@@ -93,7 +93,7 @@ interface ReadinessInput {
   readonly phase8: string
   readonly response: unknown
   readonly desktopSafariReports?: unknown
-  readonly nativeIos?: { readonly response: unknown; readonly report?: unknown }
+  readonly nativeIos?: { readonly response?: unknown; readonly report?: unknown; readonly manualRun?: ManualEvidence }
   readonly sdkDirectory?: string
   readonly qualityDirectory?: string
   readonly padesDirectory?: string
@@ -119,17 +119,17 @@ function checkPlugins(candidate: string, repository: string, input: ReadinessInp
   if (!input) return { state: 'missing' as const }
   const { directory, manualRun, inventory } = input
   const path = '.github/workflows/plugin-compat.yml'
-  function selectedRun() {
-    if (manualRun) return checkManualRun(repository, path, manualRun)
-    const response = loadEvidence(join(directory, 'runs.json'))
-    if (response === undefined) return { state: 'missing' as const }
-    if (!runs.safeParse(response).success) return { state: 'invalid' as const }
-    return workflowCheck(candidate, repository, response, path, ['schedule', 'workflow_dispatch'])
-  }
-  const run = selectedRun()
+  const run = manualRun ? checkManualRun(repository, path, manualRun)
+    : checkOptionalWorkflow(candidate, repository, loadEvidence(join(directory, 'runs.json')), path, ['schedule', 'workflow_dispatch'])
   if (run.state !== 'passed') return run
   const catalog = verifyPluginCatalog(directory, candidate, run.id, inventory)
   return { ...run, state: catalog.state, catalog }
+}
+
+function checkOptionalWorkflow(candidate: string, repository: string, response: unknown, path: string, events: readonly string[]) {
+  if (response === undefined) return { state: 'missing' as const }
+  if (!runs.safeParse(response).success) return { state: 'invalid' as const }
+  return workflowCheck(candidate, repository, response, path, events)
 }
 
 function checkDesktopSafari(candidate: string, runId: number | undefined, input: unknown) {
@@ -156,9 +156,10 @@ function checkDesktopSafari(candidate: string, runId: number | undefined, input:
 }
 
 function checkNativeIos(candidate: string, repository: string, input: ReadinessInput['nativeIos']) {
-  if (input?.response === undefined) return { state: 'missing' as const }
-  if (!runs.safeParse(input.response).success) return { state: 'invalid' as const }
-  const run = workflowCheck(candidate, repository, input.response, '.github/workflows/native-ios-safari.yml', ['push', 'workflow_dispatch'])
+  if (!input) return { state: 'missing' as const }
+  const path = '.github/workflows/native-ios-safari.yml'
+  const run = input.manualRun ? checkManualRun(repository, path, input.manualRun)
+    : checkOptionalWorkflow(candidate, repository, input.response, path, ['push', 'workflow_dispatch'])
   if (run.state !== 'passed') return run
   if (input.report === undefined) return { ...run, state: 'missing' as const }
   const report = iosJourney.safeParse(input.report)
@@ -308,15 +309,17 @@ function loadManualEvidence(directory: string, selectionFile: string, reportFile
 
 function main(args: readonly string[]) {
   const [sha, repository, runsPath, reportPath, safariDirectory, sdkDirectory, qualityDirectory, pluginDirectory, padesDirectory,
-    iosDirectory, securityDirectory, capacityDirectory, helmDirectory, archiveDirectory, pluginRunPath, extra] = args
+    iosDirectory, securityDirectory, capacityDirectory, helmDirectory, archiveDirectory, pluginRunPath, iosRunPath, extra] = args
   if (!sha || !repository || !runsPath || extra !== undefined) {
-    throw new Error('Usage: node tooling/release/readiness.ts COMMIT OWNER/REPO CI_RUNS_JSON [REPORT_JSON] [SAFARI_ARTIFACTS_DIR] [SDK_ARTIFACTS_DIR] [QUALITY_ARTIFACTS_DIR] [PLUGIN_ARTIFACTS_DIR] [PADES_ARTIFACTS_DIR] [IOS_ARTIFACTS_DIR] [SECURITY_ARTIFACTS_DIR] [CAPACITY_ARTIFACTS_DIR] [HELM_ARTIFACTS_DIR] [OFFLINE_ARCHIVE_ARTIFACTS_DIR] [PLUGIN_RUN_JSON]')
+    throw new Error('Usage: node tooling/release/readiness.ts COMMIT OWNER/REPO CI_RUNS_JSON [REPORT_JSON] [SAFARI_ARTIFACTS_DIR] [SDK_ARTIFACTS_DIR] [QUALITY_ARTIFACTS_DIR] [PLUGIN_ARTIFACTS_DIR] [PADES_ARTIFACTS_DIR] [IOS_ARTIFACTS_DIR] [SECURITY_ARTIFACTS_DIR] [CAPACITY_ARTIFACTS_DIR] [HELM_ARTIFACTS_DIR] [OFFLINE_ARCHIVE_ARTIFACTS_DIR] [PLUGIN_RUN_JSON] [IOS_RUN_JSON]')
   }
   const candidate = commit.parse(sha)
   const spec = (file: string) => execFileSync('git', ['show', `${candidate}:docs/specs/phases/${file}`], { encoding: 'utf8' })
   const capacityEvidence = capacityDirectory ? loadManualEvidence(capacityDirectory, 'capacity-run.json', 'wrongform-capacity.json') : undefined
   const helmEvidence = helmDirectory ? loadManualEvidence(helmDirectory, 'helm-run.json', 'helm-upgrade.json') : undefined
-  const pluginRun = pluginRunPath ? loadManualSelection(pluginRunPath) ?? { runId: 0, run: null } : undefined
+  const requestedRun = (path: string | undefined) => path ? loadManualSelection(path) ?? { runId: 0, run: null } : undefined
+  const pluginRun = requestedRun(pluginRunPath)
+  const iosRun = requestedRun(iosRunPath)
   const archiveSbom = archiveDirectory ? loadEvidenceBytes(join(archiveDirectory, 'wrongform-runtime.cdx.json')) : undefined
   const report = inspectReadiness({
     candidate, repository, response: JSON.parse(readFileSync(runsPath, 'utf8')),
@@ -325,6 +328,7 @@ function main(args: readonly string[]) {
     ...(iosDirectory && { nativeIos: {
       response: loadEvidence(join(iosDirectory, 'runs.json')),
       report: loadEvidence(join(iosDirectory, 'wrongform-native-ios-safari.json')),
+      ...(iosRun && { manualRun: iosRun }),
     } }),
     ...(sdkDirectory && { sdkDirectory }),
     ...(qualityDirectory && { qualityDirectory }),

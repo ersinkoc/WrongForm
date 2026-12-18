@@ -3,6 +3,10 @@ name: Native iOS Safari
 on:
   workflow_dispatch:
     inputs:
+      candidate:
+        description: Full commit SHA from main history (leave empty for the current main commit)
+        type: string
+        required: false
       runner:
         description: macOS image for the iOS 16.0 proof
         type: choice
@@ -23,6 +27,7 @@ on:
     branches: [main]
     paths:
       - .github/workflows/native-ios-safari.yml
+      - tooling/ci/checkout-main-candidate.sh
       - package.json
       - pnpm-lock.yaml
       - pnpm-workspace.yaml
@@ -42,6 +47,7 @@ permissions:
 jobs:
   safari-ios-16:
     name: Safari on iOS 16.0
+    if: github.ref == 'refs/heads/main'
     runs-on: ${{ inputs.runner == 'macos-26' && 'macos-26' || inputs.runner == 'macos-15' && 'macos-15' || 'macos-15-intel' }}
     timeout-minutes: ${{ inputs.runner == 'macos-26' && 50 || 35 }}
     env:
@@ -57,6 +63,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: ${{ inputs.candidate != '' && '0' || '1' }}
+      - name: Select candidate from main history
+        if: inputs.candidate != ''
+        shell: bash
+        env:
+          CANDIDATE_SHA: ${{ inputs.candidate }}
+        run: bash tooling/ci/checkout-main-candidate.sh "$CANDIDATE_SHA" "$GITHUB_SHA"
       - uses: ./.github/actions/setup-workspace
       - name: Install local test services on Intel
         if: runner.arch == 'X64'
@@ -96,7 +109,7 @@ jobs:
             fi
             exit 1
           fi
-          jq -e --arg architecture "$EXPECTED_ARCHITECTURE" --arg headSha "$GITHUB_SHA" --argjson ciRunId "$GITHUB_RUN_ID" '
+          jq -e --arg architecture "$EXPECTED_ARCHITECTURE" --arg headSha "$(git rev-parse HEAD)" --argjson ciRunId "$GITHUB_RUN_ID" '
             if .browser == "safari" and .platform == "ios" and (.platformVersion | test("^16\\.0(\\.[0-9]+)?$")) and
               .architecture == $architecture and
               .viewportWidth >= 320 and .viewportWidth <= 430 and .attachmentSelection == "browser-drop" and .publishedResponses == 1

@@ -384,6 +384,24 @@ describe('release candidate readiness', () => {
     }
   })
 
+  it('accepts a nominated native iOS run only for its reported checkout and journey', () => {
+    const manual = { ...iosRun, head_sha: 'b'.repeat(40) }
+    const inspect = (workflow: unknown = manual, report: unknown = iosReport, runId = manual.id) => inspectReadiness({
+      candidate, repository, phase7, phase8, response: { workflow_runs: [run] },
+      nativeIos: { manualRun: { runId, run: workflow }, report },
+    }).nativeIos
+    expect(inspect()).toMatchObject({ state: 'passed', id: manual.id, viewportWidth: 390 })
+    expect(inspect({ ...manual, head_branch: 'other' }).state).toBe('mismatch')
+    expect(inspect({ ...manual, path: run.path }).state).toBe('mismatch')
+    expect(inspect({ ...manual, event: 'push' }).state).toBe('mismatch')
+    expect(inspect({ ...manual, status: 'queued', conclusion: null }).state).toBe('pending')
+    expect(inspect({ ...manual, conclusion: 'failure' }).state).toBe('failed')
+    expect(inspect(manual, iosReport, 890).state).toBe('mismatch')
+    expect(inspect(manual, { ...iosReport, headSha: manual.head_sha }).state).toBe('invalid')
+    expect(inspect(manual, { ...iosReport, ciRunId: run.id }).state).toBe('invalid')
+    expect(inspect(manual, { ...iosReport, publishedResponses: 0 }).state).toBe('invalid')
+  })
+
   it('requires a completed plugin run on the candidate and a catalog for that run', () => {
     const auditPlugins = (directory: string) => audit([run], phase7, phase8, reports, sdkDirectory, qualityDirectory, directory)
     expect(auditPlugins(join(temporary, 'missing-plugins')).plugins.state).toBe('missing')

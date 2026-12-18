@@ -19,6 +19,10 @@ on:
         description: Manual Plugin compatibility run ID for the candidate (leave empty for automatic lookup)
         type: string
         required: false
+      ios_run:
+        description: Manual Native iOS Safari run ID for the candidate (leave empty for automatic lookup)
+        type: string
+        required: false
 
 permissions:
   contents: read
@@ -56,21 +60,30 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           PLUGIN_RUN: ${{ inputs.plugin_run }}
+          IOS_RUN: ${{ inputs.ios_run }}
         run: |
+          read_manual_run() {
+            local id=$1 name=$2 run
+            if [[ ! "$id" =~ ^[1-9][0-9]{0,14}$ ]]; then
+              printf 'Provide a numeric run ID for %s.\n' "$name" >&2
+              return 1
+            fi
+            run=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id") || run=null
+            jq --argjson runId "$id" '{runId: $runId, run: .}' <<<"$run" > "$RUNNER_TEMP/$name-run.json"
+          }
           gh api --method GET "repos/${GITHUB_REPOSITORY}/actions/workflows/ci.yml/runs" \
             -f branch=main -f event=push -f "head_sha=$CANDIDATE_SHA" -F per_page=1 \
             > "$RUNNER_TEMP/ci-runs.json"
           mkdir -p "$RUNNER_TEMP/native-ios"
-          gh api --method GET "repos/${GITHUB_REPOSITORY}/actions/workflows/native-ios-safari.yml/runs" \
-            -f branch=main -f "head_sha=$CANDIDATE_SHA" -F per_page=1 > "$RUNNER_TEMP/native-ios/runs.json"
+          if [[ -n "$IOS_RUN" ]]; then
+            read_manual_run "$IOS_RUN" ios
+          else
+            gh api --method GET "repos/${GITHUB_REPOSITORY}/actions/workflows/native-ios-safari.yml/runs" \
+              -f branch=main -f "head_sha=$CANDIDATE_SHA" -F per_page=1 > "$RUNNER_TEMP/native-ios/runs.json"
+          fi
           mkdir -p "$RUNNER_TEMP/plugins"
           if [[ -n "$PLUGIN_RUN" ]]; then
-            if [[ ! "$PLUGIN_RUN" =~ ^[1-9][0-9]{0,14}$ ]]; then
-              printf 'Provide a numeric run ID for Plugin compatibility.\n' >&2
-              exit 1
-            fi
-            run=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$PLUGIN_RUN") || run=null
-            jq --argjson runId "$PLUGIN_RUN" '{runId: $runId, run: .}' <<<"$run" > "$RUNNER_TEMP/plugin-run.json"
+            read_manual_run "$PLUGIN_RUN" plugin
           else
             gh api --method GET "repos/${GITHUB_REPOSITORY}/actions/workflows/plugin-compat.yml/runs" \
               -f branch=main -f "head_sha=$CANDIDATE_SHA" -F per_page=1 > "$RUNNER_TEMP/plugins/runs.json"
@@ -79,6 +92,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          manual_run_id() {
+            jq -er --arg path ".github/workflows/$2" '
+              .runId as $id | .run | select(.id == $id and .path == $path and .head_branch == "main" and
+                .event == "workflow_dispatch" and .status == "completed" and .conclusion == "success") | .id | numbers
+            ' "$RUNNER_TEMP/$1-run.json"
+          }
           if run_id=$(jq -er --arg sha "$CANDIDATE_SHA" '
             .workflow_runs[0] | select(.head_sha == $sha and .head_branch == "main" and .event == "push") | .id | numbers
           ' "$RUNNER_TEMP/ci-runs.json"); then
@@ -109,19 +128,21 @@ jobs:
                 printf 'Security report %s unavailable in CI run %s.\n' "$name" "$run_id"
             done
           fi
-          if ios_run_id=$(jq -er --arg sha "$CANDIDATE_SHA" '
-            .workflow_runs[0] | select(.head_sha == $sha and .head_branch == "main" and .status == "completed" and .conclusion == "success") |
-            select(.event == "push" or .event == "workflow_dispatch") | .id | numbers
-          ' "$RUNNER_TEMP/native-ios/runs.json"); then
+          if test -f "$RUNNER_TEMP/ios-run.json"; then
+            ios_run_id=$(manual_run_id ios native-ios-safari.yml) || ios_run_id=
+          else
+            ios_run_id=$(jq -er --arg sha "$CANDIDATE_SHA" '
+              .workflow_runs[0] | select(.head_sha == $sha and .head_branch == "main" and .status == "completed" and .conclusion == "success") |
+              select(.event == "push" or .event == "workflow_dispatch") | .id | numbers
+            ' "$RUNNER_TEMP/native-ios/runs.json") || ios_run_id=
+          fi
+          if test -n "$ios_run_id"; then
             gh run download "$ios_run_id" --repo "$GITHUB_REPOSITORY" \
               --name wrongform-native-ios-safari --dir "$RUNNER_TEMP/native-ios" ||
               printf 'Native iOS Safari report unavailable in run %s.\n' "$ios_run_id"
           fi
           if test -f "$RUNNER_TEMP/plugin-run.json"; then
-            plugin_run_id=$(jq -er '
-              .runId as $id | .run | select(.id == $id and .path == ".github/workflows/plugin-compat.yml" and
-                .head_branch == "main" and .event == "workflow_dispatch" and .status == "completed" and .conclusion == "success") | .id | numbers
-            ' "$RUNNER_TEMP/plugin-run.json") || plugin_run_id=
+            plugin_run_id=$(manual_run_id plugin plugin-compat.yml) || plugin_run_id=
           else
             plugin_run_id=$(jq -er --arg sha "$CANDIDATE_SHA" '
               .workflow_runs[0] | select(.head_sha == $sha and .head_branch == "main" and .conclusion == "success") | .id | numbers
@@ -168,13 +189,16 @@ jobs:
         shell: bash
         env:
           PLUGIN_RUN: ${{ inputs.plugin_run }}
+          IOS_RUN: ${{ inputs.ios_run }}
         run: |
           plugin_selection=
+          ios_selection=
           if [[ -n "$PLUGIN_RUN" ]]; then plugin_selection="$RUNNER_TEMP/plugin-run.json"; fi
+          if [[ -n "$IOS_RUN" ]]; then ios_selection="$RUNNER_TEMP/ios-run.json"; fi
           node tooling/release/readiness.ts "$CANDIDATE_SHA" "$GITHUB_REPOSITORY" \
             "$RUNNER_TEMP/ci-runs.json" "$RUNNER_TEMP/wrongform-release-candidate.json" "$RUNNER_TEMP/native-safari" \
             "$RUNNER_TEMP/sdk-release" "$RUNNER_TEMP/quality" "$RUNNER_TEMP/plugins" "$RUNNER_TEMP/pades" "$RUNNER_TEMP/native-ios" \
-            "$RUNNER_TEMP/security" "$RUNNER_TEMP/capacity" "$RUNNER_TEMP/helm" "$RUNNER_TEMP/archive" "$plugin_selection" \
+            "$RUNNER_TEMP/security" "$RUNNER_TEMP/capacity" "$RUNNER_TEMP/helm" "$RUNNER_TEMP/archive" "$plugin_selection" "$ios_selection" \
             | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always() && steps.readiness.outcome != 'skipped'

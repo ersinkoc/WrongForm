@@ -28,14 +28,7 @@ jobs:
         shell: bash
         env:
           CANDIDATE_SHA: ${{ inputs.candidate }}
-        run: |
-          if [[ ! "$CANDIDATE_SHA" =~ ^[0-9a-f]{40}$ ]] ||
-            [[ "$(git cat-file -t "$CANDIDATE_SHA" 2>/dev/null)" != commit ]] ||
-            ! git merge-base --is-ancestor "$CANDIDATE_SHA" "$GITHUB_SHA"; then
-            printf 'Provide the complete SHA of a commit in this main revision’s history.\n' >&2
-            exit 1
-          fi
-          git checkout --detach "$CANDIDATE_SHA"
+        run: bash tooling/ci/checkout-main-candidate.sh "$CANDIDATE_SHA" "$GITHUB_SHA"
       - uses: ./.github/actions/setup-workspace
       - uses: ./.github/actions/setup-public-docker
       - run: docker pull node:26.13.1-bookworm-slim
