@@ -1631,6 +1631,15 @@ Düzenleme yetkisi olan kullanıcı doldurma ayarlarında otomatik kayıt, e-pos
 - Kabul kriterleri: Salt okunur oturum iki farklı yayımlanmış içeriği görür. Geniş ekranda yan yana, 390 pikselde alt alta görünür. Önizleme mevcut taslak veya yayın verisini değiştirmez.
 - Doğrulama: İki Chromium/PostgreSQL koşusu salt okunur oturumu, ikinci sayfanın bağımsız seçimini, geniş ekranda yan yana dizilimi ve 390 pikselde yığılmayı sınadı. Yazma isteği oluşmadı ve taslak revizyonu aynı kaldı. `pnpm verify --maxWorkers=2` 1.619 testle geçti ve SDK API raporu temiz kaldı.
 
+### P2-T13fa — Yan yana önizlemede yayımlanmış eklenti kilitlerini uygula
+
+- [x] Durum
+- Bağımlılık: P2-T13f
+- Referans: §2.10, `07 §4.4`, ADR 0259, ADR 1591
+- Dosyalar: sürüm önizlemeleri, doğrulanmış çalışma zamanı modülü yükleyicisi ve PostgreSQL tarayıcı senaryosu
+- Kabul kriterleri: Tek doğrulanmış modül haritası okunur ve her kart kendi yayımlanmış eklenti kilidine uyan kayıt defterini kullanır. Gereken eski modül yoksa yalnız ilgili kart kullanılamıyor durumuna geçer. Diğer kart, yapısal fark ve kayıtlar etkilenmez.
+- Doğrulama: Paketli ve Vite Chromium/PostgreSQL testleri geçti. Eski modülün yokluğu simüle edildiğinde yalnız eski kart durum gösterdi. Güncel kart salt okunur kaldı, fark listesi açıldı ve taslak revizyonu değişmedi.
+
 ### P2-T13g — Yayımlanmış sürümden atomik taslak geri yükleme
 - [x] Durum
 - Bağımlılık: P2-T13b, P2-T13e, P2-T13f

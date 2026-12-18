@@ -175,26 +175,35 @@ export async function loadWorkflowInspector(signal: AbortSignal, pathname: strin
   return component
 }
 
-export function loadPublicationModules(signal: AbortSignal, formId: string, pluginLock: Readonly<Record<string, string>>) {
-  return loadRuntimeModules(signal, formBuilderPath(formId), pluginLock)
+export async function loadPublicationModules(signal: AbortSignal, formId: string, pluginLock: Readonly<Record<string, string>>) {
+  const load = await publicationModuleLoader(signal, formId)
+  return load(pluginLock)
+}
+
+export async function publicationModuleLoader(signal: AbortSignal, formId: string) {
+  const entries = await readRuntimeEntries(signal, formBuilderPath(formId))
+  return (lock: Readonly<Record<string, string>>) =>
+    registerRuntime(signal, entries.filter(({ pluginId, version }) => Object.hasOwn(lock, pluginId) && lock[pluginId] === version))
 }
 
 export function loadTemplatePreviewModules(signal: AbortSignal) {
   return loadRuntimeModules(signal, formsPath)
 }
 
-async function loadRuntimeModules(signal: AbortSignal, pathname?: string, pluginLock?: Readonly<Record<string, string>>) {
+async function loadRuntimeModules(signal: AbortSignal, pathname?: string) {
+  return registerRuntime(signal, await readRuntimeEntries(signal, pathname))
+}
+
+async function readRuntimeEntries(signal: AbortSignal, pathname?: string) {
   const page = await moduleDocument(signal, pathname)
   const contents = page.querySelector('script[type="importmap"]')?.textContent ?? '{"imports":{}}'
   const { imports } = importMap.parse(JSON.parse(contents))
-  const entries = Object.entries(imports).flatMap(([specifier, url]) => {
+  return Object.entries(imports).flatMap(([specifier, url]) => {
     const pluginId = runtimeName.exec(specifier)?.[1]
     if (!pluginId || !runtimeUrl.test(url)) return []
-    if (pluginLock && (!Object.hasOwn(pluginLock, pluginId) || pluginLock[pluginId] !== url.split('/')[3])) return []
     const module = import.meta.env.DEV ? `/admin/__editor-runtime${url}` : pathname ? url : specifier
-    return [{ pluginId, specifier: module }]
+    return [{ pluginId, version: url.split('/')[3], specifier: module }]
   })
-  return registerRuntime(signal, entries)
 }
 
 async function registerRuntime(signal: AbortSignal, entries: readonly { readonly pluginId: string; readonly specifier: string }[]) {

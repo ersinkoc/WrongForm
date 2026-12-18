@@ -13,6 +13,7 @@ import { builderClipboardType, createHttpBuilderTransport, parseBuilderField, pa
 import type { FieldNode } from '@wrongform/builder-core'
 import { emptySchema, newId, runCoreMigrations } from '@wrongform/kernel'
 import type { DatabasePool } from '@wrongform/kernel'
+import { formVersionDetailSchema } from '@wrongform/sdk'
 import { startConfiguredServer } from '@wrongform/server'
 import { createServer as createViteServer } from 'vite'
 import type { ViteDevServer } from 'vite'
@@ -1843,8 +1844,10 @@ async function checkVersionPreviews(page: Page, canvas: Locator, saved: Locator,
   await add('Second page answer')
   await browserExpect(saved).toBeVisible()
   const first = await savedEditorDraft(remote)
-  expect(await remote.publishDraft({ expectedDraftRev: Number(first.rev) }, 'version-preview-first', AbortSignal.timeout(10_000)))
-    .toMatchObject({ success: true, data: { version: 1 } })
+  const firstPublication = await remote.publishDraft({ expectedDraftRev: Number(first.rev) }, 'version-preview-first', AbortSignal.timeout(10_000))
+  expect(firstPublication).toMatchObject({ success: true, data: { version: 1 } })
+  if (!firstPublication.success || !('id' in firstPublication.data)) expect.unreachable('Expected the original publication')
+  const firstVersionId = firstPublication.data.id
   await canvas.getByRole('button', { name: 'Page 1', exact: true }).click()
   await canvas.getByRole('button', { name: 'Select Original answer', exact: true }).click()
   await label.fill('Updated answer')
@@ -1881,6 +1884,20 @@ async function checkVersionPreviews(page: Page, canvas: Locator, saved: Locator,
   const bottom = await current.boundingBox() ?? expect.unreachable()
   expect(top.y).toBeLessThan(bottom.y)
   expect(await page.locator('html').evaluate(element => element.scrollWidth)).toBeLessThanOrEqual(390)
+
+  // Simulate a historical snapshot whose original bundle is no longer installed.
+  await page.route(url => url.pathname.endsWith('/versions/' + firstVersionId), async route => {
+    const response = await route.fetch()
+    const detail = formVersionDetailSchema.parse(await response.json())
+    await route.fulfill({ response, json: { ...detail, pluginLock: { ...detail.pluginLock, 'core-fields': '0.0.0' } } })
+  })
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: 'Compare versions', exact: true }).press('Enter')
+  await dialog.getByRole('tab', { name: 'Version previews', exact: true }).press('Enter')
+  await browserExpect(previous.getByText('This version cannot be previewed.', { exact: true })).toBeVisible()
+  await browserExpect(newerAnswer).toHaveAttribute('readonly', '')
+  await dialog.getByRole('tab', { name: 'Changes', exact: true }).press('Enter')
+  await browserExpect(dialog.getByRole('tabpanel', { name: 'Changes' }).getByText('Updated answer', { exact: true })).toBeVisible()
   expect((await savedEditorDraft(remote)).rev).toBe(next.rev)
   expect(writes).toEqual([])
 }
