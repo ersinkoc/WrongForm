@@ -7,7 +7,7 @@ import { RequestError, useAction, useApi, useResource } from '../../api.js'
 import styles from '../../app.module.css'
 import { useMessages } from '../../i18n.js'
 import { PageHeading } from '../../page-heading.js'
-import { afterLogin, Link, loginPath, organizationSlug } from '../../router.js'
+import { afterLogin, Link, loginPath, organizationSignInMode, organizationSlug } from '../../router.js'
 
 type RecoveryProof = { readonly method: 'email' | 'passkey'; readonly challenge: string; readonly passkey?: object }
 
@@ -28,8 +28,10 @@ export function PasswordRecovery({ url }: { readonly url: URL }) {
   const [mismatch, setMismatch] = useState(false)
   const destination = afterLogin(url)
   const tenant = organizationSlug(url.searchParams.get('tenant') ?? '')
-  const signIn = loginPath(destination, { ...(tenant && { tenant }) })
-  const start = loginPath(destination, { ...(tenant && { tenant }), recovery: 'start' })
+  const continuation = organizationSignInMode(url)
+  const signInOptions = { ...(tenant && { tenant }), ...(continuation && { [continuation]: '1' }) }
+  const signIn = loginPath(destination, signInOptions)
+  const start = loginPath(destination, { ...signInOptions, recovery: 'start' })
   const supported = browserSupportsWebAuthn()
   const secure = url.protocol === 'https:' || url.hostname === 'localhost'
   const providers = discovery.kind === 'ready' ? discovery.value.providers : []

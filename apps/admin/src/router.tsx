@@ -110,15 +110,12 @@ export function workAccountTenant(url: URL) {
   return work && /^[a-z0-9][a-z0-9-]{1,47}$/u.test(tenant) ? tenant : ''
 }
 
-function organizationSignInMode(url: URL, mode: 'verify' | 'renew'): boolean {
-  const tenant = url.searchParams.get('tenant') ?? ''
+export function organizationSignInMode(url: URL): 'verify' | 'renew' | undefined {
+  const mode = url.searchParams.get('verify') === '1' ? 'verify' : url.searchParams.get('renew') === '1' ? 'renew' : undefined
+  if (!mode || !/^[a-z0-9][a-z0-9-]{1,47}$/u.test(url.searchParams.get('tenant') ?? '')) return
   const target = new URL(afterLogin(url), url.origin).pathname
-  return url.searchParams.get(mode) === '1' && /^[a-z0-9][a-z0-9-]{1,47}$/u.test(tenant) &&
-    target !== platformHomePath && !target.startsWith(platformHomePath + '/')
+  if (target !== platformHomePath && !target.startsWith(platformHomePath + '/')) return mode
 }
-
-export function verificationSignIn(url: URL): boolean { return organizationSignInMode(url, 'verify') }
-export function renewalSignIn(url: URL): boolean { return organizationSignInMode(url, 'renew') }
 
 export function tenantSignInContinuation(code: string | undefined, member: { readonly tenantId: string; readonly tenantSlug: string }, returnTo: string) {
   if (code === 'auth.tenant_sso_required') return { method: 'work', href: workAccountLoginPath(member.tenantSlug, returnTo) } as const

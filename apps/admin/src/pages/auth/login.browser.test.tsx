@@ -9,12 +9,14 @@ import { ApiProvider } from '../../api.js'
 import { createAdminI18n } from '../../i18n.js'
 import Login from './login.js'
 
-function mount(path: string) {
+function mount(path: string, prefilledEmail?: string) {
   const host = document.createElement('main')
   document.body.append(host)
   const root = createRoot(host)
   const url = new URL(path, window.location.origin)
-  flushSync(() => root.render(<I18nProvider i18n={createAdminI18n('en')}><ApiProvider><Login url={url} /></ApiProvider></I18nProvider>))
+  flushSync(() => root.render(<I18nProvider i18n={createAdminI18n('en')}><ApiProvider>
+    <Login url={url} prefilledEmail={prefilledEmail} />
+  </ApiProvider></I18nProvider>))
   return () => { root.unmount(); host.remove(); vi.unstubAllGlobals() }
 }
 
@@ -201,5 +203,51 @@ test('offers another sign-in method and the security page from the verification 
     await expect.element(page.getByRole('link', { name: 'Account security' })).toHaveAttribute('href', '/admin/account/security')
     await expect.element(page.getByRole('link', { name: 'Sign in with an email link' }))
       .toHaveAttribute('href', '/admin/login?tenant=example-org&verify=1&mode=magic&returnTo=%2Fadmin%2Ftasks')
+  } finally { dispose() }
+})
+
+test('preserves session renewal when switching to and from email sign-in', async () => {
+  const fetchSignIn = vi.fn<typeof globalThis.fetch>(async url => {
+    if (url === '/api/v1/auth/providers') return Response.json({ providers: ['password', 'magic-link'] })
+    return Response.json({ providers: [] })
+  })
+  const destination = '&returnTo=%2Fadmin%2Ftasks%3Forganization%3Dexample-org%23open'
+  const signIn = '/admin/login?tenant=example-org&renew=1'
+  const emailLink = signIn + '&mode=magic' + destination
+  const recovery = signIn + '&recovery=start' + destination
+  const account = 'owner@example.test'
+  vi.stubGlobal('fetch', fetchSignIn)
+  const dispose = mount(signIn + destination, account)
+  try {
+    await expect.element(page.getByRole('heading', { name: 'Sign in again' })).toBeVisible()
+    const email = page.getByRole('textbox', { name: 'Email address' })
+    await expect.element(email).toHaveValue(account)
+    await email.fill('another@example.test')
+    await expect.element(email).toHaveValue('another@example.test')
+    await expect.element(page.getByRole('link', { name: 'Sign in with an email link' })).toHaveAttribute('href', emailLink)
+    await expect.element(page.getByRole('link', { name: 'Forgot your password?' })).toHaveAttribute('href', recovery)
+  } finally { dispose() }
+
+  vi.stubGlobal('fetch', fetchSignIn)
+  const closeEmail = mount(emailLink, account)
+  try {
+    await expect.element(page.getByRole('heading', { name: 'Sign in again' })).toBeVisible()
+    await expect.element(page.getByRole('button', { name: 'Send link' })).toBeVisible()
+    await expect.element(page.getByRole('link', { name: 'Sign in', exact: true })).toHaveAttribute('href', signIn + destination)
+  } finally { closeEmail() }
+
+  vi.stubGlobal('fetch', fetchSignIn)
+  const closeRecovery = mount(recovery)
+  try {
+    await expect.element(page.getByRole('link', { name: 'Sign in', exact: true })).toHaveAttribute('href', signIn + destination)
+  } finally { closeRecovery() }
+})
+
+test('keeps platform sign-in independent of an organization renewal marker', async () => {
+  vi.stubGlobal('fetch', vi.fn<typeof globalThis.fetch>(async () => Response.json({ providers: ['password', 'magic-link'] })))
+  const dispose = mount('/admin/login?renew=1&tenant=example-org&returnTo=%2Fadmin%2Fplatform', 'owner@example.test')
+  try {
+    await expect.element(page.getByRole('heading', { name: 'Platform administration' })).toBeVisible()
+    await expect.element(page.getByRole('textbox', { name: 'Email address' })).toHaveValue('')
   } finally { dispose() }
 })

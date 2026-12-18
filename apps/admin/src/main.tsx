@@ -14,7 +14,7 @@ import { ApiProvider, hasPermission, RequestError, TenantScope, useApi, useResou
 import { AppShell, FullscreenFrame, PublicFrame } from './app-shell.js'
 import type { NavigationPage } from './app-shell.js'
 import { createAdminI18n, languageOf, storedLanguage, useMessages } from './i18n.js'
-import { accountSecurityPath, afterLogin, datasetsPath, domainsPath, formAnalyticsPattern, formBuilderPattern, formBuilderPreviewPattern, formDetailsPattern, formDocumentsPattern, formInboxPattern, formResponseEditPattern, formsPath, formWorkflowsPattern, homePath, Link, localSignInDestination, loginPath, matchPath, myTasksPath, navigate, organizationSlug, platformHomePath, renewalSignIn, scriptsPath, setupPath, themesPath, useRoute, verificationSignIn, webhooksPath, workAccountTenant } from './router.js'
+import { accountSecurityPath, afterLogin, datasetsPath, domainsPath, formAnalyticsPattern, formBuilderPattern, formBuilderPreviewPattern, formDetailsPattern, formDocumentsPattern, formInboxPattern, formResponseEditPattern, formsPath, formWorkflowsPattern, homePath, Link, localSignInDestination, loginPath, matchPath, myTasksPath, navigate, organizationSignInMode, organizationSlug, platformHomePath, scriptsPath, setupPath, themesPath, useRoute, webhooksPath, workAccountTenant } from './router.js'
 import { dashboardDetailPattern, dashboardsPath } from './router.js'
 import { PageHeading } from './page-heading.js'
 import { EditorLoading } from './pages/forms/editor-loading.js'
@@ -189,7 +189,7 @@ function Admin() {
   const login = matchPath('/admin/login', pathname)
   const atSetup = matchPath(setupPath, pathname) !== null
   if (login || atSetup) {
-    if (profile && !(login && (url.searchParams.has('recovery') || workAccountTenant(url) || verificationSignIn(url) || renewalSignIn(url)))) {
+    if (profile && !(login && (url.searchParams.has('recovery') || workAccountTenant(url) || organizationSignInMode(url)))) {
       const destination = localSignInDestination(afterLogin(url), url.searchParams.get('tenant') ?? '')
       return <PublicFrame><Redirect path={destination} reloadDocument /></PublicFrame>
     }

@@ -714,6 +714,14 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Dosyalar: kuruluş oturum ilkesi, HTTP ve gerçek zaman, yeniden giriş ve PostgreSQL testi
 - Kabul kriterleri: Kurulumdan kısa kuruluş süresi ilk oturum açılışından ölçülür. Etkinlik süreyi uzatmaz. Genel hesap ve diğer kuruluşlar çalışır; yeniden giriş aynı hedefe döner.
 
+### P7-T05va — Yeniden giriş sırasında kuruluş hedefini koru
+- [x] Durum
+- Bağımlılık: P7-T05v, P7-T05x
+- Referans: §2.2, ADR 0913, ADR 1509
+- Dosyalar: yönetim giriş yönlendirmesi, giriş ve parola kurtarma ekranları, Chromium testleri
+- Kabul kriterleri: Geçerli kuruluş yenilemesinde yeniden giriş başlığı görünür ve bilinen hesap e-postası düzenlenebilir. Giriş yöntemi değiştirildiğinde veya parola kurtarmadan girişe dönüldüğünde yenileme ya da doğrulama işareti, kuruluş ve hedef korunur. Platform girişinde kuruluş işaretleri özel akışı başlatmaz.
+- Doğrulama: 29 Chromium testi ve PostgreSQL kuruluş oturum ilkesi testi geçti. Yenileme başlığı, düzenlenebilir e-posta, yöntem ve kurtarma bağlantıları ile platform ayrımı doğrulandı.
+
 ### P7-T05w — Kuruluş oturum süresini ayarlardan yönet
 - [x] Durum
 - Bağımlılık: P7-T05v
