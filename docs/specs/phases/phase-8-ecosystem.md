@@ -1088,9 +1088,17 @@ CI, derlenmiş siteyi bir alt dizinde tarayıcıyla açar. Her iki dilde rehber,
 - Kabul kriterleri: Ana CI, 500 alanlı formun Node.js ve Chromium motor çalışmalarında oluşturma ve tek alan değişimi için ısınma sayısını, 11 ham örneği, ortancayı ve sonucu saklar. Rapor aday commit ve koşuya bağlıdır. Var olan eşikler korunur ve iki çalışma ortamından biri eksikse başarılı koşu kanıtı yayımlanamaz.
 - Doğrulama: Temiz `4b69071a` motor kaynağında tek alan değişikliği ortancası Node.js’te 2,65 ms, Chromium’da 2,00 ms ölçüldü. İki ortamın oluşturma ve yeniden değerlendirme ortancaları ham örneklerden doğrulandı. Tek ortamlı rapor reddedildi. `actionlint`, genel `pnpm verify` ve ayrı konteynerdeki üç CLI testi geçti. GitHub çıktısı yeni ana dal koşusundan izlenir.
 
+### P8-T16i — Paketli uygulamada yönetim dili ve RTL belge akışını doğrula
+- [x] Durum
+- Bağımlılık: P1-T19b, P3-T03c3b, P4-T04, P8-T16b
+- Referans: §4, `00 §6`, `04 §8`, ADR 0327, ADR 0543, ADR 1472
+- Dosyalar: `apps/admin/test/e2e/{packaged-localization,automatic-pdf-latency,company-installation}.e2e.ts`, `.github/workflows/ci.yml`, `docs/release/1.0-checklist.md`, `docs/operations/evidence/packaged-localization-f271b0d7.json`
+- Kabul kriterleri: Paketli yönetim formları İngilizce ve Türkçe açar, dil seçimi yeniden yüklemede kalır. Mobil yanıt formu İngilizceden Arapça ve İbraniceye geçerken yanıtları korur, doğru dil ve RTL yönüyle gönderilir. Özel PDF yerel alan etiketlerini ve RTL sütun sırasını korur. CI aynı uygulama ve renderer imajına bağlı raporu saklar.
+- Doğrulama: Temiz `f271b0d7` kaynağından üretilen uygulama ve Chromium renderer imajlarıyla yönetim dili, 390 pikselde iki RTL form ve özel A4 PDF çıktıları doğrulandı. PDF sözcük koordinatları iki dilde de ilk sütunun sağda olduğunu gösterdi. Aynı kurulumda beş sayfalık 20 PDF için P95 1.965,78 ms. Odaklı TypeScript, `actionlint`, genel `pnpm verify` ve ayrı konteynerdeki üç CLI testi geçti. [Yerel paketli prova](../../operations/evidence/packaged-localization-f271b0d7.json)
+
 ### P8-T16 — 1.0 sürüm kontrol listesi
 - [ ] Durum
-- Bağımlılık: Faz 7 çıkış kapısı, P8-T01…P8-T15, P8-T16a, P8-T16b, P8-T16c, P8-T16d, P8-T16e, P8-T16f, P8-T16g, P8-T16h
+- Bağımlılık: Faz 7 çıkış kapısı, P8-T01…P8-T15, P8-T16a, P8-T16b, P8-T16c, P8-T16d, P8-T16e, P8-T16f, P8-T16g, P8-T16h, P8-T16i
 - Referans: §4, `00 §6`
 - Dosyalar: `docs/release/1.0-checklist.md`, `.github/workflows/release.yml`
 - İş: tüm fazların E2E paketlerinin birlikte koşusu, `00 §6` performans ölçümleri, 0.x → 1.0 yükseltme testi, güvenlik paketi tekrar koşusu, sürüm notları, imzalı imajlar ve npm yayınları.

@@ -7,8 +7,9 @@ import { createRespondentClient } from '@wrongform/sdk'
 import type { FormSchema } from '@wrongform/sdk'
 import { companyApplication } from './company-form.fixture.ts'
 import { withCompanyInstallation } from './company-installation.e2e.ts'
+import { checkPackagedLocalization } from './packaged-localization.e2e.ts'
 
-const [reportPath] = process.argv.slice(2)
+const [reportPath, localizationReportPath] = process.argv.slice(2)
 const { WRONGFORM_IMAGE: applicationImage, WRONGFORM_RENDERER_IMAGE: rendererImage } = process.env
 if (!reportPath || !applicationImage || !rendererImage) {
   throw new Error('Provide a report path and set WRONGFORM_IMAGE and WRONGFORM_RENDERER_IMAGE to local production images.')
@@ -37,7 +38,8 @@ const schema = {
   nodes: Object.fromEntries(fields.map(field => [field.id, field])),
 } satisfies FormSchema
 
-const evidence = await withCompanyInstallation(async ({ client, request, origin, workspaceId, inspectPdf }) => {
+await withCompanyInstallation(async fixture => {
+  const { client, request, origin, workspaceId, inspectPdf } = fixture
   const form = await client.createImportedForm({ title: 'Otomatik PDF süre provası', workspaceId, schema }, randomUUID())
   await request(`/forms/${form.id}/publish`, 'POST', { expectedDraftRev: form.draftRev }, undefined, {
     headers: { 'Idempotency-Key': randomUUID() },
@@ -82,9 +84,12 @@ const evidence = await withCompanyInstallation(async ({ client, request, origin,
   for (let count = 0; count < sampleCount; count++) samplesMs.push(await produce())
   const p95Ms = samplesMs.toSorted((a, b) => a - b)[Math.ceil(samplesMs.length * 0.95) - 1]
   if (p95Ms === undefined) throw new Error('No automatic PDF latency samples were collected')
-  return { images, pages, limitMs, warmupMs, samplesMs, p95Ms }
+  await writeFile(reportPath, JSON.stringify({ images, pages, limitMs, warmupMs, samplesMs, p95Ms }, null, 2) + '\n')
+  process.stdout.write(`Automatic A4 PDF P95 ${p95Ms.toFixed(2)} ms across ${sampleCount} samples.\n`)
+  expect(p95Ms).toBeLessThan(limitMs)
+  if (localizationReportPath) {
+    const localization = await checkPackagedLocalization(fixture)
+    const source = { headSha: process.env.GITHUB_SHA, ciRunId: process.env.GITHUB_RUN_ID && Number(process.env.GITHUB_RUN_ID) }
+    await writeFile(localizationReportPath, JSON.stringify({ ...source, images, ...localization }, null, 2) + '\n')
+  }
 }, { rendererImage })
-
-await writeFile(reportPath, JSON.stringify(evidence, null, 2) + '\n')
-process.stdout.write(`Automatic A4 PDF P95 ${evidence.p95Ms.toFixed(2)} ms across ${sampleCount} samples.\n`)
-expect(evidence.p95Ms).toBeLessThan(limitMs)

@@ -1,0 +1,34 @@
+{
+  "images": {
+    "application": "sha256:14e8c7153dde5f4ee3019e8fee44dd6025ed4a154b21f0a203fd6697abaaa978",
+    "renderer": "sha256:7d9c576cb58e190d5bd1c543233c1e90be4169efd259e7ce35fa7cb20debdbba"
+  },
+  "browser": "159.0.8154.6",
+  "admin": {
+    "locales": [
+      "en",
+      "tr"
+    ],
+    "persistsAfterReload": true
+  },
+  "viewport": {
+    "width": 390,
+    "height": 844
+  },
+  "forms": [
+    {
+      "locale": "ar",
+      "direction": "rtl",
+      "pdfPages": 1,
+      "firstX": 503.484358,
+      "secondX": 230.109369
+    },
+    {
+      "locale": "he",
+      "direction": "rtl",
+      "pdfPages": 1,
+      "firstX": 503.132795,
+      "secondX": 229.757807
+    }
+  ]
+}
