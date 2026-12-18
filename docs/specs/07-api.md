@@ -1083,6 +1083,8 @@ Toplu belge isteği tek bir formda 1–1.000 güncel yanıtı numara sırasıyla
 
 ### 4.8 AI (Faz 2, Faz 5)
 
+API ve işçiler, kuruluş başına dört etkin sağlayıcı denemesini birincil veritabanında paylaşır. Aşım normal yanıtta `429 ai.busy`, açık SSE akışında `error` olayı olarak döner. Kuruluşun kendi anahtarını kullanması da bu sınıra tabidir. Sağlayıcı denemesinin süresi en fazla dört dakikadır. Kapatılmamış rezervasyonlar on dakika sonra eşzamanlılık hesabından çıkar. [ADR 1494](../adr/1494-bound-concurrent-ai-provider-attempts.md)
+
 `POST /api/v1/forms/{id}/ai/lint` kaydedilmiş `rev` ve etkin `locale` ile kategorili inceleme önerileri döndürür. Kuruluşta `ai:use` ve çalışma alanında `forms:edit` gerekir. Güncel olmayan revizyon `409 conflict.stale` döndürür. Geçerli düzeltme etkin dilde tek `node.set` etiket veya açıklama işlemidir. Öneriler bu uçta uygulanmaz. Bkz. [ADR 0633](../adr/0633-builder-ai-review-proposals.md).
 
 | Metot ve yol | İzin |

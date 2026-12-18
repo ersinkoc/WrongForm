@@ -58,6 +58,7 @@ const chunkSchema = v.discriminatedUnion('type', [
 
 const providerHttpError = v.object({ code: v.literal('ai.provider_http_error'), status: v.number().int().min(400).max(599) })
 class RetryableAiProviderFailure extends WfError {}
+const providerAttemptTimeoutMs = 240_000
 
 function retryableProviderError(error: unknown) {
   if (error instanceof WfError && error.code === 'network.timeout') return true
@@ -66,16 +67,34 @@ function retryableProviderError(error: unknown) {
   return !!http && (http.status === 408 || http.status === 429 || http.status >= 500)
 }
 
+async function* providerChunks(run: () => AsyncIterable<AiChunk>, signal: AbortSignal) {
+  signal.throwIfAborted()
+  const iterator = run()[Symbol.asyncIterator]()
+  let ended = false
+  try {
+    for (;;) {
+      const next = await withAiCancellation(signal, () => iterator.next())
+      if (next.done) { ended = true; return }
+      yield next.value
+    }
+  } finally {
+    if (!ended && iterator.return) {
+      const close = Promise.resolve().then(() => iterator.return?.())
+      if (signal.aborted) void close.catch(() => {})
+      else await withAiCancellation(signal, () => close)
+    }
+  }
+}
+
 async function* providerAttempt(
-  run: () => AsyncIterable<AiChunk>, reservation: AiReservation, signal: AbortSignal | undefined,
+  run: () => AsyncIterable<AiChunk>, reservation: AiReservation, signal: AbortSignal,
 ): AsyncIterable<AiChunk> {
   let status: 'completed' | 'failed' | 'cancelled' = 'cancelled'
   let usage: AiUsage | undefined
   const calls = new Map<string, string>()
   try {
-    signal?.throwIfAborted()
-    for await (const chunk of run()) {
-      signal?.throwIfAborted()
+    for await (const chunk of providerChunks(run, signal)) {
+      signal.throwIfAborted()
       const parsed = chunkSchema.safeParse(chunk)
       if (!parsed.success) throw new Error('Invalid provider chunk')
       const data = parsed.data
@@ -97,7 +116,7 @@ async function* providerAttempt(
     }
     if (status !== 'completed') throw new Error('Incomplete provider stream')
   } catch (error) {
-    signal?.throwIfAborted()
+    if (signal.aborted) { status = 'cancelled'; throw signal.reason }
     status = 'failed'
     const Failure = retryableProviderError(error) ? RetryableAiProviderFailure : WfError
     throw new Failure('ai.provider_failed', 'The AI provider could not complete the request')
@@ -146,9 +165,14 @@ export function createAiGateway({ registries, resolveTarget, prepare, reserve }:
     if (needs.vision && (!matches?.length || matches.some(item => item.vision !== true))) {
       throw new WfError('validation.ai_model_capability', 'The selected model does not declare image support')
     }
-    const input = { ...request, model }
+    const deadline = AbortSignal.timeout(providerAttemptTimeoutMs)
+    const attemptSignal = signal ? AbortSignal.any([signal, deadline]) : deadline
+    const input = { ...request, model, signal: attemptSignal }
     const reservation = await reserve(scope, { provider: name, model, ...(provider.usesTenantKey && { usesTenantKey: true }) }, input)
-    yield* providerAttempt(() => provider.chat(input), reservation, signal)
+    try { yield* providerAttempt(() => provider.chat(input), reservation, attemptSignal) } catch (error) {
+      if (deadline.aborted && !signal?.aborted) throw new WfError('ai.timed_out', 'The AI provider exceeded the attempt deadline')
+      throw error
+    }
   }
 
   async function* runAttempts(scope: AiGatewayScope, target: AiProviderTarget, input: AiChatRequest,

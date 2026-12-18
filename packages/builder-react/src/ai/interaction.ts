@@ -5,6 +5,7 @@ const messages = new Map([
   ['ai.provider_unavailable', 'forms.aiProviderMissing'],
   ['validation.ai_configuration', 'builder.aiCommand.providerConfiguration'],
   ['quota.ai_tokens', 'forms.aiQuota'],
+  ['ai.busy', 'forms.aiBusy'],
   ['ai.timed_out', 'builder.aiCommand.timeout'],
   ['ai.proposal_invalid', 'forms.aiInvalidProposal'],
   ['ai.provider_failed', 'forms.aiProviderFailed'],

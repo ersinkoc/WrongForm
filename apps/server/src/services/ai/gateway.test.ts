@@ -70,6 +70,9 @@ test('rejects disabled providers, invalid configuration and full quotas before c
   const full = fixture(output, { reserve: async () => { throw new WfError('quota.ai_tokens', 'Monthly capacity exhausted') } })
   await expect(collect(full.gateway.chat(scope, request))).rejects.toMatchObject({ code: 'quota.ai_tokens' })
   expect(full.chat).not.toHaveBeenCalled()
+  const busy = fixture(output, { reserve: async () => { throw new WfError('ai.busy', 'Concurrent capacity exhausted') } })
+  await expect(collect(busy.gateway.chat(scope, request))).rejects.toMatchObject({ code: 'ai.busy' })
+  expect(busy.chat).not.toHaveBeenCalled()
 })
 
 test('requires a privacy guard before sending protected response data', async () => {
@@ -114,8 +117,34 @@ test('preserves the caller abort signal through preparation and settles cancelle
     }
   }
   await expect(consume()).rejects.toMatchObject({ name: 'AbortError' })
-  expect(chat).toHaveBeenCalledExactlyOnceWith(expect.any(Object), expect.objectContaining({ signal: controller.signal }))
+  expect(chat.mock.calls[0]?.[1].signal?.reason).toBe(controller.signal.reason)
   expect(settle).toHaveBeenCalledExactlyOnceWith({ status: 'cancelled', usage: { inputTokens: 2, outputTokens: 0 } })
+})
+
+test('settles the reservation when a provider stops yielding past its deadline', async () => {
+  const deadline = new AbortController()
+  const stub = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(deadline.signal)
+  let markEntered: () => void = () => {}
+  let releasePending: () => void = () => {}
+  const entered = new Promise<void>(resolve => { markEntered = resolve })
+  const pending = new Promise<void>(resolve => { releasePending = resolve })
+  const { gateway, settle } = fixture(async function* () {
+    markEntered()
+    await pending
+    yield { type: 'done' }
+  })
+  try {
+    const outcome = collect(gateway.chat(scope, request))
+    const rejected = expect(outcome).rejects.toMatchObject({ code: 'ai.timed_out' })
+    await entered
+    expect(stub).toHaveBeenCalledWith(240_000)
+    deadline.abort(new DOMException('Fixture deadline', 'TimeoutError'))
+    await rejected
+    expect(settle).toHaveBeenCalledExactlyOnceWith({ status: 'cancelled', usage: undefined })
+  } finally {
+    releasePending()
+    stub.mockRestore()
+  }
 })
 
 test('masks provider errors and rejects incomplete streams', async () => {

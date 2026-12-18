@@ -2,7 +2,7 @@ import { v } from '@oxog/vld'
 import { createIdentitySessions, createWrongformKernel, emptySchema, newId, parsePluginManifest, runCoreMigrations } from '@wrongform/kernel'
 import { builderChatThreadPageSchema, builderChatThreadSchema } from '@wrongform/builder-core'
 import type { AiChatRequest, AiChunk } from '@wrongform/kernel'
-import { createBuilderAiRoutes, createFormRoutes, createHttpApp, createSessionAuthenticator, createTenantAi, sessionCookies, startServer } from '@wrongform/server'
+import { createAiQuota, createBuilderAiRoutes, createFormRoutes, createHttpApp, createSessionAuthenticator, createTenantAi, sessionCookies, startServer } from '@wrongform/server'
 import { expect, test, vi } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { identityDatabase } from './identity-test-fixture.js'
@@ -460,6 +460,23 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('streams builder AI pro
         expect((await post(reviewPath, review)).status).toBe(409)
         expect(await pool.query("SELECT prompt_version FROM core.ai_jobs WHERE tenant_id = $1 AND feature = 'builder.lint' AND prompt_id = 'builder.lint'",
           [tenantId])).toEqual([{ prompt_version: 1 }, { prompt_version: 1 }])
+
+        const quota = createAiQuota(database)
+        const slots = await Promise.all(Array.from({ length: 4 }, () => quota.reserve({ tenantId, requestId: newId('req') },
+          { provider: provider + '/chat', model: 'fixture' }, {
+            feature: 'builder.generate', messages: [{ role: 'user', content: 'Fixture reservation' }], stream: true, maxOutputTokens: 1,
+          })))
+        try {
+          const calls = chat.mock.calls.length
+          const busyStream = await readEvents(await post(edits, { instruction: 'Add contact' }))
+          expect(busyStream.at(-1)).toEqual({ type: 'error', code: 'ai.busy' })
+          const busyResponse = await post(reviewPath, { ...review, rev: 4 })
+          expect(busyResponse.status).toBe(429)
+          expect(await busyResponse.json()).toMatchObject({ code: 'ai.busy' })
+          expect(chat).toHaveBeenCalledTimes(calls)
+        } finally {
+          await Promise.all(slots.map(slot => slot.settle({ status: 'cancelled', usage: { inputTokens: 0, outputTokens: 0 } })))
+        }
       } finally { await server.stop() }
     } finally { await kernel.stop() }
   })

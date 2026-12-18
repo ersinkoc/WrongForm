@@ -138,6 +138,7 @@
   "forms.aiProviderMissing": "Choose an AI provider for this organization.",
   "forms.aiProviderConfig": "Complete the AI provider settings to generate a form.",
   "forms.aiQuota": "The organization’s monthly AI quota is too low for this request.",
+  "forms.aiBusy": "Your organization has several AI requests in progress. Try again when one finishes.",
   "forms.aiTimeout": "Preparing the form took too long. Try again.",
   "forms.aiInvalidProposal": "A valid proposal could not be prepared. Try a more specific request.",
   "forms.aiProviderFailed": "The AI provider could not complete the request.",

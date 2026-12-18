@@ -273,6 +273,7 @@ const coreFiles = [
   '0205_google_sheets_form_mappings.sql',
   '0206_google_sheets_row_reservations.sql',
   '0207_exports_pending_tenant_index.sql',
+  '0208_ai_reserved_tenant_index.sql',
 ]
 
 test('uses the installed core baseline and records exact file checksums', async () => {

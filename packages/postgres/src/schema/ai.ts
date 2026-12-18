@@ -36,6 +36,7 @@ export const aiJobs = core.table('ai_jobs', {
   check('ai_jobs_completion_check', sql`(${table.status} = 'reserved') = (${table.completedAt} IS NULL)`),
   unique('ai_jobs_tenant_id_id_key').on(table.tenantId, table.id),
   index('ai_jobs_request_idx').on(table.tenantId, table.requestId, table.id),
+  index('ai_jobs_reserved_tenant_idx').on(table.tenantId, table.createdAt).where(sql`${table.status} = 'reserved'`),
   tenantPolicy(table.tenantId),
 ]).enableRLS()
 

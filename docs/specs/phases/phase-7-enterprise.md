@@ -5286,6 +5286,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Bir kuruluşun kuyruktaki ve çalışan işleriyle yeni alıcı grubu toplam 100 işi aşarsa program ilerlemez ve kısmi iş veya olay yazılmaz. Kapasite açılınca sonraki tur programı bir kez ilerletir. Eşzamanlı programlar aynı kapasiteyi iki kez kullanamaz. Paylaşılan ve atanmış yerleşimler aynı kuralı uygular.
 - Doğrulama: İki depolama yerleşimi dahil 11 hedefli test geçti. 0206 yükseltme provası 0207 indeksini mevcut kuyruk kaydını koruyarak bir kez uyguladı. Sabit ASVS kataloğu, genel `pnpm verify` ve ayrı üç eklenti CLI testi doğrulandı.
 
+### P7-T16hj — Kuruluşun eşzamanlı AI sağlayıcı çağrılarını sınırla
+- [x] Durum
+- Bağımlılık: P7-T16hi, P5-T12
+- Referans: §2.9, `07 §4.8`, ADR 1494
+- Dosyalar: AI geçidi, kota ve hata sözleşmesi, yönetim mesajları, PostgreSQL indeks migration’ı ve kabul testleri
+- Kabul kriterleri: Aynı kuruluşta dört etkin sağlayıcı denemesi ayrılabilir. Beşinci çağrı sağlayıcıya ulaşmadan `ai.busy` döndürür ve kullanım kaydı yazmaz. Kuruluş anahtarı muafiyetinde de sınır uygulanır. Biten veya iptal edilen deneme hemen yer açar. Süresi geçmiş rezervasyon yeni çağrıyı engellemez. Diğer kuruluşların kapasitesi ayrıdır.
+- Doğrulama: 41 hedefli test PostgreSQL yarışlarını, HTTP ve SSE yanıtlarını ve sağlayıcı zaman aşımını kapsadı. 0207 yükseltme provası mevcut rezervasyonu koruyarak 0208 indeksini bir kez uyguladı. Sabit ASVS kataloğu, genel `pnpm verify` kapsamında 3.402 test ve ayrı üç eklenti CLI testi doğrulandı.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.

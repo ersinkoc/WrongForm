@@ -9,6 +9,43 @@ import { withTestDatabase } from './test-database.js'
 const request: AiChatRequest = { feature: 'builder.generate', messages: [{ role: 'user', content: 'Synthetic form data' }], stream: true, maxOutputTokens: 20 }
 const target = { provider: 'fixture-ai/chat', model: 'fixture-model' }
 
+test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('bounds concurrent AI attempts across providers, including BYOK, without retaining abandoned slots', async () => {
+  await withTestDatabase(async ({ pool }) => {
+    await runCoreMigrations(pool)
+    const tenantId = newId('tnt')
+    const other = newId('tnt')
+    await pool.query(`INSERT INTO core.plans (id, name, limits) VALUES ('ai-slots','AI slots','{"byokUnlimited":true}')`)
+    await pool.query(`INSERT INTO core.tenants (id,name,slug,status,plan_id) VALUES
+      ($1,'AI slots','ai-slots','active','ai-slots'),($2,'Other AI slots','ai-other-slots','active','ai-slots')`, [tenantId, other])
+    const database = identityDatabase(pool)
+    const quotas = [createAiQuota(database), createAiQuota(database)] as const
+    const begin = (index: number, id = tenantId) => quotas[index % 2 === 0 ? 0 : 1].reserve({ tenantId: id, requestId: `slot-${index}` },
+      { ...target, provider: index % 2 === 0 ? target.provider : 'fixture-other/chat', usesTenantKey: true }, request)
+    const outcomes = await Promise.allSettled(Array.from({ length: 6 }, (_, index) => begin(index)))
+    const opened = outcomes.filter(outcome => outcome.status === 'fulfilled').map(outcome => outcome.value)
+    expect(opened).toHaveLength(4)
+    expect(outcomes.filter(outcome => outcome.status === 'rejected')).toMatchObject([
+      { reason: { code: 'ai.busy' } }, { reason: { code: 'ai.busy' } },
+    ])
+    expect(await pool.query('SELECT id FROM core.ai_jobs WHERE tenant_id = $1', [tenantId])).toHaveLength(4)
+    expect(await pool.query('SELECT id FROM core.ai_usage WHERE tenant_id = $1 AND quota_exempt', [tenantId])).toHaveLength(4)
+    expect(await pool.query('SELECT tenant_id FROM core.usage_counters WHERE tenant_id = $1', [tenantId])).toEqual([])
+
+    const independent = await begin(6, other)
+    await independent.settle({ status: 'completed', usage: { inputTokens: 1, outputTokens: 1 } })
+    await opened[0]?.settle({ status: 'cancelled', usage: undefined })
+    const replacement = await begin(7)
+    await expect(begin(8)).rejects.toMatchObject({ code: 'ai.busy' })
+    await pool.query(`UPDATE core.ai_jobs SET created_at = statement_timestamp() - INTERVAL '11 minutes'
+      WHERE tenant_id = $1 AND request_id = 'slot-7'`, [tenantId])
+    const recovered = await begin(9)
+    await expect(begin(10)).rejects.toMatchObject({ code: 'ai.busy' })
+    await Promise.all([...opened.slice(1), replacement, recovered].map(entry => entry.settle({ status: 'cancelled', usage: undefined })))
+    expect(await pool.query("SELECT id FROM core.ai_jobs WHERE tenant_id = $1 AND status = 'reserved'", [tenantId])).toEqual([])
+    expect(await pool.query('SELECT id FROM core.ai_usage WHERE tenant_id = $1', [tenantId])).toHaveLength(6)
+  })
+}, 25_000)
+
 test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('reserves and settles tenant AI quota atomically in the original month', async () => {
   await withTestDatabase(async ({ pool }) => {
     await runCoreMigrations(pool)

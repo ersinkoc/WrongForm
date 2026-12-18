@@ -35,7 +35,7 @@ export type ProblemDetails = Omit<Readonly<v.infer<typeof problemDetailsSchema>>
 
 function problemStatus(code: ErrorCode): readonly [number, string] {
   if (code === 'http.invalid_json') return [400, 'Bad Request']
-  if (code === 'http.request_timeout') return [408, 'Request Timeout']
+  if (code === 'http.request_timeout' || code === 'ai.timed_out') return [408, 'Request Timeout']
   if (code === 'http.body_too_large') return [413, 'Content Too Large']
   if (code === 'http.unsupported_media_type') return [415, 'Unsupported Media Type']
   if (code === 'link.closed' || code === 'upload.expired') return [410, 'Gone']
@@ -48,7 +48,7 @@ function problemStatus(code: ErrorCode): readonly [number, string] {
       code === 'auth.passkey_reauthentication_required' || code === 'auth.session_reauthentication_required' || code === 'tenant.suspended') return [403, 'Forbidden']
   if (code.startsWith('validation.')) return [422, 'Validation failed']
   if (code.startsWith('conflict.')) return [409, 'Conflict']
-  if (code === 'rate_limited' || code === 'respondent.verification_attempts_exhausted') return [429, 'Too Many Requests']
+  if (code === 'rate_limited' || code === 'ai.busy' || code === 'respondent.verification_attempts_exhausted') return [429, 'Too Many Requests']
   if (code.startsWith('quota.') || code === 'payment.required') return [402, 'Payment Required']
   if (code === 'ai.connection_failed') return [502, 'AI connection failed']
   if (code === 'plugin.unavailable' || code === 'db.tenant_target_unavailable') return [503, 'Service Unavailable']

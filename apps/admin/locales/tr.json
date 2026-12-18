@@ -138,6 +138,7 @@
   "forms.aiProviderMissing": "Bu kuruluş için bir AI sağlayıcısı seçin.",
   "forms.aiProviderConfig": "Form oluşturmak için AI sağlayıcısı ayarlarını tamamlayın.",
   "forms.aiQuota": "Kuruluşun aylık AI kotası bu istek için yetersiz.",
+  "forms.aiBusy": "Kuruluşunuzda birden fazla yapay zekâ isteği çalışıyor. Biri tamamlandığında tekrar deneyin.",
   "forms.aiTimeout": "Formu hazırlamak çok uzun sürdü. Tekrar deneyin.",
   "forms.aiInvalidProposal": "Geçerli bir öneri hazırlanamadı. Daha belirgin bir istemle tekrar deneyin.",
   "forms.aiProviderFailed": "AI sağlayıcısı isteği tamamlayamadı.",

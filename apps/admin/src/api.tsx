@@ -74,6 +74,8 @@ function errorKey(error: unknown): Message {
     case 'auth.passkey_reauthentication_required': return 'auth.passkeyRecentSignIn'
     case 'conflict.passkey_registered': return 'auth.passkeyAlreadyRegistered'
     case 'rate_limited': return 'error.rate'
+    case 'ai.busy': return 'forms.aiBusy'
+    case 'ai.timed_out': return 'forms.aiTimeout'
     case 'auth.csrf_invalid':
     case 'auth.unauthenticated': return 'error.session'
     case 'auth.tenant_network_denied': return 'error.tenantNetwork'

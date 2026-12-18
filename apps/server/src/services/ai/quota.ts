@@ -7,6 +7,7 @@ import { aiCostMicros, readAiRates } from './pricing.js'
 import type { AiRates } from './pricing.js'
 
 export const defaultAiOutputTokens = 1_024
+const concurrentAiAttempts = 4
 const tokenCount = v.number().int().min(0).max(2_147_483_647)
 const plan = v.object({ limits: storedLimits })
 const record = v.strictObject({ period: v.string(), status: v.enum(['reserved', 'completed', 'failed', 'cancelled']),
@@ -52,6 +53,14 @@ export function createAiQuota(database: Pick<DatabasePools, 'withTenant'>, { now
       if (!row) throw new WfError('auth.forbidden', 'An active organization is required')
       const { aiTokensPerMonth: limit, byokUnlimited } = plan.parse(row).limits
       const quotaExempt = usesTenantKey && byokUnlimited === true
+      await sql.query("SELECT pg_advisory_xact_lock(hashtextextended('wrongform:ai-attempts:' || $1::text, 0))", [tenantId])
+      const [active] = await sql.query(`SELECT count(*)::int AS count FROM (
+        SELECT 1 FROM core.ai_jobs WHERE tenant_id = $1 AND status = 'reserved'
+          AND created_at > statement_timestamp() - INTERVAL '10 minutes' LIMIT $2
+      ) attempts`, [tenantId, concurrentAiAttempts])
+      if (v.number().int().parse(active?.count) >= concurrentAiAttempts) {
+        throw new WfError('ai.busy', 'The organization has four active AI requests. Try again when an active request ends.')
+      }
       if (!quotaExempt) {
         if (limit !== null && required > limit) throw new WfError('quota.ai_tokens', 'Monthly AI capacity exhausted')
         const [counter] = await sql.query(`
