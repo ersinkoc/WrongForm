@@ -398,7 +398,28 @@ dbTest('keeps browser passkeys and pending second factors scoped to their accoun
         expect((await page.context().cookies(base)).find(cookie => cookie.name === '__Host-wf_session')?.value).not.toBe(pending)
         expect(await (await page.request.get(profile)).json()).toMatchObject({ user: { email: user.email } })
       }
-      await signOut(first.page)
+      const currentDevices = first.page.getByRole('region', { name: 'Signed-in devices' })
+      const endAll = currentDevices.getByRole('button', { name: 'Sign out everywhere' })
+      await browserExpect(endAll).toBeVisible()
+      let releaseRevocation!: () => void
+      const pendingRevocation = new Promise<void>(resolve => { releaseRevocation = resolve })
+      await first.page.route(base + '/api/v1/me/sessions', async route => {
+        await pendingRevocation
+        await route.continue()
+      }, { times: 1 })
+      await endAll.click()
+      const revokeDialog = first.page.getByRole('alertdialog')
+      const revoked = first.page.waitForResponse(response => response.request().method() === 'DELETE' &&
+        new URL(response.url()).pathname === '/api/v1/me/sessions')
+      try {
+        await revokeDialog.getByRole('button', { name: 'Sign out everywhere' }).click()
+        await browserExpect(revokeDialog.getByRole('status')).toHaveText('Signing out…')
+        await browserExpect(currentDevices).toBeHidden()
+      } finally { releaseRevocation() }
+      expect((await revoked).status()).toBe(204)
+      await browserExpect(first.page).toHaveURL(url => url.pathname === '/admin/login')
+      expect((await first.page.request.get(profile)).status()).toBe(401)
+      expect((await other.page.request.get(profile)).status()).toBe(200)
       await first.page.getByRole('link', { name: 'Forgot your password?' }).click()
       await first.page.getByLabel('Email address').fill(first.user.email)
       const recoveryOptions = postResponse(first.page, '/api/v1/auth/password-recovery/passkey')

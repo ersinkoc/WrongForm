@@ -5448,6 +5448,15 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Kuruluş, platform, hesap ve kuruluş seçimi sayfalarında çıkış tek tıklamayla başlar. İstek beklerken ve başarısız olduğunda önceki sayfa ve açık pencereler gizli kalır. Yeniden deneme ve önceki sayfaya dönme eylemleri klavyeyle kullanılabilir. Geri dönüş aynı yerel düzenleme durumunu ve çıkış düğmesinin odağını korur.
 - Doğrulama: Dört Chromium senaryosu düzeltme öncesi başarısız oldu. Düzeltmeden sonra 21 hedefli yönetim ve oturum testi geçti. Paketlenmiş yönetim uygulaması ile gerçek PostgreSQL provasında bekleyen ikinci faktör aşamasından çıkış ve sonraki giriş doğrulandı.
 
+### P7-T16hz — Hesabın toplu çıkış isteği sırasında yönetim ekranını gizle
+
+- [x] Durum
+- Bağımlılık: P7-T16hy
+- Referans: §2.2, ADR 1139, ADR 1141, ADR 1537
+- Dosyalar: hesap oturumları, Chromium ve PostgreSQL senaryoları, ASVS kanıtı
+- Kabul kriterleri: Genel ve sağlayıcıya bağlı toplu çıkışta önceki sayfa onay anına kadar görünür. İstek beklerken ve başarısız olduğunda açık pencereler dahil gizli kalır. Hata sonrasında yeniden deneme, gerekli doğrulama ve sayfaya dönüş klavyeyle kullanılabilir. Başarıda giriş sayfasına kadar içerik gizli kalır. Başka cihaz veya hesap için oturum kapatma görünümü korunur.
+- Doğrulama: Genel, OIDC ve SAML Chromium senaryoları düzeltmeden önce başarısız oldu. 24 hedefli tarayıcı testi ve iki gerçek PostgreSQL testi geçti. Paketlenmiş yönetim uygulaması bekleyen istek sırasında hesap sayfasını gizledi, 204 yanıtından sonra giriş ekranına döndü ve diğer hesabın oturumu açık kaldı.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.

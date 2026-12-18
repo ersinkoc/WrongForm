@@ -1,9 +1,10 @@
 import { WrongformApiError } from '@wrongform/sdk'
 import { AlertDialog, Badge, Button, Skeleton } from '@wrongform/ui'
-import { useCallback, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import { collectPages, RequestError, useAction, useApi, useResource } from '../../api.js'
 import { useMessages } from '../../i18n.js'
 import { accountSecurityPath, loginPath } from '../../router.js'
+import styles from '../../app.module.css'
 
 function device(agent: string | null) {
   const value = agent ?? ''
@@ -36,7 +37,7 @@ export function AccountSessions() {
   return <section aria-labelledby="account-sessions-title" className="grid gap-4 rounded-2xl border border-(--wf-color-border) bg-(--wf-color-surface) p-5 sm:p-6">
     <div className="flex flex-wrap items-center justify-between gap-3">
       <h2 id="account-sessions-title" className="m-0 text-lg font-semibold">{t('sessions.title')}</h2>
-      {current && <EndSessionControl label={t(provider ? 'sessions.endWorkSessions' : 'sessions.endAll')} end={client.revokeAccountSessions}
+      {current && <EndSessionControl endsCurrentSession label={t(provider ? 'sessions.endWorkSessions' : 'sessions.endAll')} end={client.revokeAccountSessions}
         description={t(provider ? 'sessions.confirmWorkSessions' : 'sessions.confirmAll')} signInAgain={signInAgain}
         onEnded={() => window.location.replace(loginPath())} />}
     </div>
@@ -71,28 +72,38 @@ export function AccountSessions() {
   </section>
 }
 
-export function EndSessionControl({ end, description, onEnded, label, signInAgain }: {
+export function EndSessionControl({ end, description, onEnded, label, signInAgain, endsCurrentSession = false }: {
   readonly end: () => Promise<void>; readonly description: string; readonly onEnded: () => void
   readonly label?: string; readonly signInAgain?: (() => Promise<void>) | undefined
+  readonly endsCurrentSession?: boolean
 }) {
   const { t } = useMessages()
   const [open, setOpen] = useState(false)
   const actionLabel = label ?? t('sessions.end')
   return <AlertDialog.Root open={open} onOpenChange={setOpen}>
     <AlertDialog.Trigger asChild><Button variant="secondary" className="justify-self-start">{actionLabel}</Button></AlertDialog.Trigger>
-    {open && <EndSessionDialog end={end} done={() => { setOpen(false); onEnded() }} description={description}
-      label={actionLabel} signInAgain={signInAgain} />}
+    {open && <EndSessionDialog end={end} done={() => { if (!endsCurrentSession) setOpen(false); onEnded() }}
+      description={description} label={actionLabel} signInAgain={signInAgain} endsCurrentSession={endsCurrentSession} />}
   </AlertDialog.Root>
 }
 
-function EndSessionDialog({ end, done, description, label, signInAgain }: {
+function EndSessionDialog({ end, done, description, label, signInAgain, endsCurrentSession }: {
   readonly end: () => Promise<void>; readonly done: () => void; readonly description: string; readonly label: string
   readonly signInAgain: (() => Promise<void>) | undefined
+  readonly endsCurrentSession: boolean
 }) {
   const { t } = useMessages()
   const action = useAction()
   const [needsSignIn, setNeedsSignIn] = useState(false)
+  const [phase, setPhase] = useState<'confirm' | 'requested' | 'complete'>('confirm')
+  const title = useRef<HTMLHeadingElement>(null)
+  const blocked = action.busy || phase === 'complete'
+  const concealed = phase !== 'confirm'
   async function closeSession() {
+    if (endsCurrentSession) {
+      title.current?.focus()
+      setPhase('requested')
+    }
     try { await end() }
     catch (error) {
       if (error instanceof WrongformApiError && error.code === 'auth.session_reauthentication_required') {
@@ -101,20 +112,23 @@ function EndSessionDialog({ end, done, description, label, signInAgain }: {
       }
       throw error
     }
+    if (endsCurrentSession) setPhase('complete')
     done()
   }
-  return <AlertDialog.Content className="grid gap-4" aria-busy={action.busy} onEscapeKeyDown={event => {
-    if (action.busy) event.preventDefault()
+  return <AlertDialog.Content className={concealed ? `grid gap-4 ${styles.signOutScreen}` : 'grid gap-4'}
+    {...endsCurrentSession && { portalContainer: document.body }} onEscapeKeyDown={event => {
+    if (blocked) event.preventDefault()
   }}>
-    <AlertDialog.Title>{label}</AlertDialog.Title>
+    <AlertDialog.Title ref={title} tabIndex={endsCurrentSession ? -1 : undefined}>{label}</AlertDialog.Title>
     <AlertDialog.Description>{description}</AlertDialog.Description>
+    {concealed && blocked && <p role="status">{t('navigation.logoutPending')}</p>}
     {needsSignIn && !action.error && <p role="alert" className="m-0">{t('sessions.signInAgainHelp')}</p>}
     <RequestError error={action.error} />
-    <div className="flex flex-wrap justify-end gap-2">
-      <AlertDialog.Cancel asChild><Button variant="secondary" disabled={action.busy}>{t('settings.cancel')}</Button></AlertDialog.Cancel>
+    <div className="flex flex-wrap justify-end gap-2" aria-busy={blocked}>
+      <AlertDialog.Cancel asChild><Button variant="secondary" disabled={blocked}>{t('settings.cancel')}</Button></AlertDialog.Cancel>
       {needsSignIn && signInAgain
-        ? <Button disabled={action.busy} onClick={() => void action.run(signInAgain)}>{t('sessions.signInAgain')}</Button>
-        : <Button variant="danger" disabled={action.busy} onClick={() => void action.run(closeSession)}>{label}</Button>}
+        ? <Button disabled={blocked} onClick={() => void action.run(signInAgain)}>{t('sessions.signInAgain')}</Button>
+        : <Button variant="danger" disabled={blocked} onClick={() => void action.run(closeSession)}>{label}</Button>}
     </div>
   </AlertDialog.Content>
 }
