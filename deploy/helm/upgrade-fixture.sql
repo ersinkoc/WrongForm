@@ -3,8 +3,8 @@ BEGIN;
 INSERT INTO core.plans (id, name, limits) VALUES ('upgrade-fixture', 'Upgrade fixture', '{}');
 INSERT INTO core.tenants (id, slug, name, status, plan_id)
 VALUES ('tnt_00000000000000000000000001', 'upgrade-fixture', 'Upgrade fixture', 'active', 'upgrade-fixture');
-INSERT INTO core.users (id, email, name)
-VALUES ('usr_00000000000000000000000001', 'upgrade-fixture@example.test', 'Upgrade fixture');
+INSERT INTO core.users (id, email, name, password_hash)
+VALUES ('usr_00000000000000000000000001', 'upgrade-fixture@example.test', 'Upgrade fixture', :'member_hash');
 INSERT INTO core.roles (id, tenant_id, key, name, permissions)
 VALUES ('rol_00000000000000000000000001', 'tnt_00000000000000000000000001', 'owner', 'Fixture owner',
         ARRAY['forms:read', 'forms:create', 'forms:edit', 'forms:publish', 'links:manage', 'submissions:read']);

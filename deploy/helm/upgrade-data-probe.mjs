@@ -2,24 +2,57 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 
 const origin = 'http://wrongform-api:3000'
+const userId = 'usr_00000000000000000000000001'
+const tenantId = 'tnt_00000000000000000000000001'
 const workspaceId = 'ws_00000000000000000000000001'
 const field = 'upgrade_answer'
 const firstValue = 'Response accepted before the upgrade'
 const secondValue = 'Response accepted after the upgrade'
 const title = 'Upgrade rehearsal form'
 
-async function request(path, status, { token, method = 'GET', body, key } = {}) {
-  const headers = { Accept: 'application/json' }
+async function request(path, status, { token, method = 'GET', body, key, session } = {}) {
+  const headers = { Accept: 'application/json', ...session }
   if (token) headers.Authorization = 'Bearer ' + token
   if (key) headers['Idempotency-Key'] = key
+  if (body !== undefined) headers['Content-Type'] = 'application/json'
   if (body !== undefined) headers['Content-Type'] = 'application/json'
   const response = await fetch(origin + path, {
     method, headers, body: body === undefined ? undefined : JSON.stringify(body), redirect: 'error',
     signal: AbortSignal.timeout(10_000),
   })
-  const payload = await response.json()
-  assert.equal(response.status, status, `${method} ${path} returned HTTP ${response.status} (${payload.code ?? 'unknown'})`)
+  const payload = response.status === 204 ? undefined : await response.json()
+  assert.equal(response.status, status, `${method} ${path} returned HTTP ${response.status} (${payload?.code ?? 'unknown'})`)
   return payload
+}
+
+async function signIn(password) {
+  const login = await fetch(origin + '/api/v1/auth/login', {
+    method: 'POST', headers: { 'Content-Type': 'application/json', Origin: origin },
+    body: JSON.stringify({ email: 'upgrade-fixture@example.test', password }),
+    redirect: 'error', signal: AbortSignal.timeout(10_000),
+  })
+  assert.equal(login.status, 200, 'The fixture account could not sign in')
+  assert.equal((await login.json()).mfaRequired, false)
+  const pairs = login.headers.getSetCookie().map(value => value.split(';', 1)[0])
+  const hostSession = pairs.find(value => value.startsWith('__Host-wf_session='))
+  const sessionPrefix = hostSession ? '__Host-' : ''
+  const session = hostSession ?? pairs.find(value => value.startsWith('wf_session='))
+  const csrf = pairs.find(value => value.startsWith(sessionPrefix + 'wf_csrf='))
+  assert.ok(session?.split('=')[1] && csrf?.split('=')[1], 'Password sign-in did not issue both cookies')
+  const cookie = `${session}; ${csrf}`
+  await request('/api/v1/session/switch-tenant', 204, {
+    method: 'POST', body: { tenantId }, session: { Cookie: cookie, Origin: origin,
+      'X-Wf-Csrf': decodeURIComponent(csrf.slice(csrf.indexOf('=') + 1)) },
+  })
+  return { Cookie: cookie }
+}
+
+async function assertManagementSession(session, formPath, formId) {
+  const profile = await request('/api/v1/me', 200, { session })
+  assert.equal(profile.user.id, userId)
+  assert.equal(profile.activeTenantId, tenantId)
+  const form = await request(formPath, 200, { session })
+  assert.equal(form.id, formId)
 }
 
 async function submit(link, value, key) {
@@ -43,6 +76,7 @@ async function assertResponse(token, receipt, publication, value) {
 
 export async function prepareUpgradeData() {
   const token = readFileSync('/run/upgrade-fixture/token', 'utf8')
+  const password = readFileSync('/run/upgrade-fixture/password', 'utf8')
   const form = await request('/api/v1/forms', 201, {
     method: 'POST', token, body: { title, workspaceId, from: { blank: true } },
   })
@@ -67,6 +101,8 @@ export async function prepareUpgradeData() {
   const first = await submit(link, firstValue, 'upgrade-before')
   assert.equal(first.number, 1)
   await assertResponse(token, first, publication, firstValue)
+  const session = await signIn(password)
+  await assertManagementSession(session, formPath, form.id)
 
   return async function verifyUpgradeData() {
     const current = await request(formPath, 200, { token })
@@ -81,7 +117,10 @@ export async function prepareUpgradeData() {
     assert.equal(second.number, first.number + 1)
     await assertResponse(token, second, publication, secondValue)
     await assertResponse(token, first, publication, firstValue)
+    await assertManagementSession(session, formPath, form.id)
+    await assertManagementSession(await signIn(password), formPath, form.id)
     return { publicationRetained: true, originalResponseRetained: true, responseAcceptedAfterUpgrade: true,
+      managementSessionRetained: true, passwordLoginAfterUpgrade: true,
       responseNumbers: [first.number, second.number] }
   }
 }

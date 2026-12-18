@@ -133,7 +133,7 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 
 - **Helm chart:** `api`, `worker`, `renderer` Deployment'ları; HPA (CPU + kuyruk derinliği metriği), PDB, NetworkPolicy (renderer sadece worker'dan erişilebilir), harici Postgres ve depolama, Secret'lar, ServiceMonitor.
 - **Sıfır kesintili güncelleme politikası:** migration'lar genişlet/daralt (expand/contract) kuralına uyar: bir sürüm N, N−1 koduyla uyumlu şema bırakmalıdır. `tooling/migration-lint`: kolon silme/yeniden adlandırma, NOT NULL ekleme (varsayılansız), tip daraltma içeren migration'ları "contract" etiketi olmadan reddeder.
-- **Helm yükseltme provası:** İki paketlenmiş imajı ayrı bir Kind namespace'inde çalıştırır. Yükseltme boyunca Kubernetes Service üzerinden hazırlık ve giriş belgesini ölçer. Önceki podlar kapanınca aday API ve worker hazırlığını ve ölçüm raporunu doğrular. Bkz. [ADR 1279](../../adr/1279-repeat-helm-availability-smoke.md).
+- **Helm yükseltme provası:** İki paketlenmiş imajı ayrı bir Kind namespace'inde çalıştırır. Yükseltme boyunca Kubernetes Service üzerinden hazırlık ve giriş belgesini ölçer. Önceki podlar kapanınca aday API ve worker hazırlığını, ölçüm raporunu, mevcut kuruluş oturumunu ve yeniden parola girişini doğrular. Bkz. [ADR 1279](../../adr/1279-repeat-helm-availability-smoke.md) ve [ADR 1580](../../adr/1580-prove-management-sign-in-across-helm-upgrades.md).
 - **Yedekleme:** `wrongform backup create` (pg_dump özel format + depolama nesne listesi manifest'i + sürüm bilgisi), `backup restore` (boş hedefe), `backup verify` (geçici veritabanına geri yükleyip sayım ve audit zinciri doğrulaması). Oluşturma komutu `wrongform backup create --database-url-file <yol> --output <yeni-dizin>` biçimindedir. Bkz. [ADR 0916](../../adr/0916-postgresql-backup-snapshot.md).
 - **Geri yükleme:** `wrongform backup restore --database-url-file <hedef-url-dosyası> --input <yedek-dizini>` güvenilir kurulum arşivini tek işlemde önceden hazırlanmış boş hedefe yükler. Arşiv ve bildirim doğrulaması yazımdan önce tamamlanır. Gerekli PostgreSQL rolleri, kurulum anahtarları ve özel nesne depolama içeriği ayrı olarak sağlanır. Bkz. [ADR 0918](../../adr/0918-atomic-backup-restore.md).
 - **Prova:** `wrongform backup verify --database-url-file <bakım-url-dosyası> --input <yedek-dizini>` aynı PostgreSQL sunucusunda yeni bir geçici veritabanı oluşturur. Geri yüklenen satır sayıları, migration özetleri ve silinmemiş özel dosyaların sıralı üstveri listesi kaynak bildirimiyle, denetim zincirleri kendi özetleriyle doğrulanır. Komut tamamlanınca oluşturduğu geçici veritabanını kaldırır. Özel dosya baytları ayrı depolama provasında doğrulanır. Bkz. [ADR 0921](../../adr/0921-backup-restore-verification.md) ve [ADR 1576](../../adr/1576-verify-backup-object-inventory.md).
@@ -2895,6 +2895,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Dosyalar: API yan dinleyicisi, kuyruk metriği, Helm Service ve ServiceMonitor
 - Kabul kriterleri: İsteğe bağlı metrik portu yalnız Bearer anahtarlı istekte duraklatılmamış kuyruklardaki toplam hazır iş sayısını döndürür. Genel API bu yolu sunmaz. Helm seçilen izleme podları dışında metrik portuna erişim vermez. Kuruluş, kuyruk adı ve iş içeriği metrikte yer almaz.
 
+### P7-T14g — Helm yükseltmesinde kuruluş oturumunu ve yerel girişi doğrula
+- [x] Durum
+- Bağımlılık: P7-T14c
+- Referans: §2.8, `07 §4.1`, ADR 1279, ADR 1580
+- Dosyalar: Helm yükseltme provası ve sürüm kanıtı doğrulayıcısı
+- Kabul kriterleri: Eski imajda açılan kuruluş oturumu eski podlar kapandıktan sonra aynı formu okuyabilir. Aynı kullanıcı yeni imajda parolasıyla yeniden girip aynı kapsamı açabilir. Rapor yalnız iki sonucu içerir. Yeni adayda eksik veya başarısız oturum kanıtı kabul edilmez.
+- Doğrulama: Kind üzerindeki `897b02d4` → `f0bb06a2` geliştirme provasında mevcut kuruluş oturumu ve yeniden parola girişi geçti. İlk yanıt ve kurulu migration geçmişi korundu, ikinci yanıt kabul edildi. 364 toplam isteğin 342'si yükseltme sırasında tamamlandı ve hata görülmedi. 38 odaklı sürüm ve Helm kanıt denetimi testi geçti.
+
 ### P7-T15 — Yedekleme ve geri yükleme
 - [x] Durum
 - Bağımlılık: P7-T08
@@ -2940,6 +2948,7 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Dosyalar: ana CI, PostgreSQL yedekleme sınama çalıştırıcısı
 - Kabul kriterleri: Ana CI, PostgreSQL işlerinden birinde dört yedekleme senaryosunu etkinleştirir. Komutlar test veritabanının çalıştığı imajın istemcilerini ve yalnız geçici çalışma dizinini kullanır. Başarısız prova CI'ı durdurur.
 - Doğrulama: CI'da çağrılan komut dört senaryoyu yerel PostgreSQL 19 imajıyla da çalıştırdı. Manifest doğrulaması, arşiv sağlama toplamı, işlem halinde geri yükleme ve doğrulama veritabanı temizliği geçti.
+- GitHub doğrulaması: `23f92527` ana dal koşusunun ilk PostgreSQL parçasında yedekleme ve geri yükleme adımı geçti. [CI işi](https://github.com/ersinkoc/WrongForm/actions/runs/50389460549/job/155467416061)
 
 ### P7-T16 — Güvenlik test paketi (çıkış kapısı)
 - [ ] Durum

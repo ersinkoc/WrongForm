@@ -225,6 +225,17 @@ describe('release candidate readiness', () => {
     audit(undefined, undefined, undefined, undefined, undefined, undefined, undefined,
       undefined, undefined, undefined, { runId: capacityRun.id, run: workflowRun, report }, helmEvidence)
 
+  it('requires both sign-in outcomes in a new Helm rehearsal', () => {
+    const newPhase7 = phase7 + '\n### P7-T14g — Session continuity\n- [x] Durum\n'
+    const inspect = (data: object) => audit(undefined, newPhase7, undefined, undefined, undefined, undefined, undefined,
+      undefined, undefined, undefined, undefined, { ...helmEvidence, report: { ...helmReport, data } }).helmUpgrade
+    expect(inspect(helmReport.data).state).toBe('missing')
+    expect(inspect({ ...helmReport.data, managementSessionRetained: true }).state).toBe('missing')
+    expect(inspect({ ...helmReport.data, managementSessionRetained: false, passwordLoginAfterUpgrade: true }).state).toBe('failed')
+    expect(inspect({ ...helmReport.data, managementSessionRetained: true, passwordLoginAfterUpgrade: false }).state).toBe('failed')
+    expect(inspect({ ...helmReport.data, managementSessionRetained: true, passwordLoginAfterUpgrade: true }).state).toBe('passed')
+  })
+
   it('requires a verified Helm rehearsal for the selected candidate', () => {
     const auditHelm = (helm?: Parameters<typeof audit>[11], archive?: Parameters<typeof audit>[12]) =>
       audit(undefined, undefined, undefined, undefined, undefined, undefined, undefined,

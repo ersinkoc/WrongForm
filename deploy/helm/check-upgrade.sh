@@ -224,9 +224,20 @@ printf 'wf_live_%s.tnt_00000000000000000000000001' \
 test "$(wc -c < "$state/token")" -eq 82
 key_digest=$(openssl dgst -sha256 -r < "$state/token" | cut -d ' ' -f1)
 key_prefix=$(cut -c1-12 "$state/token")
+openssl rand -hex 32 | tr -d '\n' > "$state/member-password"
+test "$(wc -c < "$state/member-password")" -eq 64
+member_hash=$(docker run --rm -i --network none --platform "$platform" --entrypoint sh "$previous_loaded" -ec '
+  cd "$(readlink -f node_modules/@wrongform/cli)"
+  exec node --input-type=module -e "$1"
+' hash-password '
+  import { readFileSync } from "node:fs"
+  import { hashPassword } from "@wrongform/kernel"
+  process.stdout.write(await hashPassword(readFileSync(0, "utf8")))
+' < "$state/member-password")
+test -n "$member_hash"
 kube exec -i postgres -- psql -X --quiet --set=ON_ERROR_STOP=1 --username=wrongform --dbname=wrongform \
-  --set="key_prefix=$key_prefix" --set="key_digest=$key_digest" < "$root/upgrade-fixture.sql" >&2
-kube create secret generic upgrade-fixture --from-file=token="$state/token" >&2
+  --set="key_prefix=$key_prefix" --set="key_digest=$key_digest" --set="member_hash=$member_hash" < "$root/upgrade-fixture.sql" >&2
+kube create secret generic upgrade-fixture --from-file=token="$state/token" --from-file=password="$state/member-password" >&2
 
 kube create configmap upgrade-probe --from-file="$root/upgrade-probe.mjs" \
   --from-file="$root/upgrade-data-probe.mjs" >&2
@@ -277,6 +288,7 @@ jq -en --slurpfile before "$state/migrations-before.json" --slurpfile after "$st
 if ! jq -e '
   (.samples | length == 2 and all(.[]; .attemptsDuringUpgrade >= 10 and .errors == 0)) and
   (.data.publicationRetained and .data.originalResponseRetained and .data.responseAcceptedAfterUpgrade and
+    .data.managementSessionRetained == true and .data.passwordLoginAfterUpgrade == true and
     .data.responseNumbers == [1, 2])
 ' "$state/probe-report.json" > /dev/null; then
   printf '%s\n' 'The upgrade probe did not satisfy the availability and data assertions.' >&2

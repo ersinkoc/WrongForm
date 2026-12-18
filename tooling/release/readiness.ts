@@ -200,12 +200,15 @@ function checkCapacity(candidate: string, repository: string, input: ReadinessIn
 }
 
 function checkHelmUpgrade(candidate: string, repository: string, input: ReadinessInput['helmUpgradeEvidence'],
-  expectedConfigurationDigest: string | undefined) {
+  expectedConfigurationDigest: string | undefined, requireSessionEvidence: boolean) {
   const run = checkManualRun(repository, '.github/workflows/helm-upgrade.yml', input)
   if (run.state !== 'passed') return run
   if (input?.report === undefined || input.verification === undefined) return { ...run, state: 'missing' as const }
   const report = recheckHelmUpgradeEvidence(input.report, input.verification, candidate)
   if (report.state !== 'passed') return { ...run, ...report }
+  if (requireSessionEvidence && (!report.data.managementSessionRetained || !report.data.passwordLoginAfterUpgrade)) {
+    return { ...run, ...report, state: 'missing' as const }
+  }
   if (!expectedConfigurationDigest || !report.configurationDigest) return { ...run, ...report, state: 'unbound' as const }
   if (report.configurationDigest !== expectedConfigurationDigest) {
     return { ...run, ...report, state: 'mismatch' as const, expectedConfigurationDigest }
@@ -258,9 +261,9 @@ export function inspectReadiness(input: ReadinessInput) {
   const { pades, manualAcceptance } = checkOperatorEvidence(input.manualEvidence, candidate, runId, input.padesDirectory)
   const plugins = checkPlugins(candidate, repository, input.pluginEvidence)
   const capacity = checkCapacity(candidate, repository, input.capacityEvidence)
+  const [security, sessionUpgrade] = tasks(input.phase7, ['P7-T16', 'P7-T14g'])
   const helmUpgrade = checkHelmUpgrade(candidate, repository, input.helmUpgradeEvidence,
-    offlineArchive.state === 'passed' ? offlineArchive.configurationDigests.application : undefined)
-  const [security] = tasks(input.phase7, ['P7-T16'])
+    offlineArchive.state === 'passed' ? offlineArchive.configurationDigests.application : undefined, sessionUpgrade?.state === 'passed')
   const phase7Exit = securityExit(input.phase7)
   const features = tasks(input.phase8, Array.from({ length: 15 }, (_, index) => 'P8-T' + String(index + 1).padStart(2, '0')))
   const sourceAndCiPassed = ci.state === 'passed' && desktopSafari.state === 'passed' && linuxBrowsers.state === 'passed' &&

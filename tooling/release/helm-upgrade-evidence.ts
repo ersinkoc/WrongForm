@@ -28,7 +28,8 @@ const evidence = v.strictObject({
   coreMigrations: v.strictObject({ before: count.min(1), after: count.min(1),
     added: v.array(v.string().regex(/^\d{4}_[a-z\d_]+\.sql$/u)) }),
   data: v.strictObject({ publicationRetained: v.boolean(), originalResponseRetained: v.boolean(),
-    responseAcceptedAfterUpgrade: v.boolean(), responseNumbers: v.array(count) }),
+    responseAcceptedAfterUpgrade: v.boolean(), responseNumbers: v.array(count),
+    managementSessionRetained: v.boolean().exactOptional(), passwordLoginAfterUpgrade: v.boolean().exactOptional() }),
 })
 
 export interface HelmBaselineEvidence {
@@ -75,6 +76,7 @@ export function inspectHelmUpgradeEvidence(input: unknown, expected: v.infer<typ
     samples: samples.map(({ path, attempts, attemptsDuringUpgrade, errors }) => ({ path, attempts, attemptsDuringUpgrade, errors })) }
   if (samples.some(sample => sample.attemptsDuringUpgrade < 10 || sample.errors !== 0) ||
     !data.publicationRetained || !data.originalResponseRetained || !data.responseAcceptedAfterUpgrade ||
+    data.managementSessionRetained === false || data.passwordLoginAfterUpgrade === false ||
     data.responseNumbers.length !== 2 || data.responseNumbers[0] !== 1 || data.responseNumbers[1] !== 2) return { ...measurement, state: 'failed' as const }
   if (previous.image !== wanted.previous || candidate.image !== wanted.candidate || candidate.revision !== wanted.commit ||
     !previous.repoDigests.includes(wanted.previous) || !candidate.repoDigests.includes(wanted.candidate)) return { ...measurement, state: 'mismatch' as const }
