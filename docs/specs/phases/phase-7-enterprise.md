@@ -2912,6 +2912,15 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Ayrı API ve worker dağıtımında yetkili kullanıcı PDF önizlemesi alabilir ve normal belge işini kuyruğa ekleyebilir. Yetkisiz istek belgeye veya renderer'a ulaşmaz. Renderer genel ağa açılmaz.
 - Açık karar: Helm bağlantı ilkesi yalnız worker'a izin verir. Aynı servis için API erişimi veya worker üzerinden önizleme taşınması onay bekler.
 
+### P7-T14ha — Ayrı Helm iş yüklerinde belge senaryosunu çalıştır
+
+- [x] Durum
+- Bağımlılık: P7-T14g, P4-T05b
+- Referans: §2.8, Faz 4 §2, ADR 1587
+- Dosyalar: Kind yükseltme provası ve belge istekleri
+- Kabul kriterleri: İsteğe bağlı renderer imajıyla aynı sentetik kuruluş, oturumsuz istek reddini, yetkili taslak PNG önizlemesini, belge işinin kabulünü ve işçinin ürettiği özel PDF'yi doğrular. Mevcut Helm ağ kurallarında başarısız olan istekler ayrı durum kodlarıyla raporlanır. Renderer verilmediğinde mevcut yükseltme provası çalışır.
+- Doğrulama: Standart Kind yükseltmesinde 370 istek hatasız tamamlandı. Renderer'lı provada oturumsuz istekler 401, yetkili önizleme ve iş kuyruğu 503 döndü. Yerel renderer ayrıca Chromium'un sandbox başlatamadığını bildirdi. Başarılı PNG ve PDF akışının raporlanması sentetik yanıtlarla sınandı. Tam belge kabulü P7-T14h kapsamında açık.
+
 ### P7-T15 — Yedekleme ve geri yükleme
 - [x] Durum
 - Bağımlılık: P7-T08

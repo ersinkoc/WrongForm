@@ -1,14 +1,15 @@
 #!/bin/sh
 set -eu
 
-if [ "$#" -ne 3 ]; then
-  echo 'Usage: sh deploy/helm/check-upgrade.sh KIND_CLUSTER PREVIOUS_IMAGE CANDIDATE_IMAGE' >&2
+if [ "$#" -lt 3 ] || [ "$#" -gt 4 ]; then
+  echo 'Usage: sh deploy/helm/check-upgrade.sh KIND_CLUSTER PREVIOUS_IMAGE CANDIDATE_IMAGE [RENDERER_IMAGE]' >&2
   exit 2
 fi
 
 cluster=$1
 previous=$2
 candidate=$3
+renderer=${4:-}
 postgres=postgres:19-alpine
 root=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 namespace="wrongform-upgrade-$(date +%s)-$$"
@@ -17,6 +18,8 @@ state=$(mktemp -d)
 created=false
 previous_loaded=
 candidate_loaded=
+renderer_loaded=
+pdf_enabled=false
 
 kube() {
   kubectl --kubeconfig "$state/kubeconfig" --namespace "$namespace" "$@"
@@ -34,7 +37,7 @@ cleanup() {
       status=1
     fi
   fi
-  for image in "$previous_loaded" "$candidate_loaded"; do
+  for image in "$previous_loaded" "$candidate_loaded" "$renderer_loaded"; do
     if [ -n "$image" ]; then
       docker image rm -- "$image" >&2 || true
     fi
@@ -74,7 +77,15 @@ docker image tag "$previous_id" "wrongform-upgrade:$namespace-previous"
 previous_loaded="wrongform-upgrade:$namespace-previous"
 docker image tag "$candidate_id" "wrongform-upgrade:$namespace-candidate"
 candidate_loaded="wrongform-upgrade:$namespace-candidate"
-docker image save --platform "$platform" --output "$state/images.tar" -- "$previous_loaded" "$candidate_loaded" "$postgres"
+set -- "$previous_loaded" "$candidate_loaded" "$postgres"
+if [ -n "$renderer" ]; then
+  renderer_id=$(docker image inspect --format '{{.Id}}' -- "$renderer")
+  renderer_loaded="wrongform-upgrade:$namespace-renderer"
+  docker image tag "$renderer_id" "$renderer_loaded"
+  set -- "$@" "$renderer_loaded"
+  pdf_enabled=true
+fi
+docker image save --platform "$platform" --output "$state/images.tar" -- "$@"
 tar -xOf "$state/images.tar" -- manifest.json > "$state/image-manifest.json"
 candidate_configuration=$(jq -er --arg image "$candidate_loaded" '
   [.[] | select(.RepoTags | index($image)) | .Config] |
@@ -166,16 +177,41 @@ test -n "$previous_runtime_id"
 for file in config.json installation-url; do
   kube exec bootstrap -- cat "/var/lib/wrongform/$file" > "$state/$file"
 done
+if [ "$pdf_enabled" = true ]; then
+  jq '.storage.localRoot = "/var/lib/wrongform-files"' "$state/config.json" > "$state/document-config.json"
+  mv -- "$state/document-config.json" "$state/config.json"
+  openssl rand -hex 32 | tr -d '\n' > "$state/renderer-token"
+  kube create secret generic wrongform-renderer --from-file=token="$state/renderer-token" >&2
+  kube apply -f - >&2 <<'YAML'
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: document-files
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests: { storage: 1Gi }
+YAML
+fi
 kube create secret generic wrongform-installation \
   --from-file=config.json="$state/config.json" \
   --from-file=installation-url="$state/installation-url" >&2
 kube delete pod/bootstrap --wait=false >&2
 
 rollout() {
+  image=$1
+  installation=$2
+  set -- --set-string "image=$image" --set-string "installation.existingSecret=$installation"
+  if [ "$pdf_enabled" = true ]; then
+    set -- "$@" --set-string storage.existingClaim=document-files
+  fi
+  if [ "$pdf_enabled" = true ] && [ "$image" = "$candidate_loaded" ]; then
+    set -- "$@" --set renderer.enabled=true --set-string "renderer.image=$renderer_loaded"
+  else
+    set -- "$@" --wait
+  fi
   helm --kubeconfig "$state/kubeconfig" --namespace "$namespace" upgrade --install \
-    wrongform "$root/wrongform" --set-string "image=$1" --set imagePullPolicy=Never \
-    --set-string "installation.existingSecret=$2" \
-    --wait --timeout 150s >&2
+    wrongform "$root/wrongform" --set imagePullPolicy=Never "$@" --timeout 150s >&2
   kube rollout status deployment/wrongform-api --timeout=45s >&2
   kube rollout status deployment/wrongform-worker --timeout=45s >&2
 }
@@ -186,7 +222,7 @@ core_migrations() {
                FROM core.schema_migrations WHERE owner = 'core'"
 }
 
-pod_selector='app.kubernetes.io/instance=wrongform'
+pod_selector='app.kubernetes.io/instance=wrongform,app.kubernetes.io/component in (api,worker)'
 
 describe_rollout_pods() {
   kube get pods -l "$pod_selector" -o json | jq -e --arg image "$1" --arg runtimeId "$2" '
@@ -236,12 +272,13 @@ member_hash=$(docker run --rm -i --network none --platform "$platform" --entrypo
 ' < "$state/member-password")
 test -n "$member_hash"
 kube exec -i postgres -- psql -X --quiet --set=ON_ERROR_STOP=1 --username=wrongform --dbname=wrongform \
-  --set="key_prefix=$key_prefix" --set="key_digest=$key_digest" --set="member_hash=$member_hash" < "$root/upgrade-fixture.sql" >&2
+  --set="key_prefix=$key_prefix" --set="key_digest=$key_digest" --set="member_hash=$member_hash" \
+  --set="pdf_enabled=$pdf_enabled" < "$root/upgrade-fixture.sql" >&2
 kube create secret generic upgrade-fixture --from-file=token="$state/token" --from-file=password="$state/member-password" >&2
 
 kube create configmap upgrade-probe --from-file="$root/upgrade-probe.mjs" \
-  --from-file="$root/upgrade-data-probe.mjs" >&2
-jq -n --arg image "$candidate_loaded" '{
+  --from-file="$root/upgrade-data-probe.mjs" --from-file="$root/upgrade-document-probe.mjs" >&2
+jq -n --arg image "$candidate_loaded" --arg pdfEnabled "$pdf_enabled" '{
   apiVersion: "v1", kind: "Pod", metadata: {name: "upgrade-probe"},
   spec: {
     automountServiceAccountToken: false, restartPolicy: "Never", activeDeadlineSeconds: 420,
@@ -249,6 +286,7 @@ jq -n --arg image "$candidate_loaded" '{
     containers: [{
       name: "probe", image: $image, imagePullPolicy: "Never",
       command: ["node", "/probe/upgrade-probe.mjs"],
+      env: [{name: "WRONGFORM_PROBE_DOCUMENTS", value: $pdfEnabled}],
       readinessProbe: {exec: {command: ["test", "-f", "/tmp/upgrade-ready"]}, periodSeconds: 1},
       volumeMounts: [
         {name: "probe", mountPath: "/probe", readOnly: true},
@@ -277,9 +315,16 @@ done < "$state/previous-pod-names"
 describe_rollout_pods "$candidate_loaded" "$candidate_runtime_id" > "$state/candidate-pods.json"
 
 kube exec upgrade-probe -- touch /tmp/upgrade-finished
-if ! kube wait --for=jsonpath='{.status.phase}'=Succeeded pod/upgrade-probe --timeout=45s >&2; then
+probe_timeout=45s
+if [ "$pdf_enabled" = true ]; then probe_timeout=120s; fi
+probe_exit='{.status.containerStatuses[0].state.terminated.exitCode}'
+if ! kube wait --for="jsonpath=$probe_exit" pod/upgrade-probe --timeout="$probe_timeout" >&2 ||
+  [ "$(kube get pod upgrade-probe -o "jsonpath=$probe_exit")" != 0 ]; then
   kube logs upgrade-probe >&2
   exit 1
+fi
+if [ "$pdf_enabled" = true ]; then
+  kube rollout status deployment/wrongform-renderer --timeout=45s >&2
 fi
 kube logs upgrade-probe > "$state/probe-report.json"
 core_migrations > "$state/migrations-after.json"

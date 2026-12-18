@@ -112,6 +112,15 @@ The script creates a disposable namespace in the selected Kind cluster and loads
 
 The rehearsal verifies two ready API pods and one ready worker on each side of the upgrade. Their runtime image IDs must match the corresponding bootstrap or probe container. After the candidate is ready, the probe checks the saved publication and response and submits a second response through the same link.
 
+For the split-workload document rehearsal, load a renderer image into Docker and provide it as the fourth argument. Run this mode on a single-node Kind cluster with a default storage class so the API and worker can share the fixture's volume. The runtime on that node must support the renderer image's Chromium sandbox.
+
+```sh
+sh deploy/helm/check-upgrade.sh wrongform-upgrade \
+  wrongform:previous wrongform:candidate wrongform-renderer:candidate
+```
+
+The probe checks anonymous request denial, an authenticated draft PNG preview, and a response PDF produced by the worker. It exits unsuccessfully when any of those checks fails. The current worker-only renderer policy leaves the preview and queue calls unavailable from the API. [ADR 1585](../../../docs/adr/1585-restore-document-previews-on-helm.md)
+
 For a release rehearsal, pull the previous and candidate images by full registry digest before running the script. Transfer the tested application image from the candidate's main CI artifact to the release registry. Use the resulting registry digest for the candidate. Pass the same digest references to the rehearsal and the verifier.
 
 ```sh

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
+import { verifyUpgradeDocuments } from './upgrade-document-probe.mjs'
 
 const origin = 'http://wrongform-api:3000'
 const userId = 'usr_00000000000000000000000001'
@@ -14,7 +15,6 @@ async function request(path, status, { token, method = 'GET', body, key, session
   const headers = { Accept: 'application/json', ...session }
   if (token) headers.Authorization = 'Bearer ' + token
   if (key) headers['Idempotency-Key'] = key
-  if (body !== undefined) headers['Content-Type'] = 'application/json'
   if (body !== undefined) headers['Content-Type'] = 'application/json'
   const response = await fetch(origin + path, {
     method, headers, body: body === undefined ? undefined : JSON.stringify(body), redirect: 'error',
@@ -39,12 +39,12 @@ async function signIn(password) {
   const session = hostSession ?? pairs.find(value => value.startsWith('wf_session='))
   const csrf = pairs.find(value => value.startsWith(sessionPrefix + 'wf_csrf='))
   assert.ok(session?.split('=')[1] && csrf?.split('=')[1], 'Password sign-in did not issue both cookies')
-  const cookie = `${session}; ${csrf}`
+  const headers = { Cookie: `${session}; ${csrf}`, Origin: origin,
+    'X-Wf-Csrf': decodeURIComponent(csrf.slice(csrf.indexOf('=') + 1)) }
   await request('/api/v1/session/switch-tenant', 204, {
-    method: 'POST', body: { tenantId }, session: { Cookie: cookie, Origin: origin,
-      'X-Wf-Csrf': decodeURIComponent(csrf.slice(csrf.indexOf('=') + 1)) },
+    method: 'POST', body: { tenantId }, session: headers,
   })
-  return { Cookie: cookie }
+  return headers
 }
 
 async function assertManagementSession(session, formPath, formId) {
@@ -118,7 +118,12 @@ export async function prepareUpgradeData() {
     await assertResponse(token, second, publication, secondValue)
     await assertResponse(token, first, publication, firstValue)
     await assertManagementSession(session, formPath, form.id)
-    await assertManagementSession(await signIn(password), formPath, form.id)
+    const freshSession = await signIn(password)
+    await assertManagementSession(freshSession, formPath, form.id)
+    if (process.env.WRONGFORM_PROBE_DOCUMENTS === 'true') {
+      const { rev } = await request(formPath + '/draft', 200, { session: freshSession })
+      await verifyUpgradeDocuments({ origin, session: freshSession, formPath, draftRev: rev, submissionId: second.submissionId })
+    }
     return { publicationRetained: true, originalResponseRetained: true, responseAcceptedAfterUpgrade: true,
       managementSessionRetained: true, passwordLoginAfterUpgrade: true,
       responseNumbers: [first.number, second.number] }
