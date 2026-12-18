@@ -52,7 +52,12 @@ const helmReport = {
   data: { publicationRetained: true, originalResponseRetained: true, responseAcceptedAfterUpgrade: true, responseNumbers: [1, 2] },
 }
 const helmVerification = { state: 'passed', previous: previousDigest, candidate: candidateDigest, revision: candidate }
-const helmEvidence = { runId: helmRun.id, run: helmRun, report: helmReport, verification: helmVerification }
+const baselineImage = Buffer.from(previousDigest + '\n')
+const baselineAsset = { name: 'wrongform-application-digest.txt', state: 'uploaded', size: baselineImage.length,
+  digest: 'sha256:' + createHash('sha256').update(baselineImage).digest('hex') }
+const baselineRelease = { requestedTag: 'v0.9.0', tag_name: 'v0.9.0', draft: false, published_at: '2026-11-01T10:00:00Z', assets: [baselineAsset] }
+const baseline = { release: baselineRelease, image: baselineImage }
+const helmEvidence = { runId: helmRun.id, run: helmRun, report: helmReport, verification: helmVerification, baseline }
 let temporary: string
 let sdkDirectory: string
 let qualityDirectory: string
@@ -181,7 +186,7 @@ const audit = (workflow_runs: unknown[] = [run], security = phase7, features = p
   sdk = sdkDirectory, quality = qualityDirectory, plugins = pluginDirectory, pades = padesDirectory,
   nativeIos = iosEvidence, candidateSecurityReports = prepareSecurityFixture(),
   capacityEvidence?: { readonly runId: number; readonly run: unknown; readonly report?: unknown },
-  helmUpgradeEvidence?: { readonly runId: number; readonly run: unknown; readonly report?: unknown; readonly verification?: unknown },
+  helmUpgradeEvidence?: Parameters<typeof inspectReadiness>[0]['helmUpgradeEvidence'],
   archiveEvidence: Parameters<typeof inspectReadiness>[0]['offlineArchiveEvidence'] = offlineArchiveEvidence,
   manualEvidence?: unknown) =>
   inspectReadiness({ candidate, repository,
@@ -222,7 +227,8 @@ describe('release candidate readiness', () => {
         undefined, undefined, undefined, { runId: capacityRun.id, run: capacityRun, report: measurement }, helm, archive)
     const passed = auditHelm(helmEvidence)
     expect(passed.automatedAcceptancePassed).toBe(true)
-    expect(passed.helmUpgrade).toMatchObject({ state: 'passed', id: 105, previous: previousDigest, candidate: candidateDigest })
+    expect(passed.helmUpgrade).toMatchObject({ state: 'passed', id: 105, previous: previousDigest, candidate: candidateDigest,
+      baseline: { state: 'passed', tag: 'v0.9.0' } })
     expect(markdownReport(passed)).toContain('[Helm upgrade run 105](https://github.com/ersinkoc/WrongForm/actions/runs/105) · passed')
 
     const otherImage = 'sha256:' + 'd'.repeat(64)
@@ -240,6 +246,24 @@ describe('release candidate readiness', () => {
     }
 
     expect(auditHelm()).toMatchObject({ automatedAcceptancePassed: false, helmUpgrade: { state: 'missing' } })
+    const differentImage = Buffer.from(candidateDigest + '\n')
+    const differentAsset = { ...baselineAsset, digest: 'sha256:' + createHash('sha256').update(differentImage).digest('hex') }
+    const baselines = [
+      [undefined, 'missing'],
+      [{ release: baselineRelease }, 'missing'],
+      [{ ...baseline, release: { ...baselineRelease, draft: true } }, 'invalid'],
+      [{ ...baseline, release: { ...baselineRelease, published_at: null } }, 'invalid'],
+      [{ ...baseline, release: { ...baselineRelease, requestedTag: 'v1.0.0', tag_name: 'v1.0.0' } }, 'invalid'],
+      [{ ...baseline, release: { ...baselineRelease, tag_name: 'v0.8.0' } }, 'mismatch'],
+      [{ ...baseline, release: { ...baselineRelease, assets: [baselineAsset, baselineAsset] } }, 'invalid'],
+      [{ ...baseline, image: differentImage }, 'invalid'],
+      [{ release: { ...baselineRelease, assets: [differentAsset] }, image: differentImage }, 'mismatch'],
+    ] as const
+    for (const [proof, state] of baselines) {
+      expect(auditHelm({ ...helmEvidence, ...(proof ? { baseline: proof } : { baseline: {} }) })).toMatchObject({
+        automatedAcceptancePassed: false, helmUpgrade: { state: 'unbound', baseline: { state } },
+      })
+    }
     const cases = [
       [{ run: { ...helmRun, id: 106 } }, 'mismatch'],
       [{ run: { ...helmRun, path: run.path } }, 'mismatch'],

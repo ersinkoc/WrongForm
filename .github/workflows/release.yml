@@ -15,6 +15,10 @@ on:
         description: Helm upgrade rehearsal run ID for the candidate
         type: string
         required: false
+      helm_baseline_tag:
+        description: Published 0.x release tag for the Helm starting image
+        type: string
+        required: false
       plugin_run:
         description: Manual Plugin compatibility run ID for the candidate (leave empty for automatic lookup)
         type: string
@@ -170,6 +174,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           CAPACITY_RUN: ${{ inputs.capacity_run }}
           HELM_UPGRADE_RUN: ${{ inputs.helm_upgrade_run }}
+          HELM_BASELINE_TAG: ${{ inputs.helm_baseline_tag }}
         run: |
           download_manual() {
             local id=$1 name=$2 workflow=$3 artifact=$4 fallback=${5:-} run
@@ -194,6 +199,10 @@ jobs:
           download_manual "$CAPACITY_RUN" capacity installation-capacity.yml \
             wrongform-installation-capacity-full wrongform-installation-capacity-smoke
           download_manual "$HELM_UPGRADE_RUN" helm helm-upgrade.yml wrongform-helm-upgrade
+          if [[ -f "$RUNNER_TEMP/helm/helm-upgrade.json" && -n "$HELM_BASELINE_TAG" ]]; then
+            bash tooling/ci/download-helm-baseline.sh "$GITHUB_REPOSITORY" "$HELM_BASELINE_TAG" "$RUNNER_TEMP/helm" ||
+              printf 'Published Helm baseline evidence unavailable.\n'
+          fi
       - name: Check candidate evidence
         id: readiness
         shell: bash

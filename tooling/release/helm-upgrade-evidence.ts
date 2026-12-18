@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { v } from '@oxog/vld'
 
@@ -6,6 +7,12 @@ const reference = v.string().regex(/^[^\s@]+@sha256:[0-9a-f]{64}$/u)
 const commit = v.string().regex(/^[0-9a-f]{40}$/u)
 const expectedImages = v.strictObject({ previous: reference, candidate: reference, commit })
 const verifiedImages = v.object({ state: v.literal('passed'), previous: reference, candidate: reference, revision: commit })
+const baselineTag = v.string().regex(/^v?0\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$/u)
+const baselineRelease = v.object({
+  requestedTag: baselineTag, tag_name: baselineTag, draft: v.literal(false),
+  published_at: v.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/u),
+  assets: v.array(v.object({ name: v.string(), state: v.string(), size: v.number(), digest: v.unknown() })),
+})
 const identifier = v.string().regex(/^\S+$/u)
 const count = v.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER)
 const image = v.strictObject({
@@ -23,6 +30,28 @@ const evidence = v.strictObject({
   data: v.strictObject({ publicationRetained: v.boolean(), originalResponseRetained: v.boolean(),
     responseAcceptedAfterUpgrade: v.boolean(), responseNumbers: v.array(count) }),
 })
+
+export interface HelmBaselineEvidence {
+  readonly release?: unknown
+  readonly image?: Buffer | null | undefined
+}
+
+export function inspectHelmBaseline(input: HelmBaselineEvidence | undefined, previous: string) {
+  if (input?.release === undefined || input.image === undefined) return { state: 'missing' as const }
+  const parsed = baselineRelease.safeParse(input.release)
+  const invalid = { state: 'invalid' as const }
+  if (!parsed.success || !input.image || input.image.length > 1024) return invalid
+  const release = parsed.data
+  const tag = release.tag_name
+  if (tag !== release.requestedTag) return { state: 'mismatch' as const, tag }
+  const assets = release.assets.filter(asset => asset.name === 'wrongform-application-digest.txt')
+  const asset = assets[0]
+  if (assets.length !== 1 || asset?.state !== 'uploaded' || asset.size !== input.image.length ||
+    asset.digest !== 'sha256:' + createHash('sha256').update(input.image).digest('hex')) return invalid
+  const pinned = reference.safeParse(input.image.toString('utf8').replace(/\r?\n$/u, ''))
+  if (!pinned.success) return invalid
+  return pinned.data === previous ? { state: 'passed' as const, tag } : { state: 'mismatch' as const, tag }
+}
 
 function matchesRollout(pods: readonly v.infer<typeof pod>[], runtimeId: string | undefined) {
   return pods.filter(pod => pod.role === 'api').length === 2 &&

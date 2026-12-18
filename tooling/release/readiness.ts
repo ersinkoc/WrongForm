@@ -4,7 +4,8 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { v } from '@oxog/vld'
 import { inspectCapacityEvidence } from './capacity-evidence.ts'
-import { recheckHelmUpgradeEvidence } from './helm-upgrade-evidence.ts'
+import { inspectHelmBaseline, recheckHelmUpgradeEvidence } from './helm-upgrade-evidence.ts'
+import type { HelmBaselineEvidence } from './helm-upgrade-evidence.ts'
 import { verifyLinuxBrowserEvidence } from './linux-browser-evidence.ts'
 import { verifyOfflineArchiveEvidence } from './offline-archive-evidence.ts'
 import type { OfflineArchiveEvidence } from './offline-archive-evidence.ts'
@@ -103,7 +104,7 @@ interface ReadinessInput {
   readonly candidateSecurityReports?: CandidateSecurityReports
   readonly pluginEvidence?: { readonly directory: string; readonly inventory: PluginInventory; readonly manualRun?: ManualEvidence }
   readonly capacityEvidence?: ManualEvidence
-  readonly helmUpgradeEvidence?: ManualEvidence & { readonly verification?: unknown }
+  readonly helmUpgradeEvidence?: ManualEvidence & { readonly verification?: unknown; readonly baseline?: HelmBaselineEvidence }
   readonly offlineArchiveEvidence?: OfflineArchiveEvidence
   readonly manualEvidence?: unknown
 }
@@ -209,7 +210,8 @@ function checkHelmUpgrade(candidate: string, repository: string, input: Readines
   if (report.configurationDigest !== expectedConfigurationDigest) {
     return { ...run, ...report, state: 'mismatch' as const, expectedConfigurationDigest }
   }
-  return { ...run, ...report }
+  const baseline = inspectHelmBaseline(input.baseline, report.previous)
+  return { ...run, ...report, baseline, state: baseline.state === 'passed' ? 'passed' as const : 'unbound' as const }
 }
 
 function checkOperatorEvidence(input: unknown, candidate: string, runId: number | undefined, padesDirectory: string | undefined) {
@@ -310,6 +312,8 @@ export function markdownReport(report: ReadinessReport): string {
     ] : []),
     `- ${helmRun} · ${helmUpgrade.state}`,
     ...(helmUpgrade.state === 'passed' ? [`  - \`${helmUpgrade.previous}\` → \`${helmUpgrade.candidate}\``] : []),
+    ...('baseline' in helmUpgrade ? [`  - Published 0.x baseline · ${helmUpgrade.baseline.state}${
+      'tag' in helmUpgrade.baseline ? ' · ' + helmUpgrade.baseline.tag : ''}`] : []),
     ...('expectedConfigurationDigest' in helmUpgrade
       ? [`  - Upgrade image \`${helmUpgrade.configurationDigest}\` · tested CI image \`${helmUpgrade.expectedConfigurationDigest}\``] : []),
     `- Candidate security reports · ${report.securityReports.passed ? 'passed' : 'open'}`,
@@ -401,7 +405,11 @@ function main(args: readonly string[]) {
     ...(pluginDirectory && { pluginEvidence: { directory: pluginDirectory, inventory: readPluginInventory(candidate),
       ...(pluginRun && { manualRun: pluginRun }) } }),
     ...(capacityEvidence && { capacityEvidence }),
-    ...(helmDirectory && helmEvidence && { helmUpgradeEvidence: { ...helmEvidence, verification: loadEvidence(join(helmDirectory, 'verification.json')) } }),
+    ...(helmDirectory && helmEvidence && { helmUpgradeEvidence: { ...helmEvidence,
+      verification: loadEvidence(join(helmDirectory, 'verification.json')),
+      baseline: { release: loadEvidence(join(helmDirectory, 'baseline-release.json')),
+        image: loadEvidenceBytes(join(helmDirectory, 'wrongform-application-digest.txt')) },
+    } }),
     ...(archiveDirectory && { offlineArchiveEvidence: { report: loadEvidence(join(archiveDirectory, 'wrongform-archive-rehearsal.json')),
       ...(archiveSbom !== undefined && { sbom: archiveSbom }) } }),
   })
