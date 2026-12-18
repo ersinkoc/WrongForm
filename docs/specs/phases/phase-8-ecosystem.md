@@ -757,9 +757,31 @@ WFX referansı, `05`'teki grameri, standart işlev imzalarını, operatör önce
 - Dosyalar: `plugins/notify-teams/*`, bildirim worker'ı ve iş akışı ayarları
 - Kabul kriterleri: Microsoft’un imzalı tetikleyicisi kayıt referanslarını alır. Yönlendirme ve sağlayıcı hatası güvenli biçimde işlenir. Olay teslimi açık kuruluş ayarına, iş akışı teslimi ise güncel yayıncı yetkisine bağlıdır.
 
+### P8-T10e — Google Sheets satır yazımını tekrar denemeye dayanıklı yap
+- [x] Durum
+- Bağımlılık: P8-T00
+- Referans: §2.7, ADR 1459
+- Dosyalar: `plugins/sheets-google` satır taşıması ve protokol testleri
+- Kabul kriterleri: Satır ve benzersiz sağlayıcı üstverisi tek atomik istekte oluşur. Kayıp yanıt veya oran sınırından sonraki deneme aynı yanıt satırını günceller. Farklı yanıt ya da sayfadaki üstveri yazımı engeller. Metin formüle çevrilmeden yazılır ve sağlayıcı hataları aktarım değerlerini veya erişim anahtarını içermez.
+- Doğrulama: Altı yerel protokol testi atomik yazımı, kayıp yanıt ve 429 sonrasındaki güncellemeyi, eşzamanlı oluşturmayı, yanlış yanıt veya sayfa eşleşmesini ve bozuk sağlayıcı yanıtını denetledi. Derlenmiş istemci, yerel HTTP sunucusunda bağlantı kopması ve 429 sonrasında yalnız bir fiziksel satır oluşturdu.
+
+### P8-T10f — Kuruluşun Google Sheets OAuth bağlantısını yönet
+- [ ] Durum
+- Bağımlılık: P8-T10e
+- Referans: §2.7
+- İş: Kuruluş yöneticisi yetkili Google hesabını bağlar ve ayrılmış hedef dosyayı seçer. Erişim ve yenileme kanıtları sunucuda kuruluş kapsamında kalır.
+- Kabul kriterleri: Yanlış kuruluş veya doğrulanamayan yetkilendirme bağlantı oluşturmaz. Geçerli bağlantı seçilen dosyaya erişir ve belirteç süresi dolduğunda güncellenir.
+
+### P8-T10g — Yanıt olaylarından Google Sheets aktarımını çalıştır
+- [ ] Durum
+- Bağımlılık: P8-T10f
+- Referans: §2.7, ADR 1459
+- İş: Formun sayfa ve kolon eşlemesini yönet. Yeni ve güncellenen yanıtları aynı kalıcı satır kimliğiyle aktar.
+- Kabul kriterleri: Yalnız etkin form eşlemesi ve seçili kuruluşun bağlantısı kullanılır. HTTP 429 sonrasında aktarım devam eder ve yanlış veya yinelenen satır oluşmaz. Kuruluş yöneticisi eşlemeyi arayüzden oluşturup sınayabilir.
+
 ### P8-T10 — Slack, Teams, Google Sheets
 - [ ] Durum
-- Bağımlılık: P8-T10c, P8-T10d
+- Bağımlılık: P8-T10c, P8-T10d, P8-T10g
 - Referans: §2.7
 - Dosyalar: `plugins/notify-slack/*`, `plugins/notify-teams/*`, `plugins/sheets-google/*`
 - İş: kanallar, OAuth bağlantısı ve eşleme, senkron.
