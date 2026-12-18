@@ -31,6 +31,10 @@ async function openIdentity(secret: string | null, signal: AbortSignal) {
 }
 
 export default defineServer(ctx => {
+  ctx.tenantSecretValidators.register('identity', async (value, signal) => {
+    try { await openIdentity(value, signal) } catch { signal.throwIfAborted(); return false }
+    return true
+  })
   ctx.signingProviders.register({
     name: 'pades-local',
     configSchema: localSigningConfig,

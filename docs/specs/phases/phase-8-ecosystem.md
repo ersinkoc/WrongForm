@@ -691,7 +691,7 @@ CI, derlenmiş siteyi bir alt dizinde tarayıcıyla açar. Her iki dilde rehber,
 
 ### P8-T07 — E-imza
 - [ ] Durum
-- Bağımlılık: P8-T07i, P8-T07j, P8-T07k, P8-T07l
+- Bağımlılık: P8-T07i, P8-T07j, P8-T07k, P8-T07l, P8-T07m
 - Referans: §2.5
 - Dosyalar: `packages/plugin-sdk/src/providers.ts`, `plugins/signing-pades/*`, belge şablonu ayarı, doğrulama sayfası genişletmesi
 - İş: registry, PAdES-B-B ve B-T, görünür imza alanı, doğrulama sayfasında imza bilgisi.
@@ -784,6 +784,14 @@ CI, derlenmiş siteyi bir alt dizinde tarayıcıyla açar. Her iki dilde rehber,
 - Dosyalar: PAdES artefakt denetleyicisi, Reader inceleme kaydı testleri ve işletim kılavuzu
 - Kabul kriterleri: İnceleme zamanı iki imzalayan sertifikasının ve zaman damgası yetkilisi sertifikasının geçerlilik aralığında olmalıdır. Ayrıştırılamayan sertifika Reader kaydını geçersiz kılar. Otomatik PDF paketi inceleme kaydı olmadan denetlenebilir.
 - Doğrulama: 38 odaklı sürüm ve kanıt testi geçti. `0e5dd343` adayının GitHub paketinde Poppler iki imzalı PDF'yi kabul etti ve değiştirilmiş iki kopyayı reddetti. Aynı pakete bağlı sentetik süre sonu kaydı Reader denetimini geçemedi. Gerçek Reader incelemesi P8-T07 kapsamında açık. [Aday CI koşusu](https://github.com/ersinkoc/WrongForm/actions/runs/50334428120)
+
+### P8-T07m — PDF imza kimliğini kaydetmeden doğrula
+- [x] Durum
+- Bağımlılık: P8-T07f
+- Referans: §2.5, `06`, `07 §4.3`, ADR 1406, ADR 1560
+- Dosyalar: eklenti sır SDK'sı, çekirdek servis kaydı, tenant sır yazma ucu, yerel PAdES sağlayıcısı, ayarlar ekranı ve testler
+- Kabul kriterleri: Hatalı parola veya desteklenmeyen PKCS#12 arşivi kaydı engeller. Önceki kimlik ve denetim kayıtları korunur. Doğru kimlik saklanır ve sonraki PDF'yi imzalar. Eklenti yalnız kendi tanımlı tenant sırrı için doğrulayıcı kaydedebilir.
+- Doğrulama: Dokuz hedefli test, tarayıcıda tekrar deneme, imzalayıcı eklenti uygunluk denetimi ve üç SDK arşivinin bağımsız tüketici testleri geçti. PostgreSQL provasında iki reddedilen yüklemeden sonra eski kimlik PDF'yi imzaladı ve `pdfsig` imzayı doğruladı. Denetim kuyruğunda yalnız başarılı yüklemenin olayı kaldı.
 
 ### P8-T08 — `locale-ee`
 - [x] Durum

@@ -516,6 +516,8 @@ Yerleşik MCP eklentisinin `mcp.streamable-http` servisi `McpTransport` tipini u
 
 `secrets.get`, onaylanmış `secrets` izniyle eklentinin manifestinde tanımlı sırları okur. Platform sırrı her zaman eklentinin platform kaydından okunur ve `tenantId` almaz. Tenant sırrı etkin tenant kapsamını kullanır. İsteğe bağlı `tenantId` bu kapsamla eşleşir. Tanımlı fakat henüz yazılmamış sır `null` döner.
 
+`tenantSecretValidators.register(name, validate)` yalnız kurulum sırasında, onaylanmış `secrets` iznine ve aynı eklentinin manifestinde belirtilen tenant sırrına bağlı olarak kaydedilir. Doğrulayıcı önerilen değeri ve isteğin iptal sinyalini alır. Değeri kabul ederse `true` döndürür. Değer veya hata ayrıntısı yanıta ya da denetim olayına yazılmaz. [ADR 1560](../adr/1560-validate-the-pdf-signing-identity-before-storage.md)
+
 `config.platform()` kuruluma verilen eklenti konfigürasyonunu okur. `config.forTenant(tenantId)` etkin tenant kapsamını gerektirir ve her çağrıda PostgreSQL'deki geçerli ayarı okur. `both` kapsamındaki tenant değerleri platform girdisinin üst düzey alanlarını ezer. Her iki görünüm vld ile doğrulanır ve varsayılan değerleri alır. Tenant yazımı doğrulamadan sonra ham JSON girdisini saklar. Bkz. [ADR 1273](../adr/1273-read-tenant-plugin-settings-from-postgres.md).
 
 Tenant etkinliği, saklanan tercihin yanı sıra hazır bir platform kurulumu ve aynı tenant'ta etkin bağımlılık zinciri gerektirir. Sunucu kayıtları, hook, HTTP, istemci paketleri, event ve iş yürütmesi bu etkinliği kullanır. Platform güncellemesi sırasında etkisiz kalan bir tercih korunur. Yönetim olayları ayar ve sır değerlerini taşımaz.
@@ -608,7 +610,7 @@ Engine'in salt okunur `standardFunctions` kataloğu hem `@wrongform/plugin-sdk` 
 | `identity:totp` | Çekirdek MFA sağlayıcısı için oturuma bağlı TOTP kaydı ve doğrulaması |
 | `identity:magic-links` | Çekirdek birincil sağlayıcısı için tek kullanımlık giriş bağlantısı üretme ve doğrulama |
 | `jobs` | İş tanımlamak |
-| `secrets` | Manifest'te tanımlı sırları okumak |
+| `secrets` | Manifest'te tanımlı sırları okumak ve tanımlı tenant sırlarına doğrulayıcı kaydetmek |
 | `audit:capture` | Çekirdek olaylarının denetim kaydını açmak (sadece doğrulanmış ve onaylı `trust: core`) |
 | `webhooks:deliver` | Genel HTTPS webhook taşıması (yalnız `webhooks` çekirdek eklentisi) |
 | `tenants:iterate` | Tenant bağlamı dışında çalışıp tenant'lar arasında gezinmek (sadece `trust: core`) |

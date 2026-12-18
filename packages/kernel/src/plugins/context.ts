@@ -89,6 +89,7 @@ interface ServerContext extends Readonly<Partial<Record<StandardRegistryName, Re
   readonly webhookTransport?: PluginWebhookTransport
   readonly jobs?: PluginJobContext
   readonly secrets?: PluginSecretContext
+  readonly tenantSecretValidators?: PluginServerContext['tenantSecretValidators']
   readonly config?: PluginConfigContext
   readonly kv?: PluginKvContext
   readonly authProviders?: { register<Config>(definition: AuthProviderDef<Config>): void }
@@ -346,6 +347,21 @@ export function createServerContext(
       const value = await configurations.forTenant(id, tenantId)
       requireActive()
       return value
+    },
+  } : undefined
+  const canValidateTenantSecrets = allows('secrets') && declaredSecrets.some(entry => entry.scope === 'tenant')
+  const tenantSecretValidators: PluginServerContext['tenantSecretValidators'] | undefined = canValidateTenantSecrets ? {
+    register(name, validate) {
+      requireSetup()
+      if (!declaredSecrets.some(entry => entry.name === name && entry.scope === 'tenant')) {
+        throw new WfError('plugin.permission_denied', 'Validation requires a declared tenant secret')
+      }
+      services.registerTenantSecretValidator(id, name, async (value, signal) => {
+        requireActive()
+        const valid = await validate(value, signal)
+        requireActive()
+        return valid
+      })
     },
   } : undefined
   const secretFacade: PluginSecretContext | undefined = secrets && requests && declaredSecrets.length > 0 && allows('secrets') ? {
@@ -679,6 +695,7 @@ export function createServerContext(
     ...(httpFacade ? { http: Object.freeze(httpFacade) } : {}),
     ...(jobFacade ? { jobs: Object.freeze(jobFacade) } : {}),
     ...(secretFacade ? { secrets: Object.freeze(secretFacade) } : {}),
+    ...(tenantSecretValidators ? { tenantSecretValidators: Object.freeze(tenantSecretValidators) } : {}),
     ...(configFacade ? { config: Object.freeze(configFacade) } : {}),
     ...(kvFacade ? { kv: Object.freeze(kvFacade) } : {}),
     ...(manifest.contributes.includes('locales') ? {

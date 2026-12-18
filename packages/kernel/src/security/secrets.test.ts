@@ -69,11 +69,33 @@ function fixture(approved = true) {
       name, label: { en: name }, scope: index === 0 ? 'tenant' : 'platform',
     })),
   })
-  const session = createServerContext(manifest, createRegistryCatalog(() => new Set()), new ServiceRegistry(), {
+  const services = new ServiceRegistry()
+  const session = createServerContext(manifest, createRegistryCatalog(() => new Set()), services, {
     secrets: store, requests, approvedPermissions: new Set(approved ? ['secrets'] : []),
   })
-  return { store, session, requests, withPlatform, withTenant, query }
+  return { store, session, services, requests, withPlatform, withTenant, query }
 }
+
+test('registers validators only for the owning plugin’s declared tenant secret', async () => {
+  const { session, services } = fixture()
+  const { register } = session.context.tenantSecretValidators ?? expect.unreachable('Expected a secret validator facade')
+  const validate = vi.fn((value: string) => value === 'synthetic secret')
+  const denied = expect.objectContaining({ code: 'plugin.permission_denied' })
+  expect(() => register('undeclared', validate)).toThrow(denied)
+  expect(() => register('signingKey', validate)).toThrow(denied)
+  register(address.name, validate)
+  expect(() => register(address.name, validate)).toThrow(expect.objectContaining({ code: 'plugin.duplicate_secret_validator' }))
+  session.seal()
+  const registered = services.tenantSecretValidator(owner, address.name) ?? expect.unreachable('Expected the registered validator')
+  const signal = new AbortController().signal
+  await expect(registered('synthetic secret', signal)).resolves.toBe(true)
+  expect(validate).toHaveBeenCalledExactlyOnceWith('synthetic secret', signal)
+  expect(services.tenantSecretValidator('another-plugin', address.name)).toBeUndefined()
+  session.revoke()
+  await expect(registered('synthetic secret', signal)).rejects.toThrow(denied)
+  services.unregisterPlugin(owner)
+  expect(services.tenantSecretValidator(owner, address.name)).toBeUndefined()
+})
 
 test('routes approved secrets to explicit tenant and owner filters and revokes cached access', async () => {
   const { session, requests, query, withTenant, withPlatform } = fixture()

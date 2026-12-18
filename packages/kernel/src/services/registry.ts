@@ -1,4 +1,4 @@
-import type { PluginWebhookSender } from '@wrongform/plugin-sdk'
+import type { PluginWebhookSender, TenantSecretValidator } from '@wrongform/plugin-sdk'
 import { WfError } from '../errors.js'
 
 interface Service {
@@ -8,6 +8,7 @@ interface Service {
 
 export class ServiceRegistry {
   readonly #services = new Map<string, Service>()
+  readonly #tenantSecretValidators = new Map<string, Map<string, TenantSecretValidator>>()
   #webhookSender: PluginWebhookSender | undefined
 
   registerWebhookSender(sender: PluginWebhookSender): void {
@@ -32,8 +33,20 @@ export class ServiceRegistry {
     return service.implementation
   }
 
+  registerTenantSecretValidator(pluginId: string, name: string, validate: TenantSecretValidator): void {
+    const validators = this.#tenantSecretValidators.get(pluginId) ?? new Map<string, TenantSecretValidator>()
+    if (validators.has(name)) throw new WfError('plugin.duplicate_secret_validator', 'A validator is already registered for this secret')
+    validators.set(name, validate)
+    this.#tenantSecretValidators.set(pluginId, validators)
+  }
+
+  tenantSecretValidator(pluginId: string, name: string): TenantSecretValidator | undefined {
+    return this.#tenantSecretValidators.get(pluginId)?.get(name)
+  }
+
   unregisterPlugin(pluginId: string): void {
     if (pluginId === 'webhooks') this.#webhookSender = undefined
+    this.#tenantSecretValidators.delete(pluginId)
     for (const [name, service] of this.#services) {
       if (service.pluginId === pluginId) this.#services.delete(name)
     }

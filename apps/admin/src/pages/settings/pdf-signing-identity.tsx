@@ -1,3 +1,4 @@
+import { WrongformApiError } from '@wrongform/sdk'
 import { Button, Field, Input } from '@wrongform/ui'
 import { useState } from 'react'
 import { RequestError, useAction, useApi } from '../../api.js'
@@ -11,12 +12,14 @@ const labels = {
     upload: 'Upload certificate', replace: 'Replace certificate', activate: 'Manage activation',
     help: 'Choose a .p12 or .pfx file with its private key. The file and password are stored in the organization’s secret vault.',
     limit: 'Choose a PKCS#12 file between 1 byte and 44 KiB.',
+    invalid: 'Check that the certificate file and password are correct.',
   },
   tr: {
     file: 'PKCS#12 sertifikası', password: 'Sertifika parolası', save: 'İmza sertifikasını kaydet',
     upload: 'Sertifika yükle', replace: 'Sertifikayı değiştir', activate: 'Etkinleştirmeyi yönet',
     help: 'Özel anahtarı içeren bir .p12 veya .pfx dosyası seçin. Dosya ve parola kuruluşun sır kasasında saklanır.',
     limit: 'Boyutu 44 KiB’ı aşmayan, boş olmayan bir PKCS#12 dosyası seçin.',
+    invalid: 'Sertifika dosyasını ve parolasını kontrol edin.',
   },
 } as const
 
@@ -51,7 +54,9 @@ export function PdfSigningIdentity({ done }: { readonly done: () => void }) {
       accept=".p12,.pfx,application/x-pkcs12" required disabled={action.busy} onChange={event => setPicked(event.currentTarget.files?.[0])} />}</Field>
     <Field label={copy.password} required>{control => <Input {...control} name="password" type="password" autoComplete="new-password"
       maxLength={256} required disabled={action.busy} />}</Field>
-    <RequestError error={action.error} />
+    {action.error instanceof WrongformApiError && action.error.code === 'validation.plugin_secret'
+      ? <p role="alert" className="m-0 text-sm text-(--wf-color-danger)">{copy.invalid}</p>
+      : <RequestError error={action.error} />}
     <Button className="justify-self-start" type="submit" disabled={!picked || invalidFile || action.busy}>{copy.save}</Button>
   </form>
 }

@@ -12,7 +12,7 @@ import type {
   ClamAvScan, ExportDeflate, ExportFormatDef, KmsProviderDef, NotifyChannelDef, PaymentProviderDef, PdfElementDef, PdfLayoutDef, PdfOverlayDef,
   PdfRendererDef, PdfRendererTransport, ScannerDef, SigningProviderDef, StorageAdapterDef, StorageDriver,
 } from './providers.js'
-import type { PluginSecretContext } from './secrets.js'
+import type { PluginSecretContext, TenantSecretValidator } from './secrets.js'
 import type { LocaleRegistry, PluginSetup } from './types.js'
 import type { WorkflowStepDef, WorkflowTriggerDef } from './workflow.js'
 
@@ -21,6 +21,7 @@ export interface ServerContext<Config = unknown> extends FormContributionRegistr
   readonly log: PluginLogger
   readonly config: PluginConfigContext<Config>
   readonly secrets: PluginSecretContext
+  readonly tenantSecretValidators: { register(name: string, validate: TenantSecretValidator): void }
   readonly kv: PluginKvContext
   readonly events: PluginEventContext
   readonly audit: PluginAuditContext

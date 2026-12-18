@@ -27,6 +27,7 @@ test('uploads a file and password through the write-only plugin secret form', as
     expect(path).toBe('/api/v1/plugins/signing-pades/secrets/identity')
     expect(init?.method).toBe('PUT')
     secretWrites.push(JSON.parse(String(init?.body)))
+    if (secretWrites.length === 1) return Response.json({ code: 'validation.plugin_secret' }, { status: 422 })
     return new Response(null, { status: 204 })
   })
   const host = document.createElement('div')
@@ -46,8 +47,12 @@ test('uploads a file and password through the write-only plugin secret form', as
     certificate.dispatchEvent(new Event('change', { bubbles: true }))
     await page.getByLabelText(/^Certificate password/u).fill('Test credential')
     await page.getByRole('button', { name: 'Save signing certificate' }).click()
+    await expect.element(page.getByRole('alert')).toHaveTextContent('Check that the certificate file and password are correct.')
+    await page.getByLabelText(/^Certificate password/u).fill('Correct credential')
+    await page.getByRole('button', { name: 'Save signing certificate' }).click()
     await expect.element(page.getByRole('dialog')).not.toBeInTheDocument()
-    expect(secretWrites).toEqual([{ value: JSON.stringify({ pkcs12: 'MIISNA==', password: 'Test credential' }) }])
+    expect(secretWrites).toEqual(['Test credential', 'Correct credential'].map(password =>
+      ({ value: JSON.stringify({ pkcs12: 'MIISNA==', password }) })))
     await expect.element(page.getByLabelText(/^Certificate password/u)).not.toBeInTheDocument()
   } finally { root.unmount(); host.remove(); vi.unstubAllGlobals() }
 })

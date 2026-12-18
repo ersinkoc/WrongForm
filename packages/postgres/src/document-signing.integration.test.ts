@@ -175,11 +175,22 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('pins the signing polic
       const value = JSON.stringify({ pkcs12, password })
       await secrets.put({ tenantId: null, owner: localSignerId, name: 'identity' }, value)
       await expect(worker.handle({ tenantId, documentId: missingIdentity }, signal)).rejects.toThrow('Signing identity is not configured')
-      const saved = await app.fetch(new Request(publicUrl + pluginPath + '/secrets/identity', {
+      const saveIdentity = (value: string) => app.fetch(new Request(publicUrl + pluginPath + '/secrets/identity', {
         method: 'PUT', body: JSON.stringify({ value }), headers: { cookie, origin: publicUrl, 'x-wf-csrf': csrfToken,
           'content-type': 'application/json', 'idempotency-key': randomUUID() },
       }))
-      expect(saved.status).toBe(204)
+      expect((await saveIdentity(value)).status).toBe(204)
+      for (const invalid of [{ pkcs12, password: 'Incorrect synthetic password' }, { pkcs12: 'AA==', password }]) {
+        const rejected = await saveIdentity(JSON.stringify(invalid))
+        expect(rejected.status).toBe(422)
+        const problem = await rejected.json()
+        expect(problem).toMatchObject({ code: 'validation.plugin_secret' })
+        expect(JSON.stringify(problem)).not.toContain(invalid.password)
+      }
+      expect(await secrets.get({ tenantId, owner: localSignerId, name: 'identity' })).toBe(value)
+      expect(await pool.query(
+        "SELECT payload->'data' AS data FROM core.outbox WHERE tenant_id = $1 AND type = 'plugin.secret_updated'", [tenantId],
+      )).toEqual([{ data: { pluginId: localSignerId, version: manifest.version } }])
       const configured = await app.fetch(new Request(publicUrl + pluginPath, { headers: { cookie } }))
       expect(await configured.json()).toMatchObject({ enabled: true, secrets: [{ name: 'identity', configured: true }] })
       await worker.handle({ tenantId, documentId: signedLocally }, signal)

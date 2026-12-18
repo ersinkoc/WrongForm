@@ -432,6 +432,8 @@ Yönetim denetim ekranı eylem, aktör türü ve kimliği, kayıt türü ve kiml
 
 `PUT /api/v1/plugins/:id/secrets/:name`, `{ value }` alır ve `204` döner. Yalnız hazır eklentinin izin verilen tenant sırları yazılabilir. Listede sır içeriği yer almaz. Tenant yazımları ve `plugin.enabled`, `plugin.disabled`, `plugin.config_updated`, `plugin.secret_updated` olayları aynı transaction'da işlenir.
 
+Yazma denetleyicisi kayıtlıysa API önce güncel kuruluş yetkisini ve eklenti kurulumunu doğrular. Sır doğrulaması yazma transaction'ı dışında yapılır. Kabul edilmeyen değer `422 validation.plugin_secret` döndürür. Kurulum ya da doğrulayıcı değişirse işlem yeniden denenebilir bir çakışma döndürür. Başarılı doğrulama sonrasında yetki tekrar denetlenir ve sır ile güncelleme olayı birlikte yazılır. [ADR 1560](../adr/1560-validate-the-pdf-signing-identity-before-storage.md)
+
 Eklenti ayrıntısı GET ve başarılı PATCH, güncel tenant gösterimi için güçlü `ETag` döndürür. PATCH `If-Match` verilmişse transaction içinde doğrular. Yönetim uygulaması ayrıntıda alınan etiketi gönderir ve eski gösterimde `409 conflict.stale` alır. Yönetim formu JSON Schema'nın basit özellikleri için tipli alanlar, bileşik değerler için JSON girişi gösterir. Tam JSON görünümü de düzenlenebilir. Varsayılanlar ve devralınan değerler açık bir tenant girdisi eklenene kadar saklanmaz. Sırlar ayrı formdan yazılır ve yeniden açıldığında giriş boştur.
 
 `GET /api/v1/tenant`, etkin tenant için `{ id, slug, name, status, planId, createdAt, updatedAt, settings: { locale, timezone, branding: { primary, primaryContrast } } }` döner. Eksik veya geçersiz eski genel ayarlar için `en`, `UTC` ve her renk için `null` döner. `null`, varsayılan tema rengini kullanır.
