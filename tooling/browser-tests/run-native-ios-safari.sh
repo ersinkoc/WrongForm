@@ -11,6 +11,25 @@ has_runtime() {
   ' >/dev/null
 }
 
+install_runtime() (
+  local download_log status
+  if has_runtime; then return 0; fi
+  download_log=$(mktemp "${TMPDIR:-/tmp}/wrongform-ios-download.XXXXXX")
+  trap 'rm -f -- "$download_log"' EXIT
+
+  if xcodebuild -downloadPlatform iOS -buildVersion 16.0 2>&1 | tee "$download_log"; then
+    has_runtime
+    return
+  else
+    status=$?
+  fi
+  if ! grep -Eq 'Error Domain=NSURLErrorDomain Code=-1001([^0-9]|$)' "$download_log"; then return "$status"; fi
+  if has_runtime; then return 0; fi
+  printf 'The iOS 16.0 runtime download timed out. Retrying once.\n' >&2
+  xcodebuild -downloadPlatform iOS -buildVersion 16.0
+  has_runtime
+)
+
 wait_for_booted_device() {
   local device_id=$1 attempt remaining query_timeout deadline=$((SECONDS + 180))
   for ((attempt = 0; attempt < 60; attempt++)); do
@@ -81,10 +100,7 @@ capture_simulator_state() {
 }
 
 if [[ $report == --install-runtime ]]; then
-  if ! has_runtime; then
-    xcodebuild -downloadPlatform iOS -buildVersion 16.0
-  fi
-  has_runtime
+  install_runtime
   exit
 fi
 

@@ -5548,6 +5548,16 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Tamamlanan karakter komutları alanı eksik veya hatalı bırakırsa masaüstü Safari kontrolü yeniden bulur, temizler ve metni tek komutla yazar. İkinci tamamlanan komut da beklenen değeri vermezse prova başarısız olur. Yanıtsız komut, tek komutla başlayan alanlar, iPhone ve Firefox için mevcut davranış korunur.
 - Doğrulama: Intel Safari koşusu formun e-posta alanında iki karakter denemesinden sonra durdu. İki komut testi önce başarısız oldu. Düzeltmeden sonra 87 WebDriver testi geçti. Yeni Intel Safari sonucu ana dal koşusundan izlenir.
 
+### P7-T16ik — iOS 16.0 indirme zaman aşımını bir kez yeniden dene
+
+- [x] Durum
+- Bağımlılık: P7-T16gr
+- Referans: `00 §6`, `02 §9`, ADR 1294, ADR 1569
+- Dosyalar: `tooling/browser-tests/run-native-ios-safari{.sh,.test.ts}`
+- Kabul kriterleri: Var olan çalışma ortamı indirilmez. Yalnız Xcode indirmesinin `NSURLErrorDomain -1001` hatasında, çalışma ortamı hâlâ yoksa aynı sürüm bir kez yeniden istenir. Kurulum başarıyla bittiğinde ortam kullanılabilir olmalıdır. Diğer kurulum hataları ve başarısız ikinci deneme koşuyu durdurur.
+- GitHub gözlemi: `67467893` koşusu Apple indirmesinde %17,5 seviyesinde bu hata ile durdu. Form provası başlamadı. [Koşu](https://github.com/ersinkoc/WrongForm/actions/runs/50361920520)
+- Yerel doğrulama: 31 simülatör betiği testi geçti. Kurulum testleri mevcut ortamı, başarıyı, bir kez toparlanan zaman aşımını, zaman aşımına rağmen hazır ortamı, ikinci başarısız denemeyi, farklı kurulum hatasını ve kullanılamayan ortamı ayrı ayrı denetledi.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.

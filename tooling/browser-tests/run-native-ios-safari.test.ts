@@ -8,6 +8,51 @@ import { expect, test } from 'vitest'
 const script = fileURLToPath(new URL('./run-native-ios-safari.sh', import.meta.url))
 
 test.each([
+  { initial: true, first: 'present', followup: 'present', downloads: 0, expected: 0 },
+  { initial: false, first: 'present', followup: 'fatal', downloads: 1, expected: 0 },
+  { initial: false, first: 'timeout', followup: 'present', downloads: 2, expected: 0 },
+  { initial: false, first: 'timeout-after-install', followup: 'fatal', downloads: 1, expected: 0 },
+  { initial: false, first: 'timeout', followup: 'timeout', downloads: 2, expected: 70 },
+  { initial: false, first: 'fatal', followup: 'present', downloads: 1, expected: 69 },
+  { initial: false, first: 'timeout', followup: 'absent', downloads: 2, expected: 1 },
+])('checks iOS runtime installation ($initial, $first, $followup)', async ({ initial, first, followup, downloads, expected }) => {
+  const directory = await mkdtemp(join(tmpdir(), 'wf-ios-runtime-'))
+  const invocations = join(directory, 'downloads')
+  const available = join(directory, 'available')
+  try {
+    await writeFile(invocations, '')
+    if (initial) await writeFile(available, '')
+    await writeFile(join(directory, 'xcrun'), `#!/bin/bash
+test "$*" = 'simctl list -j runtimes' || exit 91
+available=false
+if [[ -f "$WF_IOS_AVAILABLE" ]]; then available=true; fi
+printf '{"runtimes":[{"identifier":"com.apple.CoreSimulator.SimRuntime.iOS-16-0","isAvailable":%s}]}\\n' "$available"
+`, { mode: 0o700 })
+    await writeFile(join(directory, 'xcodebuild'), `#!/bin/bash
+outcome=$WF_IOS_FIRST
+if [[ -s "$WF_IOS_INVOCATIONS" ]]; then outcome=$WF_IOS_FOLLOWUP; fi
+printf '%s\\n' "$*" >> "$WF_IOS_INVOCATIONS"
+case "$outcome" in
+  present) touch "$WF_IOS_AVAILABLE" ;;
+  timeout*)
+    if [[ "$outcome" == timeout-after-install ]]; then touch "$WF_IOS_AVAILABLE"; fi
+    printf '%s\\n' 'Download failed. Error Domain=NSURLErrorDomain Code=-1001 "The request timed out."' >&2
+    exit 70 ;;
+  fatal) printf '%s\\n' 'Unable to import the runtime image.' >&2; exit 69 ;;
+esac
+exit 0
+`, { mode: 0o700 })
+    const result = spawnSync('/bin/bash', [script, '--install-runtime'], {
+      encoding: 'utf8', timeout: 5000,
+      env: { ...process.env, PATH: `${directory}:${process.env.PATH}`, WF_IOS_INVOCATIONS: invocations,
+        WF_IOS_AVAILABLE: available, WF_IOS_FIRST: first, WF_IOS_FOLLOWUP: followup },
+    })
+    expect(result.status, result.stderr).toBe(expected)
+    expect(await readFile(invocations, 'utf8')).toBe('-downloadPlatform iOS -buildVersion 16.0\n'.repeat(downloads))
+  } finally { await rm(directory, { recursive: true, force: true }) }
+})
+
+test.each([
   { boot: 'Data Migration Failed', bootExit: '0', replacement: 'Data Migration Failed', journey: 'success', diagnostics: false, expected: 1 },
   { boot: 'Data Migration Failed', bootExit: '0', replacement: 'Finished', journey: 'success', diagnostics: false, expected: 0 },
   { boot: 'Data Migration Failed', bootExit: '0', replacement: 'Finished', timeoutStage: 'shutdown', journey: 'success', diagnostics: false, expected: 0 },
