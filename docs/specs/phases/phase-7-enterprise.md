@@ -1802,6 +1802,8 @@ Derlenmiş CLI iki PostgreSQL veritabanında farklı eklenti tablo kapsamını r
 
 Parola kurtarma kanıtları birincil kurulum kimliği kapsamındadır. Taşıma kataloğu tabloyu tanır ve kuruluş kopyasının dışında tutar. PostgreSQL 19 üzerinde CI ile aynı ayrı veritabanı provası dört testle geçti. Bkz. [ADR 1310](../../adr/1310-bind-password-recovery-proofs.md).
 
+Google Sheets OAuth denemeleri ve form eşlemeleri birincil kurulum kapsamındadır. Taşıma kataloğu iki tabloyu tanır ve bu kayıtlar kuruluş kopyasında taşınmaz. PostgreSQL 19 provasında çevrimdışı kopya, hedefi etkinleştirme ve atanmış veritabanındaki olay aktarımı geçti. Bkz. [ADR 1463](../../adr/1463-bind-google-sheets-form-mappings-to-a-verified-target.md).
+
 ### P7-T13h — Eklentilerin kuruluş depolamasını özel hedefe kopyala
 - [x] Durum
 - Bağımlılık: P7-T13g

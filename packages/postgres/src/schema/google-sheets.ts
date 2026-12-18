@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm'
-import { check, integer, text } from 'drizzle-orm/pg-core'
+import { bigint, boolean, check, integer, primaryKey, text } from 'drizzle-orm/pg-core'
 import { bytea, core, tenantPolicy, timestamptz } from './common.js'
 import { tenants } from './identity.js'
 
@@ -22,5 +22,27 @@ export const googleSheetsOAuthStates = core.table('google_sheets_oauth_states', 
   check('google_sheets_oauth_states_verifier_check', sql`octet_length(${table.verifier}) > 0`),
   check('google_sheets_oauth_states_key_version_check', sql`${table.keyVersion} > 0`),
   check('google_sheets_oauth_states_consumed_at_check', sql`${table.consumedAt} < ${table.expiresAt}`),
+  tenantPolicy(table.tenantId),
+]).enableRLS()
+
+export const googleSheetsFormMappings = core.table('google_sheets_form_mappings', {
+  tenantId: text('tenant_id').notNull().references(() => tenants.id),
+  formId: text('form_id').notNull(),
+  publicationId: text('publication_id').notNull(),
+  spreadsheetId: text('spreadsheet_id').notNull(),
+  connectionRevision: text('connection_revision').notNull(),
+  sheetId: integer('sheet_id').notNull(),
+  fieldIds: text('field_ids').array().notNull(),
+  enabled: boolean('enabled').notNull(),
+  revision: bigint('revision', { mode: 'bigint' }).notNull().default(1n),
+}, table => [
+  primaryKey({ name: 'google_sheets_form_mappings_pkey', columns: [table.tenantId, table.formId] }),
+  check('google_sheets_form_mappings_form_id_check', sql`${table.formId} ~ '^frm_[0-9A-HJKMNP-TV-Z]{26}$'`),
+  check('google_sheets_form_mappings_publication_id_check', sql`${table.publicationId} ~ '^fv_[0-9A-HJKMNP-TV-Z]{26}$'`),
+  check('google_sheets_form_mappings_spreadsheet_id_check', sql`${table.spreadsheetId} ~ '^[A-Za-z0-9_-]{1,128}$'`),
+  check('google_sheets_form_mappings_connection_revision_check', sql`${table.connectionRevision} ~ '^[A-Za-z0-9_-]{43}$'`),
+  check('google_sheets_form_mappings_sheet_id_check', sql`${table.sheetId} >= 0`),
+  check('google_sheets_form_mappings_field_ids_check', sql`cardinality(${table.fieldIds}) BETWEEN 1 AND 18277`),
+  check('google_sheets_form_mappings_revision_check', sql`${table.revision} > 0`),
   tenantPolicy(table.tenantId),
 ]).enableRLS()

@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto'
+import { EventEmitter, once } from 'node:events'
 import { v } from '@oxog/vld'
-import { createIdentitySessions, createRateLimiter, createWrongformKernel, newId, runCoreMigrations, SecretKeyRing } from '@wrongform/kernel'
+import { createIdentitySessions, createRateLimiter, createWrongformKernel, emptySchema, newId, runCoreMigrations, SecretKeyRing } from '@wrongform/kernel'
 import { createGoogleSheetsRoutes, createHttpApp, createSessionAuthenticator, sessionCookies } from '@wrongform/server'
 import { expect, test } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
@@ -16,14 +17,15 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('binds Google Sheets co
     await withTestDatabase(async ({ pool }) => {
       await runCoreMigrations(pool)
       const masterKey = randomBytes(32)
-      const { database, tenantId, roleId, cookie, csrfToken } = await seedRealtimeForm(pool, masterKey)
-      await pool.query("UPDATE core.roles SET permissions = permissions || ARRAY['tenant:manage'] WHERE tenant_id = $1 AND id = $2", [tenantId, roleId])
+      const { database, tenantId, formId, roleId, cookie, csrfToken } = await seedRealtimeForm(pool, masterKey)
+      await pool.query("UPDATE core.roles SET permissions = permissions || ARRAY['tenant:manage','submissions:read','submissions:export'] WHERE tenant_id = $1 AND id = $2", [tenantId, roleId])
       const secretKeys = new SecretKeyRing(1, [{ version: 1, key: masterKey }])
       const kernel = await createWrongformKernel({ directory: process.cwd(), database, secretKeys, plugins: [], hookLogger: { warn() {}, error() {} } })
       try {
         const secrets = kernel.secrets ?? expect.unreachable('Expected the tenant secret store')
         const authorization = kernel.authorization ?? expect.unreachable('Expected the tenant authorizer')
         let exchanges = 0
+        let pauseInspection: (() => Promise<void>) | undefined
         const settings = { kernel, secrets, secretKeys, publicOrigin: origin }
         const routes = createGoogleSheetsRoutes({ ...settings, credentials: {
           clientId: 'fixture-client', clientSecret: 'fixture-client-secret', net: {
@@ -35,15 +37,17 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('binds Google Sheets co
                 if (initial) {
                   exchanges++
                   expect(body.get('code_verifier')).toMatch(/^[A-Za-z0-9_-]{43}$/u)
-                } else expect(body.get('refresh_token')).toBe('fixture-original-refresh')
+                } else expect(body.get('refresh_token')).toMatch(/^fixture-(original|rotated)-refresh$/u)
                 return Response.json({ access_token: 'fixture-access', token_type: 'Bearer', expires_in: 3600, scope,
                   refresh_token: initial ? 'fixture-original-refresh' : 'fixture-rotated-refresh' })
               }
               if (url.pathname === '/v4/spreadsheets/unavailable-sheet') return new Response(null, { status: 403 })
               expect(url.origin + url.pathname).toBe('https://sheets.googleapis.com/v4/spreadsheets/' + spreadsheetId)
               expect(new Headers(init?.headers).get('authorization')).toBe('Bearer fixture-access')
+              await pauseInspection?.()
               return Response.json({ spreadsheetId, properties: { title: 'Fixture' },
-                sheets: [{ properties: { sheetId: 1, title: 'Responses', sheetType: 'GRID', gridProperties: { rowCount: 20, columnCount: 5 } } }] })
+                sheets: [{ properties: { sheetId: 1, title: 'Responses', sheetType: 'GRID', gridProperties: { rowCount: 20, columnCount: 5 } } },
+                  { properties: { sheetId: 2, title: 'Small tab', sheetType: 'GRID', gridProperties: { rowCount: 20, columnCount: 2 } } }] })
             },
           } } })
         const sessions = createIdentitySessions(database, { masterKey })
@@ -106,7 +110,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('binds Google Sheets co
         expect(await redirect?.text()).toBe('')
         expect(await (await request('')).json()).toEqual({ connected: true, spreadsheetId })
         expect(await (await request('/tabs')).json()).toEqual({ spreadsheetId, title: 'Fixture',
-          tabs: [{ sheetId: 1, title: 'Responses', rowCount: 20, columnCount: 5 }] })
+          tabs: [{ sheetId: 1, title: 'Responses', rowCount: 20, columnCount: 5 }, { sheetId: 2, title: 'Small tab', rowCount: 20, columnCount: 2 }] })
 
         const address = { tenantId, owner: 'sheets-google', name: 'connection' }
         expect(await secrets.get(address)).toContain('fixture-rotated-refresh')
@@ -130,6 +134,77 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('binds Google Sheets co
         expect(inaccessible.headers.get('location')).toBe('/admin/settings/plugins?sheets=unavailable')
         expect(await (await request('')).json()).toEqual({ connected: true, spreadsheetId })
         expect(await secrets.get(address)).toContain('fixture-rotated-refresh')
+
+        const mappingPath = `/api/v1/forms/${formId}/google-sheets`
+        const mappingRequest = (init?: RequestInit) => app.fetch(new Request(origin + mappingPath, {
+          ...init, headers: { Cookie: cookie, 'X-WF-CSRF': csrfToken, 'Content-Type': 'application/json', ...init?.headers },
+        }))
+        const save = (etag: string, input: object) => mappingRequest({ method: 'PUT', headers: { 'If-Match': etag }, body: JSON.stringify(input) })
+        const draftMapping = await mappingRequest()
+        expect(draftMapping.status).toBe(200)
+        expect(await draftMapping.json()).toMatchObject({ publicationId: null, fields: [], mapping: null, active: false })
+        const pageId = newId('pg')
+        const fieldId = newId('nd')
+        const secondFieldId = newId('nd')
+        const sensitiveId = newId('nd')
+        const publish = async (version: number) => {
+          const publicationId = newId('fv')
+          const field = { kind: 'field', type: 'core-fields/text', typeVersion: 1, props: {}, layout: { span: 12 } }
+          const publication = { ...emptySchema('en'), pages: [{ id: pageId, children: [fieldId, secondFieldId, sensitiveId] }],
+            nodes: {
+              [fieldId]: { ...field, id: fieldId, key: 'name', label: { en: 'Name' } },
+              [secondFieldId]: { ...field, id: secondFieldId, key: 'department', label: { en: 'Department' } },
+              [sensitiveId]: { ...field, id: sensitiveId, key: 'private', sensitive: true },
+            } }
+          await pool.query(`
+            INSERT INTO core.form_versions (id, tenant_id, form_id, version, schema, schema_hash, plugin_lock, draft_rev, published_by)
+            VALUES ($1, $2, $3, $4, $5, 'fixture', '{}', 0, $6)
+          `, [publicationId, tenantId, formId, version, publication, userId])
+          await pool.query("UPDATE core.forms SET current_version_id = $3, status = 'published' WHERE tenant_id = $1 AND id = $2", [tenantId, formId, publicationId])
+          return publicationId
+        }
+        const publicationId = await publish(1)
+        const opened = await mappingRequest()
+        expect(await opened.json()).toMatchObject({ publicationId, spreadsheetId, active: false, fields: [
+          { id: fieldId, label: { en: 'Name' } }, { id: secondFieldId, label: { en: 'Department' } },
+        ] })
+        const etag = opened.headers.get('etag') ?? expect.unreachable('Expected the mapping ETag')
+        const mapping = { enabled: true, sheetId: 1, fieldIds: [secondFieldId, fieldId] }
+        expect((await save(etag, { ...mapping, fieldIds: [sensitiveId] })).status).toBe(422)
+        expect((await save(etag, { ...mapping, fieldIds: [fieldId, fieldId] })).status).toBe(422)
+        expect((await save(etag, { ...mapping, sheetId: 99 })).status).toBe(422)
+        expect((await save(etag, { ...mapping, sheetId: 2 })).status).toBe(422)
+        const enabled = await save(etag, mapping)
+        expect(enabled.status).toBe(200)
+        expect(await enabled.json()).toMatchObject({ active: true, mapping: { ...mapping, publicationId, spreadsheetId } })
+        expect((await save(etag, { enabled: false })).status).toBe(409)
+
+        await sessions.switchTenant(manager, otherTenant)
+        expect((await mappingRequest()).status).toBe(404)
+        await sessions.switchTenant(manager, tenantId)
+        const checkpoint = new EventEmitter()
+        const inspection = once(checkpoint, 'inspection')
+        const released = once(checkpoint, 'released')
+        pauseInspection = async () => {
+          checkpoint.emit('inspection')
+          await released
+        }
+        const updateInFlight = save(enabled.headers.get('etag') ?? '', { ...mapping, fieldIds: [fieldId] })
+        const nextPublication = await Promise.race([
+          inspection.then(() => publish(2)).finally(() => { checkpoint.emit('released') }),
+          updateInFlight.then(async response => {
+            throw new Error('Expected Google verification before saving, received ' + response.status)
+          }),
+        ])
+        expect((await updateInFlight).status).toBe(409)
+        pauseInspection = undefined
+        const stale = await mappingRequest()
+        expect(await stale.json()).toMatchObject({ publicationId: nextPublication, active: false, mapping: { publicationId } })
+        const paused = await save(stale.headers.get('etag') ?? '', { enabled: false })
+        expect(await paused.json()).toMatchObject({ active: false, mapping: { enabled: false, fieldIds: mapping.fieldIds } })
+
+        await pool.query("UPDATE core.roles SET permissions = array_remove(permissions, 'submissions:export') WHERE tenant_id = $1 AND id = $2", [tenantId, roleId])
+        expect((await mappingRequest()).status).toBe(403)
 
         const revoked = await begin()
         await pool.query("UPDATE core.roles SET permissions = array_remove(permissions, 'tenant:manage') WHERE tenant_id = $1 AND id = $2", [tenantId, roleId])

@@ -3,8 +3,9 @@ export const authorizationCases = [
     id: 'google-sheets-tenant-consent-contract',
     file: 'packages/postgres/src/google-sheets-oauth.integration.test.ts',
     title: 'binds Google Sheets consent to its manager and browser, then rotates the encrypted grant',
-    scenario: 'Live tenant sessions, expired and superseded attempts, two organizations, concurrent callbacks, tenant secrets and permission revocation.',
-    operations: ['getGoogleSheetsConnection', 'authorizeGoogleSheetsConnection', 'completeGoogleSheetsConnection', 'listGoogleSheetsTabs'],
+    scenario: 'Live tenant sessions, expired and superseded attempts, two organizations, concurrent callbacks, tenant secrets, publication-bound field mapping and workspace permission revocation.',
+    operations: ['getGoogleSheetsConnection', 'authorizeGoogleSheetsConnection', 'completeGoogleSheetsConnection', 'listGoogleSheetsTabs',
+      'getFormGoogleSheetsMapping', 'saveFormGoogleSheetsMapping'],
   },
   {
     id: 'default-role-extension-catalog-contract',

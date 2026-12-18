@@ -8,6 +8,7 @@ import { useMessages } from '../../i18n.js'
 import { PageHeading } from '../../page-heading.js'
 import { formAnalyticsPath, formBuilderPath, formDetailsPath, formDetailsPattern, formDocumentsPath, formInboxPath, formsPath, formWorkflowsPath, Link, matchPath, navigate, useRoute } from '../../router.js'
 import { CreateFormDialog } from './create-dialog.js'
+import { FormGoogleSheetsMapping } from './google-sheets-mapping.js'
 import { FormShareDialog } from './share-dialog.js'
 import { FormStatusBadge } from './status.js'
 import { FormThemePicker } from './theme-picker.js'
@@ -75,6 +76,7 @@ function FormRecord({ initial, reload }: { readonly initial: Revision<FormMetada
         {locale.startsWith('tr') ? 'PDF tasarımcısı' : 'PDF designer'}
       </Link>}
       {canManageLinks && <FormShareDialog form={form} />}
+      {form.currentVersionId && <FormGoogleSheetsMapping formId={form.id} workspaceId={form.workspaceId} />}
       {canCreate && <CreateFormDialog duplicate={form} onCreated={setCopy} />}
     </div>
     {copy && <div className="flex flex-wrap items-center gap-3 text-sm">

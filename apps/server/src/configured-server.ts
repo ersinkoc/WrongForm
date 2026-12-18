@@ -828,6 +828,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
           ...createTenantWorkspaceRoutes({ kernel, ...(options.tenantContent && { content: options.tenantContent }) }),
           ...createTenantApiKeyRoutes({ kernel, secretKeys }),
           ...createGoogleSheetsRoutes({ kernel, secretKeys, secrets: new SecretStore(database, secretKeys), publicOrigin: config.publicUrl,
+            ...(options.tenantContent && { content: options.tenantContent }),
             ...(config.googleSheets && { credentials: { ...config.googleSheets,
               net: { fetch: createSafeFetch(['oauth2.googleapis.com', 'sheets.googleapis.com']) } } }) }),
           ...createScimCredentialSettingsRoutes(kernel, secretKeys), ...createScimRoleSettingsRoutes(kernel), ...createScimProvisioningOptionsRoutes(kernel),

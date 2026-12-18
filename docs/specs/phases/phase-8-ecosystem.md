@@ -799,10 +799,26 @@ WFX referansı, `05`'teki grameri, standart işlev imzalarını, operatör önce
 
 ### P8-T10g — Yanıt olaylarından Google Sheets aktarımını çalıştır
 - [ ] Durum
-- Bağımlılık: P8-T10f
+- Bağımlılık: P8-T10g2
 - Referans: §2.7, ADR 1459
 - İş: Formun sayfa ve kolon eşlemesini yönet. Yeni ve güncellenen yanıtları aynı kalıcı satır kimliğiyle aktar.
 - Kabul kriterleri: Yalnız etkin form eşlemesi ve seçili kuruluşun bağlantısı kullanılır. HTTP 429 sonrasında aktarım devam eder ve yanlış veya yinelenen satır oluşmaz. Kuruluş yöneticisi eşlemeyi arayüzden oluşturup sınayabilir.
+
+### P8-T10g1 — Formun Google Sheets eşlemesini doğrula ve sakla
+- [x] Durum
+- Bağımlılık: P8-T10f
+- Referans: `07-api.md §4.4`, ADR 1463
+- Dosyalar: form eşleme API’si, çekirdek migration, Drizzle şeması ve PostgreSQL kabul testi
+- Kabul kriterleri: Kuruluş yöneticisi, yanıt okuma ve dışa aktarma yetkili olduğu form için yayımlanmış alanları sıraya koyar. Sunucu bağlı dosyanın tablo sekmesini ve sütun kapasitesini doğrular. Eşzamanlı düzenleme, bağlantı değişimi ve yeni yayım eski eşlemeyi geçersiz kılar. Duraklatma eşlemeyi saklar.
+- Doğrulama: PostgreSQL kabulü sıra, yetki ve kuruluş kapsamını, hassas ve yinelenen alanları, eksik sekme veya sütunu ve Google doğrulaması sırasında yeniden yayım çakışmasını sınadı. Duraklatma önceki alan sırasını sakladı.
+
+### P8-T10g2 — Form ayrıntılarında sekme ve sütunları düzenle
+- [x] Durum
+- Bağımlılık: P8-T10g1
+- Referans: `07-api.md §4.4`, ADR 1463
+- Dosyalar: form ayrıntıları, SDK istemcisi, yönetim yerelleştirmesi ve tarayıcı kabul testi
+- Kabul kriterleri: Yönetici bağlı dosyanın sekmesini seçer, alanları sütun sırasına dizer ve eşlemeyi doğrulayıp kaydeder. Duraklatma alanları korur. Sürüm çakışması yeniden yükleme olanağı verir. Yayımı olmayan forma aktarım açılamaz.
+- Doğrulama: Chromium prova akışı 390 pikselde sekme seçimi, sütun sıralaması, kayıt, sürüm çakışmasından sonra ayarları yükleme ve eşlemeyi saklayarak duraklatmayı kapsadı.
 
 ### P8-T10 — Slack, Teams, Google Sheets
 - [ ] Durum

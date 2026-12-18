@@ -619,6 +619,14 @@ Sürüm listesi, form kapsamına bağlı cursor ile yeni sürümden eskiye sıra
 
 Karşılaştırma yanıtı `{ before, after, changes: { nodes, pages, settings } }` biçimindedir. `before` ve `after` sürüm numaralarıdır. Alan ve sayfa değişiklikleri `id, kind, moved, paths, label?` taşır. `kind` değeri `added`, `removed` veya `changed` olabilir. Alanın veri anahtarı varsa `key` eklenir. Sayfa için `position` son sürümdeki, kaldırılan sayfalarda ise ilk sürümdeki bir tabanlı sıra numarasıdır. `paths` ve ayarlar, metin anahtarı veya sıfır tabanlı dizi indeksi içeren şema yollarıdır. İki sürüm de aynı okunabilir forma ait olmalıdır. Bkz. [ADR 0201](../adr/0201-compare-published-forms.md).
 
+#### Google Sheets form eşlemesi (Faz 8)
+
+`GET /api/v1/forms/{id}/google-sheets` ayarları, güncel yayımı, bağlı dosya kimliğini ve sıralanabilir üst seviye form alanlarını ETag ile döndürür. Bu uç ve eşlemeyi yazan uç, kuruluş yöneticisi tarayıcı oturumu ile form çalışma alanında yanıt okuma ve dışa aktarma yetkisi ister. Hassas alanlar ve tekrarlar eşleme listesine alınmaz.
+
+`PUT /api/v1/forms/{id}/google-sheets`, CSRF ve `If-Match` ile `{ enabled: true, sheetId, fieldIds }` alır. Sıralı alan kimlikleri B sütunundan başlar ve A sütunu yanıt kimliğine ayrılır. Sunucu seçili kuruluş dosyasındaki sekmeyi ve sütun genişliğini Google’dan doğrular. Eşleme güncel yayıma ve doğrulanan bağlantı revizyonuna bağlanır. `{ enabled: false }` mevcut eşlemeyi saklayarak aktarımı duraklatır.
+
+Bağlantı veya yayım değişince kayıt ekranda kalır ve etkinlik bilgisi kapanır. Yönetici form ayrıntılarındaki Google Sheets penceresinde sekmeyi seçer, alanları sütun sırasına dizer ve yeniden doğrulayıp kaydeder. Sürüm çakışmasında güncel ayarları yükleyebilir.
+
 ### 4.5 Linkler, doldurma (Faz 3)
 
 | Metot ve yol | İzin / kimlik | Açıklama |

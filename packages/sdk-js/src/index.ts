@@ -551,12 +551,28 @@ const googleSheetsConsent = v.object({
   }, 'Expected the Google authorization endpoint.'),
 })
 
+const sheetsMappingColumns = { sheetId: v.number().int().nonnegative(), fieldIds: v.array(v.string()) }
+const sheetsMapping = v.object({
+  ...sheetsMappingColumns, enabled: v.boolean(), spreadsheetId, publicationId: v.string(),
+})
+const sheetsMappingState = v.object({
+  publicationId: v.string().nullable(), spreadsheetId: spreadsheetId.nullable(), active: v.boolean(),
+  mapping: sheetsMapping.nullable(), fields: v.array(v.object({ id: v.string(), key: v.string(), label: v.record(v.string()) })),
+})
+export type GoogleSheetsMapping = v.infer<typeof sheetsMappingState>
+export type GoogleSheetsMappingUpdate = { readonly enabled: false } |
+  { readonly enabled: true; readonly sheetId: number; readonly fieldIds: readonly string[] }
+
 function createGoogleSheetsClient(send: ReturnType<typeof createWrongformRequest>) {
   return {
     googleSheetsConnection: (signal?: AbortSignal) => json(send(googleSheetsPath, 'GET', undefined, signal), googleSheetsConnection),
     authorizeGoogleSheets: (spreadsheetId: string, signal?: AbortSignal) =>
       json(send(googleSheetsPath + '/authorize', 'POST', { spreadsheetId }, signal), googleSheetsConsent),
     googleSheetsTabs: (signal?: AbortSignal) => json(send(googleSheetsPath + '/tabs', 'GET', undefined, signal), googleSheetsTabs),
+    formGoogleSheetsMapping: (id: string, signal?: AbortSignal) =>
+      revision(send(resource('/forms', id) + '/google-sheets', 'GET', undefined, signal), sheetsMappingState),
+    saveFormGoogleSheetsMapping: (id: string, input: GoogleSheetsMappingUpdate, etag: string) =>
+      revision(send(resource('/forms', id) + '/google-sheets', 'PUT', input, undefined, { headers: { 'If-Match': etag } }), sheetsMappingState),
   }
 }
 
