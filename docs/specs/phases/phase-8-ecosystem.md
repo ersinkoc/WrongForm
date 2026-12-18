@@ -1134,9 +1134,18 @@ CI, derlenmiş siteyi bir alt dizinde tarayıcıyla açar. Her iki dilde rehber,
 - Doğrulama: [50214592218 koşusunun](https://github.com/ersinkoc/WrongForm/actions/runs/50214592218) üç SDK arşiviyle çevrimdışı `npm publish --dry-run` ve yerel registry yanıt provası geçti. Gerçek public npm üç sürüm için 404 döndürdü ve doğrulayıcı çıkış kodu 1 ile üç eksik paketi raporladı. Testler aynı boyutta olup farklı SHA-256 taşıyan paketi, yanlış npm bütünlüğünü, başka URL’yi ve değişen aday arşivini reddetti.
 - Genel `pnpm verify` ve ayrı konteynerdeki üç eklenti CLI testi geçti. 1.0 çıkış listesi yayımlanan üç paketin başarılı registry raporunu gerektirir.
 
+### P8-T16n — Dokümantasyon ve eklenti dizinini tek yayın paketinde hazırla
+- [x] Durum
+- Bağımlılık: P8-T15e, P8-T16k
+- Referans: §2.8, §2.9, §4, ADR 1466, ADR 1475, ADR 1478
+- Dosyalar: `.github/workflows/release.yml`, `tooling/release/static-site*`, `docs/release/1.0-checklist.md`
+- Kabul kriterleri: Sürüm adayı iş akışı aynı aday koşusundan alınan dokümantasyonu ve doğrulanan eklenti dizinini tek statik artefakta yerleştirir. Başlangıç sayfasından iki site açılır ve paket bir alt dizinde çalışır. Manifest aday commit’i, iki koşu kimliği ve site dosyalarının SHA-256 özetlerini içerir. Paketin oluşturulması kamuya açık bir site yayımlamaz.
+- Doğrulama: `5f732276` için [dokümantasyon](https://github.com/ersinkoc/WrongForm/actions/runs/50214592218) ve [eklenti dizini](https://github.com/ersinkoc/WrongForm/actions/runs/50214604558) artefaktlarıyla aynı iş akışı adımı yerelde 35 dosyalık paket üretti. Chromium `/site/` altında iki bağlantıyı açtı, 479 API bağlantısını, SDK bölüm bağlantısını ve 47 eklentilik matrisi gösterdi. Sunucudan okunan 35 dosya manifest özetleriyle eşleşti.
+- Paketleme testleri değiştirilmiş kataloğu, eksik referansı ve simgesel bağlantıyı reddetti, mevcut hedefi korudu. `actionlint`, genel `pnpm verify` ve ayrı konteynerdeki üç eklenti CLI testi geçti.
+
 ### P8-T16 — 1.0 sürüm kontrol listesi
 - [ ] Durum
-- Bağımlılık: Faz 7 çıkış kapısı, P8-T01…P8-T15, P8-T16a, P8-T16b, P8-T16c, P8-T16d, P8-T16e, P8-T16f, P8-T16g, P8-T16h, P8-T16i, P8-T16j, P8-T16k, P8-T16l, P8-T16m
+- Bağımlılık: Faz 7 çıkış kapısı, P8-T01…P8-T15, P8-T16a, P8-T16b, P8-T16c, P8-T16d, P8-T16e, P8-T16f, P8-T16g, P8-T16h, P8-T16i, P8-T16j, P8-T16k, P8-T16l, P8-T16m, P8-T16n
 - Referans: §4, `00 §6`
 - Dosyalar: `docs/release/1.0-checklist.md`, `.github/workflows/release.yml`
 - İş: tüm fazların E2E paketlerinin birlikte koşusu, `00 §6` performans ölçümleri, 0.x → 1.0 yükseltme testi, güvenlik paketi tekrar koşusu, sürüm notları, imzalı imajlar ve npm yayınları.

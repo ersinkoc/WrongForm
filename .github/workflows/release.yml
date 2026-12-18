@@ -42,6 +42,9 @@ jobs:
             gh run download "$run_id" --repo "$GITHUB_REPOSITORY" \
               --name wrongform-sdk-release-1.0.0 --dir "$RUNNER_TEMP/sdk-release" ||
               printf 'SDK release archives unavailable in CI run %s.\n' "$run_id"
+            gh run download "$run_id" --repo "$GITHUB_REPOSITORY" \
+              --name wrongform-api-reference --dir "$RUNNER_TEMP/handbook" ||
+              printf 'Documentation unavailable in CI run %s.\n' "$run_id"
             for name in wrongform-runtime-quality wrongform-engine-timing wrongform-submission-latency \
               wrongform-automatic-pdf-latency wrongform-packaged-accessibility wrongform-packaged-localization; do
               gh run download "$run_id" --repo "$GITHUB_REPOSITORY" --name "$name" --dir "$RUNNER_TEMP/quality" ||
@@ -69,3 +72,21 @@ jobs:
           name: wrongform-release-candidate
           path: ${{ runner.temp }}/wrongform-release-candidate.json
           if-no-files-found: error
+      - name: Assemble release documentation and plugin directory
+        id: site
+        if: ${{ !cancelled() && steps.readiness.outcome != 'skipped' }}
+        run: |
+          report="$RUNNER_TEMP/wrongform-release-candidate.json"
+          if test -f "$RUNNER_TEMP/handbook/index.html" && test -f "$report" &&
+            jq -e '.plugins.state == "passed"' "$report" >/dev/null; then
+            node tooling/release/static-site.ts "$RUNNER_TEMP/handbook" "$RUNNER_TEMP/plugins" \
+              "$report" "$RUNNER_TEMP/release-site"
+            printf 'available=true\n' >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() && steps.site.outputs.available == 'true' }}
+        with:
+          name: wrongform-release-site
+          path: ${{ runner.temp }}/release-site/
+          if-no-files-found: error
+          overwrite: true
