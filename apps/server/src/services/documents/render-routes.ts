@@ -10,7 +10,7 @@ import { idempotencyKey, replayCreation } from '../tenancy/creation-requests.js'
 import { findDocument } from './document-records.js'
 import { readDocumentTemplate } from './document-template.js'
 import { chooseDocumentTemplate, enqueueDocumentRender } from './render-request.js'
-import { canQueueDocumentRender, requireDocumentSource } from './render-jobs.js'
+import { canQueuePdfWork, requireDocumentSource } from './render-jobs.js'
 
 const renderInput = v.strictObject({ templateId: documentTemplateIdSchema.exactOptional() })
 const emptyRenderInput = v.strictObject({})
@@ -38,7 +38,7 @@ export function createDocumentRenderRequest({ kernel, storageAvailable, content,
       [id, templateId ?? null], documentRenderAcceptedSchema, async () => {
         if (!storageAvailable) throw new WfError('plugin.unavailable', 'PDF generation is unavailable')
         const template = await chooseDocumentTemplate(tx, kernel, tenantId, source.formId, templateId ?? source.defaultTemplateId, source.formLocale, authority)
-        if (template.kind !== 'overlay' && !await canQueueDocumentRender(authority, kernel, tenantId, pdfWorkerRendering)) {
+        if (template.kind !== 'overlay' && !await canQueuePdfWork(authority, kernel, tenantId, pdfWorkerRendering)) {
           throw new WfError('plugin.unavailable', 'PDF generation is unavailable')
         }
         return enqueueDocumentRender(tx, { ...source, submissionId: id }, { tenantId, actor, locale, now }, template)
@@ -78,7 +78,7 @@ export function createDocumentRenderRoutes(options: DocumentRenderOptions): read
         [id], documentRenderAcceptedSchema, async () => {
           if (!storageAvailable) throw new WfError('plugin.unavailable', 'PDF generation is unavailable')
           const template = await readDocumentTemplate(tx, kernel, tenantId, source.formId, templateId, version, authority)
-          if (template.kind !== 'overlay' && !await canQueueDocumentRender(authority, kernel, tenantId, pdfWorkerRendering)) {
+          if (template.kind !== 'overlay' && !await canQueuePdfWork(authority, kernel, tenantId, pdfWorkerRendering)) {
             throw new WfError('plugin.unavailable', 'PDF generation is unavailable')
           }
           return enqueueDocumentRender(tx, { ...source, submissionId }, { tenantId, actor, locale, now }, template)

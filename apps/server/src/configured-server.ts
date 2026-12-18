@@ -834,7 +834,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
           ...createTenantNetworkSettingsRoutes(kernel, sessionTtlHours), ...createTenantApiKeyPolicyRoutes(kernel, sessionTtlHours), ...createTenantSessionSettingsRoutes(kernel, sessionTtlHours),
           ...createTenantPasswordPolicyRoutes(kernel, sessionTtlHours), createResponseKeyCheckRoute(kernel, responseKeys),
           createResponseKeyInitializationRoute(kernel, responseKeys), ...createTenantSmtpRoutes(kernel, requireSmtpRelay),
-          ...createDigitizeJobRoutes({ kernel, authenticate: authenticateTenant, storageAvailable: storage !== undefined, content: options.tenantContent }),
+          ...createDigitizeJobRoutes({ kernel, authenticate: authenticateTenant, storageAvailable: storage !== undefined, content: options.tenantContent, pdfWorkerRendering }),
           ...createAiSettingsRoutes(kernel), ...createTenantMemberRoutes({ kernel }),
           ...createTenantInvitationRoutes({ kernel, secretKeys, deliveryAvailable: platformNotificationsAvailable }), ...createTenantRoleRoutes({ kernel }),
           ...createTenantWorkspaceRoutes({ kernel, ...(options.tenantContent && { content: options.tenantContent }) }),

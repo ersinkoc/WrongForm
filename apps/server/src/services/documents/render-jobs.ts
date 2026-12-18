@@ -84,8 +84,9 @@ export async function resolveDocumentProvider(tx: SqlExecutor, kernel: DocumentP
   return renderer && await hasCurrentDocumentPlugin(tx, kernel, tenantId) ? renderer : undefined
 }
 
-export async function canQueueDocumentRender(tx: SqlExecutor, kernel: DocumentProviderKernel, tenantId: string, pdfWorkerRendering: boolean) {
-  if (!pdfWorkerRendering && !kernel.registries.pdfRenderers.get(documentRenderer)) return false
+export async function canQueuePdfWork(tx: SqlExecutor, kernel: DocumentProviderKernel, tenantId: string,
+  pdfWorkerRendering: boolean, capability: 'render' | 'rasterize' = 'render') {
+  if (!pdfWorkerRendering && !kernel.registries.pdfRenderers.get(documentRenderer)?.[capability]) return false
   return hasCurrentDocumentPlugin(tx, kernel, tenantId)
 }
 

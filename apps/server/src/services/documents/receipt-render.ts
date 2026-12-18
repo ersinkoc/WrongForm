@@ -3,7 +3,7 @@ import type { SqlExecutor, WrongformKernel } from '@wrongform/kernel'
 import type { StoredRespondent } from '../respondent/session-access.js'
 import { requireReceiptDocumentSource } from './receipt-source.js'
 import type { ReceiptPurpose } from './receipt-source.js'
-import { canQueueDocumentRender } from './render-jobs.js'
+import { canQueuePdfWork } from './render-jobs.js'
 import { chooseDocumentTemplate, enqueueDocumentRender } from './render-request.js'
 
 export async function queueRespondentReceiptDocument({ tx, authority = tx, kernel, respondent, submissionId, now, purpose, pdfWorkerRendering }: {
@@ -20,7 +20,7 @@ export async function queueRespondentReceiptDocument({ tx, authority = tx, kerne
   const { id, locale } = respondent.session
   const source = await requireReceiptDocumentSource(tx, tenantId, id, submissionId, now, purpose, authority)
   try {
-    const canRender = () => canQueueDocumentRender(authority, kernel, tenantId, pdfWorkerRendering)
+    const canRender = () => canQueuePdfWork(authority, kernel, tenantId, pdfWorkerRendering)
     if (!source.defaultTemplateId && !await canRender()) return false
     const template = await chooseDocumentTemplate(tx, kernel, tenantId, source.formId, source.defaultTemplateId, source.formLocale, authority)
     if (source.defaultTemplateId && template.kind !== 'overlay' && !await canRender()) return false

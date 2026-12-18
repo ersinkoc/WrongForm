@@ -21,7 +21,7 @@ import { activeSource, authorizeDocumentWorkspace, documentJoin, findDocument, s
 import { readDocumentTemplate } from './document-template.js'
 import { isDocumentPdf } from './pdf-bytes.js'
 import { printImagePixels } from './print-image-size.js'
-import { canQueueDocumentRender, resolveDocumentProvider } from './render-jobs.js'
+import { canQueuePdfWork, resolveDocumentProvider } from './render-jobs.js'
 
 const documentId = responseDocumentIdSchema
 const documentPath = '/api/v1/documents/{id}'
@@ -68,7 +68,7 @@ export function createDocumentReadRoutes({ kernel, storage, masterKey, publicUrl
         const template = await readDocumentTemplate(tx, kernel, tenantId, source.formId, source.defaultTemplateId, undefined, authority)
         if (template.kind === 'overlay') return true
       }
-      return await canQueueDocumentRender(authority, kernel, tenantId, pdfWorkerRendering)
+      return await canQueuePdfWork(authority, kernel, tenantId, pdfWorkerRendering)
     } catch (error) {
       if (error instanceof WfError && (error.code === 'plugin.unavailable' || error.code === 'documents.not_found'
         || error.code === 'validation.document_template')) return false

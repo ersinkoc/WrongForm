@@ -5,7 +5,7 @@ import type { RateLimitRule, RequestContext, TenantContentRouter, WrongformKerne
 import { jsonBodyRoute, jsonResponse } from '../../../http/json.js'
 import type { HttpParameter, HttpRoute } from '../../../http/route.js'
 import type { HttpSecurityOptions } from '../../../http/security.js'
-import { resolveDocumentProvider } from '../../documents/render-jobs.js'
+import { canQueuePdfWork } from '../../documents/render-jobs.js'
 import { privateFileHeaders } from '../../files/private-file-links.js'
 import { withFormReadScope, withFormScope } from '../../forms/form-access.js'
 import { idempotencyKey, replayCreation } from '../../tenancy/creation-requests.js'
@@ -67,10 +67,11 @@ function streamProgress(request: Request, first: Progress, refresh: () => Promis
   }), { headers: { ...privateFileHeaders, 'Content-Type': 'text/event-stream; charset=utf-8', 'X-Accel-Buffering': 'no' } })
 }
 
-export function createDigitizeJobRoutes({ kernel, authenticate, storageAvailable, content }: {
+export function createDigitizeJobRoutes({ kernel, authenticate, storageAvailable, content, pdfWorkerRendering = false }: {
   readonly kernel: Pick<WrongformKernel, 'requests' | 'events' | 'registries' | 'isCurrentPlugin'>
   readonly authenticate: Authenticate
   readonly storageAvailable: boolean
+  readonly pdfWorkerRendering?: boolean
   readonly content?: Pick<TenantContentRouter, 'read' | 'write'> | undefined
 }): readonly HttpRoute[] {
   const readScope = withFormReadScope(kernel, content)
@@ -88,7 +89,7 @@ export function createDigitizeJobRoutes({ kernel, authenticate, storageAvailable
       return replayCreation(tx, { tenantId: scope.tenantId, actorId: scope.actor.id, operation: 'ai.digitize.job' },
         request.headers.get('idempotency-key'), [workspaceId, source, locale, mode], digitizeJobAccepted, async () => {
           if (!storageAvailable) throw new WfError('plugin.unavailable', 'Private storage is required for digitization')
-          if ('fileId' in input && !(await resolveDocumentProvider(authority, kernel, scope.tenantId))?.rasterize) {
+          if ('fileId' in input && !await canQueuePdfWork(authority, kernel, scope.tenantId, pdfWorkerRendering, 'rasterize')) {
             throw new WfError('plugin.unavailable', 'A private PDF renderer is required for PDF digitization')
           }
           return enqueueDigitizeJob(tx, scope, input, authority)

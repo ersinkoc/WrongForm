@@ -150,7 +150,7 @@ async function exerciseDigitization(source: DatabasePool, pool: DatabasePool, ur
     const resolvePermissions = kernel.authorization?.resolvePermissions ?? expect.unreachable()
     const authenticate = createTenantAuthenticator({ database, sessions, resolvePermissions })
     const storageOptions = { kernel, storage, scanFiles: false, content }
-    const jobOptions = { kernel, authenticate, storageAvailable: true, content }
+    const jobOptions = { kernel, authenticate, storageAvailable: true, content, pdfWorkerRendering: assignment !== undefined }
     const app = createHttpApp({
       version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
       security: { requests: kernel.requests, publicUrl: origin, authenticate },
@@ -172,10 +172,14 @@ async function exerciseDigitization(source: DatabasePool, pool: DatabasePool, ur
       await processor.consume(subscriber.id, eventEnvelopeSchema.parse(row?.payload))
     }
     const input = { workspaceId, fileId, locale: 'en' }
+    const startPdf = async (request: typeof input & { mode?: 'wizard' }, key: string) => {
+      const apiRenderer = assignment ? vi.spyOn(kernel.registries.pdfRenderers, 'get').mockReturnValue(undefined) : undefined
+      try { return await client.startDigitizeJob(request, key) } finally { apiRenderer?.mockRestore() }
+    }
     expect(await client.digitizePdfSource(workspaceId, fileId)).toMatchObject({ fileId, status: 'clean' })
-    const { id } = await client.startDigitizeJob(input, 'first-digitization')
-    expect(await client.startDigitizeJob(input, 'first-digitization')).toEqual({ id, status: 'queued' })
-    await expect(client.startDigitizeJob({ ...input, mode: 'wizard' }, 'first-digitization'))
+    const { id } = await startPdf(input, 'first-digitization')
+    expect(await startPdf(input, 'first-digitization')).toEqual({ id, status: 'queued' })
+    await expect(startPdf({ ...input, mode: 'wizard' }, 'first-digitization'))
       .rejects.toMatchObject({ code: 'conflict.idempotency_key' })
     expect(await client.digitizeJob(id)).toMatchObject({ status: 'queued', result: null })
     const stream = await client.digitizeJobEvents(id)
@@ -239,6 +243,7 @@ async function exerciseDigitization(source: DatabasePool, pool: DatabasePool, ur
       .toEqual([{ source: 'ai', kind: 'node.insert' }])
 
     pdfEnabled = false
+    await expect(startPdf(input, 'digitization-unavailable')).rejects.toMatchObject({ status: 503, code: 'plugin.unavailable' })
     const pngUpload = new File([scannedPng], 'page-one.png', { type: 'image/png' })
     const webpUpload = new File([webp], 'page-two.webp', { type: 'image/webp' })
     const firstImage = await client.uploadDigitizeImageSource(workspaceId, pngUpload, 'scan-png-first')

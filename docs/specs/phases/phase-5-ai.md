@@ -122,6 +122,8 @@ Son altı turun öncesinde kalan görüşmeden, yeni soruyla ortak sözcükleri 
 
 Girdi: PDF (≤ 20 sayfa), PNG/JPEG/WebP (≤ 10 görüntü) veya DOCX (sadece metin modu; OOXML'den kendi metin çıkarıcımız). PDF ilk olarak yetkili çalışma alanındaki özel kaynak deposuna alınır. Tarama etkinse temiz durumu beklenir. Bkz. [ADR 0642](../../adr/0642-private-digitize-pdf-source.md). PNG, JPEG ve WebP, aynı çalışma alanına ayrı görüntü kaynağı olarak alınır. Bkz. [ADR 0651](../../adr/0651-private-digitize-images.md). Görsel işler birden on sayfaya kadar ayrı dosya kimliğini seçilen sırada işler. Sayfalar durağan, en fazla 8 milyon pikseldir. Görüntü özeti ve kaynak yetkisi model erişiminden önce tekrar doğrulanır. Bkz. [ADR 0652](../../adr/0652-ordered-digitization-image-jobs.md). DOCX yalnız OOXML ana belge metnini, paragrafları ve tablo satırlarını çıkarır. Kaynak arşiv 8 MiB, açılmış ana XML 2 MiB, çıkarılan metin 64 KiB ile sınırlıdır. Belgenin harici kaynakları işlenmez. Durum ve öneri aynı kuyruğu kullanır. Metin, en fazla 8 KiB’lık sıralı bölümler halinde gönderilir. Bölümlerin kutu koordinatı yoktur. Bkz. [ADR 0653](../../adr/0653-docx-digitization-text.md).
 
+Ayrı işçi kurulumunda API, etkin ve güncel Chromium sağlayıcısı için PDF işini mevcut kuyruğa yazabilir. Özel PDF bağlantısı ve raster yetkisi işçidedir. Bkz. [ADR 1595](../../adr/1595-queue-pdf-digitization-from-split-api.md).
+
 1. PDF → `rasterize` (150 dpi). Kaynak 20 sayfayı aşarsa raster oluşmaz. Yalnız uzun kenarı 2000 pikseli aşan sayfalar orantılı küçültülür. Bkz. [ADR 0637](../../adr/0637-digitize-pdf-rasterization-limits.md).
 2. Sayfa başına vision çağrısı; `responseFormat` JSON Schema (`toJSONSchema(PageExtraction)`):
    ```ts
@@ -812,6 +814,15 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - Dosyalar: oluşturma, durum ve SSE uçları ile yönetim istemcisi
 - Kabul kriterleri: İlk kabul idempotenttir. Sayfa ilerlemesi yeniden bağlantıda okunur ve yetki tekrar doğrulanır. Son öneri yalnız başarılı işte okunur. Ham kaynak, sağlayıcı çıktısı ve depolama anahtarı API yanıtına girmez.
 - Doğrulama: Gerçek PostgreSQL ve yönetim SDK’sı üzerinde ilk kabul, idempotency, canlı ilerleme, yeniden bağlantı ve açık akışta yetki iptali doğrulandı. 38 odaklı ve entegrasyon testi ile tip ve lint denetimleri geçti.
+
+### P5-T05ia — Ayrı API sürecinden PDF dijitalleştirme işini kuyruğa al
+
+- [x] Durum
+- Bağımlılık: P5-T05i, P7-T14hb
+- Referans: §2.4.a, `07 §4.8`, ADR 1594, ADR 1595
+- Dosyalar: PDF sağlayıcı denetimi, dijitalleştirme rotası ve PostgreSQL işçi provası
+- Kabul kriterleri: Renderer taşıması olmayan API, yapılandırılmış işçi için aynı kuruluş ve çalışma alanındaki temiz PDF'yi kuyruğa alır. İşçi sayfaları işler ve salt öneri döndürür. Etkin olmayan PDF sağlayıcısı reddedilir. Görsel ve DOCX işleri renderer gerektirmez.
+- Doğrulama: Paylaşımlı ve atanmış PostgreSQL hedeflerinde işçi iki sayfayı işledi, ilerlemeyi yayımladı ve taslak yazmadan öneri döndürdü. Ayrı API senaryosu yerel renderer olmadan kabulü, yeniden oynatmayı ve devre dışı sağlayıcı reddini sınadı. On PostgreSQL testi ile paketlenmiş ve Vite ortamlarındaki altı PDF, tarama ve DOCX Chromium akışı geçti.
 
 ### P5-T05j — Yeni form ekranından PDF yükle ve öneriyi incele
 - [x] Durum
