@@ -105,6 +105,8 @@ WRONGFORM_ANTIVIRUS_HOST=clamav \
 
 For PDF rendering, create a protected token file and set `WRONGFORM_RENDERER_TOKEN_PATH` to its path. Run the renderer on a private network with Chromium sandbox support.
 
+See the [resource limits](../security/resource-budgets.md) for renderer concurrency, worker jobs and client timeouts.
+
 ```sh
 docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.pdf.yml \
   --profile pdf up -d --build --wait

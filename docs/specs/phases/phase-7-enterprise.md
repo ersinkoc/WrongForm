@@ -5218,6 +5218,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Paketlenmiş anahtarların kullanım kapsamı, dosya ve veri şifreleme farkı, kurulum geri yüklemesi, kuruluş anahtarı döndürme ve harici sertifika sorumluluğu kaynaklara bağlanır. ASVS kapsam sınırları kaydedilir. Sabit sentetik vektör token özeti ve CSRF türetimini doğrular. Kabul edilen token dolgusuz 32 bayt Base64url biçimindedir.
 - Doğrulama: Sabit kataloğa karşı ASVS liste denetimi ve yerel belge bağlantıları doğrulandı. 44 hedefli test, genel `pnpm verify` kapsamında 3.382 test ve ayrı konteynerdeki üç eklenti CLI testi geçti. [Kriptografi envanteri](../../security/cryptography.md)
 
+### P7-T16hb — Kaynak tüketimi ve render kuyruğunu doğrula
+- [x] Durum
+- Bağımlılık: P7-T16ha, P4-T02c
+- Referans: §2.9, `00 §6`, ADR 0477, ADR 1484
+- Dosyalar: `docs/security/{resource-budgets,asvs}.md`, kurulum rehberi, `apps/renderer/test/job-slots.test.ts`
+- Kabul kriterleri: Yüksek maliyetli işlemlerin kuyruk, sorgu sınırı, zaman aşımı ve izleme yolları kaynaklarıyla belgelenir. Dolu render kuyruğu yeni işi reddeder. Bekleyen iptal sıradan kalkar, boşalan yer yeniden kullanılabilir ve başlamamış iş çalışmaz. ASVS kapsamı mevcut kanıtlarla belirtilir.
+- Doğrulama: Sabit kataloğa karşı ASVS liste denetimi ve yerel belge bağlantıları geçti. Poppler dahil 30 hedefli test, iki PostgreSQL dışa aktarma senaryosu, genel `pnpm verify` kapsamında 3.385 test ve ayrı konteynerdeki üç eklenti CLI testi geçti. [Kaynak sınırları](../../security/resource-budgets.md)
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.
