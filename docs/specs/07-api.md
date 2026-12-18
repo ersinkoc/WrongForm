@@ -452,8 +452,10 @@ Bu uçlar yalnız HTTPS kurulum adresinde, Google OAuth istemci kimliği ve sır
 
 - `GET /api/v1/tenant/google-sheets` bağlantı durumunu ve varsa seçili dosyanın `spreadsheetId` değerini verir.
 - `POST /api/v1/tenant/google-sheets/authorize`, CSRF kanıtı ve `{ spreadsheetId }` alır, `{ authorizationUrl }` ve beş dakikalık, tarayıcıya bağlı bir çerez döndürür.
-- `GET /api/v1/tenant/google-sheets/oauth/callback` Google’ın `code` ve `state` değerlerini alır. Yalnız başlatan tarayıcı oturumu, yönetici ve kuruluş eşleştiğinde tek kullanımlık durumu tüketir. Seçili dosyaya erişim doğrulanınca yenileme belirteci şifreli kaydedilir ve kuruluşun eklentiler sayfasına dönülür. Başarısız yeni bağlantı mevcut bağlantıyı değiştirmez.
+- `GET /api/v1/tenant/google-sheets/oauth/callback` Google’ın `state` değerini ve bununla birlikte `code` veya `error=access_denied` alır. Yalnız başlatan tarayıcı oturumu, yönetici ve kuruluş eşleştiğinde tek kullanımlık durumu tüketir. Seçili dosyaya erişim doğrulanınca yenileme belirteci şifreli kaydedilir ve kuruluşun eklentiler sayfasına dönülür. Onay iptali veya sağlayıcı erişim hatası sabit bir durumla eklentiler sayfasına döner ve mevcut bağlantıyı korur.
 - `GET /api/v1/tenant/google-sheets/tabs` seçili dosyanın `spreadsheetId`, `title` ve tablo sayfalarının `tabs` üstverisini verir. Erişim belirteci sunucuda yenilenir. Hücreler ve OAuth belirteçleri yanıtlanmaz.
+
+Eklentiler ekranı, seçili kuruluşta yetkili yöneticiye dosya bağlantısı veya kimliğiyle onayı başlatma ve erişilebilir sekmeleri okuma olanağı verir.
 
 ### 4.3 Platform (Faz 1)
 

@@ -766,11 +766,12 @@ WFX referansı, `05`'teki grameri, standart işlev imzalarını, operatör önce
 - Doğrulama: Altı yerel protokol testi atomik yazımı, kayıp yanıt ve 429 sonrasındaki güncellemeyi, eşzamanlı oluşturmayı, yanlış yanıt veya sayfa eşleşmesini ve bozuk sağlayıcı yanıtını denetledi. Derlenmiş istemci, yerel HTTP sunucusunda bağlantı kopması ve 429 sonrasında yalnız bir fiziksel satır oluşturdu.
 
 ### P8-T10f — Kuruluşun Google Sheets OAuth bağlantısını yönet
-- [ ] Durum
-- Bağımlılık: P8-T10f2
-- Referans: §2.7, ADR 1460, ADR 1461
+- [x] Durum
+- Bağımlılık: P8-T10f3
+- Referans: §2.7, ADR 1460, ADR 1461, ADR 1462
 - İş: Kuruluş yöneticisi yetkili Google hesabını bağlar ve ayrılmış hedef dosyayı seçer. Erişim ve yenileme kanıtları sunucuda kuruluş kapsamında kalır.
 - Kabul kriterleri: Yanlış kuruluş veya doğrulanamayan yetkilendirme bağlantı oluşturmaz. Geçerli bağlantı seçilen dosyaya erişir ve belirteç süresi dolduğunda güncellenir.
+- Doğrulama: Sağlayıcı fikstüründe yöneticinin seçtiği dosya doğrulandı, şifreli yenileme ile sekmeler okundu ve geçersiz yetkilendirmeler mevcut kuruluş bağlantısını değiştirmedi. Chromium Eklentiler akışını doğruladı.
 
 ### P8-T10f1 — Google Sheets dosya yetkisi ve belirteç taşımasını doğrula
 - [x] Durum
@@ -787,6 +788,14 @@ WFX referansı, `05`'teki grameri, standart işlev imzalarını, operatör önce
 - Dosyalar: kuruluş rotaları, çekirdek OAuth durum migration’ı ve Drizzle tanımı, sunucu yapılandırması ve PostgreSQL kabul testi
 - Kabul kriterleri: Yalnız yetkili ve etkin kuruluş oturumu bağlantıyı başlatır ve tamamlar. Süresi dolmuş, yeniden kullanılan veya başka oturumdan gelen dönüş kodu için belirteç alınmaz. Seçili dosyanın erişimi doğrulandıktan sonra yenileme belirteci şifreli saklanır. Sayfa üstverisi sorgusu hücreleri veya belirteçleri döndürmez.
 - Doğrulama: Paketli HTTP API ve PostgreSQL, süresi dolan ve geçersiz kılınan durumları, ikinci oturumu, kuruluş değişimini, eşzamanlı dönüşleri ve yetki iptalini kapsadı. Sağlayıcı fikstürü seçili dosyayı doğruladı ve yenileme belirteci şifreli saklandı.
+
+### P8-T10f3 — Kuruluş ayarlarından Google Sheets bağlantısını yönet
+- [x] Durum
+- Bağımlılık: P8-T10f2
+- Referans: `07-api.md §4.2`, ADR 1462
+- Dosyalar: kuruluş eklenti ayarları, SDK istemcisi, Google dönüş rotası ve kabul testleri
+- Kabul kriterleri: Yöneticiler kurulum etkinse Eklentiler ekranından Google Sheets bağlantısı veya dosya kimliğiyle onayı başlatır. Başarıdan sonra dosya ve varsa erişilebilir sekmeler görünür. İptal ve dosya erişim hatası ayarlara döner ve önceki bağlantıyı korur. Kuruluş değişimi önceki kuruluşun dosya bilgisini göstermez.
+- Doğrulama: Dört Chromium testi mobil görünümü, dosya bağlantısının ayrıştırılmasını, sekme bağlantılarını, kapalı kurulumu ve kuruluş değişimini kapsadı. PostgreSQL kabul testi Google iptali ve dosya erişim reddinden sonra önceki bağlantının korunduğunu doğruladı. Yönetim paketi derlendi.
 
 ### P8-T10g — Yanıt olaylarından Google Sheets aktarımını çalıştır
 - [ ] Durum

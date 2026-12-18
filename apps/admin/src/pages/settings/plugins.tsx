@@ -4,9 +4,11 @@ import type { Revision, TenantPlugin } from '@wrongform/sdk'
 import { useState } from 'react'
 import { useApi, useTenantPermissions } from '../../api.js'
 import { useMessages } from '../../i18n.js'
+import { PageHeading } from '../../page-heading.js'
 import { PagedTable } from '../paged-table.js'
 import styles from '../../app.module.css'
 import settings from './settings.module.css'
+import { GoogleSheetsSettings } from './google-sheets.js'
 import { pluginFields } from './plugin-config.js'
 import { PluginConfigEditor } from './plugin-config-editor.js'
 import type { PluginEditorMode } from './plugin-config-editor.js'
@@ -85,14 +87,18 @@ export default function Plugins() {
   const [generation, refresh] = useState(0)
   const name = (plugin: TenantPlugin) => localText(plugin.displayName, locale, plugin.id)
   return <>
-    <PagedTable key={generation} title={t('navigation.plugins')} empty={t('plugins.empty')} load={client.plugins} columns={[
-      { id: 'name', header: t('navigation.plugins'), rowHeader: true, cell: plugin => <div>{name(plugin)}
-        <p className={styles.tableDescription}>{localText(plugin.description, locale, '')}</p></div> },
-      { id: 'version', header: t('plugins.version'), cell: plugin => plugin.version },
-      { id: 'status', header: t('plugins.status'), cell: plugin => <PluginStatus plugin={plugin} /> },
-      { id: 'action', header: t('settings.action'), cell: plugin => <Button variant="secondary" onClick={() => select(plugin)}
-        aria-label={`${t('plugins.details')} · ${name(plugin)}`}>{t('plugins.details')}</Button> },
-    ]} />
+    <div className="grid gap-4">
+      <PageHeading>{t('navigation.plugins')}</PageHeading>
+      <GoogleSheetsSettings />
+      <PagedTable heading={false} key={generation} title={t('navigation.plugins')} empty={t('plugins.empty')} load={client.plugins} columns={[
+        { id: 'name', header: t('navigation.plugins'), rowHeader: true, cell: plugin => <div>{name(plugin)}
+          <p className={styles.tableDescription}>{localText(plugin.description, locale, '')}</p></div> },
+        { id: 'version', header: t('plugins.version'), cell: plugin => plugin.version },
+        { id: 'status', header: t('plugins.status'), cell: plugin => <PluginStatus plugin={plugin} /> },
+        { id: 'action', header: t('settings.action'), cell: plugin => <Button variant="secondary" onClick={() => select(plugin)}
+          aria-label={`${t('plugins.details')} · ${name(plugin)}`}>{t('plugins.details')}</Button> },
+      ]} />
+    </div>
     {selected && <SettingsDialog title={name(selected)} close={() => select(null)}>
       <RecordDetails id={selected.id} load={client.plugin}>
         {record => <PluginDetail record={record} manage={manage} done={() => { select(null); refresh(previous => previous + 1) }} />}

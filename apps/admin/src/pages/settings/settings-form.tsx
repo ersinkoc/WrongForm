@@ -12,12 +12,13 @@ import styles from './settings.module.css'
 type Draft = Record<string, unknown>
 type SettingsFormState = ReturnType<typeof useForm<Draft>>
 
-export function SettingsForm<T>({ initial, schema, save, children, submitLabel }: {
+export function SettingsForm<T>({ initial, schema, save, children, submitLabel, invalidMessage }: {
   readonly initial: Draft
   readonly schema: v.Schema<T, unknown, unknown>
   readonly save: (input: T, key: string) => Promise<void>
   readonly children: (form: SettingsFormState) => ReactNode
   readonly submitLabel?: string
+  readonly invalidMessage?: string
 }) {
   const { t } = useMessages()
   const { busy, error, run } = useAction()
@@ -34,7 +35,7 @@ export function SettingsForm<T>({ initial, schema, save, children, submitLabel }
     void form.submit()
   }}>
     <fieldset disabled={busy} className={styles.fields}>{children(form)}</fieldset>
-    {invalid && <p className={styles.error} role="alert">{t('error.invalidForm')}</p>}
+    {invalid && <p className={styles.error} role="alert">{invalidMessage ?? t('error.invalidForm')}</p>}
     <RequestError error={error} />
     <Button type="submit" disabled={busy}>{submitLabel ?? t('settings.save')}</Button>
   </form>

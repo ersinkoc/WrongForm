@@ -532,6 +532,34 @@ function createPasskeyClient(send: ReturnType<typeof createWrongformRequest>) {
   }
 }
 
+const googleSheetsPath = '/tenant/google-sheets'
+const spreadsheetId = v.string().min(1).max(128).regex(/^[A-Za-z0-9_-]+$/u)
+const googleSheetsConnection = v.union([
+  v.object({ connected: v.literal(true), spreadsheetId }),
+  v.object({ connected: v.literal(false), spreadsheetId: v.literal(null) }),
+])
+const googleSheetsTabs = v.object({
+  spreadsheetId, title: v.string(),
+  tabs: v.array(v.object({ sheetId: v.number().int().nonnegative(), title: v.string(),
+    rowCount: v.number().int().positive(), columnCount: v.number().int().positive() })),
+})
+const googleSheetsConsent = v.object({
+  authorizationUrl: v.string().refine(value => {
+    const url = URL.parse(value)
+    return url?.origin === 'https://accounts.google.com' && url.pathname === '/o/oauth2/v2/auth' &&
+      !url.username && !url.password && !url.hash
+  }, 'Expected the Google authorization endpoint.'),
+})
+
+function createGoogleSheetsClient(send: ReturnType<typeof createWrongformRequest>) {
+  return {
+    googleSheetsConnection: (signal?: AbortSignal) => json(send(googleSheetsPath, 'GET', undefined, signal), googleSheetsConnection),
+    authorizeGoogleSheets: (spreadsheetId: string, signal?: AbortSignal) =>
+      json(send(googleSheetsPath + '/authorize', 'POST', { spreadsheetId }, signal), googleSheetsConsent),
+    googleSheetsTabs: (signal?: AbortSignal) => json(send(googleSheetsPath + '/tabs', 'GET', undefined, signal), googleSheetsTabs),
+  }
+}
+
 function createOidcManagementClient(send: ReturnType<typeof createWrongformRequest>) {
   const collection = '/tenant/oidc-providers'
   const item = (id: string) => `${collection}/${encodeURIComponent(id)}`
@@ -1572,11 +1600,12 @@ export type WrongformClient = ReturnType<typeof createManagementClient> & Return
   & ReturnType<typeof createPasskeyClient> & ReturnType<typeof createOidcManagementClient> & ReturnType<typeof createSamlManagementClient>
   & ReturnType<typeof createScimManagementClient> & ReturnType<typeof createTenantSecuritySettingsClient> & ReturnType<typeof createTenantScriptClient>
   & ReturnType<typeof createLegalHoldClient> & ReturnType<typeof createFormEditorClient> & ReturnType<typeof createTenantRetentionPolicyClient>
-  & ReturnType<typeof createWorkflowDesignClient> & ReturnType<typeof createDashboardClient>
+  & ReturnType<typeof createWorkflowDesignClient> & ReturnType<typeof createDashboardClient> & ReturnType<typeof createGoogleSheetsClient>
 
 export function createWrongformClient(options: WrongformClientOptions = {}): WrongformClient {
   const send = createWrongformRequest(options)
   return Object.assign(createManagementClient(options, send), createAccountSecurityClient(send), createPasskeyClient(send),
+    createGoogleSheetsClient(send),
     createOidcManagementClient(send), createSamlManagementClient(send), createScimManagementClient(send), createTenantSecuritySettingsClient(send),
     createTenantScriptClient(send), createLegalHoldClient(send), createFormEditorClient(send), createTenantRetentionPolicyClient(send),
     createWorkflowDesignClient(send), createDashboardClient(send))

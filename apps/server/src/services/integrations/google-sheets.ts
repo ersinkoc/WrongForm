@@ -27,10 +27,25 @@ const proofRow = v.strictObject({
   key_version: v.number().int().positive(),
 })
 const codeSchema = v.string().min(1).max(4096).regex(/^[\x21-\x7e]+$/u)
+const denialSchema = v.literal('access_denied')
 const authorizeBody = v.strictObject({ spreadsheetId: sheetsSpreadsheetIdSchema })
+const statusResponse = v.strictObject({ connected: v.boolean(), spreadsheetId: sheetsSpreadsheetIdSchema.nullable() })
+const authorizeResponse = v.strictObject({ authorizationUrl: v.string() })
+const tabsResponse = v.strictObject({
+  spreadsheetId: sheetsSpreadsheetIdSchema, title: v.string(), tabs: v.array(v.strictObject({
+    sheetId: v.number().int().nonnegative(), title: v.string(),
+    rowCount: v.number().int().positive(), columnCount: v.number().int().positive(),
+  })),
+})
 
 const connectionAddress = (tenantId: string) => ({ tenantId, owner: 'sheets-google', name: 'connection' })
 const verifierAddress = (tenantId: string, stateHash: string) => ({ tenantId, owner: 'sheets-google', name: 'oauth-state:' + stateHash })
+
+function returnToSettings(result?: 'cancelled' | 'unavailable') {
+  return new Response(null, { status: 303, headers: { ...privateHeaders,
+    Location: '/admin/settings/plugins' + (result ? '?sheets=' + result : ''),
+    'Set-Cookie': `${proofCookie}=; ${cookieAttributes}; Max-Age=0` } })
+}
 
 function invalidProof(): never {
   throw new WfError('validation.google_sheets_oauth', 'The Google authorization request is missing, invalid or expired')
@@ -87,7 +102,7 @@ export function createGoogleSheetsRoutes({ kernel, secrets, secretKeys, publicOr
 
   return [
     { ...auth, method: 'get', path: base, operationId: 'getGoogleSheetsConnection', summary: 'Read the organization Google Sheets connection',
-      responses: { 200: { description: 'Connection status and selected spreadsheet ID' } },
+      responses: { 200: { description: 'Connection status and selected spreadsheet ID', schema: statusResponse } },
       async handler(event) {
         const { binding } = installationRequest(event)
         const connection = await manager.read(async (tx, scope) => readConnection(await secrets.getWithin(tx, connectionAddress(scope.tenantId)), binding))
@@ -96,7 +111,7 @@ export function createGoogleSheetsRoutes({ kernel, secrets, secretKeys, publicOr
     },
     jsonBodyRoute({ ...auth, method: 'post', path: `${base}/authorize`, operationId: 'authorizeGoogleSheetsConnection',
       summary: 'Start consent for the selected spreadsheet', body: authorizeBody, maxBodyBytes: 1024,
-      responses: { 200: { description: 'Google authorization URL' } },
+      responses: { 200: { description: 'Google authorization URL', schema: authorizeResponse } },
     }, async (event, { spreadsheetId }) => {
       const { request, binding, oauth } = installationRequest(event)
       const browserProof = createOpaqueToken()
@@ -119,7 +134,8 @@ export function createGoogleSheetsRoutes({ kernel, secrets, secretKeys, publicOr
         'Set-Cookie': `${proofCookie}=${browserProof}; ${cookieAttributes}; Max-Age=300` })
     }),
     { ...auth, method: 'get', path: sheetsOAuthCallback, operationId: 'completeGoogleSheetsConnection', summary: 'Finish Google Sheets consent',
-      parameters: [{ in: 'query', name: 'code', required: true, schema: codeSchema },
+      parameters: [{ in: 'query', name: 'code', required: false, schema: codeSchema },
+        { in: 'query', name: 'error', required: false, schema: denialSchema },
         { in: 'query', name: 'state', required: true, schema: opaqueTokenSchema }],
       responses: { 303: { description: 'Return to organization integration settings' }, 422: { description: 'Invalid or expired consent' } },
       async handler(event) {
@@ -128,8 +144,9 @@ export function createGoogleSheetsRoutes({ kernel, secrets, secretKeys, publicOr
         const { searchParams } = new URL(request.url)
         const state = opaqueTokenSchema.safeParse(searchParams.get('state'))
         const code = codeSchema.safeParse(searchParams.get('code'))
+        const denied = searchParams.get('error') === 'access_denied'
         const proof = opaqueTokenSchema.safeParse(readUniqueCookie(request, proofCookie))
-        if (!state.success || !code.success || !proof.success) {
+        if (!state.success || code.success === denied || !proof.success) {
           return invalidProof()
         }
         const stateHash = digestOpaqueToken(state.data)
@@ -145,8 +162,13 @@ export function createGoogleSheetsRoutes({ kernel, secrets, secretKeys, publicOr
           const { spreadsheet_id: spreadsheetId, verifier, key_version: version } = proofRow.parse(row)
           return { spreadsheetId, codeVerifier: secretKeys.decrypt(verifierAddress(scope.tenantId, stateHash), verifier, version) }
         })
-        const grant = await runGoogle(request, signal => oauth.exchange({ code: code.data, codeVerifier }, signal))
-        await runGoogle(request, signal => oauth.inspectFile(spreadsheetId, grant.accessToken, signal))
+        if (!code.success) return returnToSettings('cancelled')
+        const grant = await runGoogle(request, async signal => {
+          const exchanged = await oauth.exchange({ code: code.data, codeVerifier }, signal)
+          await oauth.inspectFile(spreadsheetId, exchanged.accessToken, signal)
+          return exchanged
+        }).catch(() => null)
+        if (!grant) return returnToSettings('unavailable')
         await manager.mutate(async (tx, scope) => {
           const [current] = await tx.query(`
             SELECT state_hash FROM core.google_sheets_oauth_states
@@ -161,12 +183,11 @@ export function createGoogleSheetsRoutes({ kernel, secrets, secretKeys, publicOr
             subject: { type: 'tenant', id: scope.tenantId }, data: {}, occurredAt: scope.now.toISOString(),
           })
         })
-        return new Response(null, { status: 303, headers: { ...privateHeaders, Location: '/admin/settings/plugins',
-          'Set-Cookie': `${proofCookie}=; ${cookieAttributes}; Max-Age=0` } })
+        return returnToSettings()
       },
     },
     { ...auth, method: 'get', path: `${base}/tabs`, operationId: 'listGoogleSheetsTabs', summary: 'List authorized spreadsheet tabs',
-      responses: { 200: { description: 'Grid tab metadata for the selected spreadsheet' } },
+      responses: { 200: { description: 'Grid tab metadata for the selected spreadsheet', schema: tabsResponse } },
       async handler(event) {
         const { request, binding, oauth } = installationRequest(event)
         if (request.method === 'HEAD') return new Response(null, { status: 405, headers: { ...privateHeaders, Allow: 'GET' } })

@@ -39,6 +39,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('binds Google Sheets co
                 return Response.json({ access_token: 'fixture-access', token_type: 'Bearer', expires_in: 3600, scope,
                   refresh_token: initial ? 'fixture-original-refresh' : 'fixture-rotated-refresh' })
               }
+              if (url.pathname === '/v4/spreadsheets/unavailable-sheet') return new Response(null, { status: 403 })
               expect(url.origin + url.pathname).toBe('https://sheets.googleapis.com/v4/spreadsheets/' + spreadsheetId)
               expect(new Headers(init?.headers).get('authorization')).toBe('Bearer fixture-access')
               return Response.json({ spreadsheetId, properties: { title: 'Fixture' },
@@ -66,9 +67,9 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('binds Google Sheets co
         const request = (suffix: string, browserCookie = cookie, init?: RequestInit) =>
           app.fetch(new Request(origin + path + suffix, { ...init, headers: { Cookie: browserCookie, ...init?.headers } }))
 
-        const begin = async () => {
+        const begin = async (target = spreadsheetId) => {
           const started = await request('/authorize', cookie, { method: 'POST',
-            headers: { 'X-WF-CSRF': csrfToken, 'Content-Type': 'application/json' }, body: JSON.stringify({ spreadsheetId }) })
+            headers: { 'X-WF-CSRF': csrfToken, 'Content-Type': 'application/json' }, body: JSON.stringify({ spreadsheetId: target }) })
           expect(started.status).toBe(200)
           const { authorizationUrl } = v.object({ authorizationUrl: v.string() }).parse(await started.json())
           const state = new URL(authorizationUrl).searchParams.get('state')
@@ -115,12 +116,27 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('binds Google Sheets co
         `, [tenantId])
         expect(encrypted).toEqual([{ encrypted: true }])
 
+        const cancelled = await begin()
+        const denied = cancelled.callback.replace('code=fixture-code', 'error=access_denied')
+        const denial = await request(denied, cancelled.browser)
+        expect(denial.status).toBe(303)
+        expect(denial.headers.get('location')).toBe('/admin/settings/plugins?sheets=cancelled')
+        expect((await request(cancelled.callback, cancelled.browser)).status).toBe(422)
+        expect(await (await request('')).json()).toEqual({ connected: true, spreadsheetId })
+
+        const replacement = await begin('unavailable-sheet')
+        const inaccessible = await request(replacement.callback, replacement.browser)
+        expect(inaccessible.status).toBe(303)
+        expect(inaccessible.headers.get('location')).toBe('/admin/settings/plugins?sheets=unavailable')
+        expect(await (await request('')).json()).toEqual({ connected: true, spreadsheetId })
+        expect(await secrets.get(address)).toContain('fixture-rotated-refresh')
+
         const revoked = await begin()
         await pool.query("UPDATE core.roles SET permissions = array_remove(permissions, 'tenant:manage') WHERE tenant_id = $1 AND id = $2", [tenantId, roleId])
         expect((await request(revoked.callback, revoked.browser)).status).toBe(403)
         expect((await request('')).status).toBe(403)
         expect((await request('/tabs')).status).toBe(403)
-        expect(exchanges).toBe(1)
+        expect(exchanges).toBe(2)
       } finally { await kernel.stop() }
     })
   })
