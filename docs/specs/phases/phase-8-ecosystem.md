@@ -1224,9 +1224,17 @@ CI, derlenmiş siteyi bir alt dizinde tarayıcıyla açar. Her iki dilde rehber,
 - Kabul kriterleri: Adayın ana dal CI’ı üretim bağımlılığı, paketli pasif HTTP ve OpenAPI yetki raporlarına commit ve koşu kimliği ekler. Sürüm denetimi üç raporu aynı aday için doğrular. Orta ya da daha yüksek bulgular, eksik yetki kanıtı veya eksik, yanlış ya da geçersiz rapor kaynak kapısını açık bırakır.
 - Doğrulama: 36 hedefli test ve iş akışı denetimi geçti. `556c93c7` koşusunun üç raporu yerel format provasında sekiz HTTP yüzeyi, sıfır yükseltilmiş bulgu ve 479 yetki işlemi verdi. Kimlik alanı olmayan özgün raporların yeni denetimde geçersiz kaldığı doğrulandı.
 
+### P8-T16s — Kapasite provasını GitHub iş akışından çalıştır
+- [x] Durum
+- Bağımlılık: P7-T16hk, P8-T16p
+- Referans: `00 §6`, ADR 1295, ADR 1496, ADR 1514
+- Dosyalar: kapasite iş akışı, PostgreSQL prova başlatıcısı ve işletim kılavuzu
+- Kabul kriterleri: Ana dal geçmişinden seçilen aday temiz kaynakta geçici PostgreSQL üzerinde ölçülür. Küçük prova standart çalıştırıcıda 40.000 yanıt, tam prova özel çalıştırıcıda 50 milyon yanıt kullanır. Ham raporla adayın denetim sonucu saklanır. Küçük prova yalnız kısmi kanıt olarak kabul edilir.
+- Doğrulama: Temiz `6912303a` kaynağında geçici PostgreSQL 19.0 40.000 sentetik yanıtı yükledi. İlk ve devam sayfası P95 değerleri 33,33 ve 34,98 ms oldu. Ham rapor kısmi kanıt olarak doğrulandı ve tam kapasite denetimini geçmedi. İş akışı ve kabuk sözdizimi denetimleri geçti.
+
 ### P8-T16 — 1.0 sürüm kontrol listesi
 - [ ] Durum
-- Bağımlılık: Faz 7 çıkış kapısı, P8-T01…P8-T15, P8-T16a, P8-T16b, P8-T16c, P8-T16d, P8-T16e, P8-T16f, P8-T16g, P8-T16h, P8-T16i, P8-T16j, P8-T16k, P8-T16l, P8-T16m, P8-T16n, P8-T16o, P8-T16p, P8-T16q, P8-T16r
+- Bağımlılık: Faz 7 çıkış kapısı, P8-T01…P8-T15, P8-T16a, P8-T16b, P8-T16c, P8-T16d, P8-T16e, P8-T16f, P8-T16g, P8-T16h, P8-T16i, P8-T16j, P8-T16k, P8-T16l, P8-T16m, P8-T16n, P8-T16o, P8-T16p, P8-T16q, P8-T16r, P8-T16s
 - Referans: §4, `00 §6`
 - Dosyalar: `docs/release/1.0-checklist.md`, `.github/workflows/release.yml`
 - İş: tüm fazların E2E paketlerinin birlikte koşusu, `00 §6` performans ölçümleri, 0.x → 1.0 yükseltme testi, güvenlik paketi tekrar koşusu, sürüm notları, imzalı imajlar ve npm yayınları.

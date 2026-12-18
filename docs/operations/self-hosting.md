@@ -157,6 +157,19 @@ WRONGFORM_DATABASE_TESTS=1 WRONGFORM_INSTALL_CAPACITY=full \
 
 The report records actual database counts and size, the PostgreSQL version, and twenty samples each for the first and continuation pages of the filtered inbox. Set the mode to `smoke` to check the rehearsal with a smaller data set.
 
+The **Installation capacity** workflow on `main` accepts a candidate SHA from
+main history. The smoke mode uses a GitHub-hosted runner. Full mode uses a
+Linux self-hosted runner labelled `wrongform-capacity` with local Docker and
+capacity for the full data set. The run starts a new loopback PostgreSQL
+container and volume and uploads the raw and verified reports. Set
+`WRONGFORM_CAPACITY_STORAGE_PATH` on the capacity runner if the Docker volumes
+use a different filesystem from its data root.
+
+```sh
+gh workflow run installation-capacity.yml --ref main \
+  -f mode=full -f candidate="$(git rev-parse HEAD)"
+```
+
 For candidate evidence, prepare the build and run the full rehearsal from a
 clean checkout of the candidate. Keep the report outside the checkout. The
 report records the starting commit and whether the same checkout was clean

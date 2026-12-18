@@ -1,0 +1,63 @@
+name: Installation capacity
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: Rehearsal size
+        type: choice
+        required: true
+        default: smoke
+        options: [smoke, full]
+      candidate:
+        description: Full commit SHA from main history (leave empty for the current main commit)
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  capacity:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ${{ fromJSON(inputs.mode == 'full' && '["self-hosted","linux","wrongform-capacity"]' || '["ubuntu-latest"]') }}
+    timeout-minutes: ${{ inputs.mode == 'full' && 260 || 20 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Select candidate from main history
+        shell: bash
+        env:
+          REQUESTED_CANDIDATE: ${{ inputs.candidate }}
+        run: |
+          candidate="${REQUESTED_CANDIDATE:-$GITHUB_SHA}"
+          if [[ ! "$candidate" =~ ^[0-9a-f]{40}$ ]] ||
+            [[ "$(git cat-file -t "$candidate" 2>/dev/null)" != commit ]] ||
+            ! git merge-base --is-ancestor "$candidate" "$GITHUB_SHA"; then
+            printf 'Provide the complete SHA of a commit in this main revision’s history.\n' >&2
+            exit 1
+          fi
+          cp tooling/ci/rehearse-capacity.sh "$RUNNER_TEMP/rehearse-capacity.sh"
+          git checkout --detach "$candidate"
+      - uses: ./.github/actions/setup-workspace
+      - name: Build the inbox endpoint and its dependencies
+        run: pnpm exec turbo run build --filter=@wrongform/server
+      - name: Measure shared PostgreSQL inbox capacity
+        id: rehearse
+        shell: bash
+        env:
+          REHEARSAL_MODE: ${{ inputs.mode }}
+        run: |
+          bash "$RUNNER_TEMP/rehearse-capacity.sh" "$REHEARSAL_MODE" "$RUNNER_TEMP/wrongform-capacity" |
+            tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always() && steps.rehearse.outcome != 'skipped'
+        with:
+          name: wrongform-installation-capacity-${{ inputs.mode }}
+          path: |
+            ${{ runner.temp }}/wrongform-capacity/wrongform-capacity.json
+            ${{ runner.temp }}/wrongform-capacity/verification.json
+          if-no-files-found: ${{ steps.rehearse.outcome == 'success' && 'error' || 'warn' }}
+          overwrite: true
