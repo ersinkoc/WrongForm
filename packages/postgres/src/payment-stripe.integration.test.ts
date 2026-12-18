@@ -135,8 +135,14 @@ async function stripeAcceptance(apiKey: string, sandbox: boolean, loseRefundRepl
           actor: { kind: 'respondent', id: started.session.id }, permissions: { tenant: new Set(), workspaces: new Map() } },
         () => provider.checkoutAccount({ mode: 'test' }, AbortSignal.timeout(10_000)))
         await waitForSandboxPayment(checkout.client.url, async id => (await account.getIntent(id, AbortSignal.timeout(10_000))).status)
+      } else {
+        recorded.complete()
+        await pool.query(`UPDATE core.payment_intents SET expires_at = statement_timestamp() - interval '1 second'
+          WHERE tenant_id = $1 AND id = $2`, [tenantId, checkout.paymentIntentId])
+        const expired = await post(sessionPath + '/payments/intent', { values }, respondent)
+        expect(expired.status).toBe(409)
+        expect(await expired.json()).toMatchObject({ code: 'conflict.payment_unavailable' })
       }
-      else recorded.complete()
       const changedPriceStatus = (await postResponse({ ...payload, values: { quantity: 1 } })).status
       expect(changedPriceStatus).toBe(402)
       expect(await pool.query('SELECT id FROM core.submissions WHERE tenant_id = $1', [tenantId])).toEqual([])

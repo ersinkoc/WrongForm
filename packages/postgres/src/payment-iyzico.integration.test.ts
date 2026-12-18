@@ -286,6 +286,15 @@ test.runIf(databasesEnabled).each(acceptanceCases)('$name', { timeout: sandboxEn
             WHERE tenant_id = $1 AND type IN ('payment-iyzico.payment.captured', 'payment-iyzico.payment.failed') ORDER BY type`, [tenantId]))
             .toEqual(['captured', 'failed'].map(status => ({ type: 'payment-iyzico.payment.' + status,
               data: { paymentId: paymentIntentId, submissionId: null, amountMinor: 525, currency: 'TRY' } })))
+          await pool.query(`UPDATE core.payment_intents SET expires_at = statement_timestamp() - interval '1 second'
+            WHERE tenant_id = $1 AND id = $2`, [tenantId, paymentIntentId])
+          const expired = await open(buyer)
+          expect(expired.status).toBe(409)
+          expect(await expired.json()).toMatchObject({ code: 'conflict.payment_unavailable' })
+          expect(initializations).toBe(1)
+          fraudStatus = 0
+          expect((await submit()).status).toBe(402)
+          fraudStatus = 1
         }
         const changedPriceStatus = (await submit(2)).status
         expect(changedPriceStatus).toBe(402)

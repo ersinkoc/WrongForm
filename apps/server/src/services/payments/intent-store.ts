@@ -63,7 +63,8 @@ type PayableIntent = v.infer<typeof payableIntent>
 const scopeFilter = 'tenant_id = $1 AND session_id = $2 AND quote_hash = $3'
 const boundFilter = `${scopeFilter} AND provider_binding = $4`
 const checkoutDataColumns = 'checkout_data_ciphertext AS "checkoutCiphertext", checkout_data_key_version AS "checkoutKeyVersion"'
-const payableFilter = `${boundFilter} AND id = $5 AND consumed_by IS NULL AND expires_at > statement_timestamp()`
+// The provider verifies funds independently of the checkout link's deadline.
+const payableFilter = `${boundFilter} AND id = $5 AND consumed_by IS NULL AND provider_intent_id IS NOT NULL`
 
 function scopeParameters(scope: PaymentScope, quote: PaymentQuote) {
   const { tenantId, sessionId, formId, formVersionId } = scope

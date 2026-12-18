@@ -528,6 +528,14 @@ CI, derlenmiş siteyi bir alt dizinde tarayıcıyla açar. Her iki dilde rehber,
 - Kabul kriterleri: Sunucu ödeme bağlantısını verince doğrulama düğmesi görünür. Sunucu aynı form oturumunu ve yerel ödeme kaydını kullanır. Henüz doğrulanmamış ödeme makbuz oluşturmaz. Sonraki deneme aynı gönderim anahtarını kullanabilir.
 - Doğrulama: Chromium provası bağlantı tıklamasından önce doğrulamayı başlattı. İstek beklerken cevaplara dönüş kapalı kaldı, 402’den sonra aynı anahtarla gönderim tamamlandı. Beş yerel PostgreSQL ödeme testi geçti. 50 alanlık mobil prova 115.333 bayt gzip ve 754 ms ortanca LCP ölçtü.
 
+### P8-T05eb — Bağlantı süresi dolduğunda mevcut ödemeyi doğrula
+- [x] Durum
+- Bağımlılık: P8-T05ea, P8-T06j
+- Referans: §2.4, `07 §4.5–4.6`, ADR 1393, ADR 1394, ADR 1531
+- Dosyalar: ödeme niyet deposu ve Stripe/iyzico PostgreSQL provaları
+- Kabul kriterleri: Süresi dolan bağlantı aynı fiyat için yeniden açılmaz. Geçerli özgün form oturumunda, sağlayıcıdan yeniden doğrulanan doğru tutar ve durum aynı ödeme kaydını bir kez kullanır. Bekleyen veya uyuşmayan kanıt 402 döndürür.
+- Doğrulama: Dört kayıtlı Stripe ve iyzico senaryosunda doğru ödeme önce 402 ile reddedildi. Düzeltmeden sonra süresi dolan checkout isteği 409, bekleyen ve yanlış fiyatlı ödeme 402 döndürdü. Başarılı gönderim ve tekrarı tek makbuz ve tek yanıt üretti. Sekiz PostgreSQL ödeme testi geçti.
+
 ### P8-T05f — Stripe ödeme bildirimlerini doğrula ve işle
 - [x] Durum
 - Bağımlılık: P8-T05e
@@ -565,7 +573,7 @@ CI, derlenmiş siteyi bir alt dizinde tarayıcıyla açar. Her iki dilde rehber,
 
 ### P8-T05 — Ödeme çekirdeği ve `payment-stripe`
 - [ ] Durum
-- Bağımlılık: P8-T05ea, P8-T05i, P8-T06k
+- Bağımlılık: P8-T05eb, P8-T05i, P8-T06k
 - Referans: §2.4
 - Dosyalar: `packages/plugin-sdk/src/payments.ts`, `apps/server/src/services/payments/*`, `plugins/payment-stripe/*`
 - İş: registry, intent ucu, submit doğrulaması, webhook'lar, iade aksiyonu, CSP genişletmesi.
