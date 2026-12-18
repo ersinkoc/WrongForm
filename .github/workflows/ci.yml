@@ -193,7 +193,18 @@ jobs:
           if-no-files-found: error
           retention-days: 14
       - if: matrix.shard == 1
+        id: runtime-quality
+        name: Measure runtime loading and JavaScript size
+        env:
+          WRONGFORM_RUNTIME_QUALITY_REPORT: ${{ runner.temp }}/wrongform-runtime-quality.json
         run: pnpm test:runtime-lighthouse
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ always() && matrix.shard == 1 && steps.runtime-quality.outcome != 'skipped' }}
+        with:
+          name: wrongform-runtime-quality
+          path: ${{ runner.temp }}/wrongform-runtime-quality.json
+          if-no-files-found: ${{ steps.runtime-quality.outcome == 'success' && 'error' || 'warn' }}
+          overwrite: true
       - if: matrix.shard == 2
         id: aggregate-eval
         name: Run recorded aggregate evaluation
@@ -275,7 +286,17 @@ jobs:
           node tooling/db-tests/run.ts
           pnpm exec turbo run build --filter=@wrongform/server --filter=@wrongform/postgres
       - name: Measure respondent submission latency
+        id: submission-latency
+        env:
+          WRONGFORM_SUBMISSION_LATENCY_REPORT: ${{ runner.temp }}/wrongform-submission-latency.json
         run: pnpm exec vitest run --project node --maxWorkers=1 --tagsFilter respondent-timing packages/postgres/src/respondent-submit-http.integration.test.ts
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ always() && steps.submission-latency.outcome != 'skipped' }}
+        with:
+          name: wrongform-submission-latency
+          path: ${{ runner.temp }}/wrongform-submission-latency.json
+          if-no-files-found: ${{ steps.submission-latency.outcome == 'success' && 'error' || 'warn' }}
+          overwrite: true
       - name: Measure form library page latency
         run: pnpm exec vitest run --project node --maxWorkers=1 --tagsFilter form-library-timing packages/postgres/src/form-library-budget.integration.test.ts
 

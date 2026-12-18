@@ -1072,9 +1072,17 @@ CI, derlenmiş siteyi bir alt dizinde tarayıcıyla açar. Her iki dilde rehber,
 - Kabul kriterleri: Taslak ürün akışlarını, güvenlik değişikliklerini, mevcut kurulumların yükseltme ve geri dönüş koşullarını ve SDK sürüm politikasını açıklar. Belgelenmiş migrasyon ve doğrulama adımlarına çalışan bağlantılar verir. Yayımlanmış imaj veya npm sürümü iddiasında bulunmaz.
 - Doğrulama: Taslaktaki 20 yerel belge ve bölüm bağlantısı ile kontrol listesinden taslağa geçiş doğrulandı. [İnceleme taslağı](../../release/1.0-notes.md)
 
+### P8-T16g — Mobil yükleme ve gönderim performansı kanıtlarını sakla
+- [x] Durum
+- Bağımlılık: P8-T16a
+- Referans: §4, `00 §6`, ADR 0334, ADR 1287, ADR 1470
+- Dosyalar: `.github/workflows/ci.yml`, `packages/postgres/src/{runtime-quality,respondent-submit-http}.integration.test.ts`, `docs/release/1.0-checklist.md`
+- Kabul kriterleri: Ana CI, 50 alanlı formun üç mobil Lighthouse örneğini, ortanca LCP’yi ve runtime gzip toplamını saklar. Ayrı HTTP koşusu 100 alanlı formun 12 örneğini ve P95 değerini saklar. Her rapor aday commit ve CI koşusuna bağlıdır. Mevcut eşikler uygulanır ve örnekler ham ölçümlerden doğrulanabilir.
+- Doğrulama: Temiz `8284a190` kaynağının üretim derlemesinde Lighthouse ortancası 754,01 ms ve runtime toplamı 119.730 bayt gzip ölçüldü. Ayrı PostgreSQL koşusunda 12 HTTP örneğinin P95 süresi 44,11 ms. İki JSON raporunun istatistikleri ham örneklerden yeniden hesaplandı. `actionlint`, genel `pnpm verify` ve ayrı konteynerdeki üç CLI testi geçti. GitHub çıktıları yeni ana dal koşusundan izlenir.
+
 ### P8-T16 — 1.0 sürüm kontrol listesi
 - [ ] Durum
-- Bağımlılık: Faz 7 çıkış kapısı, P8-T01…P8-T15, P8-T16a, P8-T16b, P8-T16c, P8-T16d, P8-T16e, P8-T16f
+- Bağımlılık: Faz 7 çıkış kapısı, P8-T01…P8-T15, P8-T16a, P8-T16b, P8-T16c, P8-T16d, P8-T16e, P8-T16f, P8-T16g
 - Referans: §4, `00 §6`
 - Dosyalar: `docs/release/1.0-checklist.md`, `.github/workflows/release.yml`
 - İş: tüm fazların E2E paketlerinin birlikte koşusu, `00 §6` performans ölçümleri, 0.x → 1.0 yükseltme testi, güvenlik paketi tekrar koşusu, sürüm notları, imzalı imajlar ve npm yayınları.

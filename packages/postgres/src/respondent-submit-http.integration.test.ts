@@ -1,5 +1,5 @@
 import { createHash, createHmac, hkdfSync } from 'node:crypto'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { v } from '@oxog/vld'
@@ -792,10 +792,12 @@ runInPostgres('sends a private receipt PDF once after rendering and sends a plai
 })
 
 runInPostgres('accepts a 100-field response in under 300 ms at p95', { tags: ['respondent-timing'] }, async () => {
+  const submissionFields = 100
+  const limitMs = 300
   await withTestDatabase(async ({ pool }) => {
-    const { send, kernel } = await fixture(pool, 100, null)
+    const { send, kernel } = await fixture(pool, submissionFields, null)
     try {
-      const body = requestBody(Object.fromEntries(Array.from({ length: 100 }, (_, index) => ['answer_' + index, 'Value ' + index])), [])
+      const body = requestBody(Object.fromEntries(Array.from({ length: submissionFields }, (_, index) => ['answer_' + index, 'Value ' + index])), [])
       expect((await send(body, 'warmup')).status).toBe(200)
       const latency: number[] = []
       for (let index = 0; index < 12; index++) {
@@ -803,9 +805,14 @@ runInPostgres('accepts a 100-field response in under 300 ms at p95', { tags: ['r
         expect((await send(body, 'attempt-' + index)).status).toBe(200)
         latency.push(performance.now() - start)
       }
-      const p95 = latency.sort((left, right) => left - right)[Math.ceil(latency.length * 0.95) - 1] ?? Infinity
-      process.stdout.write(JSON.stringify({ submissionFields: 100, samples: latency.length, submissionP95Ms: p95 }) + '\n')
-      expect(p95).toBeLessThan(300)
+      const p95 = latency.toSorted((left, right) => left - right)[Math.ceil(latency.length * 0.95) - 1]
+        ?? expect.unreachable('Missing submission samples')
+      const evidence = { headSha: process.env.GITHUB_SHA, ciRunId: process.env.GITHUB_RUN_ID && Number(process.env.GITHUB_RUN_ID),
+        submissionFields, samples: latency.length, samplesMs: latency, submissionP95Ms: p95, limitMs }
+      const output = process.env.WRONGFORM_SUBMISSION_LATENCY_REPORT
+      if (output) await writeFile(output, JSON.stringify(evidence, null, 2) + '\n')
+      process.stdout.write(JSON.stringify(evidence) + '\n')
+      expect(p95).toBeLessThan(limitMs)
       for (let index = 0; index < 7; index++) expect((await send(body, 'warmup')).status).toBe(200)
       const limited = await send(body, 'warmup')
       expect(limited.status).toBe(429)

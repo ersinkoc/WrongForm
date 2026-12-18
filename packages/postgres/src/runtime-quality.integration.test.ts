@@ -351,28 +351,33 @@ test.runIf(databaseTests)('saves, replaces and removes a typed signature through
 }, 35_000)
 
 test.runIf(databaseTests && process.env.WRONGFORM_LIGHTHOUSE === '1')('keeps the production runtime inside its Lighthouse and gzip budgets', async () => {
+  const fieldCount = 50
+  const limits = { runtimeGzipBytes: 120_000, medianLcpMs: 2_000 }
   const assets = join(runtimeDirectory, 'assets')
   const bundles = (await readdir(assets)).filter(name => name.endsWith('.js'))
   const transferSizes = await Promise.all(bundles.map(async name => gzipSync(await readFile(join(assets, name))).length))
   const gzipBytes = transferSizes.reduce((sum, size) => sum + size, 0)
   expect(gzipBytes).toBeGreaterThan(0)
-  expect(gzipBytes).toBeLessThan(120_000)
-  await withPublishedForm('single', 50, async (url, directory) => {
-    const samples = []
+  await withPublishedForm('single', fieldCount, async (url, directory) => {
+    const samples: number[] = []
     for (let index = 0; index < 3; index++) {
       const report = join(directory, `lighthouse-${index}.json`)
       await run('pnpm', ['exec', 'lighthouse', url, '--quiet', '--only-audits=largest-contentful-paint', '--form-factor=mobile',
         '--throttling-method=simulate', '--output=json', `--output-path=${report}`, '--chrome-flags=--headless --no-sandbox'], {
         cwd: fileURLToPath(new URL('../', import.meta.url)), env: { ...process.env, CHROME_PATH: chromium.executablePath() }, timeout: 35_000,
       })
-      const result = v.object({ audits: v.object({ 'largest-contentful-paint': v.object({ numericValue: v.number() }) }) })
+      const result = v.object({ audits: v.object({ 'largest-contentful-paint': v.object({ numericValue: v.number().positive() }) }) })
         .parse(JSON.parse(await readFile(report, 'utf8')))
       samples.push(result.audits['largest-contentful-paint'].numericValue)
     }
-    samples.sort((left, right) => left - right)
-    const median = samples[1] ?? expect.unreachable('Missing Lighthouse sample')
-    process.stdout.write(JSON.stringify({ runtimeGzipBytes: gzipBytes, lighthouseLcpMs: samples, median }) + '\n')
-    expect(median, `Slow 4G LCP samples: ${samples.join(', ')} ms`).toBeLessThan(2_000)
+    const median = samples.toSorted((left, right) => left - right)[1] ?? expect.unreachable('Missing Lighthouse sample')
+    const evidence = { headSha: process.env.GITHUB_SHA, ciRunId: process.env.GITHUB_RUN_ID && Number(process.env.GITHUB_RUN_ID),
+      fieldCount, profile: 'mobile-slow-4g-simulated', runtimeGzipBytes: gzipBytes, lighthouseLcpMs: samples, median, limits }
+    const output = process.env.WRONGFORM_RUNTIME_QUALITY_REPORT
+    if (output) await writeFile(output, JSON.stringify(evidence, null, 2) + '\n')
+    process.stdout.write(JSON.stringify(evidence) + '\n')
+    expect(gzipBytes).toBeLessThan(limits.runtimeGzipBytes)
+    expect(median, `Slow 4G LCP samples: ${samples.join(', ')} ms`).toBeLessThan(limits.medianLcpMs)
   })
 }, 120_000)
 
