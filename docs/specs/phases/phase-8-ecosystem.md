@@ -1090,9 +1090,17 @@ CI, derlenmiş siteyi bir alt dizinde tarayıcıyla açar. Her iki dilde rehber,
 - Kabul kriterleri: Paketli site bir alt dizinde çalışırken iki dildeki rehber, referans ve galeri bağlantıları, dinamik bölüm hedefleri ve yerel indirmeler doğrulanır. HTTP ve SDK bölümleri üretilen katalogların tamamını kapsar. Kırık hedef Docs CI adımını başarısız kılar.
 - Doğrulama: 50202829353 koşusunun paketli OpenAPI belgesiyle Chromium iki dilde 479 HTTP işlemini, 382 SDK girdisini ve 54 WFX işlevini açtı. Galeriye eklenen geçici kırık bağlantı kaynak ve hedef URL bilgisiyle yakalandı. Genel `pnpm verify` ve ayrı konteynerdeki üç CLI testi geçti.
 
+### P8-T15f — Çalışma alanı derlemesinde güncel OpenAPI belgesini kullan
+- [x] Durum
+- Bağımlılık: P8-T15a, P8-T15e
+- Referans: §2.9, ADR 1438, ADR 1548
+- Dosyalar: çalışma alanı derleme yapılandırması ve dokümantasyon üretim testleri
+- Kabul kriterleri: Çalışma alanı işi `WRONGFORM_DOCS_OPENAPI` değerini alır. Aynı dosya yolu farklı sözleşme içerdiğinde sonraki çıktı yeni baytları taşır. Dokümantasyon bağımlılıkları mevcut önbellek ayarlarını kullanır. Sözleşme verilmeyen derleme desteklenir.
+- Doğrulama: Düzeltmeden önce çalışma alanı derlemesinde OpenAPI dosyası yoktu. Sonrasında aday sözleşmesi ve aynı yolda değiştirilen örnek, çıktıdaki indirilebilir dosyayla bayt düzeyinde eşleşti. Sözleşmesiz derleme SDK referansını üretti. Üç odaklı test geçti. Chromium 390 pikselde alt dizinden 480 HTTP işlemini, SDK, WFX ve galeri bağlantılarını ve 47 eklentilik kataloğu açtı. Sunucudan alınan 36 dosya özetleriyle eşleşti.
+
 ### P8-T15 — Dokümantasyon sitesi
 - [x] Durum
-- Bağımlılık: P8-T14, P8-T15a, P8-T15b, P8-T15c, P8-T15d, P8-T15e
+- Bağımlılık: P8-T14, P8-T15a, P8-T15b, P8-T15c, P8-T15d, P8-T15e, P8-T15f
 - Referans: §2.9
 - Dosyalar: `apps/docs/*`
 - İş: tüm bölümler, iki dil, referansların üretimi, arama.

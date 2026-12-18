@@ -1,7 +1,9 @@
+import { execFileSync } from 'node:child_process'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { v } from '@oxog/vld'
 import { chromium, expect as browserExpect } from '@playwright/test'
 import type { Browser, Page } from '@playwright/test'
 import axe from 'axe-core'
@@ -14,6 +16,18 @@ import { parseSdkReference } from './sdk-reference-data.js'
 import { parseWfxReference } from './wfx-reference-data.js'
 
 declare global { interface Window { axe?: typeof axe } }
+
+test('passes the supplied OpenAPI path through the workspace build without caching its output', () => {
+  const workspace = fileURLToPath(new URL('../../../', import.meta.url))
+  const plan: unknown = JSON.parse(execFileSync('pnpm', ['exec', 'turbo', 'run', 'build', '--filter=@wrongform/docs', '--dry=json'], {
+    cwd: workspace, encoding: 'utf8',
+  }))
+  const schema = v.object({ tasks: v.array(v.object({
+    taskId: v.string(), resolvedTaskDefinition: v.object({ cache: v.boolean(), passThroughEnv: v.array(v.string()).nullable() }),
+  })) })
+  const task = schema.parse(plan).tasks.find(entry => entry.taskId === '@wrongform/docs#build')
+  expect(task?.resolvedTaskDefinition).toEqual({ cache: false, passThroughEnv: ['WRONGFORM_DOCS_OPENAPI'] })
+})
 
 const fixture = {
   openapi: '3.1.2', info: { version: '1.0.0' }, paths: {
