@@ -4,6 +4,10 @@
   "private": true,
   "license": "MIT",
   "type": "module",
+  "imports": {
+    "#security/authorization-evidence": "./tooling/security/authorization-evidence.ts",
+    "#security/passive-baseline-report": "./tooling/security/passive-baseline-report.ts"
+  },
   "packageManager": "pnpm@12.23.0",
   "engines": {
     "node": "^24.11.0 || ^26.0.0"

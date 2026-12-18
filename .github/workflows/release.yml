@@ -78,6 +78,10 @@ jobs:
               gh run download "$run_id" --repo "$GITHUB_REPOSITORY" --name "$name" --dir "$RUNNER_TEMP/quality" ||
                 printf 'Quality report %s unavailable in CI run %s.\n' "$name" "$run_id"
             done
+            for name in wrongform-production-advisories wrongform-zap-passive wrongform-authorization-evidence; do
+              gh run download "$run_id" --repo "$GITHUB_REPOSITORY" --name "$name" --dir "$RUNNER_TEMP/security" ||
+                printf 'Security report %s unavailable in CI run %s.\n' "$name" "$run_id"
+            done
           fi
           if ios_run_id=$(jq -er --arg sha "$CANDIDATE_SHA" '
             .workflow_runs[0] | select(.head_sha == $sha and .head_branch == "main" and .status == "completed" and .conclusion == "success") |
@@ -101,6 +105,7 @@ jobs:
           node tooling/release/readiness.ts "$CANDIDATE_SHA" "$GITHUB_REPOSITORY" \
             "$RUNNER_TEMP/ci-runs.json" "$RUNNER_TEMP/wrongform-release-candidate.json" "$RUNNER_TEMP/native-safari" \
             "$RUNNER_TEMP/sdk-release" "$RUNNER_TEMP/quality" "$RUNNER_TEMP/plugins" "$RUNNER_TEMP/pades" "$RUNNER_TEMP/native-ios" \
+            "$RUNNER_TEMP/security" \
             | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always() && steps.readiness.outcome != 'skipped'

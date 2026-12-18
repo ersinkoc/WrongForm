@@ -1208,9 +1208,17 @@ CI, derlenmiş siteyi bir alt dizinde tarayıcıyla açar. Her iki dilde rehber,
 - Kabul kriterleri: Sürüm denetimi aday commit’in son ana dal iOS koşusunu ve aynı koşunun raporunu kullanır. iOS 16.0 Safari, 320–430 piksel görünüm, tarayıcıdan PDF bırakma ve bir kalıcı yanıt doğrulanır. Eksik, sürmekte olan, başarısız ve geçersiz kanıt ayrı durumlarla görünür.
 - Doğrulama: 44 hedefli test ve iki iş akışı denetimi geçti. Denetleyici yanlış commit, koşu, dal, tarayıcı platformu ve eksik form akışını reddetti. Önceki gerçek iPhone raporu yeni iş akışının rapor biçimi için yerel girdi olarak doğrulandı.
 
+### P8-T16r — Adayın güvenlik raporlarını doğrula
+- [x] Durum
+- Bağımlılık: P7-T16a, P8-T16a, P8-T16p
+- Referans: Faz 7 §2.9, ADR 1512
+- Dosyalar: CI, güvenlik raporları ve sürüm adayı denetimi
+- Kabul kriterleri: Adayın ana dal CI’ı üretim bağımlılığı, paketli pasif HTTP ve OpenAPI yetki raporlarına commit ve koşu kimliği ekler. Sürüm denetimi üç raporu aynı aday için doğrular. Orta ya da daha yüksek bulgular, eksik yetki kanıtı veya eksik, yanlış ya da geçersiz rapor kaynak kapısını açık bırakır.
+- Doğrulama: 36 hedefli test ve iş akışı denetimi geçti. `556c93c7` koşusunun üç raporu yerel format provasında sekiz HTTP yüzeyi, sıfır yükseltilmiş bulgu ve 479 yetki işlemi verdi. Kimlik alanı olmayan özgün raporların yeni denetimde geçersiz kaldığı doğrulandı.
+
 ### P8-T16 — 1.0 sürüm kontrol listesi
 - [ ] Durum
-- Bağımlılık: Faz 7 çıkış kapısı, P8-T01…P8-T15, P8-T16a, P8-T16b, P8-T16c, P8-T16d, P8-T16e, P8-T16f, P8-T16g, P8-T16h, P8-T16i, P8-T16j, P8-T16k, P8-T16l, P8-T16m, P8-T16n, P8-T16o, P8-T16p, P8-T16q
+- Bağımlılık: Faz 7 çıkış kapısı, P8-T01…P8-T15, P8-T16a, P8-T16b, P8-T16c, P8-T16d, P8-T16e, P8-T16f, P8-T16g, P8-T16h, P8-T16i, P8-T16j, P8-T16k, P8-T16l, P8-T16m, P8-T16n, P8-T16o, P8-T16p, P8-T16q, P8-T16r
 - Referans: §4, `00 §6`
 - Dosyalar: `docs/release/1.0-checklist.md`, `.github/workflows/release.yml`
 - İş: tüm fazların E2E paketlerinin birlikte koşusu, `00 §6` performans ölçümleri, 0.x → 1.0 yükseltme testi, güvenlik paketi tekrar koşusu, sürüm notları, imzalı imajlar ve npm yayınları.

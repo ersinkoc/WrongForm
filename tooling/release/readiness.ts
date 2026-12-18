@@ -7,6 +7,8 @@ import { verifyPadesEvidence } from './pades-evidence.ts'
 import { readPluginInventory, verifyPluginCatalog } from './plugin-evidence.ts'
 import type { PluginInventory } from './plugin-evidence.ts'
 import { verifyQualityEvidence } from './quality-evidence.ts'
+import { verifySecurityEvidence } from './security-evidence.ts'
+import type { CandidateSecurityReports } from './security-evidence.ts'
 import { verifySdkEvidence } from './sdk-evidence.ts'
 
 const commit = v.string().regex(/^[0-9a-f]{40}$/u)
@@ -85,6 +87,7 @@ interface ReadinessInput {
   readonly sdkDirectory?: string
   readonly qualityDirectory?: string
   readonly padesDirectory?: string
+  readonly candidateSecurityReports?: CandidateSecurityReports
   readonly pluginEvidence?: { readonly directory: string; readonly inventory: PluginInventory }
 }
 
@@ -157,15 +160,16 @@ export function inspectReadiness(input: ReadinessInput) {
   const nativeIos = checkNativeIos(candidate, repository, input.nativeIos)
   const sdk = verifySdkEvidence(input.sdkDirectory, candidate, runId)
   const quality = verifyQualityEvidence(input.qualityDirectory, candidate, runId)
+  const securityReports = verifySecurityEvidence(input.candidateSecurityReports, candidate, runId)
   const pades = verifyPadesEvidence(runId === undefined ? undefined : input.padesDirectory, candidate, runId)
   const plugins = checkPlugins(candidate, repository, input.pluginEvidence)
   const [security] = tasks(input.phase7, ['P7-T16'])
   const phase7Exit = securityExit(input.phase7)
   const features = tasks(input.phase8, Array.from({ length: 15 }, (_, index) => 'P8-T' + String(index + 1).padStart(2, '0')))
   const sourceAndCiPassed = ci.state === 'passed' && desktopSafari.state === 'passed' && sdk.state === 'passed' && quality.passed &&
-    nativeIos.state === 'passed' && pades.state === 'passed' && plugins.state === 'passed' &&
+    nativeIos.state === 'passed' && pades.state === 'passed' && plugins.state === 'passed' && securityReports.passed &&
     security?.state === 'passed' && phase7Exit.passed && features.every(task => task.state === 'passed')
-  return { candidate, sourceAndCiPassed, ci, desktopSafari, nativeIos, sdk, quality, pades, plugins, security, phase7Exit, features }
+  return { candidate, sourceAndCiPassed, ci, desktopSafari, nativeIos, sdk, quality, pades, plugins, security, securityReports, phase7Exit, features }
 }
 
 type ReadinessReport = ReturnType<typeof inspectReadiness>
@@ -192,6 +196,8 @@ export function markdownReport(report: ReadinessReport): string {
       `  - \`wrongform-${name}-${sdk.version}.tgz\` · \`${digest}\``) : []),
     `- Candidate quality reports · ${report.quality.passed ? 'passed' : 'open'}`,
     ...Object.entries(report.quality.checks).map(([name, result]) => `  - ${name} · ${result.state}`),
+    `- Candidate security reports · ${report.securityReports.passed ? 'passed' : 'open'}`,
+    ...Object.entries(report.securityReports.checks).map(([name, result]) => `  - ${name} · ${result.state}`),
     `- PAdES evidence package · ${report.pades.state}`,
     ...(report.pades.state === 'passed' ? [`  - ${report.pades.profiles.join(', ')} · ${report.pades.fileCount} files`] : []),
     `- ${pluginRun} · ${plugins.state}`,
@@ -219,9 +225,9 @@ function loadDesktopSafari(directory: string) {
 }
 
 function main(args: readonly string[]) {
-  const [sha, repository, runsPath, reportPath, safariDirectory, sdkDirectory, qualityDirectory, pluginDirectory, padesDirectory, iosDirectory, extra] = args
+  const [sha, repository, runsPath, reportPath, safariDirectory, sdkDirectory, qualityDirectory, pluginDirectory, padesDirectory, iosDirectory, securityDirectory, extra] = args
   if (!sha || !repository || !runsPath || extra !== undefined) {
-    throw new Error('Usage: node tooling/release/readiness.ts COMMIT OWNER/REPO CI_RUNS_JSON [REPORT_JSON] [SAFARI_ARTIFACTS_DIR] [SDK_ARTIFACTS_DIR] [QUALITY_ARTIFACTS_DIR] [PLUGIN_ARTIFACTS_DIR] [PADES_ARTIFACTS_DIR] [IOS_ARTIFACTS_DIR]')
+    throw new Error('Usage: node tooling/release/readiness.ts COMMIT OWNER/REPO CI_RUNS_JSON [REPORT_JSON] [SAFARI_ARTIFACTS_DIR] [SDK_ARTIFACTS_DIR] [QUALITY_ARTIFACTS_DIR] [PLUGIN_ARTIFACTS_DIR] [PADES_ARTIFACTS_DIR] [IOS_ARTIFACTS_DIR] [SECURITY_ARTIFACTS_DIR]')
   }
   const candidate = commit.parse(sha)
   const spec = (file: string) => execFileSync('git', ['show', `${candidate}:docs/specs/phases/${file}`], { encoding: 'utf8' })
@@ -236,6 +242,11 @@ function main(args: readonly string[]) {
     ...(sdkDirectory && { sdkDirectory }),
     ...(qualityDirectory && { qualityDirectory }),
     ...(padesDirectory && { padesDirectory }),
+    ...(securityDirectory && { candidateSecurityReports: {
+      advisories: loadEvidence(join(securityDirectory, 'wrongform-production-advisories.json')),
+      passiveHttp: loadEvidence(join(securityDirectory, 'wrongform-zap.json')),
+      authorization: loadEvidence(join(securityDirectory, 'wrongform-authorization-evidence.json')),
+    } }),
     ...(pluginDirectory && { pluginEvidence: { directory: pluginDirectory, inventory: readPluginInventory(candidate) } }),
   })
   if (reportPath) writeFileSync(reportPath, JSON.stringify(report, null, 2) + '\n')

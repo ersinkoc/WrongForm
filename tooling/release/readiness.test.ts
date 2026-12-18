@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { inspectReadiness, markdownReport } from './readiness.ts'
+import type { CandidateSecurityReports } from './security-evidence.ts'
 import { writeSdkEvidence } from './sdk-evidence.ts'
 
 const candidate = 'a'.repeat(40)
@@ -37,6 +38,26 @@ let sdkDirectory: string
 let qualityDirectory: string
 let pluginDirectory: string
 let padesDirectory: string
+
+const securityReports = {
+  advisories: { advisories: {}, metadata: { vulnerabilities: { info: 0, low: 0, moderate: 0, high: 0, critical: 0 } } },
+  passiveHttp: { '@programName': 'ZAP', site: [], insights: [
+    { site: 'http://wrongform-fixture:3000', key: 'insight.endpoint.total', statistic: '8' },
+    { site: 'http://wrongform-fixture:3000', key: 'insight.endpoint.method.GET', statistic: '100' },
+  ] },
+  authorization: { summary: { operations: 1, withEvidence: 1, withoutEvidence: 0 },
+    operations: [{ operationId: 'acceptTenantInvitation', method: 'post', path: '/api/v1/invitations/{token}/accept',
+      authentication: 'none', evidence: ['tenant-invitation-contract'] }] },
+}
+
+function prepareSecurityFixture(override: Partial<Record<keyof typeof securityReports, object>> = {}): CandidateSecurityReports {
+  const identity = { headSha: candidate, ciRunId: run.id }
+  return {
+    advisories: { ...identity, ...securityReports.advisories, ...override.advisories },
+    passiveHttp: { ...identity, ...securityReports.passiveHttp, ...override.passiveHttp },
+    authorization: { ...identity, ...securityReports.authorization, ...override.authorization },
+  }
+}
 
 const pluginInventory = { kernel: '0.0.0', packages: [
   { source: 'plugins/alpha', name: '@wrongform/plugin-alpha', version: '0.1.0' },
@@ -121,9 +142,9 @@ function preparePadesFixture(directory: string, identity: { commit?: string; ciR
 
 const audit = (workflow_runs: unknown[] = [run], security = phase7, features = phase8, desktopSafariReports: unknown = reports,
   sdk = sdkDirectory, quality = qualityDirectory, plugins = pluginDirectory, pades = padesDirectory,
-  nativeIos = iosEvidence) => inspectReadiness({ candidate, repository,
+  nativeIos = iosEvidence, candidateSecurityReports = prepareSecurityFixture()) => inspectReadiness({ candidate, repository,
   phase7: security, phase8: features, response: { workflow_runs }, desktopSafariReports, sdkDirectory: sdk, qualityDirectory: quality,
-  pluginEvidence: { directory: plugins, inventory: pluginInventory }, padesDirectory: pades, nativeIos })
+  pluginEvidence: { directory: plugins, inventory: pluginInventory }, padesDirectory: pades, nativeIos, candidateSecurityReports })
 
 describe('release candidate readiness', () => {
   beforeAll(() => {
@@ -155,12 +176,35 @@ describe('release candidate readiness', () => {
     } })
     expect(markdownReport(report)).toContain('`wrongform-plugin-sdk-1.0.0.tgz`')
     expect(report.quality.passed).toBe(true)
+    expect(report.securityReports).toMatchObject({ passed: true, checks: {
+      advisories: { state: 'passed' }, passiveHttp: { state: 'passed', metrics: { endpoints: 8 } },
+      authorization: { state: 'passed', metrics: { operations: 1 } },
+    } })
     expect(Object.values(report.quality.checks).map(check => check.state)).toEqual(Array<string>(6).fill('passed'))
     expect(markdownReport(report)).toContain('Candidate quality reports · passed')
     expect(report.plugins).toMatchObject({ state: 'passed', id: 102, catalog: { count: 2, kernel: '0.0.0' } })
     expect(markdownReport(report)).toContain('[Plugin compatibility run 102]')
     expect(report.pades).toMatchObject({ state: 'passed', profiles: ['PAdES-B-B', 'PAdES-B-T'], fileCount: 7 })
     expect(markdownReport(report)).toContain('PAdES evidence package · passed')
+  })
+
+  it('requires all security reports from the candidate and checks their contents', () => {
+    const auditSecurity = (checks: CandidateSecurityReports) => audit([run], phase7, phase8, reports, sdkDirectory,
+      qualityDirectory, pluginDirectory, padesDirectory, iosEvidence, checks)
+    const missing = auditSecurity({})
+    expect(missing.securityReports.checks.authorization.state).toBe('missing')
+    expect(missing.sourceAndCiPassed).toBe(false)
+    const rejected = prepareSecurityFixture({
+      advisories: { metadata: { vulnerabilities: { info: 0, low: 0, moderate: 1, high: 0, critical: 0 } } },
+      passiveHttp: { ciRunId: 99 },
+      authorization: { operations: [{ ...securityReports.authorization.operations[0], evidence: [] }] },
+    })
+    const report = auditSecurity(rejected)
+    expect(report.securityReports.checks).toMatchObject({
+      advisories: { state: 'failed' }, passiveHttp: { state: 'mismatch' }, authorization: { state: 'failed' },
+    })
+    expect(report.sourceAndCiPassed).toBe(false)
+    expect(markdownReport(report)).toContain('Candidate security reports · open')
   })
 
   it('requires a completed main iOS run and its own mobile journey report', () => {

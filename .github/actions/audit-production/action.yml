@@ -19,6 +19,9 @@ runs:
           printf '{"error":"No advisory report was produced","exitCode":%d}\n' "$status" > "$report"
           exit 1
         fi
+        jq --arg headSha "$GITHUB_SHA" --argjson ciRunId "$GITHUB_RUN_ID" '. + {headSha: $headSha, ciRunId: $ciRunId}' \
+          "$report" > "$report.tmp"
+        mv "$report.tmp" "$report"
         exit "$status"
       shell: bash
     - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

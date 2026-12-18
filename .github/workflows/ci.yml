@@ -378,7 +378,16 @@ jobs:
         timeout-minutes: 5
         env:
           WRONGFORM_ZAP_REPORT_DIR: ${{ runner.temp }}/wrongform-zap
-        run: deploy/smoke.sh --security-baseline
+        run: |
+          status=0
+          deploy/smoke.sh --security-baseline || status=$?
+          report="$WRONGFORM_ZAP_REPORT_DIR/wrongform-zap.json"
+          if [[ -s "$report" ]]; then
+            jq --arg headSha "$GITHUB_SHA" --argjson ciRunId "$GITHUB_RUN_ID" '. + {headSha: $headSha, ciRunId: $ciRunId}' \
+              "$report" > "$report.tmp"
+            mv "$report.tmp" "$report"
+          fi
+          exit "$status"
       - name: Upload the passive HTTP report
         if: ${{ !cancelled() && (steps.zap.outcome == 'success' || steps.zap.outcome == 'failure') }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -686,11 +695,15 @@ jobs:
       - name: Record passing tests and open coverage
         run: |
           input="$RUNNER_TEMP/wrongform-authorization-input"
+          report="$RUNNER_TEMP/wrongform-authorization-evidence.json"
           node tooling/security/authorization-evidence.ts report "$input/wrongform-openapi.json" \
-            "$RUNNER_TEMP/wrongform-authorization-evidence.json" "$input/wrongform-authorization-shard-1.json" \
+            "$report" "$input/wrongform-authorization-shard-1.json" \
             "$input/wrongform-authorization-shard-2.json" "$input/wrongform-authorization-passkey.json" \
             "$input/wrongform-authorization-dedicated.json" "$input/wrongform-authorization-keycloak-oidc.json" \
             "$input/wrongform-authorization-keycloak-saml.json" >> "$GITHUB_STEP_SUMMARY"
+          jq --arg headSha "$GITHUB_SHA" --argjson ciRunId "$GITHUB_RUN_ID" '. + {headSha: $headSha, ciRunId: $ciRunId}' \
+            "$report" > "$report.tmp"
+          mv "$report.tmp" "$report"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: wrongform-authorization-evidence
