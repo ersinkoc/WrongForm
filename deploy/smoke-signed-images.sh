@@ -142,18 +142,67 @@ mv original.sha256 wrongform-images.sha256
 mv original.cdx.json wrongform-runtime.cdx.json
 verify_archive .
 
-printf '\n' >> wrongform-images.tar
-require_rejection . modified-archive
+read_descriptor() {
+  tar -xOf wrongform-images.tar --occurrence=1 -- "blobs/sha256/${1#sha256:}" > "$2"
+  printf '%s  %s\n' "${1#sha256:}" "$2" | sha256sum --strict --check --status -
+}
+
+record_configuration_link() (
+  image=$1
+  image_id=$2
+  component=$3
+  configuration=$(jq -er --arg component "$component" '.[$component]' wrongform-images.candidate.json)
+  if [ "$image_id" = "$configuration" ]; then
+    printf 'null\n'
+    exit 0
+  fi
+
+  read_descriptor "$image_id" "$work/root-descriptor.json"
+  root_type=$(jq -er 'select(.schemaVersion == 2) | .mediaType' "$work/root-descriptor.json")
+  manifest=$work/root-descriptor.json
+  case "$root_type" in
+    application/vnd.oci.image.index.v1+json|application/vnd.docker.distribution.manifest.list.v2+json)
+      platform=$(docker image inspect --format '{{.Os}}/{{.Architecture}}' -- "$image")
+      manifest_id=$(docker image inspect --platform "$platform" --format '{{.Id}}' -- "$image")
+      manifest=$work/platform-manifest.json
+      read_descriptor "$manifest_id" "$manifest"
+      manifest_type=$(jq -er '.mediaType' "$manifest")
+      jq -e --arg digest "$manifest_id" --arg mediaType "$manifest_type" \
+        'any(.manifests[]; .digest == $digest and .mediaType == $mediaType)' "$work/root-descriptor.json" > /dev/null
+      ;;
+  esac
+
+  jq -e --arg digest "$configuration" '
+    .schemaVersion == 2 and
+    (.mediaType == "application/vnd.oci.image.manifest.v1+json" or
+      .mediaType == "application/vnd.docker.distribution.manifest.v2+json") and .config.digest == $digest
+  ' "$manifest" > /dev/null
+  if [ "$manifest" = "$work/root-descriptor.json" ]; then
+    jq -n --rawfile manifest "$manifest" '{manifest: $manifest}'
+  else
+    jq -n --rawfile manifest "$manifest" --rawfile index "$work/root-descriptor.json" '{manifest: $manifest, index: $index}'
+  fi
+)
 
 if [ -n "$report" ]; then
   test "$app_id" = "$(docker image inspect --format '{{.Id}}' -- "$app_image")"
   test "$renderer_id" = "$(docker image inspect --format '{{.Id}}' -- "$renderer_image")"
   archive_sha=$(awk '$2 == "wrongform-images.tar" {print $1}' wrongform-images.sha256)
   sbom_sha=$(awk '$2 == "wrongform-runtime.cdx.json" {print $1}' wrongform-images.sha256)
-  jq --arg application "$app_id" --arg renderer "$renderer_id" --arg archiveSha256 "$archive_sha" --arg sbomSha256 "$sbom_sha" '
+  record_configuration_link "$app_image" "$app_id" application > "$work/application-descriptor.json"
+  record_configuration_link "$renderer_image" "$renderer_id" renderer > "$work/renderer-descriptor.json"
+fi
+
+printf '\n' >> wrongform-images.tar
+require_rejection . modified-archive
+
+if [ -n "$report" ]; then
+  jq -e --arg application "$app_id" --arg renderer "$renderer_id" --arg archiveSha256 "$archive_sha" --arg sbomSha256 "$sbom_sha" \
+    --slurpfile applicationDescriptor "$work/application-descriptor.json" --slurpfile rendererDescriptor "$work/renderer-descriptor.json" '
     {version, revision, archiveSha256: $archiveSha256, sbomSha256: $sbomSha256,
       images: {application: $application, renderer: $renderer},
-      configurationDigests: {application, renderer}}
+      configurationDigests: {application, renderer},
+      imageDescriptors: {application: $applicationDescriptor[0], renderer: $rendererDescriptor[0]}}
   ' wrongform-images.candidate.json > "$report"
 fi
 printf '%s\n' 'Signed application, PDF renderer and SBOM verified. All invalid cases were rejected.'

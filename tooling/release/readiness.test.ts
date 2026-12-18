@@ -101,7 +101,7 @@ const offlineArchiveEvidence = {
   sbom: archiveSbom,
   report: { version: 1, revision: candidate, headSha: candidate, ciRunId: run.id, images,
     archiveSha256: 'c'.repeat(64), sbomSha256: createHash('sha256').update(archiveSbom).digest('hex'),
-    configurationDigests: { application: 'sha256:' + 'd'.repeat(64), renderer: 'sha256:' + 'e'.repeat(64) } },
+    configurationDigests: images },
 }
 const engineMeasurement = { samplesMs: Array<number>(11).fill(2), medianMs: 2 }
 const qualityFixtures = {
@@ -185,6 +185,9 @@ describe('release candidate readiness', () => {
     const mismatched = { ...offlineArchiveEvidence, report: { ...offlineArchiveEvidence.report,
       images: { ...images, renderer: 'sha256:' + 'f'.repeat(64) } } }
     expect(auditArchive(mismatched)).toMatchObject({ sourceAndCiPassed: false, offlineArchive: { state: 'mismatch' } })
+    const differentArchive = { ...offlineArchiveEvidence, report: { ...offlineArchiveEvidence.report,
+      configurationDigests: { ...images, application: 'sha256:' + 'd'.repeat(64) } } }
+    expect(auditArchive(differentArchive)).toMatchObject({ sourceAndCiPassed: false, offlineArchive: { state: 'mismatch' } })
   })
   const capacityRun = { ...run, id: 104, head_sha: 'b'.repeat(40), event: 'workflow_dispatch',
     path: '.github/workflows/installation-capacity.yml' }
