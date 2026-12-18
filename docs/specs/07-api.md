@@ -909,6 +909,8 @@ Program oluşturma `{ name, cron, timeZone, format, query, recipientIds, enabled
 
 Atanmış kuruluşun dışa aktarma programı formun veritabanında saklanır. Program sahibi, alıcı ve çalışma alanı birincilden doğrulanır. Atanmış kuyruk zamanı geldiğinde programı ve alıcılara ait işleri aynı işlemde ilerletir. Birincil işçi, taşınmış programın eski kopyasını atlar. Bkz. [ADR 1074](../adr/1074-schedule-exports-on-assigned-databases.md).
 
+Zamanlanmış bir çalışmanın tüm yetkili alıcıları için, kuruluşun kuyruktaki ve çalışan dışa aktarma işleriyle birlikte en fazla 100 işlik yer gerekir. Yer yoksa sonraki çalışma zamanı ve son çalışma bilgileri korunur. İşçi sonraki turda aynı programı güncel yetkilerle tekrar değerlendirir. [ADR 1493](../adr/1493-defer-scheduled-exports-when-backlogged.md)
+
 Gelen kutusunun Dışa aktar penceresinde Programlar sekmesi, geçerli filtreyle yeni program oluşturur. Günlük, haftalık veya gelişmiş tekrar denetimi tarih ve saat dilimini alır. Aynı panelde alıcı arama, programı düzenleme, durdurma ve sonraki çalışma zamanı bulunur. Seçili yanıtlarla açılan pencere anlık çıktıyı sunar. Bkz. [ADR 0447](../adr/0447-inbox-schedule-controls.md).
 
 Yanıt ayrıntısı gönderinin yayımlandığı form şemasını, değerleri, metadata, ek durumları ve zaman çizelgesiyle döner. `limit` ve `cursor` olay sayfasına uygulanır. Sonraki olay sayfası `nextEventCursor` ile alınır. Dosya bağlantısı mevcut imzalı bağlantı ucundan istenir. Bkz. [ADR 0373](../adr/0373-submission-detail-snapshot.md).

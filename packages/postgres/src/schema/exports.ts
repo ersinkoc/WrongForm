@@ -47,6 +47,7 @@ export const responseExports = core.table('exports', {
     foreignColumns: [formVersions.tenantId, formVersions.formId, formVersions.id] }),
   foreignKey({ name: 'exports_file_fkey', columns: [table.tenantId, table.fileId], foreignColumns: [files.tenantId, files.id] }),
   index('exports_form_created_idx').on(table.tenantId, table.formId, table.createdAt.desc(), table.id.desc()),
+  index('exports_pending_tenant_idx').on(table.tenantId).where(sql`${table.status} IN ('queued', 'running')`),
   tenantPolicy(table.tenantId),
 ]).enableRLS()
 

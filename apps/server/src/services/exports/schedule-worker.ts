@@ -17,6 +17,7 @@ const member = v.strictObject({ id: userId, locale: v.string() })
 const queueName = 'core.exports.dispatchSchedules'
 const trigger = v.strictObject({ kind: v.literal('cron') })
 const batchSize = 100
+const scheduledBacklogLimit = 100
 
 function unavailable(error: unknown): string | undefined {
   if (!(error instanceof WfError)) return
@@ -70,16 +71,30 @@ export function createExportScheduleDispatcher({ database, kernel, clock, storag
             SELECT user_id AS id, locale FROM core.tenant_member_directory
             WHERE tenant_id = $1 AND user_id = ANY($2::text[]) AND status = 'active' AND user_active ORDER BY user_id
           `, [tenantId, schedule.recipientIds])
+          const eligible: v.infer<typeof member>[] = []
           for (const raw of recipients) {
             signal.throwIfAborted()
-            const { id: user, locale } = member.parse(raw)
-            const scope = { ...origin, actor: { kind: 'user', id: user } as const, locale }
+            const recipient = member.parse(raw)
+            const scope = { ...origin, actor: { kind: 'user', id: recipient.id } as const, locale: recipient.locale }
             try { await requireExportJobAccess(primary, tx, scope, schedule.formId, policy) } catch (error) {
               if (unavailable(error)) continue
               throw error
             }
-            await enqueueResponseExport(tx, plan, scope)
-            queuedCount++
+            eligible.push(recipient)
+          }
+          if (eligible.length) {
+            const [lock] = await tx.query(`SELECT pg_try_advisory_xact_lock(
+              hashtextextended('wrongform:scheduled-export-capacity:' || $1::text, 0)) AS acquired`, [tenantId])
+            if (lock?.acquired !== true) return false
+            const [pending] = await tx.query(`SELECT count(*)::int AS count FROM (
+              SELECT 1 FROM core.exports WHERE tenant_id = $1 AND status IN ('queued', 'running') LIMIT $2
+            ) jobs`, [tenantId, scheduledBacklogLimit])
+            if (v.number().int().parse(pending?.count) + eligible.length > scheduledBacklogLimit) return false
+            for (const { id: user, locale } of eligible) {
+              signal.throwIfAborted()
+              await enqueueResponseExport(tx, plan, { ...origin, actor: { kind: 'user', id: user }, locale })
+              queuedCount++
+            }
           }
           if (queuedCount === 0) failureCode = 'export.no_recipients'
         } catch (error) {

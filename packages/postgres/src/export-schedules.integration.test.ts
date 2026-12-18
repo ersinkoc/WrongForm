@@ -153,5 +153,49 @@ async function exerciseSchedules({ pool: authority }: Fixture, { pool, url }: Fi
       [schedule, tenantId])
     expect(skipped).toEqual({ next_at: new Date('2026-03-30T06:00:00Z'), last_queued_count: 0, last_failure_code: 'auth.forbidden' })
     expect(await pool.query("SELECT id FROM core.outbox WHERE tenant_id = $1 AND type = 'core.export_requested'", [tenantId])).toHaveLength(2)
+
+    await authority.query('UPDATE core.roles SET permissions = $3::text[] WHERE tenant_id = $1 AND id = $2', [tenantId, roleId, permissions])
+    const secondSchedule = newId('esc')
+    await pool.query(`INSERT INTO core.export_schedules (id,tenant_id,form_id,created_by,name,cron,time_zone,format,query,recipient_ids,next_at)
+      SELECT $3,tenant_id,form_id,created_by,'Second morning export',cron,time_zone,format,query,recipient_ids,next_at
+      FROM core.export_schedules WHERE tenant_id = $1 AND id = $2`, [tenantId, schedule, secondSchedule])
+    const filler = Array.from({ length: 97 }, () => newId('exp'))
+    await pool.query(`INSERT INTO core.exports (id, tenant_id, form_id, form_version_id, format, locale, query,
+      latest_number, requested_by, requested_by_kind, status, attempt_id)
+      SELECT id,$1,$2,$3,'csv','en','{}',1,$4,'user', 'running','fixture-attempt' FROM unnest($5::text[]) AS id`,
+    [tenantId, formId, versionId, owner, filler])
+    const retryAt = new Date('2026-03-30T06:02:00Z')
+    const scheduled = [schedule, secondSchedule]
+    const schedules = () => pool.query(`SELECT next_at, last_run_at, last_queued_count, last_failure_code FROM core.export_schedules
+      WHERE tenant_id = $1 AND id = ANY($2::text[]) ORDER BY id`, [tenantId, scheduled])
+    const before = await schedules()
+    const countExports = () => pool.query(`SELECT count(*)::int AS pending FROM core.exports
+      WHERE tenant_id = $1 AND status IN ('queued','running')`, [tenantId])
+    const countEvents = () => pool.query(`SELECT count(*)::int AS events FROM core.outbox WHERE tenant_id = $1
+      AND type IN ('core.export_requested', 'export.schedule_fired')`, [tenantId])
+    const eventsBefore = await countEvents()
+    expect(await countExports()).toEqual([{ pending: 99 }])
+    expect(await dispatcher.dispatchDue(retryAt, signal)).toBe(0)
+    expect(await schedules()).toEqual(before)
+    expect(await countEvents()).toEqual(eventsBefore)
+    expect(await countExports()).toEqual([{ pending: 99 }])
+
+    async function releaseCapacity(ids: readonly string[]) {
+      await pool.query(`UPDATE core.exports SET status = 'failed', attempt_id = NULL, failure_code = 'fixture_complete',
+        completed_at = $3 WHERE tenant_id = $1 AND id = ANY($2::text[])`, [tenantId, ids, retryAt])
+    }
+    await releaseCapacity(filler.slice(0, 1))
+    const successes = await Promise.all([dispatcher.dispatchDue(retryAt, signal), dispatcher.dispatchDue(retryAt, signal)])
+    expect(successes.reduce((sum, count) => sum + count, 0)).toBe(1)
+    expect(await countExports()).toEqual([{ pending: 100 }])
+    expect((await schedules()).filter(entry => entry.last_queued_count === 2)).toHaveLength(1)
+    expect(await dispatcher.dispatchDue(retryAt, signal)).toBe(0)
+
+    await releaseCapacity(filler.slice(1, 3))
+    expect(await dispatcher.dispatchDue(retryAt, signal)).toBe(1)
+    expect(await countExports()).toEqual([{ pending: 100 }])
+    expect(await schedules()).toEqual(Array.from({ length: 2 }, () => ({ next_at: new Date('2026-03-31T06:00:00Z'),
+      last_run_at: retryAt, last_queued_count: 2, last_failure_code: null })))
+    expect(await pool.query("SELECT id FROM core.outbox WHERE tenant_id = $1 AND type = 'core.export_requested'", [tenantId])).toHaveLength(6)
   } finally { await realKernel.stop() }
 }
