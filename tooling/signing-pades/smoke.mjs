@@ -168,6 +168,7 @@ async function writeEvidence(destination, samples) {
   }
   const manifest = {
     version: 1, commit: commit.trim(), generatedAt: new Date().toISOString(),
+    ...(env.GITHUB_RUN_ID && { ciRunId: Number(env.GITHUB_RUN_ID) }),
     tools: { openssl: openssl.stdout.trim(), pdfsig: (pdfsig.stderr || pdfsig.stdout).split('\n')[0] },
     samples: results,
   }

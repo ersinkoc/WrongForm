@@ -659,7 +659,7 @@ CI, derlenmiş siteyi bir alt dizinde tarayıcıyla açar. Her iki dilde rehber,
 
 ### P8-T07 — E-imza
 - [ ] Durum
-- Bağımlılık: P8-T07i
+- Bağımlılık: P8-T07i, P8-T07j
 - Referans: §2.5
 - Dosyalar: `packages/plugin-sdk/src/providers.ts`, `plugins/signing-pades/*`, belge şablonu ayarı, doğrulama sayfası genişletmesi
 - İş: registry, PAdES-B-B ve B-T, görünür imza alanı, doğrulama sayfasında imza bilgisi.
@@ -728,6 +728,14 @@ CI, derlenmiş siteyi bir alt dizinde tarayıcıyla açar. Her iki dilde rehber,
 - Dosyalar: `tooling/signing-pades/smoke.mjs`, CI ve sürüm kontrol listesi
 - Kabul kriterleri: CI adaya ait B-B ve B-T örneklerini, değiştirilmiş karşılaştırma kopyalarını ve sentetik açık sertifikaları artefakta koyar. Manifest, commit ve dosya özetlerini doğrulayıcı çıktılarıyla ilişkilendirir. Paket anahtar veya PKCS#12 arşivi içermez. Acrobat Reader kabulü örnekler üzerinde ayrıca doğrulanır.
 - Doğrulama: Aday manifesti iki RSA profilini, yedi dosya özetini ve imza doğrulama çıktılarını kaydetti. Tüm açık sertifikalar DER olarak okundu. OpenSSL ve Poppler geçerli örnekleri kabul etti, Poppler değiştirilmiş kopyaları reddetti. Acrobat Reader kabulü P8-T07 kapsamında açık.
+
+### P8-T07j — Adayın PAdES inceleme paketini doğrula
+- [x] Durum
+- Bağımlılık: P8-T07i
+- Referans: §2.5, ADR 1458, ADR 1495, 1.0 sürüm kontrol listesi
+- Dosyalar: PAdES prova manifesti, sürüm adayı denetimi ve CI, Reader işletim kılavuzu
+- Kabul kriterleri: Adayın ana dal CI koşusuna bağlı paket iki profili ve yedi dosyayı eksiksiz içerir. Commit, koşu, doğrulayıcı çıktıları ve dosya özetleri doğrulanır. Ek dosya, sembolik bağ veya değişen baytlar adayı geçirmez. Reader kabulü ayrı kalır.
+- Doğrulama: GitHub’dan indirilen paket ve yerelde OpenSSL ile Poppler üzerinden üretilen koşu kimlikli paket iki profil ve yedi dosyayla doğrulandı. 20 hedefli test, `actionlint`, genel `pnpm verify` kapsamında 3.403 test ve ayrı üç eklenti CLI testi geçti.
 
 ### P8-T08 — `locale-ee`
 - [x] Durum

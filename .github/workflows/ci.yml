@@ -213,7 +213,9 @@ jobs:
           if-no-files-found: error
       - if: matrix.shard == 1
         name: Verify generated PAdES signatures
-        run: node tooling/signing-pades/smoke.mjs --artifacts "$RUNNER_TEMP/wrongform-pades-evidence"
+        run: |
+          node tooling/signing-pades/smoke.mjs --artifacts "$RUNNER_TEMP/wrongform-pades-evidence"
+          node tooling/release/pades-evidence.ts "$RUNNER_TEMP/wrongform-pades-evidence" "$GITHUB_SHA" "$GITHUB_RUN_ID"
       - if: matrix.shard == 1
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

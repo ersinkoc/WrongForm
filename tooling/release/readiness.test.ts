@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { mkdirSync, mkdtempSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -30,6 +30,7 @@ let temporary: string
 let sdkDirectory: string
 let qualityDirectory: string
 let pluginDirectory: string
+let padesDirectory: string
 
 const pluginInventory = { kernel: '0.0.0', packages: [
   { source: 'plugins/alpha', name: '@wrongform/plugin-alpha', version: '0.1.0' },
@@ -90,10 +91,32 @@ function prepareArchiveFixture(directory: string, commit = candidate, runId = ru
   writeSdkEvidence(directory, commit, runId)
 }
 
+function preparePadesFixture(directory: string, identity: { commit?: string; ciRunId?: number } = {}) {
+  mkdirSync(directory)
+  const samples = (['PAdES-B-B', 'PAdES-B-T'] as const).map(profile => {
+    const name = profile === 'PAdES-B-B' ? 'rsa-bb' : 'rsa-bt'
+    const names = [name + '.pdf', name + '-modified.pdf', name + '-signer.cer']
+    if (profile === 'PAdES-B-T') names.push(name + '-timestamp-authority.cer')
+    const files = names.map(file => {
+      const contents = 'Fixture bytes for ' + file
+      writeFileSync(join(directory, file), contents)
+      return { file, sha256: createHash('sha256').update(contents).digest('hex') }
+    })
+    return { profile, files, opensslCms: 'CAdES Verification successful', pdfsig: {
+      signed: '  - Total document signed\n  - Signature Validation: Signature is Valid.',
+      modified: '  - Signature Validation: Digest Mismatch.',
+    } }
+  })
+  const manifest = { version: 1, commit: candidate, ciRunId: run.id, generatedAt: '2026-03-16T08:30:12.000Z',
+    tools: { openssl: 'OpenSSL fixture', pdfsig: 'pdfsig fixture' }, samples, ...identity }
+  writeFileSync(join(directory, 'manifest.json'), JSON.stringify(manifest))
+  return manifest
+}
+
 const audit = (workflow_runs: unknown[] = [run], security = phase7, features = phase8, desktopSafariReports: unknown = reports,
-  sdk = sdkDirectory, quality = qualityDirectory, plugins = pluginDirectory) => inspectReadiness({ candidate, repository,
+  sdk = sdkDirectory, quality = qualityDirectory, plugins = pluginDirectory, pades = padesDirectory) => inspectReadiness({ candidate, repository,
   phase7: security, phase8: features, response: { workflow_runs }, desktopSafariReports, sdkDirectory: sdk, qualityDirectory: quality,
-  pluginEvidence: { directory: plugins, inventory: pluginInventory } })
+  pluginEvidence: { directory: plugins, inventory: pluginInventory }, padesDirectory: pades })
 
 describe('release candidate readiness', () => {
   beforeAll(() => {
@@ -104,6 +127,8 @@ describe('release candidate readiness', () => {
     prepareQualityFixture(qualityDirectory)
     pluginDirectory = join(temporary, 'plugins')
     preparePluginFixture(pluginDirectory)
+    padesDirectory = join(temporary, 'pades')
+    preparePadesFixture(padesDirectory)
   })
 
   afterAll(() => rmSync(temporary, { recursive: true, force: true }))
@@ -125,6 +150,46 @@ describe('release candidate readiness', () => {
     expect(markdownReport(report)).toContain('Candidate quality reports · passed')
     expect(report.plugins).toMatchObject({ state: 'passed', id: 102, catalog: { count: 2, kernel: '0.0.0' } })
     expect(markdownReport(report)).toContain('[Plugin compatibility run 102]')
+    expect(report.pades).toMatchObject({ state: 'passed', profiles: ['PAdES-B-B', 'PAdES-B-T'], fileCount: 7 })
+    expect(markdownReport(report)).toContain('PAdES evidence package · passed')
+  })
+
+  it('requires both PAdES profiles and the exact files from the candidate run', () => {
+    const auditPades = (directory: string) => audit([run], phase7, phase8, reports, sdkDirectory, qualityDirectory, pluginDirectory, directory)
+    const missing = auditPades(join(temporary, 'absent-pades'))
+    expect(missing.pades.state).toBe('missing')
+    expect(missing.sourceAndCiPassed).toBe(false)
+    const otherCommit = join(temporary, 'pades-wrong-commit')
+    preparePadesFixture(otherCommit, { commit: 'b'.repeat(40) })
+    const otherRun = join(temporary, 'pades-wrong-run')
+    preparePadesFixture(otherRun, { ciRunId: 99 })
+    const altered = join(temporary, 'pades-altered')
+    preparePadesFixture(altered)
+    writeFileSync(join(altered, 'rsa-bb.pdf'), 'Different PDF bytes')
+    const missingCertificate = join(temporary, 'pades-missing-certificate')
+    preparePadesFixture(missingCertificate)
+    unlinkSync(join(missingCertificate, 'rsa-bt-timestamp-authority.cer'))
+    const extra = join(temporary, 'pades-extra')
+    preparePadesFixture(extra)
+    writeFileSync(join(extra, 'unexpected.pem'), 'Unrequested fixture file')
+    const duplicate = join(temporary, 'pades-duplicate-profile')
+    const original = preparePadesFixture(duplicate)
+    writeFileSync(join(duplicate, 'manifest.json'), JSON.stringify({ ...original, samples: [original.samples[0], original.samples[0]] }))
+    const linked = join(temporary, 'pades-linked-file')
+    preparePadesFixture(linked)
+    unlinkSync(join(linked, 'rsa-bb.pdf'))
+    symlinkSync(join(padesDirectory, 'rsa-bb.pdf'), join(linked, 'rsa-bb.pdf'))
+    const badVerification = join(temporary, 'pades-bad-verification')
+    const failed = preparePadesFixture(badVerification)
+    const signed = failed.samples[0]!
+    writeFileSync(join(badVerification, 'manifest.json'), JSON.stringify({ ...failed, samples: [
+      { ...signed, pdfsig: { ...signed.pdfsig, modified: signed.pdfsig.signed } }, failed.samples[1],
+    ] }))
+    for (const directory of [otherCommit, otherRun, altered, missingCertificate, extra, duplicate, linked, badVerification]) {
+      const report = auditPades(directory)
+      expect(report.pades.state).toBe('invalid')
+      expect(report.sourceAndCiPassed).toBe(false)
+    }
   })
 
   it('requires a completed plugin run on the candidate and a catalog for that run', () => {

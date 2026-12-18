@@ -27,7 +27,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/plugins"
           gh api --method GET "repos/${GITHUB_REPOSITORY}/actions/workflows/plugin-compat.yml/runs" \
             -f branch=main -f "head_sha=$GITHUB_SHA" -F per_page=1 > "$RUNNER_TEMP/plugins/runs.json"
-      - name: Download candidate browser, SDK, quality, and plugin evidence
+      - name: Download candidate browser, SDK, quality, PAdES, and plugin evidence
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -45,6 +45,9 @@ jobs:
             gh run download "$run_id" --repo "$GITHUB_REPOSITORY" \
               --name wrongform-api-reference --dir "$RUNNER_TEMP/handbook" ||
               printf 'Documentation unavailable in CI run %s.\n' "$run_id"
+            gh run download "$run_id" --repo "$GITHUB_REPOSITORY" \
+              --name wrongform-pades-evidence --dir "$RUNNER_TEMP/pades" ||
+              printf 'PAdES evidence unavailable in CI run %s.\n' "$run_id"
             for name in wrongform-runtime-quality wrongform-engine-timing wrongform-submission-latency \
               wrongform-automatic-pdf-latency wrongform-packaged-accessibility wrongform-packaged-localization; do
               gh run download "$run_id" --repo "$GITHUB_REPOSITORY" --name "$name" --dir "$RUNNER_TEMP/quality" ||
@@ -64,7 +67,7 @@ jobs:
         run: |
           node tooling/release/readiness.ts "$GITHUB_SHA" "$GITHUB_REPOSITORY" \
             "$RUNNER_TEMP/ci-runs.json" "$RUNNER_TEMP/wrongform-release-candidate.json" "$RUNNER_TEMP/native-safari" \
-            "$RUNNER_TEMP/sdk-release" "$RUNNER_TEMP/quality" "$RUNNER_TEMP/plugins" \
+            "$RUNNER_TEMP/sdk-release" "$RUNNER_TEMP/quality" "$RUNNER_TEMP/plugins" "$RUNNER_TEMP/pades" \
             | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always() && steps.readiness.outcome != 'skipped'

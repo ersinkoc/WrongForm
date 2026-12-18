@@ -3,6 +3,7 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { v } from '@oxog/vld'
+import { verifyPadesEvidence } from './pades-evidence.ts'
 import { readPluginInventory, verifyPluginCatalog } from './plugin-evidence.ts'
 import type { PluginInventory } from './plugin-evidence.ts'
 import { verifyQualityEvidence } from './quality-evidence.ts'
@@ -72,6 +73,7 @@ interface ReadinessInput {
   readonly desktopSafariReports?: unknown
   readonly sdkDirectory?: string
   readonly qualityDirectory?: string
+  readonly padesDirectory?: string
   readonly pluginEvidence?: { readonly directory: string; readonly inventory: PluginInventory }
 }
 
@@ -129,13 +131,15 @@ export function inspectReadiness(input: ReadinessInput) {
   const desktopSafari = checkDesktopSafari(candidate, runId, input.desktopSafariReports)
   const sdk = verifySdkEvidence(input.sdkDirectory, candidate, runId)
   const quality = verifyQualityEvidence(input.qualityDirectory, candidate, runId)
+  const pades = verifyPadesEvidence(runId === undefined ? undefined : input.padesDirectory, candidate, runId)
   const plugins = checkPlugins(candidate, repository, input.pluginEvidence)
   const [security] = tasks(input.phase7, ['P7-T16'])
   const phase7Exit = securityExit(input.phase7)
   const features = tasks(input.phase8, Array.from({ length: 15 }, (_, index) => 'P8-T' + String(index + 1).padStart(2, '0')))
-  const sourceAndCiPassed = ci.state === 'passed' && desktopSafari.state === 'passed' && sdk.state === 'passed' && quality.passed && plugins.state === 'passed' &&
+  const sourceAndCiPassed = ci.state === 'passed' && desktopSafari.state === 'passed' && sdk.state === 'passed' && quality.passed &&
+    pades.state === 'passed' && plugins.state === 'passed' &&
     security?.state === 'passed' && phase7Exit.passed && features.every(task => task.state === 'passed')
-  return { candidate, sourceAndCiPassed, ci, desktopSafari, sdk, quality, plugins, security, phase7Exit, features }
+  return { candidate, sourceAndCiPassed, ci, desktopSafari, sdk, quality, pades, plugins, security, phase7Exit, features }
 }
 
 type ReadinessReport = ReturnType<typeof inspectReadiness>
@@ -158,6 +162,8 @@ export function markdownReport(report: ReadinessReport): string {
       `  - \`wrongform-${name}-${sdk.version}.tgz\` · \`${digest}\``) : []),
     `- Candidate quality reports · ${report.quality.passed ? 'passed' : 'open'}`,
     ...Object.entries(report.quality.checks).map(([name, result]) => `  - ${name} · ${result.state}`),
+    `- PAdES evidence package · ${report.pades.state}`,
+    ...(report.pades.state === 'passed' ? [`  - ${report.pades.profiles.join(', ')} · ${report.pades.fileCount} files`] : []),
     `- ${pluginRun} · ${plugins.state}`,
     ...(catalog?.failed ? [`  - ${catalog.count} packages · kernel ${catalog.kernel}`, ...catalog.failed.map(name => `  - ${name} · failed`)] : []),
     `- Phase 7 security suite · ${report.security?.state ?? 'invalid'}`,
@@ -183,9 +189,9 @@ function loadDesktopSafari(directory: string) {
 }
 
 function main(args: readonly string[]) {
-  const [sha, repository, runsPath, reportPath, safariDirectory, sdkDirectory, qualityDirectory, pluginDirectory, extra] = args
+  const [sha, repository, runsPath, reportPath, safariDirectory, sdkDirectory, qualityDirectory, pluginDirectory, padesDirectory, extra] = args
   if (!sha || !repository || !runsPath || extra !== undefined) {
-    throw new Error('Usage: node tooling/release/readiness.ts COMMIT OWNER/REPO CI_RUNS_JSON [REPORT_JSON] [SAFARI_ARTIFACTS_DIR] [SDK_ARTIFACTS_DIR] [QUALITY_ARTIFACTS_DIR] [PLUGIN_ARTIFACTS_DIR]')
+    throw new Error('Usage: node tooling/release/readiness.ts COMMIT OWNER/REPO CI_RUNS_JSON [REPORT_JSON] [SAFARI_ARTIFACTS_DIR] [SDK_ARTIFACTS_DIR] [QUALITY_ARTIFACTS_DIR] [PLUGIN_ARTIFACTS_DIR] [PADES_ARTIFACTS_DIR]')
   }
   const candidate = commit.parse(sha)
   const spec = (file: string) => execFileSync('git', ['show', `${candidate}:docs/specs/phases/${file}`], { encoding: 'utf8' })
@@ -195,6 +201,7 @@ function main(args: readonly string[]) {
     ...(safariDirectory && { desktopSafariReports: loadDesktopSafari(safariDirectory) }),
     ...(sdkDirectory && { sdkDirectory }),
     ...(qualityDirectory && { qualityDirectory }),
+    ...(padesDirectory && { padesDirectory }),
     ...(pluginDirectory && { pluginEvidence: { directory: pluginDirectory, inventory: readPluginInventory(candidate) } }),
   })
   if (reportPath) writeFileSync(reportPath, JSON.stringify(report, null, 2) + '\n')
