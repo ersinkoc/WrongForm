@@ -136,7 +136,7 @@ jobs:
               gh run download "$run_id" --repo "$GITHUB_REPOSITORY" --name "$name" --dir "$RUNNER_TEMP/quality" ||
                 printf 'Linux browser report %s unavailable in CI run %s.\n' "$name" "$run_id"
             done
-            for name in wrongform-production-advisories wrongform-zap-passive wrongform-authorization-evidence; do
+            for name in wrongform-production-advisories wrongform-zap-passive +              wrongform-authorization-evidence wrongform-authorization-input-openapi; do
               gh run download "$run_id" --repo "$GITHUB_REPOSITORY" --name "$name" --dir "$RUNNER_TEMP/security" ||
                 printf 'Security report %s unavailable in CI run %s.\n' "$name" "$run_id"
             done

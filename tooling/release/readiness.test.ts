@@ -73,6 +73,9 @@ const securityReports = {
   authorization: { summary: { operations: 1, withEvidence: 1, withoutEvidence: 0 },
     operations: [{ operationId: 'acceptTenantInvitation', method: 'post', path: '/api/v1/invitations/{token}/accept',
       authentication: 'none', evidence: ['tenant-invitation-contract'] }] },
+  packagedOpenApi: { openapi: '3.1.0', paths: { '/api/v1/invitations/{token}/accept': {
+    post: { operationId: 'acceptTenantInvitation', 'x-wrongform-authentication': 'none' },
+  } } },
 }
 
 function prepareSecurityFixture(override: Partial<Record<keyof typeof securityReports, object>> = {}): CandidateSecurityReports {
@@ -81,6 +84,7 @@ function prepareSecurityFixture(override: Partial<Record<keyof typeof securityRe
     advisories: { ...identity, ...securityReports.advisories, ...override.advisories },
     passiveHttp: { ...identity, ...securityReports.passiveHttp, ...override.passiveHttp },
     authorization: { ...identity, ...securityReports.authorization, ...override.authorization },
+    packagedOpenApi: { ...securityReports.packagedOpenApi, ...override.packagedOpenApi },
   }
 }
 
@@ -437,6 +441,27 @@ describe('release candidate readiness', () => {
     })
     expect(report.sourceAndCiPassed).toBe(false)
     expect(markdownReport(report)).toContain('Candidate security reports · open')
+  })
+
+  it('checks authorization coverage against the complete packaged route inventory', () => {
+    const auditSecurity = (checks: CandidateSecurityReports) => audit([run], phase7, phase8, reports, sdkDirectory,
+      qualityDirectory, pluginDirectory, padesDirectory, iosEvidence, checks)
+    const fixture = prepareSecurityFixture()
+    const path = '/api/v1/invitations/{token}/accept'
+    const operation = { operationId: 'acceptTenantInvitation', 'x-wrongform-authentication': 'none' }
+    const additional = { get: { operationId: 'packagedButMissing', 'x-wrongform-authentication': 'required' } }
+    expect(auditSecurity(fixture).securityReports.checks.authorization.state).toBe('passed')
+    expect(auditSecurity({ ...fixture, packagedOpenApi: undefined }).securityReports.checks.authorization.state).toBe('missing')
+    for (const paths of [
+      { [path]: { post: operation }, '/other-packaged-operation': additional },
+      { [path]: { put: operation } },
+      { '/api/v1/other-invitation-path': { post: operation } },
+      { [path]: { post: { ...operation, 'x-wrongform-authentication': 'required' } } },
+    ]) {
+      const report = auditSecurity({ ...fixture, packagedOpenApi: { openapi: '3.1.0', paths } })
+      expect(report.securityReports.checks.authorization.state).toBe('mismatch')
+      expect(report.sourceAndCiPassed).toBe(false)
+    }
   })
 
   it('requires a completed main iOS run and its own mobile journey report', () => {

@@ -26,6 +26,20 @@ const matrixReport = v.object({ operations: v.array(matrixOperation).min(1) })
 const resultSource = v.enum(['postgres', 'dedicated', 'keycloak'])
 const httpMethods = new Set(['get', 'put', 'post', 'delete', 'options', 'head', 'patch', 'trace'])
 
+function readPackagedOperations(input: unknown) {
+  const { openapi, paths } = document.parse(input)
+  const seen = new Set<string>()
+  const operations = Object.entries(paths).flatMap(([path, item]) =>
+    Object.entries(item).filter(([method]) => httpMethods.has(method)).map(([method, raw]) => {
+      const { operationId, 'x-wrongform-authentication': authentication } = operation.parse(raw)
+      if (seen.has(operationId)) throw new Error(`Repeated OpenAPI operation: ${operationId}`)
+      seen.add(operationId)
+      return { operationId, method, path, authentication }
+    }),
+  ).sort((left, right) => left.operationId.localeCompare(right.operationId, 'en'))
+  return { openapi, operations, seen }
+}
+
 export function collectAuthorizationCases(input: unknown, root: string, source: v.infer<typeof resultSource> = 'postgres'): string[] {
   const { testResults } = vitestReport.parse(input)
   const cases = authorizationCases.filter(entry => ('source' in entry ? entry.source : 'postgres') === source)
@@ -65,16 +79,8 @@ export function buildAuthorizationEvidence(input: unknown, shards: readonly unkn
       byOperation.set(id, evidence)
     }
   }
-  const { openapi, paths } = document.parse(input)
-  const seen = new Set<string>()
-  const operations = Object.entries(paths).flatMap(([path, item]) =>
-    Object.entries(item).filter(([method]) => httpMethods.has(method)).map(([method, raw]) => {
-      const { operationId, 'x-wrongform-authentication': authentication } = operation.parse(raw)
-      if (seen.has(operationId)) throw new Error(`Repeated OpenAPI operation: ${operationId}`)
-      seen.add(operationId)
-      return { operationId, method, path, authentication, evidence: byOperation.get(operationId) ?? [] }
-    }),
-  ).sort((left, right) => left.operationId.localeCompare(right.operationId, 'en'))
+  const { openapi, operations: packaged, seen } = readPackagedOperations(input)
+  const operations = packaged.map(entry => ({ ...entry, evidence: byOperation.get(entry.operationId) ?? [] }))
   for (const id of byOperation.keys()) {
     if (!seen.has(id)) throw new Error(`Authorization case refers to a missing OpenAPI operation: ${id}`)
   }
@@ -85,6 +91,16 @@ export function buildAuthorizationEvidence(input: unknown, shards: readonly unkn
     operations,
     cases: authorizationCases,
   }
+}
+
+export function matchesPackagedAuthorizationInventory(input: unknown, packagedOpenApi: unknown): boolean {
+  const { operations: reported } = matrixReport.parse(input)
+  const { operations: packaged } = readPackagedOperations(packagedOpenApi)
+  const byId = new Map(reported.map(entry => [entry.operationId, entry]))
+  return byId.size === reported.length && reported.length === packaged.length && packaged.every(entry => {
+    const report = byId.get(entry.operationId)
+    return report?.path === entry.path && report.method === entry.method && report.authentication === entry.authentication
+  })
 }
 
 export function requireOperationEvidence(input: unknown): void {

@@ -401,6 +401,7 @@ function main(args: readonly string[]) {
       advisories: loadEvidence(join(securityDirectory, 'wrongform-production-advisories.json')),
       passiveHttp: loadEvidence(join(securityDirectory, 'wrongform-zap.json')),
       authorization: loadEvidence(join(securityDirectory, 'wrongform-authorization-evidence.json')),
+      packagedOpenApi: loadEvidence(join(securityDirectory, 'wrongform-openapi.json')),
     } }),
     ...(pluginDirectory && { pluginEvidence: { directory: pluginDirectory, inventory: readPluginInventory(candidate),
       ...(pluginRun && { manualRun: pluginRun }) } }),

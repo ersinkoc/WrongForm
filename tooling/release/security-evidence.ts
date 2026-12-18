@@ -1,5 +1,5 @@
 import { v } from '@oxog/vld'
-import { requireAuthorizationMatrixEvidence, requireOperationEvidence } from '#security/authorization-evidence'
+import { matchesPackagedAuthorizationInventory, requireAuthorizationMatrixEvidence, requireOperationEvidence } from '#security/authorization-evidence'
 import { verifyPassiveBaselineReport } from '#security/passive-baseline-report'
 
 const identity = v.object({ headSha: v.string().regex(/^[0-9a-f]{40}$/u), ciRunId: v.number().int().positive() })
@@ -17,6 +17,7 @@ export interface CandidateSecurityReports {
   readonly advisories?: unknown
   readonly passiveHttp?: unknown
   readonly authorization?: unknown
+  readonly packagedOpenApi?: unknown
 }
 
 interface SecurityCheck {
@@ -44,8 +45,10 @@ export function verifySecurityEvidence(input: CandidateSecurityReports | undefin
     }),
     passiveHttp: check(input?.passiveHttp, raw => ({ state: 'passed', metrics: verifyPassiveBaselineReport(raw) })),
     authorization: check(input?.authorization, raw => {
+      if (input?.packagedOpenApi === undefined) return { state: 'missing' }
       const summary = authorizationSummary.safeParse(raw)
       if (!summary.success) return { state: 'invalid' }
+      if (!matchesPackagedAuthorizationInventory(raw, input.packagedOpenApi)) return { state: 'mismatch' }
       requireOperationEvidence(raw)
       const operations = requireAuthorizationMatrixEvidence(raw)
       const { summary: totals } = summary.data

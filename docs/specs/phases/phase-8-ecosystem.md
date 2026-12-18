@@ -1464,9 +1464,17 @@ CI, derlenmiş siteyi bir alt dizinde tarayıcıyla açar. Her iki dilde rehber,
 - Kabul kriterleri: Başlangıçta veya bir sonraki yükleme grubundan önce boş alan rezervin altındaysa yeni veritabanı işlemi yapılmaz. Ham rapor durumu, mevcut ve hedef yanıt sayılarını, kullanılabilir alanı ve rezervi yazar. Küçük ve tam moddaki bu raporlar tamamlanmamış sayılır.
 - Doğrulama: 40 odaklı test geçti. 500.000 yanıt sonrasında disk alanı düşürülen sentetik senaryoda yeni veri yazılmadı ve son rapor yetersiz alanı gösterdi. Gerçek dosya sisteminde boş alanı aşan bir rezerv seçildiğinde sıfır veritabanı sorgusuyla rapor üretildi.
 
+### P8-T16am — Adayın yetki raporunu paketli OpenAPI ile karşılaştır
+- [x] Durum
+- Bağımlılık: P8-T16r
+- Referans: Faz 7 §2.9, `07`, ADR 1225, ADR 1251, ADR 1512, ADR 1572
+- Dosyalar: sürüm adayı iş akışı, OpenAPI işlemlerinin ayrıştırıcısı, sürüm güvenlik kanıtı ve testleri
+- Kabul kriterleri: Yetki raporu ile aynı CI koşusunun paketli OpenAPI belgesindeki işlem kimlikleri, yöntemleri, yolları ve kimlik doğrulama kategorileri birebir eşleşir. Eksik belge, eksik veya fazla işlem, yinelenen kimlik ve yanlış rota adayın kaynak kapısını açık bırakır.
+- Doğrulama: 47 odaklı test geçti. `e682d9e1` ana dal koşusunun paketli OpenAPI belgesiyle 480 işlemin tamamı eşleşti. Eksik, fazla veya yinelenen işlemler ve değişen yöntem, yol veya kimlik doğrulama kategorisi reddedildi. [GitHub kanıtı](https://github.com/ersinkoc/WrongForm/actions/runs/50364921225)
+
 ### P8-T16 — 1.0 sürüm kontrol listesi
 - [ ] Durum
-- Bağımlılık: Faz 7 çıkış kapısı, P8-T01…P8-T15, P8-T16a, P8-T16b, P8-T16c, P8-T16d, P8-T16e, P8-T16f, P8-T16g, P8-T16h, P8-T16i, P8-T16j, P8-T16k, P8-T16l, P8-T16m, P8-T16n, P8-T16o, P8-T16p, P8-T16q, P8-T16r, P8-T16s, P8-T16t, P8-T16u, P8-T16v, P8-T16w, P8-T16x, P8-T16y, P8-T16z, P8-T16aa, P8-T16ab, P8-T16ac, P8-T16ad, P8-T16ae, P8-T16af, P8-T16ag, P8-T16ah, P8-T16ai, P8-T16aj, P8-T16ak, P8-T16al
+- Bağımlılık: Faz 7 çıkış kapısı, P8-T01…P8-T15, P8-T16a, P8-T16b, P8-T16c, P8-T16d, P8-T16e, P8-T16f, P8-T16g, P8-T16h, P8-T16i, P8-T16j, P8-T16k, P8-T16l, P8-T16m, P8-T16n, P8-T16o, P8-T16p, P8-T16q, P8-T16r, P8-T16s, P8-T16t, P8-T16u, P8-T16v, P8-T16w, P8-T16x, P8-T16y, P8-T16z, P8-T16aa, P8-T16ab, P8-T16ac, P8-T16ad, P8-T16ae, P8-T16af, P8-T16ag, P8-T16ah, P8-T16ai, P8-T16aj, P8-T16ak, P8-T16al, P8-T16am
 - Referans: §4, `00 §6`
 - Dosyalar: `docs/release/1.0-checklist.md`, `.github/workflows/release.yml`
 - İş: tüm fazların E2E paketlerinin birlikte koşusu, `00 §6` performans ölçümleri, 0.x → 1.0 yükseltme testi, güvenlik paketi tekrar koşusu, sürüm notları, imzalı imajlar ve npm yayınları.
