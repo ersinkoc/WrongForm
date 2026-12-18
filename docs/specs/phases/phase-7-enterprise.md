@@ -2903,6 +2903,15 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Eski imajda açılan kuruluş oturumu eski podlar kapandıktan sonra aynı formu okuyabilir. Aynı kullanıcı yeni imajda parolasıyla yeniden girip aynı kapsamı açabilir. Rapor yalnız iki sonucu içerir. Yeni adayda eksik veya başarısız oturum kanıtı kabul edilmez.
 - Doğrulama: Kind üzerindeki `897b02d4` → `f0bb06a2` geliştirme provasında mevcut kuruluş oturumu ve yeniden parola girişi geçti. İlk yanıt ve kurulu migration geçmişi korundu, ikinci yanıt kabul edildi. 364 toplam isteğin 342'si yükseltme sırasında tamamlandı ve hata görülmedi. 38 odaklı sürüm ve Helm kanıt denetimi testi geçti.
 
+### P7-T14h — Helm'de belge önizlemesini ve kuyruğa almayı doğrula
+
+- [?] Durum
+- Bağımlılık: P7-T14a, P4-T05
+- Referans: §2.8, Faz 4 §2, ADR 0477, ADR 1585
+- Dosyalar: Helm renderer ve belge önizleme provası
+- Kabul kriterleri: Ayrı API ve worker dağıtımında yetkili kullanıcı PDF önizlemesi alabilir ve normal belge işini kuyruğa ekleyebilir. Yetkisiz istek belgeye veya renderer'a ulaşmaz. Renderer genel ağa açılmaz.
+- Açık karar: Helm bağlantı ilkesi yalnız worker'a izin verir. Aynı servis için API erişimi veya worker üzerinden önizleme taşınması onay bekler.
+
 ### P7-T15 — Yedekleme ve geri yükleme
 - [x] Durum
 - Bağımlılık: P7-T08
@@ -5672,6 +5681,7 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - [x] Audit zinciri kurcalama testi (P7-T08) yeşil.
 - [x] OIDC, SAML ve SCIM E2E'leri yeşil.
 - [x] Helm yükseltme testi (P7-T14) yeşil.
+- [ ] Ayrı Helm API ve worker dağıtımında PDF önizlemesi ve belge kuyruğu (P7-T14h) yeşil.
 
 Tarayıcı kapsamı `00 §6` tablosuna göre değerlendirilir. Mobil Safari tabanını P7-T16gr'deki gerçek iOS 16.0 form raporu karşılar. Elle başlatılan alternatif iOS koşucuları ve simülatör toparlama denemeleri isteğe bağlı CI altyapısı işleridir. Masaüstü Safari için paketli form akışının ardışık iki ana sürümde başarılı olması gerekir. [ADR 1365](../../adr/1365-use-browser-versions-for-release-coverage.md)
 
