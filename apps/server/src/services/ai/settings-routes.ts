@@ -159,9 +159,10 @@ export function createAiSettingsRoutes(kernel: SettingsKernel): readonly HttpRou
       { in: 'query', name: 'target', required: false, schema: v.literal('fallback'), repetition: 'handler' },
     ], responses: {
       200: { description: 'Available provider models', schema: aiConnectionSchema },
+      429: { description: 'Organization AI connection check budget exhausted', headers: { 'Retry-After': v.string() } },
       502: { description: 'Provider connection failed' },
     },
-    async handler({ request }) {
+    async handler({ request, consumeRateLimit }) {
       const current = await readConnection(async (tx, { tenantId }) => ({
         tenantId, ...(await readSelection(tx, tenantId)),
       }))
@@ -181,6 +182,7 @@ export function createAiSettingsRoutes(kernel: SettingsKernel): readonly HttpRou
       if (!resolved) throw new WfError('conflict.ai_provider_unavailable', 'The selected provider is unavailable')
       const config = resolved.entry.configSchema.safeParse(resolved.configuration)
       if (!config.success) throw new WfError('validation.ai_configuration', 'Complete the provider configuration before testing the connection')
+      await consumeRateLimit({ namespace: 'ai-settings-connection', subject: tenantId, limit: 12, windowMs: 60_000 })
       const signal = AbortSignal.any([request.signal, AbortSignal.timeout(15_000)])
       try {
         const models = await withAiCancellation(signal, () => resolved.entry.listModels(config.data, signal))

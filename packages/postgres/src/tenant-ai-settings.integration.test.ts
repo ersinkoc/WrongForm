@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { v } from '@oxog/vld'
 import { chromium, expect as browserExpect } from '@playwright/test'
-import { createIdentitySessions, createServerContext, createWrongformKernel, parsePluginManifest, runCoreMigrations, SecretKeyRing, ServiceRegistry } from '@wrongform/kernel'
+import { createIdentitySessions, createRateLimiter, createServerContext, createWrongformKernel, parsePluginManifest, runCoreMigrations, SecretKeyRing, ServiceRegistry } from '@wrongform/kernel'
 import type { AiChatRequest, AiChunk } from '@wrongform/kernel'
 import {
   createAiSettingsRoutes, createHttpApp, createPluginAssets, createSessionAuthenticator, createSessionManagementRoutes, createTenantAi, loadAdminSpa, loadBrowserAssets, startServer,
@@ -51,6 +51,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('manages organization A
       const { resolvePermissions } = kernel.authorization ?? expect.unreachable('Expected authorization')
       const options = {
         version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
+        rateLimiter: createRateLimiter(database, { secret: masterKey }),
         security: { requests: kernel.requests, authenticate: createSessionAuthenticator({ sessions, resolvePermissions }) },
         routes: [...createAiSettingsRoutes(kernel), ...createSessionManagementRoutes({ sessions, resolvePermissions })],
       } satisfies HttpAppOptions
@@ -215,11 +216,13 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('routes a saved feature
 
       const sessions = createIdentitySessions(database, { masterKey })
       const resolvePermissions = kernel.authorization?.resolvePermissions ?? expect.unreachable('Expected authorization')
-      const app = createHttpApp({
+      const options = {
         version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
         security: { requests: kernel.requests, authenticate: createSessionAuthenticator({ sessions, resolvePermissions }) },
         routes: createAiSettingsRoutes(kernel),
-      })
+      } satisfies HttpAppOptions
+      const createReplica = () => createHttpApp({ ...options, rateLimiter: createRateLimiter(database, { secret: masterKey }) })
+      const app = createReplica()
       const path = 'http://127.0.0.1/api/v1/ai/'
       const fetchSelection = () => app.fetch(new Request(path + 'settings', { headers: { cookie } }))
       const update = (etag: string, next: object | null, settings: object = {}) => app.fetch(new Request(path + 'settings', { method: 'PATCH',
@@ -227,7 +230,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('routes a saved feature
         body: JSON.stringify({ selection: next, ...settings }),
       }))
       const etagOf = (response: Response) => response.headers.get('etag') ?? expect.unreachable('Expected settings revision')
-      const connection = (suffix = '') => app.fetch(new Request(path + 'connection' + suffix, {
+      const connection = (suffix = '', replica = app) => replica.fetch(new Request(path + 'connection' + suffix, {
         method: 'POST', headers: { cookie, 'X-WF-CSRF': csrfToken },
       }))
       const initial = etagOf(await fetchSelection())
@@ -344,6 +347,23 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('routes a saved feature
       const older = await update(etagOf(mask), null, { privacy: { requireLocalForSubmissionData: false } })
       expect(older.status).toBe(200)
       expect(await older.json()).toMatchObject({ privacy: { requireLocalForSubmissionData: false, piiPolicy: 'mask' } })
+
+      expect((await update(etagOf(older), { ...selection, perFeature: assignments, fallback: target })).status).toBe(200)
+      const usageQuery = 'SELECT id FROM core.ai_usage WHERE tenant_id = $1 ORDER BY id'
+      const previousUsage = await pool.query(usageQuery, [tenantId])
+      primary.listModels.mockClear()
+      specific.listModels.mockClear()
+      const replica = createReplica()
+      const checks = await Promise.all(['', '?feature=builder.rule', '?target=fallback'].flatMap(suffix =>
+        Array.from({ length: 4 }, (_, index) => connection(suffix, index % 2 === 0 ? replica : app))))
+      // The earlier feature and fallback checks already occupied two slots.
+      expect(checks.map(check => check.status).sort()).toEqual([...Array(10).fill(200), 429, 429])
+      for (const check of checks.filter(result => result.status === 429)) {
+        expect(Number(check.headers.get('Retry-After'))).toBeGreaterThan(0)
+        expect(await check.json()).toMatchObject({ code: 'rate_limited' })
+      }
+      expect(primary.listModels.mock.calls.length + specific.listModels.mock.calls.length).toBe(10)
+      expect(await pool.query(usageQuery, [tenantId])).toEqual(previousUsage)
     } finally { await kernel.stop() }
   })
 }, 35_000)

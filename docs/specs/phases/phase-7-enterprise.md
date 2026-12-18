@@ -5310,6 +5310,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Rapor beklenen önceki ve aday depo özetlerini, aday commit’ini ve iki ayrı imajın kümede gözlenen kimliklerini içerir. Her iki tarafta iki API ve bir işçi kimliği doğrulanır. İki HTTP ucu yükseltme boyunca hatasızdır. Yayın, eski yanıt, yeni yanıt ve migration kayıtları değerlendirilir. Etiketli geliştirme provası aday kabulü yerine geçmez.
 - Doğrulama: Yerel `5f732276` imajına depo özetleriyle yapılan yükseltmede her uç 164 yükseltme isteğini hatasız karşıladı. 12 migration eklendi, önceki ve yeni yanıtlar doğrulandı. Denetleyici ham raporu kabul etti. Üç hedefli test, genel `pnpm verify` ve ayrı üç eklenti CLI testi geçti. [Yerel Kind provası](../../operations/evidence/helm-upgrade-5f732276-runtime-ids.json)
 
+### P7-T16hm — AI ayarlarında sağlayıcı bağlantı denetimini sınırla
+- [x] Durum
+- Bağımlılık: P7-T16hj, P5-T01c
+- Referans: §2.9, `07 §4.8`, ADR 1499
+- Dosyalar: AI ayar uçları, PostgreSQL entegrasyon testleri, API ve güvenlik belgeleri
+- Kabul kriterleri: Yalnız yetkili ve geçerli bağlantı denetimleri bütçeyi tüketir. Kuruluşun varsayılan, özellik ve yedek hedefleri tüm API kopyalarında dakikada 12 çağrı paylaşır. Kalan istekler sağlayıcıya ulaşmadan `429` ve `Retry-After` alır. Bağlantı denetimi AI kullanım kaydı yazmaz.
+- Doğrulama: İki API kopyasındaki eşzamanlı denemeler aynı on iki çağrı bütçesini kullandı. Fazla iki istek sağlayıcıya ulaşmadan reddedildi. Kullanım kayıtları değişmedi. Beş PostgreSQL senaryosu, sabit ASVS katalog denetimi, genel `pnpm verify` kapsamında 3.411 test ve ayrı üç eklenti CLI testi geçti.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.
