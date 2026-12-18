@@ -1,0 +1,91 @@
+{
+  "platform": "linux/amd64",
+  "previous": {
+    "image": "127.0.0.1:32960/wrongform-before@sha256:b1a32fbcdfbaeaa9bf1b996fc876aa331721967c13f8d17b654b8cf1de211791",
+    "id": "sha256:b1a32fbcdfbaeaa9bf1b996fc876aa331721967c13f8d17b654b8cf1de211791",
+    "repoDigests": [
+      "127.0.0.1:32960/wrongform-before@sha256:b1a32fbcdfbaeaa9bf1b996fc876aa331721967c13f8d17b654b8cf1de211791"
+    ],
+    "revision": "897b02d40a023847159f9399af8099eb2928ced9",
+    "loadedAs": "wrongform-upgrade:wrongform-upgrade-1797617749-2779587-previous",
+    "runtimeId": "sha256:35badb96e2c5eaaf2ccc1cb94174df6382e34b1bfe3e332e3f3095256a7f76eb"
+  },
+  "candidate": {
+    "image": "127.0.0.1:32960/wrongform-after@sha256:ef12700bf9ea121cc967631c40e6f7e1a188e631830750200ed44d2b0b8ec8b2",
+    "id": "sha256:ef12700bf9ea121cc967631c40e6f7e1a188e631830750200ed44d2b0b8ec8b2",
+    "repoDigests": [
+      "127.0.0.1:32960/wrongform-after@sha256:ef12700bf9ea121cc967631c40e6f7e1a188e631830750200ed44d2b0b8ec8b2",
+      "wrongform@sha256:ef12700bf9ea121cc967631c40e6f7e1a188e631830750200ed44d2b0b8ec8b2"
+    ],
+    "revision": "d6280ce6183bd87caa028fc1744d508413e84b95",
+    "loadedAs": "wrongform-upgrade:wrongform-upgrade-1797617749-2779587-candidate",
+    "runtimeId": "sha256:151c16145f8ed885b443d7287d36a194fd67d8af24649283ef84c2e4589949ab",
+    "configurationDigest": "sha256:151c16145f8ed885b443d7287d36a194fd67d8af24649283ef84c2e4589949ab"
+  },
+  "previousPods": [
+    {
+      "name": "wrongform-api-5d87bff998-d47hh",
+      "role": "api",
+      "imageId": "sha256:35badb96e2c5eaaf2ccc1cb94174df6382e34b1bfe3e332e3f3095256a7f76eb"
+    },
+    {
+      "name": "wrongform-api-5d87bff998-rpj2j",
+      "role": "api",
+      "imageId": "sha256:35badb96e2c5eaaf2ccc1cb94174df6382e34b1bfe3e332e3f3095256a7f76eb"
+    },
+    {
+      "name": "wrongform-worker-64df86b7d6-jm4lp",
+      "role": "worker",
+      "imageId": "sha256:35badb96e2c5eaaf2ccc1cb94174df6382e34b1bfe3e332e3f3095256a7f76eb"
+    }
+  ],
+  "candidatePods": [
+    {
+      "name": "wrongform-api-66bfc484b4-bfnzf",
+      "role": "api",
+      "imageId": "sha256:151c16145f8ed885b443d7287d36a194fd67d8af24649283ef84c2e4589949ab"
+    },
+    {
+      "name": "wrongform-api-66bfc484b4-c2cpk",
+      "role": "api",
+      "imageId": "sha256:151c16145f8ed885b443d7287d36a194fd67d8af24649283ef84c2e4589949ab"
+    },
+    {
+      "name": "wrongform-worker-669db497d8-f8xpx",
+      "role": "worker",
+      "imageId": "sha256:151c16145f8ed885b443d7287d36a194fd67d8af24649283ef84c2e4589949ab"
+    }
+  ],
+  "samples": [
+    {
+      "path": "/readyz",
+      "attempts": 175,
+      "attemptsDuringUpgrade": 172,
+      "errors": 0,
+      "firstError": null
+    },
+    {
+      "path": "/admin/login",
+      "attempts": 175,
+      "attemptsDuringUpgrade": 172,
+      "errors": 0,
+      "firstError": null
+    }
+  ],
+  "coreMigrations": {
+    "before": 209,
+    "after": 210,
+    "added": [
+      "0210_document_signing_failure_code.sql"
+    ]
+  },
+  "data": {
+    "publicationRetained": true,
+    "originalResponseRetained": true,
+    "responseAcceptedAfterUpgrade": true,
+    "responseNumbers": [
+      1,
+      2
+    ]
+  }
+}
