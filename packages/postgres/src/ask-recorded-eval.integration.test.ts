@@ -161,7 +161,16 @@ test.runIf(evaluateRecorded || evaluateReference)('evaluates 60 aggregate questi
         }
         const sessions = createIdentitySessions(database, { masterKey })
         const resolvePermissions = kernel.authorization?.resolvePermissions ?? expect.unreachable('Expected authorization')
-        const gateway = createTenantAi({ database, kernel, rateLimiter: createRateLimiter(database, { secret: masterKey }) })
+        const limiter = createRateLimiter(database, { secret: masterKey })
+        let caseId: string
+        const gateway = createTenantAi({
+          database, kernel, rateLimiter: {
+            ...limiter,
+            consume: rule => limiter.consume(rule.namespace === 'ai-generation-catalog'
+              ? { ...rule, subject: `${rule.subject}:${caseId}` }
+              : rule),
+          },
+        })
         const app = createHttpApp({
           version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
           security: { requests: kernel.requests, authenticate: createSessionAuthenticator({ sessions, resolvePermissions }) },
@@ -189,6 +198,7 @@ test.runIf(evaluateRecorded || evaluateReference)('evaluates 60 aggregate questi
             continue
           }
           markers.length = 0
+          caseId = item.id
           planned = item.query
           planMeasures.length = 0
           const response = await app.fetch(new Request(`https://forms.example.test/api/v1/forms/${formId}/ai/ask`, {
