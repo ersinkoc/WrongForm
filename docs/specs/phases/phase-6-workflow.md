@@ -849,6 +849,14 @@ ALTER TABLE core.submissions ADD COLUMN tracking_token_hash text UNIQUE;
 - Dosyalar: takip sorgusu, katılımcı arayüzü ve bütünleşme testi
 - Kabul kriterleri: Yalnız açık ve yayınında görünür izinli inceleme görevi olan yanıt, e-postadaki bağlantıya yönlendirir. Onaycı, alıcı, not ve düzenleme anahtarı takip sonucuna eklenmez. Görev tamamlanınca veya iptal edilince yönlendirme kaldırılır.
 
+### P6-T11e — Bağlantı ekranı yüklenemediğinde yeniden açmayı sağla
+- [x] Durum
+- Bağımlılık: P6-T11d
+- Referans: §2.10, `07 §4.9`, ADR 1189, ADR 1540
+- Dosyalar: katılımcı uygulamasının bağlantı girişleri ve paketli tarayıcı provası
+- Kabul kriterleri: Takip, harici onay ve belge doğrulama bağlantıları, sayfa kodu yüklenirken yerelleştirilmiş durum bildirir. Sayfa modülü yüklenemezse yeniden yükleme eylemi görünür ve aynı bağlantıyı açar. Yenileme öncesi takip, onay veya doğrulama isteği gönderilmez. Katılımcı paketinin kalite hedefi karşılanır.
+- Doğrulama: Eski paket yükleme durumu provasında durdu. Düzeltilen Compose paketinde Chromium, geciktirilip kesilen takip, harici onay ve belge doğrulama modüllerinden özgün adreslere döndü. 50 alanlı mobil prova 115.814 bayt gzip ve 759 ms ortanca LCP ölçtü.
+
 ### P6-T12 — Inbox entegrasyonu
 - [x] Durum
 - Bağımlılık: P6-T03

@@ -355,8 +355,25 @@ try {
     const tracking = await browser.newPage({ locale: 'en-US' })
     tracking.setDefaultTimeout(15_000)
     const trackingApi = new URL('/api/public/v1/response-status', origin).href
+    let statusReads = 0
+    tracking.on('request', request => { if (request.url() === trackingApi) statusReads++ })
+    let releaseChunk
+    const pendingChunk = new Promise(resolve => { releaseChunk = resolve })
+    await tracking.route(/\/_runtime\/assets\/tracking-page-[\w-]+\.js$/u, async route => {
+      await pendingChunk
+      await route.abort()
+    }, { times: 1 })
+    let trackingShell
+    try {
+      trackingShell = await tracking.goto(new URL('/s/status#' + receipt.trackingToken, origin).href, { waitUntil: 'commit' })
+      step = 'show the tracking page loading state'
+      await expect(tracking.getByRole('status')).toHaveText('Opening link…')
+    } finally { releaseChunk() }
+    step = 'recover from a failed public tracking module request'
+    await expect(tracking.getByRole('alert')).toHaveText('This link could not be opened.')
+    expect(statusReads).toBe(0)
     const statusRequest = tracking.waitForRequest(request => request.url() === trackingApi)
-    const trackingShell = await tracking.goto(new URL('/s/status#' + receipt.trackingToken, origin).href)
+    await tracking.getByRole('button', { name: 'Reload page', exact: true }).click()
     step = 'read the public tracking application heading after HTTP ' + trackingShell?.status()
     expect(trackingShell?.status()).toBe(200)
     expect(trackingShell?.url()).toBe(new URL('/s/status', origin).href)
