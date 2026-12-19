@@ -24,18 +24,35 @@ mkdir -- "$output"
 volume=$(docker volume create)
 container=''
 cleanup() {
-  if [[ -n "$container" ]]; then docker rm -f "$container" >/dev/null || true; fi
-  docker volume rm "$volume" >/dev/null || true
+  local failed=0
+  if [[ -n "$container" ]]; then
+    if docker rm -f "$container" >/dev/null; then
+      container=''
+    else
+      printf 'Could not remove capacity container %s.\n' "$container" >&2
+      failed=1
+    fi
+  fi
+  if [[ -n "$volume" ]]; then
+    if docker volume rm "$volume" >/dev/null; then
+      volume=''
+    else
+      printf 'Could not remove capacity volume %s.\n' "$volume" >&2
+      failed=1
+    fi
+  fi
+  return "$failed"
 }
 trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
-container=$(docker run --detach --rm --publish 127.0.0.1::5432 \
+container=$(docker create --publish 127.0.0.1::5432 \
   --mount "type=volume,source=$volume,target=/var/lib/postgresql" \
   --env POSTGRES_USER=wrongform --env POSTGRES_DB=wrongform --env POSTGRES_PASSWORD=wrongform \
   --health-cmd 'pg_isready -h 127.0.0.1 -U wrongform -d wrongform' \
   --health-interval 2s --health-timeout 3s --health-retries 30 postgres:19-alpine)
+docker start "$container" >/dev/null
 
 ready=false
 for (( attempt=0; attempt<60; attempt++ )); do
@@ -61,6 +78,11 @@ WRONGFORM_DATABASE_TESTS=1 WRONGFORM_INSTALL_CAPACITY="$mode" WRONGFORM_CAPACITY
   WRONGFORM_CAPACITY_DATABASE_PORT="${binding##*:}" WRONGFORM_CAPACITY_DATABASE_CONTAINER="$container" \
   pnpm exec vitest run --project node --maxWorkers=1 \
     packages/postgres/src/submission-inbox.integration.test.ts -t 'shared installation capacity' || status=$?
+
+cleanup_status=0
+cleanup || cleanup_status=$?
+trap - EXIT
+if (( cleanup_status != 0 )); then exit "$cleanup_status"; fi
 
 if [[ -f "$raw" ]]; then
   node --input-type=module - "$mode" "$candidate" "$raw" "$output/verification.json" <<'NODE'

@@ -163,7 +163,10 @@ The **Installation capacity** workflow on `main` accepts a candidate SHA from
 main history. The smoke mode uses a GitHub-hosted runner. Full mode uses a
 Linux self-hosted runner labelled `wrongform-capacity` with local Docker and
 capacity for the full data set. The run starts a new loopback PostgreSQL
-container and volume and uploads the raw and verified reports. The rehearsal
+container and volume and uploads the raw and verified reports. The script
+removes its container and volume before writing the verification report.
+If cleanup fails, the run fails, logs the resource that could not be removed
+and retains any raw measurements for diagnosis. The rehearsal
 reads free space from the mounted volume inside the container before seeding
 and before each batch. Set `WRONGFORM_CAPACITY_STORAGE_PATH` only when you
 want to measure a specific accessible path on the PostgreSQL data filesystem.
