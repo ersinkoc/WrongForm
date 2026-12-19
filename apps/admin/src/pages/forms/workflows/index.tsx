@@ -159,6 +159,12 @@ function DraftSettings({ initial, catalogue, retryCatalogue, formId, workflowId,
   const changed = name.trim() !== record.value.name || JSON.stringify(draft) !== JSON.stringify(record.value.draft)
   const steps = Object.values(draft.steps)
   const currentStep = selectedStep ? draft.steps[selectedStep] : undefined
+  function confirmWrite(updated: Entry, requestedDraft: Draft, result: 'saved' | 'published') {
+    setRecord(updated)
+    setDraft(current => current === requestedDraft ? updated.value.draft : current)
+    onSaved(updated.value)
+    setNotice(result)
+  }
   function updateStep(step: Draft['steps'][string]) {
     setNotice(undefined)
     setDraft(current => ({ ...current, steps: { ...current.steps, [step.id]: step } }))
@@ -177,10 +183,7 @@ function DraftSettings({ initial, catalogue, retryCatalogue, formId, workflowId,
       if (!editable || stale || !name.trim() || !changed) return
       void run(async () => {
         const updated = await client.saveFormWorkflow(formId, workflowId, { name: name.trim(), draft }, record.etag)
-        setRecord(updated)
-        setDraft(updated.value.draft)
-        onSaved(updated.value)
-        setNotice('saved')
+        confirmWrite(updated, draft, 'saved')
       })
     }}>
       <Field label={t('workflows.name')} required>{control => <Input {...control} value={name} maxLength={120} disabled={!editable || busy}
@@ -266,7 +269,8 @@ function DraftSettings({ initial, catalogue, retryCatalogue, formId, workflowId,
       </div> : !archiveOpen && <RequestError error={error} />}
       <div className="flex flex-wrap items-center justify-end gap-3">
         {notice && <span role="status" className="text-sm text-(--wf-color-muted)">
-          {t(notice === 'published' ? 'workflows.versionPublished' : `workflows.${notice}`, { version: record.value.currentVersion ?? 0 })}
+          <span>{t(notice === 'published' ? 'workflows.versionPublished' : `workflows.${notice}`, { version: record.value.currentVersion ?? 0 })}</span>
+          {changed && `. ${t('workflows.unsavedChanges')}`}
         </span>}
         {!!steps.length && <WorkflowSimulation formId={formId} definition={draft} catalogue={catalogue.kind === 'ready' ? catalogue.value : undefined} />}
         {record.value.currentVersion !== null && <WorkflowHistory formId={formId} workflowId={workflowId} current={record.value.currentVersion} />}
@@ -307,10 +311,7 @@ function DraftSettings({ initial, catalogue, retryCatalogue, formId, workflowId,
             setNotice(undefined)
             void run(async () => {
               const updated = await client.publishFormWorkflow(formId, workflowId, record.etag)
-              setRecord(updated)
-              setDraft(updated.value.draft)
-              onSaved(updated.value)
-              setNotice('published')
+              confirmWrite(updated, draft, 'published')
             })
           }}>{t('workflows.publish')}</Button>
         </>}

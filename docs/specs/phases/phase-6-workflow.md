@@ -247,6 +247,7 @@ ALTER TABLE core.submissions ADD COLUMN tracking_token_hash text UNIQUE;
 - Grafik editör: Faz 2'deki katmanlı yerleşim ve SVG bileşenleri yeniden kullanılır; düğümler adımlar, kenarlar etiketli geçişler; adım paleti (kategori grupları, eklenti adımları); sürükleyerek konumlama (`position` kaydı) veya "otomatik düzenle".
 - Inspector: adım tipinin builder bileşeni veya `configSchema`'dan otomatik form; atama seçici (kullanıcı, rol, ifade, dataset, e-posta, dolduran); SLA editörü; geçiş koşulları için Faz 2 kural editörü. Görsel düzenleyici formun desteklenen yayın alanlarını gösterir. WFX düzenleyicisi alan, etkin işlev ve akış bağlamı başvurularını ekler. Bkz. [ADR 0758](../../adr/0758-workflow-condition-editor.md).
 - Taslak/yayın, sürüm geçmişi, yayın öncesi denetim paneli. Akış yönetebilen üye, yalnız aynı formun yayımlanmış sürümlerini yeniden eskiye listeler ve seçili sürümün grafiğini salt okunur açar. Devam eden taslak editörde kalır. Bkz. [ADR 0757](../../adr/0757-workflow-version-history.md).
+- Kayıt veya yayın isteği sırasında yapılan yeni grafik düzenlemeleri editörde kalır. Başarılı istek sunucunun ETag'ini ilerletir. Sonraki kayıt, yerel düzenlemeyi bu ETag ile gönderir. [ADR 1647](../../adr/1647-keep-workflow-edits-during-writes.md)
 - Atanmış hedef, akış taslağını, geçmişi, bağlı formu, koşul betiklerini ve örnek yanıtı taşır. Birincil kuruluş üyeliğini, etkin eklentileri, çalışma alanını, rolleri ve saat dilimini doğrular. Yayın sürümü ve olayı hedefte birlikte kaydedilir. Bkz. [ADR 1014](../../adr/1014-route-workflow-editor.md).
 - **Simülasyon:** örnek submission seçilir veya değerler girilir; insan adımlarında karar elle seçilir veya "otomatik onayla"; sahte saatle SLA ileri sarılır; efektler yan etkisiz kaydedilir (e-posta/webhook gönderilmez) ve zaman çizelgesi gösterilir.
 
@@ -789,6 +790,15 @@ ALTER TABLE core.submissions ADD COLUMN tracking_token_hash text UNIQUE;
 - Dosyalar: iş akışı sunucu rotaları ve tetikleyicileri, olay kataloğu, SDK, akış tasarımcısı, dil dosyaları, PostgreSQL ve tarayıcı testleri
 - Kabul kriterleri: Yönetim yetkisi ve güncel ETag ile akış arşivlenir, işlem bir kez kaydedilir. Arşiv yeni elle ve otomatik çalıştırmaları engeller. Önceden başlatılan çalışma tamamlanır, yayınlar ve taslak okunabilir kalır. Tasarımcı onay ister ve arşivlenen akışı salt okunur gösterir.
 - Doğrulama: Dokuz PostgreSQL testi, dört kanıt raporu testi, Chromium arşivleme senaryosu ve genel doğrulamada 3.010 test geçti.
+
+### P6-T09j — Kayıt ve yayın sırasında yapılan akış düzenlemelerini koru
+
+- [x] Durum
+- Bağımlılık: P6-T09a, P6-T09e
+- Referans: §2.11, `07 §4.9`, ADR 0736, ADR 0740, ADR 1647
+- Dosyalar: iş akışı düzenleyicisi, dil dosyaları ve Chromium testi
+- Kabul kriterleri: Gecikmiş kayıt ve yayın yanıtları arada düzenlenen adımları değiştirmez. Tasarımcı kaydedilmemiş değişiklikleri gösterir. Sonraki kayıt sunucunun yeni ETag'ini ve yeni düzenlemeyi gönderir. Yayımlanan sürümün numarası doğru kalır.
+- Doğrulama: Düzeltme öncesi iki Chromium provasında adım adı ve bağlantı düzenlemeleri geri alındı. Düzeltme sonrası üç tarayıcı senaryosu geçti. Gecikmiş yanıtlarda düzenlemeler kaldı, sonraki istek yeni ETag'i kullandı ve yayın bildirimi sürüm 1'i gösterdi. Dokuz PostgreSQL akış sınaması ve yönetim paketi derlemesi geçti. Güncel yönetim varlıklarıyla Compose tarayıcı provasında altı adımlı akış yayımlandı ve sürüm geçmişi açıldı.
 
 ### P6-T10 — Simülasyon
 - [x] Durum

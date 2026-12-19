@@ -121,3 +121,72 @@ test('creates, edits and archives a workflow from the form page', async () => {
     history.replaceState(null, '', prior)
   }
 })
+
+test.each(['Save changes', 'Publish workflow'] as const)('keeps graph edits made while %s is in flight', async action => {
+  const prior = location.href
+  history.replaceState(null, '', formWorkflowsPath(form.id) + '?' + new URLSearchParams({ workflow: workflowId }))
+  const host = document.createElement('main')
+  document.body.append(host)
+  const root = createRoot(host)
+  const step = { id: 'st_start', type: 'workflow-core-steps/set-status', name: { en: 'Mark reviewed' },
+    config: { status: 'new' }, transitions: [{ on: 'done', to: '$end' }] }
+  const draft = { version: 1, start: step.id, steps: { [step.id]: step }, trigger: { kind: 'manual' },
+    settings: { allowCancel: true, tracking: { enabled: false, showSteps: 'none' } } }
+  const summary = { id: workflowId, name: 'Expense approval', status: 'draft', currentVersion: null }
+  const firstPublishes = action === 'Publish workflow'
+  const writeRequests: { method: string | undefined; etag: string | null; body: Record<string, unknown> }[] = []
+  let release = () => {}
+  const pending = new Promise<void>(resolve => { release = resolve })
+  vi.stubGlobal('fetch', vi.fn<typeof fetch>(async (url, init) => {
+    const path = new URL(String(url), location.origin).pathname
+    if (path === '/api/v1/forms/' + form.id) return Response.json(form, { headers: { ETag: firstTag } })
+    if (path.endsWith('/workflow-steps')) return Response.json({ fields: [], steps: [
+      { type: step.type, label: { en: 'Set status' }, icon: 'flag', category: 'automatic', defaultConfig: { status: 'new' } },
+    ] })
+    if (path.endsWith('/workflows')) return Response.json({ items: [summary], nextCursor: null })
+    if (path.endsWith('/' + workflowId) && init?.method === 'GET') return Response.json({ ...summary, draft }, { headers: { ETag: firstTag } })
+    if (path.endsWith('/' + workflowId + '/publish') || (path.endsWith('/' + workflowId) && init?.method === 'PUT')) {
+      const body = JSON.parse(String(init?.body)) as Record<string, unknown>
+      writeRequests.push({ method: init?.method, etag: new Headers(init?.headers).get('if-match'), body })
+      if (writeRequests.length === 1) await pending
+      return Response.json({ ...summary, draft, ...body, ...(firstPublishes && { status: 'published', currentVersion: 1 }) },
+        { headers: { ETag: nextTag } })
+    }
+    return new Response(null, { status: 404 })
+  }))
+  flushSync(() => root.render(<I18nProvider i18n={createAdminI18n('en')}><ApiProvider><FormWorkflows /></ApiProvider></I18nProvider>))
+  try {
+    const graph = page.getByRole('region', { name: 'Workflow graph' })
+    await graph.getByRole('button', { name: /Mark reviewed/u }).click()
+    const name = page.getByRole('textbox', { name: 'Step name' })
+    if (!firstPublishes) await name.fill('First edit')
+    const save = page.getByRole('button', { name: 'Save changes', exact: true })
+    const publish = page.getByRole('button', { name: 'Publish workflow', exact: true })
+    await page.getByRole('button', { name: action, exact: true }).click()
+    await expect.poll(() => writeRequests.length).toBe(1)
+    await name.fill('Newer edit')
+    const result = page.getByRole('textbox', { name: 'Result', exact: true })
+    await result.fill('complete')
+    await expect.element(save).toBeDisabled()
+    release()
+    const notice = firstPublishes ? 'Version 1 published' : 'Draft saved'
+    const status = page.getByRole('status').filter({ hasText: notice })
+    await expect.element(status).toBeVisible()
+    expect((name.element() as HTMLInputElement).value).toBe('Newer edit')
+    expect((result.element() as HTMLInputElement).value).toBe('complete')
+    await expect.element(status).toHaveTextContent(notice + '. Unsaved changes remain.')
+    await expect.element(publish).toBeDisabled()
+    await save.click()
+    await expect.element(page.getByRole('status').filter({ hasText: 'Draft saved' })).toHaveTextContent('Draft saved')
+    expect(writeRequests).toHaveLength(2)
+    expect(writeRequests[0]).toMatchObject({ method: firstPublishes ? 'POST' : 'PUT', etag: firstTag })
+    expect(writeRequests[1]).toMatchObject({ method: 'PUT', etag: nextTag,
+      body: { draft: { steps: { [step.id]: { name: { en: 'Newer edit' }, transitions: [{ on: 'complete' }] } } } } })
+  } finally {
+    release()
+    root.unmount()
+    host.remove()
+    vi.unstubAllGlobals()
+    history.replaceState(null, '', prior)
+  }
+})

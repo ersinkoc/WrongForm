@@ -2837,6 +2837,7 @@
   "workflows.archiveDescription": "New runs will stop starting. Current runs and published versions will remain available.",
   "workflows.archiveUnsaved": "Unsaved changes to this draft will be discarded.",
   "workflows.saved": "Draft saved",
+  "workflows.unsavedChanges": "Unsaved changes remain.",
   "workflows.allowCancel": "Allow the workflow to be cancelled",
   "workflows.trackingStatusEmail": "Email status updates to the verified respondent",
   "workflows.trackingSteps": "Steps visible to the respondent",
