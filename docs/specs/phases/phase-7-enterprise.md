@@ -5731,6 +5731,15 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: PostgreSQL listesindeki her test adı, aynı dosyada bir kez bulunur. Yeniden adlandırılan veya yinelenen test kaynak denetiminde anlaşılır. Toplama kontrolü tek başına başarılı yetki kanıtı oluşturmaz.
 - Doğrulama: İki belge testinin kayıt adı düzeltildi ve 22 PostgreSQL testi geçti. Vitest koleksiyonu 186 eşleşme buldu ve hiç test çalıştırmadı. 50411919458 koşusunun önceki rapor parçaları ile iki yeni başarılı sonuç yerelde birleştirildiğinde 480 paketli OpenAPI işlemi ve yetki matrisleri doğrulandı.
 
+### P7-T16iw — Bağımsız dağıtım hatasında geçen yetki kanıtını koru
+
+- [x] Durum
+- Bağımlılık: P7-T16dr, P7-T16iv
+- Referans: §2.9, ADR 1211, ADR 1600
+- Dosyalar: CI iş akışı, yetki kanıtı kılavuzu
+- Kabul kriterleri: SMTP provası başarısız olsa bile başarıyla tamamlanan WebAuthn provasının kanıtı yüklenir. WebAuthn provası başarısızsa geçici dosya üretilmiş olsa da kanıt yüklenmez. Yetki raporu için iki dağıtım girdisi ve diğer tüm kanıt işleri gerekir. Dağıtım hatası genel CI ve sürüm kabulünü durdurur.
+- Doğrulama: CI kabuk adımının dört SMTP ve WebAuthn sonuç kombinasyonu prova edildi. Başarısız WebAuthn senaryoları geçici rapor yazdı ve yükleme uygunluğu oluşmadı. `actionlint` ile kanıt işi ve genel CI bağımlılıkları denetlendi.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.

@@ -418,6 +418,9 @@ jobs:
     timeout-minutes: 32
     env:
       WRONGFORM_IMAGE: wrongform:ci-deployment
+    outputs:
+      openapi-artifact: ${{ steps.authorization-openapi.outputs.artifact-id }}
+      passkey-artifact: ${{ steps.authorization-passkey.outputs.artifact-id }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -441,10 +444,12 @@ jobs:
         env:
           WRONGFORM_OPENAPI_REPORT: ${{ runner.temp }}/wrongform-openapi.json
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: authorization-openapi
         with:
           name: wrongform-authorization-input-openapi
           path: ${{ runner.temp }}/wrongform-openapi.json
           if-no-files-found: error
+          overwrite: true
       - name: Build and verify the handbook and HTTP, SDK and WFX references
         env:
           WRONGFORM_DOCS_OPENAPI: ${{ runner.temp }}/wrongform-openapi.json
@@ -480,6 +485,7 @@ jobs:
           path: ${{ runner.temp }}/wrongform-zap/wrongform-zap.json
           if-no-files-found: error
       - name: Verify packaged SMTP and WebAuthn in Chromium
+        id: packaged-browser-smokes
         shell: bash
         env:
           WRONGFORM_PASSKEY_REPORT: ${{ runner.temp }}/wrongform-authorization-passkey.json
@@ -492,7 +498,11 @@ jobs:
           passkey_pid=$!
           failed=0
           if ! wait "$smtp_pid"; then failed=1; fi
-          if ! wait "$passkey_pid"; then failed=1; fi
+          if wait "$passkey_pid"; then
+            printf 'passkey-passed=true\n' >> "$GITHUB_OUTPUT"
+          else
+            failed=1
+          fi
           printf '::group::SMTP browser smoke\n'
           cat "$smoke_logs/smtp.log"
           printf '::endgroup::\n::group::WebAuthn browser smoke\n'
@@ -500,10 +510,13 @@ jobs:
           printf '::endgroup::\n'
           exit "$failed"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: authorization-passkey
+        if: ${{ !cancelled() && steps.packaged-browser-smokes.outputs.passkey-passed == 'true' }}
         with:
           name: wrongform-authorization-input-passkey
           path: ${{ runner.temp }}/wrongform-authorization-passkey.json
           if-no-files-found: error
+          overwrite: true
       - run: deploy/caddy/smoke-hsts.sh
       - run: deploy/caddy/smoke-hsts.sh --upstream-tls
       - run: pnpm exec turbo run build --filter=@wrongform/sdk
@@ -799,6 +812,10 @@ jobs:
   authorization-evidence:
     name: OpenAPI authorization evidence
     needs: [postgres, deployment, dedicated-database, saml-keycloak]
+    if: >-
+      ${{ !cancelled() && needs.deployment.outputs.openapi-artifact != '' &&
+      needs.deployment.outputs.passkey-artifact != '' && needs.postgres.result == 'success' &&
+      needs.dedicated-database.result == 'success' && needs.saml-keycloak.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -828,6 +845,7 @@ jobs:
           name: wrongform-authorization-evidence
           path: ${{ runner.temp }}/wrongform-authorization-evidence.json
           if-no-files-found: error
+          overwrite: true
       - name: Require evidence for each packaged operation
         run: node tooling/security/authorization-evidence.ts check "$RUNNER_TEMP/wrongform-authorization-evidence.json"
       - name: Require scoped authorization matrices
