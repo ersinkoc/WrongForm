@@ -34,10 +34,11 @@ function BuilderRoute({ id, tenantId, scenarioScope }: { readonly id: string; re
   }), [client, id])
   const [transport] = useState(() => createWebSocketBuilderTransport({ tenantId, formId: id }))
   const load = useCallback(async (signal: AbortSignal) => {
-    const formRequest = editorStep('form', client.form(id, signal))
+    const formRequest = editorStep('form', request => client.form(id, request), signal)
     const [{ value: form }, catalog, modules, draft] = await Promise.all([
-      formRequest, formRequest.then(({ value }) => editorStep('form', client.builderCatalog(value.workspaceId, signal))),
-      editorStep('plugins', loadBuilderModules(signal, id, tenantId)), editorStep('draft', transport.getDraft(signal)),
+      formRequest, formRequest.then(({ value }) => editorStep('form', request => client.builderCatalog(value.workspaceId, request), signal)),
+      editorStep('plugins', request => loadBuilderModules(request, id, tenantId), signal),
+      editorStep('draft', request => transport.getDraft(request), signal),
     ])
     if (!draft.success) {
       const { error } = draft

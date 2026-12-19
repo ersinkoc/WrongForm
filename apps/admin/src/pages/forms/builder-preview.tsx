@@ -21,8 +21,8 @@ type AdminPreview = Awaited<ReturnType<typeof loadPreview>>
 async function loadPreview(client: ReturnType<typeof useApi>, id: string, tenantId: string, signal: AbortSignal) {
   const transport = createHttpBuilderTransport({ tenantId, formId: id })
   const [form, draft, modules] = await Promise.all([
-    editorStep('form', client.form(id, signal)), editorStep('draft', transport.getDraft(signal)),
-    editorStep('plugins', loadBuilderModules(signal, id, tenantId)),
+    editorStep('form', request => client.form(id, request), signal), editorStep('draft', request => transport.getDraft(request), signal),
+    editorStep('plugins', request => loadBuilderModules(request, id, tenantId), signal),
   ])
   if (!draft.success) {
     const { error } = draft

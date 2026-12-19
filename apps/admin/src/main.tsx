@@ -33,8 +33,8 @@ const FormDocuments = lazy(() => import('./pages/forms/documents/designer.js'))
 const MyTasks = lazy(() => import('./pages/inbox/my-tasks.js'))
 const FormInbox = lazy(() => import('./pages/inbox/list.js'))
 const FormResponseEdit = lazy(() => import('./pages/inbox/response-editor.js'))
-const FormBuilder = lazy(() => editorStep('files', import('./pages/forms/builder.js')))
-const FormBuilderPreview = lazy(() => import('./pages/forms/builder-preview.js'))
+const FormBuilder = lazy(() => editorStep('files', () => import('./pages/forms/builder.js')))
+const FormBuilderPreview = lazy(() => editorStep('files', () => import('./pages/forms/builder-preview.js')))
 const Setup = lazy(() => import('./pages/setup/setup.js'))
 const Invitation = lazy(() => import('./pages/auth/invitation.js'))
 const Security = lazy(() => import('./pages/auth/totp.js'))
@@ -241,7 +241,7 @@ function Admin() {
   const content = Page ? <Page /> : <Overview profile={profile} pages={visible} platform={platform} />
   const overviewPath = platform ? platformHomePath : homePath
   if (current?.fullscreen && accessible.includes(current)) {
-    const formId = matchPath(formBuilderPattern, pathname)?.formId
+    const formId = matchPath(formBuilderPattern, pathname)?.formId ?? matchPath(formBuilderPreviewPattern, pathname)?.formId
     return <FullscreenFrame key={pathname}><TenantScope profile={profile}>
       <EditorBoundary key={pathname} {...(formId && { formId })}>
         <Suspense fallback={formId ? <EditorLoading formId={formId} /> : <div className="p-6"><Loading /></div>}>{content}</Suspense>

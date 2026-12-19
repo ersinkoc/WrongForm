@@ -14,15 +14,35 @@ const errorDetails = {
   render: 'builder.recoveryRender',
 } as const satisfies Record<string, Message>
 type EditorStepName = keyof typeof errorDetails
+const startupStepTimeoutMs = 15_000
 
 export class EditorStartupError extends Error {
   constructor(readonly step: EditorStepName) { super(`Editor startup failed at ${step}`) }
 }
 
-export async function editorStep<T>(step: EditorStepName, work: Promise<T>): Promise<T> {
-  try { return await work } catch (error) {
+export async function editorStep<T>(step: EditorStepName, load: (signal: AbortSignal) => Promise<T>, parent?: AbortSignal): Promise<T> {
+  const request = new AbortController()
+  let stop = () => {}
+  const cancelled = new Promise<never>((_, reject) => {
+    stop = () => {
+      request.abort()
+      reject(new EditorStartupError(step))
+    }
+  })
+  const timer = setTimeout(stop, startupStepTimeoutMs)
+  parent?.addEventListener('abort', stop, { once: true })
+  try {
+    return await Promise.race([cancelled, Promise.resolve().then(() => {
+      parent?.throwIfAborted()
+      request.signal.throwIfAborted()
+      return load(request.signal)
+    })])
+  } catch (error) {
     if (error instanceof WrongformApiError) throw error
     throw new EditorStartupError(step)
+  } finally {
+    clearTimeout(timer)
+    parent?.removeEventListener('abort', stop)
   }
 }
 

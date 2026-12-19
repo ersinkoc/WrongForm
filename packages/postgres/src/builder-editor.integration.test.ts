@@ -4212,6 +4212,72 @@ editorTest('opens, edits and reloads a real form in the %s builder (%s)', async 
               await browserExpect(page.getByRole('status').filter({ hasText: 'Draft saved' })).toBeVisible()
               await browserExpect(recovery).toHaveCount(0)
             }
+            await page.clock.install()
+            const draftAsset = /\/api\/v1\/forms\/[^/]+\/draft$/u
+            for (const [asset, reason] of [[entry, 'The editor files could not be loaded.'],
+              [runtime, 'The form plugins could not be loaded.'], [draftAsset, 'The saved draft could not be loaded.']] as const) {
+              let release = () => {}
+              const gate = new Promise<void>(resolve => { release = resolve })
+              const block = async (route: Route) => {
+                await gate
+                await route.continue().catch(() => undefined)
+              }
+              await page.route(asset, block)
+              const requested = page.waitForRequest(asset)
+              try {
+                const otherRequests = asset === entry ? [] : [
+                  (response: BrowserResponse) => new URL(response.url()).pathname === '/api/v1/registry',
+                  (response: BrowserResponse) => asset === runtime ? draftAsset.test(response.url())
+                    : runtime.test(response.url()) && response.request().method() === 'GET',
+                ]
+                const settled = Promise.all(otherRequests.map(async match => {
+                  const response = await page.waitForResponse(match)
+                  expect(await response.finished()).toBeNull()
+                }))
+                await page.goto(editor, { waitUntil: 'commit' })
+                await requested
+                await settled
+                await browserExpect(opening).toBeVisible()
+                await page.clock.fastForward(16_000)
+                await browserExpect(recovery).toBeVisible()
+                await browserExpect(page.getByRole('alert')).toContainText(reason)
+                await browserExpect(details).toHaveAttribute('href', detailsPath)
+                if (asset === entry) {
+                  const late = page.waitForResponse(response => entry.test(response.url()))
+                  release()
+                  expect(await (await late).finished()).toBeNull()
+                }
+              } finally {
+                release()
+                await page.unrouteAll({ behavior: 'wait' })
+              }
+              await browserExpect(recovery).toBeVisible()
+              await browserExpect(canvas).toHaveCount(0)
+              await page.getByRole('button', { name: 'Reopen editor', exact: true }).press('Enter')
+              await browserExpect(canvas).toBeVisible()
+              await browserExpect(page.getByRole('status').filter({ hasText: 'Draft saved' })).toBeVisible()
+            }
+            const previewAsset = /\/admin\/assets\/builder-preview-[a-zA-Z0-9_-]+\.js$/u
+            let releasePreview = () => {}
+            const previewGate = new Promise<void>(resolve => { releasePreview = resolve })
+            await page.route(previewAsset, async route => {
+              await previewGate
+              await route.continue().catch(() => undefined)
+            })
+            try {
+              const requested = page.waitForRequest(previewAsset)
+              await page.goto(editor + '/preview', { waitUntil: 'commit' })
+              await requested
+              await page.clock.fastForward(16_000)
+              await browserExpect(recovery).toBeVisible()
+              await browserExpect(page.getByRole('alert')).toContainText('The editor files could not be loaded.')
+              await browserExpect(details).toHaveAttribute('href', detailsPath)
+            } finally {
+              releasePreview()
+              await page.unrouteAll({ behavior: 'wait' })
+            }
+            await page.getByRole('button', { name: 'Reopen editor', exact: true }).press('Enter')
+            await browserExpect(page.getByRole('heading', { name: 'Realtime form', exact: true })).toBeVisible()
             expect(await pool.query('SELECT draft_rev::text AS rev FROM core.forms WHERE tenant_id = $1 AND id = $2',
               [tenantId, formId])).toEqual([{ rev: '0' }])
             return

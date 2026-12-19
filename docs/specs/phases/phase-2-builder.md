@@ -167,6 +167,7 @@ interface BuilderStore {
 - Tuvalde sayfa şeridi ve form araçları ayrı gruplardır. Form araçları dar genişlikte birlikte sarılır. Üst çubuk, AI eylemleri açıkken form başlığının görünürlüğünü korur. Bkz. [ADR 1284](../../adr/1284-group-form-editor-tools.md).
 - Oturumu açık kullanıcının giriş bağlantısından dönüşü sunucudan güncel belgeyi ve tenant çalışma zamanı modüllerini yükler. Düzenleyici paketi veya eklenti modülleri yüklenemezse görünür bir kurtarma ekranı sunulur. Kullanıcı aynı formu güncel sayfayla yeniden açabilir veya ayrıntılara dönebilir. Bkz. [ADR 0279](../../adr/0279-editor-load-recovery.md). Üretim editörü, başlangıç belgesindeki form ve tenant kimlikleri eşleştiğinde hazır eklenti haritasını kullanır. Diğer açılışlarda çalışma zamanı haritasını kanonik form adresinden yükler. Bkz. [ADR 0298](../../adr/0298-editor-inline-runtime-map.md). Üretimde eklenti adresi içeriğinin SHA-256 özetini içerir. Bkz. [ADR 0322](../../adr/0322-browser-plugin-content-address.md). Hata ekranı paket, eklenti, form bilgisi, taslak ve gösterim sorunlarına uygun açıklama verir. Bkz. [ADR 0283](../../adr/0283-editor-canonical-document.md).
 - Oturum ve düzenleyici erişimi doğrulandıktan sonra düzenleyici kodu ve taslak yüklenirken aynı duyarlı açılış görünümü gösterilir. Durum metni Türkçe ve İngilizce duyurulur. Form ayrıntıları bağlantısı çalışır. Yer tutucular ekran okuyuculardan gizlenir. Bkz. [ADR 0685](../../adr/0685-editor-loading-view.md).
+- Düzenleyici ve önizleme paketi, form bilgisi, katalog, alan eklentileri ve taslak okuma adımlarına ayrı ayrı 15 saniye verilir. Süre dolduğunda desteklenen istek iptal edilir ve adımın kurtarma ekranı açılır. Geç tamamlanan işlem kurtarma ekranını değiştirmez. Bkz. [ADR 1601](../../adr/1601-bound-form-editor-startup.md).
 - Tasarım tuvalindeki alan kartlarının sağ üst köşesindeki seçim ve taşıma düğmeleri için yalnız etiket satırında yer ayrılır. Alanın denetimi ve açıklaması kart genişliğini kullanır. Bkz. [ADR 0686](../../adr/0686-design-field-card-width.md).
 
 ```
@@ -1147,6 +1148,14 @@ Düzenleme yetkisi olan kullanıcı doldurma ayarlarında otomatik kayıt, e-pos
 - Dosyalar: Yönetim düzenleyici rotası, yerelleştirme, üretim Chromium senaryosu
 - Kabul kriterleri: Geciken düzenleyici paketi ve alan eklentisi aynı açılış görünümünü gösterir. Form ayrıntıları erişilebilir kalır. 390 pikselde yatay taşma oluşmaz. Yükleme bitince taslak ve alan paleti açılır.
 - Doğrulama: Üretim Chromium ve PostgreSQL senaryosu iki ayrı gecikmeyi, 390 piksel görünümü ve kurtarmayı doğruladı. Temiz Docker kurulumunda Türkçe mobil ve İngilizce masaüstü taslak açıldı. `pnpm verify --maxWorkers=2` ile 2.475 genel test ve altı süre testi geçti.
+
+### P2-T08au2 — Yanıt vermeyen düzenleyici açılışını sonlandır
+- [x] Durum
+- Bağımlılık: P2-T08au1, P2-T08av
+- Referans: §2.6, ADR 0279, ADR 0685, ADR 1601
+- Dosyalar: yönetim editörü, önizleme açılışı ve paketlenmiş Chromium senaryosu
+- Kabul kriterleri: Paket, eklenti veya taslak isteği 15 saniye içinde tamamlanmazsa ilgili hata ve form ayrıntıları bağlantısı görünür. Sonradan gelen yanıt durumu değiştirmez. Yeniden açma kayıtlı taslağı yükler ve taslağa yazmaz.
+- Doğrulama: İki üretim Chromium ve PostgreSQL senaryosu geçti. Askıda kalan editör paketi, eklenti, taslak ve tam önizleme paketi kurtarma ekranını açtı. Gecikmeli editör paketi tamamlandığında ekran değişmedi. Yeniden açma kayıtlı taslağı ve tam önizlemeyi getirdi. Taslak revizyonu aynı kaldı.
 
 ### P2-T08av — Her editör girişinde çalışma zamanı haritası
 - [x] Durum
