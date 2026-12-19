@@ -11,6 +11,8 @@ const errorDetails = {
   plugins: 'builder.recoveryPlugins',
   form: 'builder.recoveryForm',
   draft: 'builder.recoveryDraft',
+  scripts: 'builder.recoveryScripts',
+  scriptRuntime: 'builder.recoveryScriptRuntime',
   render: 'builder.recoveryRender',
 } as const satisfies Record<string, Message>
 type EditorStepName = keyof typeof errorDetails
@@ -19,6 +21,8 @@ const startupStepTimeoutMs = 15_000
 export class EditorStartupError extends Error {
   constructor(readonly step: EditorStepName) { super(`Editor startup failed at ${step}`) }
 }
+
+export class ScriptDocumentChanged extends Error {}
 
 export async function editorStep<T>(step: EditorStepName, load: (signal: AbortSignal) => Promise<T>, parent?: AbortSignal): Promise<T> {
   const request = new AbortController()
@@ -38,7 +42,7 @@ export async function editorStep<T>(step: EditorStepName, load: (signal: AbortSi
       return load(request.signal)
     })])
   } catch (error) {
-    if (error instanceof WrongformApiError) throw error
+    if (error instanceof WrongformApiError || error instanceof ScriptDocumentChanged) throw error
     throw new EditorStartupError(step)
   } finally {
     clearTimeout(timer)
@@ -46,8 +50,8 @@ export async function editorStep<T>(step: EditorStepName, load: (signal: AbortSi
   }
 }
 
-function failureStep(error: unknown): EditorStepName {
-  return error instanceof EditorStartupError ? error.step : 'render'
+export function editorFailureMessage(error: unknown): Message {
+  return errorDetails[error instanceof EditorStartupError ? error.step : 'render']
 }
 
 export function EditorRecovery({ formId, error }: { readonly formId?: string; readonly error: unknown }) {
@@ -56,7 +60,7 @@ export function EditorRecovery({ formId, error }: { readonly formId?: string; re
     <Card className="grid gap-4">
       <div role="alert" className="grid gap-2">
         <h1 className="m-0 text-xl font-semibold">{t('builder.recoveryTitle')}</h1>
-        <p className="m-0 text-sm text-(--wf-color-muted)">{t(errorDetails[failureStep(error)])}</p>
+        <p className="m-0 text-sm text-(--wf-color-muted)">{t(editorFailureMessage(error))}</p>
         <p className="m-0 text-sm text-(--wf-color-muted)">{t('builder.recoveryDetails')}</p>
       </div>
       <div className="flex flex-wrap items-center gap-4">

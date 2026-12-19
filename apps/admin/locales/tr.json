@@ -1396,6 +1396,8 @@
   "builder.recoveryPlugins": "Formun eklentileri yüklenemedi.",
   "builder.recoveryForm": "Form bilgileri yüklenemedi.",
   "builder.recoveryDraft": "Kaydedilen taslak yüklenemedi.",
+  "builder.recoveryScripts": "Formun betikleri yüklenemedi.",
+  "builder.recoveryScriptRuntime": "Betik çalıştırıcısı başlatılamadı.",
   "builder.recoveryRender": "Düzenleyici görünümü beklenmedik biçimde durdu.",
   "builder.recoveryDetails": "Kaydedilen taslağı yüklemek için düzenleyiciyi yeniden açabilir veya form ayrıntılarına dönebilirsin.",
   "builder.reopen": "Düzenleyiciyi yeniden aç",

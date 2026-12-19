@@ -1396,6 +1396,8 @@
   "builder.recoveryPlugins": "The form plugins could not be loaded.",
   "builder.recoveryForm": "The form information could not be loaded.",
   "builder.recoveryDraft": "The saved draft could not be loaded.",
+  "builder.recoveryScripts": "The form scripts could not be loaded.",
+  "builder.recoveryScriptRuntime": "The script runtime could not be started.",
   "builder.recoveryRender": "The editor view stopped unexpectedly.",
   "builder.recoveryDetails": "Reopen the editor to load your saved draft, or return to the form details.",
   "builder.reopen": "Reopen editor",

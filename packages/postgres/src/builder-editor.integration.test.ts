@@ -3457,6 +3457,32 @@ async function checkBulkSharing(page: Page, origin: string) {
   await browserExpect(dialog.getByText('third@example.test')).toBeVisible()
 }
 
+async function stallEditorStartup(page: Page, address: string, asset: string | RegExp, message: string) {
+  let release = () => {}
+  const gate = new Promise<void>(resolve => { release = resolve })
+  const stall = async (route: Route) => {
+    await gate
+    await route.continue().catch(() => undefined)
+  }
+  await page.route(asset, stall)
+  try {
+    const requested = page.waitForRequest(asset)
+    await page.goto(address, { waitUntil: 'commit' })
+    await requested
+    await page.clock.fastForward(16_000)
+    await browserExpect(page.getByRole('alert')).toContainText(message)
+  } finally {
+    release()
+    await page.unroute(asset, stall)
+  }
+  await browserExpect(page.getByRole('alert')).toContainText(message)
+}
+
+const scriptStartupStalls = [
+  [/\/draft\/preview-functions\?rev=\d+$/u, 'The form scripts could not be loaded.'],
+  [/\.wasm(?:\?.*)?$/u, 'The script runtime could not be started.'],
+] as const
+
 async function checkFullPreview(page: Page, pool: DatabasePool, origin: string, tenantId: string, formId: string, mode: 'production' | 'vite') {
   const builder = `/admin/forms/${formId}/builder`
   const preview = builder + '/preview'
@@ -3537,6 +3563,18 @@ async function checkFullPreview(page: Page, pool: DatabasePool, origin: string, 
   await answer.fill('Accepted')
   await testSubmission.click()
   await browserExpect(page.getByText('Test submission passed.', { exact: true })).toBeVisible()
+  if (mode === 'production') {
+    const revision = () => pool.query('SELECT draft_rev::text AS rev FROM core.forms WHERE tenant_id = $1 AND id = $2', [tenantId, formId])
+    const before = await revision()
+    await page.clock.install()
+    for (const [asset, message] of scriptStartupStalls) {
+      await stallEditorStartup(page, origin + preview, asset, message)
+      await browserExpect(answer).toHaveCount(0)
+      await page.getByRole('button', { name: 'Reopen editor', exact: true }).click()
+      await browserExpect(answer).toBeVisible()
+    }
+    expect(await revision()).toEqual(before)
+  }
   expect(await pool.query('SELECT id FROM core.submissions WHERE tenant_id = $1 AND form_id = $2', [tenantId, formId])).toEqual([])
 }
 
@@ -3637,6 +3675,18 @@ async function checkScriptedResponseEditor(page: Page, pool: DatabasePool, origi
   if (mode === 'production') expect(document?.headers()['content-security-policy']).toContain("'wasm-unsafe-eval'")
   const answer = page.getByRole('textbox', { name: 'Original answer', exact: true })
   await browserExpect(answer).toHaveValue('Before')
+  if (mode === 'production') {
+    const responseEditor = `${origin}${inbox}/${id}/edit`
+    await page.clock.install()
+    for (const [asset, message] of [[/\/edit-functions\?version=[^&]+$/u, scriptStartupStalls[0][1]], scriptStartupStalls[1]] as const) {
+      await stallEditorStartup(page, responseEditor, asset, message)
+      await browserExpect(answer).toHaveCount(0)
+      await page.getByRole('button', { name: 'Try again', exact: true }).click()
+      await browserExpect(answer).toHaveValue('Before')
+    }
+    expect(await pool.query('SELECT values, form_version_id AS version FROM core.submissions WHERE tenant_id = $1 AND id = $2', [tenantId, id]))
+      .toEqual([{ values: { note: 'Before' }, version }])
+  }
   await answer.fill('Rejected')
   await answer.press('Tab')
   await browserExpect(page.getByText('Enter a permitted answer.', { exact: true })).toBeVisible()

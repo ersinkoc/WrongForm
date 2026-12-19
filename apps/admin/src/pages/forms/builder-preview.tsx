@@ -9,10 +9,10 @@ import { RequestError, useActiveTenantId, useApi, useResource } from '../../api.
 import { createAdminI18n, languageOf, useMessages } from '../../i18n.js'
 import type { Message } from '../../i18n.js'
 import { formBuilderPath, formBuilderPreviewPattern, matchPath, useRoute } from '../../router.js'
-import { ScriptDocumentChanged, registerAdminDocumentScripts } from './admin-preview-scripts.js'
+import { registerAdminDocumentScripts } from './admin-preview-scripts.js'
 import { loadBuilderModules } from './builder-modules.js'
 import { EditorLoading } from './editor-loading.js'
-import { EditorRecovery, EditorStartupError, editorStep } from './editor-recovery.js'
+import { EditorRecovery, EditorStartupError, ScriptDocumentChanged, editorStep } from './editor-recovery.js'
 
 const noData = async () => []
 
@@ -29,10 +29,11 @@ async function loadPreview(client: ReturnType<typeof useApi>, id: string, tenant
     throw error.code === 'request_failed' ? new WrongformApiError(error.status, error.apiCode, error.requestId) : new EditorStartupError('draft')
   }
   const { schema, rev } = draft.data
-  const result = await client.draftPreviewFunctions(id, rev, signal)
+  const result = await editorStep('scripts', request => client.draftPreviewFunctions(id, rev, request), signal)
   if (result.rev !== rev) throw new ScriptDocumentChanged()
   signal.throwIfAborted()
-  const engineRegistry = await registerAdminDocumentScripts(modules.engineRegistry, result, { formId: id, tenantId }, signal)
+  const engineRegistry = await editorStep('scriptRuntime', request =>
+    registerAdminDocumentScripts(modules.engineRegistry, result, { formId: id, tenantId }, request), signal)
   return { schema, title: form.value.title, modules, engineRegistry }
 }
 

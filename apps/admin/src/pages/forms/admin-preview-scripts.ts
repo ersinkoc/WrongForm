@@ -1,7 +1,6 @@
 import type { createDesignEngine } from '@wrongform/renderer'
 import { formBuilderPreviewPath, formResponseEditPath } from '../../router.js'
-
-export class ScriptDocumentChanged extends Error {}
+import { ScriptDocumentChanged } from './editor-recovery.js'
 
 export interface ScriptDocumentScope {
   readonly formId: string
@@ -31,7 +30,9 @@ export async function registerAdminDocumentScripts(registry: Parameters<typeof c
   signal.throwIfAborted()
 
   const { createTenantExpressionFunctions, createTenantScriptEvaluator, createTenantValidators } = await import('@wrongform/script-sandbox')
+  signal.throwIfAborted()
   const evaluate = await createTenantScriptEvaluator()
+  signal.throwIfAborted()
   const functions = new Map(registry.functions)
   for (const [name, definition] of createTenantExpressionFunctions(scripts, evaluate)) {
     if (functions.has(name)) throw new Error('The publication has duplicate functions')

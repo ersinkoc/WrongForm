@@ -168,6 +168,7 @@ interface BuilderStore {
 - Oturumu açık kullanıcının giriş bağlantısından dönüşü sunucudan güncel belgeyi ve tenant çalışma zamanı modüllerini yükler. Düzenleyici paketi veya eklenti modülleri yüklenemezse görünür bir kurtarma ekranı sunulur. Kullanıcı aynı formu güncel sayfayla yeniden açabilir veya ayrıntılara dönebilir. Bkz. [ADR 0279](../../adr/0279-editor-load-recovery.md). Üretim editörü, başlangıç belgesindeki form ve tenant kimlikleri eşleştiğinde hazır eklenti haritasını kullanır. Diğer açılışlarda çalışma zamanı haritasını kanonik form adresinden yükler. Bkz. [ADR 0298](../../adr/0298-editor-inline-runtime-map.md). Üretimde eklenti adresi içeriğinin SHA-256 özetini içerir. Bkz. [ADR 0322](../../adr/0322-browser-plugin-content-address.md). Hata ekranı paket, eklenti, form bilgisi, taslak ve gösterim sorunlarına uygun açıklama verir. Bkz. [ADR 0283](../../adr/0283-editor-canonical-document.md).
 - Oturum ve düzenleyici erişimi doğrulandıktan sonra düzenleyici kodu ve taslak yüklenirken aynı duyarlı açılış görünümü gösterilir. Durum metni Türkçe ve İngilizce duyurulur. Form ayrıntıları bağlantısı çalışır. Yer tutucular ekran okuyuculardan gizlenir. Bkz. [ADR 0685](../../adr/0685-editor-loading-view.md).
 - Düzenleyici ve önizleme paketi, form bilgisi, katalog, alan eklentileri ve taslak okuma adımlarına ayrı ayrı 15 saniye verilir. Süre dolduğunda desteklenen istek iptal edilir ve adımın kurtarma ekranı açılır. Geç tamamlanan işlem kurtarma ekranını değiştirmez. Bkz. [ADR 1601](../../adr/1601-bound-form-editor-startup.md).
+- Tam önizleme ve yönetim yanıt düzenleyicisi betik kaynaklarını ve WebAssembly hazırlığını ayrı ayrı 15 saniyeyle sınırlar. Yanıt düzenleyicisinde veri isteği yeniden denenebilir. Modül veya betik çalışma zamanı açılmazsa tekrar deneme belgeyi yeniler. Bkz. [ADR 1613](../../adr/1613-bound-admin-script-preview-startup.md).
 - Tasarım tuvalindeki alan kartlarının sağ üst köşesindeki seçim ve taşıma düğmeleri için yalnız etiket satırında yer ayrılır. Alanın denetimi ve açıklaması kart genişliğini kullanır. Bkz. [ADR 0686](../../adr/0686-design-field-card-width.md).
 
 ```
@@ -1156,6 +1157,15 @@ Düzenleme yetkisi olan kullanıcı doldurma ayarlarında otomatik kayıt, e-pos
 - Dosyalar: yönetim editörü, önizleme açılışı ve paketlenmiş Chromium senaryosu
 - Kabul kriterleri: Paket, eklenti veya taslak isteği 15 saniye içinde tamamlanmazsa ilgili hata ve form ayrıntıları bağlantısı görünür. Sonradan gelen yanıt durumu değiştirmez. Yeniden açma kayıtlı taslağı yükler ve taslağa yazmaz.
 - Doğrulama: İki üretim Chromium ve PostgreSQL senaryosu geçti. Askıda kalan editör paketi, eklenti, taslak ve tam önizleme paketi kurtarma ekranını açtı. Gecikmeli editör paketi tamamlandığında ekran değişmedi. Yeniden açma kayıtlı taslağı ve tam önizlemeyi getirdi. Taslak revizyonu aynı kaldı.
+
+### P2-T08au3 — Betikli önizleme ve yanıt düzenleyicisi açılışını sınırla
+
+- [x] Durum
+- Bağımlılık: P2-T08au2
+- Referans: §2.6, ADR 0914, ADR 1601, ADR 1613
+- Dosyalar: tam önizleme, yönetim yanıt düzenleyicisi, açılış kurtarması ve Chromium testleri
+- Kabul kriterleri: Betik kaynakları ve WebAssembly hazırlığı ayrı ayrı 15 saniyede tamamlanmazsa ilgili kurtarma eylemi görünür. Yanıt düzenleyicisindeki bağlam ve eklenti yüklemeleri aynı sınıra tabidir. Geç gelen cevap açılışı devam ettirmez. Yeniden deneme doğru taslak veya yayımla çalışır ve başlangıç sırasında kayıt değişmez.
+- Doğrulama: Düzeltme öncesinde tam önizleme ve yanıt düzenleyicisi bekleyen betik isteğinde kurtarma göstermedi. Üretim Chromium provasında betik kaynağı ve WebAssembly ayrı ayrı bekletildi. Süre sonunda kurtarma gösterildi, geç yanıt ekranı değiştirmedi ve yeniden deneme doğru taslak ile kayıtlı yanıtı açtı. PostgreSQL taslak revizyonu ve yanıt değeri korundu. Üretim ve Vite kiplerinde beş hedefli senaryo geçti.
 
 ### P2-T08av — Her editör girişinde çalışma zamanı haritası
 - [x] Durum

@@ -9,9 +9,10 @@ import { RequestError, useAction, useApi, useResource } from '../../api.js'
 import { createAdminI18n, languageOf, useMessages } from '../../i18n.js'
 import type { Message } from '../../i18n.js'
 import { formResponseEditPath } from '../../router.js'
-import { registerAdminDocumentScripts, ScriptDocumentChanged } from '../forms/admin-preview-scripts.js'
+import { registerAdminDocumentScripts } from '../forms/admin-preview-scripts.js'
 import type { ScriptDocumentScope } from '../forms/admin-preview-scripts.js'
 import { loadSubmissionRuntime } from '../forms/builder-modules.js'
+import { EditorStartupError, ScriptDocumentChanged, editorFailureMessage, editorStep } from '../forms/editor-recovery.js'
 
 const uploads: FormViewProps['uploads'] = { async upload() { throw new Error('Submitted attachments are read only') } }
 export type ExtractionReview = { readonly etag: string;
@@ -35,24 +36,29 @@ export function ResponseValues({ id, onSaved, review, task, documentScope }: {
   const formId = documentScope?.formId
   const tenantId = documentScope?.tenantId
   const read = useCallback(async (signal: AbortSignal) => {
-    const record = await client.submissionEditContext(id, signal, { scriptStatus: true })
+    const record = await editorStep('form', request => client.submissionEditContext(id, request, { scriptStatus: true }), signal)
     const { usesTenantScripts, form } = record.value
     if (formId && form.id !== formId) throw new WrongformApiError(404, 'submissions.not_found')
     if (usesTenantScripts && (!formId || !tenantId)) return { kind: 'dedicated' as const, formId: form.id }
-    const runtime = await loadSubmissionRuntime(signal, record.value.plugins)
+    const runtime = await editorStep('plugins', request => loadSubmissionRuntime(request, record.value.plugins), signal)
     if (!usesTenantScripts || !formId || !tenantId) return { kind: 'ready' as const, record, runtime }
-    const sources = await client.submissionEditFunctions(formId, id, form.versionId, signal)
+    const sources = await editorStep('scripts', request => client.submissionEditFunctions(formId, id, form.versionId, request), signal)
     if (sources.versionId !== form.versionId || (!sources.scripts.length && !sources.validatorScripts?.length)) throw new ScriptDocumentChanged()
-    const engineRegistry = await registerAdminDocumentScripts(runtime.engineRegistry, sources, { formId, tenantId, responseId: id }, signal)
+    const engineRegistry = await editorStep('scriptRuntime', request =>
+      registerAdminDocumentScripts(runtime.engineRegistry, sources, { formId, tenantId, responseId: id }, request), signal)
     return { kind: 'ready' as const, record, runtime: { ...runtime, engineRegistry } }
   }, [client, id, formId, tenantId])
   const [resource, reload] = useResource(read)
   if (resource.kind === 'loading') return <div role="status" aria-label={t('app.loading')}><Skeleton className="h-28 rounded-2xl" /></div>
   if (resource.kind === 'error') {
-    const changed = resource.error instanceof ScriptDocumentChanged || (formId && resource.error instanceof WrongformApiError && resource.error.status === 409)
+    const { error } = resource
+    const changed = error instanceof ScriptDocumentChanged || (formId && error instanceof WrongformApiError && error.status === 409)
+    const startup = error instanceof EditorStartupError ? error : undefined
+    const freshDocument = changed || startup?.step === 'scriptRuntime' || startup?.step === 'plugins'
+    const message = changed ? 'inbox.reloadResponseEditor' : startup && editorFailureMessage(startup)
     return <div className="grid justify-items-start gap-2">
-      {changed ? <p role="alert">{t('inbox.reloadResponseEditor')}</p> : <RequestError error={resource.error} />}
-      <Button variant="secondary" onClick={changed ? () => window.location.reload() : reload}>{t('app.retry')}</Button>
+      {message ? <p role="alert">{t(message)}</p> : <RequestError error={error} />}
+      <Button variant="secondary" onClick={freshDocument ? () => window.location.reload() : reload}>{t('app.retry')}</Button>
     </div>
   }
   if (resource.value.kind === 'dedicated') return task ? <p role="status">{t('inbox.responseFieldsUnavailable')}</p>
