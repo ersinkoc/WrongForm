@@ -4673,6 +4673,15 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: 500.000 yanıttaki ilk tahmin korunur. İkinci milyondan itibaren her milyon eşiğinde tahmin güncellenir. Tahmin ve batch öncesi denetim aynı, varsayılan 8 GiB olan rezervi kullanır. İlk tahmin sığsa bile çok kuruluşlu örnekte yetersiz alan saptanırsa bir sonraki batch yüklenmeden prova durur.
 - Doğrulama: Dört regresyon testi, paketin TypeScript ve değişen dosyaların lint denetimi geçti. 12 GiB rezervli ayrı PostgreSQL 19 provası 40.000 yanıtı doğruladı. İlk ve devam sayfalarında P95 sırasıyla 28,82 ms ve 29,37 ms oldu.
 
+### P7-T16gia1 — Kapasite rezervini PostgreSQL biriminden ölç
+
+- [x] Durum
+- Bağımlılık: P7-T16gia, Faz 8 P8-T16al
+- Referans: §2.8, Faz 8 §4, ADR 1629
+- Dosyalar: kapasite provası, disk ölçümü ve kurulum kılavuzu
+- Kabul kriterleri: Docker provası varsayılan olarak her boş alan denetimini geçici PostgreSQL biriminin içinden yapar. Ölçüm başarısız veya geçersizse yükleme durur. Elle belirtilen yerel ölçüm yolu ve Docker dışı çalışma korunur. Ayrı dosya sistemi veya az alan koşulunda okunan rezerv, bağımsız PostgreSQL veritabanındaki deneme yazımlarını sınırlar.
+- Doğrulama: Dokuz hedefli test geçti. Docker birimindeki PostgreSQL 19 provası 40.000 yanıtı doğruladı. İlk ve devam sayfalarında P95 sırasıyla 28,70 ms ve 27,95 ms oldu. 512 MiB'lik ayrı PostgreSQL dosya sisteminde prova sıfır deneme yanıtıyla durdu ve yetersiz alan raporu verdi.
+
 ### P7-T16gib — Varsayılan gelen kutusu imlecini dizinden ara
 
 - [x] Durum

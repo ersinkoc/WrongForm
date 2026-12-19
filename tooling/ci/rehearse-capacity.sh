@@ -31,8 +31,6 @@ trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
-storage=${WRONGFORM_CAPACITY_STORAGE_PATH:-$(docker info --format '{{.DockerRootDir}}')}
-node -e 'require("node:fs").statfsSync(process.argv[1])' "$storage"
 container=$(docker run --detach --rm --publish 127.0.0.1::5432 \
   --mount "type=volume,source=$volume,target=/var/lib/postgresql" \
   --env POSTGRES_USER=wrongform --env POSTGRES_DB=wrongform --env POSTGRES_PASSWORD=wrongform \
@@ -60,7 +58,7 @@ fi
 raw="$output/wrongform-capacity.json"
 status=0
 WRONGFORM_DATABASE_TESTS=1 WRONGFORM_INSTALL_CAPACITY="$mode" WRONGFORM_CAPACITY_REPORT="$raw" \
-  WRONGFORM_CAPACITY_DATABASE_PORT="${binding##*:}" WRONGFORM_CAPACITY_STORAGE_PATH="$storage" \
+  WRONGFORM_CAPACITY_DATABASE_PORT="${binding##*:}" WRONGFORM_CAPACITY_DATABASE_CONTAINER="$container" \
   pnpm exec vitest run --project node --maxWorkers=1 \
     packages/postgres/src/submission-inbox.integration.test.ts -t 'shared installation capacity' || status=$?
 

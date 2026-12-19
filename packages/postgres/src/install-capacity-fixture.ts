@@ -1,4 +1,6 @@
+import { execFile } from 'node:child_process'
 import { statfs, writeFile } from 'node:fs/promises'
+import { promisify } from 'node:util'
 import { v } from '@oxog/vld'
 import type { SqlExecutor } from '@wrongform/kernel'
 
@@ -8,6 +10,8 @@ const reserveGiBSchema = v.number().int().min(minimumReserveGiB).max(Math.floor(
 const forecastSamples = 500_000
 const progressInterval = 1_000_000
 const databaseInfo = v.object({ databaseBytes: v.number(), postgres: v.string() })
+const containerId = v.string().regex(/^[0-9a-f]{64}$/u).optional()
+const execute = promisify(execFile)
 export const capacitySizes = {
   smoke: { organizations: 4, versionsPerOrganization: 3, responses: 40_000, measuredFormResponses: 10_000 },
   full: { organizations: 1000, versionsPerOrganization: 100, responses: 50_000_000, measuredFormResponses: 1_000_000 },
@@ -18,16 +22,31 @@ interface SeedScope {
   readonly formId: string
 }
 
+async function availableDatabaseBytes(storage: string | undefined, container: string | undefined) {
+  if (!container) {
+    const { bavail, bsize } = await statfs(storage ?? process.cwd())
+    return bavail * bsize
+  }
+
+  const failure = 'Capacity fixture could not measure PostgreSQL storage'
+  const { stdout } = await execute('docker', ['exec', container, 'df', '-Pk', '/var/lib/postgresql'], {
+    timeout: 10_000, maxBuffer: 8_192,
+  }).catch(() => { throw new Error(failure) })
+  const lines = stdout.trim().split('\n')
+  const columns = lines.length === 2 ? /\s+\d+\s+\d+\s+(\d+)\s+\d+%\s+\S+$/u.exec(lines[1] ?? '') : null
+  const bytes = Number(columns?.[1]) * 1024
+  if (!Number.isSafeInteger(bytes)) throw new Error(failure)
+  return bytes
+}
+
 export async function seedInstallCapacity(pool: SqlExecutor, { tenantId, formId }: SeedScope, mode: keyof typeof capacitySizes, report: string) {
   const size = capacitySizes[mode]
-  const storage = process.env.WRONGFORM_CAPACITY_STORAGE_PATH ?? process.cwd()
+  const storage = process.env.WRONGFORM_CAPACITY_STORAGE_PATH
+  const container = storage === undefined ? containerId.parse(process.env.WRONGFORM_CAPACITY_DATABASE_CONTAINER) : undefined
   const reserveGiB = reserveGiBSchema.parse(Number(process.env.WRONGFORM_CAPACITY_RESERVE_GIB ?? minimumReserveGiB))
   const reserveBytes = reserveGiB * GiB
   let seeded = 0
-  const available = async () => {
-    const { bavail, bsize } = await statfs(storage)
-    return bavail * bsize
-  }
+  const available = () => availableDatabaseBytes(storage, container)
   async function checkSpace() {
     const availableBytes = await available()
     if (availableBytes >= reserveBytes) return
