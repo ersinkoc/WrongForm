@@ -1222,6 +1222,15 @@ CI, derlenmiş siteyi bir alt dizinde tarayıcıyla açar. Her iki dilde rehber,
 - Kabul kriterleri: Taslak ürün akışlarını, güvenlik değişikliklerini, mevcut kurulumların yükseltme ve geri dönüş koşullarını ve SDK sürüm politikasını açıklar. Belgelenmiş migrasyon ve doğrulama adımlarına çalışan bağlantılar verir. Yayımlanmış imaj veya npm sürümü iddiasında bulunmaz.
 - Doğrulama: Taslaktaki 20 yerel belge ve bölüm bağlantısı ile kontrol listesinden taslağa geçiş doğrulandı. [İnceleme taslağı](../../release/1.0-notes.md)
 
+### P8-T16f1 — 1.0 sürüm notlarının yükseltme ve güvenlik incelemesini tamamla
+
+- [x] Durum
+- Bağımlılık: P8-T16f, Faz 7 P7-T16ic1
+- Referans: §4, Faz 7 §2.8, ADR 1122, ADR 1123, ADR 1180, ADR 1626
+- Dosyalar: İngilizce sürüm notları ve çıkış kontrol listesi
+- Kabul kriterleri: Notlar parola okuyucu ve yazıcı sırasını, federasyon geçişini, Helm eklenti hazırlığını, geri dönüş sınırlarını ve kurulum sonrası kontrolleri güncel kılavuzlarla tutarlı açıklar. Yerel bağlantıların hedefleri doğrulanır. Çıkış listesi incelemeye kanıt bağlar.
+- Doğrulama: İngilizce notlar dağıtım, kimlik doğrulama ve SDK yönergeleriyle karşılaştırıldı. Kontrol listesindeki bağlantılar dahil 27 yerel bağlantı doğrulandı. `pnpm sdk:release:check 1.0.0` üç arşivi bağımsız Node.js ve TypeScript tüketicisinde doğruladı. [İncelenen notlar](../../release/1.0-notes.md)
+
 ### P8-T16g — Mobil yükleme ve gönderim performansı kanıtlarını sakla
 - [x] Durum
 - Bağımlılık: P8-T16a
@@ -1567,7 +1576,7 @@ CI, derlenmiş siteyi bir alt dizinde tarayıcıyla açar. Her iki dilde rehber,
 
 ### P8-T16 — 1.0 sürüm kontrol listesi
 - [ ] Durum
-- Bağımlılık: Faz 7 çıkış kapısı, P8-T01…P8-T15, P8-T16a, P8-T16b, P8-T16c, P8-T16d, P8-T16e, P8-T16f, P8-T16g, P8-T16h, P8-T16i, P8-T16j, P8-T16k, P8-T16l, P8-T16m, P8-T16n, P8-T16o, P8-T16p, P8-T16q, P8-T16r, P8-T16s, P8-T16t, P8-T16u, P8-T16v, P8-T16w, P8-T16x, P8-T16y, P8-T16z, P8-T16aa, P8-T16ab, P8-T16ac, P8-T16ad, P8-T16ae, P8-T16af, P8-T16ag, P8-T16ah, P8-T16ai, P8-T16aj, P8-T16ak, P8-T16al, P8-T16am, P8-T16an, P8-T16ao, P8-T16ap, P8-T16aq, P8-T16ar, P8-T16as, P8-T16at, P8-T16au
+- Bağımlılık: Faz 7 çıkış kapısı, P8-T01…P8-T15, P8-T16a, P8-T16b, P8-T16c, P8-T16d, P8-T16e, P8-T16f, P8-T16f1, P8-T16g, P8-T16h, P8-T16i, P8-T16j, P8-T16k, P8-T16l, P8-T16m, P8-T16n, P8-T16o, P8-T16p, P8-T16q, P8-T16r, P8-T16s, P8-T16t, P8-T16u, P8-T16v, P8-T16w, P8-T16x, P8-T16y, P8-T16z, P8-T16aa, P8-T16ab, P8-T16ac, P8-T16ad, P8-T16ae, P8-T16af, P8-T16ag, P8-T16ah, P8-T16ai, P8-T16aj, P8-T16ak, P8-T16al, P8-T16am, P8-T16an, P8-T16ao, P8-T16ap, P8-T16aq, P8-T16ar, P8-T16as, P8-T16at, P8-T16au
 - Referans: §4, `00 §6`
 - Dosyalar: `docs/release/1.0-checklist.md`, `.github/workflows/release.yml`
 - İş: tüm fazların E2E paketlerinin birlikte koşusu, `00 §6` performans ölçümleri, 0.x → 1.0 yükseltme testi, güvenlik paketi tekrar koşusu, sürüm notları, imzalı imajlar ve npm yayınları.
