@@ -212,6 +212,11 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('pins the signing polic
       await run('openssl', ['pkcs12', '-export', '-inkey', 'key.pem', '-in', 'certificate.pem', '-out', 'identity.p12', '-passout', 'pass:' + password])
       const pkcs12 = (await readFile(join(directory, 'identity.p12'))).toString('base64')
       const value = JSON.stringify({ pkcs12, password })
+      const replacementPassword = 'Synthetic replacement test'
+      await run('openssl', ['pkcs12', '-export', '-inkey', 'key.pem', '-in', 'certificate.pem', '-out', 'replacement.p12',
+        '-passout', 'pass:' + replacementPassword])
+      const replacement = JSON.stringify({ pkcs12: (await readFile(join(directory, 'replacement.p12'))).toString('base64'),
+        password: replacementPassword })
       await writeFile(join(directory, 'index.txt'), '')
       await writeFile(join(directory, 'serial'), '01\n')
       await writeFile(join(directory, 'ca.cnf'), [
@@ -244,7 +249,37 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('pins the signing polic
         method: 'PUT', body: JSON.stringify({ value }), headers: { cookie, origin: publicUrl, 'x-wf-csrf': csrfToken,
           'content-type': 'application/json', 'idempotency-key': randomUUID() },
       }))
-      expect((await saveIdentity(value)).status).toBe(204)
+      const identityAddress = { tenantId, owner: localSignerId, name: 'identity' }
+      const originalValidator = kernel.services.tenantSecretValidator.bind(kernel.services)
+      const validateIdentity = originalValidator(localSignerId, 'identity') ?? expect.unreachable('Expected the signing identity validator')
+      async function concurrentUpload(slow: string, fast: string) {
+        let started = () => {}
+        let resume = () => {}
+        const entered = new Promise<void>(resolve => { started = resolve })
+        const paused = new Promise<void>(resolve => { resume = resolve })
+        const gated: typeof validateIdentity = async (input, abort) => {
+          if (input === slow) {
+            started()
+            await paused
+          }
+          return validateIdentity(input, abort)
+        }
+        const validatorSpy = vi.spyOn(kernel.services, 'tenantSecretValidator').mockImplementation((owner, name) =>
+          owner === localSignerId && name === 'identity' ? gated : originalValidator(owner, name))
+        const delayed = saveIdentity(slow)
+        try {
+          try {
+            await Promise.race([entered, delayed.then(() => expect.unreachable('Expected validation to wait'))])
+            expect((await saveIdentity(fast)).status).toBe(204)
+          } finally { resume() }
+          const rejected = await delayed
+          expect(rejected.status).toBe(409)
+          expect(await rejected.json()).toMatchObject({ code: 'conflict.stale' })
+          expect(await secrets.get(identityAddress)).toBe(fast)
+        } finally { validatorSpy.mockRestore() }
+      }
+      await concurrentUpload(value, replacement)
+      await concurrentUpload(replacement, value)
       for (const invalid of [{ pkcs12, password: 'Incorrect synthetic password' }, { pkcs12: 'AA==', password },
         { pkcs12: expired, password }, { pkcs12: future, password }]) {
         const rejected = await saveIdentity(JSON.stringify(invalid))
@@ -253,10 +288,10 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('pins the signing polic
         expect(problem).toMatchObject({ code: 'validation.plugin_secret' })
         expect(JSON.stringify(problem)).not.toContain(invalid.password)
       }
-      expect(await secrets.get({ tenantId, owner: localSignerId, name: 'identity' })).toBe(value)
+      expect(await secrets.get(identityAddress)).toBe(value)
       expect(await pool.query(
         "SELECT payload->'data' AS data FROM core.outbox WHERE tenant_id = $1 AND type = 'plugin.secret_updated'", [tenantId],
-      )).toEqual([{ data: { pluginId: localSignerId, version: manifest.version } }])
+      )).toEqual(Array.from({ length: 2 }, () => ({ data: { pluginId: localSignerId, version: manifest.version } })))
       const configured = await app.fetch(new Request(publicUrl + pluginPath, { headers: { cookie } }))
       expect(await configured.json()).toMatchObject({ enabled: true, secrets: [{ name: 'identity', configured: true }] })
       await secrets.put({ tenantId, owner: localSignerId, name: 'identity' }, JSON.stringify({ pkcs12: expired, password }))

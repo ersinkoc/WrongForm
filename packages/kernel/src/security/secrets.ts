@@ -16,6 +16,7 @@ const addressSchema = v.strictObject({
 })
 const ciphertextSchema = v.custom<Uint8Array>(value => value instanceof Uint8Array)
 const storedSecret = v.strictObject({ ciphertext: ciphertextSchema, key_version: versionSchema })
+type StoredSecret = v.infer<typeof storedSecret>
 
 export type SecretAddress = v.infer<typeof addressSchema>
 
@@ -80,6 +81,15 @@ export class SecretStore {
   }
 
   async #get(tx: SqlExecutor, scope: SecretAddress): Promise<string | null> {
+    const stored = await this.#read(tx, scope)
+    return stored === null ? null : this.keys.decrypt(scope, stored.ciphertext, stored.key_version)
+  }
+
+  revisionWithin(tx: SqlExecutor, address: SecretAddress): Promise<StoredSecret | null> {
+    return this.#read(tx, addressSchema.parse(address))
+  }
+
+  async #read(tx: SqlExecutor, scope: SecretAddress): Promise<StoredSecret | null> {
     const [row] = await tx.query(`
       SELECT ciphertext, key_version FROM core.secrets
       WHERE tenant_id IS NOT DISTINCT FROM $1 AND owner = $2 AND name = $3
@@ -87,7 +97,7 @@ export class SecretStore {
     if (!row) return null
     const stored = storedSecret.safeParse(row)
     if (!stored.success) throw new WfError('secret.invalid_ciphertext', 'Invalid secret row')
-    return this.keys.decrypt(scope, stored.data.ciphertext, stored.data.key_version)
+    return stored.data
   }
 
   async put(address: SecretAddress, value: string): Promise<void> {
@@ -97,6 +107,25 @@ export class SecretStore {
 
   putWithin(tx: SqlExecutor, address: SecretAddress, value: string): Promise<void> {
     return this.#put(tx, addressSchema.parse(address), value)
+  }
+
+  async putIfCurrentWithin(tx: SqlExecutor, address: SecretAddress, value: string, revision: StoredSecret | null): Promise<boolean> {
+    const scope = addressSchema.parse(address)
+    const { ciphertext, keyVersion } = this.keys.encrypt(scope, value)
+    const parameters = [scope.tenantId, scope.owner, scope.name, ciphertext, keyVersion]
+    const written = revision === null
+      ? await tx.query(`
+        INSERT INTO core.secrets (tenant_id, owner, name, ciphertext, key_version, id)
+        VALUES ($1, $2, $3, $4::bytea, $5, $6)
+        ON CONFLICT (tenant_id, owner, name) DO NOTHING RETURNING id
+      `, [...parameters, newId('scr')])
+      : await tx.query(`
+        UPDATE core.secrets SET ciphertext = $4::bytea, key_version = $5
+        WHERE tenant_id IS NOT DISTINCT FROM $1 AND owner = $2 AND name = $3
+          AND ciphertext = $6::bytea AND key_version = $7
+        RETURNING id
+      `, [...parameters, revision.ciphertext, revision.key_version])
+    return written.length === 1
   }
 
   async #put(tx: SqlExecutor, scope: SecretAddress, value: string): Promise<void> {

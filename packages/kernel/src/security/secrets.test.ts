@@ -76,6 +76,23 @@ function fixture(approved = true) {
   return { store, session, services, requests, withPlatform, withTenant, query }
 }
 
+test('preserves the original tenant secret revision when comparing concurrent writes', async () => {
+  const { store, query } = fixture()
+  const revision = await store.revisionWithin({ query }, address)
+  expect(revision).not.toBeNull()
+  query.mockClear()
+  query.mockResolvedValueOnce([]).mockResolvedValueOnce([{ id: 'secret' }]).mockResolvedValueOnce([])
+  await expect(store.putIfCurrentWithin({ query }, address, 'stale replacement', revision)).resolves.toBe(false)
+  await expect(store.putIfCurrentWithin({ query }, address, 'first write', null)).resolves.toBe(true)
+  await expect(store.putIfCurrentWithin({ query }, address, 'late first write', null)).resolves.toBe(false)
+  expect(query.mock.calls[0]?.[0]).toContain('AND ciphertext = $6::bytea AND key_version = $7')
+  expect(query.mock.calls[0]?.[1]?.slice(-2)).toEqual([revision?.ciphertext, revision?.key_version])
+  expect(query.mock.calls[1]?.[0]).toContain('ON CONFLICT (tenant_id, owner, name) DO NOTHING')
+  expect(query.mock.calls.every(([, args]) => args?.[0] === tenantId && args[1] === owner && args[2] === address.name)).toBe(true)
+  query.mockResolvedValueOnce([])
+  await expect(store.revisionWithin({ query }, address)).resolves.toBeNull()
+})
+
 test('registers validators only for the owning plugin’s declared tenant secret', async () => {
   const { session, services } = fixture()
   const { register } = session.context.tenantSecretValidators ?? expect.unreachable('Expected a secret validator facade')

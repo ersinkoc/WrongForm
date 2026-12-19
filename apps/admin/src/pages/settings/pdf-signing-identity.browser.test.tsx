@@ -8,7 +8,7 @@ import { TenantScope } from '../../api.js'
 import { createAdminI18n } from '../../i18n.js'
 import Plugins from './plugins.js'
 
-test('uploads a file and password through the write-only plugin secret form', async () => {
+test('uploads a signing identity and reopens cleanly after a concurrent change', async () => {
   const profile: AccountProfile = {
     user: { id: 'manager', email: 'manager@example.test', name: 'Manager', locale: 'en', isPlatformAdmin: false },
     activeTenantId: 'tenant', memberships: [], permissions: { tenant: ['plugins:read', 'plugins:manage'], workspaces: {} },
@@ -22,12 +22,14 @@ test('uploads a file and password through the write-only plugin secret form', as
   const secretWrites: unknown[] = []
   const request = vi.fn<typeof fetch>(async (input, init) => {
     const path = new URL(String(input), location.origin).pathname
-    if (path === '/api/v1/plugins') return Response.json({ items: [plugin], nextCursor: null })
-    if (path === '/api/v1/plugins/signing-pades') return Response.json(plugin, { headers: { ETag: '"plugin"' } })
+    const current = { ...plugin, secrets: plugin.secrets.map(secret => ({ ...secret, configured: secretWrites.length >= 2 })) }
+    if (path === '/api/v1/plugins') return Response.json({ items: [current], nextCursor: null })
+    if (path === '/api/v1/plugins/signing-pades') return Response.json(current, { headers: { ETag: '"plugin"' } })
     expect(path).toBe('/api/v1/plugins/signing-pades/secrets/identity')
     expect(init?.method).toBe('PUT')
     secretWrites.push(JSON.parse(String(init?.body)))
     if (secretWrites.length === 1) return Response.json({ code: 'validation.plugin_secret' }, { status: 422 })
+    if (secretWrites.length === 2) return Response.json({ code: 'conflict.stale' }, { status: 409 })
     return new Response(null, { status: 204 })
   })
   const host = document.createElement('div')
@@ -50,9 +52,22 @@ test('uploads a file and password through the write-only plugin secret form', as
     await expect.element(page.getByRole('alert')).toHaveTextContent('Check the certificate file, its validity dates, and the password.')
     await page.getByLabelText(/^Certificate password/u).fill('Correct credential')
     await page.getByRole('button', { name: 'Save signing certificate' }).click()
+    await expect.element(page.getByRole('alert')).toHaveTextContent('This record changed. Close the editor and reopen it or reload settings.')
+    await page.getByRole('dialog').getByRole('button', { name: 'Close', exact: true }).click()
     await expect.element(page.getByRole('dialog')).not.toBeInTheDocument()
     expect(secretWrites).toEqual(['Test credential', 'Correct credential'].map(password =>
       ({ value: JSON.stringify({ pkcs12: 'MIISNA==', password }) })))
     await expect.element(page.getByLabelText(/^Certificate password/u)).not.toBeInTheDocument()
+    await page.getByRole('button', { name: 'Details · Local PDF Signing' }).click()
+    await page.getByRole('button', { name: 'Replace certificate' }).click()
+    await expect.element(page.getByLabelText(/^Certificate password/u)).toHaveValue('')
+    const refreshedCertificate = page.getByLabelText(/^PKCS#12 certificate/u).element()
+    if (!(refreshedCertificate instanceof HTMLInputElement)) expect.unreachable('Expected the refreshed certificate file field')
+    refreshedCertificate.files = files.files
+    refreshedCertificate.dispatchEvent(new Event('change', { bubbles: true }))
+    await page.getByLabelText(/^Certificate password/u).fill('Confirmed credential')
+    await page.getByRole('button', { name: 'Save signing certificate' }).click()
+    await expect.element(page.getByRole('dialog')).not.toBeInTheDocument()
+    expect(secretWrites.at(-1)).toEqual({ value: JSON.stringify({ pkcs12: 'MIISNA==', password: 'Confirmed credential' }) })
   } finally { root.unmount(); host.remove(); vi.unstubAllGlobals() }
 })

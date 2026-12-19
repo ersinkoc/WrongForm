@@ -733,7 +733,7 @@ CI, derlenmiş siteyi bir alt dizinde tarayıcıyla açar. Her iki dilde rehber,
 
 ### P8-T07 — E-imza
 - [ ] Durum
-- Bağımlılık: P8-T07i, P8-T07j, P8-T07k, P8-T07l, P8-T07m, P8-T07n, P8-T07o, P8-T07p, P8-T07q
+- Bağımlılık: P8-T07i, P8-T07j, P8-T07k, P8-T07l, P8-T07m, P8-T07n, P8-T07o, P8-T07p, P8-T07q, P8-T07r
 - Referans: §2.5
 - Dosyalar: `packages/plugin-sdk/src/providers.ts`, `plugins/signing-pades/*`, belge şablonu ayarı, doğrulama sayfası genişletmesi
 - İş: registry, PAdES-B-B ve B-T, görünür imza alanı, doğrulama sayfasında imza bilgisi.
@@ -864,6 +864,15 @@ CI, derlenmiş siteyi bir alt dizinde tarayıcıyla açar. Her iki dilde rehber,
 - Dosyalar: eklenti SDK'sı, yerel PAdES sağlayıcısı, belge işçisi ve iş durumu API'si, gelen kutusu ve testler
 - Kabul kriterleri: Eksik veya geçersiz yerel imza sertifikası yeni PDF üretimini durdurur ve başlatan yetkili kullanıcıya sabit hata nedeni verir. Genel hatalar mevcut tekrar ve hata yolundan geçer. Diğer aktörler ve ziyaretçiler imza kimliğine ilişkin hata nedeni görmez. Kimlik düzeltildiğinde yeni PDF işi tamamlanabilir.
 - Doğrulama: 12 PostgreSQL ve migration testi ile iki Chromium senaryosu geçti. Önceki sürümden gelen bekleyen ve başarısız işler saklandı. İstek sahibi dışında bir üye ile oturumsuz ziyaretçi hata nedenini alamadı. Kimlik yenilendikten sonra yeni PDF üretildi ve Poppler imzayı doğruladı.
+
+### P8-T07r — Eşzamanlı sertifika yazımlarında güncel kaydı koru
+
+- [x] Durum
+- Bağımlılık: P8-T07m, P8-T07n
+- Referans: §2.5, `07 §4.3`, ADR 1560, ADR 1652
+- Dosyalar: kuruluş sırrı kasası, eklenti sırrı yazma ucu, PostgreSQL imzalama ve Chromium ayar sınamaları
+- Kabul kriterleri: Doğrulama sürerken başka bir yazma sır oluşturmuş veya değiştirmişse geç dönen istek `409 conflict.stale` alır. Kazanan sır korunur ve kaybeden için denetim olayı yazılmaz. Yönetim formu güncel kaydın yeniden açılması gerektiğini gösterir. Başarılı yazımla yüklenen sertifika sonraki PDF'yi imzalar.
+- Doğrulama: Düzeltme öncesi geciken yükleme 204 döndürdü. Sonrasında dört PostgreSQL ve dokuz kasa/Chromium sınaması geçti. İlk yazma ve değiştirme çakışmaları 409 döndürdü, yalnız kazanan iki işlem denetim olayı üretti. Yönetim formu yeniden açıldığında boş girişle güncel sertifikayı değiştirebildi ve Poppler son PDF imzasını doğruladı.
 
 ### P8-T08 — `locale-ee`
 - [x] Durum

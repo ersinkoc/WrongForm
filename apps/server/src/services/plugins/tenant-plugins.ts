@@ -140,15 +140,19 @@ export function createTenantPluginRoutes(kernel: PluginKernel): readonly HttpRou
   }), jsonBodyRoute({
     path: `${path}/{id}/secrets/{name}`, method: 'put', operationId: 'putTenantPluginSecret', summary: 'Store a declared tenant plugin secret',
     authentication: 'required', parameters: [idParameter, { name: 'name', in: 'path', required: true, schema: pluginSecretName }],
-    body: putTenantPluginSecret, maxBodyBytes: 65_536, responses: { 204: { description: 'Secret stored' } },
+    body: putTenantPluginSecret, maxBodyBytes: 65_536, responses: {
+      204: { description: 'Secret stored' }, 409: { description: 'Plugin installation or secret changed during validation' },
+    },
   }, async ({ params, request }, { value }) => {
     const id = pluginId.parse(params.id)
     const name = pluginSecretName.parse(params.name)
     const validator = kernel.services.tenantSecretValidator(id, name)
-    let validatedCandidate: string | null | undefined
+    const beforeValidation = validator && await readForWrite(async (tx, { tenantId }) => {
+      const { candidate } = await requireSecretInstallation(tx, tenantId, id, name)
+      if (!secrets) throw new WfError('plugin.unavailable', 'The secret store is unavailable')
+      return { candidate, revision: await secrets.revisionWithin(tx, { tenantId, owner: id, name }) }
+    })
     if (validator) {
-      const current = await readForWrite((tx, { tenantId }) => requireSecretInstallation(tx, tenantId, id, name))
-      validatedCandidate = current.candidate
       let accepted = false
       try { accepted = await validator(value, request.signal) } catch { request.signal.throwIfAborted() }
       request.signal.throwIfAborted()
@@ -160,11 +164,16 @@ export function createTenantPluginRoutes(kernel: PluginKernel): readonly HttpRou
     await mutate(async (tx, { tenantId }) => {
       await lockTenantPluginCatalog(tx)
       const current = await requireSecretInstallation(tx, tenantId, id, name)
-      if (validator !== kernel.services.tenantSecretValidator(id, name) || (validator && current.candidate !== validatedCandidate)) {
+      if (validator !== kernel.services.tenantSecretValidator(id, name) || (beforeValidation && current.candidate !== beforeValidation.candidate)) {
         throw new WfError('conflict.plugin_unavailable', 'The plugin installation changed during secret validation')
       }
       if (!secrets) throw new WfError('plugin.unavailable', 'The secret store is unavailable')
-      await secrets.putWithin(tx, { tenantId, owner: id, name }, value)
+      const address = { tenantId, owner: id, name }
+      if (beforeValidation) {
+        if (!await secrets.putIfCurrentWithin(tx, address, value, beforeValidation.revision)) {
+          throw new WfError('conflict.stale', 'The plugin secret changed during validation')
+        }
+      } else await secrets.putWithin(tx, address, value)
       await tx.emit('plugin.secret_updated', { pluginId: id, version: current.state.version }, { subject: { type: 'plugin', id } })
     })
     return new Response(null, { status: 204, headers: noStore })
