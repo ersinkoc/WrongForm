@@ -203,17 +203,45 @@ export async function exercisePurchaseWorkflow({ page, browser, origin, mailbox,
         expect((await trackingInfo()).correctionPending).toBe(true)
         await visitor.goto(new URL('/s/' + trackingToken, origin).href)
         await expect(visitor.getByRole('region', { name: 'Changes requested', exact: true })).toBeVisible()
-        markStep('resubmit the corrected purchase request for amount ' + amount)
+        markStep('open the purchase correction link for amount ' + amount)
         await visitor.goto(new URL(link, origin).href)
-        await visitor.getByRole('button', { name: 'Open editor', exact: true }).click()
-        await expect(visitor.getByText(reviewNote, { exact: true })).toBeVisible()
+        const openEditor = visitor.getByRole('button', { name: 'Open editor', exact: true })
+        await expect(openEditor).toBeEnabled(timeout)
+        markStep('authorize the purchase correction for amount ' + amount)
+        const [authorized] = await Promise.all([
+          visitor.waitForResponse(response => response.url() === new URL('/api/public/v1/response-edit/authorize', origin).href &&
+            response.request().method() === 'POST', timeout),
+          openEditor.click(timeout),
+        ])
+        if (authorized.status() !== 200) markStep(`authorize the purchase correction for amount ${amount} (HTTP ${authorized.status()})`)
+        expect(authorized.status()).toBe(200)
+        markStep('load the purchase correction editor for amount ' + amount)
+        await expect(visitor.getByText(reviewNote, { exact: true })).toBeVisible(timeout)
         const reference = visitor.getByRole('textbox', { name: 'Purchase reference', exact: true })
-        await reference.fill('Purchase ' + amount)
-        await visitor.getByRole('button', { name: 'Save changes', exact: true }).click()
-        await expect(visitor.getByRole('status')).toContainText(requestTitle)
-        await expect.poll(async () => (await memberTasks()).map(item => item.title.en), timeout).toEqual([title])
-        task = (await memberTasks())[0]
-        expect(task?.id).not.toBe(originalTask)
+        const purchaseReference = 'Purchase ' + amount
+        await expect(reference).toHaveValue('Pending reference')
+        await reference.fill(purchaseReference)
+        markStep('save the purchase correction for amount ' + amount)
+        const [saved] = await Promise.all([
+          visitor.waitForResponse(response => response.url() === new URL('/api/public/v1/response-edit', origin).href &&
+            response.request().method() === 'PUT', timeout),
+          visitor.getByRole('button', { name: 'Save changes', exact: true }).click(timeout),
+        ])
+        if (saved.status() !== 200) markStep(`save the purchase correction for amount ${amount} (HTTP ${saved.status()})`)
+        expect(saved.status()).toBe(200)
+        expect(await saved.headerValue('etag')).toBeTruthy()
+        markStep('show the purchase correction receipt for amount ' + amount)
+        await expect(visitor.getByRole('status')).toContainText(requestTitle, timeout)
+        markStep('verify the stored purchase reference for amount ' + amount)
+        const details = v.object({ values: v.object({ purchase_ref: v.string() }) }).parse(await (await get(responsePath)).json())
+        expect(details.values.purchase_ref).toBe(purchaseReference)
+        markStep('verify the reassigned purchase task for amount ' + amount)
+        await expect.poll(async () => {
+          const assigned = await memberTasks()
+          task = assigned.length === 1 ? assigned[0] : undefined
+          return task?.id === originalTask ? undefined : task?.title.en
+        }, timeout).toBe(title)
+        markStep('verify the purchase correction is closed for amount ' + amount)
         expect((await trackingInfo()).correctionPending).toBeUndefined()
       }
       if (!task) throw new Error('Missing purchase approval task')

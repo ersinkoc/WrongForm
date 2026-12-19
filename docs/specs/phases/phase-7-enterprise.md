@@ -5580,6 +5580,15 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Salt okunur takip isteği sınırlı sürede tamamlanır ve bağlantı sıfırlanırsa bir kez yinelenebilir. HTTP hatası veya geçersiz yanıt provayı durdurur. Tanı çıktısı yalnız sentetik vaka ve hata türü veya HTTP kodu taşır. Satın alma iş akışının tamamlanma ve kapanış koşulları doğrulanır.
 - Doğrulama: Beş yerel HTTP senaryosu düzeltme öncesi başarısız oldu ve sonrasında geçti. Bir sıfırlamadan sonra okuma başarılı oldu. İkinci sıfırlama, HTTP 503 ve JSON hataları sabit tanıyla sonlandı. `b06474d0` kaynağından paketlenmiş imajda Chromium, gerçek SMTP teslimi ve PostgreSQL ile on satın alma akışı tamamlandı.
 
+### P7-T16ib1 — Paketli satın alma düzeltmesinin kaydını doğrula
+
+- [x] Durum
+- Bağımlılık: P7-T16ib, Faz 6 P6-T10b
+- Referans: §2.9, `07 §4.5, §4.6 ve §4.9`, ADR 1189, ADR 1539, ADR 1628
+- Dosyalar: paketli iş akışı provası ve doğrulama kaydı
+- Kabul kriterleri: Prova e-posta bağlantısından yetkilendirmeyi, düzenleyicinin açılmasını, düzeltme isteğinin HTTP 200 ve güncel `ETag` ile sonuçlanmasını ve tarayıcıdaki onayı ayrı ayrı doğrular. Bir kuruluş üyesi kaydedilmiş değeri okur. Yeni görev atanır ve takip sayfasındaki düzeltme durumu kapanır. Hata çıktısı sabit adım, sentetik tutar ve varsa HTTP kodu ile sınırlıdır.
+- Doğrulama: GitHub CI imajının (`0b1e696b`) yerel Chromium, SMTP ve PostgreSQL provasında on satın alma isteği tamamlandı. Düzeltmenin güncel ETag'i, kalıcı değeri, yeni görevi ve kapanan takip durumu doğrulandı. `pnpm verify` geçti ve genel koşuda 3.597 test başarılı oldu. [Önceki hatanın başarılı GitHub tekrarı](https://github.com/ersinkoc/WrongForm/actions/runs/50445912003/job/155656725484)
+
 ### P7-T16ic — Parola kurtarma ekranını güncel e-posta bağlantısına bağla
 
 - [x] Durum
