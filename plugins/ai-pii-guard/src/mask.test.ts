@@ -29,6 +29,28 @@ test('restores a full object and replaces matching text elsewhere in the data', 
   expect(alone.masks).toEqual([{ token: '⟦PII_1⟧', value: data.location }])
 })
 
+test('masks JSON-escaped copies and restores their exact spelling', () => {
+  const location = 'Room "North"\\Archive\nLevel [2]'
+  const data = {
+    location,
+    memo: 'Location: ' + location,
+    context: JSON.stringify({ documentText: 'Location: ' + location }),
+    unrelated: 'Room North, archive level 2',
+  }
+  const { data: masked, masks } = maskResponseData(data, [['location']])
+  expect(masked).toEqual({ location: '⟦PII_1⟧', memo: 'Location: ⟦PII_1⟧',
+    context: JSON.stringify({ documentText: 'Location: ⟦PII_2⟧' }), unrelated: data.unrelated })
+  expect(restoreResponseData(masked, masks)).toEqual(data)
+})
+
+test('preserves JSON delimiters when the marked answer is a quote', () => {
+  const data = { symbol: '"', context: JSON.stringify({ label: 'One "quoted" term' }) }
+  const masked = maskResponseData(data, [['symbol']])
+  const expected = JSON.stringify({ label: 'One ⟦PII_2⟧quoted⟦PII_2⟧ term' })
+  expect(masked.data).toEqual({ symbol: '⟦PII_1⟧', context: expected })
+  expect(restoreResponseData(masked.data, masked.masks)).toEqual(data)
+})
+
 test('rejects invalid and inherited paths instead of proceeding with an incomplete mask', () => {
   expect(() => maskResponseData({ rows: [{}] }, [['rows', 2, 'id']])).toThrow('The response privacy paths are invalid')
   expect(() => maskResponseData({ rows: [{}] }, [['toString']])).toThrow('The response privacy paths are invalid')

@@ -447,12 +447,14 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('protects response data
       )
       const email = 'fixture.contact@example.test'
       const reference = 619573
+      const location = 'Room "North"\\Archive\nLevel [2]'
       const input: AiChatRequest = {
         feature: 'submission.summarize', stream: true,
-        messages: [{ role: 'user', content: 'Summarize the entry for ' + email }],
+        messages: [{ role: 'user', content: 'Summarize the entry for ' + email },
+          { role: 'user', content: JSON.stringify({ documentText: 'Location: ' + location }) }],
         tools: [{ name: 'lookup', description: 'Find ' + email, inputSchema: { type: 'object' } }],
         responseFormat: { type: 'json_schema', schema: { type: 'object', title: 'Result for ' + email } },
-        responseData: { values: { email, reference, status: 'new' }, sensitive: [['email'], ['reference']] },
+        responseData: { values: { email, reference, location, status: 'new' }, sensitive: [['email'], ['reference'], ['location']] },
       }
       const ai = createTenantAi({ database, kernel, rateLimiter: createRateLimiter(database, { secret: masterKey }) })
       async function reply(requestId: string, request = input, requireResponsePrivacy = false) {
@@ -480,6 +482,10 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('protects response data
         expect(serialized).toContain('⟦PII_2⟧')
         expect(serialized).not.toContain(email)
         expect(serialized).not.toContain(String(reference))
+        expect(serialized).not.toContain('Archive')
+        const document = sent?.messages[1]?.content
+        expect(typeof document === 'string' ? JSON.parse(document) : document)
+          .toEqual({ documentText: expect.stringMatching(/^Location: ⟦PII_\d+⟧$/u) })
       }
       const unscoped: AiChatRequest = { feature: input.feature, stream: false, messages: input.messages }
       await expect(reply('unscoped', unscoped)).rejects.toMatchObject({ code: 'validation.ai_privacy_scope' })

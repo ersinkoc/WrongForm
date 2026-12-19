@@ -7,6 +7,7 @@ export interface PrivacyMask {
 }
 
 const marker = /⟦PII_[1-9]\d*⟧/gu
+const jsonString = /"(?:[^"\\]|\\.)*"/gu
 const pathError = () => new Error('The response privacy paths are invalid')
 
 function isRecord(value: EventData): value is Readonly<Record<string, EventData>> {
@@ -48,11 +49,24 @@ function transform(data: EventData, replace: (value: EventData, path: SensitiveP
   return data
 }
 
+function literalPattern(values: ReadonlyMap<string, string>) {
+  if (!values.size) return undefined
+  const literals = [...values.keys()].sort((a, b) => b.length - a.length)
+  return new RegExp(literals.map(value => value.replace(/[.*+?^$()|{}[\]\\]/gu, '\\$&')).join('|'), 'gu')
+}
+
+function isSerializedContainer(value: string) {
+  const first = value.trimStart()[0]
+  if (first !== '{' && first !== '[') return false
+  try { JSON.parse(value); return true } catch { return false }
+}
+
 export function maskResponseData(data: EventData, sensitive: readonly SensitivePath[]) {
   const reserved = new Set(JSON.stringify(data).match(marker) ?? [])
   const paths = new Map<string, PrivacyMask>()
   const tokens = new Map<string, PrivacyMask>()
   const values = new Map<string, string>()
+  const serializedValues = new Map<string, string>()
   let index = 0
 
   function allocate(value: EventData): PrivacyMask {
@@ -71,23 +85,39 @@ export function maskResponseData(data: EventData, sensitive: readonly SensitiveP
     const value = valueAt(data, path)
     if (!hasValue(value)) continue
     paths.set(JSON.stringify(path), allocate(value))
-    for (const literal of stringsIn(value)) values.set(literal, allocate(literal).token)
+    for (const literal of stringsIn(value)) {
+      values.set(literal, allocate(literal).token)
+      const escaped = JSON.stringify(literal).slice(1, -1)
+      const serializedToken = allocate(escaped).token
+      serializedValues.set(literal, serializedToken)
+      if (escaped !== literal) values.set(escaped, serializedToken)
+    }
   }
 
-  const literals = [...values.keys()].sort((a, b) => b.length - a.length)
-  const replaceLiterals = literals.length ? new RegExp(literals.map(value => value.replace(/[.*+?^$()|{}[\]\\]/gu, '\\$&')).join('|'), 'gu') : undefined
+  const textPattern = literalPattern(values)
+  const serializedPattern = values.size === serializedValues.size ? textPattern : literalPattern(serializedValues)
   const used = new Set<string>()
+
+  function replaceLiterals(text: string, pattern: RegExp, replacements: ReadonlyMap<string, string>) {
+    return text.replace(pattern, found => {
+      const token = replacements.get(found) ?? found
+      used.add(token)
+      return token
+    })
+  }
+
   const masked = transform(data, (value, path) => {
     const direct = paths.get(JSON.stringify(path))
     if (direct) {
       used.add(direct.token)
       return direct.token
     }
-    if (typeof value !== 'string' || !replaceLiterals) return
-    return value.replace(replaceLiterals, found => {
-      const token = values.get(found) ?? found
-      used.add(token)
-      return token
+    if (typeof value !== 'string' || !textPattern || !serializedPattern) return
+    if (!isSerializedContainer(value)) return replaceLiterals(value, textPattern, values)
+    return value.replace(jsonString, source => {
+      const text = JSON.parse(source) as string
+      const replaced = replaceLiterals(text, serializedPattern, serializedValues)
+      return text === replaced ? source : JSON.stringify(replaced)
     })
   })
   return { data: masked, masks: [...tokens.values()].filter(entry => used.has(entry.token)) }

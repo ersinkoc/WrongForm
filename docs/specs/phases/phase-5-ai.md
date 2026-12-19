@@ -68,7 +68,7 @@ Tek sayfalı boş formda açık oluşturma komutuyla eşleşen düz başlık ilk
 - Yerel model zorunluluğu katalogda seçili tam model kimliğinin `local: true` olarak bildirilmesini gerektirir. Sunucu aynı denetimi yedek hedefte de kota ayırmadan önce uygular. Bkz. [ADR 0590](../../adr/0590-submission-ai-local-model-policy.md).
 - Builder özellikleri submission verisi içermez (sadece şema), bu yüzden PII korumasından etkilenmez.
 
-- Sunucu korunan yanıt yükünde hassas alanların ve PII bildiren tiplerin yollarını işaretler. Koruyucu yapılandırılmış yükü bu yollar üzerinden işler. Ayrım işaretleri ve geri eşleme yalnız istek ömründe kullanılır. Bkz. [ADR 0591](../../adr/0591-response-ai-masking.md).
+- Sunucu korunan yanıt yükünde hassas alanların ve PII bildiren tiplerin yollarını işaretler. Koruyucu yapılandırılmış yükü bu yollar üzerinden işler. Hassas metnin düz yazımını ve önceden serileştirilmiş JSON içindeki kaçışlı yazımını eşleştirir. Ayrım işaretleri ve geri eşleme yalnız istek ömründe kullanılır. Bkz. [ADR 0591](../../adr/0591-response-ai-masking.md) ve [ADR 1634](../../adr/1634-mask-json-escaped-response-text.md).
 
 Maskeleme veya engelleme seçildiğinde sunucu, sağlayıcı çağrısından önce etkin koruyucunun sonucunu doğrular. Sınıflandırılmamış görseller engelleme kipinde reddedilir. Maskeleme kipinde görseller doğrulanmış yerel model gerektirir. Maskeleme eşlemesi yalnız kullanıcıya dönülen tamamlanmış yanıtta kullanılır. Bkz. [ADR 0592](../../adr/0592-response-ai-privacy-boundary.md).
 
@@ -409,7 +409,7 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 
 ### P5-T02 — `ai-pii-guard`
 - [x] Durum
-- Bağımlılık: P5-T01, P5-T02a, P5-T02b1, P5-T02b2
+- Bağımlılık: P5-T01, P5-T02a, P5-T02b1, P5-T02b2, P5-T02b1a
 - Referans: §2.2
 - Dosyalar: `plugins/ai-pii-guard/*`
 - İş: maskeleme/geri koyma, politika modları, yerel model zorunluluğu.
@@ -430,6 +430,15 @@ Form oluşturma referans koşusu kaydedilmiş `builder.generate` hedefini ölçe
 - Dosyalar: `ai-pii-guard` maskeleme ve geri eşleme kodu, birim testleri
 - Kabul kriterleri: İşaretli iç içe değerler ile aynen yinelenen metinler yer tutucuyla değiştirilir. Boş değerler kalır. Önceden yükte bulunan işaretler eşlemeyle çakışmaz. Tam yer tutucu özgün JSON türüyle geri gelir.
 - Doğrulama: Üç maskeleme birim testi geçti. İç içe değer, yinelenen metin, boş değer, işaret çakışması ve özgün JSON türünün geri gelmesi sınandı.
+
+### P5-T02b1a — JSON içine yazılmış hassas metin kopyalarını maskele
+
+- [x] Durum
+- Bağımlılık: P5-T02b1, P5-T02b2
+- Referans: §2.2, ADR 0591, ADR 0592, ADR 1634, ASVS 1.2.9
+- Dosyalar: yanıt veri koruyucusu, birim ve paketli eklenti senaryoları
+- Kabul kriterleri: Hassas metnin düz yazımı ve serileştirilmiş JSON içindeki kaçışlı yazımı aynı istekte maskelenir. Düzenli ifade karakterleri birebir eşleşir. Yapılandırılmış metin geçerli JSON olarak kalır. Geri eşleme düz metni özgün değeriyle, JSON metnini geçerli kaçışla döndürür. Birincil ve yedek sağlayıcı aynı maskeleme kapsamını alır.
+- Doğrulama: Düzeltmeden önce JSON içindeki kopya ve JSON ayraçları için eklenen ayrı sınamalar başarısız oldu. Sonrasında beş maskeleme testi geçti. PostgreSQL üzerinde paketli koruyucu, birincil ve yedek sağlayıcı çağrılarında aynı JSON kopyasını maskeledi.
 
 ### P5-T02b2 — Kuruluşun maskeleme ve engelleme ilkesini model sınırında uygula
 - [x] Durum
