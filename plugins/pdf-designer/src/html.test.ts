@@ -41,6 +41,22 @@ test('escapes localized content and field values and omits unavailable fields', 
   expect(result.html).not.toContain('<img')
 })
 
+test('prints response placeholders and replacement markers as ordinary text', async () => {
+  const values = { note: '{{ total }} $&', total: 14.5 }
+  const template = designedTemplateSchema.parse({ ...base, body: [
+    { type: 'text', content: { en: '{{ replace("Note", "Note", note) }}' } },
+    { type: 'text', content: { en: 'Amount: {{ formatNumber(total, 2) }}' } },
+    { type: 'text', content: { en: 'Precision: {{ formatNumber(total, 21) }}' } },
+  ] })
+  const { html } = await renderDesignedBody(template, {
+    evaluator: createDesignedTemplateEvaluator({ values, context: {}, locale: 'en', functions }),
+    locale: 'en', defaultLocale: 'en', direction: 'ltr', readField: () => undefined,
+  })
+  expect(html).toContain('<p>{{ total }} $&amp;</p>')
+  expect(html).toContain('<p>Amount: 14.50</p>')
+  expect(html).toContain('<p>Precision: </p>')
+})
+
 test('renders repeat tables with scoped values and root totals in row order', async () => {
   const rows = [{ description: 'Kâğıt', quantity: 3 }, { description: 'Kalem', quantity: 5 }]
   const values = { rows, total: 8 }

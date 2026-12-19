@@ -133,6 +133,7 @@ type Block =
 ```
 
 - İfadeler engine ile `$submission`, `$form`, `$item`, `$page/$pages` (sadece header/footer) bağlamında değerlendirilir; HTML kaçışı zorunlu.
+- Yerleşik tasarımda ilk yayın ve yeni sürümden önce bütün dillerde ve iç bloklarda çalıştırılabilecek WFX kaynakları ayrıştırılır. Sözdizimi hatalı tanım yayına alınmaz. Kayıtlı eski tanımlar düzenleme için okunabilir. Bkz. [ADR 1641](../../adr/1641-validate-wfx-before-pdf-template-publication.md).
 - Gövde metni ve başlıklar seçilen dil ve varsayılan dil ile çözülür. Yalnız `text` bloğu WFX interpolasyonu yapar. Alan ve alan ızgarası çağıranın basılabilir alan çözümleyicisinden etiket ve biçimlenmiş yanıt alır. Sütunlar ve tablo genişlikleri şablonda doğrulanan oranda uygulanır. Tablo satırları repeat ile aynı kapsamı, toplamlar tablo bloğunun kendi kapsamını kullanır. Bkz. [ADR 0511](../../adr/0511-designed-template-print-body.md).
 - Görsel blokları yalnız belge işi için önceden doğrulanmış çevrimdışı varlıkları kullanır. Sağlanamayan görsel atlanır; imza kutusu etiketi ve çizgisi korunur. QR için `verify` ayrılmış belge adresini, diğer ifadeler dizge sonucunu kullanır. Boş değer QR üretmez. Bkz. [ADR 0512](../../adr/0512-designed-template-media.md).
 - İlk sayfaya özel üstbilgi belirtilirse renderer aynı kenar boşluklarıyla birinci sayfayı ayrı basar ve diğer sayfaları olağan çıktıdan aynı sırayla ekler. `$page` ve `$pages` fiziksel PDF sayfalarını sayar. Bkz. [ADR 0513](../../adr/0513-renderer-first-page-header.md).
@@ -668,6 +669,15 @@ type Binding =
 - Dosyalar: `packages/plugin-sdk/src/*`, `packages/kernel/src/{plugins,registry}/*`, `plugins/pdf-designer/*`, eklenti paketi provaları
 - Kabul kriterleri: Tanım, dosya planı ve HTML üretimi tipli bir eklenti kaydından çözülür. Geçersiz tanım ve plan çıktısı reddedilir. Paketlenmiş pdf-designer, örnek şablonu yetkili baskı değerleriyle yükler ve HTML üretir.
 - Doğrulama: `pdf-designer` dağıtımı derlendi ve eklenti uygunluk denetimini geçti. Etkin kuruluşta örnek tasarım bilgisi hazırlandı ve HTML üretildi. 18 odaklı test, `pnpm sdk:api:check`, 2172 genel test ve altı süre testi geçti.
+
+### P4-T06j1 — PDF şablonunu yayımlamadan önce WFX kaynaklarını doğrula
+
+- [x] Durum
+- Bağımlılık: P4-T06j
+- Referans: §2.4, `06`, `07 §4.7`, ADR 0518, ADR 1641, ASVS 1.3.7 ve 1.3.10
+- Dosyalar: PDF yerleşim SDK katkısı, kernel bağlayıcısı, yayın API'si, yerleşik PDF eklentisi, testler ve ASVS kanıtı
+- Kabul kriterleri: İlk yayın ve yeni sürüm WFX hatasını 422 ile reddeder. Dil, koşul ve iç bloklar denetlenir. Eski tanımlar açılabilir. Basılan cevap değeri tekrar WFX veya biçim dizgesi olarak yorumlanmaz.
+- Doğrulama: Dört geçersiz tasarım varlık planı okunurken açıldı ve yayında reddedildi. PostgreSQL yayım provasında POST ve PATCH 422 döndürdü. Başarılı sonraki PATCH sürüm 2'yi oluşturdu. Kernel testi geçersiz tanım ve devre dışı eklenti için yayın kontrolünün çağrılmadığını doğruladı. SDK API raporu denetimi geçti.
 
 ### P4-T06k — Yanıt belgesi işinde seçilen tasarlanmış şablonu üret
 - [x] Durum

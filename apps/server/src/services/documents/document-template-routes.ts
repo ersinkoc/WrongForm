@@ -103,6 +103,9 @@ async function validatedDefinition(tx: SqlExecutor, kernel: TemplateKernel, tena
   if (!designer) throw new WfError('plugin.unavailable', 'The PDF designer is unavailable')
   const result = designer.definitionSchema.safeParse(value)
   if (!result.success) throw new WfError('validation.document_template', 'The PDF template definition is invalid')
+  if (designer.validatePublication?.(result.data) === false) {
+    throw new WfError('validation.document_template', 'The PDF template contains an invalid expression')
+  }
   designer.plan(result.data)
   return documentTemplateDetailSchema.shape.definition.parse(result.data)
 }

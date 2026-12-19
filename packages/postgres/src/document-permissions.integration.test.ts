@@ -55,6 +55,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('separates PDF template
           defaultProps: {}, propsSchema: v.strictObject({}), render: () => '<p>Note</p>' })
         kernel.registries.signingProviders.registerForReload('pdf-chromium', { name: 'fixture', configSchema: v.strictObject({}), sign: async () => pdf })
         kernel.registries.pdfLayouts.registerForReload('pdf-designer', { name: 'designed', definitionSchema: v.strictObject({ text: v.string() }),
+          validatePublication: value => v.strictObject({ text: v.string() }).parse(value).text !== 'Invalid fixture',
           plan: () => ({ publishedFileIds: [], tenantLogo: false, verification: false }),
           render: () => ({ html: '<p>Fixture</p>', paper: 'A4', orientation: 'portrait',
             marginsMm: { top: 10, bottom: 10, left: 10, right: 10 }, assets: {} }) })
@@ -209,6 +210,10 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('separates PDF template
               expect(page.parse(await list.json()).items.map(item => item.id)).toContain(current.templateId)
               expect(new Uint8Array(await sample.arrayBuffer())).toEqual(pdf)
               const path = templates + '/' + identity.parse(await design.json()).id
+              const invalid = { name: 'Invalid layout', definition: { text: 'Invalid fixture' } }
+              const refused = await request(templates, 422, 'POST', { ...current.draft, ...invalid })
+              expect(await refused.json()).toMatchObject({ code: 'validation.document_template' })
+              await request(path, 422, 'PATCH', invalid, revision(design))
               const updated = await request(path, 200, 'PATCH', { name: 'Updated layout', definition: { text: 'Version 2' } }, revision(design))
               expect(await updated.json()).toMatchObject({ version: 2, definition: { text: 'Version 2' } })
               const archived = await request(path, 204, 'DELETE', undefined, revision(updated))

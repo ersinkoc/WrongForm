@@ -30,6 +30,19 @@ test('plans deduplicated local assets and renders the registered designed layout
       ],
     }
     expect(layout.plan(definition)).toEqual({ publishedFileIds: ['fl_fixture'], tenantLogo: true, verification: true })
+    expect(layout.validatePublication?.(definition)).toBe(true)
+    for (const invalid of [
+      { ...definition, firstPageHeader: [{ type: 'text', content: { tr: 'Belge', en: '{{ total + }}' } }] },
+      { ...definition, body: [{ type: 'columns', widthsPct: [100], columns: [[{ type: 'conditional', when: '(',
+        children: [{ type: 'divider' }] }]] }] },
+      { ...definition, body: [{ type: 'table', source: { repeatKey: 'lines' }, columns: [
+        { header: { tr: 'Toplam' }, value: '$item.', widthPct: 100 },
+      ] }] },
+      { ...definition, footer: [{ type: 'qr', content: '(', sizeMm: 25 }] },
+    ]) {
+      expect(() => layout.plan(invalid)).not.toThrow()
+      expect(layout.validatePublication?.(invalid)).toBe(false)
+    }
     const source: PdfLayoutRenderSource = {
       values: { name: 'Deniz' }, context: { submission: { number: 42 } }, defaultLocale: 'tr', direction: 'ltr',
       functions: new Map(standardFunctions.map(def => [def.name, def])),

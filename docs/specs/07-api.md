@@ -1021,6 +1021,8 @@ Görünüm `{ name, visibility, query }` ile oluşturulur. PATCH isteği güncel
 
 ### 4.7 Belgeler (Faz 4)
 
+Yerleşik PDF tasarımı ilk yayında ve yeni sürümde bütün dillerdeki WFX kaynaklarını ayrıştırır. Hatalı sözdizimi `422 validation.document_template` döndürür ve sürüm yazılmaz. Yönetim okuması eski tanımı düzeltme için açabilir. Bkz. [ADR 1641](../adr/1641-validate-wfx-before-pdf-template-publication.md).
+
 Yönetilen şablon oluşturma ve sürüm yayımlama girdileri isteğe bağlı `sign: { provider, reason, visible? }` alanını kabul eder. `visible`, bir tabanlı `page` ve PDF noktası cinsinden `rect: { xPt, yPt, wPt, hPt }` taşır. Sürüm güncellemesinde alanı atlamak mevcut seçimi korur; `null` yeni sürümü imzasız yayımlar. İmzalı şablon detayı seçimi döndürür. Bkz. [ADR 1403](../adr/1403-version-document-signing-policy.md).
 
 Belge işinin durumu, imzalama kimliğinin kullanılamadığı başarısız işlerde isteğe bağlı `failureCode: "signing_identity_unavailable"` döndürür. Kod yalnız aynı işi isteyen ve yanıta erişimi devam eden yönetim aktörüne açıklanır. Sertifika ve sağlayıcı hata ayrıntıları yanıta eklenmez. [ADR 1564](../adr/1564-explain-unavailable-document-signing-identities.md)

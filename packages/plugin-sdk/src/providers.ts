@@ -187,6 +187,7 @@ export interface PdfLayoutRenderSource extends PdfElementRenderModel {
 export interface PdfLayoutDef<Definition = unknown> {
   readonly name: string
   readonly definitionSchema: VldSchema<Definition>
+  validatePublication?(definition: NoInfer<Definition>): boolean
   prepareGeneration?(form: PdfLayoutEditorForm): {
     readonly schema: VldSchema<unknown>
     toDefinition(input: unknown): NoInfer<Definition>
