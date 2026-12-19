@@ -129,6 +129,7 @@ interface PaymentProviderDef {
 - Stripe kendi ödeme sayfasında kart alır. WrongForm kayıtlarında Stripe istemci sırrı yerine doğrulanmış Checkout bağlantısı ve özel oturum kimliği bulunur. Katılımcı kurulumun sabit dönüş sayfasına gider. Stripe betiği ve iframe'i form belgesine eklenmez (ADR 1395).
 - iyzico Checkout Form sunucu taşıması tek sanal sepet kalemi ve sağlayıcının ödeme sayfasını kullanır. Sağlayıcı yanıtının imzası ve tahsilat bilgileri sunucuda doğrulanır (ADR 1449).
 - Açık form, sağlayıcı bağlantısını süresi dolduğunda kaldırır. Ödemeyi tamamlayan katılımcı aynı rezervasyonu doğrulayıp yanıtını gönderebilir (ADR 1616).
+- Ödeme doğrulaması alan hatasıyla durursa form, tek sayfa veya sihirbaz görünümünde hatalı cevabı tekrar açar. Düzeltilen yanıt aynı ödeme kaydıyla yeniden doğrulanır (ADR 1646).
 - Alıcı bilgisi isteyen sağlayıcılar yayımlanmış ödeme alanındaki açık ve hassas alan eşlemesini kullanır. Rezervasyon bu değerlerin şifreli özetiyle eşleştirilir (ADR 1450).
 - Önceki deneme belirsizse yalnız kalıcı rezervasyonun ve güncel sağlayıcının tekrar korumasını birlikte doğruladığı istekler yeniden gönderilir (ADR 1448).
 - Sağlayıcı webhook'ları geç gelen durum değişikliklerini işler; event'ler: `payment-<ad>.payment.captured|failed|refunded`.
@@ -556,6 +557,15 @@ CI, derlenmiş siteyi bir alt dizinde tarayıcıyla açar. Her iki dilde rehber,
 - Kabul kriterleri: Ödeme sayfasına bağlantı süresi dolunca kaldırılır. Sekmeye dönüşte süre yeniden denetlenir. Tamamlanmış ödemeyi doğrulama eylemi özgün ödeme ve oturumla kullanılabilir kalır. Doğrulanmayan ödeme mesajı süresi dolan bağlantıya yönlendirmez. Yeni checkout istenmez.
 - Doğrulama: Dört Chromium senaryosu geçerli bağlantıyı, geri yüklenen ödemeyi, açık sekmede süre aşımını ve sekmeye dönüşte süre aşımını sınadı. Süre aşımı sonrası 402 yanıtı ve başarılı tekrar aynı ödeme kimliğini ve gönderim anahtarını kullandı. Dört kayıtlı Stripe ve iyzico PostgreSQL senaryosu geçti. 50 alanlık mobil prova 116.533 bayt gzip ve 759 ms ortanca LCP ölçtü.
 
+### P8-T05ee — Ödeme doğrulamasından sonra hatalı cevapları düzelt
+
+- [x] Durum
+- Bağımlılık: P8-T05ed
+- Referans: §2.4, `07`, ADR 1396, ADR 1532, ADR 1646
+- Dosyalar: katılımcı gönderim akışı, React formu, sihirbaz, çeviriler, Chromium ve PostgreSQL testleri
+- Kabul kriterleri: Ödeme doğrulaması alan hatası bildirince tek sayfa ve sihirbaz hatalı alanı açıp odaklar. Katılımcı cevapları düzenler ve mevcut ödeme kimliğiyle açıkça tekrar gönderir. Fiyat veya ödeme doğrulaması sunucuda kalır. Reddedilen doğrulama otomatik checkout oluşturmaz.
+- Doğrulama: Düzeltme öncesi iki Chromium denemesinde alan formun arkasında kaldı. Sonraki altı ödeme senaryosu geçti. Gerçek PostgreSQL üzerinde 422, sağlayıcıya yeni çağrı veya rezervasyon tüketimi yapmadı. Geçerli düzeltme aynı ödeme kimliğini bir kez tüketti. Beş yerel ödeme sınaması geçti. 50 alanlık mobil prova 116.842 bayt gzip ve 763 ms ortanca LCP ölçtü.
+
 ### P8-T05f — Stripe ödeme bildirimlerini doğrula ve işle
 - [x] Durum
 - Bağımlılık: P8-T05e
@@ -593,7 +603,7 @@ CI, derlenmiş siteyi bir alt dizinde tarayıcıyla açar. Her iki dilde rehber,
 
 ### P8-T05 — Ödeme çekirdeği ve `payment-stripe`
 - [ ] Durum
-- Bağımlılık: P8-T05ed, P8-T05i, P8-T06k
+- Bağımlılık: P8-T05ed, P8-T05ee, P8-T05i, P8-T06k
 - Referans: §2.4
 - Dosyalar: `packages/plugin-sdk/src/payments.ts`, `apps/server/src/services/payments/*`, `plugins/payment-stripe/*`
 - İş: registry, intent ucu, submit doğrulaması, webhook'lar, iade aksiyonu, CSP genişletmesi.

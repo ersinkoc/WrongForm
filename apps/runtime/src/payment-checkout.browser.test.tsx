@@ -1,9 +1,12 @@
+import { v } from '@oxog/vld'
+import { createRuntimeRegistry } from '@wrongform/renderer'
 import type { RespondentBootstrap } from '@wrongform/sdk'
+import { Input } from '@wrongform/ui'
 import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
 import { expect, test, vi } from 'vitest'
 import { page } from 'vitest/browser'
-import { loadPublishedForm, PublishedFields } from './published-form.js'
+import { applyPublishedLocale, loadPublishedForm, PublishedFields } from './published-form.js'
 
 const session = { id: 'rs_' + '1'.repeat(26), token: 'browser-session-proof', hasSavedDraft: false }
 const intent = 'pmt_' + '2'.repeat(26)
@@ -129,5 +132,90 @@ test.each(['redirect', 'verify', 'expires on return', 'expires in place'] as con
     vi.useRealTimers()
     vi.unstubAllGlobals()
     vi.restoreAllMocks()
+  }
+})
+
+test.each(['single', 'wizard'] as const)('corrects rejected answers and keeps the existing payment in %s mode', async mode => {
+  const fieldId = `nd_${'4'.repeat(26)}` as const
+  const firstPage = `pg_${'4'.repeat(26)}` as const
+  const lastPage = `pg_${'5'.repeat(26)}` as const
+  const originalSchema = bootstrap.form.schema
+  const fixture: RespondentBootstrap = {
+    ...bootstrap, form: { ...bootstrap.form, schema: {
+      ...originalSchema, settings: { ...originalSchema.settings, mode },
+      pages: [{ id: firstPage, children: [fieldId] }, ...(mode === 'wizard' ? [{ id: lastPage, children: [] }] : [])],
+      nodes: { [fieldId]: { id: fieldId, kind: 'field', type: 'sample/input', typeVersion: 1,
+        props: {}, layout: { span: 12 }, key: 'title', label: { en: 'Request title' } } },
+    } },
+  }
+  const registry = await createRuntimeRegistry([{ pluginId: 'sample', setup(context) {
+    context.fields.register({ name: 'input', kind: 'field', version: 1, category: 'basic', icon: 'text', label: { en: 'Input' },
+      propsSchema: v.strictObject({}), defaultProps: {}, valueSchema: () => v.string().nullable(), exprType: 'string', ai: { description: 'Text' } })
+    context.fields.registerRenderer('input', ({ control, value, onChange }) => <Input {...control}
+      value={typeof value === 'string' ? value : ''} onChange={event => onChange(event.currentTarget.value)} />)
+  } }])
+  const requests: { body: unknown; key: string | null }[] = []
+  let checkouts = 0
+  vi.stubGlobal('fetch', vi.fn<typeof fetch>(async (url, init) => {
+    if (String(url).endsWith('/payments/intent')) {
+      checkouts++
+      return Response.json({ paymentIntentId: intent, expiresAt: expiry,
+        client: mode === 'wizard' ? { kind: 'verify' } : { kind: 'redirect', url: providerUrl },
+        quote: { fieldId: 'nd_01', fieldPath: ['fee'], provider: 'payment-stripe/checkout', mode: 'capture',
+          amountMinor: 1250, currency: 'USD', description: 'Application fee' } })
+    }
+    expect(String(url)).toBe(`/api/public/v1/sessions/${session.id}/submit`)
+    const headers = new Headers(init?.headers)
+    expect(headers.get('Authorization')).toBe('Bearer ' + session.token)
+    requests.push({ body: JSON.parse(String(init?.body)), key: headers.get('Idempotency-Key') })
+    if (requests.length === 2) return Response.json({ code: 'validation.failed',
+      issues: [{ code: 'fixture.title', message: 'Use the updated request title.', path: ['title'] }] }, { status: 422 })
+    if (requests.length < 4) return Response.json({ code: 'payment.required' }, { status: 402 })
+    return Response.json({ submissionId: 'sub_' + '3'.repeat(26), number: 1,
+      confirmation: { kind: 'message', title: 'Response received', body: 'Thank you', showPdfDownload: false, showEditLink: false } })
+  }))
+  const host = document.createElement('div')
+  const importMap = document.createElement('script')
+  importMap.type = 'importmap'
+  importMap.textContent = '{"imports":{},"integrity":{}}'
+  document.head.append(importMap)
+  document.body.append(host)
+  const root = createRoot(host)
+  host.addEventListener('click', event => { if (event.target instanceof HTMLAnchorElement) event.preventDefault() })
+  try {
+    const form = applyPublishedLocale({ ...await loadPublishedForm(bootstrap), registry }, fixture)
+    flushSync(() => root.render(<PublishedFields form={form} title="Application form" languageControl={null} session={session} onVerified={() => {}} />))
+    const field = page.getByRole('textbox', { name: 'Request title' })
+    const next = page.getByRole('button', { name: 'Continue' })
+    await field.fill('Original request')
+    if (mode === 'wizard') await next.click()
+    await page.getByRole('button', { name: 'Send response', exact: true }).click()
+    if (mode === 'single') await page.getByRole('link', { name: 'Open checkout' }).click()
+    const verify = page.getByRole('button', { name: 'Verify payment and send' })
+    await verify.click()
+    await expect.element(field).toBeVisible()
+    await expect.element(field).toHaveFocus()
+    await expect.element(page.getByText('Use the updated request title.', { exact: true })).toBeVisible()
+    await field.fill('Updated request')
+    if (mode === 'wizard') await next.click()
+    await verify.click()
+    await expect.element(page.getByRole('alert')).toHaveTextContent('The payment is still unconfirmed. Check your answers or try verifying again.')
+    await verify.click()
+    await expect.element(page.getByRole('heading', { name: 'Response received' })).toBeVisible()
+    expect(checkouts).toBe(1)
+    expect(requests[0]?.body).not.toHaveProperty('paymentIntentId')
+    expect(requests.map(({ body }) => body)).toEqual([
+      expect.objectContaining({ values: { title: 'Original request' } }),
+      expect.objectContaining({ values: { title: 'Original request' }, paymentIntentId: intent }),
+      expect.objectContaining({ values: { title: 'Updated request' }, paymentIntentId: intent }),
+      expect.objectContaining({ values: { title: 'Updated request' }, paymentIntentId: intent }),
+    ])
+    expect(requests[2]?.key).not.toBe(requests[1]?.key)
+    expect(requests[3]?.key).toBe(requests[2]?.key)
+  } finally {
+    root.unmount()
+    host.remove()
+    importMap.remove()
+    vi.unstubAllGlobals()
   }
 })

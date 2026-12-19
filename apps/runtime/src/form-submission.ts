@@ -49,8 +49,10 @@ function failureMessage(error: unknown): string {
 
 export function useFormSubmission(form: PublishedForm, { id, token }: DraftSession, recordAccepted?: () => void) {
   const [state, setState] = useState<SubmissionState>({ kind: 'ready' })
-  const [reservation, setReservation] = useState<{ readonly sessionId: string; readonly checkout: Checkout }>()
-  const checkout = reservation?.sessionId === id ? reservation.checkout : undefined
+  const [reservation, setReservation] = useState<{ readonly sessionId: string; readonly checkout: Checkout; readonly correcting: boolean }>()
+  const currentReservation = reservation?.sessionId === id ? reservation : undefined
+  const checkout = currentReservation?.checkout
+  const correctingPayment = currentReservation?.correcting === true
   const controller = useRef<AbortController | null>(null)
   const previous = useRef<Attempt | undefined>(undefined)
   const honeypot = useRef<HTMLInputElement>(null)
@@ -68,13 +70,16 @@ export function useFormSubmission(form: PublishedForm, { id, token }: DraftSessi
     })
   }), [engine])
 
+  function reportIssues(issues: readonly FormIssue[]) {
+    if (currentReservation && !currentReservation.correcting) setReservation({ ...currentReservation, correcting: true })
+    setState({ kind: 'issues', issues })
+    return issues[0]?.path
+  }
+
   async function send(): Promise<ValuePath | undefined> {
     if (controller.current || state.kind === 'accepted' || form.hasUnavailableFields) return
     const checked = engine.collectSubmission()
-    if (!checked.success) {
-      setState({ kind: 'issues', issues: checked.error })
-      return checked.error[0]?.path
-    }
+    if (!checked.success) return reportIssues(checked.error)
 
     const active = new AbortController()
     controller.current = active
@@ -110,7 +115,7 @@ export function useFormSubmission(form: PublishedForm, { id, token }: DraftSessi
           const payment = await client.createOrRecoverPaymentIntent(id, token, attempted.input.values, active.signal)
           if (active.signal.aborted) return
           if (payment.client.kind !== 'secret') {
-            setReservation({ sessionId: id, checkout: { ...payment, client: payment.client } })
+            setReservation({ sessionId: id, checkout: { ...payment, client: payment.client }, correcting: false })
             setState({ kind: 'ready' })
           } else {
             setState({ kind: 'failed', message: 'payment.unavailable' })
@@ -123,10 +128,7 @@ export function useFormSubmission(form: PublishedForm, { id, token }: DraftSessi
         }
         return
       }
-      if (error instanceof WrongformApiError && error.issues.length > 0) {
-        setState({ kind: 'issues', issues: error.issues })
-        return error.issues[0]?.path
-      }
+      if (error instanceof WrongformApiError && error.issues.length > 0) return reportIssues(error.issues)
       setState({ kind: 'failed', message: failureMessage(error) })
     } finally {
       if (controller.current === active) controller.current = null
@@ -137,5 +139,5 @@ export function useFormSubmission(form: PublishedForm, { id, token }: DraftSessi
     setReservation(undefined)
     setState({ kind: 'ready' })
   }
-  return { state, honeypot, send, checkout, reviewAnswers }
+  return { state, honeypot, send, checkout: correctingPayment ? undefined : checkout, correctingPayment, reviewAnswers }
 }

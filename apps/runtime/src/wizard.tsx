@@ -1,7 +1,7 @@
 import { FormView, useEngineSnapshot } from '@wrongform/renderer'
 import type { FormViewProps } from '@wrongform/renderer'
 import { Button } from '@wrongform/ui'
-import { memo, useLayoutEffect, useRef, useState } from 'react'
+import { memo, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { focusFirstInvalid } from './focus-field.js'
 
 type WizardView = Omit<FormViewProps, 'mode' | 'pageId' | 'pageIds'>
@@ -44,13 +44,14 @@ function Progress({ view, current, pages }: {
   </ol>
 }
 
-export function Wizard({ view, hasUnavailableFields, pending, submitLabel, onSubmit, onPageChange }: {
+export function Wizard({ view, hasUnavailableFields, pending, submitLabel, onSubmit, onPageChange, renderCheckout }: {
   readonly view: WizardView
   readonly hasUnavailableFields: boolean
   readonly pending: boolean
   readonly submitLabel: string
   readonly onSubmit: () => Promise<IssuePath | undefined>
   readonly onPageChange?: (page: PageId | undefined) => void
+  readonly renderCheckout?: (send: () => void) => ReactNode
 }) {
   const { engine, schema, t } = view
   const snapshot = useEngineSnapshot(engine)
@@ -121,7 +122,7 @@ export function Wizard({ view, hasUnavailableFields, pending, submitLabel, onSub
     setFocus({ target: 'panel' })
   }
 
-  return <>
+  const formContent = <>
     {!summary && <Progress view={view} pages={pages} current={displayed} />}
     <div aria-busy={pending} className="grid min-w-0 gap-4 rounded-[var(--wf-tenant-radius,1rem)] border border-(--wf-color-border) bg-(--wf-color-surface) p-4 shadow-sm sm:gap-6 sm:p-7">
       {summary ? <div inert={pending} className="grid gap-5">
@@ -145,5 +146,9 @@ export function Wizard({ view, hasUnavailableFields, pending, submitLabel, onSub
           </Button>}
         </div>}
     </div>
+  </>
+  return <>
+    <div hidden={renderCheckout !== undefined}>{formContent}</div>
+    {renderCheckout?.(() => { void send() })}
   </>
 }

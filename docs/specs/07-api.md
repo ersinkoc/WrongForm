@@ -702,7 +702,7 @@ Bağlantı veya yayım değişince kayıt ekranda kalır ve etkinlik bilgisi kap
 | `GET /api/public/v1/sessions/:id/attachments/:fileId/url` | session | Oturumun kendi `clean` eki için `{ url, expiresAt }`. `?disposition=inline` izinli türlerde önizleme ister. |
 | `GET /api/public/v1/sessions/:id/media/:fileId/url` | session | Sabitlenmiş yayındaki veya atanmış temadaki temiz görsel. `X-WF-Media-Transport: stream` görselin baytlarını döndürür. Önceki istemciler imzalı `{ url, expiresAt }` alır. [ADR 1195](../adr/1195-stream-published-respondent-images-with-session-proof.md) |
 | `DELETE /api/public/v1/sessions/:id/attachments/:fileId` | session | Taslağın tamamlanmış ekini çıkarır (204). Bkz. [ADR 0344](../adr/0344-remove-respondent-attachments.md). |
-| `POST /api/public/v1/sessions/:id/submit` | session | `{ values, visitedPages, honeypot?, clientDurationMs }` → `{ submissionId, number, confirmation, editToken?, pdfUrl? }` (200) |
+| `POST /api/public/v1/sessions/:id/submit` | session | `{ values, visitedPages, honeypot?, clientDurationMs, paymentIntentId? }` → `{ submissionId, number, confirmation, editToken?, pdfUrl? }` (200). Alan hataları `422` ile döner. Ödeme ekranından gelen katılımcı cevaplarını düzeltip aynı ödeme kimliğiyle yeniden doğrulamayı isteyebilir. |
 | `GET /api/public/v1/response-edit` | düzenleme kanıtı | Özgün yayında düzenleme bağlamı, son kullanma tarihi ve `ETag` |
 | `POST /api/public/v1/response-edit/authorize` | kısa e-posta kanıtı | `{ editToken }` (200) |
 | `POST /api/public/v1/response-edit/refresh` | düzeltme tanıtıcısı | özgün doğrulanmış alıcıya yenileme isteği (204) |

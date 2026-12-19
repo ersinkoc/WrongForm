@@ -148,13 +148,17 @@ export function PublishedFields({ form, title, languageControl, session, onVerif
   const accepted = submission.state.kind === 'accepted' ? submission.state.receipt : undefined
   useEmbeddedFormEvents(form.engine, accepted)
   const label = form.schema.submit.buttonLabel && form.engine.interpolate(form.schema.submit.buttonLabel).trim()
-  const submitLabel = pending ? form.t('submit.sending') : submission.state.kind === 'failed' && submission.state.message === 'submit.failed'
-    ? form.t('submit.retry') : label || form.t('submit.send')
+  const submitLabel = pending ? form.t('submit.sending') : submission.correctingPayment ? form.t('payment.send')
+    : submission.state.kind === 'failed' && submission.state.message === 'submit.failed'
+      ? form.t('submit.retry') : label || form.t('submit.send')
 
-  async function sendSinglePage() {
-    const path = await submission.send()
-    if (path) setFocus(previous => previous + 1)
+  function sendSinglePage() {
+    void submission.send().then(path => { if (path) setFocus(previous => previous + 1) })
   }
+  const checkout = submission.checkout
+  const renderCheckout = checkout && ((send: () => void) => <PaymentCheckout checkout={checkout}
+    locale={form.locale} t={form.t} pending={pending} unconfirmed={unconfirmedPayment}
+    send={send} reviewAnswers={submission.reviewAnswers} />)
 
   const verification = form.schema.settings.verification
   const attachments = useMemo(() => createRespondentUploads({ id: session.id, token: session.token }), [session.id, session.token])
@@ -216,27 +220,27 @@ export function PublishedFields({ form, title, languageControl, session, onVerif
       {form.hasUnavailableFields && <p role="status" className="m-0 rounded-xl border border-(--wf-color-border) bg-(--wf-color-surface) p-4 text-sm">
         {form.t('form.missingParts')}
       </p>}
-      {submission.state.kind === 'failed' && !unconfirmedPayment && <p role="alert" className="m-0 rounded-xl border border-(--wf-color-border) bg-(--wf-color-surface) px-4 py-3 text-sm text-(--wf-color-danger)">
-        {form.t(submission.state.message)}
+      {submission.correctingPayment && <p role="status" className="m-0 text-sm text-(--wf-color-muted)">{form.t('payment.correctAnswers')}</p>}
+      {submission.state.kind === 'failed' && (!unconfirmedPayment || submission.correctingPayment) && <p role="alert" className="m-0 rounded-xl border border-(--wf-color-border) bg-(--wf-color-surface) px-4 py-3 text-sm text-(--wf-color-danger)">
+        {form.t(unconfirmedPayment ? 'payment.correctionUnconfirmed' : submission.state.message)}
       </p>}
       {submission.state.kind === 'issues' && <p role="alert" className="m-0 text-sm font-medium text-(--wf-color-danger)">
         {form.t('submit.invalid')}
       </p>}
       {form.schema.settings.saveAndResume.enabled && !form.hasUnavailableFields && !submission.checkout && <DraftStatusBar form={form} session={session} />}
-      <div hidden={submission.checkout !== undefined}>
-        {form.schema.settings.mode === 'wizard' ? <Wizard view={view} hasUnavailableFields={form.hasUnavailableFields}
-          pending={pending} submitLabel={submitLabel} onSubmit={submission.send}
-          {...(analytics && { onPageChange: analytics.selectPage })} /> :
+      {form.schema.settings.mode === 'wizard' ? <Wizard view={view} hasUnavailableFields={form.hasUnavailableFields}
+        pending={pending} submitLabel={submitLabel} onSubmit={submission.send}
+        {...(renderCheckout && { renderCheckout })} {...(analytics && { onPageChange: analytics.selectPage })} /> : <>
+        <div hidden={checkout !== undefined}>
           <div aria-busy={pending} className="grid min-w-0 gap-5 rounded-[var(--wf-tenant-radius,1rem)] border border-(--wf-color-border) bg-(--wf-color-surface) p-4 shadow-sm sm:gap-6 sm:p-7">
             <div ref={panel} tabIndex={-1} inert={pending}><FormView mode="fill" {...view} /></div>
             {!form.hasUnavailableFields && <div className="flex justify-end border-t border-(--wf-color-border) pt-4">
-              <Button className="w-full sm:w-auto" disabled={pending} onClick={() => { void sendSinglePage() }}>{submitLabel}</Button>
+              <Button className="w-full sm:w-auto" disabled={pending} onClick={sendSinglePage}>{submitLabel}</Button>
             </div>}
-          </div>}
-      </div>
-      {submission.checkout && <PaymentCheckout checkout={submission.checkout}
-        locale={form.locale} t={form.t} pending={pending} unconfirmed={unconfirmedPayment}
-        send={() => { void submission.send() }} reviewAnswers={submission.reviewAnswers} />}
+          </div>
+        </div>
+        {renderCheckout?.(sendSinglePage)}
+      </>}
     </>}
   </main>
 }

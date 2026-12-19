@@ -237,6 +237,14 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('quotes and verifies a 
         paidCurrency = 'USD'
         expect((await submit(paid)).status).toBe(402)
         paidCurrency = 'TRY'
+        const readsBeforeCorrection = reads.length
+        const correction = await submit({ ...paid, values: { ...values, quantity: 'two' } })
+        expect(correction.status).toBe(422)
+        expect(await correction.json()).toMatchObject({ issues: [{ path: ['quantity'] }] })
+        expect(reads).toHaveLength(readsBeforeCorrection)
+        expect(await pool.query('SELECT consumed_by FROM core.payment_intents WHERE tenant_id = $1 AND id = $2',
+          [tenantId, paymentIntentId])).toEqual([{ consumed_by: null }])
+        expect(calls).toHaveLength(1)
         const key = 'payment-fixture-success'
         const [save, repeated] = await Promise.all([submit(paid, original, key), submit(paid, original, key)])
         const receipt = await save.json()
