@@ -7,6 +7,25 @@
     "renderer": {
       "type": "object",
       "properties": {
+        "external": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["enabled", "address", "port"],
+          "properties": {
+            "enabled": { "type": "boolean" },
+            "address": {
+              "anyOf": [
+                { "const": "" },
+                {
+                  "type": "string",
+                  "format": "ipv4",
+                  "pattern": "^(10\\.|172\\.(1[6-9]|2[0-9]|3[01])\\.|192\\.168\\.)"
+                }
+              ]
+            },
+            "port": { "type": "integer", "minimum": 1, "maximum": 65535 }
+          }
+        },
         "tls": {
           "type": "object",
           "additionalProperties": false,

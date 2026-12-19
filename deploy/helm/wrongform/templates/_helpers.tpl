@@ -19,6 +19,21 @@ capabilities:
   drop: [ALL]
 {{- end -}}
 
+{{- define "wrongform.validateExternalRenderer" -}}
+{{- $external := .Values.renderer.external | default dict -}}
+{{- if $external.enabled -}}
+{{- if .Values.renderer.enabled -}}
+{{- fail "Enable either the bundled renderer or renderer.external." -}}
+{{- end -}}
+{{- if not (and ((.Values.api.egress | default dict).enabled) ((.Values.worker.egress | default dict).enabled)) -}}
+{{- fail "renderer.external requires both api.egress.enabled and worker.egress.enabled." -}}
+{{- end -}}
+{{- if not $external.address -}}
+{{- fail "renderer.external.address is required." -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+
 {{- define "wrongform.workerProbe" -}}
 exec:
   command:

@@ -42,6 +42,40 @@ Set `renderer.tls.enabled=true` with the renderer enabled. Provide a serving Sec
 
 Restart the renderer and worker when replacing their mounted TLS inputs. If the CA changes, distribute a bundle that trusts both CAs before replacing the serving certificate, then drop the old CA after the rollout. Both workloads must switch protocols when first enabling TLS on an existing HTTP deployment. Plan that change for a maintenance window so queued rendering can resume after the workers and renderer agree on HTTPS.
 
+### Use an external private PDF renderer
+
+Run the production renderer on a private host that supports its Chromium
+sandbox. Configure HTTPS with the renderer's private IPv4 address in
+the server certificate's subject alternative name. Create the renderer
+token and CA Secrets in the Helm release namespace. Use a Kubernetes
+network plugin that enforces NetworkPolicy. Keep the existing worker
+egress rules for PostgreSQL and other approved installation services.
+[Kubernetes NetworkPolicy requirements](https://kubernetes.io/docs/concepts/services-networking/network-policies/)
+
+```yaml
+api:
+  egress:
+    enabled: true
+worker:
+  egress:
+    enabled: true
+renderer:
+  external:
+    enabled: true
+    address: "10.20.30.40"
+    port: 443
+  existingSecret: wrongform-renderer
+  tls:
+    caSecret: wrongform-renderer-ca
+```
+
+Keep the API and worker egress rules needed for the database and other
+approved services. The worker receives the `token` and `ca.crt` entries
+from those Secrets.
+The chart adds the specified IP and TCP port to worker egress. The API
+can queue authorized PDF jobs. Synchronous previews remain tracked in
+[ADR 1585](../../../docs/adr/1585-restore-document-previews-on-helm.md).
+
 ## Restrict API and worker egress
 
 Set `api.egress.enabled` and `worker.egress.enabled` independently. An enabled role can reach peers and ports in its `egress.rules`. When the chart's renderer is enabled, the worker can also reach the renderer in the same release on TCP 3000. An enabled role with an empty list and no automatic renderer connection denies egress by default.
@@ -102,7 +136,7 @@ the existing `installation-url`. Set `installation.existingSecret` to that
 Secret in the same Helm upgrade that changes the image. Keep the old
 Secret for the previous pods and for rollback.
 
-### Rehearse the upgrade in Kind
+## Rehearse the upgrade in Kind
 
 The rehearsal checks the admitted deployment templates with browser setup, private metrics, PostgreSQL TLS and renderer HTTPS enabled. Kubernetes dry-run verifies the options together before the upgrade starts. The rehearsal compares the live Pod Secret mounts on both sides of the upgrade. [Kubernetes dry-run](https://kubernetes.io/docs/reference/using-api/api-concepts/#dry-run)
 

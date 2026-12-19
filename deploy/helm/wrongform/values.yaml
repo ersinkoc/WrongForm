@@ -66,6 +66,10 @@ renderer:
   enabled: false
   image: wrongform-renderer:local
   existingSecret: wrongform-renderer
+  external:
+    enabled: false
+    address: ""
+    port: 443
   tls:
     enabled: false
     caSecret: wrongform-renderer-ca

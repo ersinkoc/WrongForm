@@ -1,7 +1,10 @@
+{{- include "wrongform.validateExternalRenderer" . }}
+{{- $externalRenderer := .Values.renderer.external | default dict }}
 {{- range $component := list "api" "worker" }}
 {{- $egress := (index $.Values $component).egress | default dict }}
 {{- if $egress.enabled }}
 {{- $renderer := and (eq $component "worker") $.Values.renderer.enabled }}
+{{- $external := and (eq $component "worker") $externalRenderer.enabled }}
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -13,7 +16,7 @@ spec:
       {{- include "wrongform.labels" $ | nindent 6 }}
       app.kubernetes.io/component: {{ $component }}
   policyTypes: [Egress]
-  {{- if or $egress.rules $renderer }}
+  {{- if or $egress.rules $renderer $external }}
   egress:
     {{- if $egress.rules }}
     {{- toYaml $egress.rules | nindent 4 }}
@@ -26,6 +29,13 @@ spec:
               app.kubernetes.io/component: renderer
       ports:
         - { protocol: TCP, port: 3000 }
+    {{- end }}
+    {{- if $external }}
+    - to:
+        - ipBlock:
+            cidr: {{ printf "%s/32" $externalRenderer.address | quote }}
+      ports:
+        - { protocol: TCP, port: {{ $externalRenderer.port }} }
     {{- end }}
   {{- else }}
   egress: []

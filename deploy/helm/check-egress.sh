@@ -9,6 +9,7 @@ if printf '%s\n' "$default" | grep -Eq '^  name: egress-fixture-(api|worker)-egr
   exit 1
 fi
 helm template egress-fixture "$chart" --set-json api.egress=null --set-json worker.egress=null >/dev/null
+helm template egress-fixture "$chart" --set-json renderer.external=null >/dev/null
 
 api=$(helm template egress-fixture "$chart" --set api.egress.enabled=true --show-only templates/egress.yaml)
 printf '%s\n' "$api" | grep -Fqx '  name: egress-fixture-api-egress'
@@ -93,5 +94,43 @@ reject_rules '[{"to":[{}],"ports":[{"port":5432}]}]'
 reject_rules '[{"to":[{"namespaceSelector":{}}],"ports":[{"port":5432}]}]'
 reject_rules '[{"to":[{"ipBlock":{"cidr":"0.0.0.0/0"}}],"ports":[{"port":443}]}]'
 reject_rules '[{"to":[{"ipBlock":{"cidr":"::/0"}}],"ports":[{"port":443}]}]'
+
+external=$(helm template egress-fixture "$chart" --set worker.egress.enabled=true --set api.egress.enabled=true \
+  --set renderer.external.enabled=true --set-string renderer.external.address=10.42.0.17 \
+  --set renderer.external.port=8443 --set renderer.existingSecret=external-token --set renderer.tls.caSecret=external-ca)
+external_worker=$(printf '%s\n' "$external" | awk '/^  name: egress-fixture-worker$/ { print_doc=1 } /^---$/ { print_doc=0 } print_doc')
+external_api=$(printf '%s\n' "$external" | awk '/^  name: egress-fixture-api$/ { print_doc=1 } /^---$/ { print_doc=0 } print_doc')
+external_egress=$(printf '%s\n' "$external" | awk '/^  name: egress-fixture-worker-egress$/ { print_doc=1 } /^---$/ { print_doc=0 } print_doc')
+printf '%s\n' "$external_worker" | grep -Fxq '              value: "https://10.42.0.17:8443"'
+printf '%s\n' "$external_worker" | grep -Fq 'WRONGFORM_PDF_RENDERER_CA_FILE'
+printf '%s\n' "$external_worker" | grep -Fq 'secretName: "external-token"'
+printf '%s\n' "$external_worker" | grep -Fq 'secretName: "external-ca"'
+printf '%s\n' "$external_api" | grep -Fq 'WRONGFORM_PDF_WORKER_RENDERING'
+printf '%s\n' "$external_egress" | grep -Fq 'cidr: "10.42.0.17/32"'
+printf '%s\n' "$external_egress" | grep -Fq 'port: 8443'
+if printf '%s\n' "$external_api" | grep -Eq '10\.42\.0\.17|WRONGFORM_PDF_RENDERER_|external-token|external-ca' ||
+   printf '%s\n' "$external" | grep -Eq '^  name: (renderer|egress-fixture-renderer)$'; then
+  printf '%s\n' 'External renderer mode exposed the worker transport or installed the bundled renderer.' >&2
+  exit 1
+fi
+
+reject_external() {
+  if helm template egress-fixture "$chart" --set renderer.external.enabled=true \
+    --set-string renderer.external.address=10.42.0.17 --set worker.egress.enabled=true \
+    --set api.egress.enabled=true "$@" >/dev/null 2>&1; then
+    printf 'An invalid external renderer setting passed: %s\n' "$*" >&2
+    exit 1
+  fi
+}
+reject_external --set renderer.enabled=true
+reject_external --set worker.egress.enabled=false
+reject_external --set api.egress.enabled=false
+reject_external --set-string renderer.external.address=8.8.8.8
+reject_external --set-string renderer.external.address=127.0.0.1
+reject_external --set-string renderer.external.address=10.0.0.999
+reject_external --set-string renderer.external.address=10.0.0.1/24
+reject_external --set renderer.external.port=0
+reject_external --set-string renderer.existingSecret=
+reject_external --set-string renderer.tls.caSecret=
 
 printf '%s\n' 'Helm egress, renderer startup and renderer TLS checks passed.'

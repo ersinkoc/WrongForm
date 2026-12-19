@@ -1,9 +1,17 @@
+{{- include "wrongform.validateExternalRenderer" . }}
 {{- $rendererTLS := .Values.renderer.tls | default dict }}
+{{- $external := .Values.renderer.external | default dict }}
+{{- $rendererEnabled := or .Values.renderer.enabled $external.enabled }}
+{{- $rendererTrust := or $external.enabled $rendererTLS.enabled }}
+{{- $origin := ternary "https://renderer:3000" "http://renderer:3000" ($rendererTLS.enabled | default false) }}
+{{- if $external.enabled }}
+{{- $origin = printf "https://%s:%d" $external.address (int $external.port) }}
+{{- end }}
 {{- range $component := list "api" "worker" }}
 {{- $settings := index $.Values $component }}
 {{- $scaling := $settings.autoscaling | default dict }}
 {{- $api := eq $component "api" }}
-{{- $render := and (not $api) $.Values.renderer.enabled }}
+{{- $render := and (not $api) $rendererEnabled }}
 {{- $metrics := $.Values.metrics | default dict }}
 {{- $apiMetrics := and $api $metrics.enabled }}
 ---
@@ -116,7 +124,7 @@ spec:
           readinessProbe:
             {{- include "wrongform.workerProbe" $ | nindent 12 }}
           {{- end }}
-          {{- if or $.Values.renderer.enabled $.Values.installation.requireDatabaseTls }}
+          {{- if or $rendererEnabled $.Values.installation.requireDatabaseTls }}
           env:
             {{- if $.Values.installation.requireDatabaseTls }}
             - name: WRONGFORM_DATABASE_TLS_REQUIRED
@@ -124,14 +132,14 @@ spec:
             {{- end }}
             {{- if $render }}
             - name: WRONGFORM_PDF_RENDERER_ORIGIN
-              value: {{ ternary "https://renderer:3000" "http://renderer:3000" ($rendererTLS.enabled | default false) }}
+              value: {{ $origin | quote }}
             - name: WRONGFORM_PDF_RENDERER_TOKEN_FILE
               value: /run/wrongform-renderer/token
-            {{- if $rendererTLS.enabled }}
+            {{- if $rendererTrust }}
             - name: WRONGFORM_PDF_RENDERER_CA_FILE
               value: /run/wrongform-renderer-trust/ca.crt
             {{- end }}
-            {{- else if $.Values.renderer.enabled }}
+            {{- else if $rendererEnabled }}
             - name: WRONGFORM_PDF_WORKER_RENDERING
               value: "true"
             {{- end }}
@@ -155,7 +163,7 @@ spec:
             - name: renderer-token
               mountPath: /run/wrongform-renderer
               readOnly: true
-            {{- if $rendererTLS.enabled }}
+            {{- if $rendererTrust }}
             - name: renderer-trust
               mountPath: /run/wrongform-renderer-trust
               readOnly: true
@@ -197,7 +205,7 @@ spec:
             defaultMode: 0440
             items:
               - { key: token, path: token }
-        {{- if $rendererTLS.enabled }}
+        {{- if $rendererTrust }}
         - name: renderer-trust
           secret:
             secretName: {{ required "renderer.tls.caSecret is required with renderer TLS" $rendererTLS.caSecret | quote }}

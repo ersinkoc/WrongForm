@@ -3011,6 +3011,15 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Ön kontrol seçilen üretim imajını kendi başlangıç komutuyla ve geçici kısıtlı namespace içinde chart'ın gerçek renderer şablonuyla çalıştırır. Başlangıç komutu değiştirilmiş test imajı reddedilir. Uygulama ve PostgreSQL kurulmadan renderer hazırlığı doğrulanır. Chromium'un kullanılabilir sandbox bulamaması tek sabit satırla bildirilir. Diğer başlangıç hataları mevcut aşamayı verir. Ham tarayıcı hatası günlüğe girmez. Yükseltme provası aynı tanı satırlarını gösterir ve ön kontrol çıkış kanıtı yerine geçmez.
 - Doğrulama: Düzeltme öncesi sandbox reddi genel aşama mesajına dönüyordu. Sonrasında 36 renderer ve Helm sınaması ile chart lint geçti. Ön kontrol, başlangıç komutu değiştirilmiş imajı kaynağa dokunmadan reddetti. Üretim başlangıç komutunu kullanan yerel prova imajı Kind'da sabit sandbox tanısıyla başarısız oldu, geçici namespace silindi. Aynı imaj mevcut onaylı Compose provasında 101 PDF ve bir PNG üretti. Helm belge kabulü P7-T14h kapsamında açık.
 
+### P7-T14hh — Helm işçisini tek özel HTTPS renderer'a bağla
+
+- [x] Durum
+- Bağımlılık: P7-T14hb, P7-T14he, P4-T02c
+- Referans: §2.8, ADR 0477, ADR 1594, ADR 1659
+- Dosyalar: Helm değerleri, çalışma yükü ve ağ şablonları, chart denetimi ve kurulum kılavuzu
+- Kabul kriterleri: Varsayılanı kapalı dış renderer ayarı tek özel IPv4 ve TCP portu kabul eder. Etkinken chart paketli renderer oluşturmaz. İşçi için yalnız belirlenen adres ve porta çıkış kuralı, Bearer sırrı ve sertifika otoritesi verilir. API yalnız belge kuyruğu bayrağını alır. Dış ve paketli renderer birlikte etkinleştirilemez. Genel veya geçersiz adres ve eksik API veya worker politikası reddedilir. Geçerli IP sertifikasıyla yetkili belge işi özel PDF üretir.
+- Kanıt: Kind üzerinde ayrı API ve işçiyle yapılan yükseltme provası özel HTTPS renderer kullandı. Oturumsuz önizleme ve kuyruk istekleri `401` döndü. Yetkili kuyruk isteği `202` döndü ve hazır belge `200` ile özel PDF olarak indirildi. API'deki eşzamanlı önizleme ADR 1585'e bağlı olarak `503` döndü.
+
 ### P7-T15 — Yedekleme ve geri yükleme
 - [x] Durum
 - Bağımlılık: P7-T08
