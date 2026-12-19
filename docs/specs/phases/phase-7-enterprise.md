@@ -2993,6 +2993,15 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: TLS açıldığında worker doğru CA ve `renderer` adıyla HTTPS kullanır. Yanlış CA veya ada sahip bağlantı ve düz HTTP reddedilir. TLS sağlık sondaları sertifikayı doğrular. API renderer sırrı, özel anahtarı ve ağına erişim almaz. Varsayılan HTTP kurulumu çalışır.
 - Doğrulama: Kind'da paketli worker taşıması sentetik renderer ile HTTPS üzerinden PDF ve PNG yanıtlarını okudu. Yanlış CA, ad, anahtar ve düz HTTP reddedildi. Yanlış ad veya CA ile servis dinlese bile renderer başlangıç sondası Pod'u hazır yapmadı. Sunucu anahtarı yalnız renderer'da `0440` olarak okunabildi. TLS'siz şablonlar önceki çıktıyla eşleşti. Bu prova Chromium veya CNI ağ yaptırımını sınamadı.
 
+### P7-T14hf — Helm belge provasını renderer hazırlığıyla eşleştir
+
+- [x] Durum
+- Bağımlılık: P7-T14hc, P7-T14hd
+- Referans: §2.8, Faz 4 §2.2, ADR 1596, ADR 1615, ADR 1645
+- Dosyalar: Kind yükseltme provası ve Helm kılavuzu
+- Kabul kriterleri: Belge provası renderer dağıtımının hazır olmasını en fazla 75 saniye bekler. API kesintisizlik ölçümü renderer beklemesini içermez. Zaman aşımında renderer günlüğünden yalnız bilinen sabit aşama satırları alınır. Belge istekleri teşhis için ayrı ayrı yürütülür. Başlangıç başarısızsa çıkış kanıtı oluşmaz. Renderer'sız prova aynı akışı korur.
+- Doğrulama: Kind'da kesintisizlik ölçümü renderer beklerken tamamlandı ve belge istekleri bekledi. Zaman aşımı Chromium sandbox başlangıç aşamasını kaydetti. Önizleme 503, belge isteği 202 döndü ve iş başarısız tamamlandı. Başarılı sürüm kanıtı üretilmedi. Renderer'sız Kind yükseltmesi 384 isteği hatasız işledi. Aynı renderer imajı geçici Compose HTTPS provasında PDF ve PNG üretti. 27 hedefli test, Helm lint ve ağ denetimi geçti.
+
 ### P7-T15 — Yedekleme ve geri yükleme
 - [x] Durum
 - Bağımlılık: P7-T08

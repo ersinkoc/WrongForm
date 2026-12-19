@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
+import { setTimeout } from 'node:timers/promises'
 import { verifyUpgradeDocuments } from './upgrade-document-probe.mjs'
 
 const origin = 'http://wrongform-api:3000'
@@ -123,6 +124,8 @@ export async function prepareUpgradeData() {
     let documents
     if (process.env.WRONGFORM_PROBE_DOCUMENTS === 'true') {
       const { rev } = await request(formPath + '/draft', 200, { session: freshSession })
+      const signal = AbortSignal.timeout(105_000)
+      while (!existsSync('/tmp/upgrade-document-probes')) await setTimeout(100, undefined, { signal })
       documents = await verifyUpgradeDocuments({ origin, session: freshSession, formPath, draftRev: rev, submissionId: second.submissionId })
     }
     return { publicationRetained: true, originalResponseRetained: true, responseAcceptedAfterUpgrade: true,

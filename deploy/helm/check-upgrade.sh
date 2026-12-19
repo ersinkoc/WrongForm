@@ -346,14 +346,26 @@ while IFS= read -r pod; do
   kube wait --for=delete "$pod" --timeout=60s >&2
 done < "$state/previous-pod-names"
 describe_rollout_pods "$candidate_loaded" "$candidate_runtime_id" > "$state/candidate-pods.json"
+renderer_ready=true
 if [ "$pdf_enabled" = true ]; then
   kube wait --for=create pod -l 'app.kubernetes.io/instance=wrongform,app.kubernetes.io/component=renderer' --timeout=45s >&2
 fi
 verify_rollout_secrets wrongform-candidate-installation "$pdf_enabled" "$renderer_tls" > "$state/candidate-secret-pods.json"
-
 kube exec upgrade-probe -- touch /tmp/upgrade-finished
+if [ "$pdf_enabled" = true ] && ! kube rollout status deployment/wrongform-renderer --timeout=75s >&2; then
+  renderer_ready=false
+  printf '%s\n' 'The renderer did not become ready before the document probes.' >&2
+  for previous_container in false true; do
+    kube logs deployment/wrongform-renderer -c renderer --previous="$previous_container" --tail=20 --request-timeout=5s 2>/dev/null |
+      grep -Ex 'PDF renderer (could not complete (configuration|TLS configuration|Chromium sandbox startup|Chromium PDF self-check|Poppler raster self-check|HTTP listener startup)\.|lost its Chromium process\.)' >&2 || true
+  done
+fi
+
 probe_timeout=45s
-if [ "$pdf_enabled" = true ]; then probe_timeout=120s; fi
+if [ "$pdf_enabled" = true ]; then
+  kube exec upgrade-probe -- touch /tmp/upgrade-document-probes
+  probe_timeout=120s
+fi
 probe_exit='{.status.containerStatuses[0].state.terminated.exitCode}'
 if ! kube wait --for="jsonpath=$probe_exit" pod/upgrade-probe --timeout="$probe_timeout" >&2 ||
   [ "$(kube get pod upgrade-probe -o "jsonpath=$probe_exit")" != 0 ]; then
@@ -362,6 +374,7 @@ if ! kube wait --for="jsonpath=$probe_exit" pod/upgrade-probe --timeout="$probe_
 fi
 printf 'null\n' > "$state/renderer-evidence.json"
 if [ "$pdf_enabled" = true ]; then
+  if [ "$renderer_ready" = false ]; then exit 1; fi
   kube rollout status deployment/wrongform-renderer --timeout=45s >&2
   kube get pods -l 'app.kubernetes.io/instance=wrongform,app.kubernetes.io/component=renderer' -o json |
     jq -er --arg image "$renderer_loaded" '
