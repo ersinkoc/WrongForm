@@ -6,7 +6,7 @@
     "@wrongform/server#build": { "dependsOn": ["^build"], "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/assets/icc/sRGB.icc"], "outputs": ["dist/**"] },
     "dev": { "dependsOn": ["^build"], "persistent": true, "cache": false },
     "@wrongform/deployment#dev": { "dependsOn": ["^build"], "persistent": true, "interruptible": true, "cache": false },
-    "lint": { "outputs": [] },
+    "lint": { "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/eslint.config.mjs", "$TURBO_ROOT$/tooling/eslint-config/index.mjs"], "outputs": [] },
     "typecheck": { "dependsOn": ["^build"], "outputs": [] },
     "test": { "dependsOn": ["^build"], "outputs": ["coverage/**"] }
   }

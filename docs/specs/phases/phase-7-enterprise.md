@@ -1249,6 +1249,16 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Dosyalar: `packages/script-sandbox` ve Node/Chromium testleri
 - Kabul kriterleri: Aynı modül iki ortamda aynı JSON çıktısını verir. Sonsuz döngü CPU sınırında kesilir. Konuk tarih, rastgele sayı, dinamik kod ve I/O API'sine erişemez. Her çağrı yeni bellek ve çalışma zamanı kullanır.
 
+### P7-T10a1 — Ana süreçte dinamik kod sınırını lint ile denetle
+
+- [x] Durum
+- Bağımlılık: P7-T10a
+- Referans: §2.6, `02 §11`, ADR 0885, ADR 1635, ASVS 1.3.2
+- Dosyalar: ortak ESLint yapılandırması, lint önbelleği girdileri, lint senaryoları ve ASVS kanıtı
+- Kabul kriterleri: Ortak lint denetimi ana süreçte doğrudan `eval`, `Function`, metin alan zamanlayıcılar ve Node VM modülünün doğrudan yüklenmesini reddeder. Normal zamanlayıcılar ile QuickJS konuk çalıştırıcısı geçer. Node ve Chromium konuk çalıştırıcı senaryoları doğrulanır.
+- Ortak ESLint yapılandırması değiştiğinde paket lint denetimleri yeniden çalışır.
+- Doğrulama: Lint, QuickJS ve ASVS listesi için 32 hedefli test geçti. 73 paket lint denetimi önbelleksiz çalıştı ve geçti.
+
 ### P7-T10b — Betik kimliğini, değişmez sürümü ve yayın kilidini sakla
 - [x] Durum
 - Bağımlılık: P7-T10a

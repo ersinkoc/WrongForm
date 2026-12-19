@@ -209,6 +209,7 @@ Tercih sırası: (1) @oxog paketi, (2) kendi kodumuz / platform API'si, (3) aşa
 
 ## 11. Güvenlik konvansiyonları
 
+- WFX ifadeleri ifade motorunda, tenant betikleri QuickJS-WASM konuğunda çalışır. Ortak lint kuralları ana süreçte doğrudan `eval`, `Function`, metin alan zamanlayıcılar ve Node VM modülü yüklemelerini reddeder. Bkz. [ADR 1635](../adr/1635-enforce-host-code-evaluation-boundary.md).
 - Parolalar: Node `crypto.scrypt` (N=2^15, r=8), 16 bayt salt.
 - Şifre özetinde `scrypt$v1$<salt>$<key>` ve `scrypt$v2$<salt>$<key>` okunabilir. v1 için p=1, v2 için p=3 kullanılır. Her iki biçim 16 bayt salt ve 32 bayt türetilmiş anahtar taşır. Değerler dolgusuz Base64url olarak yazılır. Yeni özetler v2 biçiminde yazılır. Başarıyla doğrulanan v1 özeti, kayıt aynı kaldıysa yeni salt ile v2 biçimine yükselir. Eşzamanlı değişiklikte güncel özet yeniden doğrulanır. Geçiş ve geri alma sırası için bkz. [ADR 1122](../adr/1122-prepare-scrypt-profile-upgrade.md) ve [ADR 1123](../adr/1123-activate-scrypt-v2.md).
 - Token'lar (resume, tek kullanımlık link, e-posta onayı): 32 bayt rastgele, DB'de sadece SHA-256 hash'i saklanır.
