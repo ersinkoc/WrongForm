@@ -26,20 +26,36 @@ type PublicationState =
 
 export function Publication({ publish, rev, disabled, nodes, retention, label, locate, focusField, onPublished, shareHref, t }: PublicationProps) {
   const [state, setState] = useState<PublicationState>({ kind: 'ready' })
-  const [draftRev, setDraftRev] = useState(rev)
+  const [review, setReview] = useState({ rev, retention })
+  const { rev: draftRev, retention: reviewedRetention } = review
   const [notes, setNotes] = useState('')
   const attempt = useRef<{ readonly key: string; readonly rev: number; readonly notes: string } | null>(null)
   const request = useRef<AbortController | null>(null)
   const retainOutcome = useRef(false)
   const destination = useRef<NodeId | null>(null)
   const confirmation = useRef<HTMLParagraphElement>(null)
-  const stale = state.kind === 'stale' || (draftRev !== rev && state.kind !== 'retry')
+  const noteField = useRef<HTMLTextAreaElement>(null)
+  const focusReview = useRef(false)
   const running = state.kind === 'publishing'
+  const draftChanged = draftRev !== rev
+  const stale = state.kind === 'stale' || (draftChanged && !running && state.kind !== 'retry')
 
   useEffect(() => () => request.current?.abort(), [])
   useEffect(() => {
     if (state.kind === 'published') confirmation.current?.focus()
-  }, [state.kind])
+    if (state.kind === 'ready' && focusReview.current) {
+      focusReview.current = false
+      noteField.current?.focus()
+    }
+  }, [draftRev, state.kind])
+
+  function reviewLatest() {
+    if (disabled || !stale || !draftChanged) return
+    attempt.current = null
+    focusReview.current = true
+    setReview({ rev, retention })
+    setState({ kind: 'ready' })
+  }
 
   function submit() {
     if (disabled || stale || request.current) return
@@ -84,7 +100,8 @@ export function Publication({ publish, rev, disabled, nodes, retention, label, l
       retainOutcome.current = false
       return
     }
-    setDraftRev(rev)
+    if (state.kind === 'stale' && !draftChanged) return
+    setReview({ rev, retention })
     if (state.kind === 'published') { setNotes(''); attempt.current = null }
     setState({ kind: 'ready' })
   }}>
@@ -112,18 +129,23 @@ export function Publication({ publish, rev, disabled, nodes, retention, label, l
         {shareHref && <a className="w-fit font-semibold" href={shareHref}>{t('share.open')}</a>}
         {state.warnings.length > 0 && <DraftIssues issues={state.warnings} nodes={nodes} label={label} locate={locateIssue} t={t} />}
       </div> : <form className="grid gap-3" onSubmit={event => { event.preventDefault(); submit() }}>
-        {stale && <p role="status">{t('builder.publishStale')}</p>}
+        {stale && <div className="grid justify-items-start gap-2">
+          <p role="status">{t(draftChanged ? 'builder.publishStale' : 'builder.publishWaitingForDraft')}</p>
+          <Button type="button" variant="secondary" disabled={disabled || !draftChanged} onClick={reviewLatest}>
+            {t('builder.publishReviewLatest')}
+          </Button>
+        </div>}
         {state.kind === 'retry' && <p role="alert">{t('builder.publishRetry')}</p>}
         {state.kind === 'failed' && <p role="alert">{t('builder.publishFailed')}</p>}
-        {state.kind === 'invalid' && <>
+        {state.kind === 'invalid' && !stale && <>
           <p role="alert">{t('builder.publishInvalid')}</p>
           <DraftIssues issues={state.issues} nodes={nodes} label={label} locate={locateIssue} t={t} />
         </>}
-        {retention && <div className="grid gap-1 rounded-lg border border-(--wf-color-border) p-3 text-sm">
+        {reviewedRetention && <div className="grid gap-1 rounded-lg border border-(--wf-color-border) p-3 text-sm">
           <p className="m-0 font-semibold">{t('builder.responseRetention')}</p>
-          <p className="m-0">{t('builder.publishRetention.' + retention.action, { days: retention.afterDays })}</p>
+          <p className="m-0">{t('builder.publishRetention.' + reviewedRetention.action, { days: reviewedRetention.afterDays })}</p>
         </div>}
-        <Field label={t('builder.publishNotes')}>{control => <Textarea {...control} rows={3}
+        <Field label={t('builder.publishNotes')}>{control => <Textarea {...control} ref={noteField} rows={3}
           maxLength={2000} value={notes} onChange={event => setNotes(event.currentTarget.value)}
           disabled={running || stale || state.kind === 'retry'} />}</Field>
         <Button className="justify-self-start" type="submit" disabled={disabled || stale || running}>

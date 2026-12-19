@@ -265,6 +265,7 @@ interface BuilderStore {
 - Builder kataloğu alan ve validator şemalarını JSON Schema olarak, fonksiyonların çağrı adlarını ve imzalarını, eklenti blokları ile tenant bloklarının güncel sürümlerini veri olarak döndürür.
 - Yayın akışı (`forms.publish`): form satırı kilitlenir → tenant registry'siyle `analyzeForm` + tip `check`'leri + `form.beforePublish` hook'u → hata varsa `422` ve sorun listesi → `form_versions` satırı (`version = max + 1`, `schema`, `schema_hash = sha256(canonicalJson(schema))`, `plugin_lock`) → `forms.current_version_id`, `status = 'published'` → `form.published` event'i.
 - Yayın yetkili kullanıcı düzenleyiciden kayıtlı revizyonu notla birlikte yayımlayabilir. Yanıt kesilirse aynı yayın isteği aynı anahtarla tekrarlanır. Hatalar alan konumuyla, başarı yeni sürüm numarasıyla gösterilir. Açık yayın dialogunda odak yeni sürüm bildirimine geçer. Paylaşım yetkisi varsa Tab paylaşım bağlantısına ilerler. Bkz. [ADR 0169](../../adr/0169-publish-from-form-editor.md).
+- Yayın penceresindeki saklama özeti incelenen kayıtlı revizyona bağlıdır. Revizyon değişince kullanıcı güncel kayıtlı taslağın incelemesine açıkça geçebilir. Kesilen isteğin tekrarı özgün özeti, notu ve anahtarı korur. [ADR 1648](../../adr/1648-bind-publication-review-to-saved-revision.md)
 - Yayın isteği beklerken pencere kapatılırsa yeniden açıldığında o denemenin sonucu gösterilir. Başarı bildirimi odağı alır ve izin varsa paylaşım bağlantısı görünür. Sonuç kapatıldıktan sonra bir sonraki açılış yeni bir yayın denemesi sunar. [ADR 1627](../../adr/1627-keep-publication-results-until-reviewed.md)
 - Form ayrıntıları yayımlanmış sürümleri tarih ve notla, en yeniden başlayarak listeler. Güncel sürüm işaretlenir. Sürüm ayrıntısı kayıtlı şema özetini ve eklenti kilidini okur. Bkz. [ADR 0170](../../adr/0170-visible-form-version-history.md).
 - `plugin_lock`: açıkça belirtilen eklentiler ile alan, doğrulayıcı ve ifade katkılarının etkin sürümlerini, kurulum bağımlılıklarıyla beraber içerir. Açık sürüm aralıkları kurulu sürümle karşılaştırılır. Bkz. [ADR 0168](../../adr/0168-atomic-form-publication.md).
@@ -1651,6 +1652,15 @@ Düzenleme yetkisi olan kullanıcı doldurma ayarlarında otomatik kayıt, e-pos
 - Dosyalar: düzenleyicinin yayın penceresi ve Chromium sınaması
 - Kabul kriterleri: Pencere istek beklerken kapatılabilir. Sonraki açılış yeni istek göndermeden sürümü veya alan denetimi sonucunu gösterir. Başarıda klavye odağı bildirime geçer ve izinli paylaşım bağlantısına ulaşılır. Başarı bildirimi kapatıldıktan sonra yeni açılışta boş notla yayın yapılabilir.
 - Doğrulama: Düzeltme öncesi Chromium yeniden açılan pencerede yayın sonucunu bulamadı. Düzeltme sonrası 390 pikselde sonuç ve klavye odağı korundu. Paketlenmiş yönetim ve PostgreSQL provasında geciken 201 yanıtı sonrasında yalnız bir sürüm kaydedildi. Paylaşım penceresi klavyeyle açıldı.
+
+### P2-T13c2 — Yayın incelemesini kayıtlı taslak revizyonuna bağla
+
+- [x] Durum
+- Bağımlılık: P2-T13c, P2-T13c1
+- Referans: §2.10, `07 §4.4`, ADR 0169, ADR 1648
+- Dosyalar: yayın penceresi, yönetim çevirileri ve Chromium sınaması
+- Kabul kriterleri: Saklama özeti yayın isteğinin revizyonuyla eşleşir. Eski revizyon reddedildikten sonra yalnız güncel taslak kaydedilip eşitlendiğinde inceleme yenilenebilir. Yenileme notu korur, odağı nota döndürür ve yayın isteği göndermez. Kullanıcının sonraki açık yayını yeni revizyon ve anahtar kullanır. Kesilen istek farklı saklama ayarları ekrana gelse de özgün revizyon, özet ve anahtarla tekrar edilir.
+- Doğrulama: Düzeltme öncesi iki Chromium senaryosu başarısız oldu. Sonrasında üç Chromium ve beş PostgreSQL sınaması geçti. Üretim derlemesinde form yayınlama ve paylaşım akışı gerçek PostgreSQL ve Chromium ile doğrulandı.
 
 ### P2-T13d — Yayımlanmış sürümleri listele ve oku
 - [x] Durum
