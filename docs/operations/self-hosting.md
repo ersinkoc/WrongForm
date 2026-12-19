@@ -221,6 +221,8 @@ The production application and PDF renderer images set `NODE_OPTIONS=--disable-s
 
 Use the audit timeline for administrative changes and security events. In the operational stream, match the response's `X-Request-ID` to `requestId` for a matched request rejection (400, 413, 415 or 422), business-rule refusal (402), access denial (403), rate-limit refusal (429), or an exception that produced a 5xx response. The record includes the status and the static operation identifier where available. Request and exception contents are omitted. Audit times are exported in UTC. The JSON stream also includes timestamps. Plugin fields such as credentials, session tokens and values marked sensitive are masked before the writer emits a record. Review any independent proxy, database or container forwarding before including those records in a central store.
 
+The submission guard records discarded responses in the local operational stream, including when telemetry is disabled. These warnings contain only the generated request identifier and static operation identifier. [Submission diagnostics](../adr/1604-record-discarded-submissions-locally.md)
+
 ## Local password requirements
 
 The [management sign-in and recovery guide](../security/authentication.md) describes the available sign-in methods, their attempt limits and recovery steps.

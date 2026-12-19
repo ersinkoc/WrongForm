@@ -1,5 +1,5 @@
 import { newId, resolveInstallationPublicUrl, SecretKeyRing, WfError } from '@wrongform/kernel'
-import type { DatabasePools, FormSubmissionGuard, SqlExecutor, TenantContentRouter, WrongformKernel } from '@wrongform/kernel'
+import type { DatabasePools, FormSubmissionGuard, HookLogger, SqlExecutor, TenantContentRouter, WrongformKernel } from '@wrongform/kernel'
 import { maxRespondentSubmissionBytes, respondentSessionIdSchema, respondentSubmissionReceiptSchema, respondentSubmissionSchema } from '../../api/schemas/respondent.js'
 import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
 import type { HttpRoute } from '../../http/route.js'
@@ -30,6 +30,7 @@ import { createSubmissionWriter } from './submission-write.js'
 type SubmissionKernel = Pick<WrongformKernel, 'events' | 'hooks' | 'isCurrentPlugin' | 'registries' | 'requests'>
   & Partial<Pick<PaymentAccountKernel, 'configurations'>>
 
+const submitOperationId = 'submitRespondentForm'
 
 function deviceClass(agent: string | null): 'desktop' | 'tablet' | 'mobile' | undefined {
   if (!agent) return
@@ -43,7 +44,7 @@ function closedLink(): never {
 }
 
 export function createRespondentSubmitRoute({ database, kernel, masterKey, publicUrl, confirmationRedirectOrigins = [],
-  guard, rejectedSpam, documentsAvailable = false, pdfWorkerRendering = false, protection, contactKeys, content, paymentKeys }: {
+  guard, rejectedSpam, failureLogger, documentsAvailable = false, pdfWorkerRendering = false, protection, contactKeys, content, paymentKeys }: {
   readonly database: DatabasePools
   readonly kernel: SubmissionKernel
   readonly masterKey: Uint8Array
@@ -51,6 +52,7 @@ export function createRespondentSubmitRoute({ database, kernel, masterKey, publi
   readonly confirmationRedirectOrigins?: readonly string[]
   readonly guard?: FormSubmissionGuard
   readonly rejectedSpam?: () => void
+  readonly failureLogger?: Pick<HookLogger, 'warn'>
   readonly documentsAvailable?: boolean
   readonly pdfWorkerRendering?: boolean
   readonly contactKeys?: ContactKeys
@@ -72,7 +74,7 @@ export function createRespondentSubmitRoute({ database, kernel, masterKey, publi
   const intents = createPaymentIntentStore(paymentKeys ?? new SecretKeyRing(1, [{ version: 1, key: masterKey }]))
   const allowedOrigins = new Set(confirmationRedirectOrigins.map(origin => new URL(origin).origin))
   return jsonBodyRoute({
-    path: '/api/public/v1/sessions/{id}/submit', method: 'post', operationId: 'submitRespondentForm',
+    path: '/api/public/v1/sessions/{id}/submit', method: 'post', operationId: submitOperationId,
     summary: 'Submit responses to a published form', body: respondentSubmissionSchema, maxBodyBytes: maxRespondentSubmissionBytes,
     parameters: [{ in: 'path', name: 'id', required: true, schema: respondentSessionIdSchema }, idempotencyKey],
     rateLimit: ({ clientIp }) => ({ namespace: 'respondent-submit-ip', subject: clientIp ?? 'unavailable', limit: 20, windowMs: 600_000 }),
@@ -84,7 +86,7 @@ export function createRespondentSubmitRoute({ database, kernel, masterKey, publi
       422: { description: 'The form response failed validation' }, 429: { description: 'Too many requests' },
       503: { description: 'A published form contribution is unavailable' },
     },
-  }, async ({ request, params, customDomain }, input) => {
+  }, async ({ request, params, customDomain, requestId }, input) => {
     const id = respondentSessionIdSchema.parse(params.id)
     const { now } = kernel.requests.require()
     const proof = await locateRespondentSession(database, id, request.headers.get('authorization'), now, customDomain?.tenantId, content !== undefined)
@@ -133,6 +135,11 @@ export function createRespondentSubmitRoute({ database, kernel, masterKey, publi
     const result = await validate(input, prepared.respondent, prepared.timezone, prepared.enabled, request.signal, prepared.datasets)
     if (result.kind === 'discarded') {
       rejectedSpam?.()
+      try {
+        failureLogger?.warn({ requestId, operationId: submitOperationId }, 'Respondent submission discarded')
+      } catch {
+        // A diagnostic sink failure must leave the guard response intact.
+      }
       if (input.paymentIntentId !== undefined) return paymentRequired()
       return jsonResponse({ submissionId: newId('sub'), number: 1, confirmation: discardedSubmissionConfirmation(prepared.respondent) }, 200, noStore)
     }

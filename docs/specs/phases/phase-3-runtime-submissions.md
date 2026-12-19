@@ -100,6 +100,7 @@ Doldurma CSS’i, dinamik çekirdek alan bileşenlerinin Tailwind sınıfların�
 - **Proof-of-work:** `GET /api/public/v1/pow/challenge` → `{ challenge, difficulty, expiresAt, sig }`; `challenge` 16 bayt rastgele, `sig = HMAC(masterKey-derived, challenge|difficulty|expiresAt)`. İstemci Web Worker'da `sha256(challenge + nonce)` öncü sıfır bit sayısı ≥ difficulty olan nonce'u bulur. Zorluk: `low` 16 bit (~0,1 sn), `high` 20 bit (~1-2 sn). Çözüm tek kullanımlıktır. Kullanılan challenge `ctx.kv.setIfAbsent` ile 10 dakika işaretlenir. İmza tenant, link ve yayın sürümüne bağlanır. Bkz. [ADR 0351](../../adr/0351-single-use-form-proof.md).
 - **Honeypot:** runtime görünmez bir alan ekler (`aria-hidden`, `tabindex=-1`); doluysa gönderim sessizce "başarılı" görünür ama kaydedilmez (`submission.rejected_spam` metrik).
 - **Minimum doldurma süresi:** `now - now_anchor < minFillSeconds` ise aynı sessiz ret. Eklentiye yalnız sunucunun ölçtüğü milisaniye, yayın ayarı ve honeypot metni verilir. Bkz. [ADR 0364](../../adr/0364-plugin-submission-abuse-guard.md).
+- Sessiz ret, yerel operasyon günlüğünde sunucu istek kimliği ve statik işlem adıyla kaydedilir. Telemetri kapalıyken de yerel kayıt yazılır. Bkz. [ADR 1604](../../adr/1604-record-discarded-submissions-locally.md).
 - **Hız limitleri:** Challenge ve oturum başlatma ayrı sayaçlarda IP başına 30/10 dk ve link başına 600/10 dk; submit IP başına 20/10 dk. Aşımda 429.
 - **Sağlayıcı adaptörleri (opsiyonel):** Turnstile/hCaptcha `session.beforeStart` hook'u ile ayrı eklentiler olarak yazılabilir (Faz 8 kapsamında değil, topluluk).
 
@@ -765,6 +766,14 @@ interface ThemeTokens {
 - Bağımlılık: P3-T04b1, P3-T07b3, P3-T07c
 - Referans: §2.4, §2.5, ADR 0364
 - Kabul kriterleri: Koruma, kancalar ve kalıcı yazımdan önce çalışır. İstemci süresi kararı değiştirmez. Sayaç cevap değerleri ve kimlikler taşımaz.
+
+### P3-T04b3 — Sessiz reddi yerel operasyon günlüğüne bağla
+- [x] Durum
+- Bağımlılık: P3-T04b2, P7-T16ix
+- Referans: §2.4, §2.5, ADR 0364, ADR 1604
+- Dosyalar: gönderim HTTP rotası, sunucu bağlantısı, PostgreSQL testi, kurulum kılavuzu ve ASVS kanıtı
+- Kabul kriterleri: Korumanın reddettiği gönderi yalnız sunucu istek kimliği ve statik işlem adı ile yerel uyarı üretir. İstemci yanıtı ve telemetri sayacı korunur. Günlük yazıcısı hata verdiğinde yanıt biçimi değişmez ve kalıcı gönderi oluşmaz.
+- Doğrulama: PostgreSQL ve HTTP provasındaki 17 test geçti. Ret uyarısındaki iki alan yanıt kimliğiyle eşleştirildi. Günlük yazıcısı hata verdiğinde onay, sayaç ve kayıt sonuçları doğrulandı. Geçerli gönderim ve makbuz tekrarında ret uyarısı oluşmadı.
 
 ### P3-T05 — Dosya yükleme ve depolama
 - [x] Durum

@@ -129,6 +129,7 @@ async function fixture(pool: Parameters<typeof seedRealtimeForm>[0], count: numb
   const emailDigest = (tenantId: string, value: string) => createHmac('sha256', subjectSecret).update(JSON.stringify([tenantId, value])).digest('hex')
   const protection = createProtectedResponseValues(new TenantResponseKeyStore(new ResponseKeyRing(1, [{ version: 1, key: masterKey }])), emailDigest)
   const rejectedSpam = vi.fn()
+  const warnDiscard = vi.fn()
   const pdf = Buffer.from('%PDF-1.7\nPrivate respondent fixture\n%%EOF\n')
   const render = vi.fn(async () => pdf)
   if (printReceipt || mailReceipt) {
@@ -145,7 +146,8 @@ async function fixture(pool: Parameters<typeof seedRealtimeForm>[0], count: numb
     rateLimiter: createRateLimiter(database, { secret: masterKey }), routes: [
       createRespondentSubmitRoute({ database, kernel: activeKernel, publicUrl, masterKey, confirmationRedirectOrigins,
         documentsAvailable: printReceipt || mailReceipt,
-        guard: input => input.honeypotEnabled && input.honeypotValue ? 'reject' : 'allow', rejectedSpam, protection }),
+        guard: input => input.honeypotEnabled && input.honeypotValue ? 'reject' : 'allow',
+        rejectedSpam, failureLogger: { warn: warnDiscard }, protection }),
       createWorkflowTrackingRoute(database, masterKey),
       createWorkflowTrackingRoute(database, masterKey, undefined, 'header'),
       createWorkflowTrackingRecoveryRoute({ database, kernel, masterKey, transport: 'header' }),
@@ -162,7 +164,7 @@ async function fixture(pool: Parameters<typeof seedRealtimeForm>[0], count: numb
       method: 'PUT', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + respondent.token },
       body: JSON.stringify({ values: { answer_0: answer }, pageId: null }),
     }))
-  return { send, saveDraft, begin, app, appFor, kernel: activeKernel, database, tenantId, formId, first, versionId, schema, location, rejectedSpam, render, emailDigest }
+  return { send, saveDraft, begin, app, appFor, kernel: activeKernel, database, tenantId, formId, first, versionId, schema, location, rejectedSpam, warnDiscard, render, emailDigest }
 }
 
 runInPostgres('applies confirmation redirect policy to new and replayed receipts without duplicating responses', async () => {
@@ -386,16 +388,27 @@ runInPostgres('returns a generic unavailable error for an invalid organization v
 
 runInPostgres('replays the accepted HTTP receipt after the link reaches its limit, without another event or edit secret in storage', async () => {
   await withTestDatabase(async ({ pool }) => {
-    const { send, kernel, tenantId, location, rejectedSpam } = await fixture(pool, 1, 1)
+    const { send, kernel, tenantId, location, rejectedSpam, warnDiscard } = await fixture(pool, 1, 1)
     try {
       const body = requestBody({ answer_0: 'Ada' }, [])
       expect((await send(body, undefined, null)).status).toBe(401)
       const invalid = await send(requestBody({}, []))
       expect(invalid.status).toBe(422)
       expect(await invalid.json()).toMatchObject({ issues: [{ code: 'core.required', path: ['answer_0'] }] })
-      const discarded = await send({ ...body, honeypot: 'filled' }, 'spam-key')
+      expect(warnDiscard).not.toHaveBeenCalled()
+      const discardInput = { ...body, honeypot: 'filled' }
+      const discarded = await send(discardInput, 'spam-key')
       expect(discarded.status).toBe(200)
+      const discardedReceipt = receipt.parse(await discarded.json())
       expect(rejectedSpam).toHaveBeenCalledOnce()
+      expect(warnDiscard.mock.calls).toEqual([[{
+        requestId: discarded.headers.get('x-request-id'), operationId: 'submitRespondentForm',
+      }, 'Respondent submission discarded']])
+      warnDiscard.mockImplementationOnce(() => { throw new Error('Writer failed') })
+      const withFailedWriter = await send(discardInput, 'spam-key')
+      expect(withFailedWriter.status).toBe(200)
+      expect(await withFailedWriter.json()).toEqual({ ...discardedReceipt, submissionId: expect.any(String) })
+      expect(rejectedSpam).toHaveBeenCalledTimes(2)
       expect(await pool.query('SELECT id FROM core.submissions WHERE tenant_id = $1', [tenantId])).toEqual([])
       const [initial, repeated] = await Promise.all([send(body, 'submitted'), send(body, 'submitted')])
       expect(initial.status).toBe(200)
@@ -404,6 +417,7 @@ runInPostgres('replays the accepted HTTP receipt after the link reaches its limi
       expect(accepted).toMatchObject({ number: 1, confirmation: { kind: 'message', title: 'Response 1', body: 'Thanks Ada' } })
       expect(accepted.editToken).toMatch(/^[a-zA-Z0-9_-]{43}$/u)
       expect(await repeated.json()).toEqual(accepted)
+      expect(warnDiscard).toHaveBeenCalledTimes(2)
       expect((await send(body, 'submitted')).status).toBe(200)
       expect((await send(requestBody({ answer_0: 'Different' }, []), 'submitted')).status).toBe(409)
       expect((await send(body, 'unclaimed')).status).toBe(410)
