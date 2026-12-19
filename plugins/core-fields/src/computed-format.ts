@@ -9,7 +9,7 @@ export function formatComputedDisplay(value: unknown, display: ComputedProps['di
   }
   if (display === 'money') {
     const money = moneySchema.safeParse(value).data
-    if (money && Number.isSafeInteger(money.amountMinor) && /^[A-Z]{3}$/u.test(money.currency)) {
+    if (money && /^[A-Z]{3}$/u.test(money.currency)) {
       return `${moneyText(languages, money.currency).format(money.amountMinor, true)}\u00a0${money.currency}`
     }
   }

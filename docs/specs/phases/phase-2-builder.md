@@ -763,6 +763,15 @@ Düzenleme yetkisi olan kullanıcı doldurma ayarlarında otomatik kayıt, e-pos
 - Kabul kriterleri: Tek birimli form aynı şekilde açılır. Ek birim ve sınırlar gerçek taslağa kaydolur. Sınırların iki ucu geçerlidir ve tarayıcı ile sunucu aynı kuralları uygular. Birim seçimi ana birim tutarını korur; yuvarlama gerektiren tutar görünür ve geçersiz kalır. Dışa aktarım seçilen birimi taşır.
 - Doğrulama: Dondurulmuş kurulum, dört alan testi, eklenti conformance, iki Chromium senaryosu ve `pnpm verify --maxWorkers=2` ile 1.515 test geçti. Üretim ve Vite düzenleyici koşuları klavyeyle TRY eklemeyi, kayıtlı JPY ve TRY ayarlarını, dahil alt sınırı ve dar hassasiyete geçince saklanan geçersiz metni doğruladı. Yerel denetim `@oxog/strkit@1.1.1` ve `@oxog/codeshine@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
 
+### P2-T07a22a — Ortak para şemasında kesin alt birim aralığını doğrula
+
+- [x] Durum
+- Bağımlılık: P2-T07a22
+- Referans: `02 §5`, `04 §9`, ADR 0212, ADR 0219, ADR 1639, ASVS 1.4.2
+- Dosyalar: ortak para şeması, WFX ve para alanı tüketicileri, sınır testleri ve ASVS kanıtı
+- Kabul kriterleri: Ortak şema pozitif ve negatif güvenli tamsayı sınırlarını dahil kabul eder, aralık dışındaki tutarları reddeder ve JSON Schema'da iki sınırı bildirir. Sıfır ve negatif form tutarları geçerlidir. Ödeme teklifi yalnız pozitif tutarları kabul eder.
+- Doğrulama: Vld tamsayı şeması iki sınırı zaten uyguluyordu. Sınır testleri eklendi ve tüketicilerdeki tekrarlı kontroller kaldırıldı. Node ve Chromium'da 155 hedefli test ile SDK API raporu denetimi geçti.
+
 ### P2-T07a23 — Ülke metadatasını alan bağlamına bağla
 - [x] Durum
 - Bağımlılık: P2-T07a15, P2-T07a22, P2-T08aq

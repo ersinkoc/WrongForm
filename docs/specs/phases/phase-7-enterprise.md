@@ -5899,6 +5899,15 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Ortak ESLint yapılandırması JavaScript ve TypeScript'te örtük tip dönüşümlü eşitliği reddeder. Birleşik null ve undefined kontrolü ile WFX ifade metinleri geçer. JSON sayı ve boolean alanları eş görünümlü metinleri reddeder. WFX'in tipli karşılaştırma testleri Node ve Chromium'da geçer.
 - Doğrulama: Kural öncesi iki lint senaryosu başarısız oldu. Kural sonrası 73 paket lint denetiminin tamamı önbelleksiz geçti. HTTP gövdesi, ortak lint ve iki ortamdaki WFX karşılaştırmaları dahil 134 hedefli test geçti.
 
+### P7-T16jf — Yerleşik alt süreçlerde argüman sınırlarını doğrula
+
+- [x] Durum
+- Bağımlılık: P7-T15f, P4-T01b1
+- Referans: §2.8, §2.9, ADR 0474, ADR 0916, ADR 0918, ASVS 1.2.5
+- Dosyalar: PostgreSQL yedekleme entegrasyonu ve ASVS kanıtı
+- Kabul kriterleri: Yedekleme ve geri yükleme boşluk içeren bir arşiv yoluyla gerçek PostgreSQL araçlarında geçer. PDF sayfa ve çözünürlük işleme provası Poppler ile geçer. İki yüzeyin sabit programları ve ayrı argümanları kanıtta kayıtlıdır.
+- Doğrulama: PostgreSQL 19 üzerinde boşluklu arşiv yoluyla gerçek yedekleme ve geri yükleme dahil üç test geçti. Chromium ve Poppler ile iki PDF tarama testi geçti.
+
 ## 4. Çıkış kapısı
 
 - [x] P7-T16 güvenlik paketi temiz.

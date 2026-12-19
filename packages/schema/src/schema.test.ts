@@ -43,6 +43,19 @@ test('emptySchema creates publishable independent schemas with default settings'
   expect(first.pages[0]?.id).not.toBe(second.pages[0]?.id)
 })
 
+test('money requires a signed safe minor-unit integer and describes both bounds', () => {
+  for (const amountMinor of [Number.MIN_SAFE_INTEGER, 0, Number.MAX_SAFE_INTEGER]) {
+    const value = { amountMinor, currency: 'TRY' }
+    expect(moneySchema.parse(value)).toEqual(value)
+  }
+  for (const amountMinor of [Number.MIN_SAFE_INTEGER - 1, Number.MAX_SAFE_INTEGER + 1, 4.1]) {
+    expect(moneySchema.safeParse({ amountMinor, currency: 'TRY' }).success).toBe(false)
+  }
+  expect(moneySchema.toJSONSchema()).toMatchObject({
+    properties: { amountMinor: { type: 'integer', minimum: Number.MIN_SAFE_INTEGER, maximum: Number.MAX_SAFE_INTEGER } },
+  })
+})
+
 test('contribution schemas support value objects, repeat limits and choice sources', () => {
   expect(moneySchema.safeParse({ amountMinor: 400, currency: 'TRY' }).success).toBe(true)
   expect(moneySchema.safeParse({ amountMinor: 4.1, currency: 'TRY' }).success).toBe(false)

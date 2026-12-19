@@ -14,7 +14,7 @@ function money(amount: ExprValue | undefined, code: ExprValue | undefined): Expr
 
 function amount(value: ExprValue | undefined): number | null {
   const result = moneySchema.safeParse(value)
-  if (!result.success || !CURRENCY_CODE.test(result.data.currency) || !Number.isSafeInteger(result.data.amountMinor)) return null
+  if (!result.success || !CURRENCY_CODE.test(result.data.currency)) return null
   return shiftDecimal(result.data.amountMinor, -currencyFractionDigits(result.data.currency))
 }
 

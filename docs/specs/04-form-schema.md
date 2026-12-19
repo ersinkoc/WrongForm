@@ -375,6 +375,7 @@ interface Address { line1: string; line2?: string; city: string; region?: string
 - Gönderilen değerler düz (flat) bir sözlüktür; section'lar veri yapısını etkilemez.
 - Görünmeyen, disabled veya ulaşılmamış alanların anahtarları gönderimde **bulunmaz** (değeri `null` olarak değil, anahtar hiç yok).
 - Her tipin `valueSchema`'sı (vld) sunucuda zorunlu olarak uygulanır.
+- Ortak `Money` şeması `amountMinor` için işaretli güvenli tamsayı aralığını iki uç dahil uygular. Ödeme teklifi ayrıca pozitif bir tutar ister. Bkz. [ADR 1639](../adr/1639-bound-the-shared-money-schema.md).
 
 ## 10. Baskı ayarları
 

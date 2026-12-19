@@ -47,7 +47,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1' && process.env.WRONGFORM
       try {
         const sourceFile = join(work, 'source-url')
         const targetFile = join(work, 'target-url')
-        const archive = join(work, 'snapshot')
+        const archive = join(work, 'snapshot with spaces')
         const sourceStorage = join(work, 'original-objects')
         const objectBackup = join(work, 'object-backup')
         const restoredStorage = join(work, 'restored-objects')

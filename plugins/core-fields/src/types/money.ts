@@ -88,7 +88,7 @@ export const moneyField: Extract<FieldTypeDef<MoneyProps, MoneyValue>, { kind: '
   exprType: 'money',
   valueSchema(props) {
     const allowed = new Set(configuredCurrencies(props))
-    return moneySchema.refine(value => Number.isSafeInteger(value.amountMinor) && allowed.has(value.currency),
+    return moneySchema.refine(value => allowed.has(value.currency),
       'Use a safe minor unit amount in an allowed currency.').meta({ examples: [{ amountMinor: 0, currency: props.currency }] })
   },
   validate(value, { min, max }) {

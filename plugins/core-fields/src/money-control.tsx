@@ -12,7 +12,7 @@ export function MoneyControl(field: FieldRendererProps<MoneyProps, MoneyValue>) 
   const [draft, setDraft] = useState<string | null>(null)
   const editable = field.mode === 'fill' && state.enabled && !state.readonly
   const parsed = moneySchema.safeParse(field.value).data
-  const saved = parsed && allowed.includes(parsed.currency) && Number.isSafeInteger(parsed.amountMinor) ? parsed : undefined
+  const saved = parsed && allowed.includes(parsed.currency) ? parsed : undefined
   const currency = saved?.currency ?? (allowed.includes(picked) ? picked : props.currency)
   const formatLocale = formattingLocale(locale)
   const amount = useMemo(() => moneyText(formatLocale, currency), [formatLocale, currency])
