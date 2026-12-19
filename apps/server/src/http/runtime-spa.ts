@@ -48,8 +48,13 @@ export async function loadRuntimeSpa(directory: string, plugins: Pick<PluginAsse
       const start = await modules.start(nonce)
       return layout.replace('</body>', () => start + '</body>')
     }
-    const renderDocument = async ({ cspNonce, customDomain, request }: HttpRequest, tenantId: string, form: OpenLink['form'], locale: string, heading: string, showHeading: boolean, embedParent?: string,
-      proof?: { readonly name: 'wrongform-editor-proof' | 'wrongform-resume-proof'; readonly value: string }) => {
+    const renderDocument = async ({ cspNonce, customDomain, request }: HttpRequest, tenantId: string, form: OpenLink['form'], locale: string,
+      heading: string, { showHeading = false, embedParent, proof, preloadPluginModules = true }: {
+        readonly showHeading?: boolean
+        readonly embedParent?: string
+        readonly proof?: { readonly name: 'wrongform-editor-proof' | 'wrongform-resume-proof'; readonly value: string }
+        readonly preloadPluginModules?: boolean
+      } = {}) => {
       const map = await plugins.importMap(tenantId, { entry: 'runtime', pluginVersions: form.pluginLock })
       const title = await html`<title>${heading}</title>`
       const powLevel = showHeading ? form.schema.settings.antiAbuse.pow : 'off'
@@ -60,7 +65,8 @@ export async function loadRuntimeSpa(directory: string, plugins: Pick<PluginAsse
 <div id="wf-root"><p class="wf-opening-status" role="status">${loading}</p></div>` : undefined
       const preloads = await Promise.all(Object.entries(map.imports).flatMap(([specifier, url]) => {
         const integrity = map.integrity[url]
-        if (!integrity || !(initialImports.has(specifier) || specifier.startsWith('@wrongform/plugin-') && specifier.endsWith('/runtime'))) return []
+        const pluginRuntime = preloadPluginModules && specifier.startsWith('@wrongform/plugin-') && specifier.endsWith('/runtime')
+        if (!integrity || !(initialImports.has(specifier) || pluginRuntime)) return []
         return [html`<link rel="modulepreload" href="${url}" integrity="${integrity}">`]
       }))
       const embedMetadata = embedParent ? await html`<meta name="wrongform-embed-parent" content="${embedParent}">` : ''
@@ -140,14 +146,15 @@ export async function loadRuntimeSpa(directory: string, plugins: Pick<PluginAsse
         const { locales, defaultLocale } = form.schema.settings
         const locale = selectRuntimeLocale({ locales, defaultLocale, requested: new URL(event.request.url).searchParams.get('lang'),
           acceptLanguage: event.request.headers.get('accept-language') })
-        return renderDocument(event, link.tenantId, form, locale, form.title, true, embedParent)
+        return renderDocument(event, link.tenantId, form, locale, form.title, { showHeading: true, ...(embedParent && { embedParent }) })
       },
       renderResume(event, { form, link, session }, resumeProof) {
         const { locales, defaultLocale } = form.schema.settings
         const locale = selectRuntimeLocale({ locales, defaultLocale, requested: session.locale, acceptLanguage: null })
         const heading = locale.toLowerCase().split('-')[0] === 'tr' ? 'Formunuza devam edin' : 'Continue your form'
-        return renderDocument(event, link.tenantId, form, locale, heading, false, undefined,
-          resumeProof ? { name: 'wrongform-resume-proof', value: resumeProof } : undefined)
+        return renderDocument(event, link.tenantId, form, locale, heading, {
+          preloadPluginModules: false, ...(resumeProof && { proof: { name: 'wrongform-resume-proof', value: resumeProof } }),
+        })
       },
       renderResumeReview: event => renderStandalone(event, { en: 'Continue your form', tr: 'Formunuza devam edin' }),
       async renderResumeRecovery(event, locator) {
@@ -165,8 +172,9 @@ export async function loadRuntimeSpa(directory: string, plugins: Pick<PluginAsse
       renderEdit(event, { form, link, session }, editorProof) {
         const { locale } = session
         const heading = locale.toLowerCase().split('-')[0] === 'tr' ? 'Yanıtınızı düzenleyin' : 'Edit your response'
-        return renderDocument(event, link.tenantId, form, locale, heading, false, undefined,
-          editorProof ? { name: 'wrongform-editor-proof', value: editorProof } : undefined)
+        return renderDocument(event, link.tenantId, form, locale, heading, {
+          preloadPluginModules: false, ...(editorProof && { proof: { name: 'wrongform-editor-proof', value: editorProof } }),
+        })
       },
     }
   } catch (error) {

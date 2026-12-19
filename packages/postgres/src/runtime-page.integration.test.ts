@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium, expect as browserExpect } from '@playwright/test'
+import type { Route } from '@playwright/test'
 import { createOpaqueToken, createRateLimiter, createWrongformKernel, digestOpaqueToken, emptySchema, newId, ResponseKeyRing, runCoreMigrations, SecretKeyRing, TenantResponseKeyStore } from '@wrongform/kernel'
 import {
   createFileAccessRoutes, createHttpApp, createLocalStorage, createPluginAssets, createRespondentDataSourceRoute, createRespondentDraftRoute, createRespondentEditRoutes,
@@ -193,10 +194,14 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each(['single', 'wizard
       const respondentKernel = { ...kernel,
         isCurrentPlugin: (id: string, candidate: string | null) => id === validatorPlugin || kernel.isCurrentPlugin?.(id, candidate) === true,
       }
+      let interceptPluginAsset: ((request: Request) => Response | undefined) | undefined
+      const observedPluginAssets = { ...assets.route, async handler(event: Parameters<typeof assets.route.handler>[0]) {
+        return interceptPluginAsset?.(event.request) ?? assets.route.handler(event)
+      } }
       const app = createHttpApp({
         version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
         security: { requests: kernel.requests }, rateLimiter: createRateLimiter(database, { secret: Buffer.alloc(32, 128) }),
-        routes: [shared.route, assets.route, runtime.route, ...runtime.actionRoutes, ...runtime.trackingRoutes,
+        routes: [shared.route, observedPluginAssets, runtime.route, ...runtime.actionRoutes, ...runtime.trackingRoutes,
           ...createRuntimeLinkRoutes({ database, requests: kernel.requests, runtime }),
           ...createFileAccessRoutes({ database, kernel, storage, masterKey, publicUrl: 'http://127.0.0.1' }),
           createRespondentMediaRoute({ database, kernel, storage, masterKey, publicUrl: 'http://127.0.0.1' }),
@@ -517,6 +522,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each(['single', 'wizard
         expect(await page.locator('html').evaluate(node => node.scrollWidth)).toBeLessThanOrEqual(390)
         expect(html).toContain('@wrongform/plugin-core-fields/runtime')
         expect(html).toContain('/_plugins/core-fields/0.33.0/runtime.js')
+        expect(html).toContain('<link rel="modulepreload" href="/_plugins/core-fields/0.33.0/runtime.js?v=')
         expect(attempts).toEqual([{ version: older, cookie: undefined }])
         expect(await page.locator('iframe').count()).toBe(0)
         const sessions = () => pool.query('SELECT form_version_id FROM core.respondent_sessions WHERE tenant_id = $1 AND form_id = $2', [tenantId, formId])
@@ -568,6 +574,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each(['single', 'wizard
           const legacyResume = await page.request.get(origin + '/r/' + proof)
           expect(legacyResume.status()).toBe(200)
           expect(legacyResume.headers()['content-security-policy']).toContain("'wasm-unsafe-eval'")
+          const runtimeAsset = /\/_plugins\/core-fields\/[^/]+\/runtime\.js\?v=[A-Za-z0-9_-]{43}$/u
           const resumed = await browser.newPage({ locale: 'tr-TR', viewport: { width: 390, height: 844 } })
           try {
             const exchanges: number[] = []
@@ -587,13 +594,32 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each(['single', 'wizard
             await browserExpect(resumed.getByRole('button', { name: 'Forma devam et' })).toBeVisible()
             expect(continuations).toEqual([])
             expect(exchanges).toEqual([])
+            const assetAttempts: string[] = []
+            const unavailable = async (route: Route) => {
+              assetAttempts.push(route.request().method())
+              await route.fulfill({ status: 503 })
+            }
+            await resumed.route(runtimeAsset, unavailable)
             const prepared = resumed.waitForResponse(response => response.url() === origin + '/r/continue')
             await resumed.getByRole('button', { name: 'Forma devam et' }).click()
             const continued = await prepared
             expect(continued.status()).toBe(200)
             expect(continued.headers()['content-security-policy']).toContain("'wasm-unsafe-eval'")
             expect(new URLSearchParams(continued.request().postData() ?? '').get('proof')).toBe(proof)
+            await browserExpect(resumed.getByRole('heading', { name: 'Form alanları yüklenemedi' })).toBeVisible()
+            expect(assetAttempts).toEqual(['HEAD'])
+            expect(exchanges).toEqual([200])
+            expect(resumed.url()).toBe(origin + '/r')
+            const documentStart = await resumed.evaluate(() => performance.timeOrigin)
+            const retry = resumed.getByRole('button', { name: 'Tekrar aç', exact: true })
+            await retry.press('Enter')
+            await expect.poll(() => assetAttempts).toEqual(['HEAD', 'HEAD'])
+            await browserExpect(resumed.getByRole('heading', { name: 'Form alanları yüklenemedi' })).toBeVisible()
+            await resumed.unroute(runtimeAsset, unavailable)
+            await retry.press('Enter')
             await browserExpect(resumed.getByRole('heading', { name: 'Delivery details' })).toBeVisible()
+            expect(await resumed.evaluate(() => performance.timeOrigin)).toBe(documentStart)
+            expect(continuations).toEqual(['POST'])
             await browserExpect(resumed.getByRole('radio', { name: 'Office pickup' })).toBeChecked()
             await browserExpect(resumed.getByRole('textbox', { name: 'Delivery notes' })).toHaveValue('Final delivery instruction')
             await browserExpect(resumed.getByRole('textbox', { name: 'Contact email' })).toHaveValue('verified@example.test')
@@ -627,10 +653,17 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each(['single', 'wizard
           const editor = await browser.newPage({ locale: 'tr-TR', viewport: { width: 390, height: 844 } })
           try {
             editor.on('pageerror', failure => errors.push(failure.message))
-            const editDocument = await editor.goto(origin + '/e/' + token)
-            expect(editDocument?.status()).toBe(200)
-            expect(editDocument?.headers()['content-security-policy']).toContain("'wasm-unsafe-eval'")
-            expect(await editDocument?.text()).not.toContain(pinnedSource)
+            const editDocument = await editor.request.get(origin + '/e/' + token)
+            expect(editDocument.status()).toBe(200)
+            expect(editDocument.headers()['content-security-policy']).toContain("'wasm-unsafe-eval'")
+            expect(await editDocument.text()).not.toContain(pinnedSource)
+            expect((await editor.goto(origin + '/e/review'))?.status()).toBe(200)
+            const editorAssetAttempts: string[] = []
+            interceptPluginAsset = request => {
+              if (!runtimeAsset.test(request.url)) return
+              editorAssetAttempts.push(request.method)
+              return new Response(null, { status: 503 })
+            }
             const posted = editor.waitForResponse(response => response.url() === origin + '/e/editor')
             await editor.locator('body').evaluate((body, proof) => {
               const document = body.ownerDocument
@@ -650,7 +683,13 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each(['single', 'wizard
             expect(receiptEditor.request().method()).toBe('POST')
             expect((await receiptEditor.request().allHeaders())['sec-fetch-site']).toBe('same-origin')
             expect(receiptEditor.headers()['content-security-policy']).toContain("'wasm-unsafe-eval'")
+            await browserExpect(editor.getByRole('heading', { name: 'Yanıt düzenleyicisi açılamadı.' })).toBeVisible()
+            expect(editorAssetAttempts).toEqual(['HEAD'])
+            interceptPluginAsset = undefined
+            const editorDocumentStart = await editor.evaluate(() => performance.timeOrigin)
+            await editor.getByRole('button', { name: 'Tekrar dene', exact: true }).press('Enter')
             await browserExpect(editor.getByRole('heading', { name: 'Yanıtınızı düzenleyin' })).toBeVisible()
+            expect(await editor.evaluate(() => performance.timeOrigin)).toBe(editorDocumentStart)
             const field = editor.getByRole('textbox', { name: 'Delivery notes' })
             await browserExpect(field).toHaveValue('Original instructions')
             const declined = editor.waitForResponse(response => response.url().endsWith('/remote-validate')

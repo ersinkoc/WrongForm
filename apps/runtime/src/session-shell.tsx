@@ -9,7 +9,8 @@ import { solveFormProof } from './pow-solver.js'
 import { installRuntimeTheme } from './runtime-theme.js'
 
 type Started = Awaited<ReturnType<ReturnType<typeof createRespondentClient>['start']>>
-type RuntimeState = { kind: 'ready'; started: Started; form: PublishedForm } | { kind: 'error'; message: string; retry?: boolean }
+type RuntimeState = { kind: 'ready'; started: Started; form: PublishedForm }
+  | { kind: 'error'; message: string; retry?: boolean; resume?: Started }
 
 const text = {
   en: {
@@ -63,10 +64,10 @@ function readLocator(path: string): RespondentLocator | undefined {
   return token ? { token } : undefined
 }
 
-async function openPublished(started: Started, copy: ReturnType<typeof messages>): Promise<RuntimeState> {
+async function openPublished(started: Started, copy: ReturnType<typeof messages>, resumed = false): Promise<RuntimeState> {
   try {
-    return { kind: 'ready', started, form: await loadPublishedForm(started.bootstrap) }
-  } catch { return { kind: 'error', message: copy.fields } }
+    return { kind: 'ready', started, form: await loadPublishedForm(started.bootstrap, resumed) }
+  } catch { return { kind: 'error', message: copy.fields, ...(resumed && { resume: started }) } }
 }
 
 function proofLevel(): 'low' | 'high' | undefined {
@@ -119,7 +120,7 @@ export async function beginResumeForm(token: string): Promise<RuntimeState> {
     const started = await createRespondentClient().resume(token)
     window.history.replaceState(null, '', '/r')
     document.title = started.bootstrap.form.title
-    return openPublished(started, copy)
+    return openPublished(started, copy, true)
   } catch (error) {
     const status = error instanceof WrongformApiError ? error.status : 0
     if (status === 401 || status === 410) {
@@ -172,12 +173,15 @@ export function OpeningForm() {
 }
 
 export function SessionShell({ started }: { readonly started: Promise<RuntimeState> }) {
-  const result = use(started)
+  const [retry, setRetry] = useState<Promise<RuntimeState>>()
+  const result = use(retry ?? started)
   if (result.kind === 'error') {
     const Heading = document.getElementById('wf-runtime-heading') ? 'h2' : 'h1'
+    const resume = result.resume
     return <main className="mx-auto grid max-w-2xl gap-3 p-6">
       <Heading className="m-0 text-2xl font-semibold">{result.message}</Heading>
-      {result.retry !== false && <Button className="justify-self-start" onClick={() => window.location.reload()}>{messages().retry}</Button>}
+      {result.retry !== false && <Button className="justify-self-start"
+        onClick={() => resume ? setRetry(openPublished(resume, messages(), true)) : window.location.reload()}>{messages().retry}</Button>}
     </main>
   }
   return <OpenedRespondent startup={result} />

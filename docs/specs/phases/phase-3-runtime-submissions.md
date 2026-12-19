@@ -46,6 +46,8 @@ Gönderim de aynı atanmış hedefi kullanır. Yanıt, sıra sayacı, bağlantı
 
 Oturumdaki veri kümesi seçenekleri, eklenti seçenekleri ve uzak alan doğrulaması atanan yayını kullanır. Veri kümesi ve betikler hedeften, kuruluş ayarları ve eklenti yetkisi birincilden gelir. Bkz. [ADR 1004](../../adr/1004-route-published-respondent-contributions.md).
 
+Devam kanıtı değiştirildikten sonra eklentiye geçici erişim hatası alan dolduran, aynı tarayıcı belgesinde alanları yeniden açabilir. Yeniden deneme mevcut oturumu ve doğrulanmış yayın haritasını kullanır. [ADR 1599](../../adr/1599-retry-resumed-form-in-place.md)
+
 ```ts
 interface RuntimeBootstrap {
   session: { id: string; nowAnchor: string; timezone: string; locale: string; expiresAt: string }
@@ -205,6 +207,7 @@ interface InboxActionDef {
 - **Admin düzenlemesi:** `PATCH /submissions/:id { values }` → engine ile tam doğrulama (gönderildiği versiyonla), değişen anahtarlar `submission_events` (`edited`, `{ changes: [{ key, from, to }] }`, sensitive alanlarda değerler maskeli) + `submission.updated`. Bkz. [ADR 0453](../../adr/0453-admin-response-value-edit.md).
 - **Düzeltme isteği:** `submissions:edit` izni olan ekip üyesi özgün yanıta not ve alan listesi ekler. Yalnız gönderim sırasında doğrulanmış e-posta adresine, yedi gün içinde yeniden kullanılabilen bir kurtarma adresi ve en çok on dakika geçerli tek kullanımlık erişim kanıtı gönderilir. Özgün doğrulanmış alıcı süre dolduğunda aynı adresten yeni kanıt isteyebilir (ADR 1134). Alan listesi üst düzey veri anahtarlarını kullanır. `null`, formdaki düzenlenebilir alanların tamamını kapsar. Doğrulanmış değerler, erişim bağlantısı kilitleri ve ekler korunur. Başarılı düzeltme isteği aynı işlemde tamamlar ve `submission.updated` olayını dolduran aktörüyle yazar. Bkz. [ADR 0460](../../adr/0460-verified-correction-requests.md).
 - **Gönderim sonrası düzenleme penceresi:** `submit.editWindowHours`. Makbuzdaki düzenleme düğmesi kanıtı aynı kökenli form POST gövdesinde taşır. Önceden kaydedilmiş düzenleme bağlantıları mevcut süre ve yetki koşullarıyla çalışır. Bkz. [ADR 1191](../../adr/1191-open-receipt-editor-with-form-post.md).
+- **Düzenleme sırasında yeniden deneme:** Dolduranın geçerli düzenleme kanıtı sayfada kalır. İçe aktarmadan önce saptanan geçici yayın eklentisi hatasında düzenleyici aynı belge içinde yeniden açılır. [ADR 1599](../../adr/1599-retry-resumed-form-in-place.md)
 
 ### 2.9 Export'lar (`exports-core`)
 
@@ -467,7 +470,7 @@ interface ThemeTokens {
 
 ### P3-T02d — E-postayla devam
 - [x] Durum
-- Bağımlılık: P3-T02d1, P3-T02d2
+- Bağımlılık: P3-T02d1, P3-T02d2, P3-T02d4
 - Referans: §2.2, `07 §4.5`, ADR 0320
 - İş: Devam adresi ve aynı taslağın yeni oturum kanıtıyla açılması.
 
@@ -488,6 +491,15 @@ interface ThemeTokens {
 - İş: Bağlantı önizleme ve açık onay, mevcut taslak adımından doldurmaya devam.
 - Kabul kriterleri: GET ve HEAD kanıtı tüketmez. Açık onay ilk yayın ve taslağın geçerli adımını açar. Tüketilen kanıt adres çubuğundan çıkarılır. Süresi bitmiş bağlantı anlaşılır hata gösterir.
 - Doğrulama: 11 motor ve PostgreSQL/Chromium testi, 1.705 genel test ve SDK API raporu geçti.
+
+### P3-T02d4 — Devam edilen taslağı aynı oturumda yeniden aç
+
+- [x] Durum
+- Bağımlılık: P3-T02d2, P3-T03c1
+- Referans: §2.2, §2.3, `07 §4.5`, ADR 0320, ADR 1599
+- Dosyalar: dolduran oturumu, yayımlanmış modül yükleyicisi ve PostgreSQL tarayıcı provası
+- Kabul kriterleri: Tek kullanımlık bağlantı kabul edildikten sonra geçici eklenti hatası aynı belge içinde tekrar denenebilir. Modül erişilebilir olduğunda mevcut oturum, son adım ve doğrulanmış alanlar açılır. İkinci kanıt değişimi yapılmaz.
+- Doğrulama: Paketlenmiş Chromium ve PostgreSQL provasında iki geçici 503 sonrasında aynı belge son adımı, kayıtlı değerleri ve doğrulanmış e-postayı açtı. Kanıt bir kez değiştirildi, `/r` adresi korundu ve normal formun eklenti ön yüklemesi doğrulandı.
 
 ### P3-T02e — Dolduran doğrulama kodu
 - [x] Durum
@@ -1483,6 +1495,15 @@ interface ThemeTokens {
 - Dosyalar: not API'si, JS SDK, yanıt çekmecesi, çeviriler ve doğrulama senaryoları
 - Kabul kriterleri: Yorum izni olan kişi yanıt geçmişine metin notu ekleyebilir. Yeniden teslim tek not bırakır. Başka çalışma alanının yanıtı reddedilir. Not metni denetim olayında bulunmaz.
 - Doğrulama: 29 SDK ve PostgreSQL testi yorum iznini, çalışma alanını, çift isteği, revizyonu ve denetim verisini sınadı. Beş Chromium testi geçti. 390 piksel canlı Türkçe önizlemede aynı anahtarla tekrar gönderilen not tek kayıtta göründü ve Axe ihlali yoktu. `pnpm verify --maxWorkers=2` 2049 başarılı, 228 isteğe bağlı test atlandı.
+
+### P3-T09e — Dolduranın yanıt düzenleyicisini aynı sayfada yeniden aç
+
+- [x] Durum
+- Bağımlılık: P3-T09b2, P3-T02d4
+- Referans: §2.8, `07 §4.5`, ADR 0458, ADR 1599
+- Dosyalar: dolduran düzenleme sayfası ve PostgreSQL tarayıcı provası
+- Kabul kriterleri: Yayımlanmış eklenti geçici olarak erişilemiyorsa tekrar deneme mevcut düzenleme kanıtıyla aynı belgede açılır. Kullanıcı kayıtlı yanıtı görür ve düzenlemeyi kaydedebilir.
+- Doğrulama: Tarayıcı geçici 503 sonrasında aynı belgeyi açtı ve başlangıç değerleriyle düzenlemeyi kaydetti. Aynı kökenli POST, yayın CSP kapsamı ve doğrulanmış alanın kilidi sınandı.
 
 ### P3-T10 — Export'lar
 - [x] Durum

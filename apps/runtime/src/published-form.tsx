@@ -36,14 +36,22 @@ function lockedSchema(schema: FormSchema, keys: readonly string[]): FormSchema {
 
 export async function registerPublishedRuntime(plugins: RespondentBootstrap['registry']['plugins'],
   tenantScripts: RespondentBootstrap['registry']['tenantScripts'] = [],
-  tenantValidatorScripts: RespondentBootstrap['registry']['tenantValidatorScripts'] = []) {
+  tenantValidatorScripts: RespondentBootstrap['registry']['tenantValidatorScripts'] = [], checkAvailability = false) {
   const script = document.querySelector<HTMLScriptElement>('script[type="importmap"]')
   const map = importMap.parse(JSON.parse(script?.textContent ?? '{}'))
-  const entries = await Promise.all(plugins.map(async plugin => {
+  const modules = plugins.map(plugin => {
     const specifier = '@wrongform/plugin-' + plugin.id + '/runtime'
     if (map.imports[specifier] !== plugin.runtimeUrl || map.integrity[plugin.runtimeUrl] !== plugin.integrity) {
       throw new Error('The published runtime package is missing from this document')
     }
+    return { specifier, plugin }
+  })
+  if (checkAvailability) await Promise.all(modules.map(async ({ plugin }) => {
+    if (!(await fetch(plugin.runtimeUrl, {
+      method: 'HEAD', credentials: 'omit', cache: 'no-store', redirect: 'error',
+    })).ok) throw new Error('The published runtime package is unavailable')
+  }))
+  const entries = await Promise.all(modules.map(async ({ specifier, plugin }) => {
     const module: unknown = await import(/* @vite-ignore */ specifier)
     return { pluginId: plugin.id, setup: runtimeModule.parse(module).default }
   }))
@@ -86,9 +94,9 @@ function createPublishedForm(bootstrap: RespondentBootstrap, registry: Published
   return { schema, engine, fieldRegistry, locale, t, hasUnavailableFields, bootstrap, registry, remoteValidators, hasOptionSources }
 }
 
-export async function loadPublishedForm(bootstrap: RespondentBootstrap) {
+export async function loadPublishedForm(bootstrap: RespondentBootstrap, checkAvailability = false) {
   const { plugins, tenantScripts, tenantValidatorScripts } = bootstrap.registry
-  return createPublishedForm(bootstrap, await registerPublishedRuntime(plugins, tenantScripts, tenantValidatorScripts))
+  return createPublishedForm(bootstrap, await registerPublishedRuntime(plugins, tenantScripts, tenantValidatorScripts, checkAvailability))
 }
 
 export type PublishedForm = ReturnType<typeof createPublishedForm>
