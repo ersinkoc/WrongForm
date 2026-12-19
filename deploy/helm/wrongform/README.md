@@ -134,6 +134,17 @@ sh deploy/helm/check-renderer.sh wrongform-upgrade wrongform-renderer:candidate
 
 The preflight loads the local production renderer image and runs its bundled startup command in the chart's workload. It uses a temporary namespace with the restricted Pod Security Standard, waits for the sandboxed PDF and PNG startup checks, and cleans up the fixture. The `no usable sandbox` diagnostic means Chromium could not initialize its sandbox on the selected node. `RuntimeDefault` is supplied by the node's container runtime and can vary across environments. [Kubernetes seccomp reference](https://kubernetes.io/docs/reference/node/seccomp/) · [Renderer preflight decision](../../../docs/adr/1653-preflight-the-helm-renderer.md)
 
+To check the GitHub-hosted Linux runner, run **Helm renderer preflight**
+with the ID of a successful main CI push containing **wrongform-tested-images**.
+The workflow loads the verified archive and uses the chart at that commit.
+The job log records the renderer configuration and runtime details. The
+preflight covers renderer startup. The registry-digest upgrade and document
+journey run separately. [Hosted preflight decision](../../../docs/adr/1657-preflight-the-ci-renderer-on-hosted-kind.md)
+
+```sh
+gh workflow run helm-renderer-preflight.yml --ref main -f ci_run="$run_id"
+```
+
 Use the same renderer image for the full rehearsal.
 
 ```sh

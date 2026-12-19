@@ -1,0 +1,63 @@
+name: Helm renderer preflight
+
+on:
+  workflow_dispatch:
+    inputs:
+      ci_run:
+        description: Successful main push CI run with the tested image archive
+        type: string
+        required: true
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  renderer:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: ./.github/actions/setup-public-docker
+      - name: Download the tested image archive
+        id: source
+        shell: bash
+        env:
+          CI_RUN: ${{ inputs.ci_run }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          directory="$RUNNER_TEMP/wrongform-tested"
+          candidate=$(bash tooling/ci/download-tested-images.sh "$GITHUB_REPOSITORY" "$CI_RUN" "$directory")
+          printf 'candidate=%s\n' "$candidate" >> "$GITHUB_OUTPUT"
+      - name: Preflight the candidate renderer with Kind
+        shell: bash
+        env:
+          CI_RUN: ${{ inputs.ci_run }}
+          CANDIDATE: ${{ steps.source.outputs.candidate }}
+        run: |
+          directory="$RUNNER_TEMP/wrongform-tested"
+          report="$directory/rehearsal/wrongform-archive-rehearsal.json"
+          bash tooling/ci/load-tested-images.sh "$directory/images/wrongform-images.tar.gz" "$report" "$CANDIDATE" "$CI_RUN"
+          printf 'Source CI run %s, candidate %s, renderer configuration %s\n' \
+            "$CI_RUN" "$CANDIDATE" "$(jq -er '.configurationDigests.renderer' "$report")"
+          git checkout --detach "$CANDIDATE"
+
+          cluster="wrongform-renderer-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          cleanup() {
+            local status=$?
+            if ! kind delete cluster --name "$cluster"; then status=1; fi
+            exit "$status"
+          }
+          trap cleanup EXIT
+          trap 'exit 130' INT
+          trap 'exit 143' TERM
+          kind version
+          uname -r
+          kind create cluster --name "$cluster" --kubeconfig "$directory/kubeconfig" --wait 120s
+          kubectl --kubeconfig "$directory/kubeconfig" get nodes -o json |
+            jq -e '[.items[].status.nodeInfo | {architecture, kernelVersion, containerRuntimeVersion, kubeletVersion}]'
+          sh deploy/helm/check-renderer.sh "$cluster" wrongform-renderer:ci-distribution
