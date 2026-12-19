@@ -3029,13 +3029,14 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Doğrulama: Dört PostgreSQL 19 yedekleme testi geçti. Geri yüklenen sunucu bağımsız nesne kopyası eklenene kadar yetkili isteğe 404 döndürdü. Kopya sonrasında oturumsuz istek 401, yetkili istek özgün PDF baytları, SHA-256 ETag'i ve özel önbellek başlığıyla 200 aldı.
 
 ### P7-T16 — Güvenlik test paketi (çıkış kapısı)
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T01…P7-T15
 - Referans: §2.9
 - Dosyalar: `.github/workflows/ci.yml`, `tooling/security/*`, `docs/security/asvs.md`
 - İş: ZAP baseline, yetki matrisi fuzz'ı (OpenAPI'den otomatik), IDOR/CSRF/SSRF/dosya erişimi senaryoları, SBOM, imaj imzalama, ASVS kontrol listesi.
 - Kabul kriterleri: Yüksek ve orta seviye bulgu sıfır; fuzz'da tenant'lar arası tek bir başarılı erişim yok.
-- GitHub kanıtı: `6026cafb` koşusunun pasif raporu bir bilgilendirme kaydı ve sıfır orta veya yüksek bulgu içeriyor. Paketlenen 479 OpenAPI işleminin tamamına kanıt bağlandı. ASVS kapsamı ve açık maddeler ayrı olarak izleniyor. [Pasif rapor](https://github.com/ersinkoc/WrongForm/actions/runs/50215637400/artifacts/17190984780) · [Yetki kanıtı](https://github.com/ersinkoc/WrongForm/actions/runs/50215637400/artifacts/17192385925)
+- Doğrulama: `652b6933` ana dal koşusunun pasif taramasında bir bilgilendirme kaydı ve sıfır orta veya yüksek bulgu vardı. Üretim bağımlılığı taramasında bulgu çıkmadı. 480 paketli OpenAPI işleminin tamamı geçen yetki senaryosuna ve ilgili matrise bağlandı. İki kuruluş ve beş varsayılan rol için çalışan kapsam senaryoları kuruluşlar arası erişimi reddetti. CycloneDX envanteri ve imzalı uygulama/renderer arşivinin provası geçti. 1.0 adayı aynı denetimleri kendi commit'i üzerinde yeniden geçer. [Aday raporu](https://github.com/ersinkoc/WrongForm/actions/runs/50450411014/artifacts/17294565778) · [Yetki kanıtı](https://github.com/ersinkoc/WrongForm/actions/runs/50448460413/artifacts/17294079132) · [İmzalı arşiv provası](https://github.com/ersinkoc/WrongForm/actions/runs/50448460413/artifacts/17293489386)
+- ASVS değerlendirmeleri ve bilinen kapsam açıkları sürüm kontrol listesinde ayrı izlenir. [ASVS kontrol listesi](../../security/asvs.md#level-2-checklist)
 
 ### P7-T16a — Üretim bağımlılık envanterini CI'da üret
 - [x] Durum
@@ -5863,7 +5864,8 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 
 ## 4. Çıkış kapısı
 
-- [ ] P7-T16 güvenlik paketi temiz.
+- [x] P7-T16 güvenlik paketi temiz.
+- [ ] ASVS Seviye 2'de değerlendirme bekleyen maddeler için kanıt veya uygulanabilirlik kararı kaydedildi.
 - [x] Alan şifreleme taraması (P7-T06) temiz.
 - [x] Audit zinciri kurcalama testi (P7-T08) yeşil.
 - [x] OIDC, SAML ve SCIM E2E'leri yeşil.

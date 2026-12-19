@@ -26,6 +26,7 @@ const cyclonedx = v.object({ bomFormat: v.literal('CycloneDX'), specVersion: v.s
 export interface OfflineArchiveEvidence {
   readonly report?: unknown
   readonly sbom?: Buffer | null
+  readonly runtimeSbom?: Buffer | null
 }
 
 function matchesConfiguration(image: string, configuration: string, link: v.infer<typeof descriptorLink> | null | undefined) {
@@ -43,7 +44,7 @@ function matchesConfiguration(image: string, configuration: string, link: v.infe
 }
 
 export function verifyOfflineArchiveEvidence(input: OfflineArchiveEvidence | undefined, candidate: string, runId: number | undefined,
-  images: { readonly application: string; readonly renderer?: string } | undefined) {
+  images: { readonly application: string; readonly renderer?: string } | undefined, requireIdenticalSbom = false) {
   if (input?.report === undefined || input.sbom === undefined || !images?.renderer || runId === undefined) {
     return { state: 'missing' as const }
   }
@@ -60,6 +61,11 @@ export function verifyOfflineArchiveEvidence(input: OfflineArchiveEvidence | und
     if (createHash('sha256').update(input.sbom).digest('hex') !== report.sbomSha256 ||
         !cyclonedx.safeParse(JSON.parse(input.sbom.toString('utf8'))).success) return { state: 'invalid' as const }
   } catch { return { state: 'invalid' as const } }
+  if (requireIdenticalSbom) {
+    if (input.runtimeSbom === undefined) return { state: 'missing' as const }
+    if (input.runtimeSbom === null) return { state: 'invalid' as const }
+    if (!input.sbom.equals(input.runtimeSbom)) return { state: 'mismatch' as const }
+  }
   const { archiveSha256, sbomSha256, configurationDigests } = report
   return { state: 'passed' as const, archiveSha256, sbomSha256, configurationDigests }
 }

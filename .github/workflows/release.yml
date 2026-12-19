@@ -127,6 +127,9 @@ jobs:
             gh run download "$run_id" --repo "$GITHUB_REPOSITORY" \
               --name wrongform-archive-rehearsal --dir "$RUNNER_TEMP/archive" ||
               printf 'Offline archive rehearsal evidence unavailable in CI run %s.\n' "$run_id"
+            gh run download "$run_id" --repo "$GITHUB_REPOSITORY" \
+              --name wrongform-runtime-sbom --dir "$RUNNER_TEMP/archive/runtime-sbom" ||
+              printf 'Runtime SBOM unavailable in CI run %s.\n' "$run_id"
             for name in wrongform-runtime-quality wrongform-engine-timing wrongform-submission-latency \
               wrongform-automatic-pdf-latency wrongform-packaged-accessibility wrongform-packaged-localization; do
               gh run download "$run_id" --repo "$GITHUB_REPOSITORY" --name "$name" --dir "$RUNNER_TEMP/quality" ||

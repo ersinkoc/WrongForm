@@ -64,3 +64,16 @@ test('requires complete evidence and rejects changes to either artifact', () => 
   expect(verifyOfflineArchiveEvidence({ report: { ...report, configurationDigests: { application: digest('3'),
     renderer: digest('3') } }, sbom }, candidate, 7, images)).toEqual({ state: 'invalid' })
 })
+
+test('requires the standalone CI inventory to be the exact signed inventory for current candidates', () => {
+  expect(verifyOfflineArchiveEvidence({ report, sbom, runtimeSbom: Buffer.from(sbom) }, candidate, 7, images, true))
+    .toMatchObject({ state: 'passed', sbomSha256: report.sbomSha256 })
+  expect(verifyOfflineArchiveEvidence({ report, sbom }, candidate, 7, images, true)).toEqual({ state: 'missing' })
+  expect(verifyOfflineArchiveEvidence({ report, sbom, runtimeSbom: null }, candidate, 7, images, true))
+    .toEqual({ state: 'invalid' })
+  const runtimeSbom = Buffer.from(sbom.toString('utf8').trim())
+  expect(verifyOfflineArchiveEvidence({ report, sbom, runtimeSbom }, candidate, 7, images, true))
+    .toEqual({ state: 'mismatch' })
+  expect(verifyOfflineArchiveEvidence({ report, sbom, runtimeSbom }, candidate, 7, images))
+    .toMatchObject({ state: 'passed' })
+})

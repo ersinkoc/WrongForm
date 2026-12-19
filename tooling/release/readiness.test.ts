@@ -215,6 +215,18 @@ describe('release candidate readiness', () => {
       configurationDigests: { ...images, application: 'sha256:' + 'd'.repeat(64) } } }
     expect(auditArchive(differentArchive)).toMatchObject({ sourceAndCiPassed: false, offlineArchive: { state: 'mismatch' } })
   })
+
+  it('applies the standalone SBOM requirement from the selected candidate spec', () => {
+    const features = phase8 + '\n### P8-T16r1 — Sign the published inventory\n- [x] Durum\n'
+    const inspect = (archive: typeof offlineArchiveEvidence & { runtimeSbom?: Buffer }) =>
+      audit(undefined, undefined, features, undefined, undefined, undefined, undefined,
+        undefined, undefined, undefined, undefined, undefined, archive)
+    expect(inspect(offlineArchiveEvidence)).toMatchObject({ sourceAndCiPassed: false, offlineArchive: { state: 'missing' } })
+    expect(inspect({ ...offlineArchiveEvidence, runtimeSbom: Buffer.from(archiveSbom.toString('utf8').trim()) }))
+      .toMatchObject({ sourceAndCiPassed: false, offlineArchive: { state: 'mismatch' } })
+    expect(inspect({ ...offlineArchiveEvidence, runtimeSbom: Buffer.from(archiveSbom) }))
+      .toMatchObject({ sourceAndCiPassed: true, offlineArchive: { state: 'passed' } })
+  })
   const capacityRun = { ...run, id: 104, head_sha: 'b'.repeat(40), event: 'workflow_dispatch',
     path: '.github/workflows/installation-capacity.yml' }
   const measurement = { mode: 'full', status: 'measured', headSha: candidate, sourceClean: true,

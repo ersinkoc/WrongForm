@@ -255,8 +255,8 @@ export function inspectReadiness(input: ReadinessInput) {
   const desktopSafari = checkDesktopSafari(candidate, runId, input.desktopSafariReports)
   const nativeIos = checkNativeIos(candidate, repository, input.nativeIos)
   const sdk = verifySdkEvidence(input.sdkDirectory, candidate, runId)
-  const [reflowTask, signingTask, portableImageTask, submissionCohort, accessibilityArchive] =
-    tasks(input.phase8, ['P8-T16ag', 'P8-T07p', 'P8-T16aj', 'P8-T16ao', 'P8-T16at'])
+  const [reflowTask, signingTask, portableImageTask, submissionCohort, accessibilityArchive, identicalSbom] =
+    tasks(input.phase8, ['P8-T16ag', 'P8-T07p', 'P8-T16aj', 'P8-T16ao', 'P8-T16at', 'P8-T16r1'])
   const quality = verifyQualityEvidence(input.qualityDirectory, candidate, runId, {
     requireReflow: reflowTask?.state === 'passed', requirePackagedSigning: signingTask?.state === 'passed',
     requireSubmissionCohort: submissionCohort?.state === 'passed',
@@ -267,7 +267,8 @@ export function inspectReadiness(input: ReadinessInput) {
     input.qualityDirectory && loadEvidence(join(input.qualityDirectory, 'wrongform-native-firefox.json')),
     quality.checks.pdf, { candidate, runId, requireArchive: portableImageTask?.state === 'passed' },
   )
-  const offlineArchive = verifyOfflineArchiveEvidence(input.offlineArchiveEvidence, candidate, runId, quality.checks.pdf.images)
+  const offlineArchive = verifyOfflineArchiveEvidence(input.offlineArchiveEvidence, candidate, runId, quality.checks.pdf.images,
+    identicalSbom?.state === 'passed')
   const securityReports = verifySecurityEvidence(input.candidateSecurityReports, candidate, runId)
   const { pades, manualAcceptance } = checkOperatorEvidence(input.manualEvidence, candidate, runId, input.padesDirectory)
   const plugins = checkPlugins(candidate, repository, input.pluginEvidence)
@@ -413,6 +414,7 @@ function main(args: readonly string[]) {
   const pluginRun = requestedRun(pluginRunPath)
   const iosRun = requestedRun(iosRunPath)
   const archiveSbom = archiveDirectory ? loadEvidenceBytes(join(archiveDirectory, 'wrongform-runtime.cdx.json')) : undefined
+  const runtimeSbom = archiveDirectory ? loadEvidenceBytes(join(archiveDirectory, 'runtime-sbom', 'wrongform-runtime.cdx.json')) : undefined
   const report = inspectReadiness({
     candidate, repository, response: JSON.parse(readFileSync(runsPath, 'utf8')),
     phase7: spec('phase-7-enterprise.md'), phase8: spec('phase-8-ecosystem.md'),
@@ -441,7 +443,7 @@ function main(args: readonly string[]) {
         image: loadEvidenceBytes(join(helmDirectory, 'wrongform-application-digest.txt')) },
     } }),
     ...(archiveDirectory && { offlineArchiveEvidence: { report: loadEvidence(join(archiveDirectory, 'wrongform-archive-rehearsal.json')),
-      ...(archiveSbom !== undefined && { sbom: archiveSbom }) } }),
+      ...(archiveSbom !== undefined && { sbom: archiveSbom }), ...(runtimeSbom !== undefined && { runtimeSbom }) } }),
   })
   if (reportPath) writeFileSync(reportPath, JSON.stringify(report, null, 2) + '\n')
   process.stdout.write(markdownReport(report))
