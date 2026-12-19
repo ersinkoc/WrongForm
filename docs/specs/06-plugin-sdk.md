@@ -488,7 +488,7 @@ Cephe (facade) arayüzleri ilgili fazın tasarım bölümünde tanımlanır. Tü
 
 `ctx.http.route` setup sırasında `httpRoutes` katkısı ve kurulumda onaylanmış `http:routes` izniyle çağrılır. Yol eklentinin önekine göre yereldir ve `/` ile başlar. Sabit bileşenler URL'nin ayrılmamış karakterlerini, dinamik bileşenler `{name}` biçimini kullanır. Her parametre adı tekil olmalıdır. `bodySchema` verildiğinde işleyiciye vld ayrıştırma çıktısı iletilir. Şemasız işleyicinin `body` değeri `undefined` olur. İstek bağlamı çözülmüş tenant'ı, parametreleri ve iptal sinyalini taşır. Eklenti gövde okunurken durursa eski şema ve işleyici çalıştırılmaz.
 
-`bodySchema` kullanan HTTP rotalarında geçersiz UTF-8, şema ve işleyici çalıştırılmadan `400 http.invalid_json` döner. Bkz. [HTTP API §2](07-api.md#2-ortak-kurallar).
+`bodySchema` kullanan HTTP rotalarında geçersiz UTF-8, şema ve işleyici çalıştırılmadan `400 http.invalid_json` döner. Aynı okuyucu JSON gövdesini 1 MiB ile sınırlar ve fazlası için `413 http.body_too_large` döner. Şemasız rotaların ham gövde sözleşmesi devam eder. Bkz. [HTTP API §2](07-api.md#2-ortak-kurallar).
 
 Yerleşik MCP eklentisinin `mcp.streamable-http` servisi `McpTransport` tipini uygular. Sunucu yalnız MCP başlıklarını, boyut sınırı olan gövde okuyucusunu ve geçerli API anahtarının kullanabileceği işlemleri verir. `McpRequestServices.listForms` varsa mevcut form erişim politikasıyla sayfalanmış üstveri döner. Bkz. [ADR 1383](../adr/1383-mcp-transport.md).
 

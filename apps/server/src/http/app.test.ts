@@ -3,6 +3,7 @@ import { WfError, problemDetailsSchema } from '@wrongform/kernel'
 import { describe, expect, it, vi } from 'vitest'
 import { createHttpApp } from './app.js'
 import { jsonBodyRoute, jsonResponse } from './json.js'
+import { startHttpListener } from './listener.js'
 import type { HttpRoute } from './route.js'
 import type { HttpSecurityOptions } from './security.js'
 
@@ -350,12 +351,12 @@ describe('system HTTP application', () => {
     expect(handler).toHaveBeenCalledTimes(1)
   })
 
-  it('passes JSON booleans and numbers to the route without coercing strings', async () => {
+  it('validates JSON field types and enforces the default body limit', async () => {
     const body = v.strictObject({ enabled: v.boolean(), quantity: v.number() })
     const handler = vi.fn((_event: unknown, value: v.infer<typeof body>) => jsonResponse(value))
     const route = jsonBodyRoute({
       method: 'post', path: '/api/v1/typed-fixture', operationId: 'createTypedFixture', summary: 'Create a typed fixture',
-      body, maxBodyBytes: 1024, responses: { 200: { description: 'Typed fixture', schema: body } },
+      body, responses: { 200: { description: 'Typed fixture', schema: body } },
     }, handler)
     const app = createHttpApp({
       version: '0.4.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true }, routes: [route],
@@ -372,7 +373,41 @@ describe('system HTTP application', () => {
       expect(rejected.status).toBe(422)
       expect(await rejected.json()).toMatchObject({ code: 'validation.failed', issues: [{ path: [field] }] })
     }
-    expect(handler).toHaveBeenCalledTimes(1)
+    const unknownField = await submit({ ...valid, format: 'sample' })
+    expect(unknownField.status).toBe(422)
+    const encoded = JSON.stringify(valid).padEnd(1_048_576)
+    const headers = { 'content-type': 'application/json' }
+    const atLimit = await app.fetch(makeRequest('/api/v1/typed-fixture', { method: 'POST', headers, body: encoded }))
+    expect(atLimit.status).toBe(200)
+    expect(await atLimit.json()).toEqual(valid)
+
+    const chunks = [Buffer.from(encoded), Buffer.from(' ')]
+    const cancel = vi.fn()
+    const oversizedBody = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        const chunk = chunks.shift()
+        if (chunk) controller.enqueue(chunk)
+        else controller.close()
+      },
+      cancel,
+    }, { highWaterMark: 0 })
+    const init = { method: 'POST', headers, body: oversizedBody, duplex: 'half' } as const
+    const oversized = await app.fetch(makeRequest('/api/v1/typed-fixture', init))
+    expect(oversized.status).toBe(413)
+    expect(await oversized.json()).toMatchObject({ code: 'http.body_too_large' })
+    expect(cancel).toHaveBeenCalledOnce()
+    expect(handler).toHaveBeenCalledTimes(2)
+
+    const listener = await startHttpListener({ app, hostname: '127.0.0.1', port: 0 })
+    try {
+      const url = `http://127.0.0.1:${listener.address.port}/api/v1/typed-fixture`
+      const rejected = await fetch(url, { method: 'POST', headers, body: encoded + ' ' })
+      expect(rejected.status).toBe(413)
+      expect(await rejected.json()).toMatchObject({ code: 'http.body_too_large' })
+      const next = await fetch(url, { method: 'POST', headers, body: JSON.stringify(valid) })
+      expect(next.status).toBe(200)
+      expect(await next.json()).toEqual(valid)
+    } finally { await listener.stop() }
   })
 
   it.each([

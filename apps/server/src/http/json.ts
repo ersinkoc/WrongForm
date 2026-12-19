@@ -29,14 +29,14 @@ export async function readLimitedText(request: Request, maxBytes: number, decode
   return text + decoder.decode()
 }
 
-export async function readJsonPayload(request: Request, maxBytes?: number): Promise<unknown> {
+export async function readJsonPayload(request: Request, maxBytes = 1_048_576): Promise<unknown> {
   const mediaType = request.headers.get('content-type')?.split(';', 1)[0]?.trim().toLowerCase()
   if (!mediaType || !/^application\/(?:json|[a-z0-9!#$&^_.+-]+\+json)$/.test(mediaType)) {
     throw new WfError('http.unsupported_media_type', 'Expected an application/json request')
   }
   try {
     const decoder = new TextDecoder('utf-8', { fatal: true })
-    return JSON.parse(await readLimitedText(request, maxBytes ?? Infinity, decoder))
+    return JSON.parse(await readLimitedText(request, maxBytes, decoder))
   } catch (error) {
     if (error instanceof WfError) throw error
     throw new WfError('http.invalid_json', 'The JSON request body is malformed')

@@ -5908,6 +5908,15 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Yedekleme ve geri yükleme boşluk içeren bir arşiv yoluyla gerçek PostgreSQL araçlarında geçer. PDF sayfa ve çözünürlük işleme provası Poppler ile geçer. İki yüzeyin sabit programları ve ayrı argümanları kanıtta kayıtlıdır.
 - Doğrulama: PostgreSQL 19 üzerinde boşluklu arşiv yoluyla gerçek yedekleme ve geri yükleme dahil üç test geçti. Chromium ve Poppler ile iki PDF tarama testi geçti.
 
+### P7-T16jg — Ortak JSON okuyucusunda varsayılan bayt sınırı uygula
+
+- [x] Durum
+- Bağımlılık: P7-T16ja, P7-T16je
+- Referans: §2.9, `06`, `07 §2`, ADR 1170, ADR 1640, ASVS 1.3.3 ve 1.5.2
+- Dosyalar: ortak JSON okuyucusu, çekirdek HTTP ve şemalı eklenti rotası testleri, ASVS kanıtı
+- Kabul kriterleri: Varsayılan 1 MiB sınırında geçerli JSON işlenir. Sınır aşıldığında akış iptal edilir ve 413 döner. Çekirdek ve şemalı eklenti rotaları bu sınırı kullanır. Rotanın açık sınırı kendi değerini korur ve şema dışı veriler işleyiciye ulaşmaz.
+- Doğrulama: Düzeltme öncesi iki rota sınır üstü JSON'a 200 döndürdü. Düzeltme sonrası iki rota 413 döndürdü, akış iptali doğrulandı ve sınırdaki geçerli istekler geçti. Gerçek Node dinleyicisi 413'ten sonra yeni geçerli isteği işledi. HTTP ve ASVS envanteri için 57 hedefli test geçti.
+
 ## 4. Çıkış kapısı
 
 - [x] P7-T16 güvenlik paketi temiz.
