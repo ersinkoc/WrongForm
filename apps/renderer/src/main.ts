@@ -85,8 +85,11 @@ async function start() {
     })
     process.once('SIGINT', stop)
     process.once('SIGTERM', stop)
-  } catch {
-    process.stderr.write(`PDF renderer could not complete ${startupStage}.\n`)
+  } catch (error) {
+    const unusableSandbox = startupStage === 'Chromium sandbox startup'
+      && error instanceof Error && error.message.includes('No usable sandbox!')
+    process.stderr.write(unusableSandbox ? 'PDF renderer could not start because Chromium found no usable sandbox.\n'
+      : `PDF renderer could not complete ${startupStage}.\n`)
     process.exitCode = 1
     await launchedBrowser?.close().catch(() => {})
   }

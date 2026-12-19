@@ -58,6 +58,18 @@ test('requires a single PNG before listening', async () => {
   expect(process.stderr.write).toHaveBeenCalledExactlyOnceWith('PDF renderer could not complete Poppler raster self-check.\n')
 })
 
+test.each([
+  ['Browser logs:\n[err] No usable sandbox! sensitive startup details', 'PDF renderer could not start because Chromium found no usable sandbox.\n'],
+  ['Chromium executable not found at a private path', 'PDF renderer could not complete Chromium sandbox startup.\n'],
+])('logs a fixed launch diagnostic without opening the listener', async (message, diagnostic) => {
+  launch.mockRejectedValue(new Error(message))
+  await import('../src/main.js')
+  expect(launch).toHaveBeenCalledWith(expect.objectContaining({ chromiumSandbox: true }))
+  expect(serve).not.toHaveBeenCalled()
+  expect(process.exitCode).toBe(1)
+  expect(process.stderr.write).toHaveBeenCalledExactlyOnceWith(diagnostic)
+})
+
 test('opens the listener after the sandboxed PDF and raster checks', async () => {
   await import('../src/main.js')
   expect(launch).toHaveBeenCalledWith(expect.objectContaining({ chromiumSandbox: true }))

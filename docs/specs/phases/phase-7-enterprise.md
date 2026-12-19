@@ -3002,6 +3002,15 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Belge provası renderer dağıtımının hazır olmasını en fazla 75 saniye bekler. API kesintisizlik ölçümü renderer beklemesini içermez. Zaman aşımında renderer günlüğünden yalnız bilinen sabit aşama satırları alınır. Belge istekleri teşhis için ayrı ayrı yürütülür. Başlangıç başarısızsa çıkış kanıtı oluşmaz. Renderer'sız prova aynı akışı korur.
 - Doğrulama: Kind'da kesintisizlik ölçümü renderer beklerken tamamlandı ve belge istekleri bekledi. Zaman aşımı Chromium sandbox başlangıç aşamasını kaydetti. Önizleme 503, belge isteği 202 döndü ve iş başarısız tamamlandı. Başarılı sürüm kanıtı üretilmedi. Renderer'sız Kind yükseltmesi 384 isteği hatasız işledi. Aynı renderer imajı geçici Compose HTTPS provasında PDF ve PNG üretti. 27 hedefli test, Helm lint ve ağ denetimi geçti.
 
+### P7-T14hg — Helm renderer'ını yükseltmeden önce sına
+
+- [x] Durum
+- Bağımlılık: P7-T14hf, P4-T01e
+- Referans: §2.8, Faz 4 §2.2, ADR 1615, ADR 1645, ADR 1653
+- Dosyalar: renderer başlangıç tanısı, bağımsız Kind ön kontrolü, Helm provası ve kurulum kılavuzu
+- Kabul kriterleri: Ön kontrol seçilen üretim imajını kendi başlangıç komutuyla ve geçici kısıtlı namespace içinde chart'ın gerçek renderer şablonuyla çalıştırır. Başlangıç komutu değiştirilmiş test imajı reddedilir. Uygulama ve PostgreSQL kurulmadan renderer hazırlığı doğrulanır. Chromium'un kullanılabilir sandbox bulamaması tek sabit satırla bildirilir. Diğer başlangıç hataları mevcut aşamayı verir. Ham tarayıcı hatası günlüğe girmez. Yükseltme provası aynı tanı satırlarını gösterir ve ön kontrol çıkış kanıtı yerine geçmez.
+- Doğrulama: Düzeltme öncesi sandbox reddi genel aşama mesajına dönüyordu. Sonrasında 36 renderer ve Helm sınaması ile chart lint geçti. Ön kontrol, başlangıç komutu değiştirilmiş imajı kaynağa dokunmadan reddetti. Üretim başlangıç komutunu kullanan yerel prova imajı Kind'da sabit sandbox tanısıyla başarısız oldu, geçici namespace silindi. Aynı imaj mevcut onaylı Compose provasında 101 PDF ve bir PNG üretti. Helm belge kabulü P7-T14h kapsamında açık.
+
 ### P7-T15 — Yedekleme ve geri yükleme
 - [x] Durum
 - Bağımlılık: P7-T08

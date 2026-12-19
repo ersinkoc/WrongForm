@@ -126,6 +126,16 @@ Before and after the upgrade, the rehearsal checks that API and worker pods moun
 
 For the split-workload document rehearsal, load a renderer image into Docker and provide it as the fourth argument. Run this mode on a single-node Kind cluster with a default storage class so the API and worker can share the fixture's volume. The runtime on that node must support the renderer image's Chromium sandbox.
 
+Use the renderer preflight to check that cluster and image before the full rehearsal.
+
+```sh
+sh deploy/helm/check-renderer.sh wrongform-upgrade wrongform-renderer:candidate
+```
+
+The preflight loads the local production renderer image and runs its bundled startup command in the chart's workload. It uses a temporary namespace with the restricted Pod Security Standard, waits for the sandboxed PDF and PNG startup checks, and cleans up the fixture. The `no usable sandbox` diagnostic means Chromium could not initialize its sandbox on the selected node. `RuntimeDefault` is supplied by the node's container runtime and can vary across environments. [Kubernetes seccomp reference](https://kubernetes.io/docs/reference/node/seccomp/) · [Renderer preflight decision](../../../docs/adr/1653-preflight-the-helm-renderer.md)
+
+Use the same renderer image for the full rehearsal.
+
 ```sh
 sh deploy/helm/check-upgrade.sh wrongform-upgrade \
   wrongform:previous wrongform:candidate wrongform-renderer:candidate
