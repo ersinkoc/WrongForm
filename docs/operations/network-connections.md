@@ -27,6 +27,8 @@ OIDC discovery and token exchange are server-initiated. SAML sign-on redirects a
 
 ## Outbound destinations
 
+The shared HTTP transport accepts HTTP and HTTPS, checks the host against the calling component's allowlist and connects to an approved resolved address. Redirects require explicit opt-in and each new destination is checked. Port and path restrictions belong to the calling integration. The dedicated PDF renderer and Ollama transports use an installation origin, fixed API paths and no redirects. [Outbound request evidence](../adr/1643-record-outbound-request-allowlist-evidence.md)
+
 | Feature | Destination and selection |
 | --- | --- |
 | DNS | The system resolver serves host lookups. Custom-domain verification reads TXT from `_wrongform-verify.<hostname>`. The hostname comes from the organization's domain settings. |

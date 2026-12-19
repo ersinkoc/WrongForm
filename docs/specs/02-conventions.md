@@ -209,6 +209,7 @@ Tercih sırası: (1) @oxog paketi, (2) kendi kodumuz / platform API'si, (3) aşa
 
 ## 11. Güvenlik konvansiyonları
 
+- PostgreSQL sorgularında istekten ve kayıtlı şemadan gelen veri değerleri `SqlExecutor.query` çağrısında `$n` yer tutucularına ayrı bağlanır. Sorgu yapısı uygulamanın sabit kolon, işlem ve sıralama seçeneklerinden üretilir. [ADR 1642](../adr/1642-verify-postgres-query-parameters.md)
 - JavaScript ve TypeScript eşitlik karşılaştırmaları `===` veya `!==` kullanır. `== null` ve `!= null` birlikte `null` ve `undefined` denetimi için geçerlidir. WFX eşitliği kendi tip kurallarını uygular. Bkz. [ADR 1638](../adr/1638-enforce-type-safe-equality-in-application-code.md).
 - WFX ifadeleri ifade motorunda, tenant betikleri QuickJS-WASM konuğunda çalışır. Ortak lint kuralları ana süreçte doğrudan `eval`, `Function`, metin alan zamanlayıcılar ve Node VM modülü yüklemelerini reddeder. Bkz. [ADR 1635](../adr/1635-enforce-host-code-evaluation-boundary.md).
 - Parolalar: Node `crypto.scrypt` (N=2^15, r=8), 16 bayt salt.

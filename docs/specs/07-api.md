@@ -556,7 +556,7 @@ Birincil iş görünümü platform ve kuruluş yönetimi teslimatlarını ve ort
 
 | Metot ve yol | İzin | Açıklama |
 | --- | --- | --- |
-| `GET /api/v1/forms` | `forms:read` | `?workspaceId&status&q` |
+| `GET /api/v1/forms` | `forms:read` | `?workspaceId&status&q`. `q` değeri, başlık ve slug içinde büyük-küçük harf duyarsız, düz metin olarak aranır. |
 | `POST /api/v1/forms` | `forms:create` | `{ title, workspaceId, from?: { templateId } \| { blank: true } \| { importSchema } \| { aiProposal } \| { digitizeJobId } }` |
 | `GET /api/v1/forms/workspace-options` | `forms:create` | Etkin hedef çalışma alanları `{ items: [{ id, name }], nextCursor }` |
 | `GET /api/v1/forms/readable-workspaces` | `forms:read` | Okunabilir etkin konumlar `{ items: [{ id, name, parentId }], nextCursor }` |

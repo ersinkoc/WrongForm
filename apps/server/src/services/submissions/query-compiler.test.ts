@@ -74,7 +74,7 @@ test('applies the SQL deadline on the supplied transaction', async () => {
 })
 
 test('keeps form keys and comparison text in parameter values', () => {
-  const values = fc.stringMatching(/^[A-Za-z0-9 _%!-]{1,60}$/)
+  const values = fc.stringMatching(/^[A-Za-z0-9 çİı_'"%!-]{1,60}$/u)
   fc.assert(fc.property(values, title => {
     const query = compile({ filter: { field: 'values.title', op: 'eq', value: title } })
     expect(query.where).toBe(compile({ filter: { field: 'values.title', op: 'eq', value: '' } }).where)

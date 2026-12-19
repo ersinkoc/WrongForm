@@ -122,7 +122,8 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('manages forms through 
       expect(first.slug).not.toBe(second.slug)
       expect((await create(payload, 'first-form')).id).toBe(first.id)
       expect((await request('', { method: 'POST', body: { ...payload, title: 'Different' }, key: 'first-form' })).status).toBe(409)
-      const secret = await create({ title: 'Unlisted', workspaceId: hidden })
+      const literalTitle = "O'Brien 100%_2026"
+      const secret = await create({ title: literalTitle, workspaceId: hidden })
       expect((await request('/' + secret.id, { session: editorSession })).status).toBe(403)
       expect((await request('?workspaceId=' + hidden, { session: editorSession })).status).toBe(403)
       const visibleList = await request('?status=draft&limit=1&q=Ba%C5%9Fvurusu', { session: editorSession })
@@ -132,7 +133,10 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('manages forms through 
       expect(await invalidSearch.json()).toMatchObject({ code: 'validation.failed', issues: [{ path: ['query'], code: 'invalid_encoding' }] })
       expect((await request('', { method: 'POST', session: editorSession, body: { title: 'Denied', workspaceId: hidden } })).status).toBe(403)
       expect((await request('', { method: 'POST', body: { title: 'Foreign', workspaceId: foreign } })).status).toBe(404)
-      const allowedEditor = await readForm(await request('', { method: 'POST', body: { title: 'Inherited permission', workspaceId: child }, session: editorSession }))
+      const allowedEditor = await readForm(await request('', { method: 'POST', body: { title: literalTitle, workspaceId: child }, session: editorSession }))
+      const literalSearch = await request('?' + new URLSearchParams({ q: "o'brien 100%_" }), { session: editorSession })
+      expect(literalSearch.status).toBe(200)
+      expect(await literalSearch.json()).toMatchObject({ items: [{ id: allowedEditor.id, title: literalTitle }], nextCursor: null })
       expect((await request('/' + allowedEditor.id, { method: 'DELETE', session: editorSession, etag: allowedEditor.etag })).status).toBe(403)
 
       const path = '/' + first.id

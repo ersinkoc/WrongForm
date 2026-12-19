@@ -162,6 +162,7 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - OWASP ASVS L2 kontrol listesi `docs/security/asvs.md` olarak tutulur. Uygulanabilirlik kararları gerekçe ve yerel kanıt bağlantısıyla kaydedilir. Paketlenen protokol veya roller değiştiğinde karar yeniden incelenir. Bkz. [ADR 1171](../../adr/1171-record-asvs-applicability.md).
 - Yerleşik veri akışları genel, gizli ve kısıtlı veri sınıflarıyla belgelenir. Kodlanmış değerler ve kopyalar okunabilir içeriğe göre sınıflandırılır. Depolama, erişim, bütünlük, saklama, log ve bağımsız dağıtım sorumlulukları sürüm kanıtında izlenir. [Veri koruma envanteri](../../security/data-protection.md) · [ADR 1187](../../adr/1187-document-data-protection-levels-and-evidence.md)
 - Paketlenen dağıtımın gelen bağlantıları, iç servisleri ve yapılandırılabilir dış hedefleri ağ envanterinde yer alır. Eklenti ağ izinleri dağıtım kilidiyle doğrulanır. [Ağ envanteri](../../operations/network-connections.md) · [ADR 1153](../../adr/1153-document-deployment-network-boundaries.md)
+- ASVS çıkış denetimi ortak HTTP taşımasının protokol, host ve IP kurallarını kaydeder. Ollama ve PDF renderer taşımasının kurulum origin'i ve sabit yolları ayrıca sınanır. [ADR 1643](../../adr/1643-record-outbound-request-allowlist-evidence.md)
 - Helm kurulumunda API ve işçi için ayrı giden bağlantı izin listeleri etkinleştirilebilir. Seçim sürüm ve bileşen etiketleriyle yapılır. [ADR 1154](../../adr/1154-limit-helm-application-egress.md)
 - Paketlenen Caddy dağıtımı, ana HTTPS hostunun alt alanlarına HSTS yayılımını kurulum yöneticisinin açık ayarıyla etkinleştirir. Ayar yalnız HTTPS üzerinden hizmet veren alt alan ağacında kullanılır. Bkz. [ADR 1125](../../adr/1125-verify-primary-host-hsts-inheritance.md).
 - Paketlenen Caddy, açık HTTP bağlantılarında yalnız GET/HEAD HTML belge yollarını HTTPS'ye yönlendirir. Diğer istekler uygulamaya iletilmeden reddedilir. [ADR 1156](../../adr/1156-reject-cleartext-api-at-caddy.md)
@@ -5917,10 +5918,37 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Varsayılan 1 MiB sınırında geçerli JSON işlenir. Sınır aşıldığında akış iptal edilir ve 413 döner. Çekirdek ve şemalı eklenti rotaları bu sınırı kullanır. Rotanın açık sınırı kendi değerini korur ve şema dışı veriler işleyiciye ulaşmaz.
 - Doğrulama: Düzeltme öncesi iki rota sınır üstü JSON'a 200 döndürdü. Düzeltme sonrası iki rota 413 döndürdü, akış iptali doğrulandı ve sınırdaki geçerli istekler geçti. Gerçek Node dinleyicisi 413'ten sonra yeni geçerli isteği işledi. HTTP ve ASVS envanteri için 57 hedefli test geçti.
 
+### P7-T16jh — PostgreSQL arama ve filtre parametrelerini doğrula
+
+- [x] Durum
+- Bağımlılık: P7-T16jb, P7-T16jd
+- Referans: §2.9, `02 §11`, `07 §4.4`, ADR 1642, ASVS 1.2.4
+- Dosyalar: PostgreSQL form ve kayıtlı görünüm entegrasyonları, sorgu derleyici testi ve ASVS kanıtı
+- Kabul kriterleri: Form araması kesme işareti ve noktalama içeren başlığı metin olarak eşleştirir ve gizli çalışma alanını dışarıda tutar. Yanıt filtresi noktalama içeren etiketi tam değer olarak eşleştirir. Karşılaştırma değerleri değiştiğinde sorgu metni değişmez. Gerçek PostgreSQL ve birim testleri geçer.
+- Doğrulama: Form ve yanıt uçları gerçek PostgreSQL üzerinde kesme işareti, yüzde ve alt çizgi içeren değerleri eşleştirdi. Form araması aynı başlıklı gizli formu dışarıda bıraktı. Sorgu derleyicisi noktalama ve Türkçe karakter içeren karşılaştırma değerlerini ayrı bağladı. Üç dosyada 14 sınama geçti.
+
+### P7-T16ji — Giden HTTP isteklerinin hedef kurallarını doğrula
+
+- [x] Durum
+- Bağımlılık: P7-T16jd, P7-T16jh
+- Referans: §2.9, `02 §11`, ADR 0477, ADR 0582, ADR 1643, ASVS 1.3.6
+- Dosyalar: ASVS kanıtı, ağ envanteri ve taşıma testleri
+- Kabul kriterleri: Ortak taşıma izin verilmeyen host veya IP için bağlantı açmaz. Yönlendirme izni verilen çağrıda yeni hedef yeniden denetlenir. PDF renderer ve Ollama testleri kurulum origin'ine bağlı sabit yolları doğrular. Ortak host kuralı ve bütünleşime özgü origin ve yol kuralları ağ envanterinde açıklanır.
+- Doğrulama: Ortak taşıma, PDF renderer ve Ollama için 22 hedefli test geçti. ASVS envanterinde diğer giden isteklerin port ve yol denetimi açık tutuldu.
+
+### P7-T16jj — XPath ve bellek sınırlarının kapsamını kaydet
+
+- [x] Durum
+- Bağımlılık: P7-T02ib, P7-T10a2, P7-T16ji
+- Referans: §2.9, ADR 1636, ADR 1644, ASVS 1.2.7 ve 1.4.1
+- Dosyalar: ASVS kanıtı, SAML ve sandbox sınamaları
+- Kabul kriterleri: Birinci parti SAML XML okuma biçimi ve XPath kullanan kilitli bağımlılık zinciri kaydedilir. Konuk bellek ve yığın sınırları ile yerel bağımlılıkların ayrı kanıt gereksinimi belgelenir. İlgili SAML ve sandbox testleri geçer.
+- Doğrulama: SAML protokolü, QuickJS değerlendirmesi ve kaynak ömrü için 17 test geçti. Gerçek PostgreSQL üzerinde SAML metadata içe aktarma ve yetki matrisi geçti. ASVS envanterinde ilk değerlendirme bekleyen madde kalmadı. Açık maddelerin kapsamı ayrı ayrı kayıtlıdır.
+
 ## 4. Çıkış kapısı
 
 - [x] P7-T16 güvenlik paketi temiz.
-- [ ] ASVS Seviye 2'de değerlendirme bekleyen maddeler için kanıt veya uygulanabilirlik kararı kaydedildi.
+- [x] ASVS Seviye 2'de değerlendirme bekleyen maddeler için kanıt veya uygulanabilirlik kararı kaydedildi.
 - [x] Alan şifreleme taraması (P7-T06) temiz.
 - [x] Audit zinciri kurcalama testi (P7-T08) yeşil.
 - [x] OIDC, SAML ve SCIM E2E'leri yeşil.

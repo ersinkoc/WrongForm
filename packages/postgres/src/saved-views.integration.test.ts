@@ -29,10 +29,13 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('keeps saved views priv
       VALUES ($1,$2,$3,1,$4::jsonb,'current','{}',0,'fixture')
     `, [versionId, tenantId, formId, emptySchema('en')])
     await pool.query("UPDATE core.forms SET current_version_id = $3, status = 'published' WHERE tenant_id = $1 AND id = $2", [tenantId, formId, versionId])
+    const literalTag = "O'Brien 100%_2026"
     await pool.query(`
-      INSERT INTO core.submissions (id,tenant_id,form_id,form_version_id,number,status,"values",meta)
-      VALUES ($1,$4,$5,$6,1,'new','{}','{}'),($2,$4,$5,$6,2,'closed','{}','{}'),($3,$4,$5,$6,3,'new','{}','{}')
-    `, [newId('sub'), newId('sub'), newId('sub'), tenantId, formId, versionId])
+      INSERT INTO core.submissions (id,tenant_id,form_id,form_version_id,number,status,"values",meta,tags)
+      VALUES ($1,$4,$5,$6,1,'new','{}','{}',ARRAY[$7::text]),
+        ($2,$4,$5,$6,2,'closed','{}','{}','{}'),
+        ($3,$4,$5,$6,3,'new','{}','{}',ARRAY[$8::text])
+    `, [newId('sub'), newId('sub'), newId('sub'), tenantId, formId, versionId, literalTag, "O'Brien 100X2026"])
 
     const sessions = createIdentitySessions(database, { masterKey })
     const otherSession = await sessions.issue(otherId, { mfaSatisfied: false })
@@ -96,6 +99,10 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('keeps saved views priv
       const filtered = await request('/submissions?view=' + published.id, 'GET', undefined, undefined, other)
       expect(filtered.status).toBe(200)
       expect(submissions.parse(await filtered.json()).items.map(item => item.number).sort()).toEqual([1, 3])
+      const tagFilter = JSON.stringify({ field: 'tags', op: 'contains', value: literalTag })
+      const exactTag = await request('/submissions?' + new URLSearchParams({ view: published.id, filter: tagFilter }), 'GET', undefined, undefined, other)
+      expect(exactTag.status).toBe(200)
+      expect(submissions.parse(await exactTag.json())).toEqual({ items: [{ number: 1 }], nextCursor: null })
       const firstPage = await request('/submissions?' + new URLSearchParams({ view: published.id, limit: '1' }))
       const cursor = submissions.parse(await firstPage.json()).nextCursor ?? expect.unreachable('Expected a continuation')
       const revisedView = await request('/views/' + published.id, 'PATCH', { name: 'Team requests' }, { 'if-match': shared.headers.get('etag') ?? '' })
