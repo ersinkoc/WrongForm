@@ -111,8 +111,9 @@ test('rejects invalid input and closes an aborted render without blocking the ne
   expect(timedOut.status).toBe(504)
   const next = await request(app, { ...options, html: '<p>Örnek</p>', assets: {} })
   expect(next.status).toBe(200)
+  expect(Buffer.from(await next.arrayBuffer()).subarray(0, 5).toString()).toBe('%PDF-')
   expect(browser.contexts()).toHaveLength(0)
-})
+}, 15_000)
 
 test.runIf(process.env.WRONGFORM_PDF_POPPLER_TESTS === '1')('uses the special first page band and keeps physical counters and later pages', async () => {
   const app = createRendererApp({ token, ready: () => browser.isConnected(), render: (input, signal) => renderPdf(browser, input, signal) })

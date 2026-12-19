@@ -286,6 +286,15 @@ type Binding =
 - Kabul kriterleri: Kimlik kontrolü önce uygulanır. Hazır olmayan renderer yeni isteği gövdesini okumadan, bekleyen isteği işe başlamadan 503 ile reddeder. Başlangıç günlüklerinde sır veya hata yığını olmadan başarısız aşama görülür.
 - Doğrulama: Üç HTTP testi kimlik denetimini, okunmayan gövdeyi ve bekleme sırasında hazırlığını kaybeden iki isteği sınadı. Paketlenmiş imajda dört başlangıç arızası yalnız ilgili aşamayı yazdı. Onaylı geçici Compose profiliyle 101 sandbox'lı PDF ve bir PNG üretildi. Standart Kind çalıştırıcısında renderer günlüğü Chromium sandbox başlangıç hatasını doğruladı.
 
+### P4-T01d — PDF iptal provasına Chromium test süresi tanı
+
+- [x] Durum
+- Bağımlılık: P4-T01a, P4-T01c
+- Referans: §2.2, ADR 1612
+- Dosyalar: gerçek Chromium PDF testi ve faz kanıtı
+- Kabul kriterleri: Test 15 saniyelik çalışma payıyla `504` sonucunu, sonraki başarılı PDF yanıtını ve bağlamların kapanmasını doğrular. İstek zaman aşımı, kuyruk sınırı ve sürüm performans eşikleri geçerlidir.
+- Doğrulama: GitHub kaynak işi önceki beş saniyelik Vitest sınırına takıldı. Yerelde Chromium ve Poppler ile beş test geçti. İptal edilen istek `504` döndürdü, sonraki yanıt geçerli PDF başlığını taşıdı ve Chromium bağlamı kalmadı. [GitHub kaynak işi](https://github.com/ersinkoc/WrongForm/actions/runs/50430179232/job/155601673163)
+
 ### P4-T02 — `pdf-chromium` ve belge servisi
 - [x] Durum
 - Bağımlılık: P4-T01, P4-T02a, P4-T02b, P4-T02c, P4-T02d, P4-T02e, P4-T02f, P4-T02g, P4-T02h, P4-T02i, P4-T02j
