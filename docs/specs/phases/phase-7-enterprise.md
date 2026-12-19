@@ -5890,6 +5890,15 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Yedi ASVS maddesi sabit katalog ve paketli dağıtımla karşılaştırılır. Tarayıcı kanıtı, uygulanabilirlik kararı ve açık kurulum kontrolleri gerekçe ve kaynaklarıyla kaydedilir. Genel TLS kabulü için kurulum alan adları herkese açık köklerle bağımsız olarak doğrulanabilir. ASVS tablosu ve yerel bağlantılar katalog denetiminden geçer.
 - Doğrulama: Katalog özeti ve yerel bağlantılar doğrulandı. Dört envanter testi, belge sitesi derlemesi ve paketli Caddy HTTPS provası geçti. OpenSSL 3 provası doğru zincirle iki sentetik alan adını doğruladı. Yanlış alan adı ve ilgisiz sertifika kökü reddedildi. Kuruluma bağlı beş kontrol açık olarak kaydedildi. Değerlendirme bekleyen madde sayısı 23'ten 16'ya düştü.
 
+### P7-T16je — Eşitlik karşılaştırmalarında örtük tip dönüşümünü önle
+
+- [x] Durum
+- Bağımlılık: P7-T10a1, P7-T16jd
+- Referans: §2.9, `02 §11`, `05 §4.1`, ADR 1638, ASVS 15.3.5
+- Dosyalar: ortak ESLint yapılandırması, lint ve HTTP testleri, ASVS kanıtı
+- Kabul kriterleri: Ortak ESLint yapılandırması JavaScript ve TypeScript'te örtük tip dönüşümlü eşitliği reddeder. Birleşik null ve undefined kontrolü ile WFX ifade metinleri geçer. JSON sayı ve boolean alanları eş görünümlü metinleri reddeder. WFX'in tipli karşılaştırma testleri Node ve Chromium'da geçer.
+- Doğrulama: Kural öncesi iki lint senaryosu başarısız oldu. Kural sonrası 73 paket lint denetiminin tamamı önbelleksiz geçti. HTTP gövdesi, ortak lint ve iki ortamdaki WFX karşılaştırmaları dahil 134 hedefli test geçti.
+
 ## 4. Çıkış kapısı
 
 - [x] P7-T16 güvenlik paketi temiz.

@@ -350,6 +350,31 @@ describe('system HTTP application', () => {
     expect(handler).toHaveBeenCalledTimes(1)
   })
 
+  it('passes JSON booleans and numbers to the route without coercing strings', async () => {
+    const body = v.strictObject({ enabled: v.boolean(), quantity: v.number() })
+    const handler = vi.fn((_event: unknown, value: v.infer<typeof body>) => jsonResponse(value))
+    const route = jsonBodyRoute({
+      method: 'post', path: '/api/v1/typed-fixture', operationId: 'createTypedFixture', summary: 'Create a typed fixture',
+      body, maxBodyBytes: 1024, responses: { 200: { description: 'Typed fixture', schema: body } },
+    }, handler)
+    const app = createHttpApp({
+      version: '0.4.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true }, routes: [route],
+    })
+    const submit = (value: unknown) => app.fetch(makeRequest('/api/v1/typed-fixture', {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(value),
+    }))
+    const valid = { enabled: false, quantity: 0 }
+    const accepted = await submit(valid)
+    expect(accepted.status).toBe(200)
+    expect(await accepted.json()).toEqual(valid)
+    for (const [field, value] of [['enabled', 'false'], ['quantity', '0']] as const) {
+      const rejected = await submit({ ...valid, [field]: value })
+      expect(rejected.status).toBe(422)
+      expect(await rejected.json()).toMatchObject({ code: 'validation.failed', issues: [{ path: [field] }] })
+    }
+    expect(handler).toHaveBeenCalledTimes(1)
+  })
+
   it.each([
     ['/api/v1/fixtures/item-1', 'POST', '{', 'application/json', 400, 'http.invalid_json'],
     ['/api/v1/fixtures/item-1', 'POST', '{}', 'text/plain', 415, 'http.unsupported_media_type'],

@@ -17,6 +17,7 @@ export default [
       },
     },
     rules: {
+      eqeqeq: ['error', 'always', { null: 'ignore' }],
       'no-eval': 'error',
       'no-new-func': 'error',
       'no-implied-eval': 'error',

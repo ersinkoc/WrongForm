@@ -745,6 +745,15 @@ Düzenleme yetkisi olan kullanıcı doldurma ayarlarında otomatik kayıt, e-pos
 - Kabul kriterleri: Biçimleme ve bağlantı klavyeyle kullanılabilir. Kayıt HTML içermeyen ortak şemayı izler. İzin dışı biçimler ve fazla uzun metin motor tarafından reddedilir. Salt okunur görünüm izinli biçimi korur. Dışa aktarım düz metindir.
 - Doğrulama: Dondurulmuş kurulum, üç hedef test, eklenti conformance ve `pnpm verify --maxWorkers=2` ile 1.512 test geçti. Chromium klavye odağıyla biçimlemeyi, bağlantıyı, numaralı listeyi ve salt okunur belgeyi doğruladı. Gerçek üretim ve Vite düzenleyici koşuları biçim seçeneğinin PostgreSQL'de saklandığını ve önizlemede uygulandığını doğruladı. Yerel denetim `@oxog/strkit@1.1.1` ve `@oxog/codeshine@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
 
+### P2-T07a21a — Biçimli metinde düz pano verisini doğrula
+
+- [x] Durum
+- Bağımlılık: P2-T07a21
+- Referans: `04 §7`, ADR 0218, ASVS 1.3.1
+- Dosyalar: biçimli metin Chromium testi ve ASVS kanıtı
+- Kabul kriterleri: Yalnız HTML içeren pano verisi belgeye girmez. Pano HTML ve düz metin içerdiğinde düz metin belgeye kaydedilir. Metindeki etiket karakterleri düzenleme ve salt okunur kiplerinde görünür metin olarak kalır.
+- Doğrulama: Dört Chromium ve Node biçimli metin testi ile beş ASVS envanter testi geçti. Chromium HTML içeren ve düz metin içeren panoları belge modeli ve salt okunur görünüm üzerinden doğruladı.
+
 ### P2-T07a22 — Seçilebilir para birimleri ve tutar sınırları
 - [x] Durum
 - Bağımlılık: P2-T07a18, P2-T07a21, P2-T08aq, P2-T09a
