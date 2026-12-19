@@ -232,6 +232,12 @@ dbTest('returns a visible management tab to sign-in after the server revokes its
     try {
       const page = await browser.newPage({ locale: 'en-US' })
       const security = base + '/admin/account/security'
+      let releaseTotp: () => void = () => expect.unreachable('Expected the authenticator status gate')
+      const totpGate = new Promise<void>(resolve => { releaseTotp = resolve })
+      await page.route(url => url.pathname === '/api/v1/me/totp', async route => {
+        await totpGate
+        await route.continue()
+      })
       await page.goto(security)
       await page.getByLabel('Email address').fill(email)
       await page.locator('input[autocomplete="current-password"]').fill(password)
@@ -241,7 +247,12 @@ dbTest('returns a visible management tab to sign-in after the server revokes its
       const dialog = page.getByRole('dialog', { name: 'Change password' })
       await dialog.getByLabel(/^Current password\b/u).fill(password)
       await dialog.getByLabel(/^New password\b/u).fill('Another synthetic password')
-      await dialog.getByLabel(/^Confirm new password\b/u).fill('Another synthetic password')
+      const confirmation = dialog.getByLabel(/^Confirm new password\b/u)
+      await confirmation.fill('Another synthetic password')
+      releaseTotp()
+      await browserExpect(page.getByRole('button', { name: 'Set up an authenticator', includeHidden: true })).toBeAttached()
+      await browserExpect(confirmation).toBeFocused()
+      await browserExpect(confirmation).toHaveValue('Another synthetic password')
 
       expect(await pool.query('UPDATE core.sessions SET revoked_at = clock_timestamp() WHERE user_id = $1 RETURNING id', [userId]))
         .toHaveLength(1)

@@ -5753,6 +5753,15 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Aynı kökenli yönetim API'sinin 401 yanıtı görünür sekmede profil doğrulamasını başlatır. Daha eski profil yanıtı kullanılamaz. Eşzamanlı 401 yanıtları tek doğrulamada birleşir. İptal doğrulanırsa eski içerik gizlenir ve oturum görünümü yenilenir. Geçerli oturum ve dış kökenli hata yönetim içeriğini kapatmaz.
 - Doğrulama: 23 Chromium testi geçti. Paketlenmiş yönetim ve PostgreSQL provasında sunucuda oturumu kapatılan açık sekme, parola kaydetme isteğinin 401 yanıtından sonra giriş ekranına döndü.
 
+### P7-T16iu1 — Doğrulama uygulaması yüklenirken hesap güvenliği eylemlerini koru
+
+- [x] Durum
+- Bağımlılık: P7-T16iu, P7-T05zb
+- Referans: `07 §4.1`, ADR 1590, ADR 1625
+- Dosyalar: hesap güvenliği sayfası, Chromium ve PostgreSQL tarayıcı sınamaları
+- Kabul kriterleri: Doğrulama uygulaması geç yüklenirken açık parola penceresi, yazılan değerler ve odak korunur. Oturum bölümü yeniden başlamaz. Paketlenmiş tarayıcı, oturum iptalinden sonraki parola isteğinde 401 alır, açık pencereyi kapatır ve giriş ekranına döner.
+- Doğrulama: Geciktirilmiş doğrulama uygulaması yanıtı eski kaynak ile eski yönetim paketinde parola penceresini kapattı. Düzeltme sonrası 21 hedefli Chromium ve 10 PostgreSQL kurulum testi geçti. Paketlenmiş tarayıcı açık parola penceresini ve odağı korudu, ardından oturum iptali sonrası 401 alarak girişe döndü.
+
 ### P7-T16iv — Yetki kanıtı test adlarını kaynak CI'da doğrula
 
 - [x] Durum

@@ -238,6 +238,8 @@ Hesap güvenliği arayüzü, TOTP kurulum yanıtındaki `uri` değerini tarayıc
 
 `GET /api/v1/me/totp?includeRemoval=1` ayrıca `removable` döndürür. Etkin faktör, kaldırmayı destekleyen hazır sağlayıcı ve izin veren kurulum politikası bu değeri `true` yapar. Yönetim ekranı kaldırma formunu bu bilgiyle açar.
 
+Doğrulama uygulamasının durumu yüklenirken parola, geçiş anahtarları ve oturum bölümleri kullanılabilir. Durum yanıtı bu bölümlerin açık pencerelerini veya henüz gönderilmemiş girişlerini sıfırlamaz. Oturum iptali doğrulandığında sekme giriş sayfasına döner. [ADR 1625](../adr/1625-preserve-account-security-while-totp-loads.md)
+
 `DELETE /api/v1/me/totp` kullanılmamış altı haneli güncel TOTP kodunu kabul eder ve mevcut MFA kotasını uygular. Geçersiz ya da kullanılmış kod `401 auth.invalid_mfa`, kurulumun zorunlu MFA kuralı `403 auth.forbidden` döndürür. Başarı hesabın bütün oturumlarını iptal eder ve yönetim ekranını girişe yönlendirir. Bkz. [ADR 0127](../adr/0127-totp-self-service-removal.md).
 
 `GET /api/v1/auth/providers` önbelleğe alınmaz. Parola, e-posta bağlantısı ve geçiş anahtarı hazır çekirdek eklentiye göre listelenir. E-posta bağlantısı için çalışma zamanında doğrulanmış platform bildirim kanalı, geçiş anahtarı için geçerli WebAuthn origin'i gerekir. Geçerli `tenant` slug değerleri aynı kurulum kapsamlı listeyi alır. Uç hesap veya tenant varlığına göre değişmez. Yönetim ekranı listelenen yöntemleri ve tarayıcı kullanılabilirliğini kullanır. MFA bekleyen oturum challenge akışını kullanır. Bkz. [ADR 0125](../adr/0125-auth-provider-discovery.md).

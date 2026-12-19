@@ -11,10 +11,10 @@ import SecuritySettings from './totp.js'
 
 const path = '/api/v1/me/password'
 
-function renderSecurity(account: typeof fetch, onSessionRead?: () => void) {
+function renderSecurity(account: typeof fetch, onSessionRead?: () => void, readTotp?: () => Promise<Response>) {
   vi.stubGlobal('fetch', vi.fn<typeof fetch>(async (url, init) => {
     if (url === path) return account(url, init)
-    if (url === '/api/v1/me/totp?includeRemoval=1') return Response.json({ enrolled: false, available: false })
+    if (url === '/api/v1/me/totp?includeRemoval=1') return readTotp?.() ?? Response.json({ enrolled: false, available: false })
     if (url === '/api/v1/me/passkeys') return Response.json({ keys: [], origin: window.location.origin })
     if (url === '/api/v1/me/sessions') {
       onSessionRead?.()
@@ -102,6 +102,33 @@ test('changes a local password from account security with keyboard access and cl
     await userEvent.keyboard('{Escape}')
     await expect.element(dialog).not.toBeInTheDocument()
   } finally { cleanup(); document.cookie = 'wf_csrf=; Max-Age=0; path=/' }
+})
+
+test('keeps entered passwords and focus when authenticator enrollment becomes available', async () => {
+  let respond: (response: Response) => void = () => expect.unreachable('Expected the authenticator status promise')
+  const pending = new Promise<Response>(resolve => { respond = resolve })
+  const sessionRead = vi.fn()
+  const cleanup = renderSecurity(async () => Response.json({ available: true, minLength: 8 }), sessionRead, () => pending)
+  try {
+    await page.getByRole('button', { name: 'Change password' }).click()
+    const dialog = page.getByRole('dialog', { name: 'Change password' })
+    const current = dialog.getByLabelText(/^Current password\b/u)
+    const replacement = dialog.getByLabelText(/^New password\b/u)
+    const confirmation = dialog.getByLabelText(/^Confirm new password\b/u)
+    await current.fill('Synthetic current password')
+    await replacement.fill('Synthetic replacement password')
+    await confirmation.fill('Synthetic replacement password')
+    await expect.element(confirmation).toHaveFocus()
+    await expect.poll(() => sessionRead.mock.calls.length).toBe(1)
+
+    respond(Response.json({ enrolled: false, available: true }))
+    await expect.element(page.getByRole('button', { name: 'Set up an authenticator', includeHidden: true })).toBeInTheDocument()
+    await expect.element(current).toHaveValue('Synthetic current password')
+    await expect.element(replacement).toHaveValue('Synthetic replacement password')
+    await expect.element(confirmation).toHaveValue('Synthetic replacement password')
+    await expect.element(confirmation).toHaveFocus()
+    expect(sessionRead).toHaveBeenCalledTimes(1)
+  } finally { cleanup() }
 })
 
 test('hides password actions when local password changes are unavailable', async () => {

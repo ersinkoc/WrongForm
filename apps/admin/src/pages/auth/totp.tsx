@@ -133,21 +133,18 @@ export default function TotpSettings() {
   const [status, retry] = useResource(client.totpStatus)
   const [sessionsRevision, setSessionsRevision] = useState(0)
   const refreshSessions = () => setSessionsRevision(revision => revision + 1)
-  if (status.kind === 'ready' && status.value.available && !status.value.enrolled) return <>
-    <AccountSecurity />
-    <AccountPassword onOtherSessionsEnded={refreshSessions} />
-    <PasskeySettings />
-    <AccountSessions key={sessionsRevision} />
-  </>
+  const canEnroll = status.kind === 'ready' && status.value.available && !status.value.enrolled
   return <>
-    <PageHeading>{t('navigation.security')}</PageHeading>
-    {status.kind === 'loading' && <p role="status">{t('app.loading')}</p>}
-    {status.kind === 'error' && <>
-      <RequestError error={status.error} />
-      <Button variant="secondary" onClick={retry}>{t('app.retry')}</Button>
+    {canEnroll ? <AccountSecurity /> : <>
+      <PageHeading>{t('navigation.security')}</PageHeading>
+      {status.kind === 'loading' && <p role="status">{t('app.loading')}</p>}
+      {status.kind === 'error' && <>
+        <RequestError error={status.error} />
+        <Button variant="secondary" onClick={retry}>{t('app.retry')}</Button>
+      </>}
+      {status.kind === 'ready' && <p>{t(status.value.enrolled ? 'auth.totpEnrolled' : 'auth.totpUnavailable')}</p>}
+      {status.kind === 'ready' && status.value.removable === true && <RemoveTotpForm />}
     </>}
-    {status.kind === 'ready' && <p>{t(status.value.enrolled ? 'auth.totpEnrolled' : 'auth.totpUnavailable')}</p>}
-    {status.kind === 'ready' && status.value.removable === true && <RemoveTotpForm />}
     <AccountPassword onOtherSessionsEnded={refreshSessions} />
     <PasskeySettings />
     <AccountSessions key={sessionsRevision} />
