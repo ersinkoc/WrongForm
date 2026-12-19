@@ -83,9 +83,10 @@ export default function Plugins() {
   const client = useApi()
   const { t, locale } = useMessages()
   const manage = useTenantPermissions().includes('plugins:manage')
-  const [selected, select] = useState<TenantPlugin | null>(null)
+  const [selected, select] = useState<{ readonly plugin: TenantPlugin } | null>(null)
   const [generation, refresh] = useState(0)
   const name = (plugin: TenantPlugin) => localText(plugin.displayName, locale, plugin.id)
+  const closeSelection = () => select(current => current === selected ? null : current)
   return <>
     <div className="grid gap-4">
       <PageHeading>{t('navigation.plugins')}</PageHeading>
@@ -95,13 +96,13 @@ export default function Plugins() {
           <p className={styles.tableDescription}>{localText(plugin.description, locale, '')}</p></div> },
         { id: 'version', header: t('plugins.version'), cell: plugin => plugin.version },
         { id: 'status', header: t('plugins.status'), cell: plugin => <PluginStatus plugin={plugin} /> },
-        { id: 'action', header: t('settings.action'), cell: plugin => <Button variant="secondary" onClick={() => select(plugin)}
+        { id: 'action', header: t('settings.action'), cell: plugin => <Button variant="secondary" onClick={() => select({ plugin })}
           aria-label={`${t('plugins.details')} · ${name(plugin)}`}>{t('plugins.details')}</Button> },
       ]} />
     </div>
-    {selected && <SettingsDialog title={name(selected)} close={() => select(null)}>
-      <RecordDetails id={selected.id} load={client.plugin}>
-        {record => <PluginDetail record={record} manage={manage} done={() => { select(null); refresh(previous => previous + 1) }} />}
+    {selected && <SettingsDialog title={name(selected.plugin)} close={closeSelection}>
+      <RecordDetails id={selected.plugin.id} load={client.plugin}>
+        {record => <PluginDetail record={record} manage={manage} done={() => { closeSelection(); refresh(previous => previous + 1) }} />}
       </RecordDetails>
     </SettingsDialog>}
   </>

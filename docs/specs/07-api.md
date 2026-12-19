@@ -455,6 +455,8 @@ Yazma denetleyicisi kayıtlıysa API önce güncel kuruluş yetkisini ve eklenti
 
 Eklenti ayrıntısı GET ve başarılı PATCH, güncel tenant gösterimi için güçlü `ETag` döndürür. PATCH `If-Match` verilmişse transaction içinde doğrular. Yönetim uygulaması ayrıntıda alınan etiketi gönderir ve eski gösterimde `409 conflict.stale` alır. Yönetim formu JSON Schema'nın basit özellikleri için tipli alanlar, bileşik değerler için JSON girişi gösterir. Tam JSON görünümü de düzenlenebilir. Varsayılanlar ve devralınan değerler açık bir tenant girdisi eklenene kadar saklanmaz. Sırlar ayrı formdan yazılır ve yeniden açıldığında giriş boştur.
 
+Eklenti ayarları kaydedildiğinde liste yenilenir. Geç tamamlanan kayıt, aynı eklenti için sonradan açılan ayar penceresini kapatmaz veya yeni form girdilerini sıfırlamaz. Bkz. [ADR 1654](../adr/1654-bind-plugin-save-to-its-editor.md).
+
 `GET /api/v1/tenant`, etkin tenant için `{ id, slug, name, status, planId, createdAt, updatedAt, settings: { locale, timezone, branding: { primary, primaryContrast } } }` döner. Eksik veya geçersiz eski genel ayarlar için `en`, `UTC` ve her renk için `null` döner. `null`, varsayılan tema rengini kullanır.
 
 `PATCH /api/v1/tenant` gövdesi `{ name?, settings?: { locale?, timezone?, branding?: { primary?, primaryContrast? } } }` olur. En az bir alan istenir. Dil BCP 47 etiketi, saat dilimi IANA adı, renkler üç veya altı basamaklı hex ya da `null` olur. Hex değerleri küçük harfe dönüştürülür. Gönderilen alanlar iç içe kısmi güncellenir. Faz 1 genel ayarları dışındaki kalıcı ayarlar korunur. GET ve başarılı PATCH `ETag` döndürür. PATCH bir güçlü `If-Match` ister. Tenant ve platform uçları aynı tenant revizyonunu kullanır. Gerçek değişiklik `tenant.updated` olayıyla aynı transaction'da yazılır.
