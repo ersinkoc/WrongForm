@@ -1259,6 +1259,15 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Ortak ESLint yapılandırması değiştiğinde paket lint denetimleri yeniden çalışır.
 - Doğrulama: Lint, QuickJS ve ASVS listesi için 32 hedefli test geçti. 73 paket lint denetimi önbelleksiz çalıştı ve geçti.
 
+### P7-T10a2 — QuickJS değerlendirmesinden sonra konuk kaynaklarının bırakıldığını doğrula
+
+- [x] Durum
+- Bağımlılık: P7-T10a
+- Referans: §2.6, §2.9, ADR 0885, ADR 1636, ASVS 1.4.3
+- Dosyalar: QuickJS kaynak yaşam döngüsü testi ve ASVS kanıtı
+- Kabul kriterleri: QuickJS hata ayıklama sürümüyle çalışan üretim adaptörünün açtığı tüm çalışma zamanları ve bağlamlar başarılı sonuç, geçersiz modül, konuk hatası, geçersiz sonuç ve kesilen değerlendirme sonrasında kapanır. Kesintiden sonra sonraki komut dosyası çalışır.
+- Doğrulama: Beş yaşam döngüsü senaryosu geçti. Node ve Chromium betik testleri, Chromium PDF iptali, Poppler ve ASVS envanteri dahil 34 hedefli test geçti.
+
 ### P7-T10b — Betik kimliğini, değişmez sürümü ve yayın kilidini sakla
 - [x] Durum
 - Bağımlılık: P7-T10a
