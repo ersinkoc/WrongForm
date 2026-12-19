@@ -1659,9 +1659,18 @@ CI, derlenmiş siteyi bir alt dizinde tarayıcıyla açar. Her iki dilde rehber,
 - Kabul kriterleri: Prova geçici konteyner kimliğini başlatmadan önce kaydeder. Konteyner ve disk birimi doğrulama raporundan önce kaldırılır. Kaldırma hatası kaynak kimliğini bildirir, ham raporu korur ve koşuyu başarısız kılar. Erken çıkışta oluşturulan kaynaklar kaldırılmaya çalışılır.
 - Doğrulama: Eski betik iki kaldırma hatasında başarı döndürdü. Yeni betikle dört Docker davranış testi ile üç kanıt testi geçti. Temiz `891dcd14` çalışma ağacında dışarıdan çağrılan yeni betik, gerçek PostgreSQL 19.0 üzerinde 40.000 yanıtı ölçtü ve iki kaynak kaldırıldıktan sonra `partial` doğrulama raporu yazdı. İlk ve devam sayfalarının P95 değerleri 72,81 ms ve 64,80 ms oldu.
 
+### P8-T16ay — Helm provası için sınanan iki imajı sakla
+
+- [x] Durum
+- Bağımlılık: P8-T16ap, P8-T16af
+- Referans: §4, 1.0 sürüm kontrol listesi, ADR 1588, ADR 1656
+- Dosyalar: CI iş akışı, imaj arşivi prova ve yükleme betikleri, yükleme sınamaları, 1.0 çıkış listesi
+- Kabul kriterleri: Ana dal push koşusu, paketli belge kontrolleri geçtiğinde iki sınanmış imajı aynı arşiv olarak saklar. Arşiv yalnız imajları içerir. Yükleyici arşiv özetini, iki yapılandırma özetini, aday revizyonunu ve CI koşu kimliğini karşılaştırır. Uyuşmazlıkta Docker yüklemesi çalışmaz.
+- Doğrulama: `7825b304` üretim imajları yerel imza provasından çıkarıldı. 404 MiB sıkıştırılmış arşiv raporla eşleşti ve iki imaj Docker'a yüklendi. Sekiz hedefli sınama geçti. Koşu kimliği, arşiv özeti ve renderer yapılandırması uyuşmazlıklarında Docker çağrılmadı. Kabuk sözdizimi ve `actionlint` denetimi geçti.
+
 ### P8-T16 — 1.0 sürüm kontrol listesi
 - [ ] Durum
-- Bağımlılık: Faz 7 çıkış kapısı, P8-T01…P8-T15, P8-T16a, P8-T16b, P8-T16c, P8-T16d, P8-T16e, P8-T16f, P8-T16f1, P8-T16g, P8-T16h, P8-T16i, P8-T16j, P8-T16k, P8-T16l, P8-T16m, P8-T16n, P8-T16o, P8-T16p, P8-T16q, P8-T16r, P8-T16r1, P8-T16s, P8-T16t, P8-T16u, P8-T16v, P8-T16w, P8-T16x, P8-T16y, P8-T16z, P8-T16aa, P8-T16ab, P8-T16ac, P8-T16ad, P8-T16ae, P8-T16af, P8-T16ag, P8-T16ah, P8-T16ai, P8-T16aj, P8-T16ak, P8-T16al, P8-T16am, P8-T16an, P8-T16ao, P8-T16ap, P8-T16aq, P8-T16ar, P8-T16as, P8-T16at, P8-T16au, P8-T16av, P8-T16aw, P8-T16ax
+- Bağımlılık: Faz 7 çıkış kapısı, P8-T01…P8-T15, P8-T16a, P8-T16b, P8-T16c, P8-T16d, P8-T16e, P8-T16f, P8-T16f1, P8-T16g, P8-T16h, P8-T16i, P8-T16j, P8-T16k, P8-T16l, P8-T16m, P8-T16n, P8-T16o, P8-T16p, P8-T16q, P8-T16r, P8-T16r1, P8-T16s, P8-T16t, P8-T16u, P8-T16v, P8-T16w, P8-T16x, P8-T16y, P8-T16z, P8-T16aa, P8-T16ab, P8-T16ac, P8-T16ad, P8-T16ae, P8-T16af, P8-T16ag, P8-T16ah, P8-T16ai, P8-T16aj, P8-T16ak, P8-T16al, P8-T16am, P8-T16an, P8-T16ao, P8-T16ap, P8-T16aq, P8-T16ar, P8-T16as, P8-T16at, P8-T16au, P8-T16av, P8-T16aw, P8-T16ax, P8-T16ay
 - Referans: §4, `00 §6`
 - Dosyalar: `docs/release/1.0-checklist.md`, `.github/workflows/release.yml`
 - İş: tüm fazların E2E paketlerinin birlikte koşusu, `00 §6` performans ölçümleri, 0.x → 1.0 yükseltme testi, güvenlik paketi tekrar koşusu, sürüm notları, imzalı imajlar ve npm yayınları.

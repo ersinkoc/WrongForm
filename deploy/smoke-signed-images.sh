@@ -1,8 +1,8 @@
 #!/bin/sh
 set -eu
 
-if [ "$#" -lt 3 ] || [ "$#" -gt 5 ] || [ "$1" = "$2" ]; then
-  printf 'Usage: %s APPLICATION_IMAGE PDF_RENDERER_IMAGE CYCLONEDX_FILE [CANDIDATE_COMMIT] [REPORT_JSON]\n' "$0" >&2
+if [ "$#" -lt 3 ] || [ "$#" -gt 6 ] || [ "$1" = "$2" ]; then
+  printf 'Usage: %s APPLICATION_IMAGE PDF_RENDERER_IMAGE CYCLONEDX_FILE [CANDIDATE_COMMIT] [REPORT_JSON] [ARCHIVE_EXPORT_GZIP]\n' "$0" >&2
   exit 2
 fi
 
@@ -11,6 +11,17 @@ app_image=$1
 renderer_image=$2
 candidate=${4-}
 report=${5-}
+archive_export=${6-}
+if [ -n "$archive_export" ]; then
+  case "$archive_export" in
+    /*) ;;
+    *) printf '%s\n' 'The image archive export path must be absolute.' >&2; exit 2 ;;
+  esac
+  if [ -z "$report" ] || [ -e "$archive_export" ]; then
+    printf '%s\n' 'Provide a rehearsal report and a new path for the image archive export.' >&2
+    exit 2
+  fi
+fi
 if [ -n "$report" ]; then
   if [ -z "$candidate" ]; then
     printf '%s\n' 'A rehearsal report requires the candidate commit.' >&2
@@ -193,8 +204,14 @@ if [ -n "$report" ]; then
   record_configuration_link "$renderer_image" "$renderer_id" renderer > "$work/renderer-descriptor.json"
 fi
 
+if [ -n "$archive_export" ]; then archive_size=$(wc -c < wrongform-images.tar); fi
 printf '\n' >> wrongform-images.tar
 require_rejection . modified-archive
+if [ -n "$archive_export" ]; then
+  truncate -s "$archive_size" wrongform-images.tar
+  printf '%s  %s\n' "$archive_sha" wrongform-images.tar | sha256sum --strict --check --status
+  (set -C; gzip -1 -c wrongform-images.tar > "$archive_export")
+fi
 
 if [ -n "$report" ]; then
   jq -e --arg application "$app_id" --arg renderer "$renderer_id" --arg archiveSha256 "$archive_sha" --arg sbomSha256 "$sbom_sha" \

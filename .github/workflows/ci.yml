@@ -576,8 +576,12 @@ jobs:
           chmod u+x "$cosign_dir/cosign"
           docker build --target production --tag wrongform-renderer:ci-distribution --file deploy/renderer.Dockerfile \
             --build-arg "WRONGFORM_IMAGE_REVISION=$GITHUB_SHA" .
+          archive_export=()
+          if [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF" == refs/heads/main ]]; then
+            archive_export=("$RUNNER_TEMP/wrongform-images.tar.gz")
+          fi
           PATH="$cosign_dir:$PATH" deploy/smoke-signed-images.sh "$WRONGFORM_IMAGE" wrongform-renderer:ci-distribution \
-            "$RUNNER_TEMP/wrongform-archive/wrongform-runtime.cdx.json" "$GITHUB_SHA" "$RUNNER_TEMP/archive-rehearsal.json"
+            "$RUNNER_TEMP/wrongform-archive/wrongform-runtime.cdx.json" "$GITHUB_SHA" "$RUNNER_TEMP/archive-rehearsal.json" "${archive_export[@]}"
           jq --arg headSha "$GITHUB_SHA" --argjson ciRunId "$GITHUB_RUN_ID" '. + {headSha: $headSha, ciRunId: $ciRunId}' \
             "$RUNNER_TEMP/archive-rehearsal.json" > "$RUNNER_TEMP/wrongform-archive/wrongform-archive-rehearsal.json"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -585,6 +589,7 @@ jobs:
           name: wrongform-archive-rehearsal
           path: ${{ runner.temp }}/wrongform-archive/
           if-no-files-found: error
+          overwrite: true
       - name: Check packaged PDF latency, localization, and signing
         id: pdf-latency
         timeout-minutes: 4
@@ -615,6 +620,15 @@ jobs:
           name: wrongform-packaged-localization
           path: ${{ runner.temp }}/wrongform-packaged-localization.json
           if-no-files-found: ${{ steps.pdf-latency.outcome == 'success' && 'error' || 'warn' }}
+          overwrite: true
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        with:
+          name: wrongform-tested-images
+          path: ${{ runner.temp }}/wrongform-images.tar.gz
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
           overwrite: true
 
   packaged-browsers:
