@@ -1686,9 +1686,18 @@ CI, derlenmiş siteyi bir alt dizinde tarayıcıyla açar. Her iki dilde rehber,
 - Kabul kriterleri: Paketli SMTP ve WebAuthn doğrulanmış aynı imajları kullanan bağımsız CI işinde çalışır. Compose ve paketli giriş birbirini beklemez. Son CI denetimi her iki işi gerektirir. WebAuthn yükleme koşulu ve yetki girdilerinin kaynağı korunur.
 - Doğrulama: İş akışı bağımlılıkları, imaj girişleri, kanıt yükleme şartı ve genel CI denetimi ayrıştırılmış YAML üzerinde sınandı. Dört SMTP ve WebAuthn sonuç kombinasyonunda genel çıkış kodu ve WebAuthn kanıtının yükleme uygunluğu doğrulandı. `actionlint` geçti.
 
+### P8-T16bb — Yayın sitesini kabul edilen aday raporuna bağla
+
+- [x] Durum
+- Bağımlılık: P8-T16n, P8-T16ah
+- Referans: §4, 1.0 çıkış kontrol listesi, ADR 1660
+- Dosyalar: sürüm kanıtı iş akışı, statik site aracı ve testleri, 1.0 çıkış listesi
+- Kabul kriterleri: Aday raporu tamamlanan site manifestinin özetini taşır. Yayın denetimi kabul edilen aday raporu, kaynak koşu kimlikleri, katalog özeti ve tam dosya envanteri eşleştiğinde geçer. Değişen manifest veya dosya, beklenmeyen dosya ve simgesel bağlantı reddedilir. Aday kabulü açıkken site önizlemesi hazırlanabilir.
+- Doğrulama: 49 odaklı sürüm ve site testi geçti. `7a7cdae1` için GitHub artefaktlarından iş akışının paketleme adımı yerelde 35 dosya hazırladı. Gerçek önizleme raporu yayın denetiminden geçmedi. Kabul durumu işaretlenen sentetik raporla aynı adımın denetimi geçti. Chromium altında `/wrongform/1.0/` yolundan dokümantasyon, SDK ve 47 eklentilik katalog açıldı.
+
 ### P8-T16 — 1.0 sürüm kontrol listesi
 - [ ] Durum
-- Bağımlılık: Faz 7 çıkış kapısı, P8-T01…P8-T15, P8-T16a, P8-T16b, P8-T16c, P8-T16d, P8-T16e, P8-T16f, P8-T16f1, P8-T16g, P8-T16h, P8-T16i, P8-T16j, P8-T16k, P8-T16l, P8-T16m, P8-T16n, P8-T16o, P8-T16p, P8-T16q, P8-T16r, P8-T16r1, P8-T16s, P8-T16t, P8-T16u, P8-T16v, P8-T16w, P8-T16x, P8-T16y, P8-T16z, P8-T16aa, P8-T16ab, P8-T16ac, P8-T16ad, P8-T16ae, P8-T16af, P8-T16ag, P8-T16ah, P8-T16ai, P8-T16aj, P8-T16ak, P8-T16al, P8-T16am, P8-T16an, P8-T16ao, P8-T16ap, P8-T16aq, P8-T16ar, P8-T16as, P8-T16at, P8-T16au, P8-T16av, P8-T16aw, P8-T16ax, P8-T16ay, P8-T16az, P8-T16ba
+- Bağımlılık: Faz 7 çıkış kapısı, P8-T01…P8-T15, P8-T16a, P8-T16b, P8-T16c, P8-T16d, P8-T16e, P8-T16f, P8-T16f1, P8-T16g, P8-T16h, P8-T16i, P8-T16j, P8-T16k, P8-T16l, P8-T16m, P8-T16n, P8-T16o, P8-T16p, P8-T16q, P8-T16r, P8-T16r1, P8-T16s, P8-T16t, P8-T16u, P8-T16v, P8-T16w, P8-T16x, P8-T16y, P8-T16z, P8-T16aa, P8-T16ab, P8-T16ac, P8-T16ad, P8-T16ae, P8-T16af, P8-T16ag, P8-T16ah, P8-T16ai, P8-T16aj, P8-T16ak, P8-T16al, P8-T16am, P8-T16an, P8-T16ao, P8-T16ap, P8-T16aq, P8-T16ar, P8-T16as, P8-T16at, P8-T16au, P8-T16av, P8-T16aw, P8-T16ax, P8-T16ay, P8-T16az, P8-T16ba, P8-T16bb
 - Referans: §4, `00 §6`
 - Dosyalar: `docs/release/1.0-checklist.md`, `.github/workflows/release.yml`
 - İş: tüm fazların E2E paketlerinin birlikte koşusu, `00 §6` performans ölçümleri, 0.x → 1.0 yükseltme testi, güvenlik paketi tekrar koşusu, sürüm notları, imzalı imajlar ve npm yayınları.

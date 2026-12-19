@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, 
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
-import { assembleStaticSite } from './static-site.ts'
+import { assembleStaticSite, verifyStaticSite } from './static-site.ts'
 
 const candidate = 'a'.repeat(40)
 const catalog = '{"kernel":"0.0.0","items":[]}'
@@ -66,4 +66,51 @@ it('requires a verified catalog, rejects symlinks, and protects an existing site
   writeFileSync(join(output, 'index.html'), 'existing site')
   expect(() => assembleStaticSite(handbook, directory, report, output)).toThrow(/exists/u)
   expect(readFileSync(join(output, 'index.html'), 'utf8')).toBe('existing site')
+})
+
+function preparePublication() {
+  const manifest = assembleStaticSite(handbook, directory, report, output)
+  const manifestPath = join(output, 'release-site.json')
+  const acceptedReport = {
+    ...report,
+    candidateAcceptancePassed: true,
+    releaseSite: { manifestSha256: createHash('sha256').update(readFileSync(manifestPath)).digest('hex') },
+  }
+  return { manifest, manifestPath, acceptedReport }
+}
+
+it('verifies a complete site against the accepted candidate and its source runs', () => {
+  const { acceptedReport } = preparePublication()
+  expect(verifyStaticSite(output, acceptedReport)).toEqual({ candidate, ciRunId: 101, pluginRunId: 102, fileCount: 13 })
+  expect(() => verifyStaticSite(output, { ...acceptedReport, candidateAcceptancePassed: false })).toThrow()
+  expect(() => verifyStaticSite(output, { ...report, candidateAcceptancePassed: true })).toThrow()
+  expect(() => verifyStaticSite(output, { ...acceptedReport, candidate: 'b'.repeat(40) })).toThrow(/candidate or source runs/u)
+  expect(() => verifyStaticSite(output, { ...acceptedReport, ci: { id: 100 } })).toThrow(/candidate or source runs/u)
+  expect(() => verifyStaticSite(output, { ...acceptedReport, plugins: { ...report.plugins, id: 103 } })).toThrow(/candidate or source runs/u)
+  expect(() => verifyStaticSite(output, { ...acceptedReport, plugins: { ...report.plugins, catalog: { digest: 'c'.repeat(64) } } }))
+    .toThrow(/catalog/u)
+})
+
+it('rejects a replaced manifest even when the changed file matches its new digest', () => {
+  const { manifest, manifestPath, acceptedReport } = preparePublication()
+  writeFileSync(join(output, 'index.html'), 'changed')
+  manifest.files['index.html'] = createHash('sha256').update('changed').digest('hex')
+  writeFileSync(manifestPath, JSON.stringify(manifest))
+  expect(() => verifyStaticSite(output, acceptedReport)).toThrow(/manifest digest/u)
+})
+
+it('rejects changed, missing and additional files and symlinks', () => {
+  const { acceptedReport } = preparePublication()
+  const file = join(output, 'docs', 'openapi.json')
+  const original = readFileSync(file)
+  writeFileSync(file, 'changed')
+  expect(() => verifyStaticSite(output, acceptedReport)).toThrow(/digest.*openapi/u)
+  rmSync(file)
+  expect(() => verifyStaticSite(output, acceptedReport)).toThrow(/missing.*openapi/u)
+  symlinkSync(join(handbook, 'openapi.json'), file)
+  expect(() => verifyStaticSite(output, acceptedReport)).toThrow(/symbolic link/u)
+  rmSync(file)
+  writeFileSync(file, original)
+  writeFileSync(join(output, 'extra.html'), 'extra')
+  expect(() => verifyStaticSite(output, acceptedReport)).toThrow(/unexpected.*extra/u)
 })

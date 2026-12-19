@@ -229,23 +229,31 @@ jobs:
             "$RUNNER_TEMP/sdk-release" "$RUNNER_TEMP/quality" "$RUNNER_TEMP/plugins" "$RUNNER_TEMP/pades" "$RUNNER_TEMP/native-ios" \
             "$RUNNER_TEMP/security" "$RUNNER_TEMP/capacity" "$RUNNER_TEMP/helm" "$RUNNER_TEMP/archive" "$plugin_selection" "$ios_selection" "$manual_report" \
             | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Assemble release documentation and plugin directory
+        id: site
+        if: ${{ !cancelled() && steps.readiness.outcome != 'skipped' }}
+        shell: bash
+        run: |
+          report="$RUNNER_TEMP/wrongform-release-candidate.json"
+          site="$RUNNER_TEMP/release-site"
+          if test -f "$RUNNER_TEMP/handbook/index.html" && test -f "$report" &&
+            jq -e '.plugins.state == "passed"' "$report" >/dev/null; then
+            node tooling/release/static-site.ts "$RUNNER_TEMP/handbook" "$RUNNER_TEMP/plugins" \
+              "$report" "$site"
+            digest=$(sha256sum "$site/release-site.json" | cut -d ' ' -f 1)
+            jq --arg digest "$digest" '.releaseSite = {manifestSha256: $digest}' "$report" > "$report.bound"
+            if jq -e '.candidateAcceptancePassed == true' "$report.bound" >/dev/null; then
+              node tooling/release/static-site.ts verify "$site" "$report.bound"
+            fi
+            mv -- "$report.bound" "$report"
+            printf 'available=true\n' >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always() && steps.readiness.outcome != 'skipped'
         with:
           name: wrongform-release-candidate
           path: ${{ runner.temp }}/wrongform-release-candidate.json
           if-no-files-found: error
-      - name: Assemble release documentation and plugin directory
-        id: site
-        if: ${{ !cancelled() && steps.readiness.outcome != 'skipped' }}
-        run: |
-          report="$RUNNER_TEMP/wrongform-release-candidate.json"
-          if test -f "$RUNNER_TEMP/handbook/index.html" && test -f "$report" &&
-            jq -e '.plugins.state == "passed"' "$report" >/dev/null; then
-            node tooling/release/static-site.ts "$RUNNER_TEMP/handbook" "$RUNNER_TEMP/plugins" \
-              "$report" "$RUNNER_TEMP/release-site"
-            printf 'available=true\n' >> "$GITHUB_OUTPUT"
-          fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() && steps.site.outputs.available == 'true' }}
         with:
