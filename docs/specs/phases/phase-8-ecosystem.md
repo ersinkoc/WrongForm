@@ -1340,6 +1340,7 @@ CI, derlenmiş siteyi bir alt dizinde tarayıcıyla açar. Her iki dilde rehber,
 - Dosyalar: ana CI, sürüm adayı iş akışı, arşiv denetimi ve çıkış kontrol listesi
 - Kabul kriterleri: Ana CI bir CycloneDX envanteri üretip yayımlar ve imza provasında aynı baytları kullanır. Sürüm denetimi aday koşusundan indirilen ayrı envanter ile imzalı arşiv provasındaki envanteri karşılaştırır. Eksik ya da farklı dosya yeni adaylarda geçersizdir. Önceki adaylar kendi arşiv doğrulama sözleşmesiyle denetlenir.
 - Doğrulama: 47 hedefli sürüm testi ve iş akışı denetimi geçti. Yeni adayda değiştirilmiş ve eksik SBOM kabul edilmedi. `7825b304` imajları ve aynı koşunun yayımlanan envanteriyle yapılan Cosign provasında imzalı arşiv doğrulandı. Arşiv raporunun SBOM özeti yayımlanan dosyanın özetiyle eşleşti.
+- GitHub doğrulaması: `209ed359` koşusunda iki ayrı artefakttan indirilen SBOM dosyaları bayt düzeyinde eşleşti. Dosyanın SHA-256 özeti imzalı arşiv prova raporuyla doğrulandı. [Çalışma zamanı SBOM’u](https://github.com/ersinkoc/WrongForm/actions/runs/50452181172/artifacts/17296005464) · [İmzalı arşiv provası](https://github.com/ersinkoc/WrongForm/actions/runs/50452181172/artifacts/17295642947)
 
 ### P8-T16s — Kapasite provasını GitHub iş akışından çalıştır
 - [x] Durum

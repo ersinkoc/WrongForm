@@ -548,6 +548,57 @@ test.runIf(databaseEnabled)('issues scoped links to clean attachments and serves
     expect((await read(proof.url)).status).toBe(404)
   }))
 
+test.runIf(databaseEnabled)('keeps SVG attachment links on the application with an opaque download response', { timeout: 20_000 }, () =>
+  withUploadFixture(false, async ({ createApp, storage, token, sessionId, pool, tenantId, formId, roleId, cookie }) => {
+    const presignGet = vi.fn(async () => 'https://storage.example.test/signed-file')
+    const app = createApp({ ...storage, driver: { ...storage.driver, presignGet } })
+    const svg = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><title>Quarterly chart</title></svg>')
+    const issue = async (field: string, name: string, mime: string, bytes: Uint8Array) => {
+      const upload = await app.fetch(createRequest(token, field, name, mime, bytes))
+      expect(upload.status).toBe(201)
+      const fileId = upload.headers.get('X-WF-File-Id') ?? expect.unreachable('Missing file ID')
+      const link = await app.fetch(new Request(`${origin}/api/public/v1/sessions/${sessionId}/attachments/${fileId}/url?disposition=inline`, {
+        headers: { Authorization: `Bearer ${token}` },
+      }))
+      expect(link.status).toBe(200)
+      return { fileId, ...linkResponse.parse(await link.json()) }
+    }
+
+    const attachment = await issue('attachment', 'chart.svg', 'image/svg+xml', svg)
+    expect(new URL(attachment.url).pathname).toBe('/files/' + attachment.fileId)
+    expect(presignGet).not.toHaveBeenCalled()
+    const response = await app.fetch(new Request(attachment.url))
+    expect(response.status).toBe(200)
+    expect(response.headers.get('content-type')).toBe('application/octet-stream')
+    expect(response.headers.get('content-disposition')).toMatch(/^attachment;/u)
+    expect(Buffer.from(await response.arrayBuffer())).toEqual(svg)
+
+    const image = await issue('photo', 'chart.png', 'image/png', png)
+    expect(image.url).toBe('https://storage.example.test/signed-file')
+    expect(presignGet).toHaveBeenCalledExactlyOnceWith(expect.any(String),
+      expect.objectContaining({ filename: 'chart.png', disposition: 'inline' }))
+
+    const submissionId = newId('sub')
+    await pool.query(`INSERT INTO core.submissions (id, tenant_id, form_id, form_version_id, session_id, number, "values", meta)
+      SELECT $3, tenant_id, id, current_version_id, $4, 1, '{}', '{}' FROM core.forms WHERE tenant_id = $1 AND id = $2`,
+    [tenantId, formId, submissionId, sessionId])
+    await pool.query("UPDATE core.files SET owner_type = 'submission', owner_id = $3 WHERE tenant_id = $1 AND id = $2",
+      [tenantId, attachment.fileId, submissionId])
+    await pool.query(`INSERT INTO core.workspace_grants (id, tenant_id, workspace_id, principal_type, principal_id, permissions)
+      SELECT $3, tenant_id, workspace_id, 'role', $4, ARRAY['submissions:read'] FROM core.forms WHERE tenant_id = $1 AND id = $2`,
+    [tenantId, formId, newId('wg'), roleId])
+    const managementUrl = `${origin}/api/v1/files/${attachment.fileId}`
+    const adminLink = await app.fetch(new Request(managementUrl + '/url?disposition=inline', { headers: { Cookie: cookie } }))
+    expect(adminLink.status).toBe(200)
+    expect(new URL(linkResponse.parse(await adminLink.json()).url).pathname).toBe('/files/' + attachment.fileId)
+    expect(presignGet).toHaveBeenCalledTimes(1)
+    const adminDownload = await app.fetch(new Request(managementUrl + '/download?disposition=inline', { headers: { Cookie: cookie } }))
+    expect(adminDownload.status).toBe(200)
+    expect(adminDownload.headers.get('content-type')).toBe('application/octet-stream')
+    expect(adminDownload.headers.get('content-disposition')).toMatch(/^attachment;/u)
+    expect(Buffer.from(await adminDownload.arrayBuffer())).toEqual(svg)
+  }))
+
 test.runIf(databaseEnabled)('requires the current workspace’s sensitive permission only for restricted attachments', { timeout: 20_000 }, () =>
   withUploadFixture(false, async ({ createApp, kernel, pool, protection, storage, tenantId, cookie, token, sessionId, otherToken, otherSessionId, roleId, formId }) => {
     const presignGet = vi.fn(async () => 'https://storage.example.test/signed-file')

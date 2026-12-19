@@ -8,7 +8,8 @@ const file = { storageKey: 'private-storage-key', name: 'receipt.pdf', mime: 'ap
 const grant = { tenantId: 'tenant', fileId: 'file', disposition: 'attachment' } as const
 const path = '/files/fixture'
 
-function fixture(protectedContent?: Parameters<typeof privateFileResponse>[4]) {
+function fixture(protectedContent?: Parameters<typeof privateFileResponse>[4], record = file,
+  disposition: Parameters<typeof privateFileResponse>[3]['disposition'] = grant.disposition) {
   const driver = {
     head: vi.fn<StorageDriver['head']>(async () => ({ size: 3 })),
     get: vi.fn<StorageDriver['get']>(async (_key, range) => new Blob([
@@ -22,7 +23,7 @@ function fixture(protectedContent?: Parameters<typeof privateFileResponse>[4]) {
     routes: (['get', 'head'] as const).map(method => ({
       method, path, operationId: `${method}PrivateFileFixture`, summary: 'Read an authorized private file',
       responses: { 200: { description: 'Private file' } },
-      handler: ({ request }) => privateFileResponse(request, driver, file, grant, protectedContent),
+      handler: ({ request }) => privateFileResponse(request, driver, record, { ...grant, disposition }, protectedContent),
     })),
   })
   return { driver, request: (init?: RequestInit) => app.fetch(new Request(`https://forms.example.test${path}`, init)) }
@@ -80,4 +81,22 @@ test('keeps the normal missing-object response and propagates explicit applicati
   expect(await missing.json()).toMatchObject({ code: 'file.not_found' })
   driver.get.mockRejectedValueOnce(new WfError('file.not_found', 'The file was not found'))
   expect((await request()).status).toBe(404)
+})
+
+test.each([
+  { name: 'chart.data', mime: 'Image/SVG+XML; charset=utf-8' },
+  { name: 'chart.SVGZ ', mime: 'image/png' },
+])('serves $name as an opaque attachment for full, partial and metadata reads', async record => {
+  const { request } = fixture(undefined, { ...file, ...record }, 'inline')
+  for (const [init, status, body] of [
+    [undefined, 200, 'abc'], [{ method: 'HEAD' }, 200, ''], [{ headers: { Range: 'bytes=1-1' } }, 206, 'b'],
+  ] as const) {
+    const response = await request(init)
+    expect(response.status).toBe(status)
+    expect(response.headers.get('content-type')).toBe('application/octet-stream')
+    expect(response.headers.get('content-disposition')).toMatch(/^attachment;/u)
+    expect(response.headers.get('content-security-policy')).toContain('sandbox')
+    expect(response.headers.get('x-content-type-options')).toBe('nosniff')
+    expect(await response.text()).toBe(body)
+  }
 })

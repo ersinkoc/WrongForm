@@ -159,7 +159,7 @@ interface ScannerDef { name: string; configSchema: VldSchema<unknown>; scan(stre
 - Azure özel container içinde her kalıcı aktarım için ayrı blok kimlikleri kullanır ve tam uzunluk doğrulanınca blok listesini işler. Bkz. [ADR 0354](../../adr/0354-private-azure-blob-driver.md).
 - Yeni yüklemeler kurulumdaki varsayılan sürücüye gider. Önceki aktarım ve dosyalar kayıtlı sürücüsünden açılır. Bkz. [ADR 0355](../../adr/0355-installation-file-storage-selection.md).
 - Özel veritabanındaki hassas ekler için birincilde etkin ve kullanılabilir veri anahtarı gerekir. Depoya ek yazılmadan anahtar denetlenir. Tamamlamada doğrulanmış hedefte anahtar sürümü referansı tutulur. İmzalı indirme şifreli ekin kayıtlı sürüm anahtarını birincilden açar. Bkz. [ADR 1012](../../adr/1012-reference-primary-attachment-keys.md).
-- **İndirme:** `GET /api/v1/files/:id/url` → adaptör `presignGet` destekliyorsa onu, yoksa uygulamanın imzalı URL'sini (`/files/:id?exp=&sig=` HMAC) döner, 5 dk geçerli. Uygulama üzerinden servis edilen dosyalarda `Content-Disposition: attachment` (resim/PDF önizleme için `inline` sadece izinli MIME'larda), `X-Content-Type-Options: nosniff`, `Content-Security-Policy: sandbox`. Dolduran, geçerli taslak oturumundaki kendi `clean` ekine bağlantı alabilir. Yönetim API’si gönderiye atanmış ek için formun arşivlenmemiş çalışma alanında `submissions:read` arar. İmzalı uygulama adresi her erişimde etkin tenantı, dosyanın güncel durumunu ve depodaki boyutunu denetler.
+- **İndirme:** `GET /api/v1/files/:id/url` → uygun eklerde adaptörün `presignGet` adresini veya uygulamanın imzalı URL'sini (`/files/:id?exp=&sig=` HMAC) döner, 5 dk geçerli. Uygulama üzerinden servis edilen dosyalarda `Content-Disposition: attachment` (resim/PDF önizleme için `inline` sadece izinli MIME'larda), `X-Content-Type-Options: nosniff`, `Content-Security-Policy: sandbox`. SVG ekleri uygulama üzerinden `application/octet-stream` olarak indirilir. Dolduran, geçerli taslak oturumundaki kendi `clean` ekine bağlantı alabilir. Yönetim API’si gönderiye atanmış ek için formun arşivlenmemiş çalışma alanında `submissions:read` arar. İmzalı uygulama adresi her erişimde etkin tenantı, dosyanın güncel durumunu ve depodaki boyutunu denetler. [ADR 1633](../../adr/1633-deliver-svg-attachments-as-opaque-downloads.md)
 - Form editörünün içerik görseli ve çizim artalanı, formun çalışma alanına ait 8 MiB sınırındaki özel PNG, JPEG ve WebP dosyalarıdır. Yayın erişimi sürüme sabitlenir. Bkz. [ADR 0350](../../adr/0350-workspace-form-media.md).
 - Düzenleyici, çalışma alanının görsellerini atanmış form veritabanında listeler ve saklar. Çalışma alanını ve kurulum adresini birincilden doğrular. Önizleme imzası ve yayımlanmış bağlantı aynı özel nesneye gider. Bkz. [ADR 1020](../../adr/1020-route-editor-media.md).
 - `quarantined` dosya sadece tarama sonrası `clean` olunca indirilebilir. Tarama reddinde `file.rejected` oluşur. Güncel sahip aynı tenant'ın kalıcı yanıtıysa zaman çizelgesine aynı işlemde sistem aktörü ve dosya kimliğiyle `file_rejected` eklenir.
@@ -936,6 +936,15 @@ interface ThemeTokens {
 - Bağımlılık: P3-T05b2d1
 - Referans: §2.6, `07 §4.5–4.6`
 - Kabul kriterleri: Yalnız geçerli oturumun kendi eki veya çalışma alanındaki gönderi eki için bağlantı üretilir. İmzalı uygulama adresi `GET` ve `HEAD` ile erişilir. Tek bayt aralığı `206`, geçersiz veya karşılanamayan bayt aralığı `416` üretir. İmzası geçerli olsa da karantinaya veya silindi durumuna geçen dosya `404` döner. Başlıklar private no-store, CSP sandbox, MIME ve güvenli UTF-8 dosya adını içerir.
+
+### P3-T05b2d2a — SVG eklerini özel ikili indirme olarak sun
+
+- [x] Durum
+- Bağımlılık: P3-T05b2d2, P3-T05b2a1
+- Referans: §2.6, `07 §4.5–4.6`, ADR 0337, ADR 0348, ADR 1633
+- Dosyalar: özel dosya bağlantısı, indirme yanıtı ve PostgreSQL provası
+- Kabul kriterleri: SVG türü veya SVG uzantısı taşıyan izinli ek, yeni bağlantılarda uygulamanın imzalı yolunu kullanır. `GET`, `HEAD` ve desteklenen bayt aralıkları `application/octet-stream`, ek olarak indirme ve mevcut koruyucu başlıkları kullanır. Dosyanın kaydedilmiş türü ve baytları korunur. İzinli raster önizleme ile normal depo yönlendirmeleri çalışmaya devam eder.
+- Doğrulama: Düzeltme öncesi iki indirme senaryosu MIME beklentisinde başarısız oldu. Sonrasında 26 birim ve üç PostgreSQL testi geçti. Katılımcı ve yetkili yönetim bağlantıları SVG baytlarını özel uygulama indirmesiyle sundu. PNG önizlemesi yapılandırılan depo bağlantısını kullanmaya devam etti.
 
 ### P3-T05b2d3 — Form editöründe özel medya seçimi
 - [x] Durum

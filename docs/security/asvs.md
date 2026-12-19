@@ -160,6 +160,7 @@ The session rotation check runs in both `deploy/smoke.sh --browser` and `deploy/
 
 | Requirement | Release status |
 | --- | --- |
+| v5.0.0-1.3.4 | Image fields accept raster formats. General SVG attachments use the application download route with an opaque response and attachment disposition. The bytes are available for download. Sanitization requires separate evidence for any surface that renders user-supplied SVG. [File policy](file-uploads.md) · [Upload and download integration](../../packages/postgres/src/respondent-upload-completion.integration.test.ts) |
 | v5.0.0-1.1.1 | The shared core and schema-based plugin JSON reader decodes UTF-8 once before parsing and schema validation. URL-encoded proof forms for email sign-in, SAML and respondent documents reject malformed UTF-8 and percent escapes before using the proof. Tests preserve ordered duplicate fields and multibyte characters across streaming boundaries. The shared HTTP adapter rejects the same encoding errors in queries it validates. The PostgreSQL form list accepts a correctly encoded Turkish search and rejects a truncated UTF-8 sequence. Routes that delegate query validation, other encodings and application-specific decoding still need separate evidence. [Core JSON and query tests](../../apps/server/src/http/app.test.ts) · [Plugin JSON test](../../apps/server/src/http/plugin-routes.test.ts) · [Proof form test](../../apps/server/src/http/form-proof.test.ts) · [Forms HTTP integration](../../packages/postgres/src/forms.integration.test.ts) · [SAML portal integration](../../packages/postgres/src/saml-portal-login.integration.test.ts) |
 | v5.0.0-2.3.2 | Tests cover publication and link limits, the monthly organization response quota, the organization form limit, and storage admission. Uploads and generated outputs share the storage limit. Quota refusal leaves existing outputs available and publishes no new export or document. The assigned database supplies usage and the primary supplies the plan. Other business workflows still require evidence. [Submission HTTP test](../../packages/postgres/src/respondent-submit-http.integration.test.ts) · [Form HTTP test](../../packages/postgres/src/forms.integration.test.ts) · [Upload HTTP test](../../packages/postgres/src/respondent-upload-completion.integration.test.ts) · [Assigned export test](../../packages/postgres/src/assigned-export.integration.test.ts) · [Bulk document test](../../packages/postgres/src/document-bulk.integration.test.ts) · [Privacy archive test](../../packages/postgres/src/privacy-archive.integration.test.ts) |
 | v5.0.0-3.3.1 | Newly issued management session, CSRF and email confirmation cookies use `Secure` and `__Host-`. OIDC and SAML browser proofs use `Secure` and `__Secure-`. The previous names remain readable during the session and proof transitions. [Management session migration](../adr/1177-prefix-management-session-cookies.md) · [Federated proof test](../../apps/server/src/services/identity/federated-proof-cookie.test.ts) · [Email confirmation integration](../../packages/postgres/src/magic-login.integration.test.ts) |
@@ -274,11 +275,11 @@ Run `node tooling/security/asvs-checklist.ts /path/to/ASVS-5.0.0-en-flat.json` w
 
 <!-- asvs-level-2:start -->
 
-**139 mapped, 59 tracked open, 39 not applicable, 16 awaiting assessment**
+**139 mapped, 60 tracked open, 39 not applicable, 15 awaiting assessment**
 
 | Chapter | Mapped evidence | Tracked open | Not applicable | Awaiting assessment |
 | --- | --- | --- | --- | --- |
-| V1 | 1.1.2, 1.2.1, 1.2.2, 1.2.3, 1.3.5, 1.3.11, 1.5.1 | 1.1.1 | 1.2.6, 1.2.8, 1.3.8, 1.3.9 | 1.2.4, 1.2.5, 1.2.7, 1.2.9, 1.3.1, 1.3.2, 1.3.3, 1.3.4, 1.3.6, 1.3.7, 1.3.10, 1.4.1, 1.4.2, 1.4.3, 1.5.2 |
+| V1 | 1.1.2, 1.2.1, 1.2.2, 1.2.3, 1.3.5, 1.3.11, 1.5.1 | 1.1.1, 1.3.4 | 1.2.6, 1.2.8, 1.3.8, 1.3.9 | 1.2.4, 1.2.5, 1.2.7, 1.2.9, 1.3.1, 1.3.2, 1.3.3, 1.3.6, 1.3.7, 1.3.10, 1.4.1, 1.4.2, 1.4.3, 1.5.2 |
 | V2 | 2.1.1, 2.1.2, 2.1.3, 2.2.1, 2.2.2, 2.2.3, 2.3.1, 2.3.3, 2.3.4, 2.4.1 | 2.3.2 | — | — |
 | V3 | 3.2.1, 3.2.2, 3.3.2, 3.3.4, 3.4.1, 3.4.2, 3.4.3, 3.4.4, 3.4.5, 3.4.6, 3.5.1, 3.5.5, 3.7.1 | 3.3.1, 3.3.3, 3.5.3, 3.5.4, 3.7.2 | 3.5.2 | — |
 | V4 | 4.1.2, 4.1.3, 4.3.1, 4.4.2 | 4.1.1, 4.2.1, 4.4.1 | 4.3.2, 4.4.3, 4.4.4 | — |

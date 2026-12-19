@@ -970,6 +970,8 @@ Hassas alan işareti ve korumalı saklama bölümü olmayan eski yanıt ayrınt�
 
 `GET /api/v1/files/{fileId}/download` gönderim eki için güncel oturum veya kapsamlı API anahtarı, çalışma alanı ve hassas okuma izinlerini yeniden doğrular. İsteğe bağlı `tenant` seçili kuruluşla eşleşmelidir. Varsayılan ek olarak indirmedir. `disposition=inline` yalnız izinli türlerde önizleme açar. `HEAD` aynı erişimi ve depo üstverisini denetler. Yönetim arayüzü önce `HEAD` ile erişimi denetler, ardından tarayıcının yerel indirmesini kullanır. Hassas GET isteğinin erişim izni, akış açılmadan denetim zincirine yazılır. Önceki imzalı bağlantılar mevcut süre ve erişim kurallarıyla çalışır. Bkz. [ADR 1196](../adr/1196-stream-management-attachments-with-live-authorization.md).
 
+Genel dosya alanındaki SVG türü veya SVG uzantısı taşıyan ekler için yeni katılımcı ve yönetim bağlantıları uygulamanın imzalı adresini kullanır. Uygulama bu ekleri `application/octet-stream` olarak indirmeye sunar. Bkz. [ADR 1633](../adr/1633-deliver-svg-attachments-as-opaque-downloads.md).
+
 Uygulama üzerinden sunulan özel indirmelerde, üstveri okunurken veya akış açılırken oluşan genel bağımlılık hatası önbelleksiz `503 plugin.unavailable` döndürür. Bulunmayan nesne `404` döndürür. Bkz. [ADR 1309](../adr/1309-report-private-download-storage-outages.md).
 
 Yeni hassas eklerin kanonik baytları kuruluş anahtarıyla şifrelenir. Katılımcı ve yönetim bağlantıları içeriği sunucudan verir. Şifreli aktarımda tam dosya sunulur. Tarama ve yetkili gizlilik arşivi doğrulanmış özgün baytları okur. Bkz. [ADR 0839](../adr/0839-protected-respondent-attachments.md).

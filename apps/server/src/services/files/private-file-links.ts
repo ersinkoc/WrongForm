@@ -2,7 +2,7 @@ import { v } from '@oxog/vld'
 import { resolveInstallationPublicUrl, type SqlExecutor } from '@wrongform/kernel'
 import { jsonResponse } from '../../http/json.js'
 import type { HttpParameter } from '../../http/route.js'
-import { fileDisposition, unavailableFile } from './private-file-response.js'
+import { fileDisposition, isSvgAttachment, unavailableFile } from './private-file-response.js'
 import { createSignedFileUrls, fileUrlSeconds, type FileUrlGrant } from './signed-url.js'
 import { uploadStorageFor, type UploadStorageSelection } from './upload-records.js'
 
@@ -27,9 +27,10 @@ export function createPrivateFileLinks(storage: UploadStorageSelection, masterKe
       const file = fileLinkSchema.parse(row)
       const driver = uploadStorageFor(storage, file.adapter)?.driver
       if (!driver) return unavailableFile()
-      const disposition = fileDisposition(file.mime, requested)
+      const svg = isSvgAttachment(file)
+      const disposition = svg ? 'attachment' : fileDisposition(file.mime, requested)
       const grant = { ...scope, disposition }
-      const signed = driver.presignGet && !customOrigin && !forcePrivateStream
+      const signed = driver.presignGet && !customOrigin && !forcePrivateStream && !svg
         ? { url: await driver.presignGet(file.storageKey, { expiresInSeconds: fileUrlSeconds, filename: file.name, disposition }),
           expiresAt: new Date(now.getTime() + fileUrlSeconds * 1_000).toISOString() }
         : signer.issue(grant, now, customOrigin ? new URL(customOrigin) : await resolveInstallationPublicUrl(tx, fallback))
