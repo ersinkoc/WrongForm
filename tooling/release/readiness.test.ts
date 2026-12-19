@@ -271,6 +271,26 @@ describe('release candidate readiness', () => {
       .toMatchObject({ state: 'invalid' })
   })
 
+  it('requires optional Helm Secret proof for candidates containing the check', () => {
+    const newPhase8 = phase8 + '\n### P8-T16au — Record optional Helm Secret evidence\n- [x] Durum\n'
+    const inspect = (evidence = helmEvidence) => audit(undefined, undefined, newPhase8, undefined, undefined, undefined,
+      undefined, undefined, undefined, undefined, undefined, evidence)
+    const optionalSecretProjections = {
+      method: 'server-dry-run', features: { browserSetup: true, privateMetrics: true, databaseTls: true, rendererTls: true },
+      workloads: { api: 2, worker: 1, renderer: 1 },
+    }
+    const missing = inspect()
+    expect(missing.helmUpgrade).toMatchObject({ state: 'missing', missingOptionalSecretProjections: true })
+    expect(markdownReport(missing)).toContain('Optional Helm Secret projections · missing')
+    const report = { ...helmReport, optionalSecretProjections }
+    const verification = { ...helmVerification, optionalSecretProjections }
+    expect(inspect({ ...helmEvidence, report }).helmUpgrade).toMatchObject({ state: 'mismatch' })
+    expect(inspect({ ...helmEvidence, verification }).helmUpgrade).toMatchObject({ state: 'mismatch' })
+    const valid = inspect({ ...helmEvidence, report, verification })
+    expect(valid.helmUpgrade).toMatchObject({ state: 'passed', optionalSecretProjections })
+    expect(markdownReport(valid)).toContain('Optional Helm Secret projections · passed')
+  })
+
   it('requires a verified Helm rehearsal for the selected candidate', () => {
     const auditHelm = (helm?: Parameters<typeof audit>[11], archive?: Parameters<typeof audit>[12]) =>
       audit(undefined, undefined, undefined, undefined, undefined, undefined, undefined,

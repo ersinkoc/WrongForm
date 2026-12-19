@@ -1556,9 +1556,18 @@ CI, derlenmiş siteyi bir alt dizinde tarayıcıyla açar. Her iki dilde rehber,
 - Kabul kriterleri: Erişilebilirlik ve PDF raporları aynı doğrulanmış uygulama arşivine bağlıysa farklı yerel Docker kimlikleri kabul edilir. Farklı arşiv, hazırlanan imaj, aday, koşu veya ölçülen yerel kimlik ve eksik kanıt reddedilir. Eski erişilebilirlik raporlarında yerel kimliklerin eşitliği aranır.
 - Doğrulama: Düzeltme öncesi farklı yerel kimliklerle eşleşen arşiv reddedildi. Düzeltme sonrasında 38 sürüm denetimi testi geçti. [GitHub'da ölçülen](https://github.com/ersinkoc/WrongForm/actions/runs/50435354747) uygulama arşivi yerel Docker'da farklı bir imaj kimliğiyle yüklendi. Yeniden ölçülen 24 erişilebilirlik senaryosunda ve 12 dar ekran ölçümünde sorun yoktu. Yerel erişilebilirlik raporu ve GitHub PDF raporu aynı arşive bağlanarak kabul edildi.
 
+### P8-T16au — İsteğe bağlı Helm Secret denetimini sürüm kanıtına bağla
+
+- [x] Durum
+- Bağımlılık: P7-T16jc, P8-T16aq, P8-T16ar
+- Referans: Faz 7 §2.8, §4, ADR 1621, ADR 1622
+- Dosyalar: Helm yükseltme provası ve çıktı doğrulayıcısı, sürüm adayı raporu, testler ve çıkış kontrol listesi
+- Kabul kriterleri: Ham rapor ve doğrulama raporu, Kubernetes kuru çalıştırmasında denetlenen özellikleri ve rol bazında şablon sayısını içerir. Yeni adayda eksik veya uyuşmayan kanıt reddedilir. Eski aday raporları okunur. Ek, Secret içeriği veya ham iş yükü bildirimi içermez.
+- Doğrulama: 68 hedefli test geçti. Geliştirme imajlarıyla yapılan `41443a09` → `89031e5e` Kind provasında her iki rapor dört özelliği ve dört şablonu doğruladı. Bu bölüm bir rapordan çıkarıldığında doğrulama başarısız oldu. Yükseltme sırasında 348 istek hatasız tamamlandı. Kuruluş oturumu, yeniden parola girişi ve yanıt verisi doğrulandı.
+
 ### P8-T16 — 1.0 sürüm kontrol listesi
 - [ ] Durum
-- Bağımlılık: Faz 7 çıkış kapısı, P8-T01…P8-T15, P8-T16a, P8-T16b, P8-T16c, P8-T16d, P8-T16e, P8-T16f, P8-T16g, P8-T16h, P8-T16i, P8-T16j, P8-T16k, P8-T16l, P8-T16m, P8-T16n, P8-T16o, P8-T16p, P8-T16q, P8-T16r, P8-T16s, P8-T16t, P8-T16u, P8-T16v, P8-T16w, P8-T16x, P8-T16y, P8-T16z, P8-T16aa, P8-T16ab, P8-T16ac, P8-T16ad, P8-T16ae, P8-T16af, P8-T16ag, P8-T16ah, P8-T16ai, P8-T16aj, P8-T16ak, P8-T16al, P8-T16am, P8-T16an, P8-T16ao, P8-T16ap, P8-T16aq, P8-T16ar, P8-T16as, P8-T16at
+- Bağımlılık: Faz 7 çıkış kapısı, P8-T01…P8-T15, P8-T16a, P8-T16b, P8-T16c, P8-T16d, P8-T16e, P8-T16f, P8-T16g, P8-T16h, P8-T16i, P8-T16j, P8-T16k, P8-T16l, P8-T16m, P8-T16n, P8-T16o, P8-T16p, P8-T16q, P8-T16r, P8-T16s, P8-T16t, P8-T16u, P8-T16v, P8-T16w, P8-T16x, P8-T16y, P8-T16z, P8-T16aa, P8-T16ab, P8-T16ac, P8-T16ad, P8-T16ae, P8-T16af, P8-T16ag, P8-T16ah, P8-T16ai, P8-T16aj, P8-T16ak, P8-T16al, P8-T16am, P8-T16an, P8-T16ao, P8-T16ap, P8-T16aq, P8-T16ar, P8-T16as, P8-T16at, P8-T16au
 - Referans: §4, `00 §6`
 - Dosyalar: `docs/release/1.0-checklist.md`, `.github/workflows/release.yml`
 - İş: tüm fazların E2E paketlerinin birlikte koşusu, `00 §6` performans ölçümleri, 0.x → 1.0 yükseltme testi, güvenlik paketi tekrar koşusu, sürüm notları, imzalı imajlar ve npm yayınları.

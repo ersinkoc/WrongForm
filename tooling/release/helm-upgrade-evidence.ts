@@ -6,9 +6,14 @@ const digest = v.string().regex(/^sha256:[0-9a-f]{64}$/u)
 const reference = v.string().regex(/^[^\s@]+@sha256:[0-9a-f]{64}$/u)
 const commit = v.string().regex(/^[0-9a-f]{40}$/u)
 const rendererTls = v.literal(true).exactOptional()
+const optionalSecretEvidence = v.strictObject({
+  method: v.literal('server-dry-run'),
+  features: v.strictObject({ browserSetup: v.literal(true), privateMetrics: v.literal(true), databaseTls: v.literal(true), rendererTls: v.literal(true) }),
+  workloads: v.strictObject({ api: v.literal(2), worker: v.literal(1), renderer: v.literal(1) }),
+}).exactOptional()
 const expectedImages = v.strictObject({ previous: reference, candidate: reference, commit, renderer: reference.exactOptional(), rendererTls })
 const verifiedImages = v.object({ state: v.literal('passed'), previous: reference, candidate: reference, revision: commit,
-  documents: v.object({ renderer: reference, rendererTls }).exactOptional() })
+  documents: v.object({ renderer: reference, rendererTls }).exactOptional(), optionalSecretProjections: optionalSecretEvidence })
 const baselineTag = v.string().regex(/^v?0\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$/u)
 const baselineRelease = v.object({
   requestedTag: baselineTag, tag_name: baselineTag, draft: v.literal(false),
@@ -37,6 +42,7 @@ const evidence = v.strictObject({
   documents: v.strictObject({ anonymousDenied: v.boolean(), draftPreview: v.boolean(), queuedPdf: v.boolean(), renderer: image,
     rendererPod: identifier.exactOptional(), rendererTls }).exactOptional(),
   secretProjections: secretProjections.exactOptional(),
+  optionalSecretProjections: optionalSecretEvidence,
 })
 
 export interface HelmBaselineEvidence {
@@ -76,7 +82,8 @@ export function inspectHelmUpgradeEvidence(input: unknown, expected: v.infer<typ
   const parsed = evidence.safeParse(input)
   const invalid = { state: 'invalid' as const }
   if (!parsed.success) return invalid
-  const { previous, candidate, previousPods, candidatePods, samples, coreMigrations, data, platform, documents, secretProjections } = parsed.data
+  const { previous, candidate, previousPods, candidatePods, samples, coreMigrations, data, platform, documents,
+    secretProjections, optionalSecretProjections } = parsed.data
   if (documents?.rendererTls && !secretProjections) return invalid
   if (new Set([...previousPods, ...candidatePods].map(pod => pod.name)).size !== 6 || new Set(samples.map(sample => sample.path)).size !== 2 ||
     samples.some(sample => sample.attemptsDuringUpgrade > sample.attempts || sample.errors > sample.attempts ||
@@ -93,6 +100,7 @@ export function inspectHelmUpgradeEvidence(input: unknown, expected: v.infer<typ
   const measurement = { previous: previous.image, candidate: candidate.image, revision: candidate.revision,
     configurationDigest: candidate.configurationDigest, platform, coreMigrations, data,
     ...(secretProjections && { secretProjections }),
+    ...(optionalSecretProjections && { optionalSecretProjections }),
     ...(documents && { documents: { renderer: documents.renderer.image, configurationDigest: documents.renderer.configurationDigest,
       anonymousDenied: documents.anonymousDenied, draftPreview: documents.draftPreview, queuedPdf: documents.queuedPdf,
       ...(documents.rendererTls && { rendererTls: documents.rendererTls }) } }),
@@ -124,8 +132,13 @@ export function recheckHelmUpgradeEvidence(input: unknown, verification: unknown
   if (!selected.success) return { state: 'invalid' as const }
   const { previous, candidate, revision, documents } = selected.data
   if (revision !== expectedCommit) return { state: 'mismatch' as const }
-  return inspectHelmUpgradeEvidence(input, { previous, candidate, commit: expectedCommit,
+  const report = inspectHelmUpgradeEvidence(input, { previous, candidate, commit: expectedCommit,
     ...(documents && { renderer: documents.renderer, ...(documents.rendererTls && { rendererTls: documents.rendererTls }) }) })
+  if (report.state === 'passed' &&
+    (report.optionalSecretProjections === undefined) !== (selected.data.optionalSecretProjections === undefined)) {
+    return { ...report, state: 'mismatch' as const }
+  }
+  return report
 }
 
 if (import.meta.main) {

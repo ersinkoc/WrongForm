@@ -21,5 +21,9 @@ jq -s -e '
       labels: $deployment.spec.template.metadata.labels}, spec: $deployment.spec.template.spec}
   ]}
 ' "$state/admitted.json" > "$state/pod-templates.json"
-node "$directory/check-rollout-secrets.mjs" wrongform-installation true true optional < "$state/pod-templates.json" >/dev/null
-printf '%s\n' 'Optional Helm Secret projections passed Kubernetes dry-run admission and scope checks.'
+node "$directory/check-rollout-secrets.mjs" wrongform-installation true true optional < "$state/pod-templates.json" > "$state/verified.json"
+jq -ec '
+  {method: "server-dry-run", features: {browserSetup: true, privateMetrics: true, databaseTls: true, rendererTls: true},
+    workloads: (group_by(.role) | map({key: .[0].role, value: length}) | from_entries)}
+' "$state/verified.json"
+printf '%s\n' 'Optional Helm Secret projections passed Kubernetes dry-run admission and scope checks.' >&2

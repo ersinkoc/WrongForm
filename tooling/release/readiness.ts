@@ -200,7 +200,8 @@ function checkCapacity(candidate: string, repository: string, input: ReadinessIn
 }
 
 function checkHelmUpgrade(candidate: string, repository: string, input: ReadinessInput['helmUpgradeEvidence'],
-  expectedDigests: { application: string; renderer: string } | undefined, required: { session: boolean; documents: boolean; secretProjections: boolean }) {
+  expectedDigests: { application: string; renderer: string } | undefined,
+  required: { session: boolean; documents: boolean; secretProjections: boolean; optionalSecretProjections: boolean }) {
   const run = checkManualRun(repository, '.github/workflows/helm-upgrade.yml', input)
   if (run.state !== 'passed') return run
   if (input?.report === undefined || input.verification === undefined) return { ...run, state: 'missing' as const }
@@ -211,6 +212,9 @@ function checkHelmUpgrade(candidate: string, repository: string, input: Readines
   }
   if (required.documents && !report.documents) return { ...run, ...report, state: 'missing' as const, missingDocuments: true }
   if (required.secretProjections && !report.secretProjections) return { ...run, ...report, state: 'missing' as const, missingSecretProjections: true }
+  if (required.optionalSecretProjections && !report.optionalSecretProjections) {
+    return { ...run, ...report, state: 'missing' as const, missingOptionalSecretProjections: true }
+  }
   if (!expectedDigests || !report.configurationDigest) return { ...run, ...report, state: 'unbound' as const }
   if (report.configurationDigest !== expectedDigests.application) {
     return { ...run, ...report, state: 'mismatch' as const, expectedConfigurationDigest: expectedDigests.application }
@@ -269,11 +273,11 @@ export function inspectReadiness(input: ReadinessInput) {
   const plugins = checkPlugins(candidate, repository, input.pluginEvidence)
   const capacity = checkCapacity(candidate, repository, input.capacityEvidence)
   const [security, sessionUpgrade, documentUpgrade] = tasks(input.phase7, ['P7-T16', 'P7-T14g', 'P7-T14ha'])
-  const [secretProjectionEvidence] = tasks(input.phase8, ['P8-T16aq'])
+  const [secretProjectionEvidence, optionalSecretEvidence] = tasks(input.phase8, ['P8-T16aq', 'P8-T16au'])
   const helmUpgrade = checkHelmUpgrade(candidate, repository, input.helmUpgradeEvidence,
     offlineArchive.state === 'passed' ? offlineArchive.configurationDigests : undefined,
     { session: sessionUpgrade?.state === 'passed', documents: documentUpgrade?.state === 'passed',
-      secretProjections: secretProjectionEvidence?.state === 'passed' })
+      secretProjections: secretProjectionEvidence?.state === 'passed', optionalSecretProjections: optionalSecretEvidence?.state === 'passed' })
   const phase7Exit = securityExit(input.phase7)
   const features = tasks(input.phase8, Array.from({ length: 15 }, (_, index) => 'P8-T' + String(index + 1).padStart(2, '0')))
   const sourceAndCiPassed = ci.state === 'passed' && desktopSafari.state === 'passed' && linuxBrowsers.state === 'passed' &&
@@ -336,6 +340,9 @@ export function markdownReport(report: ReadinessReport): string {
         helmUpgrade.documents.rendererTls ? ' · verified HTTPS' : ''}`] : []),
     ...('missingSecretProjections' in helmUpgrade ? ['  - Helm Secret projections · missing'] : []),
     ...('secretProjections' in helmUpgrade && helmUpgrade.secretProjections ? ['  - Helm Secret projections · passed'] : []),
+    ...('missingOptionalSecretProjections' in helmUpgrade ? ['  - Optional Helm Secret projections · missing'] : []),
+    ...('optionalSecretProjections' in helmUpgrade && helmUpgrade.optionalSecretProjections && helmUpgrade.state !== 'mismatch'
+      ? ['  - Optional Helm Secret projections · passed'] : []),
     ...('expectedRendererDigest' in helmUpgrade
       ? [`  - Upgrade renderer \`${helmUpgrade.documents?.configurationDigest}\` · tested CI renderer \`${helmUpgrade.expectedRendererDigest}\``] : []),
     `- Candidate security reports · ${report.securityReports.passed ? 'passed' : 'open'}`,

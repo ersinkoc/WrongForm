@@ -42,6 +42,29 @@ test('binds Secret projection checks to the exact Pods observed on both sides', 
   }
 })
 
+test('requires both Helm reports to identify the same optional Secret check', () => {
+  const optionalSecretProjections = {
+    method: 'server-dry-run',
+    features: { browserSetup: true, privateMetrics: true, databaseTls: true, rendererTls: true },
+    workloads: { api: 2, worker: 1, renderer: 1 },
+  }
+  const raw = { ...report, optionalSecretProjections }
+  const verified = inspectHelmUpgradeEvidence(raw, expected)
+  expect(verified).toMatchObject({ state: 'passed', optionalSecretProjections })
+  expect(recheckHelmUpgradeEvidence(raw, verified, commit)).toMatchObject({ state: 'passed', optionalSecretProjections })
+  expect(recheckHelmUpgradeEvidence(report, verified, commit)).toMatchObject({ state: 'mismatch' })
+  expect(recheckHelmUpgradeEvidence(raw, inspectHelmUpgradeEvidence(report, expected), commit)).toMatchObject({ state: 'mismatch' })
+  for (const invalid of [
+    { ...optionalSecretProjections, method: 'client-dry-run' },
+    { ...optionalSecretProjections, workloads: { api: 1, worker: 1, renderer: 1 } },
+    { ...optionalSecretProjections, features: { ...optionalSecretProjections.features, rendererTls: false } },
+    { ...optionalSecretProjections, secretName: 'fixture' },
+  ]) {
+    expect(inspectHelmUpgradeEvidence({ ...report, optionalSecretProjections: invalid }, expected)).toEqual({ state: 'invalid' })
+    expect(recheckHelmUpgradeEvidence(raw, { ...verified, optionalSecretProjections: invalid }, commit)).toEqual({ state: 'invalid' })
+  }
+})
+
 test('requires the selected image digests, candidate revision and observed runtime image IDs', () => {
   expect(inspectHelmUpgradeEvidence(report, expected)).toMatchObject({
     state: 'passed', configurationDigest: report.candidate.configurationDigest, coreMigrations: report.coreMigrations,

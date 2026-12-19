@@ -74,7 +74,7 @@ if [ "$previous_id" = "$candidate_id" ]; then
   exit 2
 fi
 kind get kubeconfig --name "$cluster" > "$state/kubeconfig"
-sh "$root/check-optional-secrets.sh" "$state/kubeconfig" >&2
+sh "$root/check-optional-secrets.sh" "$state/kubeconfig" > "$state/optional-secret-projections.json"
 platform=$(kube get nodes -o json | jq -er '
   [.items[].status.nodeInfo | .operatingSystem + "/" + .architecture]
   | unique | select(length == 1) | .[0]')
@@ -397,6 +397,7 @@ jq --slurpfile previous "$state/previous-image.json" --slurpfile candidate "$sta
   --arg platform "$platform" \
   --slurpfile previousPods "$state/previous-pods.json" --slurpfile candidatePods "$state/candidate-pods.json" \
   --slurpfile previousSecrets "$state/previous-secret-pods.json" --slurpfile candidateSecrets "$state/candidate-secret-pods.json" \
+  --slurpfile optionalSecrets "$state/optional-secret-projections.json" \
   --slurpfile renderer "$state/renderer-evidence.json" \
   --slurpfile before "$state/migrations-before.json" --slurpfile after "$state/migrations-after.json" '
   {
@@ -406,6 +407,7 @@ jq --slurpfile previous "$state/previous-image.json" --slurpfile candidate "$sta
     previousPods: $previousPods[0],
     candidatePods: $candidatePods[0],
     secretProjections: {previous: $previousSecrets[0], candidate: $candidateSecrets[0]},
+    optionalSecretProjections: $optionalSecrets[0],
     samples: .samples,
     coreMigrations: {
       before: ($before[0] | length),
