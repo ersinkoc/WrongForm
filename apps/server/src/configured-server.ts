@@ -380,7 +380,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
       net: { fetch: createSafeFetch(['oauth2.googleapis.com', 'sheets.googleapis.com']) } }
     const googleSheets = googleSheetsCredentials && { secrets: new SecretStore(database, secretKeys),
       transport: createGoogleSheetsDeliveryTransport(config.publicUrl, googleSheetsCredentials) }
-    const reportSheetsDeliveryFailure = () => hookLogger.error({}, 'Google Sheets delivery worker operation failed')
+    const reportSheetsDeliveryFailure = (stage: 'write' | 'fail') => hookLogger.error({ stage }, 'Google Sheets delivery worker operation failed')
     const { sessionTtlHours, mfaRequiredForPlatformAdmins, trustedProxies } = config.security
     const sessions = createIdentitySessions(database, { masterKey, sessionTtlHours, mfaRequiredForPlatformAdmins })
     const automaticSmtp = !options.platformNotify && !options.platformNotificationChannel

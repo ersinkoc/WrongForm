@@ -1,11 +1,12 @@
 import { createHash, randomBytes } from 'node:crypto'
 import { v } from '@oxog/vld'
 import { createWrongformKernel, emptySchema, EventProcessor, newId, Outbox, runCoreMigrations, SecretKeyRing } from '@wrongform/kernel'
-import type { DatabasePool, JobPayload } from '@wrongform/kernel'
-import { createGoogleSheetsDeliveryJob, createGoogleSheetsDeliveryTransport, googleSheetsDeliveryConsumer, registerGoogleSheetsDelivery } from '@wrongform/server'
+import type { DatabasePool, JobPayload, QueueSendOptions } from '@wrongform/kernel'
+import { createGoogleSheetsDeliveryJob, createGoogleSheetsDeliveryTransport, googleSheetsDeliveryConsumer, registerGoogleSheetsDelivery, startGoogleSheetsDeliveryWorker } from '@wrongform/server'
 import { expect, test } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { identityDatabase } from './identity-test-fixture.js'
+import { PostgresJobQueue } from './pg-boss.js'
 import { withTestDatabase } from './test-database.js'
 
 const origin = 'https://sheets-worker.example.test'
@@ -16,13 +17,15 @@ const cellData = v.object({ updateCells: v.object({ rows: v.array(v.object({ val
 })) })) }) })
 const rowMetadata = v.object({ createDeveloperMetadata: v.object({ developerMetadata: v.object({ metadataId: v.number() }) }) })
 
-function withDeliveryDatabases(placement: 'shared' | 'assigned', run: (authorityPool: DatabasePool, contentPool: DatabasePool) => Promise<void>) {
-  return withTestDatabase(({ pool }) => placement === 'shared' ? run(pool, pool) : withTestDatabase(target => run(pool, target.pool)))
+function withDeliveryDatabases(placement: 'shared' | 'assigned', run: (authorityPool: DatabasePool, contentPool: DatabasePool,
+  url: string) => Promise<void>) {
+  return withTestDatabase(({ pool, url }) => placement === 'shared' ? run(pool, pool, url)
+    : withTestDatabase(target => run(pool, target.pool, target.url)))
 }
 
 test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each(['shared', 'assigned'] as const)(
   'replays Google Sheets delivery in %s storage after throttling and a lost write response', { timeout: 35_000 }, async placement => {
-    await withDeliveryDatabases(placement, async (authorityPool, pool) => {
+    await withDeliveryDatabases(placement, async (authorityPool, pool, url) => {
       await runCoreMigrations(authorityPool)
       if (pool !== authorityPool) await runCoreMigrations(pool)
       const masterKey = randomBytes(32)
@@ -78,6 +81,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each(['shared', 'assign
         `, [tenantId, formId, publicationId, spreadsheetId, connectionRevision, sheetId, [titleId]])
 
         let attempts = 0
+        let providerStatus: 429 | 403 | undefined
         let reservedId: number | undefined
         let savedCells: string[] = []
         const refreshTokens: string[] = []
@@ -91,6 +95,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each(['shared', 'assign
             }
             expect(url.pathname.startsWith('/v4/spreadsheets/' + spreadsheetId)).toBe(true)
             if (url.pathname.includes('/developerMetadata/')) {
+              if (providerStatus) return new Response('provider-fixture-private-data', { status: providerStatus })
               if (attempts === 0) { attempts++; return new Response(null, { status: 429 }) }
               if (reservedId === undefined) return new Response(null, { status: 404 })
               expect(url.pathname).toBe(`/v4/spreadsheets/${spreadsheetId}/developerMetadata/${reservedId}`)
@@ -112,7 +117,12 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each(['shared', 'assign
           },
         } })
         const jobs: JobPayload[] = []
-        const queue = { async send(_name: string, payload: JobPayload) { jobs.push(payload); return 'fixture-job' } }
+        const queued: { name: string; options: QueueSendOptions }[] = []
+        const queue = { async send(name: string, payload: JobPayload, options: QueueSendOptions) {
+          jobs.push(payload)
+          queued.push({ name, options })
+          return 'fixture-job'
+        } }
         registerGoogleSheetsDelivery(consumers, assignment ? { async send() { return expect.unreachable('Used the authority queue instead of the assigned queue') } } : queue)
         const processor = new EventProcessor(outbox, consumers, undefined, assignment?.primary, assignment && queue)
         const emit = (type: 'submission.created' | 'submission.updated', at = new Date(Date.now() + 10)) =>
@@ -125,8 +135,10 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each(['shared', 'assign
         await processor.consume(googleSheetsDeliveryConsumer, created)
         await processor.consume(googleSheetsDeliveryConsumer, created)
         expect(jobs).toHaveLength(1)
+        expect(queued[0]?.options).toMatchObject({ deadLetter: 'core.googleSheetsDelivery.fail', retryLimit: 12 })
         expect(Object.keys(jobs[0] ?? {}).sort()).toEqual(['eventId', 'formId', 'mappingRevision', 'submissionId', 'tenantId'])
-        const run = createGoogleSheetsDeliveryJob({ database, secrets, transport, ...(assignment && { assignment }) })
+        const job = createGoogleSheetsDeliveryJob({ database, secrets, transport, ...(assignment && { assignment }) })
+        const run = job.handle
         const signal = AbortSignal.timeout(10_000)
         await expect(run(jobs[0], signal)).rejects.toThrow()
         const [reservation] = await authorityPool.query('SELECT metadata_id FROM core.google_sheets_row_reservations WHERE tenant_id = $1 AND submission_id = $2', [tenantId, submissionId])
@@ -144,17 +156,58 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each(['shared', 'assign
         await run(jobs[1], signal)
         await run(jobs[0], signal)
         expect(savedCells).toEqual([submissionId, 'Edited answer'])
+        const exhausted = await emit('submission.updated')
+        await processor.consume(googleSheetsDeliveryConsumer, exhausted)
+        const delivery = jobs.at(-1) ?? expect.unreachable('Missing delivery payload')
+        const { name, options } = queued.at(-1) ?? expect.unreachable('Missing queued delivery')
+        const broker = new PostgresJobQueue(url, () => expect.unreachable('Sheets queue failed'))
+        const auditFailures = () => authorityPool.query(`
+          SELECT subject_id, data FROM core.audit_log WHERE tenant_id = $1 AND action = 'integration.google_sheets_delivery_failed' ORDER BY seq
+        `, [tenantId])
+        const expectedFailure = [{ subject_id: submissionId, data: { eventId: exhausted.id, reason: 'retry_exhausted' } }]
+        const failureStages: string[] = []
+        await broker.start()
+        try {
+          const stop = await startGoogleSheetsDeliveryWorker(broker, job, stage => { failureStages.push(stage) })
+          try {
+            providerStatus = 429
+            expect(await broker.send(name, delivery, { ...options, retryLimit: 0 })).toEqual(expect.any(String))
+            await expect.poll(auditFailures, { timeout: 12_000 }).toEqual(expectedFailure)
+            expect(failureStages).toEqual(['write'])
+            const refreshCount = refreshTokens.length
+            await Promise.all([job.markExhausted(delivery), job.markExhausted(delivery)])
+            expect(refreshTokens).toHaveLength(refreshCount)
+            expect(await auditFailures()).toEqual(expectedFailure)
+            expect(savedCells).toEqual([submissionId, 'Edited answer'])
+          } finally { await stop() }
+        } finally { await broker.close() }
+        const refused = await emit('submission.updated')
+        await processor.consume(googleSheetsDeliveryConsumer, refused)
+        const refusedDelivery = jobs.at(-1) ?? expect.unreachable('Missing refused delivery payload')
+        providerStatus = 403
+        await run(refusedDelivery, AbortSignal.timeout(10_000))
+        expectedFailure.push({ subject_id: submissionId, data: { eventId: refused.id, reason: 'provider_rejected' } })
+        expect(await auditFailures()).toEqual(expectedFailure)
+        const replayed = await emit('submission.updated')
+        await processor.consume(googleSheetsDeliveryConsumer, replayed)
+        const replayedDelivery = jobs.at(-1) ?? expect.unreachable('Missing replayed delivery payload')
+        await Promise.all([job.markExhausted(replayedDelivery), job.markExhausted(replayedDelivery)])
+        expectedFailure.push({ subject_id: submissionId, data: { eventId: replayed.id, reason: 'retry_exhausted' } })
+        expect(await auditFailures()).toEqual(expectedFailure)
         const beforePause = refreshTokens.length
+        const finalSignal = AbortSignal.timeout(10_000)
         if (assignment) {
           expect(await pool.query('SELECT metadata_id FROM core.google_sheets_row_reservations')).toEqual([])
           await authorityPool.query("UPDATE core.tenants SET db_target = 'shared' WHERE id = $1", [tenantId])
-          await run(jobs[1], signal)
+          await run(jobs[1], finalSignal)
           expect(refreshTokens).toHaveLength(beforePause)
           await authorityPool.query('UPDATE core.tenants SET db_target = $2 WHERE id = $1', [tenantId, 'dedicated:' + reference])
         }
         await authorityPool.query('UPDATE core.google_sheets_form_mappings SET enabled = false, revision = revision + 1 WHERE tenant_id = $1 AND form_id = $2', [tenantId, formId])
-        await run(jobs[1], signal)
+        await run(jobs[1], finalSignal)
+        await job.markExhausted(jobs[1])
         expect(refreshTokens).toHaveLength(beforePause)
+        expect(await auditFailures()).toEqual(expectedFailure)
       } finally { await kernel.stop() }
     })
   })

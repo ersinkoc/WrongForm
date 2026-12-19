@@ -3,6 +3,7 @@ import { appendAudit, migrateSchema, nodeIdSchema, opaqueTokenSchema, stableJobI
 import type { DatabasePools, EventConsumers, PluginJobQueue, SecretStore, SqlExecutor, WorkerJobQueue } from '@wrongform/kernel'
 import { submissionIdSchema } from '@wrongform/builder-core/query'
 import { formIdSchema } from '../../api/schemas/forms.js'
+import { startArchiveJobWorker } from '../exports/response-worker.js'
 import { withTenantJobPlacement } from '../tenancy/job-placement.js'
 import type { TenantJobAssignment } from '../tenancy/job-placement.js'
 import { googleSheetsFields } from './google-sheets-mappings.js'
@@ -10,6 +11,7 @@ import { googleSheetsConnectionAddress, readGoogleSheetsConnection } from './goo
 import type { createGoogleSheetsDeliveryTransport } from './google-sheets.js'
 
 const queueName = 'core.googleSheetsDelivery'
+const failedQueue = 'core.googleSheetsDelivery.fail'
 const consumerName = 'queue-google-sheets'
 export const googleSheetsDeliveryConsumer = 'core.' + consumerName
 
@@ -69,7 +71,7 @@ export function registerGoogleSheetsDelivery(consumers: EventConsumers, queue: P
     if (!target) return
     const job = payload.parse({ tenantId, formId, submissionId, eventId, mappingRevision: target.revision })
     const id = stableJobId('google-sheets-delivery', tenantId, eventId)
-    await (context.jobQueue ?? queue).send(queueName, job, { id, singletonKey: id, retryLimit: 12, retryDelay: 60,
+    await (context.jobQueue ?? queue).send(queueName, job, { id, singletonKey: id, deadLetter: failedQueue, retryLimit: 12, retryDelay: 60,
       expireInSeconds: 120, heartbeatSeconds: 30 })
   }, accepts)
 }
@@ -128,6 +130,20 @@ interface DeliveryOptions {
   readonly transport: ReturnType<typeof createGoogleSheetsDeliveryTransport>
 }
 
+async function auditDeliveryFailure(authority: SqlExecutor, job: DeliveryJob, reason: 'provider_rejected' | 'retry_exhausted') {
+  const action = 'integration.google_sheets_delivery_failed'
+  // In assigned storage the response lock can end before the authority transaction commits.
+  await authority.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [`${action}:${job.tenantId}:${job.eventId}`])
+  const [existing] = await authority.query(`
+    SELECT 1 FROM core.audit_log WHERE tenant_id = $1 AND subject_type = 'submission'
+      AND subject_id = $2 AND action = $3 AND data->>'eventId' = $4 LIMIT 1
+  `, [job.tenantId, job.submissionId, action, job.eventId])
+  if (!existing) await appendAudit(authority, {
+    tenantId: job.tenantId, actor: { type: 'system', id: null }, action,
+    subject: { type: 'submission', id: job.submissionId }, data: { reason, eventId: job.eventId },
+  })
+}
+
 export function createGoogleSheetsDeliveryJob({ database, assignment, secrets, transport }: DeliveryOptions) {
   async function connectedTarget(tx: SqlExecutor, tenantId: string, target: Target) {
     const raw = await secrets.getWithin(tx, googleSheetsConnectionAddress(tenantId))
@@ -135,7 +151,7 @@ export function createGoogleSheetsDeliveryJob({ database, assignment, secrets, t
     return connection?.revision === target.connectionRevision && connection.spreadsheetId === target.spreadsheetId ? connection : null
   }
 
-  return async (input: unknown, signal: AbortSignal) => {
+  async function handle(input: unknown, signal: AbortSignal) {
     const job = payload.parse(input)
     signal.throwIfAborted()
     const reserve = await withTenantJobPlacement(database, assignment, job.tenantId, async (tx, authority) => {
@@ -177,30 +193,28 @@ export function createGoogleSheetsDeliveryJob({ database, assignment, secrets, t
         return false
       } catch (error) {
         if (!transport.permanentlyRejected(error)) return true
-        await appendAudit(authority, {
-          tenantId: job.tenantId, actor: { type: 'system', id: null }, action: 'integration.google_sheets_delivery_failed',
-          subject: { type: 'submission', id: job.submissionId }, data: { reason: 'provider_rejected' }, occurredAt: new Date().toISOString(),
-        })
+        await auditDeliveryFailure(authority, job, 'provider_rejected')
         return false
       }
     })
     signal.throwIfAborted()
     if (retry) throw new WfError('plugin.unavailable', 'Google Sheets delivery could not finish')
   }
+
+  async function markExhausted(input: unknown) {
+    const job = payload.parse(input)
+    await withTenantJobPlacement(database, assignment, job.tenantId, async (tx, authority) => {
+      const source = await readSource(tx, job, true)
+      if (!source) return
+      const target = await activeMapping(authority, job.tenantId, job.formId, source.publicationId, source.occurredAt, job.mappingRevision, true)
+      if (target && await connectedTarget(authority, job.tenantId, target)) await auditDeliveryFailure(authority, job, 'retry_exhausted')
+    })
+  }
+
+  return { handle, markExhausted }
 }
 
-export async function startGoogleSheetsDeliveryWorker(queue: WorkerJobQueue, run: ReturnType<typeof createGoogleSheetsDeliveryJob>, report: () => void) {
-  await queue.ensureQueue(queueName)
-  const shutdown = new AbortController()
-  const stop = await queue.work(queueName, async ({ data, signal }) => {
-    const active = AbortSignal.any([signal, shutdown.signal])
-    try { await run(data, active) } catch {
-      if (!active.aborted) report()
-      throw new Error('Queued Google Sheets delivery did not finish')
-    }
-  })
-  return () => {
-    shutdown.abort()
-    return stop()
-  }
+export function startGoogleSheetsDeliveryWorker(queue: WorkerJobQueue, job: ReturnType<typeof createGoogleSheetsDeliveryJob>,
+  report: (stage: 'write' | 'fail') => void) {
+  return startArchiveJobWorker(queue, { write: queueName, failed: failedQueue }, job, report)
 }

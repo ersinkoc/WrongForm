@@ -960,9 +960,18 @@ CI, derlenmiş siteyi bir alt dizinde tarayıcıyla açar. Her iki dilde rehber,
 - Kabul kriterleri: Sheets onay dönüşü Fetch Metadata varsa `navigate` ve `document` değerlerini birlikte gerektirir. Uygun olmayan bağlam `403` döndürür ve onay durumunu tüketmez. Sağlayıcı yönlendirmesi tek kez bağlantı kurar. Başlıksız istemcide kuruluş ve tarayıcı kanıtları ile onay iptali çalışır.
 - Doğrulama: Üç Sheets ve OIDC PostgreSQL testi ile beş Chromium ayar ve eşleme testi geçti. Sabit ASVS kataloğu, genel `pnpm verify` kapsamında 3.401 test ve ayrı üç eklenti CLI testi doğrulandı.
 
+### P8-T10g4 — Tükenen Google Sheets aktarım denemelerini denetim kaydına yaz
+
+- [x] Durum
+- Bağımlılık: P8-T10g, P8-T10g3
+- Referans: §2.7, ADR 1464, ADR 1620
+- Dosyalar: e-tablo aktarım işçisi, PostgreSQL hata kuyruğu sınaması ve işletim kılavuzu
+- Kabul kriterleri: Denemeleri tükenen aktarım ortak ve atanmış veritabanında kuruluşun denetim kaydında bir kez görünür. İşçi kaynak yanıtı ve eşleme kapsamını doğrular. Eski eşleme veya yinelenen bildirim yeni kayıt oluşturmaz. Hata nedeni ve olay referansı kaydedilir. Yanıt, sağlayıcı gövdesi ve sırlar kaydedilmez.
+- Doğrulama: Düzeltme öncesi iki PostgreSQL sınamasında hata kuyruğu eksikti. Düzeltme sonrasında ortak ve atanmış yerleşimlerde sentetik HTTP 429 yanıtı gerçek pg-boss hata kuyruğuna ve kuruluş kaydına ulaştı. Eşzamanlı tekrarlar tek kayıt üretti. Kalıcı 403 ayrı neden ile kaydedildi. Duraklatılan eşleme kayıt ve sağlayıcı çağrısı üretmedi.
+
 ### P8-T10 — Slack, Teams, Google Sheets
 - [ ] Durum
-- Bağımlılık: P8-T10c, P8-T10d, P8-T10g, P8-T10g3, P8-T10f4
+- Bağımlılık: P8-T10c, P8-T10d, P8-T10g, P8-T10g3, P8-T10g4, P8-T10f4
 - Referans: §2.7
 - Dosyalar: `plugins/notify-slack/*`, `plugins/notify-teams/*`, `plugins/sheets-google/*`
 - İş: kanallar, OAuth bağlantısı ve eşleme, senkron.
