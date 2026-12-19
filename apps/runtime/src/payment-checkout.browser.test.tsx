@@ -135,9 +135,7 @@ test.each(['redirect', 'verify', 'expires on return', 'expires in place'] as con
   }
 })
 
-test.each([
-  ['single', 'verification'], ['wizard', 'verification'], ['single', 'preparation'], ['wizard', 'preparation'],
-] as const)('corrects rejected answers in %s mode during checkout %s', async (mode, stage) => {
+async function loadPaymentForm(mode: 'single' | 'wizard') {
   const fieldId = `nd_${'4'.repeat(26)}` as const
   const firstPage = `pg_${'4'.repeat(26)}` as const
   const lastPage = `pg_${'5'.repeat(26)}` as const
@@ -156,6 +154,12 @@ test.each([
     context.fields.registerRenderer('input', ({ control, value, onChange }) => <Input {...control}
       value={typeof value === 'string' ? value : ''} onChange={event => onChange(event.currentTarget.value)} />)
   } }])
+  return applyPublishedLocale({ ...await loadPublishedForm(bootstrap), registry }, fixture)
+}
+
+test.each([
+  ['single', 'verification'], ['wizard', 'verification'], ['single', 'preparation'], ['wizard', 'preparation'],
+] as const)('corrects rejected answers in %s mode during checkout %s', async (mode, stage) => {
   const requests: { body: unknown; key: string | null }[] = []
   const checkouts: unknown[] = []
   const rejected = () => Response.json({ code: 'validation.payment_checkout_data',
@@ -187,7 +191,7 @@ test.each([
   const root = createRoot(host)
   host.addEventListener('click', event => { if (event.target instanceof HTMLAnchorElement) event.preventDefault() })
   try {
-    const form = applyPublishedLocale({ ...await loadPublishedForm(bootstrap), registry }, fixture)
+    const form = await loadPaymentForm(mode)
     flushSync(() => root.render(<PublishedFields form={form} title="Application form" languageControl={null} session={session} onVerified={() => {}} />))
     const field = page.getByRole('textbox', { name: 'Request title' })
     const next = page.getByRole('button', { name: 'Continue' })
@@ -233,6 +237,81 @@ test.each([
     expect(requests[1]?.key).not.toBe(requests[0]?.key)
     expect(requests[2]?.key).not.toBe(requests[1]?.key)
     expect(requests[3]?.key).toBe(requests[2]?.key)
+  } finally {
+    root.unmount()
+    host.remove()
+    importMap.remove()
+    vi.unstubAllGlobals()
+  }
+})
+
+test.each(['unchanged', 'changed', 'renewed session'] as const)('resolves pending checkout with %s answers', async scenario => {
+  const calls: { path: string; values: unknown; auth: string | null }[] = []
+  let checkouts = 0
+  vi.stubGlobal('fetch', vi.fn<typeof fetch>(async (url, init) => {
+    const path = String(url).split('/').at(-1) ?? ''
+    const body = JSON.parse(String(init?.body))
+    const auth = new Headers(init?.headers).get('Authorization')
+    calls.push({ path, values: body.values, auth })
+    if (path === 'intent') {
+      checkouts++
+      if (checkouts === 1) return Response.json({ code: 'conflict.payment_pending' }, { status: 409 })
+      if (scenario === 'changed') return Response.json({ code: 'conflict.payment_unavailable' }, { status: 409 })
+      return Response.json({ paymentIntentId: intent, expiresAt: expiry, client: { kind: 'verify' },
+        quote: { fieldId: 'nd_01', fieldPath: ['fee'], provider: 'payment-stripe/checkout', mode: 'capture',
+          amountMinor: 1250, currency: 'USD', description: 'Application fee' } })
+    }
+    if (body.paymentIntentId !== intent) return Response.json({ code: 'payment.required' }, { status: 402 })
+    return Response.json({ submissionId: 'sub_' + '3'.repeat(26), number: 1,
+      confirmation: { kind: 'message', title: 'Response received', body: 'Thank you', showPdfDownload: false, showEditLink: false } })
+  }))
+  const host = document.createElement('div')
+  const importMap = document.createElement('script')
+  importMap.type = 'importmap'
+  importMap.textContent = '{"imports":{},"integrity":{}}'
+  document.head.append(importMap)
+  document.body.append(host)
+  const root = createRoot(host)
+  try {
+    const form = await loadPaymentForm('single')
+    const render = (proof = session) => flushSync(() => root.render(<PublishedFields form={form}
+      title="Application form" languageControl={null} session={proof} onVerified={() => {}} />))
+    render()
+    const field = page.getByRole('textbox', { name: 'Request title' })
+    const send = page.getByRole('button', { name: 'Send response', exact: true })
+    const retry = page.getByRole('button', { name: 'Try checkout again', exact: true })
+    await field.fill('Original request')
+    await send.click()
+    await expect.element(retry).toBeEnabled()
+    await expect.element(page.getByRole('status')).toHaveTextContent('Checkout is still being prepared. Wait a moment, then try again.')
+    await expect.element(field).toHaveValue('Original request')
+    expect(calls.map(call => call.path)).toEqual(['submit', 'intent'])
+
+    if (scenario === 'changed') {
+      await field.fill('Updated request')
+      await expect.element(retry).not.toBeInTheDocument()
+      await send.click()
+      await expect.element(page.getByRole('alert')).toHaveTextContent('Checkout needs review. If you already paid, contact the form owner before trying to pay again.')
+      await expect.element(field).toHaveValue('Updated request')
+      expect(calls.slice(2).map(({ path, values }) => ({ path, values }))).toEqual([
+        { path: 'submit', values: { title: 'Updated request' } }, { path: 'intent', values: { title: 'Updated request' } },
+      ])
+      return
+    }
+
+    if (scenario === 'renewed session') {
+      render({ ...session, token: 'renewed-session-proof' })
+      await expect.element(retry).not.toBeInTheDocument()
+      await send.click()
+    } else await retry.click()
+    const verify = page.getByRole('button', { name: 'Verify payment and send' })
+    await expect.element(verify).toBeEnabled()
+    expect(calls.slice(2)).toEqual((scenario === 'unchanged' ? ['intent'] : ['submit', 'intent']).map(path => ({
+      path, values: { title: 'Original request' }, auth: 'Bearer ' + (scenario === 'unchanged' ? session.token : 'renewed-session-proof'),
+    })))
+    await verify.click()
+    await expect.element(page.getByRole('heading', { name: 'Response received' })).toBeVisible()
+    expect(calls.at(-1)?.path).toBe('submit')
   } finally {
     root.unmount()
     host.remove()

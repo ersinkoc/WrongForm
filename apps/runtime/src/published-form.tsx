@@ -149,7 +149,7 @@ export function PublishedFields({ form, title, languageControl, session, onVerif
   useEmbeddedFormEvents(form.engine, accepted)
   const label = form.schema.submit.buttonLabel && form.engine.interpolate(form.schema.submit.buttonLabel).trim()
   const submitLabel = pending ? form.t('submit.sending') : submission.correctingPayment ? form.t('payment.send')
-    : submission.state.kind === 'failed' && submission.state.message === 'submit.failed'
+    : submission.checkoutPending ? form.t('payment.retryCheckout') : submission.state.kind === 'failed' && submission.state.message === 'submit.failed'
       ? form.t('submit.retry') : label || form.t('submit.send')
 
   function sendSinglePage() {
@@ -221,6 +221,7 @@ export function PublishedFields({ form, title, languageControl, session, onVerif
         {form.t('form.missingParts')}
       </p>}
       {submission.correctingPayment && <p role="status" className="m-0 text-sm text-(--wf-color-muted)">{form.t('payment.correctAnswers')}</p>}
+      {submission.checkoutPending && <p role="status" className="m-0 text-sm text-(--wf-color-muted)">{form.t('payment.pending')}</p>}
       {submission.state.kind === 'failed' && (!unconfirmedPayment || submission.correctingPayment) && <p role="alert" className="m-0 rounded-xl border border-(--wf-color-border) bg-(--wf-color-surface) px-4 py-3 text-sm text-(--wf-color-danger)">
         {form.t(unconfirmedPayment ? 'payment.correctionUnconfirmed' : submission.state.message)}
       </p>}

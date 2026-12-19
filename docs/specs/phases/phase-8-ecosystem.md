@@ -131,6 +131,7 @@ interface PaymentProviderDef {
 - Açık form, sağlayıcı bağlantısını süresi dolduğunda kaldırır. Ödemeyi tamamlayan katılımcı aynı rezervasyonu doğrulayıp yanıtını gönderebilir (ADR 1616).
 - Ödeme doğrulaması alan hatasıyla durursa form, tek sayfa veya sihirbaz görünümünde hatalı cevabı tekrar açar. Düzeltilen yanıt aynı ödeme kaydıyla yeniden doğrulanır (ADR 1646).
 - Ödeme hazırlanırken sunucudan gelen alan hataları da aynı odak davranışını kullanır. Sağlayıcı biçimine uymayan etkin alıcı verisi, sağlayıcı ayrıntısı yerine eşlenen form alanının yoluyla bildirilir (ADR 1650).
+- Eşzamanlı hazırlama bekliyorsa katılımcı aynı cevaplarla ödeme hazırlığını yeniden isteyebilir. Değişen cevaplar gönderimden başlayarak doğrulanır. Uzlaştırma gereken kayıt için ayrı durum gösterilir (ADR 1651).
 - Alıcı bilgisi isteyen sağlayıcılar yayımlanmış ödeme alanındaki açık ve hassas alan eşlemesini kullanır. Rezervasyon bu değerlerin şifreli özetiyle eşleştirilir (ADR 1450).
 - Önceki deneme belirsizse yalnız kalıcı rezervasyonun ve güncel sağlayıcının tekrar korumasını birlikte doğruladığı istekler yeniden gönderilir (ADR 1448).
 - Sağlayıcı webhook'ları geç gelen durum değişikliklerini işler; event'ler: `payment-<ad>.payment.captured|failed|refunded`.
@@ -576,6 +577,15 @@ CI, derlenmiş siteyi bir alt dizinde tarayıcıyla açar. Her iki dilde rehber,
 - Kabul kriterleri: Checkout hazırlama ucu cevap hatası döndürürse tek sayfa veya sihirbaz ilgili alanı açar ve odaklar. Eksik veya geçersiz etkin alıcı değeri eşlenen form alanı yoluyla bildirilir. Sağlayıcı alan anahtarları, ham hata metni ve değerler hata yanıtına girmez. Reddedilen hazırlama rezervasyon açmaz. Düzeltilen cevap yalnız açık gönderim eylemiyle yeni denemeye girer.
 - Doğrulama: Düzeltme öncesi iki Chromium hazırlama denemesi ve iki kayıtlı iyzico senaryosu başarısız oldu. Sonrasında sekiz Chromium ve dört PostgreSQL ödeme sınaması geçti. iyzico provası eksik ve hatalı e-postayı farklı anahtara sahip form alanına bağladı ve rezervasyon oluşmadığını doğruladı. 50 alanlık mobil prova 116.838 bayt gzip ve 756 ms ortanca LCP ölçtü.
 
+### P8-T05eg — Bekleyen checkout hazırlığını açık eylemle sürdür
+
+- [x] Durum
+- Bağımlılık: P8-T05ef, P8-T05b
+- Referans: §2.4, `07`, ADR 1396, ADR 1448, ADR 1651
+- Dosyalar: katılımcı gönderim akışı, çeviriler ve Chromium sınaması
+- Kabul kriterleri: Bekleyen hazırlama cevapları görünür tutar ve ödeme hazırlığını tekrar etme eylemi gösterir. Aynı oturum ve aynı cevaplarla yapılan açık tekrar yalnız ödeme hazırlama ucunu çağırır. Değişen cevap veya oturum normal gönderim doğrulamasından geçer. Uzlaştırma gereken hazırlama ayrı uyarı gösterir. Başarılı hazırlamadan sonra gönderim için ayrı doğrulama eylemi gerekir.
+- Doğrulama: Düzeltme öncesi üç yeni Chromium senaryosu başarısız oldu. Sonrasında 11 Chromium senaryosu ve gerçek PostgreSQL rezervasyon provası geçti. 50 alanlık mobil prova 117.189 bayt gzip ve 756 ms ortanca LCP ölçtü.
+
 ### P8-T05f — Stripe ödeme bildirimlerini doğrula ve işle
 - [x] Durum
 - Bağımlılık: P8-T05e
@@ -613,7 +623,7 @@ CI, derlenmiş siteyi bir alt dizinde tarayıcıyla açar. Her iki dilde rehber,
 
 ### P8-T05 — Ödeme çekirdeği ve `payment-stripe`
 - [ ] Durum
-- Bağımlılık: P8-T05ed, P8-T05ee, P8-T05ef, P8-T05i, P8-T06k
+- Bağımlılık: P8-T05ed, P8-T05ee, P8-T05ef, P8-T05eg, P8-T05i, P8-T06k
 - Referans: §2.4
 - Dosyalar: `packages/plugin-sdk/src/payments.ts`, `apps/server/src/services/payments/*`, `plugins/payment-stripe/*`
 - İş: registry, intent ucu, submit doğrulaması, webhook'lar, iade aksiyonu, CSP genişletmesi.

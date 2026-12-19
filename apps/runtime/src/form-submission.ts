@@ -13,6 +13,7 @@ type SubmissionState =
   | { kind: 'ready' | 'pending' }
   | { kind: 'issues'; issues: readonly FormIssue[] }
   | { kind: 'failed'; message: string }
+  | { kind: 'checkoutPending'; attempt: Attempt; id: string; token: string }
   | { kind: 'accepted'; receipt: RespondentSubmissionReceipt }
 
 interface Attempt {
@@ -53,6 +54,7 @@ export function useFormSubmission(form: PublishedForm, { id, token }: DraftSessi
   const currentReservation = reservation?.sessionId === id ? reservation : undefined
   const checkout = currentReservation?.checkout
   const correctingPayment = currentReservation?.correcting === true
+  const pendingCheckout = state.kind === 'checkoutPending' && state.id === id && state.token === token ? state : undefined
   const controller = useRef<AbortController | null>(null)
   const previous = useRef<Attempt | undefined>(undefined)
   const honeypot = useRef<HTMLInputElement>(null)
@@ -63,6 +65,7 @@ export function useFormSubmission(form: PublishedForm, { id, token }: DraftSessi
   useEffect(() => engine.subscribe(({ values }) => {
     if (!values.length) return
     setState(current => {
+      if (current.kind === 'checkoutPending') return { kind: 'ready' }
       if (current.kind !== 'issues') return current
       const issues = current.issues.filter(issue => !values.some(path => overlaps(issue.path, path)))
       if (issues.length === current.issues.length) return current
@@ -74,6 +77,37 @@ export function useFormSubmission(form: PublishedForm, { id, token }: DraftSessi
     if (currentReservation && !currentReservation.correcting) setReservation({ ...currentReservation, correcting: true })
     setState({ kind: 'issues', issues })
     return issues[0]?.path
+  }
+
+  async function prepareCheckout(attempt: Attempt, active: AbortController): Promise<ValuePath | undefined> {
+    try {
+      const payment = await client.createOrRecoverPaymentIntent(id, token, attempt.input.values, active.signal)
+      if (active.signal.aborted) return
+      if (payment.client.kind === 'secret') {
+        setState({ kind: 'failed', message: 'payment.unavailable' })
+        return
+      }
+      setReservation({ sessionId: id, checkout: { ...payment, client: payment.client }, correcting: false })
+      setState({ kind: 'ready' })
+    } catch (failure) {
+      if (active.signal.aborted) return
+      if (failure instanceof WrongformApiError) {
+        if (failure.issues.length > 0) return reportIssues(failure.issues)
+        if (failure.code === 'conflict.payment_pending') {
+          setState({ kind: 'checkoutPending', attempt, id, token })
+          return
+        }
+        if (failure.code === 'conflict.payment_unavailable') {
+          setState({ kind: 'failed', message: 'payment.reconciliation' })
+          return
+        }
+        if (failure.status === 503) {
+          setState({ kind: 'failed', message: 'payment.unavailable' })
+          return
+        }
+      }
+      setState({ kind: 'failed', message: failureMessage(failure) })
+    }
   }
 
   async function send(): Promise<ValuePath | undefined> {
@@ -98,6 +132,7 @@ export function useFormSubmission(form: PublishedForm, { id, token }: DraftSessi
         },
       }
       previous.current = attempt
+      if (pendingCheckout?.attempt === attempt) return await prepareCheckout(attempt, active)
       const receipt = await client.submit(id, token, attempt.input, attempt.key, active.signal)
       if (!active.signal.aborted) {
         recordAccepted?.()
@@ -111,23 +146,7 @@ export function useFormSubmission(form: PublishedForm, { id, token }: DraftSessi
           setState({ kind: 'failed', message: 'payment.unconfirmed' })
           return
         }
-        try {
-          const payment = await client.createOrRecoverPaymentIntent(id, token, attempted.input.values, active.signal)
-          if (active.signal.aborted) return
-          if (payment.client.kind !== 'secret') {
-            setReservation({ sessionId: id, checkout: { ...payment, client: payment.client }, correcting: false })
-            setState({ kind: 'ready' })
-          } else {
-            setState({ kind: 'failed', message: 'payment.unavailable' })
-          }
-        } catch (failure) {
-          if (!active.signal.aborted) {
-            if (failure instanceof WrongformApiError && failure.issues.length > 0) return reportIssues(failure.issues)
-            setState({ kind: 'failed', message: failure instanceof WrongformApiError && failure.status === 503
-              ? 'payment.unavailable' : failureMessage(failure) })
-          }
-        }
-        return
+        return await prepareCheckout(attempted, active)
       }
       if (error instanceof WrongformApiError && error.issues.length > 0) return reportIssues(error.issues)
       setState({ kind: 'failed', message: failureMessage(error) })
@@ -140,5 +159,6 @@ export function useFormSubmission(form: PublishedForm, { id, token }: DraftSessi
     setReservation(undefined)
     setState({ kind: 'ready' })
   }
-  return { state, honeypot, send, checkout: correctingPayment ? undefined : checkout, correctingPayment, reviewAnswers }
+  return { state, honeypot, send, checkout: correctingPayment ? undefined : checkout,
+    correctingPayment, checkoutPending: pendingCheckout !== undefined, reviewAnswers }
 }
