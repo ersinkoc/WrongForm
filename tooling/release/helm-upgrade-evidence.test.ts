@@ -21,6 +21,27 @@ const report = {
 }
 const expected = { previous, candidate, commit }
 
+const projections = {
+  previous: report.previousPods.map(({ name, role }) => ({ name, role })),
+  candidate: report.candidatePods.map(({ name, role }) => ({ name, role })),
+}
+
+test('binds Secret projection checks to the exact Pods observed on both sides', () => {
+  const withProjections = { ...report, secretProjections: projections }
+  expect(inspectHelmUpgradeEvidence(withProjections, expected)).toMatchObject({ state: 'passed', secretProjections: projections })
+  for (const candidate of [
+    projections.previous,
+    projections.candidate.slice(1),
+    [...projections.candidate.slice(1), projections.candidate[1]],
+    projections.candidate.map((pod, index) => index === 0 ? { ...pod, role: 'worker' } : pod),
+    [...projections.candidate, { name: 'other-renderer', role: 'renderer' }],
+    projections.candidate.map(pod => ({ ...pod, secretName: 'extra' })),
+  ]) {
+    expect(inspectHelmUpgradeEvidence({ ...report, secretProjections: { ...projections, candidate } }, expected))
+      .toEqual({ state: 'invalid' })
+  }
+})
+
 test('requires the selected image digests, candidate revision and observed runtime image IDs', () => {
   expect(inspectHelmUpgradeEvidence(report, expected)).toMatchObject({
     state: 'passed', configurationDigest: report.candidate.configurationDigest, coreMigrations: report.coreMigrations,
@@ -72,4 +93,14 @@ test('requires the selected renderer digest and candidate revision when document
     .toMatchObject({ state: 'mismatch' })
   expect(inspectHelmUpgradeEvidence({ ...report, documents: { ...documents, renderer: { ...renderer, repoDigests: [] } } }, requested))
     .toMatchObject({ state: 'mismatch' })
+
+  const rendererPod = { name: 'candidate-renderer', role: 'renderer' }
+  const rendered = { ...report, documents: { ...documents, rendererPod: rendererPod.name }, secretProjections: {
+    ...projections, candidate: [rendererPod, ...projections.candidate],
+  } }
+  expect(inspectHelmUpgradeEvidence(rendered, requested)).toMatchObject({ state: 'passed' })
+  expect(inspectHelmUpgradeEvidence({ ...rendered, secretProjections: projections }, requested)).toEqual({ state: 'invalid' })
+  expect(inspectHelmUpgradeEvidence({ ...rendered, documents: { ...documents, rendererPod: 'other-renderer' } }, requested))
+    .toEqual({ state: 'invalid' })
+  expect(inspectHelmUpgradeEvidence({ ...rendered, documents }, requested)).toEqual({ state: 'invalid' })
 })

@@ -21,6 +21,8 @@ const image = v.strictObject({
   loadedAs: identifier.exactOptional(), runtimeId: identifier.exactOptional(), configurationDigest: digest.exactOptional(),
 })
 const pod = v.strictObject({ name: identifier, role: v.enum(['api', 'worker']), imageId: identifier })
+const secretPod = v.strictObject({ name: identifier, role: v.enum(['api', 'worker', 'renderer']) })
+const secretProjections = v.strictObject({ previous: v.array(secretPod).length(3), candidate: v.array(secretPod).min(3).max(4) })
 const sample = v.strictObject({ path: v.enum(['/readyz', '/admin/login']), attempts: count,
   attemptsDuringUpgrade: count, errors: count, firstError: v.string().nullable() })
 const evidence = v.strictObject({
@@ -31,7 +33,9 @@ const evidence = v.strictObject({
   data: v.strictObject({ publicationRetained: v.boolean(), originalResponseRetained: v.boolean(),
     responseAcceptedAfterUpgrade: v.boolean(), responseNumbers: v.array(count),
     managementSessionRetained: v.boolean().exactOptional(), passwordLoginAfterUpgrade: v.boolean().exactOptional() }),
-  documents: v.strictObject({ anonymousDenied: v.boolean(), draftPreview: v.boolean(), queuedPdf: v.boolean(), renderer: image }).exactOptional(),
+  documents: v.strictObject({ anonymousDenied: v.boolean(), draftPreview: v.boolean(), queuedPdf: v.boolean(), renderer: image,
+    rendererPod: identifier.exactOptional() }).exactOptional(),
+  secretProjections: secretProjections.exactOptional(),
 })
 
 export interface HelmBaselineEvidence {
@@ -61,20 +65,32 @@ function matchesRollout(pods: readonly v.infer<typeof pod>[], runtimeId: string 
     (!runtimeId || pods.every(pod => pod.imageId === runtimeId))
 }
 
+function matchesSecretPods(checked: readonly v.infer<typeof secretPod>[], rollout: readonly v.infer<typeof secretPod>[]) {
+  const expected = new Map(rollout.map(({ name, role }) => [name, role]))
+  return checked.length === rollout.length && checked.every(({ name, role }) => expected.get(name) === role && expected.delete(name))
+}
+
 export function inspectHelmUpgradeEvidence(input: unknown, expected: v.infer<typeof expectedImages>) {
   const wanted = expectedImages.parse(expected)
   const parsed = evidence.safeParse(input)
   const invalid = { state: 'invalid' as const }
   if (!parsed.success) return invalid
-  const { previous, candidate, previousPods, candidatePods, samples, coreMigrations, data, platform, documents } = parsed.data
+  const { previous, candidate, previousPods, candidatePods, samples, coreMigrations, data, platform, documents, secretProjections } = parsed.data
   if (new Set([...previousPods, ...candidatePods].map(pod => pod.name)).size !== 6 || new Set(samples.map(sample => sample.path)).size !== 2 ||
     samples.some(sample => sample.attemptsDuringUpgrade > sample.attempts || sample.errors > sample.attempts ||
       (sample.errors === 0) !== (sample.firstError === null)) ||
     new Set(coreMigrations.added).size !== coreMigrations.added.length || coreMigrations.after - coreMigrations.before !== coreMigrations.added.length ||
     !matchesRollout(previousPods, previous.runtimeId) || !matchesRollout(candidatePods, candidate.runtimeId)) return invalid
+  if (secretProjections) {
+    const rendererPod = documents?.rendererPod
+    if (documents && (!rendererPod || [...previousPods, ...candidatePods].some(pod => pod.name === rendererPod))) return invalid
+    const candidateRollout = rendererPod ? [...candidatePods, { name: rendererPod, role: 'renderer' as const }] : candidatePods
+    if (!matchesSecretPods(secretProjections.previous, previousPods) || !matchesSecretPods(secretProjections.candidate, candidateRollout)) return invalid
+  }
 
   const measurement = { previous: previous.image, candidate: candidate.image, revision: candidate.revision,
     configurationDigest: candidate.configurationDigest, platform, coreMigrations, data,
+    ...(secretProjections && { secretProjections }),
     ...(documents && { documents: { renderer: documents.renderer.image, configurationDigest: documents.renderer.configurationDigest,
       anonymousDenied: documents.anonymousDenied, draftPreview: documents.draftPreview, queuedPdf: documents.queuedPdf } }),
     samples: samples.map(({ path, attempts, attemptsDuringUpgrade, errors }) => ({ path, attempts, attemptsDuringUpgrade, errors })) }

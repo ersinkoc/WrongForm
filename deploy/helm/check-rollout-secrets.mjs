@@ -41,7 +41,7 @@ export function verifyRolloutSecrets(pods, installationSecret, rendererEnabled) 
       throw new Error(`Unexpected ${role === 'api' ? 'API' : role} Secret access in rollout`)
     }
   }
-  return pods.items.length
+  return pods.items.map(({ metadata }) => ({ name: metadata.name, role: metadata.labels[component] }))
 }
 
 if (import.meta.main) {
@@ -50,5 +50,6 @@ if (import.meta.main) {
     throw new Error('Usage: node check-rollout-secrets.mjs INSTALLATION_SECRET RENDERER_ENABLED')
   }
   const checked = verifyRolloutSecrets(JSON.parse(readFileSync(0, 'utf8')), installationSecret, renderer === 'true')
-  process.stderr.write(`Verified read-only Secret files on ${checked} rollout pods.\n`)
+  process.stderr.write(`Verified read-only Secret files on ${checked.length} rollout pods.\n`)
+  process.stdout.write(JSON.stringify(checked) + '\n')
 }

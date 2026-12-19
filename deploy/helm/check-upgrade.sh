@@ -265,7 +265,7 @@ kube create secret generic wrongform-candidate-installation \
 
 rollout "$previous_loaded" wrongform-installation
 describe_rollout_pods "$previous_loaded" "$previous_runtime_id" > "$state/previous-pods.json"
-verify_rollout_secrets wrongform-installation false
+verify_rollout_secrets wrongform-installation false > "$state/previous-secret-pods.json"
 core_migrations > "$state/migrations-before.json"
 jq -e 'type == "array" and length > 0' "$state/migrations-before.json" > /dev/null
 
@@ -330,7 +330,7 @@ describe_rollout_pods "$candidate_loaded" "$candidate_runtime_id" > "$state/cand
 if [ "$pdf_enabled" = true ]; then
   kube wait --for=create pod -l 'app.kubernetes.io/instance=wrongform,app.kubernetes.io/component=renderer' --timeout=45s >&2
 fi
-verify_rollout_secrets wrongform-candidate-installation "$pdf_enabled"
+verify_rollout_secrets wrongform-candidate-installation "$pdf_enabled" > "$state/candidate-secret-pods.json"
 
 kube exec upgrade-probe -- touch /tmp/upgrade-finished
 probe_timeout=45s
@@ -344,14 +344,17 @@ fi
 printf 'null\n' > "$state/renderer-evidence.json"
 if [ "$pdf_enabled" = true ]; then
   kube rollout status deployment/wrongform-renderer --timeout=45s >&2
-  renderer_runtime_id=$(kube get pods -l 'app.kubernetes.io/instance=wrongform,app.kubernetes.io/component=renderer' -o json |
+  kube get pods -l 'app.kubernetes.io/instance=wrongform,app.kubernetes.io/component=renderer' -o json |
     jq -er --arg image "$renderer_loaded" '
       .items |
       select(length == 1 and .[0].spec.containers[0].image == $image and .[0].status.containerStatuses[0].ready) |
-      .[0].status.containerStatuses[0].imageID | strings | select(length > 0)
-    ')
-  jq --arg loadedAs "$renderer_loaded" --arg runtimeId "$renderer_runtime_id" --arg configurationDigest "$renderer_configuration_digest" \
-    '. + {$loadedAs, $runtimeId, $configurationDigest}' "$state/renderer-image.json" > "$state/renderer-evidence.json"
+      .[0] |
+      {name: .metadata.name, runtimeId: (.status.containerStatuses[0].imageID | strings | select(length > 0))}
+    ' > "$state/renderer-pod.json"
+  jq --arg loadedAs "$renderer_loaded" --arg configurationDigest "$renderer_configuration_digest" \
+    --slurpfile pod "$state/renderer-pod.json" \
+    '{renderer: (. + {$loadedAs, runtimeId: $pod[0].runtimeId, $configurationDigest}), rendererPod: $pod[0].name}' \
+    "$state/renderer-image.json" > "$state/renderer-evidence.json"
 fi
 kube logs upgrade-probe > "$state/probe-report.json"
 core_migrations > "$state/migrations-after.json"
@@ -373,6 +376,7 @@ jq --slurpfile previous "$state/previous-image.json" --slurpfile candidate "$sta
   --arg previousRuntimeId "$previous_runtime_id" --arg candidateRuntimeId "$candidate_runtime_id" \
   --arg platform "$platform" \
   --slurpfile previousPods "$state/previous-pods.json" --slurpfile candidatePods "$state/candidate-pods.json" \
+  --slurpfile previousSecrets "$state/previous-secret-pods.json" --slurpfile candidateSecrets "$state/candidate-secret-pods.json" \
   --slurpfile renderer "$state/renderer-evidence.json" \
   --slurpfile before "$state/migrations-before.json" --slurpfile after "$state/migrations-after.json" '
   {
@@ -381,6 +385,7 @@ jq --slurpfile previous "$state/previous-image.json" --slurpfile candidate "$sta
     candidate: ($candidate[0] + {loadedAs: $candidateLoaded, runtimeId: $candidateRuntimeId, configurationDigest: $candidateConfigurationDigest}),
     previousPods: $previousPods[0],
     candidatePods: $candidatePods[0],
+    secretProjections: {previous: $previousSecrets[0], candidate: $candidateSecrets[0]},
     samples: .samples,
     coreMigrations: {
       before: ($before[0] | length),
@@ -388,4 +393,4 @@ jq --slurpfile previous "$state/previous-image.json" --slurpfile candidate "$sta
       added: (($after[0] - $before[0]) | map(.name))
     },
     data: (.data | del(.documents))
-  } + (if $renderer[0] then {documents: (.data.documents + {renderer: $renderer[0]})} else {} end)' "$state/probe-report.json"
+  } + (if $renderer[0] then {documents: (.data.documents + $renderer[0])} else {} end)' "$state/probe-report.json"

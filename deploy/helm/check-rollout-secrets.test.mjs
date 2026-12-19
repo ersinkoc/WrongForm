@@ -4,7 +4,7 @@ import { verifyRolloutSecrets } from './check-rollout-secrets.mjs'
 const installation = 'candidate-installation'
 
 function fixture(rendererEnabled = false) {
-  const pods = ['api', 'api', 'worker', ...(rendererEnabled ? ['renderer'] : [])].map(role => {
+  const pods = ['api', 'api', 'worker', ...(rendererEnabled ? ['renderer'] : [])].map((role, index) => {
     const sources = []
     if (role !== 'renderer') sources.push({
       name: 'installation', secretName: installation, mountPath: '/var/lib/wrongform', files: ['config.json', 'installation-url'],
@@ -13,7 +13,7 @@ function fixture(rendererEnabled = false) {
       name: 'renderer-token', secretName: 'wrongform-renderer', mountPath: '/run/wrongform-renderer', files: ['token'],
     })
     return {
-      metadata: { labels: { 'app.kubernetes.io/component': role } },
+      metadata: { name: `${role}-${index}`, labels: { 'app.kubernetes.io/component': role } },
       spec: {
         automountServiceAccountToken: false,
         volumes: [
@@ -37,7 +37,10 @@ function fixture(rendererEnabled = false) {
 
 test.each([false, true])('checks each expected Pod Secret projection (renderer enabled: %s)', rendererEnabled => {
   const pods = fixture(rendererEnabled)
-  expect(verifyRolloutSecrets(pods, installation, rendererEnabled)).toBe(rendererEnabled ? 4 : 3)
+  expect(verifyRolloutSecrets(pods, installation, rendererEnabled)).toEqual([
+    { name: 'api-0', role: 'api' }, { name: 'api-1', role: 'api' }, { name: 'worker-2', role: 'worker' },
+    ...(rendererEnabled ? [{ name: 'renderer-3', role: 'renderer' }] : []),
+  ])
 })
 
 test.each([

@@ -257,6 +257,20 @@ describe('release candidate readiness', () => {
     expect(markdownReport(passed)).toContain('Split Helm document rehearsal · passed')
   })
 
+  it('requires matching Helm Secret projection checks for candidates containing the check', () => {
+    const newPhase8 = phase8 + '\n### P8-T16aq — Record Helm Secret projection evidence\n- [x] Durum\n'
+    const inspect = (report: unknown) => audit(undefined, undefined, newPhase8, undefined, undefined, undefined,
+      undefined, undefined, undefined, undefined, undefined, { ...helmEvidence, report })
+    expect(inspect(helmReport).helmUpgrade).toMatchObject({ state: 'missing', missingSecretProjections: true })
+    const project = ({ name, role }: { name: string; role: string }) => ({ name, role })
+    const secretProjections = { previous: helmReport.previousPods.map(project), candidate: helmReport.candidatePods.map(project) }
+    const valid = inspect({ ...helmReport, secretProjections })
+    expect(valid.helmUpgrade).toMatchObject({ state: 'passed', secretProjections })
+    expect(markdownReport(valid)).toContain('Helm Secret projections · passed')
+    expect(inspect({ ...helmReport, secretProjections: { ...secretProjections, candidate: secretProjections.previous } }).helmUpgrade)
+      .toMatchObject({ state: 'invalid' })
+  })
+
   it('requires a verified Helm rehearsal for the selected candidate', () => {
     const auditHelm = (helm?: Parameters<typeof audit>[11], archive?: Parameters<typeof audit>[12]) =>
       audit(undefined, undefined, undefined, undefined, undefined, undefined, undefined,
