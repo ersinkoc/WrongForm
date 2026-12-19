@@ -42,6 +42,12 @@ if printf '%s\n' "$api_app" | grep -Eq 'WRONGFORM_PDF_RENDERER_|mountPath: /run/
   exit 1
 fi
 
+renderer=$(helm template egress-fixture "$chart" --set renderer.enabled=true --show-only templates/renderer.yaml)
+startup=$(printf '%s\n' "$renderer" | sed -n '/^          startupProbe:$/,/^          readinessProbe:$/p')
+printf '%s\n' "$startup" | grep -Fqx '            httpGet: { path: /healthz, port: http }'
+printf '%s\n' "$startup" | grep -Fqx '            periodSeconds: 5'
+printf '%s\n' "$startup" | grep -Fqx '            failureThreshold: 12'
+
 reject_rules() {
   if helm template egress-fixture "$chart" --set api.egress.enabled=true \
     --set-json "api.egress.rules=$1" >/dev/null 2>&1; then
@@ -56,4 +62,4 @@ reject_rules '[{"to":[{"namespaceSelector":{}}],"ports":[{"port":5432}]}]'
 reject_rules '[{"to":[{"ipBlock":{"cidr":"0.0.0.0/0"}}],"ports":[{"port":443}]}]'
 reject_rules '[{"to":[{"ipBlock":{"cidr":"::/0"}}],"ports":[{"port":443}]}]'
 
-printf '%s\n' 'Helm egress checks passed.'
+printf '%s\n' 'Helm egress and renderer startup checks passed.'

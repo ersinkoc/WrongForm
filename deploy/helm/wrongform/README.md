@@ -34,6 +34,8 @@ For local file storage, set `storage.existingClaim` to a persistent volume claim
 
 To deploy the PDF renderer, set `renderer.enabled`, `renderer.image`, and `renderer.existingSecret`. Store the shared bearer token under the `token` key in that Secret. The chart provisions the `renderer` Service for worker requests. Use a Kubernetes network plugin that enforces the renderer's worker-only ingress policy.
 
+The renderer's startup probe checks `/healthz` every five seconds for up to twelve attempts while sandboxed Chromium starts. The pod enters Service routing when it becomes ready. Once the startup probe succeeds, the regular readiness and liveness probes take over. [Kubernetes startup probes](https://kubernetes.io/docs/concepts/workloads/pods/probes/#startup-probe)
+
 ## Restrict API and worker egress
 
 Set `api.egress.enabled` and `worker.egress.enabled` independently. An enabled role can reach peers and ports in its `egress.rules`. When the chart's renderer is enabled, the worker can also reach the renderer in the same release on TCP 3000. An enabled role with an empty list and no automatic renderer connection denies egress by default.

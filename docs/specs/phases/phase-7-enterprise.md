@@ -132,6 +132,7 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 ### 2.8 Dağıtım ve operasyon
 
 - **Helm chart:** `api`, `worker`, `renderer` Deployment'ları; HPA (CPU + kuyruk derinliği metriği), PDB, NetworkPolicy (renderer sadece worker'dan erişilebilir), harici Postgres ve depolama, Secret'lar, ServiceMonitor.
+- Renderer başlangıç sondası `/healthz` yolunu beş saniyede bir, en çok on iki denemeyle kontrol eder. Hazırlık ve canlılık denetimleri başarılı başlangıçtan sonra çalışır. Worker erişimi hazır Service uçlarıyla sınırlıdır. [ADR 1602](../../adr/1602-probe-helm-renderer-startup-separately.md)
 - Renderer etkin olduğunda Helm, API sürecine işçinin PDF üretebildiğini bildirir. API, etkin ve güncel PDF eklentisini kuruluş kapsamında doğrulayıp mevcut belge kuyruğuna yazar. Renderer taşıması ve sırrı worker'da kalır. [ADR 1594](../../adr/1594-queue-pdfs-from-split-api.md)
 - **Sıfır kesintili güncelleme politikası:** migration'lar genişlet/daralt (expand/contract) kuralına uyar: bir sürüm N, N−1 koduyla uyumlu şema bırakmalıdır. `tooling/migration-lint`: kolon silme/yeniden adlandırma, NOT NULL ekleme (varsayılansız), tip daraltma içeren migration'ları "contract" etiketi olmadan reddeder.
 - **Helm yükseltme provası:** İki paketlenmiş imajı ayrı bir Kind namespace'inde çalıştırır. Yükseltme boyunca Kubernetes Service üzerinden hazırlık ve giriş belgesini ölçer. Önceki podlar kapanınca aday API ve worker hazırlığını, ölçüm raporunu, mevcut kuruluş oturumunu ve yeniden parola girişini doğrular. Bkz. [ADR 1279](../../adr/1279-repeat-helm-availability-smoke.md) ve [ADR 1580](../../adr/1580-prove-management-sign-in-across-helm-upgrades.md).
@@ -2941,6 +2942,15 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Dosyalar: Kind belge provası ve doğrulama testleri
 - Kabul kriterleri: PNG önizleme başarısız olsa bile kabul edilen işin durumu izlenir ve hazır özel PDF doğrulanır. İş başarısız olsa bile önizleme doğrulanır. Tanı yalnız beklenen aşama ve durumları içerir. Sürüm kanıtı iki akış da başarılı olduğunda oluşur.
 - Doğrulama: Dört sentetik test, iki yönlü kısmi başarısızlığı ve başarılı özel dosya kontrolünü sınadı. Paketlenmiş Kind koşusunda önizleme 503, kabul 202 ve iş durumu okuması 200 döndü. İş `failed` olarak tamamlandı, renderer yeniden başlatma döngüsüne girdi ve tam belge kanıtı üretilmedi. Standart yükseltmede 360 istek hatasız tamamlandı. Mevcut oturum, parolayla yeniden giriş ve yanıt verileri doğrulandı.
+
+### P7-T14hd — Helm renderer başlangıcını ayrı sonda ile denetle
+
+- [x] Durum
+- Bağımlılık: P7-T14a, P4-T01c
+- Referans: §2.8, Faz 4 §2.2, ADR 0965, ADR 1602
+- Dosyalar: Helm renderer şablonu, chart denetimi ve kurulum kılavuzu
+- Kabul kriterleri: Yavaş başlangıç canlılık denetimi nedeniyle kesilmez. Pod hazır olmadan Service'e eklenmez. Başlangıçtan sonra canlılık denetimi çalışmaya devam eder. Renderer ağ ve sandbox ilkeleri korunur.
+- Doğrulama: Kind'da 50 saniye geciken sentetik süreç eski şablonda canlılık denetimiyle yeniden başlatıldı. Yeni şablon, hazır Service ucu oluşana kadar bekledi ve yeniden başlatmadan hazır oldu. Başlangıçtan sonra 503 dönen uç Service rotasından çıkarıldı ve pod canlılık denetimiyle yeniden başlatıldı. Şablon farkı yalnız başlangıç sondasını içerdi. Helm lint ve chart denetimi geçti.
 
 ### P7-T15 — Yedekleme ve geri yükleme
 - [x] Durum
