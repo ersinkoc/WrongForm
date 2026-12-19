@@ -135,7 +135,9 @@ test.each(['redirect', 'verify', 'expires on return', 'expires in place'] as con
   }
 })
 
-test.each(['single', 'wizard'] as const)('corrects rejected answers and keeps the existing payment in %s mode', async mode => {
+test.each([
+  ['single', 'verification'], ['wizard', 'verification'], ['single', 'preparation'], ['wizard', 'preparation'],
+] as const)('corrects rejected answers in %s mode during checkout %s', async (mode, stage) => {
   const fieldId = `nd_${'4'.repeat(26)}` as const
   const firstPage = `pg_${'4'.repeat(26)}` as const
   const lastPage = `pg_${'5'.repeat(26)}` as const
@@ -155,10 +157,13 @@ test.each(['single', 'wizard'] as const)('corrects rejected answers and keeps th
       value={typeof value === 'string' ? value : ''} onChange={event => onChange(event.currentTarget.value)} />)
   } }])
   const requests: { body: unknown; key: string | null }[] = []
-  let checkouts = 0
+  const checkouts: unknown[] = []
+  const rejected = () => Response.json({ code: 'validation.payment_checkout_data',
+    issues: [{ code: 'fixture.title', message: 'Use the updated request title.', path: ['title'] }] }, { status: 422 })
   vi.stubGlobal('fetch', vi.fn<typeof fetch>(async (url, init) => {
     if (String(url).endsWith('/payments/intent')) {
-      checkouts++
+      checkouts.push(JSON.parse(String(init?.body)))
+      if (stage === 'preparation' && checkouts.length === 1) return rejected()
       return Response.json({ paymentIntentId: intent, expiresAt: expiry,
         client: mode === 'wizard' ? { kind: 'verify' } : { kind: 'redirect', url: providerUrl },
         quote: { fieldId: 'nd_01', fieldPath: ['fee'], provider: 'payment-stripe/checkout', mode: 'capture',
@@ -168,8 +173,7 @@ test.each(['single', 'wizard'] as const)('corrects rejected answers and keeps th
     const headers = new Headers(init?.headers)
     expect(headers.get('Authorization')).toBe('Bearer ' + session.token)
     requests.push({ body: JSON.parse(String(init?.body)), key: headers.get('Idempotency-Key') })
-    if (requests.length === 2) return Response.json({ code: 'validation.failed',
-      issues: [{ code: 'fixture.title', message: 'Use the updated request title.', path: ['title'] }] }, { status: 422 })
+    if (stage === 'verification' && requests.length === 2) return rejected()
     if (requests.length < 4) return Response.json({ code: 'payment.required' }, { status: 402 })
     return Response.json({ submissionId: 'sub_' + '3'.repeat(26), number: 1,
       confirmation: { kind: 'message', title: 'Response received', body: 'Thank you', showPdfDownload: false, showEditLink: false } })
@@ -187,29 +191,46 @@ test.each(['single', 'wizard'] as const)('corrects rejected answers and keeps th
     flushSync(() => root.render(<PublishedFields form={form} title="Application form" languageControl={null} session={session} onVerified={() => {}} />))
     const field = page.getByRole('textbox', { name: 'Request title' })
     const next = page.getByRole('button', { name: 'Continue' })
+    const send = page.getByRole('button', { name: 'Send response', exact: true })
+    const verify = page.getByRole('button', { name: 'Verify payment and send' })
     await field.fill('Original request')
     if (mode === 'wizard') await next.click()
-    await page.getByRole('button', { name: 'Send response', exact: true }).click()
-    if (mode === 'single') await page.getByRole('link', { name: 'Open checkout' }).click()
-    const verify = page.getByRole('button', { name: 'Verify payment and send' })
-    await verify.click()
+    await send.click()
+    if (stage === 'verification') {
+      if (mode === 'single') await page.getByRole('link', { name: 'Open checkout' }).click()
+      await verify.click()
+    }
     await expect.element(field).toBeVisible()
     await expect.element(field).toHaveFocus()
     await expect.element(page.getByText('Use the updated request title.', { exact: true })).toBeVisible()
     await field.fill('Updated request')
     if (mode === 'wizard') await next.click()
+    if (stage === 'preparation') {
+      expect(requests).toHaveLength(1)
+      expect(checkouts).toHaveLength(1)
+      await send.click()
+    }
     await verify.click()
-    await expect.element(page.getByRole('alert')).toHaveTextContent('The payment is still unconfirmed. Check your answers or try verifying again.')
+    const unconfirmed = stage === 'verification' ? 'The payment is still unconfirmed. Check your answers or try verifying again.'
+      : mode === 'single' ? 'This payment is still unconfirmed. Complete checkout and try again.'
+        : 'This payment is still unconfirmed. If you already paid, try verifying again.'
+    await expect.element(page.getByRole('alert')).toHaveTextContent(unconfirmed)
     await verify.click()
     await expect.element(page.getByRole('heading', { name: 'Response received' })).toBeVisible()
-    expect(checkouts).toBe(1)
-    expect(requests[0]?.body).not.toHaveProperty('paymentIntentId')
+    expect(checkouts).toEqual([
+      { values: { title: 'Original request' }, recoverCompleted: true },
+      ...(stage === 'preparation' ? [{ values: { title: 'Updated request' }, recoverCompleted: true }] : []),
+    ])
     expect(requests.map(({ body }) => body)).toEqual([
       expect.objectContaining({ values: { title: 'Original request' } }),
-      expect.objectContaining({ values: { title: 'Original request' }, paymentIntentId: intent }),
+      stage === 'preparation' ? expect.objectContaining({ values: { title: 'Updated request' } })
+        : expect.objectContaining({ values: { title: 'Original request' }, paymentIntentId: intent }),
       expect.objectContaining({ values: { title: 'Updated request' }, paymentIntentId: intent }),
       expect.objectContaining({ values: { title: 'Updated request' }, paymentIntentId: intent }),
     ])
+    expect(requests[0]?.body).not.toHaveProperty('paymentIntentId')
+    if (stage === 'preparation') expect(requests[1]?.body).not.toHaveProperty('paymentIntentId')
+    expect(requests[1]?.key).not.toBe(requests[0]?.key)
     expect(requests[2]?.key).not.toBe(requests[1]?.key)
     expect(requests[3]?.key).toBe(requests[2]?.key)
   } finally {

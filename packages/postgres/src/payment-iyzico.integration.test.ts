@@ -18,6 +18,8 @@ const fixtureOrigin = new URL('https://iyzico-fixture.example.test')
 const versions = { 'core-fields': '1.0.0', 'core-functions': '1.0.0', [pluginId]: '0.1.0' }
 const buyer = { buyer_name: 'Checkout', buyer_surname: 'Fixture', identity_number: '74300864791', email: 'buyer@example.test',
   phone: '+905550000000', address: 'Example address', city: 'Istanbul', country: 'Turkey' }
+const { email: contactEmail, ...otherBuyerValues } = buyer
+const respondentBuyer = { ...otherBuyerValues, contact_email: contactEmail }
 const token = 'sandbox-checkout-fixture-token'
 const hostedUrl = 'https://sandbox-cpp.iyzipay.com/?token=' + token
 const databasesEnabled = process.env.WRONGFORM_DATABASE_TESTS === '1'
@@ -75,7 +77,7 @@ test.runIf(databasesEnabled).each(acceptanceCases)('$name', { timeout: sandboxEn
       const paymentId = newId('nd')
       const quantityId = newId('nd')
       const checkoutFields = Object.fromEntries(Object.keys(buyer).map(key => [key, newId('nd')]))
-      const buyerFields = Object.entries(checkoutFields).map(([key, id]) => [id, { id, key, kind: 'field', type: 'core-fields/text',
+      const buyerFields = Object.entries(checkoutFields).map(([key, id]) => [id, { id, key: key === 'email' ? 'contact_email' : key, kind: 'field', type: 'core-fields/text',
         typeVersion: 1, props: {}, sensitive: true, layout: { span: 12 } }] as const)
       const publication = formSchema.parse({ ...emptySchema('tr'), pages: [{ id: pageId, children: [...Object.values(checkoutFields), quantityId, paymentId] }], nodes: {
         ...Object.fromEntries(buyerFields),
@@ -209,12 +211,21 @@ test.runIf(databasesEnabled).each(acceptanceCases)('$name', { timeout: sandboxEn
           body: JSON.stringify(body),
         }))
         const open = (input: object) => post('payments/intent', { values: { ...input, quantity: 1 } })
-        expect((await open(buyer)).status).toBe(503)
+        expect((await open(respondentBuyer)).status).toBe(503)
         await secrets.put({ tenantId, owner: pluginId, name: 'sandbox-api-key' }, apiKey)
         await secrets.put({ tenantId, owner: pluginId, name: 'sandbox-secret-key' }, secretKey)
-        expect((await open({ ...buyer, email: 'invalid' })).status).toBe(422)
+        for (const contact_email of ['', 'invalid-private-email']) {
+          const rejected = await open({ ...respondentBuyer, contact_email })
+          expect(rejected.status).toBe(422)
+          const body: unknown = await rejected.json()
+          expect(body).toMatchObject({ code: 'validation.payment_checkout_data', issues: [
+            { path: ['contact_email'], code: 'payment.checkout_field', message: 'Ödeme için bu cevabı düzeltin.' },
+          ] })
+          expect(JSON.stringify(body)).not.toContain('invalid-private-email')
+        }
         expect(initializations).toBe(0)
-        const opened = await open(buyer)
+        expect(await pool.query('SELECT id FROM core.payment_intents WHERE tenant_id = $1', [tenantId])).toEqual([])
+        const opened = await open(respondentBuyer)
         const reply: unknown = await opened.json()
         expect(opened.status, 'Expected sandbox checkout initialization').toBe(200)
         const checkoutReply = v.object({ paymentIntentId: v.string(), client: v.object({ kind: v.literal('redirect'), url: v.string() }),
@@ -223,11 +234,11 @@ test.runIf(databasesEnabled).each(acceptanceCases)('$name', { timeout: sandboxEn
         if (!initialized.success) return expect.unreachable('Invalid checkout initialization response')
         const { paymentIntentId, client } = initialized.data
         expect(URL.parse(client.url)?.origin).toBe('https://sandbox-cpp.iyzipay.com')
-        const replay = checkoutReply.safeParse(await (await open(buyer)).json())
+        const replay = checkoutReply.safeParse(await (await open(respondentBuyer)).json())
         if (!replay.success) return expect.unreachable('Invalid checkout replay response')
         expect(replay.data.paymentIntentId).toBe(paymentIntentId)
         expect(replay.data.client.url === client.url, 'Checkout replay must reuse the hosted URL').toBe(true)
-        const submit = (quantity = 1, key?: string) => post('submit', { values: { ...buyer, quantity },
+        const submit = (quantity = 1, key?: string) => post('submit', { values: { ...respondentBuyer, quantity },
           visitedPages: [pageId], clientDurationMs: 200, paymentIntentId }, key)
         let unpaidStatus: number | undefined
         if (sandbox) {
@@ -288,12 +299,12 @@ test.runIf(databasesEnabled).each(acceptanceCases)('$name', { timeout: sandboxEn
               data: { paymentId: paymentIntentId, submissionId: null, amountMinor: 525, currency: 'TRY' } })))
           await pool.query(`UPDATE core.payment_intents SET expires_at = statement_timestamp() - interval '1 second'
             WHERE tenant_id = $1 AND id = $2`, [tenantId, paymentIntentId])
-          const expired = await open(buyer)
+          const expired = await open(respondentBuyer)
           expect(expired.status).toBe(409)
           expect(await expired.json()).toMatchObject({ code: 'conflict.payment_unavailable' })
           expect(initializations).toBe(1)
           fraudStatus = 0
-          const recover = () => post('payments/intent', { values: { ...buyer, quantity: 1 }, recoverCompleted: true })
+          const recover = () => post('payments/intent', { values: { ...respondentBuyer, quantity: 1 }, recoverCompleted: true })
           expect((await recover()).status).toBe(409)
           expect((await submit()).status).toBe(402)
           fraudStatus = 1

@@ -21,9 +21,7 @@ type ActiveSubmission = NonNullable<ReturnType<SubmissionFormEngine['getActiveSu
 const checkoutKeysSchema = v.array(dataKeySchema).min(1).max(16)
 const checkoutValueSchema = v.string().min(1).max(1024).refine(value => value.trim().length > 0)
 
-function checkoutDataUnavailable(): never {
-  throw new WfError('validation.payment_checkout_data', 'Complete the required checkout fields before continuing')
-}
+const checkoutFieldMessage = { en: 'Correct this answer to continue to payment.', tr: 'Ödeme için bu cevabı düzeltin.' }
 
 export function calculatePaymentQuote({ fields, values }: ActiveSubmission,
   providers: WrongformKernel['registries']['paymentProviders'], enabled: ReadonlySet<string>, locale: string, defaultLocale: string) {
@@ -56,20 +54,41 @@ export function calculatePaymentQuote({ fields, values }: ActiveSubmission,
   return {
     quote,
     readCheckoutData() {
+      function reject(fields: Iterable<string> = []): never {
+        const message = resolveText(checkoutFieldMessage, locale, defaultLocale) || checkoutFieldMessage.en
+        const issues = [...new Set(fields)].map(key => ({ path: [key], code: 'payment.checkout_field', message }))
+        throw new WfError('validation.payment_checkout_data', 'Complete the required checkout fields before continuing',
+          issues.length ? { issues } : undefined)
+      }
       const mapping = props.data.checkoutFields
       if (provider.checkoutDataKeys === undefined && mapping === undefined) return
       const requested = checkoutKeysSchema.safeParse(provider.checkoutDataKeys)
       if (!requested.success || !mapping || new Set(requested.data).size !== requested.data.length ||
-          Object.keys(mapping).length !== requested.data.length) return checkoutDataUnavailable()
-      const data = Object.fromEntries(requested.data.map(key => {
+          Object.keys(mapping).length !== requested.data.length) return reject()
+      const sourceKeys = new Map<string, string>()
+      const entries: [string, string][] = []
+      const invalidFields: string[] = []
+      for (const key of requested.data) {
         const source = Object.hasOwn(mapping, key) && fields.find(field =>
           field.node.id === mapping[key] && field.node.sensitive && field.context.path.length === 1)
-        if (!source || !Object.hasOwn(values, source.node.key)) return checkoutDataUnavailable()
-        const value = checkoutValueSchema.safeParse(values[source.node.key])
-        if (!value.success) return checkoutDataUnavailable()
-        return [key, value.data] as const
-      }))
-      if (provider.checkoutDataSchema && !provider.checkoutDataSchema.safeParse(data).success) return checkoutDataUnavailable()
+        if (!source) return reject()
+        const sourceKey = source.node.key
+        sourceKeys.set(key, sourceKey)
+        const value = checkoutValueSchema.safeParse(Object.hasOwn(values, sourceKey) ? values[sourceKey] : undefined)
+        if (value.success) entries.push([key, value.data])
+        else invalidFields.push(sourceKey)
+      }
+      if (invalidFields.length) return reject(invalidFields)
+      const data = Object.fromEntries(entries)
+      const validated = provider.checkoutDataSchema?.safeParse(data)
+      if (validated && !validated.success) {
+        const paths = validated.error.issues.flatMap(issue => {
+          const providerKey = issue.path[0]
+          const sourceKey = typeof providerKey === 'string' ? sourceKeys.get(providerKey) : undefined
+          return sourceKey === undefined ? [] : [sourceKey]
+        })
+        return reject(paths)
+      }
       return data
     },
   }

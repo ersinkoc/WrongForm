@@ -122,6 +122,7 @@ export function useFormSubmission(form: PublishedForm, { id, token }: DraftSessi
           }
         } catch (failure) {
           if (!active.signal.aborted) {
+            if (failure instanceof WrongformApiError && failure.issues.length > 0) return reportIssues(failure.issues)
             setState({ kind: 'failed', message: failure instanceof WrongformApiError && failure.status === 503
               ? 'payment.unavailable' : failureMessage(failure) })
           }
