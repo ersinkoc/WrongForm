@@ -151,6 +151,12 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('confirms independent e
           const prepare = (credential: string, source = origin) => fetch(origin + requestPath + '/prepare', {
             method: 'POST', headers: { Origin: source }, body: new URLSearchParams({ token: credential }),
           })
+          const malformed = await fetch(origin + requestPath + '/prepare', {
+            method: 'POST', headers: { Origin: origin, 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'token=%',
+          })
+          expect(malformed.status).toBe(400)
+          expect(await malformed.json()).toMatchObject({ code: 'http.invalid_form' })
+          expect(malformed.headers.getSetCookie()).toEqual([])
           expect((await prepare(token, 'https://other.example.test')).status).toBe(403)
           const proxied = await prepare(token, installationOrigin.origin)
           expect(proxied.status).toBe(200)

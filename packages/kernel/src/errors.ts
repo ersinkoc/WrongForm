@@ -34,7 +34,7 @@ export const problemDetailsSchema = v.strictObject({
 export type ProblemDetails = Omit<Readonly<v.infer<typeof problemDetailsSchema>>, 'code'> & { readonly code: ErrorCode }
 
 function problemStatus(code: ErrorCode): readonly [number, string] {
-  if (code === 'http.invalid_json') return [400, 'Bad Request']
+  if (code === 'http.invalid_json' || code === 'http.invalid_form') return [400, 'Bad Request']
   if (code === 'http.request_timeout' || code === 'ai.timed_out') return [408, 'Request Timeout']
   if (code === 'http.body_too_large') return [413, 'Content Too Large']
   if (code === 'http.unsupported_media_type') return [415, 'Unsupported Media Type']

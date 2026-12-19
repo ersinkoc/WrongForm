@@ -3,7 +3,8 @@ import { v } from '@oxog/vld'
 import { createSamlLoginStates, federatedRoleMappingSchema, newSamlBrowserState, oidcAdminDestination, opaqueTokenSchema, passwordCredentialsSchema, samlProviderIdSchema, samlStateTenant, tenantIdSchema, WfError } from '@wrongform/kernel'
 import type { DatabasePools, IdentitySessions, SqlExecutor, WrongformKernel } from '@wrongform/kernel'
 import { slugSchema } from '../../api/schemas/platform-tenancy.js'
-import { jsonBodyRoute, jsonResponse, readLimitedText } from '../../http/json.js'
+import { invalidFormResponse, readFormPayload } from '../../http/form-proof.js'
+import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
 import { requireDocumentNavigation } from '../../http/navigation-context.js'
 import type { HttpRequest, HttpRoute } from '../../http/route.js'
 import { invalidFederatedIdentity, linkFederatedAccount, lockFederatedTenant, ownsVerifiedEmailDomain } from './federated-account.js'
@@ -79,7 +80,7 @@ function portalRedirect(id: string, location: string, value: string, lifetime: n
 async function samlForm(request: Request, maximum = acsFormLimit) {
   const type = request.headers.get('content-type')?.split(';', 1)[0]?.trim().toLowerCase()
   if (type !== 'application/x-www-form-urlencoded') throw new WfError('http.unsupported_media_type', 'Expected a SAML form response')
-  return new URLSearchParams(await readLimitedText(request, maximum))
+  return readFormPayload(request, maximum)
 }
 
 async function callbackForm(request: Request) {
@@ -278,8 +279,8 @@ export function createSamlLoginRoutes({ publicUrl, database, kernel, sessions, t
   }, {
     method: 'post', path: `${base}/{id}/acs`, operationId: 'finishSamlSignIn', summary: 'Verify an organization’s SAML response',
     parameters: [idParameter], rateLimit: ipLimit('saml-acs-ip'),
-    responses: { 303: { description: 'Redirect to management or second factor verification' }, 401: { description: 'Invalid sign-in proof' },
-      403: documentNavigationRefusal },
+    responses: { 303: { description: 'Redirect to management or second factor verification' }, 400: invalidFormResponse,
+      401: { description: 'Invalid sign-in proof' }, 403: documentNavigationRefusal },
     async handler(event) {
       requireDocumentNavigation(event.request.headers, 'Open the organization sign-in return as a page')
       const provider = requireProvider(event)
@@ -316,8 +317,8 @@ export function createSamlLoginRoutes({ publicUrl, database, kernel, sessions, t
   }, {
     method: 'post', path: `${base}/{id}/portal`, operationId: 'receiveSamlPortalResponse', summary: 'Receive a portal-initiated SAML response',
     parameters: [idParameter], rateLimit: ipLimit('saml-acs-ip'),
-    responses: { 303: { description: 'Open the account confirmation' }, 401: { description: 'SAML portal response unavailable' },
-      403: documentNavigationRefusal },
+    responses: { 303: { description: 'Open the account confirmation' }, 400: invalidFormResponse,
+      401: { description: 'SAML portal response unavailable' }, 403: documentNavigationRefusal },
     async handler(event) {
       requireDocumentNavigation(event.request.headers, 'Open the organization sign-in return as a page')
       const provider = requireProvider(event)
@@ -359,8 +360,8 @@ export function createSamlLoginRoutes({ publicUrl, database, kernel, sessions, t
   }, {
     method: 'post', path: `${base}/{id}/portal/confirm`, operationId: 'confirmSamlPortalSignIn', summary: 'Confirm portal sign-in in this browser',
     parameters: [idParameter], rateLimit: ipLimit('saml-start-ip'),
-    responses: { 303: { description: 'Continue to organization or second factor' }, 410: { description: 'Confirmation unavailable' },
-      403: { description: 'The browser request context or confirmation proof is invalid' } },
+    responses: { 303: { description: 'Continue to organization or second factor' }, 400: invalidFormResponse,
+      403: { description: 'The browser request context or confirmation proof is invalid' }, 410: { description: 'Confirmation unavailable' } },
     async handler(event) {
       const origin = event.request.headers.get('origin')
       const browserForm = origin === 'null' && event.request.headers.get('sec-fetch-site') === 'same-origin'

@@ -1,8 +1,8 @@
 import { createHash, timingSafeEqual } from 'node:crypto'
 import { magicLinkContinuationRequestSchema, magicLinkReturnPath, opaqueTokenSchema, WfError } from '@wrongform/kernel'
 import type { RateLimitRule, WrongformKernel } from '@wrongform/kernel'
-import { readSameOriginForm, uniqueFormField } from '../../http/form-proof.js'
-import { jsonBodyRoute, jsonResponse, readLimitedText } from '../../http/json.js'
+import { invalidFormResponse, readFormPayload, readSameOriginForm, uniqueFormField } from '../../http/form-proof.js'
+import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
 import type { HttpParameter, HttpRequest, HttpRoute } from '../../http/route.js'
 import { readUniqueCookie } from '../../http/security.js'
 import { issuedSessionCookies } from './session-http.js'
@@ -110,7 +110,7 @@ ${token ? '' : `<p id="magic-status" role="status" data-unavailable="${unavailab
 async function legacyForm(request: Request): Promise<URLSearchParams> {
   const type = request.headers.get('content-type')?.split(';', 1)[0]?.trim().toLowerCase()
   if (type !== 'application/x-www-form-urlencoded') throw new WfError('http.unsupported_media_type', 'Expected a sign-in confirmation form')
-  return new URLSearchParams(await readLimitedText(request, 512))
+  return readFormPayload(request, 512)
 }
 
 async function confirmationForm(event: HttpRequest, resolveInstallationOrigin?: () => Promise<URL>) {
@@ -157,7 +157,7 @@ export function createMagicLinkRoutes(kernel: Pick<WrongformKernel, 'plugins' | 
     return new Response(null, { status: 303, headers })
   }
   const redemptionResponses = {
-    303: { description: 'Management session created' }, 401: { description: 'Invalid or expired link' },
+    303: { description: 'Management session created' }, 400: invalidFormResponse, 401: { description: 'Invalid or expired link' },
     403: { description: 'Invalid confirmation' }, 429: { description: 'Too many attempts' },
   }
   return [jsonBodyRoute({
@@ -177,7 +177,8 @@ export function createMagicLinkRoutes(kernel: Pick<WrongformKernel, 'plugins' | 
     handler: event => confirmationPage(event),
   }, {
     method: 'post', path: `${basePath}/prepare`, operationId: 'prepareMagicLinkConfirmation', summary: 'Bind the browser to the email proof',
-    responses: { 200: { description: 'Browser confirmation proof' }, 401: redemptionResponses[401], 403: redemptionResponses[403] },
+    responses: { 200: { description: 'Browser confirmation proof' }, 400: invalidFormResponse, 401: redemptionResponses[401],
+      403: redemptionResponses[403] },
     async handler(event) {
       const { token } = await confirmationForm(event, resolveInstallationOrigin)
       return jsonResponse({ proof: event.cspNonce }, 200, { ...noStore, 'Set-Cookie': cookieFor(event.cspNonce, token) })

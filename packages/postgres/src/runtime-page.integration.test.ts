@@ -546,6 +546,14 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each(['single', 'wizard
         expect(await sessions()).toEqual(expect.arrayContaining([{ form_version_id: older }, { form_version_id: newer }]))
         expect(attempts).toEqual([{ version: older, cookie: undefined }, { version: older, cookie: undefined }, { version: newer, cookie: undefined }])
         if (mode === 'wizard') {
+          for (const path of ['/r/continue', '/e/editor']) {
+            const malformed = await page.request.post(origin + path, {
+              data: 'proof=%FF', headers: { Origin: origin, 'Content-Type': 'application/x-www-form-urlencoded' },
+            })
+            expect(malformed.status()).toBe(400)
+            expect(await malformed.json()).toMatchObject({ code: 'http.invalid_form' })
+            expect(malformed.headers()['set-cookie']).toBeUndefined()
+          }
           const sample = createOpaqueToken()
           for (const [path, title] of [
             ['/a/review', 'Review request'], ['/a/' + sample, 'Review request'],

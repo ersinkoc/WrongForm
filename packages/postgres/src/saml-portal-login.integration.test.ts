@@ -95,6 +95,12 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('confirms independent S
         expect(denied.status()).toBe(403)
         expect(await denied.json()).toMatchObject({ code: 'auth.forbidden' })
         expect(denied.headers()['set-cookie']).toBeUndefined()
+        const malformed = await context.request.post(origin + path, {
+          data: 'SAMLResponse=%EF', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        })
+        expect(malformed.status()).toBe(400)
+        expect(await malformed.json()).toMatchObject({ code: 'http.invalid_form' })
+        expect(malformed.headers()['set-cookie']).toBeUndefined()
       }
       expect(await pool.query('SELECT 1 FROM core.saml_portal_approvals WHERE tenant_id = $1', [tenantId])).toEqual([])
       const started = await start()
@@ -125,6 +131,12 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('confirms independent S
       expect(backgroundApproval.status()).toBe(403)
       expect(await backgroundApproval.json()).toMatchObject({ code: 'auth.forbidden' })
       expect(backgroundApproval.headers()['set-cookie']).toBeUndefined()
+      const malformedApproval = await context.request.post(origin + confirm, {
+        data: 'approval=%', headers: { 'Content-Type': 'application/x-www-form-urlencoded', Origin: origin },
+      })
+      expect(malformedApproval.status()).toBe(400)
+      expect(await malformedApproval.json()).toMatchObject({ code: 'http.invalid_form' })
+      expect(malformedApproval.headers()['set-cookie']).toBeUndefined()
       expect(await pool.query('SELECT consumed_at FROM core.saml_portal_approvals WHERE tenant_id = $1 AND provider_id = $2', [tenantId, providerId]))
         .toEqual([{ consumed_at: null }])
       expect(await accounts()).toEqual([])

@@ -2,7 +2,7 @@ import { v } from '@oxog/vld'
 import { digestOpaqueToken, WfError } from '@wrongform/kernel'
 import type { DatabasePools, RequestContextStore, TenantContentRouter } from '@wrongform/kernel'
 import { respondentResumeTokenSchema } from '../../api/schemas/respondent.js'
-import { readSameOriginFormProof } from '../../http/form-proof.js'
+import { invalidFormResponse, readSameOriginFormProof } from '../../http/form-proof.js'
 import { renderRuntimeResumeUnavailable } from '../../http/runtime-html.js'
 import type { RuntimeSpa } from '../../http/runtime-spa.js'
 import type { HttpRequest, HttpRoute } from '../../http/route.js'
@@ -71,7 +71,7 @@ export function createRuntimeResumeRoutes({ database, requests, runtime, content
     path: '/r/continue', method: 'post', operationId: 'openRespondentResumeDocument', summary: 'Open the authorized draft document',
     scriptPolicy: 'published-form',
     rateLimit: ({ clientIp }) => ({ namespace: 'respondent-resume-open-ip', subject: clientIp ?? 'unavailable', limit: 30, windowMs: 600_000 }),
-    responses: { ...documentResponses, 429: { description: 'Too many requests' } },
+    responses: { ...documentResponses, 400: invalidFormResponse, 429: { description: 'Too many requests' } },
     handler: async event => prepare(event, await readSameOriginFormProof(event), true),
   }, {
     path: '/r/{token}', method: 'get', operationId: 'openRespondentResumeLink', summary: 'Show the legacy draft resume confirmation page',

@@ -7,7 +7,7 @@ import { formIdSchema } from '../../api/schemas/forms.js'
 import { completedRemoteValidationSchema, maxRespondentSubmissionBytes, rawRespondentValuesSchema, respondentDatasetSchema,
   respondentEditRemoteValidationSchema, respondentOptionsSchema } from '../../api/schemas/respondent.js'
 import { submissionIdSchema } from '../../api/schemas/submissions.js'
-import { readSameOriginFormProof } from '../../http/form-proof.js'
+import { invalidFormResponse, readSameOriginFormProof } from '../../http/form-proof.js'
 import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
 import type { HttpRequest, HttpRoute } from '../../http/route.js'
 import { renderRuntimeEditUnavailable } from '../../http/runtime-html.js'
@@ -380,7 +380,7 @@ export function createRespondentEditRoutes(database: DatabasePools, kernel: Edit
     path: '/e/{editToken}', method: 'get', operationId: 'openRespondentEditPage', summary: 'Open the published response editor',
     scriptPolicy: 'published-form',
     parameters: [tokenParameter], rateLimit,
-    responses: { 200: { description: 'Response editing page' }, 404: { description: 'Response editing link unavailable' },
+    responses: { 200: { description: 'Response editing page' }, 400: invalidFormResponse, 404: { description: 'Response editing link unavailable' },
       503: { description: 'Respondent application unavailable' } },
     async handler(event) {
       try {
