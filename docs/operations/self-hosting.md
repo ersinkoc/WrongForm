@@ -126,6 +126,8 @@ docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.pdf.yml \
 
 Keep the renderer token configured. The worker uses the CA only for the configured renderer origin and checks the certificate hostname. For a separately configured private HTTPS renderer, set `pdfRenderer.caFile` or `WRONGFORM_PDF_RENDERER_CA_FILE` to an absolute PEM bundle path. Replace the mounted files and recreate the affected services when rotating them.
 
+Helm can use a serving Secret and a separate CA Secret for the bundled renderer. [Helm renderer HTTPS](../../deploy/helm/wrongform/README.md#enable-verified-renderer-https)
+
 Run `deploy/smoke-renderer-tls.sh` with `WRONGFORM_IMAGE` and `WRONGFORM_RENDERER_IMAGE` set to the built images to verify PDF and PNG production over HTTPS. On a Docker host that requires an additional Chromium sandbox profile for the isolated fixture, the existing `WRONGFORM_RENDERER_SMOKE_SECCOMP_PROFILE` setting applies only to its temporary renderer. [Renderer sandbox fixture policy](../adr/0476-renderer-user-namespace-policy.md)
 
 For a separate renderer, supply `WRONGFORM_PDF_RENDERER_ORIGIN` and `WRONGFORM_PDF_RENDERER_TOKEN_FILE`. Existing organizations can enable the Chromium PDF plugin from their plugin settings.

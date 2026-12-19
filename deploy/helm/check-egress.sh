@@ -48,6 +48,38 @@ printf '%s\n' "$startup" | grep -Fqx '            httpGet: { path: /healthz, por
 printf '%s\n' "$startup" | grep -Fqx '            periodSeconds: 5'
 printf '%s\n' "$startup" | grep -Fqx '            failureThreshold: 12'
 
+printf '%s\n' "$worker_app" | grep -Fq 'http://renderer:3000'
+tls=$(helm template egress-fixture "$chart" --set renderer.enabled=true --set renderer.tls.enabled=true \
+  --set renderer.tls.caSecret=fixture-trust --set renderer.tls.certificateSecret=fixture-certificate)
+tls_api=$(printf '%s\n' "$tls" | awk '/^  name: egress-fixture-api$/ { print_doc=1 } /^---$/ { print_doc=0 } print_doc')
+tls_worker=$(printf '%s\n' "$tls" | awk '/^  name: egress-fixture-worker$/ { print_doc=1 } /^---$/ { print_doc=0 } print_doc')
+tls_renderer=$(printf '%s\n' "$tls" | awk '/^  name: egress-fixture-renderer$/ { print_doc=1 } /^---$/ { print_doc=0 } print_doc')
+printf '%s\n' "$tls_worker" | grep -Fq 'https://renderer:3000'
+printf '%s\n' "$tls_worker" | grep -Fq 'WRONGFORM_PDF_RENDERER_CA_FILE'
+printf '%s\n' "$tls_worker" | grep -Fq 'secretName: "fixture-trust"'
+printf '%s\n' "$tls_renderer" | grep -Fq 'secretName: "fixture-certificate"'
+printf '%s\n' "$tls_renderer" | grep -Fq 'secretName: "fixture-trust"'
+printf '%s\n' "$tls_renderer" | grep -Fq 'WRONGFORM_RENDERER_TLS_KEY_FILE'
+test "$(printf '%s\n' "$tls_renderer" | grep -Fc "servername: 'renderer'")" -eq 3
+test "$(printf '%s\n' "$tls_renderer" | grep -Fc 'rejectUnauthorized: true')" -eq 3
+if printf '%s\n' "$tls_api" | grep -Eq 'fixture-trust|fixture-certificate|WRONGFORM_PDF_RENDERER_' ||
+   printf '%s\n' "$tls_worker" | grep -Eq 'fixture-certificate|tls\.key' ||
+   printf '%s\n' "$tls_renderer" | grep -Fq 'httpGet:'; then
+  printf '%s\n' 'Renderer TLS must keep its private key on the renderer and verify every health probe.' >&2
+  exit 1
+fi
+renderer_policy=$(printf '%s\n' "$renderer" | awk '/^kind: NetworkPolicy$/ { print_doc=1 } /^---$/ { print_doc=0 } print_doc')
+tls_policy=$(printf '%s\n' "$tls" | awk '/^kind: NetworkPolicy$/ { print_doc=1 } /^---$/ { print_doc=0 } print_doc')
+test -n "$renderer_policy"
+test "$renderer_policy" = "$tls_policy"
+for setting in caSecret certificateSecret; do
+  if helm template egress-fixture "$chart" --set renderer.enabled=true --set renderer.tls.enabled=true \
+    --set-string "renderer.tls.$setting=" >/dev/null 2>&1; then
+    printf '%s\n' "Renderer TLS accepted an empty $setting." >&2
+    exit 1
+  fi
+done
+
 reject_rules() {
   if helm template egress-fixture "$chart" --set api.egress.enabled=true \
     --set-json "api.egress.rules=$1" >/dev/null 2>&1; then
@@ -62,4 +94,4 @@ reject_rules '[{"to":[{"namespaceSelector":{}}],"ports":[{"port":5432}]}]'
 reject_rules '[{"to":[{"ipBlock":{"cidr":"0.0.0.0/0"}}],"ports":[{"port":443}]}]'
 reject_rules '[{"to":[{"ipBlock":{"cidr":"::/0"}}],"ports":[{"port":443}]}]'
 
-printf '%s\n' 'Helm egress and renderer startup checks passed.'
+printf '%s\n' 'Helm egress, renderer startup and renderer TLS checks passed.'

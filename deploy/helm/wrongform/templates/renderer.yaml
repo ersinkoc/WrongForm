@@ -1,4 +1,6 @@
 {{- if .Values.renderer.enabled }}
+{{- $tls := .Values.renderer.tls | default dict }}
+{{- $port := ternary "https" "http" ($tls.enabled | default false) }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -40,25 +42,39 @@ spec:
           resources:
             {{- toYaml .Values.renderer.resources | nindent 12 }}
           ports:
-            - name: http
+            - name: {{ $port }}
               containerPort: 3000
           startupProbe:
-            httpGet: { path: /healthz, port: http }
+            {{- include "wrongform.rendererProbe" $tls.enabled | nindent 12 }}
             periodSeconds: 5
             failureThreshold: 12
           readinessProbe:
-            httpGet: { path: /healthz, port: http }
+            {{- include "wrongform.rendererProbe" $tls.enabled | nindent 12 }}
             periodSeconds: 2
           livenessProbe:
-            httpGet: { path: /healthz, port: http }
+            {{- include "wrongform.rendererProbe" $tls.enabled | nindent 12 }}
             periodSeconds: 10
           env:
             - name: WRONGFORM_RENDERER_TOKEN_FILE
               value: /run/wrongform-renderer/token
+            {{- if $tls.enabled }}
+            - name: WRONGFORM_RENDERER_TLS_CERT_FILE
+              value: /run/wrongform-renderer-tls/tls.crt
+            - name: WRONGFORM_RENDERER_TLS_KEY_FILE
+              value: /run/wrongform-renderer-tls/tls.key
+            {{- end }}
           volumeMounts:
             - name: renderer-token
               mountPath: /run/wrongform-renderer
               readOnly: true
+            {{- if $tls.enabled }}
+            - name: renderer-certificate
+              mountPath: /run/wrongform-renderer-tls
+              readOnly: true
+            - name: renderer-trust
+              mountPath: /run/wrongform-renderer-trust
+              readOnly: true
+            {{- end }}
             - name: temporary
               mountPath: /tmp
       volumes:
@@ -68,6 +84,21 @@ spec:
             defaultMode: 0440
             items:
               - { key: token, path: token }
+        {{- if $tls.enabled }}
+        - name: renderer-certificate
+          secret:
+            secretName: {{ required "renderer.tls.certificateSecret is required with renderer TLS" $tls.certificateSecret | quote }}
+            defaultMode: 0440
+            items:
+              - { key: tls.crt, path: tls.crt }
+              - { key: tls.key, path: tls.key }
+        - name: renderer-trust
+          secret:
+            secretName: {{ required "renderer.tls.caSecret is required with renderer TLS" $tls.caSecret | quote }}
+            defaultMode: 0440
+            items:
+              - { key: ca.crt, path: ca.crt }
+        {{- end }}
         - name: temporary
           emptyDir:
             sizeLimit: 512Mi
@@ -84,9 +115,9 @@ spec:
     {{- include "wrongform.labels" . | nindent 4 }}
     app.kubernetes.io/component: renderer
   ports:
-    - name: http
+    - name: {{ $port }}
       port: 3000
-      targetPort: http
+      targetPort: {{ $port }}
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy

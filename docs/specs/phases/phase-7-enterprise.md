@@ -133,6 +133,7 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 
 - **Helm chart:** `api`, `worker`, `renderer` Deployment'ları; HPA (CPU + kuyruk derinliği metriği), PDB, NetworkPolicy (renderer sadece worker'dan erişilebilir), harici Postgres ve depolama, Secret'lar, ServiceMonitor.
 - Renderer başlangıç sondası `/healthz` yolunu beş saniyede bir, en çok on iki denemeyle kontrol eder. Hazırlık ve canlılık denetimleri başarılı başlangıçtan sonra çalışır. Worker erişimi hazır Service uçlarıyla sınırlıdır. [ADR 1602](../../adr/1602-probe-helm-renderer-startup-separately.md)
+- İsteğe bağlı Helm renderer TLS ayarı worker bağlantısında ve renderer sağlık sondalarında `renderer` adını operatörün CA paketiyle doğrular. Sunucu anahtarı yalnız renderer'a bağlanır. Ağ ilkesi ve Bearer doğrulaması korunur. [ADR 1609](../../adr/1609-enable-verified-renderer-tls-in-helm.md)
 - Renderer etkin olduğunda Helm, API sürecine işçinin PDF üretebildiğini bildirir. API, etkin ve güncel PDF eklentisini kuruluş kapsamında doğrulayıp mevcut belge kuyruğuna yazar. Renderer taşıması ve sırrı worker'da kalır. [ADR 1594](../../adr/1594-queue-pdfs-from-split-api.md)
 - **Sıfır kesintili güncelleme politikası:** migration'lar genişlet/daralt (expand/contract) kuralına uyar: bir sürüm N, N−1 koduyla uyumlu şema bırakmalıdır. `tooling/migration-lint`: kolon silme/yeniden adlandırma, NOT NULL ekleme (varsayılansız), tip daraltma içeren migration'ları "contract" etiketi olmadan reddeder.
 - **Helm yükseltme provası:** İki paketlenmiş imajı ayrı bir Kind namespace'inde çalıştırır. Yükseltme boyunca Kubernetes Service üzerinden hazırlık ve giriş belgesini ölçer. Önceki podlar kapanınca aday API ve worker hazırlığını, ölçüm raporunu, mevcut kuruluş oturumunu ve yeniden parola girişini doğrular. Bkz. [ADR 1279](../../adr/1279-repeat-helm-availability-smoke.md) ve [ADR 1580](../../adr/1580-prove-management-sign-in-across-helm-upgrades.md).
@@ -2952,6 +2953,15 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Dosyalar: Helm renderer şablonu, chart denetimi ve kurulum kılavuzu
 - Kabul kriterleri: Yavaş başlangıç canlılık denetimi nedeniyle kesilmez. Pod hazır olmadan Service'e eklenmez. Başlangıçtan sonra canlılık denetimi çalışmaya devam eder. Renderer ağ ve sandbox ilkeleri korunur.
 - Doğrulama: Kind'da 50 saniye geciken sentetik süreç eski şablonda canlılık denetimiyle yeniden başlatıldı. Yeni şablon, hazır Service ucu oluşana kadar bekledi ve yeniden başlatmadan hazır oldu. Başlangıçtan sonra 503 dönen uç Service rotasından çıkarıldı ve pod canlılık denetimiyle yeniden başlatıldı. Şablon farkı yalnız başlangıç sondasını içerdi. Helm lint ve chart denetimi geçti.
+
+### P7-T14he — Helm renderer bağlantısında sertifika doğrulamalı HTTPS sun
+
+- [x] Durum
+- Bağımlılık: P7-T14a, P7-T14hd
+- Referans: §2.8, Faz 4 §2.2, ADR 1148, ADR 1609
+- Dosyalar: Helm renderer ve worker şablonları, chart denetimi ve kurulum kılavuzu
+- Kabul kriterleri: TLS açıldığında worker doğru CA ve `renderer` adıyla HTTPS kullanır. Yanlış CA veya ada sahip bağlantı ve düz HTTP reddedilir. TLS sağlık sondaları sertifikayı doğrular. API renderer sırrı, özel anahtarı ve ağına erişim almaz. Varsayılan HTTP kurulumu çalışır.
+- Doğrulama: Kind'da paketli worker taşıması sentetik renderer ile HTTPS üzerinden PDF ve PNG yanıtlarını okudu. Yanlış CA, ad, anahtar ve düz HTTP reddedildi. Yanlış ad veya CA ile servis dinlese bile renderer başlangıç sondası Pod'u hazır yapmadı. Sunucu anahtarı yalnız renderer'da `0440` olarak okunabildi. TLS'siz şablonlar önceki çıktıyla eşleşti. Bu prova Chromium veya CNI ağ yaptırımını sınamadı.
 
 ### P7-T15 — Yedekleme ve geri yükleme
 - [x] Durum

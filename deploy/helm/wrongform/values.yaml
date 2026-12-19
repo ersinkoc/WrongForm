@@ -66,6 +66,10 @@ renderer:
   enabled: false
   image: wrongform-renderer:local
   existingSecret: wrongform-renderer
+  tls:
+    enabled: false
+    caSecret: wrongform-renderer-ca
+    certificateSecret: wrongform-renderer-tls
   replicas: 1
   disruptionBudget:
     enabled: false

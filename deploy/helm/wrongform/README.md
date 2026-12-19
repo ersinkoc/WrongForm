@@ -36,6 +36,12 @@ To deploy the PDF renderer, set `renderer.enabled`, `renderer.image`, and `rende
 
 The renderer's startup probe checks `/healthz` every five seconds for up to twelve attempts while sandboxed Chromium starts. The pod enters Service routing when it becomes ready. Once the startup probe succeeds, the regular readiness and liveness probes take over. [Kubernetes startup probes](https://kubernetes.io/docs/concepts/workloads/pods/probes/#startup-probe)
 
+### Enable verified renderer HTTPS
+
+Set `renderer.tls.enabled=true` with the renderer enabled. Provide a serving Secret under `renderer.tls.certificateSecret` with `tls.crt` and `tls.key`. The certificate must cover `renderer`. Provide the PEM trust bundle under `ca.crt` in `renderer.tls.caSecret`. The worker and the renderer health probes verify the certificate using that bundle. Only the renderer mounts the serving key.
+
+Restart the renderer and worker when replacing their mounted TLS inputs. If the CA changes, distribute a bundle that trusts both CAs before replacing the serving certificate, then drop the old CA after the rollout. Both workloads must switch protocols when first enabling TLS on an existing HTTP deployment. Plan that change for a maintenance window so queued rendering can resume after the workers and renderer agree on HTTPS.
+
 ## Restrict API and worker egress
 
 Set `api.egress.enabled` and `worker.egress.enabled` independently. An enabled role can reach peers and ports in its `egress.rules`. When the chart's renderer is enabled, the worker can also reach the renderer in the same release on TCP 3000. An enabled role with an empty list and no automatic renderer connection denies egress by default.

@@ -1,3 +1,4 @@
+{{- $rendererTLS := .Values.renderer.tls | default dict }}
 {{- range $component := list "api" "worker" }}
 {{- $settings := index $.Values $component }}
 {{- $scaling := $settings.autoscaling | default dict }}
@@ -123,9 +124,13 @@ spec:
             {{- end }}
             {{- if $render }}
             - name: WRONGFORM_PDF_RENDERER_ORIGIN
-              value: http://renderer:3000
+              value: {{ ternary "https://renderer:3000" "http://renderer:3000" ($rendererTLS.enabled | default false) }}
             - name: WRONGFORM_PDF_RENDERER_TOKEN_FILE
               value: /run/wrongform-renderer/token
+            {{- if $rendererTLS.enabled }}
+            - name: WRONGFORM_PDF_RENDERER_CA_FILE
+              value: /run/wrongform-renderer-trust/ca.crt
+            {{- end }}
             {{- else if $.Values.renderer.enabled }}
             - name: WRONGFORM_PDF_WORKER_RENDERING
               value: "true"
@@ -150,6 +155,11 @@ spec:
             - name: renderer-token
               mountPath: /run/wrongform-renderer
               readOnly: true
+            {{- if $rendererTLS.enabled }}
+            - name: renderer-trust
+              mountPath: /run/wrongform-renderer-trust
+              readOnly: true
+            {{- end }}
             {{- end }}
       volumes:
         - name: installation
@@ -187,6 +197,14 @@ spec:
             defaultMode: 0440
             items:
               - { key: token, path: token }
+        {{- if $rendererTLS.enabled }}
+        - name: renderer-trust
+          secret:
+            secretName: {{ required "renderer.tls.caSecret is required with renderer TLS" $rendererTLS.caSecret | quote }}
+            defaultMode: 0440
+            items:
+              - { key: ca.crt, path: ca.crt }
+        {{- end }}
         {{- end }}
 {{- end }}
 ---

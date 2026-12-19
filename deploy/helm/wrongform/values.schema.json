@@ -3,7 +3,21 @@
   "type": "object",
   "properties": {
     "api": { "type": "object", "properties": { "egress": { "$ref": "#/definitions/egress" } } },
-    "worker": { "type": "object", "properties": { "egress": { "$ref": "#/definitions/egress" } } }
+    "worker": { "type": "object", "properties": { "egress": { "$ref": "#/definitions/egress" } } },
+    "renderer": {
+      "type": "object",
+      "properties": {
+        "tls": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": { "type": "boolean" },
+            "caSecret": { "type": "string" },
+            "certificateSecret": { "type": "string" }
+          }
+        }
+      }
+    }
   },
   "definitions": {
     "egress": {
