@@ -968,6 +968,15 @@ Sayaçlar aynı milisaniyede kabul edilen istekleri aynı satırda birleştirir.
 - Kabul kriterleri: Yerel yöntem isteği beklenirken, başarısız olduğunda ve boş sonuçlandığında giriş hedefi değiştirilebilir. Kuruluşta yerel keşif bitmeden iş hesabına ulaşılır. OIDC ve SAML sonuçları bağımsız görünür. Tekrar deneme çalışan sağlayıcıyı korur, yalnız başarısız keşfi yeniler ve güvenli dönüş yolunu korur.
 - Doğrulama: Düzeltme öncesi dört Chromium regresyonu başarısız oldu. Giriş ekranının 21 Chromium senaryosu geçti. OIDC ve SAML karşılıklı gecikme ve 503 durumunda seçilebildi. Tekrar deneme yalnız başarısız isteği yeniledi. Sağlayıcı başlatma isteği kuruluşu ve uygulama içi dönüş yolunu korudu. Yeni yönetim paketi, mevcut uygulama imajı ve ayrı PostgreSQL ile yapılan provada platform parolası MFA ekranına ulaştı. Sentetik yerel ve SAML keşif hataları, hazır OIDC seçeneğini gizlemedi.
 
+### P1-T17i3 — Vazgeçilen iş hesabı girişinin yönlendirmesini iptal et
+
+- [x] Durum
+- Bağımlılık: P1-T17i2, P7-T02f
+- Referans: §2.4, `07 §4.1`, ADR 0886, ADR 1624
+- Dosyalar: iş hesabı giriş ekranı, SDK istemcisi ve Chromium testleri
+- Kabul kriterleri: Kuruluş kodu değişirken veya sağlayıcı seçimi kapanırken bekleyen OIDC ve SAML isteği iptal edilir. Geç gelen yanıt tarayıcıyı yönlendiremez. Yeni sağlayıcı seçimi güncel kuruluş ve dönüş yoluyla başarılı gezinme başlatabilir.
+- Doğrulama: Düzeltme öncesi OIDC ve SAML provalarında Chromium önce terk edilen, sonra güncel sağlayıcıya gitmeye çalıştı. Düzeltme sonrasında 24 giriş senaryosu geçti. Yeni yönetim paketiyle ayrı Compose kurulumunda gerçek tarayıcı taşıması ilk isteği iptal etti ve yalnız güncel kuruluşun sentetik sağlayıcısına gitti.
+
 ### P1-T17ja — TOTP kayıt durumunu gösterme
 
 - [x] Durum

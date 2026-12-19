@@ -378,6 +378,59 @@ test('continues directly to work account providers without requesting a password
 })
 
 test.each([
+  { method: 'oidc', prefix: 'oid', action: 'change organization', nextTenant: 'second-org' },
+  { method: 'saml', prefix: 'sam', action: 'change organization', nextTenant: 'second-org' },
+  { method: 'oidc', prefix: 'oid', action: 'close the picker', nextTenant: 'first-org' },
+])('abandons pending $method navigation when users $action', async ({ method, prefix, action, nextTenant }) => {
+  const providerId = `${prefix}_` + '0'.repeat(26)
+  const starts: { tenant: string; returnTo: string; signal?: AbortSignal | null | undefined }[] = []
+  let respond: (response: Response) => void = () => expect.unreachable('Expected the provider start promise')
+  const pending = new Promise<Response>(resolve => { respond = resolve })
+  vi.stubGlobal('fetch', vi.fn<typeof globalThis.fetch>(async (url, init) => {
+    if (url === `/api/v1/auth/${method}/${providerId}/start`) {
+      const { tenant, returnTo } = JSON.parse(String(init?.body))
+      starts.push({ tenant, returnTo, signal: init?.signal })
+      return starts.length === 1 ? pending : Response.json({ authorizationUrl: 'https://identity.example.test/current' })
+    }
+    if (String(url).startsWith(`/api/v1/auth/${method}/providers?`)) {
+      return Response.json({ providers: [{ id: providerId, name: 'Example work account' }] })
+    }
+    return Response.json({ providers: [] })
+  }))
+  const navigations: string[] = []
+  function record(event: NavigateEvent) {
+    const url = new URL(event.destination.url)
+    if (url.hostname !== 'identity.example.test') return
+    event.preventDefault()
+    navigations.push(url.pathname)
+  }
+  window.navigation.addEventListener('navigate', record)
+  const dispose = mount('/admin/login?tenant=first-org&returnTo=%2Fadmin%2Ftasks')
+  try {
+    const provider = page.getByRole('button', { name: 'Example work account' })
+    await provider.click()
+    await expect.poll(() => starts.length).toBe(1)
+    const picker = page.getByRole('button', { name: 'Sign in with a work account' })
+    if (action === 'close the picker') await picker.click()
+    else await page.getByRole('textbox', { name: /Organization code/u }).fill(nextTenant)
+    await expect.element(provider).not.toBeInTheDocument()
+    respond(Response.json({ authorizationUrl: 'https://identity.example.test/abandoned' }))
+    if (action === 'close the picker') await picker.click()
+    else await page.getByRole('button', { name: 'Find sign-in options' }).click()
+    await provider.click()
+    await expect.poll(() => navigations.includes('/current')).toBe(true)
+    expect(navigations).toEqual(['/current'])
+    expect(starts).toMatchObject([
+      { tenant: 'first-org', returnTo: '/admin/tasks', signal: { aborted: true } },
+      { tenant: nextTenant, returnTo: '/admin/tasks', signal: { aborted: false } },
+    ])
+  } finally {
+    window.navigation.removeEventListener('navigate', record)
+    dispose()
+  }
+})
+
+test.each([
   { ready: 'oidc', readyPrefix: 'oid', delayed: 'saml', delayedPrefix: 'sam' },
   { ready: 'saml', readyPrefix: 'sam', delayed: 'oidc', delayedPrefix: 'oid' },
 ])('keeps $ready available when $delayed discovery has not succeeded', async ({ ready, readyPrefix, delayed, delayedPrefix }) => {

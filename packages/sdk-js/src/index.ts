@@ -365,8 +365,8 @@ function createSamlManagementClient(send: ReturnType<typeof createWrongformReque
       revision(send(item(id), 'PATCH', input, undefined, { headers: { 'If-Match': etag } }), samlProviderSettings),
     samlSignInProviders: (tenant: string, signal?: AbortSignal) =>
       json(send('/auth/saml/providers?' + new URLSearchParams({ tenant }), 'GET', undefined, signal), samlSignInProviders),
-    startSamlSignIn: (id: string, tenant: string, returnTo: string) =>
-      json(send(`/auth/saml/${encodeURIComponent(id)}/start`, 'POST', { tenant, returnTo }), organizationSignInRedirect),
+    startSamlSignIn: (id: string, tenant: string, returnTo: string, signal?: AbortSignal) =>
+      json(send(`/auth/saml/${encodeURIComponent(id)}/start`, 'POST', { tenant, returnTo }, signal), organizationSignInRedirect),
   }
 }
 
@@ -683,8 +683,8 @@ function createManagementClient(options: WrongformClientOptions, send: ReturnTyp
     authProviders: (signal?: AbortSignal) => json(send('/auth/providers', 'GET', undefined, signal), authProvidersSchema),
     organizationSignInProviders: (tenant: string, signal?: AbortSignal) =>
       json(send('/auth/oidc/providers?' + new URLSearchParams({ tenant }), 'GET', undefined, signal), organizationSignInProviders),
-    startOrganizationSignIn: (id: string, tenant: string, returnTo: string) =>
-      json(send(`/auth/oidc/${encodeURIComponent(id)}/start`, 'POST', { tenant, returnTo }), organizationSignInRedirect),
+    startOrganizationSignIn: (id: string, tenant: string, returnTo: string, signal?: AbortSignal) =>
+      json(send(`/auth/oidc/${encodeURIComponent(id)}/start`, 'POST', { tenant, returnTo }, signal), organizationSignInRedirect),
     reauthenticateWorkAccount: (method: 'oidc' | 'saml') =>
       json(send(`/auth/${encodeURIComponent(method)}/reauthenticate`, 'POST'), organizationSignInRedirect),
     login: (email: string, password: string) => json(send('/auth/login', 'POST', { email, password }), loginSchema),

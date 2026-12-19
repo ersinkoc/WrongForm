@@ -119,6 +119,8 @@ Yönetim uygulaması `/admin/login`, `/admin/account/security`, `/admin/invitati
 
 Yerel giriş yöntemleri beklenirken veya keşif başarısız olduğunda kuruluş ve kurulum yönetimi arasındaki geçiş ile uygun iş hesabı girişi açık kalır. OIDC ve SAML keşifleri bağımsız çalışır. Hazır sağlayıcılar diğer sonuç beklenmeden seçilebilir. Tekrar deneme yalnız başarısız keşfi yeniler. İş hesabı yönteminin kullanılamadığı bilgisi iki keşif de boş sonuç verdiğinde gösterilir. [ADR 1623](../adr/1623-keep-sign-in-options-available-during-discovery.md)
 
+Kuruluş sağlayıcı seçimi kaldırılırsa veya dönüş hedefi değişirse tarayıcı bekleyen OIDC veya SAML başlatma isteğini iptal eder. Geç gelen yanıt artık gezinme başlatamaz. Yeni sağlayıcı seçimi kendi kuruluşunu ve dönüş hedefini kullanır. [ADR 1624](../adr/1624-cancel-abandoned-work-account-starts.md)
+
 Oturum kapalıyken açılan yönetim bağlantısının yolu, sorgusu ve sayfa işareti korunur. Tarayıcının ürettiği giriş ve kurulum adresleri sayfa işaretini kendi fragment'inde taşır. Giriş yöntemini değiştirmek ve MFA adımına geçmek dönüş adresini korur. Önceki `returnTo` sorgu değerindeki sayfa işareti de okunur. [ADR 1555](../adr/1555-preserve-management-link-fragments-during-sign-in.md)
 
 Yerel giriş, geçerli bağlantı slug'ını güvenli kuruluş dönüş adresine taşır. Oturum açıldıktan sonra hedef yalnız hesabın etkin üyeliklerinden çözülür. Kuruluş farklıysa kullanıcı geçişi onaylar. Üyelik yoksa kuruluş bağlantısı kullanılamıyor ekranı gösterilir. Başarılı seçimden sonra slug ipucu adresten kaldırılır. Hesap ve platform sayfalarına ipucu eklenmez. [ADR 1260](../adr/1260-preserve-local-organization-sign-in-target.md).

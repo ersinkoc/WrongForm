@@ -1,6 +1,6 @@
 import { WrongformApiError } from '@wrongform/sdk'
 import { Accordion, Button, Field, Input } from '@wrongform/ui'
-import { useCallback, useState } from 'react'
+import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { RequestError, useAction, useApi, useResource } from '../../api.js'
 import { useMessages } from '../../i18n.js'
@@ -23,6 +23,8 @@ export function WorkAccountProviders({ tenant, destination }: { readonly tenant:
   const [oidc, retryOidc] = useResource(loadOidc)
   const [saml, retrySaml] = useResource(loadSaml)
   const { busy, error, run } = useAction()
+  const active = useRef<AbortController | null>(null)
+  useLayoutEffect(() => () => active.current?.abort(), [tenant, destination])
   const loading = oidc.kind === 'loading' || saml.kind === 'loading'
   const failed = oidc.kind === 'error' || saml.kind === 'error'
   const providers = [
@@ -33,8 +35,14 @@ export function WorkAccountProviders({ tenant, destination }: { readonly tenant:
     {providers.length > 0 && <div className="grid gap-2" aria-busy={busy}>
       {providers.map(provider => <Button key={provider.id} variant="secondary" disabled={busy}
         onClick={() => void run(async () => {
-          const { authorizationUrl } = await provider.start(provider.id, tenant, destination)
-          window.location.assign(authorizationUrl)
+          const request = new AbortController()
+          active.current = request
+          try {
+            const { authorizationUrl } = await provider.start(provider.id, tenant, destination, request.signal)
+            if (!request.signal.aborted) window.location.assign(authorizationUrl)
+          } catch (failure) {
+            if (!request.signal.aborted) throw failure
+          } finally { active.current = null }
         })}>{provider.name}</Button>)}
       <RequestError error={error} />
     </div>}
