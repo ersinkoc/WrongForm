@@ -5862,6 +5862,15 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Kubernetes kuru çalıştırmasında, kurulum anahtarı ve metrik token'ı yalnız API'ye, PostgreSQL CA dosyası API ve worker'a bağlanır. Renderer TLS anahtarı renderer'a aittir. Dosyalar salt okunurdur ve iş yükleri doğru dosyaları kullanır. Ek kaynak veya yanlış görev kapsamı reddedilir. Sır değeri okunmaz ve kaynak oluşturulmaz.
 - Doğrulama: Kind API'si dört iş yükü şablonunu kuru çalıştırmada kabul etti ve ayrı kapsam denetimi geçti. 23 Secret sınaması, yanlış yol, yazılabilir bağlantı ve rol kapsamını denetledi. Ayrı sentetik Pod provasında API ve worker'ın beşer, renderer'ın dört dosyayı yalnız okuma yetkisiyle aldığı ve kalan yolların bulunmadığı doğrulandı. İki geliştirme imajı arasındaki olağan yükseltmenin her iki tarafında üç Pod doğrulandı. Geçiş sırasında 348 istek hatasız tamamlandı. Mevcut oturum, parola girişi ve yanıt verileri doğrulandı.
 
+### P7-T16jd — Paketli tarayıcı ve dağıtımın ASVS kapsamını değerlendir
+
+- [x] Durum
+- Bağımlılık: P7-T16ba, P7-T16bf, P7-T16by
+- Referans: §2.8, §2.9, `00 §6`, ADR 1129, ADR 1171, ADR 1632
+- Dosyalar: ASVS kanıtı ve özel alan adı kılavuzu
+- Kabul kriterleri: Yedi ASVS maddesi sabit katalog ve paketli dağıtımla karşılaştırılır. Tarayıcı kanıtı, uygulanabilirlik kararı ve açık kurulum kontrolleri gerekçe ve kaynaklarıyla kaydedilir. Genel TLS kabulü için kurulum alan adları herkese açık köklerle bağımsız olarak doğrulanabilir. ASVS tablosu ve yerel bağlantılar katalog denetiminden geçer.
+- Doğrulama: Katalog özeti ve yerel bağlantılar doğrulandı. Dört envanter testi, belge sitesi derlemesi ve paketli Caddy HTTPS provası geçti. OpenSSL 3 provası doğru zincirle iki sentetik alan adını doğruladı. Yanlış alan adı ve ilgisiz sertifika kökü reddedildi. Kuruluma bağlı beş kontrol açık olarak kaydedildi. Değerlendirme bekleyen madde sayısı 23'ten 16'ya düştü.
+
 ## 4. Çıkış kapısı
 
 - [x] P7-T16 güvenlik paketi temiz.

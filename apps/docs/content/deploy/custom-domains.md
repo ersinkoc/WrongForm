@@ -25,6 +25,21 @@ The bundled proxy uses Caddy's TLS defaults. Port 80 redirects HTML navigation t
 
 Set `WRONGFORM_CADDY_HSTS_INCLUDE_SUBDOMAINS=1` before starting Compose if every subdomain below the primary hostname can use HTTPS for the next year. This applies the primary hostname’s HSTS policy to its subdomains. Check the public HTTPS response for a single `Strict-Transport-Security: max-age=31536000; includeSubDomains` header. Configure HSTS separately for form hostnames outside that domain tree. [HSTS directive reference](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Strict-Transport-Security)
 
+### Verify public TLS certificates
+
+After deploying the public edge, verify each external hostname and port from a client outside the deployment. Include the installation hostname and every enabled custom form hostname. Use an up-to-date PEM bundle of public CA roots from a clean client without installation-specific roots.
+
+```sh
+public_host=forms.example.com
+public_port=443
+public_ca_bundle=/path/to/public-ca-bundle.pem
+openssl s_client -connect "$public_host:$public_port" -servername "$public_host" \
+  -verify_hostname "$public_host" -verify_return_error -CAfile "$public_ca_bundle" \
+  -no-CApath -no-CAstore -brief </dev/null
+```
+
+Record the hostname, port, time and successful verification for each deployment. This works with OpenSSL 3 and checks the certificate presented for the requested hostname against the supplied trust bundle. [OpenSSL verification options](https://docs.openssl.org/3.5/man1/openssl-s_client/#options) · [Caddy certificate issuance](https://caddyserver.com/docs/automatic-https#overview)
+
 ### Preserve client addresses for rate limits
 
 When Caddy receives public traffic directly, give its container a stable address on the private Compose network. For a new Compose network, choose an unused subnet. Save this example as `caddy-network.yml`.
