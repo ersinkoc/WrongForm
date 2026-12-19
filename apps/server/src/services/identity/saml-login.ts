@@ -4,6 +4,7 @@ import { createSamlLoginStates, federatedRoleMappingSchema, newSamlBrowserState,
 import type { DatabasePools, IdentitySessions, SqlExecutor, WrongformKernel } from '@wrongform/kernel'
 import { slugSchema } from '../../api/schemas/platform-tenancy.js'
 import { jsonBodyRoute, jsonResponse, readLimitedText } from '../../http/json.js'
+import { requireDocumentNavigation } from '../../http/navigation-context.js'
 import type { HttpRequest, HttpRoute } from '../../http/route.js'
 import { invalidFederatedIdentity, linkFederatedAccount, lockFederatedTenant, ownsVerifiedEmailDomain } from './federated-account.js'
 import { applyFederatedMembership } from './federated-membership.js'
@@ -19,6 +20,7 @@ import { createFederatedProofCookie } from './federated-proof-cookie.js'
 import { finishFederatedReauthentication, reauthenticationDestination, reauthenticationFailure } from './federated-reauthentication.js'
 
 const base = samlPublicPath
+const documentNavigationRefusal = { description: 'The browser request context is not a top-level document navigation' }
 const idParameter = { in: 'path', name: 'id', required: true, schema: samlProviderIdSchema } as const
 const tenantParameter = { in: 'query', name: 'tenant', required: true, schema: slugSchema } as const
 const listedProvider = v.strictObject({ id: samlProviderIdSchema, name: v.string() })
@@ -276,8 +278,10 @@ export function createSamlLoginRoutes({ publicUrl, database, kernel, sessions, t
   }, {
     method: 'post', path: `${base}/{id}/acs`, operationId: 'finishSamlSignIn', summary: 'Verify an organization’s SAML response',
     parameters: [idParameter], rateLimit: ipLimit('saml-acs-ip'),
-    responses: { 303: { description: 'Redirect to management or second factor verification' }, 401: { description: 'Invalid sign-in proof' } },
+    responses: { 303: { description: 'Redirect to management or second factor verification' }, 401: { description: 'Invalid sign-in proof' },
+      403: documentNavigationRefusal },
     async handler(event) {
+      requireDocumentNavigation(event.request.headers, 'Open the organization sign-in return as a page')
       const provider = requireProvider(event)
       const id = samlProviderIdSchema.parse(event.params.id)
       const { relayState, response } = await callbackForm(event.request)
@@ -312,8 +316,10 @@ export function createSamlLoginRoutes({ publicUrl, database, kernel, sessions, t
   }, {
     method: 'post', path: `${base}/{id}/portal`, operationId: 'receiveSamlPortalResponse', summary: 'Receive a portal-initiated SAML response',
     parameters: [idParameter], rateLimit: ipLimit('saml-acs-ip'),
-    responses: { 303: { description: 'Open the account confirmation' }, 401: { description: 'SAML portal response unavailable' } },
+    responses: { 303: { description: 'Open the account confirmation' }, 401: { description: 'SAML portal response unavailable' },
+      403: documentNavigationRefusal },
     async handler(event) {
+      requireDocumentNavigation(event.request.headers, 'Open the organization sign-in return as a page')
       const provider = requireProvider(event)
       const id = samlProviderIdSchema.parse(event.params.id)
       const { keys, configuration } = await loadPortal(id, event)
@@ -353,11 +359,13 @@ export function createSamlLoginRoutes({ publicUrl, database, kernel, sessions, t
   }, {
     method: 'post', path: `${base}/{id}/portal/confirm`, operationId: 'confirmSamlPortalSignIn', summary: 'Confirm portal sign-in in this browser',
     parameters: [idParameter], rateLimit: ipLimit('saml-start-ip'),
-    responses: { 303: { description: 'Continue to organization or second factor' }, 410: { description: 'Confirmation unavailable' } },
+    responses: { 303: { description: 'Continue to organization or second factor' }, 410: { description: 'Confirmation unavailable' },
+      403: { description: 'The browser request context or confirmation proof is invalid' } },
     async handler(event) {
       const origin = event.request.headers.get('origin')
       const browserForm = origin === 'null' && event.request.headers.get('sec-fetch-site') === 'same-origin'
       if (origin !== canonical.origin && !browserForm) throw new WfError('auth.csrf_invalid', 'The sign-in confirmation origin is invalid')
+      requireDocumentNavigation(event.request.headers, 'Open the sign-in confirmation as a page')
       const ready = await readApproval(event)
       if (!ready) return renderSamlPortalConfirmation(event)
       const [approval, duplicate] = (await samlForm(event.request, 1_024)).getAll('approval')

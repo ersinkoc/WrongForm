@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { v } from '@oxog/vld'
 import { chromium, expect as browserExpect } from '@playwright/test'
+import type { Request as BrowserRequest } from '@playwright/test'
 import { createIdentitySessions, createIdentityTotp, createRateLimiter, createWrongformKernel, defaultTenantSecurityPolicy,
   newId, runCoreMigrations, SecretKeyRing } from '@wrongform/kernel'
 import { createHttpApp, createSamlLoginRoutes, createSessionAuthenticator, createSessionManagementRoutes, createTenantNetworkPolicy,
@@ -19,6 +20,12 @@ const issuer = keycloak + '/realms/wrongform'
 const authorization = v.object({ authorizationUrl: v.string() })
 const managementToken = v.object({ access_token: v.string() })
 const realmKeys = v.object({ active: v.object({ RS256: v.string() }), keys: v.array(v.object({ kid: v.string(), certificate: v.string().optional() })) })
+
+async function expectDocumentPost(request: BrowserRequest) {
+  expect(request.isNavigationRequest()).toBe(true)
+  expect(await request.headerValue('sec-fetch-mode')).toBe('navigate')
+  expect(await request.headerValue('sec-fetch-dest')).toBe('document')
+}
 
 async function configureServiceProvider(clientId: string, callback: string, portal?: { readonly name: string; readonly callback: string }) {
   const login = await fetch(keycloak + '/realms/master/protocol/openid-connect/token', {
@@ -150,7 +157,9 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1' && process.env.WRONGFORM
                 const acs = page.waitForResponse(response => response.url() === callback && response.request().method() === 'POST')
                 if (!allowed) await setPolicy('192.0.2.0/24')
                 await page.locator('#kc-login').click()
-                expect((await acs).status()).toBe(303)
+                const received = await acs
+                expect(received.status()).toBe(303)
+                await expectDocumentPost(received.request())
                 const success = verified && allowed
                 await page.waitForURL(success ? publicUrl + '/admin/forms' : /\/admin\/login\?.*samlError=1/u)
                 const response = await page.request.get(publicUrl + '/api/v1/me')
@@ -173,13 +182,16 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1' && process.env.WRONGFORM
               await page.locator('#kc-login').click()
               const received = await receive
               expect(received.status(), received.status() === 303 ? '' : await received.text()).toBe(303)
+              await expectDocumentPost(received.request())
               await page.waitForURL(publicUrl + portalPath + '/confirm')
               await browserExpect(page.getByRole('heading', { name: 'Confirm organization sign-in' })).toBeVisible()
               await browserExpect(page.getByText('keycloak-user@example.test')).toBeVisible()
               expect((await page.request.get(publicUrl + '/api/v1/me')).status()).toBe(401)
               const approval = page.waitForResponse(response => response.url() === publicUrl + portalPath + '/confirm' && response.request().method() === 'POST')
               await page.getByRole('button', { name: 'Sign in' }).click()
-              expect((await approval).status()).toBe(303)
+              const confirmed = await approval
+              expect(confirmed.status()).toBe(303)
+              await expectDocumentPost(confirmed.request())
               const me = await page.request.get(publicUrl + '/api/v1/me')
               expect(me.status()).toBe(200)
               const profile: unknown = await me.json()

@@ -11,7 +11,8 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('confirms independent S
     const masterKey = Buffer.alloc(32, 217)
     const { database, tenantId } = await seedRealtimeForm(pool, masterKey)
     const providerId = newId('sam')
-    const portal = `/api/v1/auth/saml/${providerId}/portal`
+    const signIn = `/api/v1/auth/saml/${providerId}`
+    const portal = signIn + '/portal'
     const confirm = portal + '/confirm'
     const issuer = 'urn:fixture:portal'
     const email = 'portal-member@example.test'
@@ -85,9 +86,17 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('confirms independent S
       const start = () => context.request.post(origin + portal, {
         form: { SAMLResponse: 'verified-portal-fixture', RelayState: 'https://outside.example.test' }, maxRedirects: 0,
       })
+      const backgroundRequest = { 'Sec-Fetch-Mode': 'cors', 'Sec-Fetch-Dest': 'empty' }
       const accounts = () => pool.query('SELECT id FROM core.users WHERE email = $1', [email])
       expect((await start()).status()).toBe(401)
       await pool.query('UPDATE core.saml_providers SET portal_login_enabled = true WHERE tenant_id = $1 AND id = $2', [tenantId, providerId])
+      for (const path of [signIn + '/acs', portal]) {
+        const denied = await context.request.post(origin + path, { form: {}, headers: backgroundRequest })
+        expect(denied.status()).toBe(403)
+        expect(await denied.json()).toMatchObject({ code: 'auth.forbidden' })
+        expect(denied.headers()['set-cookie']).toBeUndefined()
+      }
+      expect(await pool.query('SELECT 1 FROM core.saml_portal_approvals WHERE tenant_id = $1', [tenantId])).toEqual([])
       const started = await start()
       expect(started.status()).toBe(303)
       expect(started.headers().location).toBe(confirm)
@@ -112,6 +121,12 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('confirms independent S
       const approval = await page.locator('input[name="approval"]').inputValue()
       expect((await other.request.post(origin + confirm, { form: { approval }, headers: { Origin: origin } })).status()).toBe(410)
       expect((await context.request.post(origin + confirm, { form: { approval }, headers: { Origin: 'https://outside.example.test' } })).status()).toBe(403)
+      const backgroundApproval = await context.request.post(origin + confirm, { form: {}, headers: { ...backgroundRequest, Origin: origin } })
+      expect(backgroundApproval.status()).toBe(403)
+      expect(await backgroundApproval.json()).toMatchObject({ code: 'auth.forbidden' })
+      expect(backgroundApproval.headers()['set-cookie']).toBeUndefined()
+      expect(await pool.query('SELECT consumed_at FROM core.saml_portal_approvals WHERE tenant_id = $1 AND provider_id = $2', [tenantId, providerId]))
+        .toEqual([{ consumed_at: null }])
       expect(await accounts()).toEqual([])
       const completed = page.waitForResponse(response => response.url() === origin + confirm && response.request().method() === 'POST')
       await page.getByRole('button', { name: 'Sign in' }).click()

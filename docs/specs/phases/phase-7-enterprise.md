@@ -5769,6 +5769,15 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Yükseltmenin iki tarafında API ve worker yalnız o aşamanın kurulum dosyalarını salt okunur alır. Renderer açık olduğunda token yalnız worker ve renderer'a bağlanır. Yanlış dosya, yazılabilir bağlantı, ek Secret kaynağı ve servis hesabı token'ı provayı durdurur. Çıktıda sır değeri yer almaz.
 - Doğrulama: İki geliştirme imajıyla yapılan Kind provasında her aşamada üç Pod'un bağlantıları doğrulandı. Yükseltme sırasında hazır olma ve giriş uçlarının her birine yapılan 180 istekte hata yoktu. Yayın, ilk yanıt ve yönetim oturumu korundu, ikinci yanıt kabul edildi. Ayrı sentetik Pod deneyi, renderer token'ının yalnız worker ve renderer tarafından `0440` kipinde okunabildiğini doğruladı. Sentetik deney Chromium'u başlatmadan dosya erişimini sınadı. Birim testlerinde 14 senaryo geçti.
 
+### P7-T16iz — SAML giriş ve onay dönüşlerinin belge gezinmesi olduğunu doğrula
+
+- [x] Durum
+- Bağımlılık: P7-T02d, P7-T02ic, P7-T16hh
+- Referans: §2.9, `07 §4.1`, ADR 1491, ADR 1608
+- Dosyalar: SAML giriş HTTP uçları, PostgreSQL portal sınaması, Keycloak tarayıcı provası ve ASVS kanıtı
+- Kabul kriterleri: ACS, portal yanıtı ve portal onayının POST istekleri Fetch Metadata taşıdığında üst düzey belge gezinmesi gerektirir. Uygunsuz bağlam sağlayıcı yanıtı veya tek kullanımlık kanıt işlenmeden `403` döner. Uygun belge gezinmesi ve başlıksız istemciler mevcut imza, durum ve tarayıcı kanıtı denetimleriyle çalışır.
+- Doğrulama: Düzeltme öncesinde ACS uygunsuz bağlamda `401` döndürdü. Düzeltmeden sonra üç POST ucu oturum cookie'si vermeden `403` döndürdü ve portal onayı tüketilmedi. Aynı testte Fetch Metadata olmadan portal alımı, ardından Chromium'da açık onay geçti. Keycloak provasında Chromium ACS, portal dönüşü ve onayı gerçek belge gezinmesiyle tamamladı. Altı hedefli test geçti.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.
