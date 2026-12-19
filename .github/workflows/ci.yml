@@ -534,6 +534,33 @@ jobs:
           name: wrongform-packaged-accessibility
           path: ${{ runner.temp }}/wrongform-packaged-accessibility.json
           if-no-files-found: warn
+
+  packaged-documents:
+    needs: [postgres-image, application-image]
+    name: Packaged documents and signed archive
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      WRONGFORM_IMAGE: wrongform:ci-deployment
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-workspace
+      - uses: ./.github/actions/setup-playwright
+      - uses: ./.github/actions/setup-public-docker
+      - uses: ./.github/actions/load-ci-application
+        with:
+          artifact-id: ${{ needs.application-image.outputs.artifact-id }}
+          archive-sha256: ${{ needs.application-image.outputs.archive-sha256 }}
+          image-id: ${{ needs.application-image.outputs.image-id }}
+          image: ${{ env.WRONGFORM_IMAGE }}
+      - uses: ./.github/actions/load-ci-postgres
+        with:
+          artifact-id: ${{ needs.postgres-image.outputs.artifact-id }}
+          cache-key: ${{ needs.postgres-image.outputs.cache-key }}
+          archive-sha256: ${{ needs.postgres-image.outputs.archive-sha256 }}
+      - run: pnpm exec turbo run build --filter=@wrongform/sdk
       - name: Verify the signed self-hosted image archive
         shell: bash
         timeout-minutes: 8
@@ -853,7 +880,7 @@ jobs:
 
   verify:
     if: ${{ always() }}
-    needs: [source, workbook-compatibility, isomorphic, postgres, http-latency, deployment, packaged-browsers, dedicated-database, pdf-visual, builder-ai, native-safari, authorization-evidence]
+    needs: [source, workbook-compatibility, isomorphic, postgres, http-latency, deployment, packaged-documents, packaged-browsers, dedicated-database, pdf-visual, builder-ai, native-safari, authorization-evidence]
     permissions: {}
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -866,6 +893,7 @@ jobs:
           POSTGRES_RESULT: ${{ needs.postgres.result }}
           HTTP_LATENCY_RESULT: ${{ needs.http-latency.result }}
           DEPLOYMENT_RESULT: ${{ needs.deployment.result }}
+          PACKAGED_DOCUMENTS_RESULT: ${{ needs.packaged-documents.result }}
           PACKAGED_BROWSERS_RESULT: ${{ needs.packaged-browsers.result }}
           DEDICATED_DATABASE_RESULT: ${{ needs.dedicated-database.result }}
           PDF_VISUAL_RESULT: ${{ needs.pdf-visual.result }}
@@ -882,6 +910,8 @@ jobs:
           printf 'PostgreSQL HTTP latency %s\n' "$HTTP_LATENCY_RESULT"
           test "$HTTP_LATENCY_RESULT" = success
           test "$DEPLOYMENT_RESULT" = success
+          printf 'Packaged documents and signed archive %s\n' "$PACKAGED_DOCUMENTS_RESULT"
+          test "$PACKAGED_DOCUMENTS_RESULT" = success
           printf 'Packaged Linux browsers %s\n' "$PACKAGED_BROWSERS_RESULT"
           test "$PACKAGED_BROWSERS_RESULT" = success
           test "$DEDICATED_DATABASE_RESULT" = success
