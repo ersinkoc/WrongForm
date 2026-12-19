@@ -1,0 +1,72 @@
+import { expect, test } from 'vitest'
+import { verifyRolloutSecrets } from './check-rollout-secrets.mjs'
+
+const installation = 'candidate-installation'
+
+function fixture(rendererEnabled = false) {
+  const pods = ['api', 'api', 'worker', ...(rendererEnabled ? ['renderer'] : [])].map(role => {
+    const sources = []
+    if (role !== 'renderer') sources.push({
+      name: 'installation', secretName: installation, mountPath: '/var/lib/wrongform', files: ['config.json', 'installation-url'],
+    })
+    if (rendererEnabled && role !== 'api') sources.push({
+      name: 'renderer-token', secretName: 'wrongform-renderer', mountPath: '/run/wrongform-renderer', files: ['token'],
+    })
+    return {
+      metadata: { labels: { 'app.kubernetes.io/component': role } },
+      spec: {
+        automountServiceAccountToken: false,
+        volumes: [
+          { name: 'temporary', emptyDir: {} },
+          ...sources.map(({ name, secretName, files }) => ({
+            name, secret: { secretName, defaultMode: 0o440, items: files.map(key => ({ key, path: key })) },
+          })),
+        ],
+        containers: [{
+          name: role,
+          volumeMounts: [
+            { name: 'temporary', mountPath: '/tmp' },
+            ...sources.map(({ name, mountPath }) => ({ name, mountPath, readOnly: true })),
+          ],
+        }],
+      },
+    }
+  })
+  return { items: pods }
+}
+
+test.each([false, true])('checks each expected Pod Secret projection (renderer enabled: %s)', rendererEnabled => {
+  const pods = fixture(rendererEnabled)
+  expect(verifyRolloutSecrets(pods, installation, rendererEnabled)).toBe(rendererEnabled ? 4 : 3)
+})
+
+test.each([
+  ['wrong Secret', pod => { pod.spec.volumes[1].secret.secretName = 'old-installation' }],
+  ['unexpected file', pod => { pod.spec.volumes[1].secret.items.push({ key: 'setup-key', path: 'setup-key' }) }],
+  ['renamed file', pod => { pod.spec.volumes[1].secret.items[0].path = 'other-file' }],
+  ['per-file permission override', pod => { pod.spec.volumes[1].secret.items[0].mode = 0o660 }],
+  ['write permission', pod => { pod.spec.containers[0].volumeMounts[1].readOnly = false }],
+  ['additional Secret', pod => { pod.spec.volumes.push({ name: 'extra', secret: { secretName: 'extra' } }) }],
+  ['additional projected Secret', pod => { pod.spec.volumes.push({ name: 'extra', projected: { sources: [{ secret: { name: 'extra' } }] } }) }],
+  ['implicit service account token', pod => { delete pod.spec.automountServiceAccountToken }],
+  ['explicit service account token', pod => { pod.spec.volumes.push({ name: 'extra', projected: { sources: [{ serviceAccountToken: { path: 'token' } }] } }) }],
+  ['environment Secret', pod => { pod.spec.containers[0].env = [{ name: 'EXTRA', valueFrom: { secretKeyRef: { name: 'extra', key: 'value' } } }] }],
+  ['environment Secret import', pod => { pod.spec.containers[0].envFrom = [{ secretRef: { name: 'extra' } }] }],
+])('rejects a Pod with %s', (_description, change) => {
+  const pods = fixture()
+  change(pods.items[0])
+  expect(() => verifyRolloutSecrets(pods, installation, false)).toThrow(/Unexpected API Secret access/u)
+})
+
+test('requires the renderer token on the worker and renderer only', () => {
+  const pods = fixture(true)
+  const [api, , worker, renderer] = pods.items
+  const token = worker.spec.volumes.pop()
+  api.spec.volumes.push(token)
+  expect(() => verifyRolloutSecrets(pods, installation, true)).toThrow(/Unexpected API Secret access/u)
+  api.spec.volumes.pop()
+  expect(() => verifyRolloutSecrets(pods, installation, true)).toThrow(/Unexpected worker Secret access/u)
+  worker.spec.volumes.push(token)
+  renderer.spec.volumes.push(worker.spec.volumes[1])
+  expect(() => verifyRolloutSecrets(pods, installation, true)).toThrow(/Unexpected renderer Secret access/u)
+})

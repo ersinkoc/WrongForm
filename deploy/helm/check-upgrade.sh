@@ -232,6 +232,11 @@ core_migrations() {
 
 pod_selector='app.kubernetes.io/instance=wrongform,app.kubernetes.io/component in (api,worker)'
 
+verify_rollout_secrets() {
+  kube get pods -l 'app.kubernetes.io/instance=wrongform,app.kubernetes.io/component in (api,worker,renderer)' -o json |
+    node "$root/check-rollout-secrets.mjs" "$1" "$2"
+}
+
 describe_rollout_pods() {
   kube get pods -l "$pod_selector" -o json | jq -e --arg image "$1" --arg runtimeId "$2" '
     .items as $pods |
@@ -260,6 +265,7 @@ kube create secret generic wrongform-candidate-installation \
 
 rollout "$previous_loaded" wrongform-installation
 describe_rollout_pods "$previous_loaded" "$previous_runtime_id" > "$state/previous-pods.json"
+verify_rollout_secrets wrongform-installation false
 core_migrations > "$state/migrations-before.json"
 jq -e 'type == "array" and length > 0' "$state/migrations-before.json" > /dev/null
 
@@ -321,6 +327,10 @@ while IFS= read -r pod; do
   kube wait --for=delete "$pod" --timeout=60s >&2
 done < "$state/previous-pod-names"
 describe_rollout_pods "$candidate_loaded" "$candidate_runtime_id" > "$state/candidate-pods.json"
+if [ "$pdf_enabled" = true ]; then
+  kube wait --for=create pod -l 'app.kubernetes.io/instance=wrongform,app.kubernetes.io/component=renderer' --timeout=45s >&2
+fi
+verify_rollout_secrets wrongform-candidate-installation "$pdf_enabled"
 
 kube exec upgrade-probe -- touch /tmp/upgrade-finished
 probe_timeout=45s

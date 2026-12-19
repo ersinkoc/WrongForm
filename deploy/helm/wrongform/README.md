@@ -114,6 +114,8 @@ The script creates a disposable namespace in the selected Kind cluster and loads
 
 The rehearsal verifies two ready API pods and one ready worker on each side of the upgrade. Their runtime image IDs must match the corresponding bootstrap or probe container. After the candidate is ready, the probe checks the saved publication and response and submits a second response through the same link.
 
+Before and after the upgrade, the rehearsal checks that API and worker pods mount only the expected installation Secret files and that the mounts are read-only. In the split-workload rehearsal, only the worker and renderer may mount the renderer token. The check inspects Pod specifications and leaves Secret values unread.
+
 For the split-workload document rehearsal, load a renderer image into Docker and provide it as the fourth argument. Run this mode on a single-node Kind cluster with a default storage class so the API and worker can share the fixture's volume. The runtime on that node must support the renderer image's Chromium sandbox.
 
 ```sh
