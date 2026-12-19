@@ -7,6 +7,9 @@ import type { Browser } from 'playwright-core'
 import { createRendererApp } from './app.js'
 import { renderPdf } from './chromium.js'
 import { defaultConcurrency, maxJobMs, rendererConfigSchema } from './contracts.js'
+import { rasterizePdf } from './rasterize.js'
+
+const selfCheckMs = 10_000
 
 async function start() {
   let startupStage = 'configuration'
@@ -30,6 +33,29 @@ async function start() {
     startupStage = 'Chromium sandbox startup'
     const browser = await chromium.launch({ chromiumSandbox: true, timeout: maxJobMs })
     launchedBrowser = browser
+    startupStage = 'Chromium PDF self-check'
+    const selfCheck = AbortSignal.timeout(selfCheckMs)
+    const stopSelfCheck = () => { void browser.close().catch(() => {}) }
+    selfCheck.addEventListener('abort', stopSelfCheck, { once: true })
+    try {
+      const pdf = await renderPdf(browser, {
+        html: '<!doctype html><p>WrongForm PDF renderer</p>', assets: {},
+        paper: 'A4', orientation: 'portrait',
+        marginsMm: { top: 10, right: 10, bottom: 10, left: 10 }, timeoutMs: selfCheckMs,
+      }, selfCheck)
+      startupStage = 'Poppler raster self-check'
+      const { pages } = await rasterizePdf({
+        pdf: Buffer.from(pdf).toString('base64'), pages: [1], dpi: 72, maxDimension: 64, maxSourcePages: 1,
+      }, selfCheck)
+      const [page] = pages
+      if (pages.length !== 1 || page?.page !== 1
+        || Buffer.from(page.png, 'base64').subarray(0, 8).toString('hex') !== '89504e470d0a1a0a') {
+        throw new Error('Invalid PNG in startup check')
+      }
+      selfCheck.throwIfAborted()
+    } finally {
+      selfCheck.removeEventListener('abort', stopSelfCheck)
+    }
     startupStage = 'HTTP listener startup'
     let stopping = false
     const app = createRendererApp({

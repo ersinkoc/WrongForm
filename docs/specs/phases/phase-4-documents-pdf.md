@@ -65,7 +65,8 @@ Kendi küçük servisimiz; ayrı Docker imajı: Chromium (Playwright'ın sabitle
 - HTML ve göreli varlık yolları ayrı bir çevrimdışı bağlamda bellekten sunulur. Varlıklar statik görsel, stil ve yazı tipleridir. Üstbilgi ve altbilgide gömülü görseller kullanılır. `/pdf` istek gövdesi en fazla 24 MiB, bekleyen iş sayısı en fazla 64'tür. Bağlam iş sonunda veya zaman aşımında kapatılır. Üretim Chromium sandbox'ı açık çalışır. [ADR 0474](../../adr/0474-isolated-pdf-renderer.md).
 - `/rasterize` aynı kimlik ve iş kuyruğu sınırlarını kullanır. En fazla 20 MiB, 50 sayfalık şifresiz PDF kabul eder. Sayfalar birden başlar ve istenen sırayla döner. `pages` verilmezse tüm sayfalar döner. Ölçüler kırpma ve sayfa dönüşü uygulanmış punto boyutlarıdır. İş başına 100 milyon piksel ve toplam 32 MiB PNG sınırı uygulanır.
 - Compose, renderer hizmetini isteğe bağlı `pdf` profilinde kendi iç ağına bağlar. Host portu yayımlanmaz. Paylaşılan anahtar dosyadan okunur. Hizmet ayrıcalıksız kullanıcıyla, salt okunur kök dosya sistemi, 1 GiB bellek ve 256 süreç sınırıyla çalışır. Ana makine Chromium sandbox'ı için gerekli kullanıcı ad alanlarını desteklemelidir.
-- Renderer hazırlığını kaybettiğinde yeni ve sırada bekleyen belge isteklerini işlemeye başlamadan 503 ile reddeder. Başlangıç hatasında günlük yalnız yapılandırma, TLS, Chromium veya dinleyici aşamasını belirtir. [ADR 1597](../../adr/1597-reject-unready-renderer-work.md)
+- Renderer hazırlığını kaybettiğinde yeni ve sırada bekleyen belge isteklerini işlemeye başlamadan 503 ile reddeder. Başlangıç hatasında günlük yalnız başarısız aşamanın sabit adını belirtir. [ADR 1597](../../adr/1597-reject-unready-renderer-work.md)
+- HTTP dinleyicisi açılmadan önce Chromium sabit bir sentetik PDF üretir ve Poppler bu PDF'yi küçük, tek sayfalık PNG'ye dönüştürür. Kontrol on saniye ile sınırlıdır. Başarısızlık ayrı bir PDF veya raster başlangıç aşaması olarak kaydedilir. [ADR 1615](../../adr/1615-verify-pdf-pipeline-before-readiness.md)
 - Akışın belge işi yalnız kaynak yanıta bağlanır. Üretim aynı özel depoda gerçekleşir ve akış, işin hazır veya başarısız olmasıyla devam eder. Bkz. [ADR 0774](../../adr/0774-workflow-private-pdf-jobs.md).
 - Belge işçisi tek bir özel HTTPS origin'ine erişir. Compose'ta `deploy/docker-compose.pdf.yml` uygulamayı renderer iç ağına bağlar ve `http://renderer:3000` kullanır. Kurulum taşıması özel DNS yanıtını denetler, IP'yi bağlantıya sabitler ve yalnız `/pdf` ile `/rasterize` uçlarına Bearer anahtarı ekler. Bkz. [ADR 0477](../../adr/0477-private-pdf-renderer-transport.md).
 - Helm'in isteğe bağlı renderer TLS ayarı, özel işçi taşımasında ve sağlık denetimlerinde `renderer` sertifika adını operatörün CA paketiyle doğrular. Sunucu anahtarı yalnız renderer pod'una bağlanır. Bkz. [ADR 1609](../../adr/1609-enable-verified-renderer-tls-in-helm.md).
@@ -294,6 +295,15 @@ type Binding =
 - Dosyalar: gerçek Chromium PDF testi ve faz kanıtı
 - Kabul kriterleri: Test 15 saniyelik çalışma payıyla `504` sonucunu, sonraki başarılı PDF yanıtını ve bağlamların kapanmasını doğrular. İstek zaman aşımı, kuyruk sınırı ve sürüm performans eşikleri geçerlidir.
 - Doğrulama: GitHub kaynak işi önceki beş saniyelik Vitest sınırına takıldı. Yerelde Chromium ve Poppler ile beş test geçti. İptal edilen istek `504` döndürdü, sonraki yanıt geçerli PDF başlığını taşıdı ve Chromium bağlamı kalmadı. [GitHub kaynak işi](https://github.com/ersinkoc/WrongForm/actions/runs/50430179232/job/155601673163)
+
+### P4-T01e — Renderer hazır olmadan PDF ve PNG üretimini doğrula
+
+- [x] Durum
+- Bağımlılık: P4-T01c
+- Referans: §2.2, ADR 1615
+- Dosyalar: renderer başlangıcı, testleri ve Helm kurulum kılavuzu
+- Kabul kriterleri: Sentetik bir PDF ve PNG başarıyla üretildikten sonra dinleyici açılır. Chromium PDF veya Poppler arızası HTTP portunu kapalı tutar, tarayıcıyı kapatır ve yalnız ilgili aşamayı kaydeder.
+- Doğrulama: Dört başlangıç testi dinleyici sırasını, Chromium ve Poppler hatalarını ve geçersiz PNG'yi sınadı. Paketli imaj onaylı geçici Compose profiliyle 101 PDF ve bir PNG üretti. Poppler'ın çalıştırılamadığı aynı imaj yalnız raster aşamasını yazıp 1 koduyla çıktı. Standart Kind politikasında Chromium sandbox başlangıcı reddedildi ve Service için hazır uç oluşmadı. Ayrı Helm belge kabulü P7-T14h kapsamında açık.
 
 ### P4-T02 — `pdf-chromium` ve belge servisi
 - [x] Durum

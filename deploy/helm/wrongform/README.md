@@ -34,7 +34,7 @@ For local file storage, set `storage.existingClaim` to a persistent volume claim
 
 To deploy the PDF renderer, set `renderer.enabled`, `renderer.image`, and `renderer.existingSecret`. Store the shared bearer token under the `token` key in that Secret. The chart provisions the `renderer` Service for worker requests. Use a Kubernetes network plugin that enforces the renderer's worker-only ingress policy.
 
-The renderer's startup probe checks `/healthz` every five seconds for up to twelve attempts while sandboxed Chromium starts. The pod enters Service routing when it becomes ready. Once the startup probe succeeds, the regular readiness and liveness probes take over. [Kubernetes startup probes](https://kubernetes.io/docs/concepts/workloads/pods/probes/#startup-probe)
+The renderer's startup probe checks `/healthz` every five seconds for up to twelve attempts. Before opening the HTTP listener, sandboxed Chromium renders a synthetic PDF and Poppler rasterizes it. The startup log identifies the failed stage if either check fails. The pod enters Service routing when it becomes ready. Once the startup probe succeeds, the regular readiness and liveness probes take over. [Kubernetes startup probes](https://kubernetes.io/docs/concepts/workloads/pods/probes/#startup-probe)
 
 ### Enable verified renderer HTTPS
 
