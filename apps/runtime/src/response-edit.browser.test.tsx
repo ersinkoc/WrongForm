@@ -6,7 +6,7 @@ import '@wrongform/ui/tokens.css'
 import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
 import { expect, test, vi } from 'vitest'
-import { page } from 'vitest/browser'
+import { page, userEvent } from 'vitest/browser'
 import { registerPublishedRuntime } from './published-form.js'
 import { beginResponseEdit, ResponseCorrectionAccess, ResponseEditShell } from './response-edit.js'
 
@@ -75,9 +75,13 @@ test('loads a newer response after a stale save and shows successful revisioned 
     await expect.element(field).toHaveFocus()
     await field.fill('First change')
     await save.click()
-    await expect.element(page.getByRole('alert')).toHaveTextContent('The response has changed since you opened it.')
+    const alert = page.getByRole('alert')
+    await expect.element(alert).toHaveTextContent('The response has changed since you opened it.')
+    await expect.element(alert).toHaveFocus()
     await expect.element(save).toBeDisabled()
-    await page.getByRole('button', { name: 'Load the latest response' }).click()
+    await userEvent.tab()
+    await expect.element(page.getByRole('button', { name: 'Load the latest response' })).toHaveFocus()
+    await userEvent.keyboard('{Enter}')
     await expect.element(field).toHaveValue('Newer copy')
     await field.fill('Confirmed change')
     await save.click()
@@ -149,7 +153,7 @@ test('validates editing values with their revision and ignores an older answer a
   } finally { finishOld(); root.unmount(); host.remove(); vi.unstubAllGlobals() }
 })
 
-test('shows the request note, locks other answers and keeps skipped steps out of the editor', async () => {
+test('preserves scoped correction answers through a keyboard retry and focuses the receipt', async () => {
   mockPublishedRuntime()
   const outside = 'nd_' + '2'.repeat(26)
   const skipped = 'nd_' + '3'.repeat(26)
@@ -158,7 +162,7 @@ test('shows the request note, locks other answers and keeps skipped steps out of
   const end = 'pg_' + '3'.repeat(26)
   const fieldNode = schema.nodes[id]
   const publication = {
-    ...schema, settings: { ...schema.settings, mode: 'wizard' },
+    ...schema, settings: { ...schema.settings, mode: 'wizard', locales: ['en', 'ar'] },
     pages: [{ id: start, children: [id], next: [{ when: 'true', goto: end }] },
       { id: middle, children: [skipped] }, { id: end, children: [outside] }],
     nodes: { [id]: fieldNode, [outside]: { ...fieldNode, id: outside, key: 'outside', label: { en: 'Reference' } },
@@ -167,9 +171,11 @@ test('shows the request note, locks other answers and keeps skipped steps out of
   const writes: unknown[] = []
   vi.stubGlobal('fetch', vi.fn<typeof globalThis.fetch>(async (_url, init) => {
     if (init?.method === 'GET') return Response.json({ ...context, form: { ...context.form, schema: publication },
+      session: { ...context.session, locale: 'ar' },
       values: { title: 'Before', outside: 'Keep', skipped: 'Excluded' },
       correction: { note: 'Please update the title.', fieldKeys: ['title'] } }, { headers: { etag: etag('a') } })
-    writes.push(JSON.parse(String(init?.body)))
+    writes.push({ body: JSON.parse(String(init?.body)), etag: new Headers(init?.headers).get('if-match') })
+    if (writes.length === 1) return Response.json({ code: 'plugin.unavailable' }, { status: 503 })
     return Response.json({ updatedAt: when }, { headers: { etag: etag('b') } })
   }))
   const host = document.createElement('div')
@@ -184,11 +190,25 @@ test('shows the request note, locks other answers and keeps skipped steps out of
     await expect.element(reference).toHaveValue('Keep')
     await expect.element(reference).toHaveAttribute('readonly')
     await expect.element(page.getByRole('textbox', { name: 'Skipped answer' })).not.toBeInTheDocument()
-    await page.getByRole('textbox', { name: 'Request title' }).fill('After')
-    await page.getByRole('button', { name: 'Save changes', exact: true }).click()
-    await expect.element(page.getByRole('heading', { name: 'Correction saved.' })).toBeVisible()
-    await expect.element(page.getByRole('button', { name: 'Save changes', exact: true })).not.toBeInTheDocument()
-    expect(writes).toEqual([{ values: { title: 'After' } }])
+    const field = page.getByRole('textbox', { name: 'Request title' })
+    const save = page.getByRole('button', { name: 'Save changes', exact: true })
+    await field.fill('After')
+    await save.click()
+    const alert = page.getByRole('alert')
+    await expect.element(alert).toHaveTextContent('The response could not be saved.')
+    await expect.element(alert).toHaveFocus()
+    await expect.element(field).toHaveValue('After')
+    expect(writes).toEqual([{ body: { values: { title: 'After' } }, etag: etag('a') }])
+
+    await userEvent.tab()
+    await expect.element(save).toHaveFocus()
+    await userEvent.keyboard('{Enter}')
+    await expect.element(page.getByRole('heading', { name: 'Correction saved.' })).toHaveFocus()
+    await expect.element(page.getByRole('main')).toHaveAttribute('lang', 'ar')
+    await expect.element(page.getByRole('main')).toHaveAttribute('dir', 'rtl')
+    await expect.element(save).not.toBeInTheDocument()
+    expect(writes).toEqual([{ body: { values: { title: 'After' } }, etag: etag('a') },
+      { body: { values: { title: 'After' } }, etag: etag('a') }])
   } finally { root.unmount(); host.remove(); vi.unstubAllGlobals() }
 })
 

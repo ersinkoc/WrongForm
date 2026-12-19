@@ -1481,6 +1481,15 @@ interface ThemeTokens {
 - Kabul kriterleri: Düzeltme adresi, özgün yayındaki izinli alanları ve notu gösterir. Özgün yayının güncel değerlerle hesapladığı rotada atlanan alan gösterilmez. İzin dışında değişiklik ve tamamlanmış ya da süresi dolan istek reddedilir. Başarılı kayıt isteği atomik tamamlar.
 - Doğrulama: 19 odaklı motor ve PostgreSQL testi, üç Chromium testi, ayrı iki kesin PostgreSQL yeniden testi geçti. 390 piksel Docker önizlemesinde sentezlenmiş kapsamlı istek Ankara seçimini kaydetti, ülkeyi korudu ve dolduran aktörüyle tek kayıtta kapandı. Axe ihlali ve yatay taşma görülmedi. `pnpm verify --maxWorkers=2` 2071 başarılı, 232 isteğe bağlı test atlandı.
 
+### P3-T09c2a — Yanıt kaydından sonra klavye odağını taşı
+
+- [x] Durum
+- Bağımlılık: P3-T09c2, P3-T09b2
+- Referans: §2.8, `07 §4.5`, ADR 0460, ADR 1628, ADR 1630
+- Dosyalar: katılımcı yanıt düzenleyicisi ve Chromium provaları
+- Kabul kriterleri: Başarılı düzeltme makbuzunun başlığı odaklanır ve makbuz düzenleyicinin dilini ve yazı yönünü korur. Alan hatasında ilk geçersiz alan odaklanır. Diğer kayıt hatalarında odak uyarıya geçer ve varsa kullanılabilir eyleme Tab ile ulaşılır. Geçici hatada girilen değer ve revizyon korunur, yeniden deneme açıkça kullanıcı tarafından başlatılır.
+- Doğrulama: Düzeltmeden önce iki Chromium senaryosu odak beklentisinde başarısız oldu. Sonrasında beş senaryo geçti. 503 sonrasında aynı değer ve ETag ile klavyeden yeniden kayıt ve sağdan sola makbuz doğrulandı. Paketli SMTP ve PostgreSQL provasında on satın alma isteği tamamlandı ve düzeltme makbuzunun başlığı odaklandı.
+
 ### P3-T09c3 — Düzeltme e-postasını teslim et
 - [x] Durum
 - Bağımlılık: P3-T09c2

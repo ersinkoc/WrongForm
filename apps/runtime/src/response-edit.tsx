@@ -2,7 +2,7 @@ import { changedResponseValues, createPublishedRendererEngine, DataSourceOptions
 import type { FormViewProps, LoadFieldOptions } from '@wrongform/renderer'
 import { createRespondentClient, localeDirection, WrongformApiError } from '@wrongform/sdk/respondent'
 import { Button, DirectionProvider, formattingLocale } from '@wrongform/ui'
-import { Suspense, use, useCallback, useEffect, useRef, useState } from 'react'
+import { Suspense, use, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { focusFirstInvalid } from './focus-field.js'
 import { isCurrentReviewProof } from './link-page.js'
 import { registerPublishedRuntime } from './published-form.js'
@@ -120,6 +120,8 @@ function EditFields({ token, view, reload }: { readonly token: string; readonly 
   const { engine, schema, runtime, t, value, remoteValidators, allowed } = view
   const { locale, timezone } = value.session
   const panel = useRef<HTMLFormElement>(null)
+  const alert = useRef<HTMLParagraphElement>(null)
+  const correctionHeading = useRef<HTMLHeadingElement>(null)
   const active = useRef<AbortController | null>(null)
   const current = useEngineSnapshot(engine).values
   const [original, setOriginal] = useState(() => engine.getState().values)
@@ -143,6 +145,7 @@ function EditFields({ token, view, reload }: { readonly token: string; readonly 
   const [busy, setBusy] = useState(false)
   const [saved, setSaved] = useState(false)
   const [failure, setFailure] = useState<WrongformApiError | Error | null>(null)
+  const correctionSaved = saved && Boolean(value.correction)
   const changes = allowed ? payload(current) : changedResponseValues(original, current)
   const dirty = Object.keys(changes).length > 0
   const issue = failure instanceof WrongformApiError ? failure : undefined
@@ -153,7 +156,14 @@ function EditFields({ token, view, reload }: { readonly token: string; readonly 
   const expires = new Intl.DateTimeFormat(formattingLocale(locale), { dateStyle: 'medium', timeStyle: 'short', timeZone: timezone }).format(new Date(value.expiresAt))
 
   useEffect(() => () => active.current?.abort(), [])
-  useEffect(() => { if (issues?.length) focusFirstInvalid(panel.current) }, [issues])
+  useLayoutEffect(() => {
+    if (!failure || busy) return
+    if (issues?.length) focusFirstInvalid(panel.current)
+    else alert.current?.focus()
+  }, [busy, failure, issues])
+  useLayoutEffect(() => {
+    if (correctionSaved) correctionHeading.current?.focus()
+  }, [correctionSaved])
 
   async function save() {
     if (active.current || !dirty || stale || expired) return
@@ -176,10 +186,10 @@ function EditFields({ token, view, reload }: { readonly token: string; readonly 
     }
   }
 
-  if (saved && value.correction) return <DirectionProvider dir={direction}>
-    <main className={shellClass}>
+  if (correctionSaved) return <DirectionProvider dir={direction}>
+    <main className={shellClass} lang={locale} dir={direction}>
       <section className={cardClass} role="status">
-        <h1 className="m-0 text-2xl font-semibold">{t('edit.correctionSaved')}</h1>
+        <h1 ref={correctionHeading} tabIndex={-1} className="m-0 text-2xl font-semibold">{t('edit.correctionSaved')}</h1>
         <p className="m-0 text-(--wf-color-muted)">{value.form.title}</p>
       </section>
     </main>
@@ -214,7 +224,7 @@ function EditFields({ token, view, reload }: { readonly token: string; readonly 
             }}
             {...(issues?.length && { submissionIssues: issues })} />
         </fieldset>
-        {failure && <p className="m-0 text-sm text-(--wf-color-danger)" role="alert">
+        {failure && <p ref={alert} tabIndex={-1} className="m-0 text-sm text-(--wf-color-danger)" role="alert">
           {t(expired ? 'edit.expired' : stale ? 'edit.stale' : issues?.length ? 'edit.fixIssues' : 'edit.failed')}
         </p>}
         {saved && !dirty && <p className="m-0 rounded-lg bg-(--wf-color-success)/10 px-3 py-2 text-sm" role="status">{t('edit.saved')}</p>}

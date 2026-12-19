@@ -232,6 +232,7 @@ export async function exercisePurchaseWorkflow({ page, browser, origin, mailbox,
         expect(await saved.headerValue('etag')).toBeTruthy()
         markStep('show the purchase correction receipt for amount ' + amount)
         await expect(visitor.getByRole('status')).toContainText(requestTitle, timeout)
+        await expect(visitor.getByRole('heading', { name: 'Correction saved.', exact: true })).toBeFocused(timeout)
         markStep('verify the stored purchase reference for amount ' + amount)
         const details = v.object({ values: v.object({ purchase_ref: v.string() }) }).parse(await (await get(responsePath)).json())
         expect(details.values.purchase_ref).toBe(purchaseReference)
