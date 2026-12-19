@@ -73,6 +73,18 @@ function privateResponsePath(path: string): boolean {
   return /^\/(?:api|files)(?:\/|$)/u.test(path)
 }
 
+function rejectionWarning(status: number): string | undefined {
+  switch (status) {
+    case 400:
+    case 413:
+    case 415:
+    case 422: return 'HTTP request rejected'
+    case 402: return 'HTTP business rule refused'
+    case 403: return 'HTTP access denied'
+    case 429: return 'HTTP request rate limited'
+  }
+}
+
 export interface HttpApp {
   fetch(request: Request, peerAddress?: string): Promise<Response>
 }
@@ -247,8 +259,9 @@ export function createHttpAdapter(
       if (failureLogger) {
         const { status } = response
         const operationId = bindings.telemetryRoute?.operationId ?? null
+        const warning = rejectionWarning(status)
         try {
-          if (status === 403 && operationId) failureLogger.warn({ requestId, operationId, status }, 'HTTP access denied')
+          if (warning && operationId) failureLogger.warn({ requestId, operationId, status }, warning)
           if (status >= 500 && bindings.handledException) failureLogger.error({ requestId, operationId, status }, 'HTTP request failed')
         } catch {
           // A diagnostic sink failure must leave the HTTP response intact.

@@ -5750,6 +5750,15 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: SMTP provası başarısız olsa bile başarıyla tamamlanan WebAuthn provasının kanıtı yüklenir. WebAuthn provası başarısızsa geçici dosya üretilmiş olsa da kanıt yüklenmez. Yetki raporu için iki dağıtım girdisi ve diğer tüm kanıt işleri gerekir. Dağıtım hatası genel CI ve sürüm kabulünü durdurur.
 - Doğrulama: CI kabuk adımının dört SMTP ve WebAuthn sonuç kombinasyonu prova edildi. Başarısız WebAuthn senaryoları geçici rapor yazdı ve yükleme uygunluğu oluşmadı. `actionlint` ile kanıt işi ve genel CI bağımlılıkları denetlendi.
 
+### P7-T16ix — HTTP doğrulama, kota ve hız retlerini günlüğe bağla
+
+- [x] Durum
+- Bağımlılık: P7-T16av
+- Referans: §2.9, `07 §2`, ADR 1143, ADR 1603
+- Dosyalar: HTTP adaptörü ve testi, kurulum kılavuzu ve ASVS kanıtı
+- Kabul kriterleri: Eşleşen işlemlerde ayrıştırma, gövde boyutu, içerik türü, doğrulama, iş kuralı ve hız sınırı retleri birer yerel uyarı üretir. Kayıt yalnız sunucu istek kimliğini, statik işlem kimliğini ve durumu taşır. İzin verilen istek, beklenen revizyon çakışması ve bulunamayan yol yeni uyarı üretmez. Günlük yazıcısının hatası HTTP yanıtını değiştirmez.
+- Doğrulama: Düzeltme öncesinde altı ret yanıtı uyarısız kaldı. Sonrasında altı kaydın alanları ve yanıt kimlikleri doğrulandı. Günlük yazıcısı hata verdiğinde 429 problem yanıtı ve `Retry-After` korundu. HTTP kapsamındaki 43 test geçti.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.

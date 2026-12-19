@@ -236,6 +236,54 @@ describe('system HTTP application', () => {
     expect(problem.issues?.map(issue => issue.path)).toEqual([['id']])
   })
 
+  it('correlates request validation, business-rule and rate-limit refusals using only safe metadata', async () => {
+    const warn = vi.fn()
+    const error = vi.fn()
+    const app = createHttpApp({
+      version: '0.4.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
+      failureLogger: { warn, error },
+      rateLimiter: { consume: async () => ({ allowed: false, limit: 1, remaining: 0, resetAfterMs: 2000 }) },
+      routes: [{
+        ...fixture,
+        rateLimit: ({ params }) => params.id === 'rate-test'
+          ? { namespace: 'api', subject: 'internal-fixture', limit: 1, windowMs: 2000 } : null,
+        handler(event) {
+          if (event.params.id === 'quota') return jsonResponse({ code: 'quota.forms' }, 402)
+          if (event.params.id === 'stale') throw new WfError('conflict.stale', 'The saved revision changed')
+          return fixture.handler(event)
+        },
+      }],
+    })
+    const send = (id: string, type = 'application/json', body = '{"label":"fixture data"}') =>
+      app.fetch(makeRequest(`/api/v1/fixtures/${id}?page=1`, {
+        method: 'POST', headers: { 'content-type': type, 'x-request-id': 'client-fixture' }, body,
+      }))
+    const accepted = await send('ok')
+    const stale = await send('stale')
+    expect([accepted.status, stale.status]).toEqual([201, 409])
+    expect(warn).not.toHaveBeenCalled()
+    const results = [
+      [await send('ok', 'application/json', '{"label":"unfinished fixture"'), 400, 'HTTP request rejected'],
+      [await send('ok', 'application/json', JSON.stringify({ label: 'x'.repeat(1024) })), 413, 'HTTP request rejected'],
+      [await send('ok', 'text/plain'), 415, 'HTTP request rejected'],
+      [await send('x'), 422, 'HTTP request rejected'],
+      [await send('quota'), 402, 'HTTP business rule refused'],
+      [await send('rate-test'), 429, 'HTTP request rate limited'],
+    ] as const
+    for (const [result, status] of results) expect(result.status).toBe(status)
+    expect(results[5][0].headers.get('retry-after')).toBe('2')
+    expect(warn.mock.calls).toEqual(results.map(([result, status, message]) => [{
+      requestId: result.headers.get('x-request-id'), operationId: 'createFixture', status,
+    }, message]))
+    expect(error).not.toHaveBeenCalled()
+
+    warn.mockImplementationOnce(() => { throw new Error('Writer failed') })
+    const limited = await send('rate-test')
+    expect(limited.status).toBe(429)
+    expect(limited.headers.get('retry-after')).toBe('2')
+    expect(await limited.json()).toMatchObject({ code: 'rate_limited', requestId: limited.headers.get('x-request-id') })
+  })
+
   it('rejects invalid UTF-8 in bounded JSON without substituting characters', async () => {
     const { app } = setup()
     const reply = await app.fetch(makeRequest('/api/v1/fixtures/item-1', {
