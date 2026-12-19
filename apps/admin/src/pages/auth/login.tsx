@@ -21,7 +21,7 @@ export default function Login({ url, prefilledEmail }: { readonly url: URL; read
   }
   const failed = url.searchParams.get('oidcError') === '1' || url.searchParams.get('samlError') === '1'
   const workTenant = workAccountTenant(url)
-  if (workTenant) return <WorkAccountEntry tenant={workTenant} destination={destination} failed={failed} />
+  if (workTenant) return <WorkAccountEntry key={workTenant} tenant={workTenant} destination={destination} failed={failed} />
   return <SignInForm destination={destination} preferMagic={url.searchParams.get('mode') === 'magic'}
     continuation={organizationSignInMode(url)} prefilledEmail={prefilledEmail}
     tenant={organizationSlug(url.searchParams.get('tenant') ?? '')} ssoError={failed} />
@@ -39,25 +39,45 @@ function WorkAccountEntry({ tenant, destination, failed }: {
   </>
 }
 
-function SignInForm({ destination, preferMagic, tenant, ssoError, continuation, prefilledEmail }: {
-  readonly destination: string; readonly preferMagic: boolean; readonly tenant: string; readonly ssoError: boolean;
+interface SignInFields {
+  readonly destination: string; readonly preferMagic: boolean; readonly tenant: string
   readonly continuation: ReturnType<typeof organizationSignInMode>; readonly prefilledEmail: string | undefined
+}
+
+function SignInForm({ ssoError, ...fields }: SignInFields & { readonly ssoError: boolean }) {
+  const { t } = useMessages()
+  const { destination, tenant, continuation } = fields
+  const path = new URL(destination, window.location.origin).pathname
+  const platform = path === platformHomePath || path.startsWith(platformHomePath + '/')
+  return <>
+    <LocalSignIn {...fields} platform={platform} />
+    {!platform && (window.location.protocol === 'https:' || window.location.hostname === 'localhost') &&
+      <OrganizationSignIn key={tenant} destination={destination} tenant={tenant} failed={ssoError} />}
+    <div className="grid justify-items-start gap-3 border-t border-(--wf-color-border)/55 pt-4 text-sm">
+      {continuation === 'verify' && <Link className={styles.secondaryLink} href={accountSecurityPath}>{t('workspaceEntry.accountSecurity')}</Link>}
+      <Link className={styles.secondaryLink} href={platform ? loginPath() : loginPath(platformHomePath)}>
+        {t(platform ? 'installation.organizationSignIn' : 'installation.platformSignIn')}
+      </Link>
+    </div>
+  </>
+}
+
+function LocalSignIn({ destination, preferMagic, tenant, continuation, prefilledEmail, platform }: SignInFields & {
+  readonly platform: boolean
 }) {
   const { t } = useMessages()
   const client = useApi()
   const { busy, error, run } = useAction()
   const [sent, setSent] = useState(false)
   const [showPassword, setShowPassword] = useState(false)
-  const path = new URL(destination, window.location.origin).pathname
-  const platform = path === platformHomePath || path.startsWith(platformHomePath + '/')
   const title = t(continuation === 'verify' ? 'workspaceEntry.verifySignIn' : continuation === 'renew' ? 'workspaceEntry.renewSignIn'
     : platform ? 'installation.platformSignIn' : 'installation.organizationSignIn')
-  const accountSecurity = continuation === 'verify' && <Link className={styles.secondaryLink} href={accountSecurityPath}>{t('workspaceEntry.accountSecurity')}</Link>
   const signInOptions = { ...(tenant && { tenant }), ...(continuation && { [continuation]: '1' }) }
   const [availability, retry] = useResource(client.authProviders)
-  const organizational = !platform && (window.location.protocol === 'https:' || window.location.hostname === 'localhost')
-    ? <OrganizationSignIn destination={destination} tenant={tenant} failed={ssoError} /> : null
-  if (availability.kind === 'loading') return <p role="status">{t('app.loading')}</p>
+  if (availability.kind === 'loading') return <>
+    <PageHeading>{title}</PageHeading>
+    <p role="status">{t('app.loading')}</p>
+  </>
   const emailLink = availability.kind === 'ready' && availability.value.providers.includes('magic-link')
   const unavailableEmail = availability.kind === 'ready' && preferMagic && !emailLink &&
     <p role="status">{t('auth.emailLinkUnavailable')}</p>
@@ -66,8 +86,6 @@ function SignInForm({ destination, preferMagic, tenant, ssoError, continuation, 
       <PageHeading>{title}</PageHeading>
       {unavailableEmail}
       {availability.kind === 'error' ? <RequestError error={availability.error} /> : <p>{t('auth.noProviders')}</p>}
-      {organizational}
-      {accountSecurity}
       <Button variant="secondary" onClick={retry}>{t('app.retry')}</Button>
     </>
   }
@@ -125,12 +143,5 @@ function SignInForm({ destination, preferMagic, tenant, ssoError, continuation, 
     </Link>}
     {password && (emailLink || passkey) && (window.location.protocol === 'https:' || window.location.hostname === 'localhost') && <Link className={styles.secondaryLink}
       href={loginPath(destination, { ...signInOptions, recovery: 'start' })}>{t('auth.forgotPassword')}</Link>}
-    {organizational}
-    <div className="grid justify-items-start gap-3 border-t border-(--wf-color-border)/55 pt-4 text-sm">
-      {accountSecurity}
-      <Link className={styles.secondaryLink} href={platform ? loginPath() : loginPath(platformHomePath)}>
-        {t(platform ? 'installation.organizationSignIn' : 'installation.platformSignIn')}
-      </Link>
-    </div>
   </>
 }

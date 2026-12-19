@@ -732,6 +732,8 @@
   "auth.organizationCode": "Organization code",
   "auth.organizationFindProviders": "Find sign-in options",
   "auth.organizationNoProviders": "Work account sign-in is unavailable for this organization.",
+  "auth.organizationProvidersFailed": "Couldn't load all work account options.",
+  "auth.organizationRetryProviders": "Retry work account options",
   "auth.organizationSignInFailed": "Work account sign-in failed. Choose your provider and try again.",
   "retentionPolicy.title": "Response retention",
   "retentionPolicy.enable": "Set a minimum retention period",

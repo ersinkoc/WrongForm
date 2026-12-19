@@ -732,6 +732,8 @@
   "auth.organizationCode": "Kuruluş kodu",
   "auth.organizationFindProviders": "Giriş seçeneklerini bul",
   "auth.organizationNoProviders": "Bu kuruluş için iş hesabıyla giriş kullanılamıyor.",
+  "auth.organizationProvidersFailed": "İş hesabı seçeneklerinin tümü yüklenemedi.",
+  "auth.organizationRetryProviders": "İş hesabı seçeneklerini yeniden yükle",
   "auth.organizationSignInFailed": "İş hesabıyla giriş başarısız oldu. Sağlayıcını seçip tekrar dene.",
   "retentionPolicy.title": "Yanıt saklama süresi",
   "retentionPolicy.enable": "Asgari saklama süresi belirle",

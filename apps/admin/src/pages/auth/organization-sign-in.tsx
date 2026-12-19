@@ -12,32 +12,42 @@ const slugPattern = '[a-z0-9][a-z0-9\\-]{1,47}'
 export function WorkAccountProviders({ tenant, destination }: { readonly tenant: string; readonly destination: string }) {
   const client = useApi()
   const { t } = useMessages()
-  const load = useCallback(async (signal: AbortSignal) => {
-    const [oidc, saml] = await Promise.all([
-      client.organizationSignInProviders(tenant, signal),
-      client.samlSignInProviders(tenant, signal).catch(error => {
-        if (error instanceof WrongformApiError && error.status === 404) return { providers: [] }
-        throw error
-      }),
-    ])
-    return [...oidc.providers.map(provider => ({ ...provider, method: 'oidc' as const })),
-      ...saml.providers.map(provider => ({ ...provider, method: 'saml' as const }))]
+  const loadOidc = useCallback((signal: AbortSignal) => client.organizationSignInProviders(tenant, signal), [client, tenant])
+  const loadSaml = useCallback(async (signal: AbortSignal) => {
+    try { return await client.samlSignInProviders(tenant, signal) }
+    catch (error) {
+      if (error instanceof WrongformApiError && error.status === 404) return { providers: [] }
+      throw error
+    }
   }, [client, tenant])
-  const [options, retry] = useResource(load)
+  const [oidc, retryOidc] = useResource(loadOidc)
+  const [saml, retrySaml] = useResource(loadSaml)
   const { busy, error, run } = useAction()
-  if (options.kind === 'loading') return <p role="status">{t('app.loading')}</p>
-  if (options.kind === 'error') return <div className="grid gap-3">
-    <RequestError error={options.error} /><Button variant="secondary" onClick={retry}>{t('app.retry')}</Button>
-  </div>
-  if (options.value.length === 0) return <p role="status" className="text-sm text-(--wf-color-muted)">{t('auth.organizationNoProviders')}</p>
-  return <div className="grid gap-2" aria-busy={busy}>
-    {options.value.map(provider => <Button key={provider.id} variant="secondary" disabled={busy}
-      onClick={() => void run(async () => {
-        const start = provider.method === 'saml' ? client.startSamlSignIn : client.startOrganizationSignIn
-        const { authorizationUrl } = await start(provider.id, tenant, destination)
-        window.location.assign(authorizationUrl)
-      })}>{provider.name}</Button>)}
-    <RequestError error={error} />
+  const loading = oidc.kind === 'loading' || saml.kind === 'loading'
+  const failed = oidc.kind === 'error' || saml.kind === 'error'
+  const providers = [
+    ...(oidc.kind === 'ready' ? oidc.value.providers.map(provider => ({ ...provider, start: client.startOrganizationSignIn })) : []),
+    ...(saml.kind === 'ready' ? saml.value.providers.map(provider => ({ ...provider, start: client.startSamlSignIn })) : []),
+  ]
+  return <div className="grid gap-2">
+    {providers.length > 0 && <div className="grid gap-2" aria-busy={busy}>
+      {providers.map(provider => <Button key={provider.id} variant="secondary" disabled={busy}
+        onClick={() => void run(async () => {
+          const { authorizationUrl } = await provider.start(provider.id, tenant, destination)
+          window.location.assign(authorizationUrl)
+        })}>{provider.name}</Button>)}
+      <RequestError error={error} />
+    </div>}
+    {loading && <p role="status">{t('app.loading')}</p>}
+    {failed && <div className="grid gap-2">
+      <p className={styles.error} role="alert">{t('auth.organizationProvidersFailed')}</p>
+      <Button variant="secondary" onClick={() => {
+        if (oidc.kind === 'error') retryOidc()
+        if (saml.kind === 'error') retrySaml()
+      }}>{t('auth.organizationRetryProviders')}</Button>
+    </div>}
+    {!loading && !failed && providers.length === 0 &&
+      <p role="status" className="text-sm text-(--wf-color-muted)">{t('auth.organizationNoProviders')}</p>}
   </div>
 }
 

@@ -959,6 +959,15 @@ Sayaçlar aynı milisaniyede kabul edilen istekleri aynı satırda birleştirir.
 - Kabul kriterleri: Kuruluş ve kurulum yönetimi hedefi 390 piksel ekranda ayırt edilir. Parola klavyeyle gizlenip gösterilir. Görünürlük düğmesi ve parola alanı çakışmaz. Yalnız etkin giriş yöntemleri görünür. Dönüş hedefi ve gönderilen parola korunur.
 - Doğrulama: Üç Chromium ve sekiz gerçek PostgreSQL testi geçti. 390 pikselde giriş hedefi, klavyeyle parola görünürlüğü, form yükü ve SMTP’ye göre giriş yöntemleri sınandı. Gerçek PostgreSQL ve Chromium akışında daveti kabul eden kuruluş üyesi parolasıyla doğrudan Formlar’a yönlendirildi ve etkin kuruluşu doğrulandı.
 
+### P1-T17i2 — Giriş yöntemlerini keşif hatasından bağımsız sun
+
+- [x] Durum
+- Bağımlılık: P1-T17i1, P7-T02f
+- Referans: §2.4, `07 §4.1`, ADR 0682, ADR 0886, ADR 1623
+- Dosyalar: yönetim giriş ekranı, kuruluş sağlayıcı seçimi ve Chromium testleri
+- Kabul kriterleri: Yerel yöntem isteği beklenirken, başarısız olduğunda ve boş sonuçlandığında giriş hedefi değiştirilebilir. Kuruluşta yerel keşif bitmeden iş hesabına ulaşılır. OIDC ve SAML sonuçları bağımsız görünür. Tekrar deneme çalışan sağlayıcıyı korur, yalnız başarısız keşfi yeniler ve güvenli dönüş yolunu korur.
+- Doğrulama: Düzeltme öncesi dört Chromium regresyonu başarısız oldu. Giriş ekranının 21 Chromium senaryosu geçti. OIDC ve SAML karşılıklı gecikme ve 503 durumunda seçilebildi. Tekrar deneme yalnız başarısız isteği yeniledi. Sağlayıcı başlatma isteği kuruluşu ve uygulama içi dönüş yolunu korudu. Yeni yönetim paketi, mevcut uygulama imajı ve ayrı PostgreSQL ile yapılan provada platform parolası MFA ekranına ulaştı. Sentetik yerel ve SAML keşif hataları, hazır OIDC seçeneğini gizlemedi.
+
 ### P1-T17ja — TOTP kayıt durumunu gösterme
 
 - [x] Durum

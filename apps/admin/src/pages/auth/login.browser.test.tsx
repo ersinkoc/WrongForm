@@ -77,6 +77,7 @@ test('preserves the platform destination when switching to the email method', as
     await expect.element(page.getByRole('heading', { name: 'Platform administration' })).toBeVisible()
     await expect.element(page.getByRole('link', { name: 'Organization sign-in' })).toHaveAttribute('href', '/admin/login')
     const link = page.getByRole('link', { name: 'Sign in with an email link' })
+    await expect.element(link).toBeVisible()
     const emailLogin = new URL(link.element().getAttribute('href') ?? '', window.location.origin)
     expect(emailLogin.searchParams.get('mode')).toBe('magic')
     expect(emailLogin.searchParams.get('returnTo')).toBe('/admin/platform/jobs?state=failed')
@@ -131,6 +132,7 @@ test.each([
   try {
     await expect.element(page.getByRole('heading', { name: 'Platform administration' })).toBeVisible()
     await expect.element(page.getByRole('status')).toHaveTextContent('Email sign-in is unavailable on this installation.')
+    await expect.element(page.getByRole('link', { name: 'Organization sign-in' })).toHaveAttribute('href', '/admin/login')
     await expect.element(page.getByRole('button', { name: 'Send link' })).not.toBeInTheDocument()
     const signIn = page.getByRole('button', { name: 'Sign in', exact: true })
     if (providers.includes('password')) await expect.element(signIn).toBeVisible()
@@ -144,6 +146,30 @@ test('reports discovery failure without assuming email sign-in is unavailable', 
   try {
     await expect.element(page.getByRole('alert')).toBeVisible()
     await expect.element(page.getByText('Email sign-in is unavailable on this installation.')).not.toBeInTheDocument()
+    await expect.element(page.getByRole('link', { name: 'Organization sign-in' })).toHaveAttribute('href', '/admin/login')
+  } finally { dispose() }
+})
+
+test('offers work accounts and the platform link while local provider discovery is pending', async () => {
+  let respond: (response: Response) => void = () => expect.unreachable('Expected the local discovery promise')
+  const pending = new Promise<Response>(resolve => { respond = resolve })
+  vi.stubGlobal('fetch', vi.fn<typeof globalThis.fetch>(async url => {
+    if (url === '/api/v1/auth/providers') return pending
+    if (url === '/api/v1/auth/oidc/providers?tenant=example-org') return Response.json({
+      providers: [{ id: 'oid_' + '0'.repeat(26), name: 'Example OIDC' }],
+    })
+    return Response.json({ providers: [] })
+  }))
+  const dispose = mount('/admin/login?tenant=example-org')
+  try {
+    await expect.element(page.getByRole('heading', { name: 'Organization sign-in' })).toBeVisible()
+    await expect.element(page.getByRole('link', { name: 'Platform administration' })).toBeVisible()
+    const provider = page.getByRole('button', { name: 'Example OIDC' })
+    await expect.element(provider).toBeVisible()
+    const original = provider.element()
+    respond(Response.json({ providers: ['password'] }))
+    await expect.element(page.getByLabelText(/^Password\b/u)).toBeVisible()
+    expect(provider.element()).toBe(original)
   } finally { dispose() }
 })
 
@@ -348,6 +374,47 @@ test('continues directly to work account providers without requesting a password
     await expect.element(page.getByRole('button', { name: 'Example work account' })).toBeVisible()
     await expect.element(page.getByLabelText(/^Password\b/u)).not.toBeInTheDocument()
     await expect.element(page.getByRole('link', { name: 'Back to overview' })).toHaveAttribute('href', '/admin/')
+  } finally { dispose() }
+})
+
+test.each([
+  { ready: 'oidc', readyPrefix: 'oid', delayed: 'saml', delayedPrefix: 'sam' },
+  { ready: 'saml', readyPrefix: 'sam', delayed: 'oidc', delayedPrefix: 'oid' },
+])('keeps $ready available when $delayed discovery has not succeeded', async ({ ready, readyPrefix, delayed, delayedPrefix }) => {
+  let respond: (response: Response) => void = () => expect.unreachable('Expected the work discovery promise')
+  const pending = new Promise<Response>(resolve => { respond = resolve })
+  const activeId = `${readyPrefix}_` + '0'.repeat(26)
+  const readyPath = `/api/v1/auth/${ready}/providers?tenant=target`
+  const delayedPath = `/api/v1/auth/${delayed}/providers?tenant=target`
+  const startPath = `/api/v1/auth/${ready}/${activeId}/start`
+  let delayedAttempts = 0
+  const fetch = vi.fn<typeof globalThis.fetch>(async url => {
+    if (url === readyPath) return Response.json({ providers: [{ id: activeId, name: 'Available work account' }] })
+    if (url === delayedPath) {
+      delayedAttempts++
+      if (delayedAttempts === 1) return pending
+      return Response.json({ providers: [{ id: `${delayedPrefix}_` + '0'.repeat(26), name: 'Recovered work account' }] })
+    }
+    return Response.json({ code: 'plugin.unavailable' }, { status: 503 })
+  })
+  vi.stubGlobal('fetch', fetch)
+  const dispose = mount('/admin/login?mode=work&tenant=target&returnTo=%2Fadmin%2Ftasks')
+  try {
+    const available = page.getByRole('button', { name: 'Available work account' })
+    await expect.element(available).toBeEnabled()
+    respond(Response.json({ code: 'plugin.unavailable' }, { status: 503 }))
+    const retry = page.getByRole('button', { name: 'Retry work account options' })
+    await expect.element(retry).toBeVisible()
+    await expect.element(available).toBeEnabled()
+    await expect.element(page.getByText('Work account sign-in is unavailable for this organization.')).not.toBeInTheDocument()
+    await retry.click()
+    await expect.element(page.getByRole('button', { name: 'Recovered work account' })).toBeVisible()
+    await expect.element(retry).not.toBeInTheDocument()
+    expect(fetch.mock.calls.filter(([url]) => url === readyPath)).toHaveLength(1)
+    await available.click()
+    await expect.poll(() => fetch.mock.calls.filter(([url]) => url === startPath).map(([, init]) => JSON.parse(String(init?.body)))).toEqual([
+      { tenant: 'target', returnTo: '/admin/tasks' },
+    ])
   } finally { dispose() }
 })
 
