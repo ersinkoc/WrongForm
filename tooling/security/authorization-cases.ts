@@ -810,8 +810,8 @@ export const authorizationCases = [
   {
     id: 'respondent-receipt-assigned-contract',
     file: 'packages/postgres/src/respondent-submit-http.integration.test.ts',
-    title: 'serves an assigned receipt only while its session and primary workspace remain available',
-    scenario: 'Assigned receipt PDF availability follows the session and its primary workspace.',
+    title: 'queues a receipt without API renderer access and serves it within the assigned session and workspace',
+    scenario: 'Split API receipt queuing, worker production, and assigned PDF availability scoped to the live session and primary workspace.',
     operations: ['getRespondentReceiptDocument', 'downloadRespondentReceiptDocument'],
   },
   {
@@ -1106,8 +1106,8 @@ export const authorizationCases = [
   {
     id: 'document-render-job-assigned-contract',
     file: 'packages/postgres/src/document-access.integration.test.ts',
-    title: 'renders assigned PDFs with primary authority and keeps the code on a retry',
-    scenario: 'Assigned publication and document job authority, generation and regeneration.',
+    title: 'queues assigned PDFs from a split API and keeps the code on a worker retry',
+    scenario: 'Assigned publication and primary document authority, split API generation and regeneration, and worker retries.',
     operations: ['generateSubmissionDocument', 'getDocumentRenderJob', 'regenerateSubmissionDocument'],
   },
   {

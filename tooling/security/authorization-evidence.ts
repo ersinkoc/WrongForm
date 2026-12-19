@@ -40,21 +40,41 @@ function readPackagedOperations(input: unknown) {
   return { openapi, operations, seen }
 }
 
-export function collectAuthorizationCases(input: unknown, root: string, source: v.infer<typeof resultSource> = 'postgres'): string[] {
+function casesForSource(source: v.infer<typeof resultSource>) {
+  return authorizationCases.filter(entry => ('source' in entry ? entry.source : 'postgres') === source)
+}
+
+function readAuthorizationResults(input: unknown, root: string, source: v.infer<typeof resultSource>) {
   const { testResults } = vitestReport.parse(input)
-  const cases = authorizationCases.filter(entry => ('source' in entry ? entry.source : 'postgres') === source)
-  const observed = new Set<string>()
+  const cases = casesForSource(source)
+  const observed = new Map<string, string>()
   for (const { name, assertionResults } of testResults) {
     const file = relative(root, name).replaceAll('\\', '/')
     for (const { title, status } of assertionResults) {
       const testCase = cases.find(entry => entry.file === file && entry.title === title)
       if (!testCase) continue
       if (observed.has(testCase.id)) throw new Error(`Repeated authorization result: ${testCase.id}`)
-      if (status !== 'passed') throw new Error(`Authorization case did not pass: ${testCase.id}`)
-      observed.add(testCase.id)
+      observed.set(testCase.id, status)
     }
   }
-  return [...observed].sort()
+  return { cases, observed }
+}
+
+export function collectAuthorizationCases(input: unknown, root: string, source: v.infer<typeof resultSource> = 'postgres'): string[] {
+  const { observed } = readAuthorizationResults(input, root, source)
+  for (const [id, status] of observed) {
+    if (status !== 'passed') throw new Error(`Authorization case did not pass: ${id}`)
+  }
+  return [...observed.keys()].sort()
+}
+
+export function requirePostgresAuthorizationTestInventory(input: unknown, root: string): number {
+  const { cases, observed } = readAuthorizationResults(input, root, 'postgres')
+  const missing = cases.filter(entry => !observed.has(entry.id))
+  if (missing.length) {
+    throw new Error(missing.map(({ id, file, title }) => `Missing PostgreSQL authorization test: ${id} (${file} / ${title})`).join('\n'))
+  }
+  return observed.size
 }
 
 export function buildAuthorizationEvidence(input: unknown, shards: readonly unknown[]) {
@@ -214,7 +234,12 @@ if (import.meta.main) {
   } else if (mode === 'check-matrices' && input && !output) {
     const count = requireAuthorizationMatrixEvidence(await readJson(input))
     process.stdout.write(`Authorization matrix evidence verified for ${count} packaged operations.\n`)
+  } else if (mode === 'inventory-files' && !input) {
+    process.stdout.write([...new Set(casesForSource('postgres').map(entry => entry.file))].sort().join('\n') + '\n')
+  } else if (mode === 'check-test-inventory' && input && !output) {
+    const count = requirePostgresAuthorizationTestInventory(await readJson(input), process.cwd())
+    process.stdout.write(`Found ${count} PostgreSQL authorization tests in the collected inventory.\n`)
   } else {
-    throw new Error('Usage: authorization-evidence.ts collect TEST_REPORT RESULTS [postgres|dedicated|keycloak] | report OPENAPI REPORT RESULTS... | check REPORT | check-matrices REPORT')
+    throw new Error('Usage: authorization-evidence.ts collect TEST_REPORT RESULTS [postgres|dedicated|keycloak] | report OPENAPI REPORT RESULTS... | check REPORT | check-matrices REPORT | inventory-files | check-test-inventory TEST_REPORT')
   }
 }

@@ -1,7 +1,8 @@
 import { resolve } from 'node:path'
 import { expect, test } from 'vitest'
 import { authorizationCases } from './authorization-cases.js'
-import { buildAuthorizationEvidence, collectAuthorizationCases, requireOperationEvidence, requireAuthorizationMatrixEvidence } from './authorization-evidence.js'
+import { buildAuthorizationEvidence, collectAuthorizationCases, requireOperationEvidence, requireAuthorizationMatrixEvidence,
+  requirePostgresAuthorizationTestInventory } from './authorization-evidence.js'
 
 const root = resolve('fixture-workspace')
 const ids = authorizationCases.map(testCase => testCase.id)
@@ -27,6 +28,29 @@ test('records only the exact passing file and title from the shard', () => {
     .toThrow('Repeated authorization result')
   expect(() => collectAuthorizationCases({ testResults: [{ name, assertionResults: [{ ...pass, status: 'pending' }] }] }, root))
     .toThrow('Authorization case did not pass')
+})
+
+test('requires one collected PostgreSQL test at each registered file and title', () => {
+  const entries = authorizationCases.filter(entry => !('source' in entry))
+  const files = new Map<string, { title: string; status: string }[]>()
+  for (const entry of entries) {
+    const name = resolve(root, entry.file)
+    const assertions = files.get(name) ?? []
+    assertions.push({ title: entry.title, status: 'pending' })
+    files.set(name, assertions)
+  }
+  const testResults = [...files].map(([name, assertionResults]) => ({ name, assertionResults }))
+  expect(requirePostgresAuthorizationTestInventory({ testResults }, root)).toBe(entries.length)
+  const [first, ...later] = testResults
+  const assertion = first?.assertionResults[0]
+  if (!first || !assertion) expect.unreachable('Expected the first PostgreSQL authorization fixture')
+  const [entry] = authorizationCases
+  expect(() => requirePostgresAuthorizationTestInventory({ testResults: [
+    { ...first, assertionResults: [{ ...assertion, title: 'renamed test' }, ...first.assertionResults.slice(1)] }, ...later,
+  ] }, root)).toThrow('Missing PostgreSQL authorization test: ' + entry.id)
+  expect(() => requirePostgresAuthorizationTestInventory({ testResults: [
+    { ...first, assertionResults: [...first.assertionResults, assertion] }, ...later,
+  ] }, root)).toThrow('Repeated authorization result: ' + entry.id)
 })
 
 test('joins both shards and shows operations without recorded evidence', () => {

@@ -145,6 +145,7 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Tüm yüzeylerde nonce tabanlı sıkı CSP; `http.csp` hook'uyla genişletme.
 - Otomatik güvenlik paketi (`P7-T16`): OWASP ZAP baseline taraması (CI), **yetki matrisi fuzz'ı** (iki tenant, her rol, OpenAPI'deki her uç; başka tenant'ın id'leriyle istekler → hepsi 403/404), RLS testi, oturum sabitleme, CSRF, IDOR, dosya erişimi, SSRF senaryoları.
 - Paketlenen OpenAPI'deki her işlem en az bir başarılı yetki senaryosuna bağlı olmalıdır. CI, eksik işlemleri içeren raporu yükler ve zorunlu kontrolü başarısız sayar. Rol ve tenant matrisinin çıkış ölçütü ayrıca uygulanır. Bkz. [ADR 1225](../../adr/1225-require-packaged-operation-authorization-evidence.md).
+- Kaynak CI işi, PostgreSQL yetki kanıtı listesindeki dosya ve test adlarını testleri çalıştırmadan Vitest koleksiyonuyla karşılaştırır. Eksik veya yinelenen eşleşme kaynak denetimini başarısız sayar. Çıkış raporu gerçek geçen test sonuçlarını kullanır. [ADR 1598](../../adr/1598-check-authorization-test-inventory.md)
 - Sürüm denetimi aynı CI koşusunun paketli OpenAPI belgesindeki işlem kimliği, yöntem, yol ve kimlik doğrulama kategorilerini yetki raporuyla karşılaştırır. Eksik, fazla, yinelenen veya uyuşmayan işlem adayın kaynak kapısını açık bırakır. [ADR 1572](../../adr/1572-compare-release-authorization-with-packaged-openapi.md)
 - CI, raporu yükledikten sonra ortak oturum, platform ve SCIM dizin işlemlerini ilgili yetki matrisine göre ayrıca denetler. Bir işlemin matrisi eksikse yöntem, yol ve işlem kimliğiyle birlikte kontrol başarısız olur. Bkz. [ADR 1251](../../adr/1251-enforce-packaged-authorization-matrices.md).
 - CI, forma bağlı anonim işlem kanıtı dahil katılımcı API'si, imzalı dosyalar ve herkese açık belge doğrulama sayfası için kendi kapsam matrisini ister. [ADR 1264](../../adr/1264-enforce-public-capability-evidence.md) · [ADR 1265](../../adr/1265-verify-form-proof-organization-scope.md)
@@ -5720,6 +5721,15 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Dosyalar: yönetim oturum izleyicisi ve Chromium testleri
 - Kabul kriterleri: Aynı kökenli yönetim API'sinin 401 yanıtı görünür sekmede profil doğrulamasını başlatır. Daha eski profil yanıtı kullanılamaz. Eşzamanlı 401 yanıtları tek doğrulamada birleşir. İptal doğrulanırsa eski içerik gizlenir ve oturum görünümü yenilenir. Geçerli oturum ve dış kökenli hata yönetim içeriğini kapatmaz.
 - Doğrulama: 23 Chromium testi geçti. Paketlenmiş yönetim ve PostgreSQL provasında sunucuda oturumu kapatılan açık sekme, parola kaydetme isteğinin 401 yanıtından sonra giriş ekranına döndü.
+
+### P7-T16iv — Yetki kanıtı test adlarını kaynak CI'da doğrula
+
+- [x] Durum
+- Bağımlılık: P7-T16bh
+- Referans: §2.9, ADR 1225, ADR 1598
+- Dosyalar: yetki kanıtı kayıtları, kaynak CI ve rapor doğrulama testleri
+- Kabul kriterleri: PostgreSQL listesindeki her test adı, aynı dosyada bir kez bulunur. Yeniden adlandırılan veya yinelenen test kaynak denetiminde anlaşılır. Toplama kontrolü tek başına başarılı yetki kanıtı oluşturmaz.
+- Doğrulama: İki belge testinin kayıt adı düzeltildi ve 22 PostgreSQL testi geçti. Vitest koleksiyonu 186 eşleşme buldu ve hiç test çalıştırmadı. 50411919458 koşusunun önceki rapor parçaları ile iki yeni başarılı sonuç yerelde birleştirildiğinde 480 paketli OpenAPI işlemi ve yetki matrisleri doğrulandı.
 
 ## 4. Çıkış kapısı
 

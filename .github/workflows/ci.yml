@@ -69,6 +69,17 @@ jobs:
           if-no-files-found: ${{ steps.verify-source.outcome == 'success' && 'error' || 'warn' }}
           overwrite: true
       - run: pnpm build
+      - name: Match PostgreSQL authorization cases to collected tests
+        env:
+          WRONGFORM_DATABASE_TESTS: '1'
+          WRONGFORM_DB_SKIP_EDITOR: '1'
+        run: |
+          inventory="$RUNNER_TEMP/wrongform-authorization-test-inventory.json"
+          files=$(node tooling/security/authorization-evidence.ts inventory-files)
+          mapfile -t test_files <<<"$files"
+          pnpm exec vitest run --project node "${test_files[@]}" --maxWorkers=2 --testNamePattern '(?!)' \
+            --reporter=json --outputFile.json="$inventory"
+          node tooling/security/authorization-evidence.ts check-test-inventory "$inventory"
       - run: pnpm size:engine
       - name: Verify the SDK 1.0 candidate archives
         run: pnpm sdk:release:check 1.0.0 "$RUNNER_TEMP/wrongform-sdk-release"
