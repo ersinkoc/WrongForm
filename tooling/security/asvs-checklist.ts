@@ -3,6 +3,7 @@ import { access, readFile, writeFile } from 'node:fs/promises'
 import { v } from '@oxog/vld'
 
 const sourceSha256 = '8201b20eec2908c3380ac600c91c8ba746346fbb808859366abb232027532311'
+const level2IdentifiersSha256 = 'f387fdbcc3a2d7d3a1dd4388a89f6fb57fa477ccba194db207529bca7e26fae4'
 const start = '<!-- asvs-level-2:start -->'
 const end = '<!-- asvs-level-2:end -->'
 const openHeading = '\n## Known open requirements\n'
@@ -14,9 +15,14 @@ const sourceSchema = v.object({ requirements: v.array(v.object({
 
 type Status = 'mapped' | 'open' | 'notApplicable' | 'pending'
 type ChecklistRow = Record<Status, string[]>
+type LocalEvidenceLookup = (target: URL) => Promise<void>
+export interface AsvsAssessment {
+  readonly state: 'missing' | 'invalid' | 'open' | 'passed'
+  readonly awaiting: readonly string[]
+}
 
 async function setEvidence(
-  text: string, status: Exclude<Status, 'pending'>, statuses: Map<string, Status>, document: URL,
+  text: string, status: Exclude<Status, 'pending'>, statuses: Map<string, Status>, document: URL, checkLocalEvidence: LocalEvidenceLookup,
 ) {
   for (const [, version, id, body] of text.matchAll(/^\| (v\d+\.\d+\.\d+)-([\d.]+) \| (.+)$/gmu)) {
     if (version !== 'v5.0.0' || !id || !body) throw new Error('Invalid ASVS evidence row')
@@ -32,7 +38,7 @@ async function setEvidence(
       if (!href) throw new Error(`Empty ASVS evidence link: ${id}`)
       const target = new URL(href, document)
       if (target.protocol === 'file:') {
-        await access(target).catch(() => { throw new Error(`Missing local evidence for ${id}: ${href}`) })
+        await checkLocalEvidence(target).catch(() => { throw new Error(`Missing local evidence for ${id}: ${href}`) })
         hasLocalEvidence = true
       }
     }
@@ -60,7 +66,7 @@ function renderChecklist(rows: ReadonlyMap<string, ChecklistRow>) {
   ].join('\n')
 }
 
-export async function updateAsvsChecklist(input: unknown, markdown: string, document: URL) {
+export async function updateAsvsChecklist(input: unknown, markdown: string, document: URL, checkLocalEvidence: LocalEvidenceLookup = access) {
   const { requirements } = sourceSchema.parse(input)
   const seen = new Set<string>()
   const statuses = new Map<string, Status>()
@@ -76,9 +82,9 @@ export async function updateAsvsChecklist(input: unknown, markdown: string, docu
   if (applicable === undefined || notApplicable === undefined || extraNotApplicable.length) throw new Error('Expected one applicability decisions section')
   const [mapped, open, ...extraOpen] = applicable.split(openHeading)
   if (mapped === undefined || open === undefined || extraOpen.length) throw new Error('Expected one known-open requirements section')
-  await setEvidence(mapped, 'mapped', statuses, document)
-  await setEvidence(open, 'open', statuses, document)
-  await setEvidence(notApplicable, 'notApplicable', statuses, document)
+  await setEvidence(mapped, 'mapped', statuses, document, checkLocalEvidence)
+  await setEvidence(open, 'open', statuses, document, checkLocalEvidence)
+  await setEvidence(notApplicable, 'notApplicable', statuses, document, checkLocalEvidence)
 
   const rows = new Map<string, ChecklistRow>()
   for (const [id, status] of statuses) {
@@ -88,6 +94,26 @@ export async function updateAsvsChecklist(input: unknown, markdown: string, docu
     rows.set(chapter, row)
   }
   return `${before}${start}\n\n${renderChecklist(rows)}\n\n${end}${after[1]}`
+}
+
+export async function inspectAsvsChecklist(markdown: string | undefined, document: URL,
+  checkLocalEvidence: LocalEvidenceLookup = access): Promise<AsvsAssessment> {
+  if (markdown === undefined) return { state: 'missing', awaiting: [] }
+  const invalid = { state: 'invalid', awaiting: [] } as const
+  const checklist = markdown.split(start)[1]?.split(end)[0] ?? ''
+  const ids = checklist.match(/\b\d+\.\d+\.\d+\b/gu) ?? []
+  if (createHash('sha256').update([...ids].sort().join('\n')).digest('hex') !== level2IdentifiersSha256) return invalid
+
+  const requirements = ids.sort((left, right) => left.localeCompare(right, 'en', { numeric: true }))
+    .map(id => ({ req_id: `V${id}`, L: '2' }))
+  try {
+    if (await updateAsvsChecklist({ requirements }, markdown, document, checkLocalEvidence) !== markdown) return invalid
+    const awaiting = [...checklist.matchAll(/^\| V\d+ \| [^|]+ \| [^|]+ \| [^|]+ \| ([^|]+) \|$/gmu)]
+      .flatMap(row => (row[1] ?? '').match(/\b\d+\.\d+\.\d+\b/gu) ?? [])
+    return { state: awaiting.length ? 'open' : 'passed', awaiting }
+  } catch {
+    return invalid
+  }
 }
 
 if (import.meta.main) {

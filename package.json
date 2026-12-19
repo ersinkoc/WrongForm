@@ -5,6 +5,7 @@
   "license": "MIT",
   "type": "module",
   "imports": {
+    "#security/asvs-checklist": "./tooling/security/asvs-checklist.ts",
     "#security/authorization-evidence": "./tooling/security/authorization-evidence.ts",
     "#security/passive-baseline-report": "./tooling/security/passive-baseline-report.ts"
   },

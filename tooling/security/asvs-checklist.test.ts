@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { expect, test } from 'vitest'
-import { updateAsvsChecklist } from './asvs-checklist.js'
+import { inspectAsvsChecklist, updateAsvsChecklist } from './asvs-checklist.js'
 
 const document = new URL('../../docs/security/asvs.md', import.meta.url)
 const catalogue = {
@@ -65,4 +65,29 @@ test('keeps the release document synchronized with the complete Level 1 and 2 id
   const sorted = ids.sort((left, right) => left.localeCompare(right, 'en', { numeric: true }))
   const requirements = sorted.map(id => ({ req_id: `V${id}`, L: '2' }))
   expect(await updateAsvsChecklist({ requirements }, markdown, document)).toBe(markdown)
+})
+
+test('reports missing or stale candidate assessments and verifies candidate evidence paths', async () => {
+  const markdown = await readFile(document, 'utf8')
+  const status = await inspectAsvsChecklist(markdown, document)
+  expect(status.state).toMatch(/^(?:open|passed)$/u)
+  expect(await inspectAsvsChecklist(undefined, document)).toEqual({ state: 'missing', awaiting: [] })
+  expect(await inspectAsvsChecklist(markdown.replace('| V17 |', '| V18 |'), document))
+    .toEqual({ state: 'invalid', awaiting: [] })
+  expect(await inspectAsvsChecklist(markdown.replace('17.3.2 | — |', '17.3.1 | — |'), document))
+    .toEqual({ state: 'invalid', awaiting: [] })
+  const evaluatedPaths = new Set<string>()
+  const candidateLookup = async (target: URL) => {
+    evaluatedPaths.add(target.pathname)
+    if (target.pathname.endsWith('/deploy/docker-compose.yml')) throw new Error('No file at candidate commit')
+  }
+  expect(await inspectAsvsChecklist(markdown, document, candidateLookup)).toEqual({ state: 'invalid', awaiting: [] })
+  expect([...evaluatedPaths].some(path => path.endsWith('/deploy/docker-compose.yml'))).toBe(true)
+
+  const generated = markdown.split('<!-- asvs-level-2:start -->')[1]?.split('<!-- asvs-level-2:end -->')[0] ?? ''
+  const ids = (generated.match(/\b\d+\.\d+\.\d+\b/gu) ?? []).sort((left, right) => left.localeCompare(right, 'en', { numeric: true }))
+  const decisions = status.awaiting.map(id => `| v5.0.0-${id} | Fixture review. [Evidence](../../AGENTS.md) |`).join('\n')
+  const assessed = markdown.replace('## Known open requirements\n', `## Known open requirements\n\n${decisions}\n`)
+  const complete = await updateAsvsChecklist({ requirements: ids.map(id => ({ req_id: `V${id}`, L: '2' })) }, assessed, document)
+  expect(await inspectAsvsChecklist(complete, document)).toEqual({ state: 'passed', awaiting: [] })
 })

@@ -1,8 +1,10 @@
 import { execFileSync } from 'node:child_process'
 import { readFileSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { isAbsolute, join, relative, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { v } from '@oxog/vld'
+import { inspectAsvsChecklist } from '#security/asvs-checklist'
+import type { AsvsAssessment } from '#security/asvs-checklist'
 import { inspectCapacityEvidence } from './capacity-evidence.ts'
 import { inspectHelmBaseline, recheckHelmUpgradeEvidence } from './helm-upgrade-evidence.ts'
 import type { HelmBaselineEvidence } from './helm-upgrade-evidence.ts'
@@ -95,6 +97,7 @@ interface ReadinessInput {
   readonly repository: string
   readonly phase7: string
   readonly phase8: string
+  readonly asvs?: AsvsAssessment
   readonly response: unknown
   readonly desktopSafariReports?: unknown
   readonly nativeIos?: { readonly response?: unknown; readonly report?: unknown; readonly manualRun?: ManualEvidence }
@@ -280,16 +283,17 @@ export function inspectReadiness(input: ReadinessInput) {
     { session: sessionUpgrade?.state === 'passed', documents: documentUpgrade?.state === 'passed',
       secretProjections: secretProjectionEvidence?.state === 'passed', optionalSecretProjections: optionalSecretEvidence?.state === 'passed' })
   const phase7Exit = securityExit(input.phase7)
+  const asvs = input.asvs ?? { state: 'missing', awaiting: [] } as const
   const features = tasks(input.phase8, Array.from({ length: 15 }, (_, index) => 'P8-T' + String(index + 1).padStart(2, '0')))
   const sourceAndCiPassed = ci.state === 'passed' && desktopSafari.state === 'passed' && linuxBrowsers.state === 'passed' &&
     sdk.state === 'passed' && quality.passed &&
     nativeIos.state === 'passed' && pades.state === 'passed' && offlineArchive.state === 'passed' && plugins.state === 'passed' && securityReports.passed &&
-    security?.state === 'passed' && phase7Exit.passed && features.every(task => task.state === 'passed')
+    security?.state === 'passed' && phase7Exit.passed && asvs.state === 'passed' && features.every(task => task.state === 'passed')
   const automatedAcceptancePassed = sourceAndCiPassed && capacity.state === 'passed' && helmUpgrade.state === 'passed'
   const candidateAcceptancePassed = automatedAcceptancePassed && manualAcceptance.passed
   return { candidate, sourceAndCiPassed, automatedAcceptancePassed, manualAcceptance, candidateAcceptancePassed,
     ci, desktopSafari, linuxBrowsers, nativeIos, sdk, quality, capacity, helmUpgrade,
-    pades, offlineArchive, plugins, security, securityReports, phase7Exit, features }
+    pades, offlineArchive, plugins, security, securityReports, phase7Exit, asvs, features }
 }
 
 type ReadinessReport = ReturnType<typeof inspectReadiness>
@@ -357,6 +361,8 @@ export function markdownReport(report: ReadinessReport): string {
     `- ${pluginRun} · ${plugins.state}`,
     ...(catalog?.failed ? [`  - ${catalog.count} packages · kernel ${catalog.kernel}`, ...catalog.failed.map(name => `  - ${name} · failed`)] : []),
     `- Phase 7 security suite · ${report.security?.state ?? 'invalid'}`,
+    `- ASVS Level 2 inventory · ${report.asvs.state}`,
+    ...report.asvs.awaiting.map(id => `  - ASVS ${id} · awaiting assessment`),
     `- Phase 7 exit checklist · ${report.phase7Exit.passed ? 'passed' : 'open'}`,
     ...report.phase7Exit.open.map(label => `  - ${label}`),
     `- Phase 8 feature tasks · ${report.features.length - openFeatures.length}/${report.features.length} passed`,
@@ -400,7 +406,30 @@ function loadManualEvidence(directory: string, selectionFile: string, reportFile
   return selection && { ...selection, report: loadEvidence(join(directory, reportFile)) }
 }
 
-function main(args: readonly string[]) {
+async function checkCandidateAsvs(candidate: string) {
+  const root = new URL('../../', import.meta.url)
+  const path = 'docs/security/asvs.md'
+  const document = new URL(path, root)
+  let contents: string
+  try {
+    contents = execFileSync('git', ['show', `${candidate}:${path}`], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })
+  } catch {
+    return { state: 'missing', awaiting: [] } as const
+  }
+  const confirmed = new Set<string>()
+  return inspectAsvsChecklist(contents, document, async target => {
+    const relativePath = relative(fileURLToPath(root), fileURLToPath(target))
+    if (relativePath === '..' || relativePath.startsWith(`..${sep}`) || isAbsolute(relativePath)) {
+      throw new Error('Evidence outside the candidate tree')
+    }
+    const localPath = relativePath.split(sep).join('/')
+    if (confirmed.has(localPath)) return
+    execFileSync('git', ['cat-file', '-e', `${candidate}:${localPath}`], { stdio: 'ignore' })
+    confirmed.add(localPath)
+  })
+}
+
+async function main(args: readonly string[]) {
   const [sha, repository, runsPath, reportPath, safariDirectory, sdkDirectory, qualityDirectory, pluginDirectory, padesDirectory,
     iosDirectory, securityDirectory, capacityDirectory, helmDirectory, archiveDirectory, pluginRunPath, iosRunPath, manualEvidencePath, extra] = args
   if (!sha || !repository || !runsPath || extra !== undefined) {
@@ -418,6 +447,7 @@ function main(args: readonly string[]) {
   const report = inspectReadiness({
     candidate, repository, response: JSON.parse(readFileSync(runsPath, 'utf8')),
     phase7: spec('phase-7-enterprise.md'), phase8: spec('phase-8-ecosystem.md'),
+    asvs: await checkCandidateAsvs(candidate),
     ...(safariDirectory && { desktopSafariReports: loadDesktopSafari(safariDirectory) }),
     ...(iosDirectory && { nativeIos: {
       response: loadEvidence(join(iosDirectory, 'runs.json')),
@@ -450,4 +480,4 @@ function main(args: readonly string[]) {
   if (!report.candidateAcceptancePassed) process.exitCode = 1
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) main(process.argv.slice(2))
+if (process.argv[1] === fileURLToPath(import.meta.url)) await main(process.argv.slice(2))

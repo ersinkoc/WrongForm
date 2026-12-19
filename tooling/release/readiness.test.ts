@@ -192,13 +192,15 @@ const audit = (workflow_runs: unknown[] = [run], security = phase7, features = p
   capacityEvidence?: { readonly runId: number; readonly run: unknown; readonly report?: unknown },
   helmUpgradeEvidence?: Parameters<typeof inspectReadiness>[0]['helmUpgradeEvidence'],
   archiveEvidence: Parameters<typeof inspectReadiness>[0]['offlineArchiveEvidence'] = offlineArchiveEvidence,
-  manualEvidence?: unknown) =>
+  manualEvidence?: unknown,
+  asvs: Parameters<typeof inspectReadiness>[0]['asvs'] = { state: 'passed', awaiting: [] }) =>
   inspectReadiness({ candidate, repository,
   phase7: security, phase8: features, response: { workflow_runs }, desktopSafariReports, sdkDirectory: sdk, qualityDirectory: quality,
   pluginEvidence: { directory: plugins, inventory: pluginInventory }, padesDirectory: pades, nativeIos, candidateSecurityReports,
     ...(capacityEvidence && { capacityEvidence }), ...(helmUpgradeEvidence && { helmUpgradeEvidence }),
     ...(archiveEvidence && { offlineArchiveEvidence: archiveEvidence }),
     ...(manualEvidence !== undefined && { manualEvidence }),
+    ...(asvs && { asvs }),
   })
 
 describe('release candidate readiness', () => {
@@ -1010,6 +1012,22 @@ describe('release candidate readiness', () => {
       { id: 'P8-T06', state: 'open' }, { id: 'P8-T10', state: 'approval' },
     ])
     expect(markdownReport(report)).toContain('P8-T10')
+  })
+
+  it('requires a valid assessed ASVS inventory even when the phase exit checkbox passes', () => {
+    for (const asvs of [
+      { state: 'missing', awaiting: [] },
+      { state: 'invalid', awaiting: [] },
+      { state: 'open', awaiting: ['1.2.4', '15.3.5'] },
+    ] as const) {
+      const report = audit([run], phase7, phase8, reports, sdkDirectory, qualityDirectory, pluginDirectory, padesDirectory,
+        iosEvidence, prepareSecurityFixture(), undefined, undefined, offlineArchiveEvidence, undefined, asvs)
+      expect(report.phase7Exit.passed).toBe(true)
+      expect(report.sourceAndCiPassed).toBe(false)
+      expect(report.asvs).toEqual(asvs)
+      expect(markdownReport(report)).toContain(`ASVS Level 2 inventory · ${asvs.state}`)
+      for (const id of asvs.awaiting) expect(markdownReport(report)).toContain(`ASVS ${id} · awaiting assessment`)
+    }
   })
 
   it('fails closed for missing or duplicate task markers and a missing exit section', () => {
