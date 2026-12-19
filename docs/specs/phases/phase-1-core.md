@@ -1682,6 +1682,15 @@ Sayaçlar aynı milisaniyede kabul edilen istekleri aynı satırda birleştirir.
 - Kabul kriterleri: Kaynak doğrulaması ve genel PostgreSQL parçaları testlerden önce imzalı arşivden PDF inceleme araçlarını kurar. Editör parçaları mevcut kurulumuyla çalışır.
 - Doğrulama: GitHub kaynak işi `pdftotext` eksikliğini gösterdi. Ortak eylemin çağrıları `actionlint` ile denetlendi. Pano PDF metin testi mevcut Poppler ile geçti.
 
+### P1-T25i — Geliştirme Compose kurulumunda kalıcı PostgreSQL dinleyicisini bekle
+
+- [x] Durum
+- Bağımlılık: P1-T25e, P1-T25g
+- Referans: `02 §9`, ADR 0112, ADR 1607
+- Dosyalar: `docker-compose.dev.yml`, faz kanıtı
+- Kabul kriterleri: Temiz disk biriminde geçici başlatma sunucusu açıkken Compose sağlıklı duruma geçmez. Kalıcı TCP dinleyicisi açıldığında hem temiz hem korunmuş disk biriminde veritabanı hazırlığı çalışır. Yerel bağlanma adresi ve veritabanı ayarları korunur.
+- Doğrulama: GitHub editör işi PostgreSQL hazırlığında kapanış hatası verdi. Gecikmeli başlangıç betiğiyle eski Compose denetimi Unix soketi açık ve TCP kapalıyken sağlıklı oldu. Düzeltilen denetim TCP'yi bekledi. Çekirdek migration ve tenant izolasyonu hazırlığı temiz birimde ve aynı birimle konteyner yeniden kurulduğunda geçti. [GitHub editör işi](https://github.com/ersinkoc/WrongForm/actions/runs/50425944424/job/155590275272)
+
 ## 4. Çıkış kapısı
 
 - [x] `pnpm verify` ve tüm E2E testleri yeşil; kapsam eşikleri sağlanıyor (`22e79dc` yerel provası, P1-T25).
