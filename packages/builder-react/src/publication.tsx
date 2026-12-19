@@ -30,6 +30,7 @@ export function Publication({ publish, rev, disabled, nodes, retention, label, l
   const [notes, setNotes] = useState('')
   const attempt = useRef<{ readonly key: string; readonly rev: number; readonly notes: string } | null>(null)
   const request = useRef<AbortController | null>(null)
+  const retainOutcome = useRef(false)
   const destination = useRef<NodeId | null>(null)
   const confirmation = useRef<HTMLParagraphElement>(null)
   const stale = state.kind === 'stale' || (draftRev !== rev && state.kind !== 'retry')
@@ -74,13 +75,27 @@ export function Publication({ publish, rev, disabled, nodes, retention, label, l
   }
 
   return <Dialog.Root onOpenChange={open => {
-    if (!open || running || state.kind === 'retry') return
+    if (!open) {
+      retainOutcome.current = running
+      return
+    }
+    if (running || state.kind === 'retry') return
+    if (retainOutcome.current) {
+      retainOutcome.current = false
+      return
+    }
     setDraftRev(rev)
     if (state.kind === 'published') { setNotes(''); attempt.current = null }
     setState({ kind: 'ready' })
   }}>
     <Dialog.Trigger asChild><Button disabled={disabled}>{t('builder.publish')}</Button></Dialog.Trigger>
     <Dialog.Content className={styles.drawer} portalContainer={document.body} aria-describedby={undefined}
+      onOpenAutoFocus={event => {
+        if (state.kind === 'published' && confirmation.current) {
+          event.preventDefault()
+          confirmation.current.focus()
+        }
+      }}
       onCloseAutoFocus={event => {
         const id = destination.current
         destination.current = null

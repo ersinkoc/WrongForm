@@ -265,6 +265,7 @@ interface BuilderStore {
 - Builder kataloğu alan ve validator şemalarını JSON Schema olarak, fonksiyonların çağrı adlarını ve imzalarını, eklenti blokları ile tenant bloklarının güncel sürümlerini veri olarak döndürür.
 - Yayın akışı (`forms.publish`): form satırı kilitlenir → tenant registry'siyle `analyzeForm` + tip `check`'leri + `form.beforePublish` hook'u → hata varsa `422` ve sorun listesi → `form_versions` satırı (`version = max + 1`, `schema`, `schema_hash = sha256(canonicalJson(schema))`, `plugin_lock`) → `forms.current_version_id`, `status = 'published'` → `form.published` event'i.
 - Yayın yetkili kullanıcı düzenleyiciden kayıtlı revizyonu notla birlikte yayımlayabilir. Yanıt kesilirse aynı yayın isteği aynı anahtarla tekrarlanır. Hatalar alan konumuyla, başarı yeni sürüm numarasıyla gösterilir. Açık yayın dialogunda odak yeni sürüm bildirimine geçer. Paylaşım yetkisi varsa Tab paylaşım bağlantısına ilerler. Bkz. [ADR 0169](../../adr/0169-publish-from-form-editor.md).
+- Yayın isteği beklerken pencere kapatılırsa yeniden açıldığında o denemenin sonucu gösterilir. Başarı bildirimi odağı alır ve izin varsa paylaşım bağlantısı görünür. Sonuç kapatıldıktan sonra bir sonraki açılış yeni bir yayın denemesi sunar. [ADR 1627](../../adr/1627-keep-publication-results-until-reviewed.md)
 - Form ayrıntıları yayımlanmış sürümleri tarih ve notla, en yeniden başlayarak listeler. Güncel sürüm işaretlenir. Sürüm ayrıntısı kayıtlı şema özetini ve eklenti kilidini okur. Bkz. [ADR 0170](../../adr/0170-visible-form-version-history.md).
 - `plugin_lock`: açıkça belirtilen eklentiler ile alan, doğrulayıcı ve ifade katkılarının etkin sürümlerini, kurulum bağımlılıklarıyla beraber içerir. Açık sürüm aralıkları kurulu sürümle karşılaştırılır. Bkz. [ADR 0168](../../adr/0168-atomic-form-publication.md).
 - Diff (`builder-core/src/diff.ts`): node id'sine göre eklenen/silinen/değişen (değişen yollar listesiyle)/taşınan; sayfalar ve ayarlar için de. UI: versiyon seçici, değişiklik listesi, iki önizlemeyi yan yana gösterme.
@@ -1623,6 +1624,15 @@ Düzenleme yetkisi olan kullanıcı doldurma ayarlarında otomatik kayıt, e-pos
 - Kabul kriterleri: Yalnız yetkili form ekranında yayın eylemi görünür. Sunucu yayınlayıp yanıt kaybolursa tekrar aynı sürümü gösterir. Hatalı taslakta ilgili alan gösterilir ve yeni sürüm oluşmaz. Başarılı yayından sonra klavye odağı sürüm bildirimine geçer. Paylaşım yetkisi varsa Tab paylaşım bağlantısına ulaşır. Escape odağı yayın düğmesine döndürür.
 - Doğrulama: Vite ve üretim Chromium senaryolarında gerçek yayın yanıtı kesildi, tekrar aynı sürümü döndürdü. Sorunlu alan odağı, çalışma alanı yetkisi ve 390 piksel mobil düzen sınandı. 12 hedef test ve `pnpm verify --maxWorkers=2` ile 1.432 test geçti. Yerel denetim `@oxog/strkit@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
 - Klavye doğrulaması: Vite ve üretim dağıtımında dört Chromium senaryosu yayın bildirimini, yetkiye bağlı paylaşımı ve Escape ile yayın düğmesine dönüşü sınadı. Genel doğrulamada 3.025 test geçti.
+
+### P2-T13c1 — Arka planda tamamlanan yayın sonucunu göster
+
+- [x] Durum
+- Bağımlılık: P2-T13c
+- Referans: §2.10, ADR 0169, ADR 1627
+- Dosyalar: düzenleyicinin yayın penceresi ve Chromium sınaması
+- Kabul kriterleri: Pencere istek beklerken kapatılabilir. Sonraki açılış yeni istek göndermeden sürümü veya alan denetimi sonucunu gösterir. Başarıda klavye odağı bildirime geçer ve izinli paylaşım bağlantısına ulaşılır. Başarı bildirimi kapatıldıktan sonra yeni açılışta boş notla yayın yapılabilir.
+- Doğrulama: Düzeltme öncesi Chromium yeniden açılan pencerede yayın sonucunu bulamadı. Düzeltme sonrası 390 pikselde sonuç ve klavye odağı korundu. Paketlenmiş yönetim ve PostgreSQL provasında geciken 201 yanıtı sonrasında yalnız bir sürüm kaydedildi. Paylaşım penceresi klavyeyle açıldı.
 
 ### P2-T13d — Yayımlanmış sürümleri listele ve oku
 - [x] Durum
