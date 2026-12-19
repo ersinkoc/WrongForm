@@ -4,6 +4,7 @@ import { writeFile } from 'node:fs/promises'
 import { chromium, expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
 import axe from 'axe-core'
+import { ciApplicationArchive } from './ci-application-archive.ts'
 import { withCompanyEditor } from './company-editor.e2e.ts'
 import { companyApplication, companyApplicationTitle } from './company-form.fixture.ts'
 import { withCompanyInstallation } from './company-installation.e2e.ts'
@@ -12,6 +13,7 @@ const [report] = process.argv.slice(2)
 const image = process.env.WRONGFORM_IMAGE
 if (!report || !image) throw new Error('Provide a report path and set WRONGFORM_IMAGE to a local production image.')
 const imageId = execFileSync('docker', ['image', 'inspect', '--format', '{{.Id}}', '--', image], { encoding: 'utf8' }).trim()
+const applicationArchive = ciApplicationArchive(imageId)
 const browser = await chromium.launch()
 const widths = [1440, 390] as const
 const reflowWidth = 320
@@ -21,7 +23,7 @@ const results: { placement: string; stage: Stage; width: number; violations: { r
 const keyboard: { placement: string; width: number; returnedFocus: boolean }[] = []
 const reflow: { placement: string; stage: Stage; viewportWidth: number; clientWidth: number; scrollWidth: number }[] = []
 const source = { headSha: process.env.GITHUB_SHA, ciRunId: process.env.GITHUB_RUN_ID && Number(process.env.GITHUB_RUN_ID) }
-const writeReport = () => writeFile(report, JSON.stringify({ ...source, imageId, browser: browser.version(), axe: axe.version, tags,
+const writeReport = () => writeFile(report, JSON.stringify({ ...source, imageId, applicationArchive, browser: browser.version(), axe: axe.version, tags,
   results, keyboard, reflow }, null, 2) + '\n')
 
 async function audit(placement: string, stage: Stage, page: Page) {

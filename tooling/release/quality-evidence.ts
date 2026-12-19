@@ -13,6 +13,17 @@ export const applicationArchiveProof = v.strictObject({
 })
 export type ApplicationArchiveProof = v.infer<typeof applicationArchiveProof>
 
+export function matchesApplicationArchive(
+  { imageId, applicationArchive }: { readonly imageId: string; readonly applicationArchive?: ApplicationArchiveProof | undefined },
+  expected: ApplicationArchiveProof,
+  candidate: string,
+  runId: number | undefined,
+): boolean {
+  return applicationArchive !== undefined &&
+    applicationArchive.archiveSha256 === expected.archiveSha256 && applicationArchive.preparedImageId === expected.preparedImageId &&
+    applicationArchive.loadedImageId === imageId && applicationArchive.headSha === candidate && applicationArchive.ciRunId === runId
+}
+
 const imagePair = v.object({ application: digest, renderer: digest })
 const duration = v.number().positive().max(Number.MAX_VALUE)
 const samples = (count: number) => v.array(duration).min(count).max(count)
@@ -47,7 +58,8 @@ const placement = v.enum(['shared', 'assigned'])
 const tags = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22a', 'wcag22aa'] as const
 const accessibilityStage = v.enum(['sign-in', 'organization-confirmation', 'forms', 'editor', 'respondent', 'verification-dialog'])
 const accessibilityReport = v.object({
-  imageId: digest, tags: v.array(v.enum(tags)).min(tags.length).max(tags.length),
+  imageId: digest, applicationArchive: applicationArchiveProof.exactOptional(),
+  tags: v.array(v.enum(tags)).min(tags.length).max(tags.length),
   results: v.array(v.object({
     placement, stage: accessibilityStage,
     width: v.union([v.literal(390), v.literal(1440)]), violations: v.array(v.unknown()),
@@ -78,15 +90,17 @@ function percentile(values: readonly number[], proportion: number) {
   return values.toSorted((a, b) => a - b)[Math.ceil(values.length * proportion) - 1]
 }
 
-function measurement(passed: boolean, metrics: Readonly<Record<string, number>>, images?: QualityCheck['images']): QualityCheck {
-  return { state: passed ? 'passed' : 'failed', metrics, ...(images && { images }) }
+function measurement(passed: boolean, metrics: Readonly<Record<string, number>>, images?: QualityCheck['images'],
+  applicationArchive?: ApplicationArchiveProof): QualityCheck {
+  return { state: passed ? 'passed' : 'failed', metrics, ...(images && { images }), ...(applicationArchive && { applicationArchive }) }
 }
 
 export function verifyQualityEvidence(directory: string | undefined, candidate: string, runId: number | undefined,
-  { requireReflow = false, requirePackagedSigning = false, requireSubmissionCohort = false }: {
+  { requireReflow = false, requirePackagedSigning = false, requireSubmissionCohort = false, requireAccessibilityArchive = false }: {
     readonly requireReflow?: boolean
     readonly requirePackagedSigning?: boolean
     readonly requireSubmissionCohort?: boolean
+    readonly requireAccessibilityArchive?: boolean
   } = {}) {
   function check<T>(file: string, schema: { parse(input: unknown): T }, verify: (report: T) => QualityCheck): QualityCheck {
     if (!directory) return { state: 'missing' }
@@ -125,10 +139,8 @@ export function verifyQualityEvidence(directory: string | undefined, candidate: 
     pdf: check('wrongform-automatic-pdf-latency', pdfReport, report => {
       if (percentile(report.samplesMs, 0.95) !== report.p95Ms) return { state: 'invalid' }
       if (requirePackagedSigning && !report.signing) return { state: 'invalid' }
-      return {
-        ...measurement(report.p95Ms < 3000, { p95Ms: report.p95Ms, ...(report.signing && { signedDocuments: 1 }) }, report.images),
-        ...(report.applicationArchive && { applicationArchive: report.applicationArchive }),
-      }
+      return measurement(report.p95Ms < 3000, { p95Ms: report.p95Ms, ...(report.signing && { signedDocuments: 1 }) },
+        report.images, report.applicationArchive)
     }),
     accessibility: check('wrongform-packaged-accessibility', accessibilityReport, report => {
       const scenarios = new Set(report.results.map(({ placement, stage, width }) => `${placement}/${stage}/${width}`))
@@ -139,12 +151,13 @@ export function verifyQualityEvidence(directory: string | undefined, candidate: 
       const metrics = { scenarios: scenarios.size, violations }
       const keyboardPassed = report.keyboard.every(entry => entry.returnedFocus)
       const image = { application: report.imageId }
-      if (!report.reflow) return requireReflow ? { state: 'invalid' } : measurement(violations === 0 && keyboardPassed, metrics, image)
+      if (!report.reflow) return requireReflow ? { state: 'invalid' }
+        : measurement(violations === 0 && keyboardPassed, metrics, image, report.applicationArchive)
       const reflowScenarios = new Set(report.reflow.map(({ placement, stage }) => `${placement}/${stage}`)).size
       if (reflowScenarios !== 12 || report.reflow.some(result => result.scrollWidth < result.clientWidth)) return { state: 'invalid' }
       const reflowOverflows = report.reflow.filter(result => result.scrollWidth > result.clientWidth).length
       return measurement(violations === 0 && keyboardPassed && reflowOverflows === 0,
-        { ...metrics, reflowScenarios, reflowOverflows }, image)
+        { ...metrics, reflowScenarios, reflowOverflows }, image, report.applicationArchive)
     }),
     localization: check('wrongform-packaged-localization', localizationReport, report => {
       if (new Set(report.admin.locales).size !== 2 || new Set(report.forms.map(form => form.locale)).size !== 2) return { state: 'invalid' }
@@ -152,9 +165,15 @@ export function verifyQualityEvidence(directory: string | undefined, candidate: 
         { adminLocales: report.admin.locales.length, rtlLocales: report.forms.length }, report.images)
     }),
   }
-  const { images } = checks.pdf
-  if (images && checks.accessibility.images && images.application !== checks.accessibility.images.application) {
-    checks.accessibility = { ...checks.accessibility, state: 'mismatch' }
+  const { images, applicationArchive: pdfArchive } = checks.pdf
+  const { images: accessibilityImages, applicationArchive: accessibilityArchive } = checks.accessibility
+  if (images && accessibilityImages) {
+    const sameApplication = requireAccessibilityArchive || accessibilityArchive !== undefined
+      ? pdfArchive !== undefined &&
+        matchesApplicationArchive({ imageId: images.application, applicationArchive: pdfArchive }, pdfArchive, candidate, runId) &&
+        matchesApplicationArchive({ imageId: accessibilityImages.application, applicationArchive: accessibilityArchive }, pdfArchive, candidate, runId)
+      : images.application === accessibilityImages.application
+    if (!sameApplication) checks.accessibility = { ...checks.accessibility, state: 'mismatch' }
   }
   if (images && checks.localization.images &&
     (images.application !== checks.localization.images.application || images.renderer !== checks.localization.images.renderer)) {

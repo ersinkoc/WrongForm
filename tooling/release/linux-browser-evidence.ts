@@ -1,5 +1,5 @@
 import { v } from '@oxog/vld'
-import { applicationArchiveProof } from './quality-evidence.ts'
+import { applicationArchiveProof, matchesApplicationArchive } from './quality-evidence.ts'
 import type { ApplicationArchiveProof } from './quality-evidence.ts'
 
 const matrixBrowsers = ['chrome-current', 'chrome-previous', 'edge-current', 'edge-previous', 'firefox', 'webkit'] as const
@@ -42,9 +42,7 @@ export function verifyLinuxBrowserEvidence(matrix: unknown, nativeFirefox: unkno
     { imageId: applicationImage, applicationArchive: pdf.applicationArchive }]
   if (requireArchive || reports.some(report => report.applicationArchive !== undefined)) {
     const expected = pdf.applicationArchive
-    if (!expected || !reports.every(({ imageId, applicationArchive }) => applicationArchive &&
-      applicationArchive.archiveSha256 === expected.archiveSha256 && applicationArchive.preparedImageId === expected.preparedImageId &&
-      applicationArchive.loadedImageId === imageId && applicationArchive.headSha === candidate && applicationArchive.ciRunId === runId)) {
+    if (!expected || !reports.every(report => matchesApplicationArchive(report, expected, candidate, runId))) {
       return { state: 'mismatch' as const }
     }
   } else if (reports.some(report => report.imageId !== applicationImage)) {

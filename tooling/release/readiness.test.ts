@@ -834,6 +834,39 @@ describe('release candidate readiness', () => {
     expect(incomplete.quality.checks).toMatchObject({ accessibility: { state: 'invalid' }, localization: { state: 'failed' } })
   })
 
+  it('binds accessibility and PDF across runners to the same verified CI archive', () => {
+    const pdfArchive = {
+      headSha: candidate, ciRunId: run.id, archiveSha256: 'a'.repeat(64),
+      preparedImageId: images.application, loadedImageId: images.application,
+    }
+    const otherImage = 'sha256:' + 'c'.repeat(64)
+    const accessibilityArchive = { ...pdfArchive, loadedImageId: otherImage }
+    const currentFeatures = phase8 + '\n\n### P8-T16at — Accessibility archive\n- [x] Durum\n'
+    function inspect(name: string, accessibility: object, pdf: object = { applicationArchive: pdfArchive }, features = currentFeatures) {
+      const directory = join(temporary, name)
+      prepareQualityFixture(directory, { 'wrongform-packaged-accessibility': accessibility, 'wrongform-automatic-pdf-latency': pdf })
+      return audit([run], phase7, features, reports, sdkDirectory, directory).quality.checks.accessibility.state
+    }
+    expect(inspect('accessibility-archive-portable', { imageId: otherImage, applicationArchive: accessibilityArchive })).toBe('passed')
+    expect(inspect('accessibility-archive-legacy', {}, { applicationArchive: pdfArchive }, phase8)).toBe('passed')
+    expect(inspect('accessibility-archive-missing', {})).toBe('mismatch')
+    expect(inspect('accessibility-archive-pdf-missing', { applicationArchive: pdfArchive }, {})).toBe('mismatch')
+    expect(inspect('accessibility-archive-pdf-image', { applicationArchive: pdfArchive }, {
+      applicationArchive: { ...pdfArchive, loadedImageId: otherImage },
+    })).toBe('mismatch')
+    for (const [name, changed] of Object.entries({
+      digest: { archiveSha256: 'd'.repeat(64) },
+      preparedImage: { preparedImageId: otherImage },
+      localImage: { loadedImageId: images.application },
+      candidate: { headSha: 'e'.repeat(40) },
+      run: { ciRunId: run.id + 1 },
+    })) {
+      expect(inspect('accessibility-archive-' + name, {
+        imageId: otherImage, applicationArchive: { ...accessibilityArchive, ...changed },
+      })).toBe('mismatch')
+    }
+  })
+
   it('checks complete and consistent 320-pixel measurements in packaged accessibility reports', () => {
     const accessibility = qualityFixtures['wrongform-packaged-accessibility']
     const reflow = accessibility.results.filter(result => result.width === 390).map(({ placement, stage }) =>
