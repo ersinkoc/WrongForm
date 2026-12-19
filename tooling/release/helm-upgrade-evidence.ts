@@ -5,9 +5,10 @@ import { v } from '@oxog/vld'
 const digest = v.string().regex(/^sha256:[0-9a-f]{64}$/u)
 const reference = v.string().regex(/^[^\s@]+@sha256:[0-9a-f]{64}$/u)
 const commit = v.string().regex(/^[0-9a-f]{40}$/u)
-const expectedImages = v.strictObject({ previous: reference, candidate: reference, commit, renderer: reference.exactOptional() })
+const rendererTls = v.literal(true).exactOptional()
+const expectedImages = v.strictObject({ previous: reference, candidate: reference, commit, renderer: reference.exactOptional(), rendererTls })
 const verifiedImages = v.object({ state: v.literal('passed'), previous: reference, candidate: reference, revision: commit,
-  documents: v.object({ renderer: reference }).exactOptional() })
+  documents: v.object({ renderer: reference, rendererTls }).exactOptional() })
 const baselineTag = v.string().regex(/^v?0\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$/u)
 const baselineRelease = v.object({
   requestedTag: baselineTag, tag_name: baselineTag, draft: v.literal(false),
@@ -34,7 +35,7 @@ const evidence = v.strictObject({
     responseAcceptedAfterUpgrade: v.boolean(), responseNumbers: v.array(count),
     managementSessionRetained: v.boolean().exactOptional(), passwordLoginAfterUpgrade: v.boolean().exactOptional() }),
   documents: v.strictObject({ anonymousDenied: v.boolean(), draftPreview: v.boolean(), queuedPdf: v.boolean(), renderer: image,
-    rendererPod: identifier.exactOptional() }).exactOptional(),
+    rendererPod: identifier.exactOptional(), rendererTls }).exactOptional(),
   secretProjections: secretProjections.exactOptional(),
 })
 
@@ -76,6 +77,7 @@ export function inspectHelmUpgradeEvidence(input: unknown, expected: v.infer<typ
   const invalid = { state: 'invalid' as const }
   if (!parsed.success) return invalid
   const { previous, candidate, previousPods, candidatePods, samples, coreMigrations, data, platform, documents, secretProjections } = parsed.data
+  if (documents?.rendererTls && !secretProjections) return invalid
   if (new Set([...previousPods, ...candidatePods].map(pod => pod.name)).size !== 6 || new Set(samples.map(sample => sample.path)).size !== 2 ||
     samples.some(sample => sample.attemptsDuringUpgrade > sample.attempts || sample.errors > sample.attempts ||
       (sample.errors === 0) !== (sample.firstError === null)) ||
@@ -92,7 +94,8 @@ export function inspectHelmUpgradeEvidence(input: unknown, expected: v.infer<typ
     configurationDigest: candidate.configurationDigest, platform, coreMigrations, data,
     ...(secretProjections && { secretProjections }),
     ...(documents && { documents: { renderer: documents.renderer.image, configurationDigest: documents.renderer.configurationDigest,
-      anonymousDenied: documents.anonymousDenied, draftPreview: documents.draftPreview, queuedPdf: documents.queuedPdf } }),
+      anonymousDenied: documents.anonymousDenied, draftPreview: documents.draftPreview, queuedPdf: documents.queuedPdf,
+      ...(documents.rendererTls && { rendererTls: documents.rendererTls }) } }),
     samples: samples.map(({ path, attempts, attemptsDuringUpgrade, errors }) => ({ path, attempts, attemptsDuringUpgrade, errors })) }
   if (samples.some(sample => sample.attemptsDuringUpgrade < 10 || sample.errors !== 0) ||
     !data.publicationRetained || !data.originalResponseRetained || !data.responseAcceptedAfterUpgrade ||
@@ -104,6 +107,8 @@ export function inspectHelmUpgradeEvidence(input: unknown, expected: v.infer<typ
   if (previous.id === candidate.id || previous.runtimeId === candidate.runtimeId ||
     wanted.previous.split('@')[1] === wanted.candidate.split('@')[1]) return invalid
   if (wanted.renderer && !documents) return { ...measurement, state: 'missing' as const }
+  if (wanted.rendererTls && !documents?.rendererTls) return { ...measurement, state: 'missing' as const }
+  if (documents?.rendererTls && !wanted.rendererTls) return { ...measurement, state: 'mismatch' as const }
   if (documents) {
     const { renderer } = documents
     if (!documents.anonymousDenied || !documents.draftPreview || !documents.queuedPdf) return { ...measurement, state: 'failed' as const }
@@ -119,16 +124,21 @@ export function recheckHelmUpgradeEvidence(input: unknown, verification: unknown
   if (!selected.success) return { state: 'invalid' as const }
   const { previous, candidate, revision, documents } = selected.data
   if (revision !== expectedCommit) return { state: 'mismatch' as const }
-  return inspectHelmUpgradeEvidence(input, { previous, candidate, commit: expectedCommit, ...(documents && { renderer: documents.renderer }) })
+  return inspectHelmUpgradeEvidence(input, { previous, candidate, commit: expectedCommit,
+    ...(documents && { renderer: documents.renderer, ...(documents.rendererTls && { rendererTls: documents.rendererTls }) }) })
 }
 
 if (import.meta.main) {
   const [file, previous, candidate, revision, renderer, ...extra] = process.argv.slice(2)
+  const tls = process.env.WRONGFORM_HELM_RENDERER_TLS || 'false'
   if (!file || !previous || !candidate || !revision || extra.length) {
     throw new Error('Usage: node tooling/release/helm-upgrade-evidence.ts REPORT_JSON PREVIOUS_DIGEST CANDIDATE_DIGEST CANDIDATE_COMMIT [RENDERER_DIGEST]')
   }
+  if (!['true', 'false'].includes(tls) || (tls === 'true' && !renderer)) {
+    throw new Error('WRONGFORM_HELM_RENDERER_TLS must be false, or true with a renderer digest')
+  }
   const result = inspectHelmUpgradeEvidence(JSON.parse(readFileSync(file, 'utf8')), {
-    previous, candidate, commit: revision, ...(renderer && { renderer }),
+    previous, candidate, commit: revision, ...(renderer && { renderer }), ...(tls === 'true' && { rendererTls: true }),
   })
   process.stdout.write(JSON.stringify(result, null, 2) + '\n')
   if (result.state !== 'passed') process.exitCode = 1

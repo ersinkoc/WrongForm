@@ -73,3 +73,37 @@ test('requires the renderer token on the worker and renderer only', () => {
   renderer.spec.volumes.push(worker.spec.volumes[1])
   expect(() => verifyRolloutSecrets(pods, installation, true)).toThrow(/Unexpected renderer Secret access/u)
 })
+
+test('requires scoped renderer TLS mounts and the worker HTTPS origin', () => {
+  const pods = fixture(true)
+  const [api, , worker, renderer] = pods.items
+  function project(pod, name, secretName, mountPath, keys) {
+    pod.spec.volumes.push({ name, secret: { secretName, defaultMode: 0o440, items: keys.map(key => ({ key, path: key })) } })
+    pod.spec.containers[0].volumeMounts.push({ name, mountPath, readOnly: true })
+  }
+  for (const pod of [worker, renderer]) {
+    project(pod, 'renderer-trust', 'wrongform-renderer-ca', '/run/wrongform-renderer-trust', ['ca.crt'])
+  }
+  project(renderer, 'renderer-certificate', 'wrongform-renderer-tls', '/run/wrongform-renderer-tls', ['tls.crt', 'tls.key'])
+  worker.spec.containers[0].env = [
+    { name: 'WRONGFORM_PDF_RENDERER_ORIGIN', value: 'https://renderer:3000' },
+    { name: 'WRONGFORM_PDF_RENDERER_CA_FILE', value: '/run/wrongform-renderer-trust/ca.crt' },
+  ]
+  renderer.spec.containers[0].env = [
+    { name: 'WRONGFORM_RENDERER_TLS_CERT_FILE', value: '/run/wrongform-renderer-tls/tls.crt' },
+    { name: 'WRONGFORM_RENDERER_TLS_KEY_FILE', value: '/run/wrongform-renderer-tls/tls.key' },
+  ]
+  expect(verifyRolloutSecrets(pods, installation, true, true)).toHaveLength(4)
+  const [origin, ca] = worker.spec.containers[0].env
+  origin.value = 'http://renderer:3000'
+  expect(() => verifyRolloutSecrets(pods, installation, true, true)).toThrow(/Unexpected worker Secret access/u)
+  origin.value = 'https://renderer:3000'
+  worker.spec.containers[0].env = [origin]
+  expect(() => verifyRolloutSecrets(pods, installation, true, true)).toThrow(/Unexpected worker Secret access/u)
+  worker.spec.containers[0].env.push(ca)
+  api.spec.volumes.push(renderer.spec.volumes.at(-1))
+  expect(() => verifyRolloutSecrets(pods, installation, true, true)).toThrow(/Unexpected API Secret access/u)
+  api.spec.volumes.pop()
+  worker.spec.volumes.push(renderer.spec.volumes.at(-1))
+  expect(() => verifyRolloutSecrets(pods, installation, true, true)).toThrow(/Unexpected worker Secret access/u)
+})

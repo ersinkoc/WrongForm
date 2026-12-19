@@ -15,6 +15,10 @@ on:
         description: Candidate renderer image by registry digest for the split document rehearsal
         type: string
         required: false
+      renderer_tls:
+        description: Use verified HTTPS for the private renderer connection
+        type: boolean
+        default: false
       candidate:
         description: Full commit SHA from main history (leave empty for the current main commit)
         type: string
@@ -56,6 +60,7 @@ jobs:
           PREVIOUS_IMAGE: ${{ inputs.previous_image }}
           CANDIDATE_IMAGE: ${{ inputs.candidate_image }}
           RENDERER_IMAGE: ${{ inputs.renderer_image }}
+          WRONGFORM_HELM_RENDERER_TLS: ${{ inputs.renderer_tls }}
         run: |
           bash "$RUNNER_TEMP/rehearse-helm-upgrade.sh" "$PREVIOUS_IMAGE" "$CANDIDATE_IMAGE" \
             "$RUNNER_TEMP/wrongform-helm-upgrade" "$RENDERER_IMAGE" | tee -a "$GITHUB_STEP_SUMMARY"

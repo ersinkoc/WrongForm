@@ -10,6 +10,12 @@ cluster=$1
 previous=$2
 candidate=$3
 renderer=${4:-}
+renderer_tls=${WRONGFORM_HELM_RENDERER_TLS:-false}
+case "$renderer_tls" in
+  true) [ -n "$renderer" ] || { echo 'Renderer TLS requires a renderer image.' >&2; exit 2; } ;;
+  false) ;;
+  *) echo 'WRONGFORM_HELM_RENDERER_TLS must be true or false.' >&2; exit 2 ;;
+esac
 postgres=postgres:19-alpine
 root=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 namespace="wrongform-upgrade-$(date +%s)-$$"
@@ -185,6 +191,17 @@ test -n "$previous_runtime_id"
 for file in config.json installation-url; do
   kube exec bootstrap -- cat "/var/lib/wrongform/$file" > "$state/$file"
 done
+if [ "$renderer_tls" = true ]; then
+  openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -noenc -subj '/CN=WrongForm Helm renderer fixture CA' \
+    -keyout "$state/renderer-ca.key" -out "$state/renderer-ca.crt" -days 1 >&2
+  openssl req -new -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -noenc -subj '/CN=renderer' \
+    -keyout "$state/renderer.key" -out "$state/renderer.csr" >&2
+  printf '%s\n' 'subjectAltName=DNS:renderer' 'extendedKeyUsage=serverAuth' > "$state/renderer.extensions"
+  openssl x509 -req -in "$state/renderer.csr" -CA "$state/renderer-ca.crt" -CAkey "$state/renderer-ca.key" \
+    -CAcreateserial -extfile "$state/renderer.extensions" -out "$state/renderer.crt" -days 1 >&2
+  kube create secret generic wrongform-renderer-ca --from-file=ca.crt="$state/renderer-ca.crt" >&2
+  kube create secret tls wrongform-renderer-tls --cert="$state/renderer.crt" --key="$state/renderer.key" >&2
+fi
 if [ "$pdf_enabled" = true ]; then
   jq '.storage.localRoot = "/var/lib/wrongform-files"' "$state/config.json" > "$state/document-config.json"
   mv -- "$state/document-config.json" "$state/config.json"
@@ -215,6 +232,7 @@ rollout() {
   fi
   if [ "$pdf_enabled" = true ] && [ "$image" = "$candidate_loaded" ]; then
     set -- "$@" --set renderer.enabled=true --set-string "renderer.image=$renderer_loaded"
+    if [ "$renderer_tls" = true ]; then set -- "$@" --set renderer.tls.enabled=true; fi
   else
     set -- "$@" --wait
   fi
@@ -234,7 +252,7 @@ pod_selector='app.kubernetes.io/instance=wrongform,app.kubernetes.io/component i
 
 verify_rollout_secrets() {
   kube get pods -l 'app.kubernetes.io/instance=wrongform,app.kubernetes.io/component in (api,worker,renderer)' -o json |
-    node "$root/check-rollout-secrets.mjs" "$1" "$2"
+    node "$root/check-rollout-secrets.mjs" "$@"
 }
 
 describe_rollout_pods() {
@@ -330,7 +348,7 @@ describe_rollout_pods "$candidate_loaded" "$candidate_runtime_id" > "$state/cand
 if [ "$pdf_enabled" = true ]; then
   kube wait --for=create pod -l 'app.kubernetes.io/instance=wrongform,app.kubernetes.io/component=renderer' --timeout=45s >&2
 fi
-verify_rollout_secrets wrongform-candidate-installation "$pdf_enabled" > "$state/candidate-secret-pods.json"
+verify_rollout_secrets wrongform-candidate-installation "$pdf_enabled" "$renderer_tls" > "$state/candidate-secret-pods.json"
 
 kube exec upgrade-probe -- touch /tmp/upgrade-finished
 probe_timeout=45s
@@ -352,8 +370,9 @@ if [ "$pdf_enabled" = true ]; then
       {name: .metadata.name, runtimeId: (.status.containerStatuses[0].imageID | strings | select(length > 0))}
     ' > "$state/renderer-pod.json"
   jq --arg loadedAs "$renderer_loaded" --arg configurationDigest "$renderer_configuration_digest" \
-    --slurpfile pod "$state/renderer-pod.json" \
-    '{renderer: (. + {$loadedAs, runtimeId: $pod[0].runtimeId, $configurationDigest}), rendererPod: $pod[0].name}' \
+    --argjson rendererTls "$renderer_tls" --slurpfile pod "$state/renderer-pod.json" \
+    '{renderer: (. + {$loadedAs, runtimeId: $pod[0].runtimeId, $configurationDigest}), rendererPod: $pod[0].name}
+      + (if $rendererTls then {$rendererTls} else {} end)' \
     "$state/renderer-image.json" > "$state/renderer-evidence.json"
 fi
 kube logs upgrade-probe > "$state/probe-report.json"

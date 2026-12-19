@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { expect, test } from 'vitest'
-import { inspectHelmUpgradeEvidence } from './helm-upgrade-evidence.ts'
+import { inspectHelmUpgradeEvidence, recheckHelmUpgradeEvidence } from './helm-upgrade-evidence.ts'
 
 const digest = (character: string) => 'sha256:' + character.repeat(64)
 const previous = 'registry.example.test/wrongform@' + digest('a')
@@ -103,4 +103,14 @@ test('requires the selected renderer digest and candidate revision when document
   expect(inspectHelmUpgradeEvidence({ ...rendered, documents: { ...documents, rendererPod: 'other-renderer' } }, requested))
     .toEqual({ state: 'invalid' })
   expect(inspectHelmUpgradeEvidence({ ...rendered, documents }, requested)).toEqual({ state: 'invalid' })
+
+  const tlsReport = { ...rendered, documents: { ...rendered.documents, rendererTls: true } }
+  expect(inspectHelmUpgradeEvidence(rendered, { ...requested, rendererTls: true })).toMatchObject({ state: 'missing' })
+  const verified = inspectHelmUpgradeEvidence(tlsReport, { ...requested, rendererTls: true })
+  expect(verified).toMatchObject({ state: 'passed', documents: { rendererTls: true } })
+  expect(recheckHelmUpgradeEvidence(rendered, verified, commit)).toMatchObject({ state: 'missing' })
+  expect(recheckHelmUpgradeEvidence(tlsReport, verified, commit)).toMatchObject({ state: 'passed' })
+  expect(inspectHelmUpgradeEvidence({ ...tlsReport, secretProjections: undefined }, requested)).toEqual({ state: 'invalid' })
+  expect(recheckHelmUpgradeEvidence(tlsReport, { ...verified, documents: { renderer: rendererImage } }, commit))
+    .toMatchObject({ state: 'mismatch' })
 })

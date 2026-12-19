@@ -330,7 +330,8 @@ export function markdownReport(report: ReadinessReport): string {
       ? [`  - Upgrade image \`${helmUpgrade.configurationDigest}\` · tested CI image \`${helmUpgrade.expectedConfigurationDigest}\``] : []),
     ...('missingDocuments' in helmUpgrade ? ['  - Split Helm document rehearsal · missing'] : []),
     ...(helmUpgrade.state === 'passed' && helmUpgrade.documents
-      ? [`  - Split Helm document rehearsal · passed · \`${helmUpgrade.documents.renderer}\``] : []),
+      ? [`  - Split Helm document rehearsal · passed · \`${helmUpgrade.documents.renderer}\`${
+        helmUpgrade.documents.rendererTls ? ' · verified HTTPS' : ''}`] : []),
     ...('missingSecretProjections' in helmUpgrade ? ['  - Helm Secret projections · missing'] : []),
     ...('secretProjections' in helmUpgrade && helmUpgrade.secretProjections ? ['  - Helm Secret projections · passed'] : []),
     ...('expectedRendererDigest' in helmUpgrade

@@ -10,6 +10,7 @@ previous=$1
 candidate=$2
 output=$3
 renderer=${4:-}
+renderer_tls=${WRONGFORM_HELM_RENDERER_TLS:-false}
 revision=$(git rev-parse HEAD)
 digest_pattern='^[a-z0-9][a-z0-9._:/-]*@sha256:[0-9a-f]{64}$'
 if [[ ! "$previous" =~ $digest_pattern || ! "$candidate" =~ $digest_pattern ||
@@ -20,6 +21,10 @@ fi
 
 if [[ -n "$renderer" && ! "$renderer" =~ $digest_pattern ]]; then
   printf 'Provide the renderer image by registry digest.\n' >&2
+  exit 2
+fi
+if [[ "$renderer_tls" != 'false' && ( "$renderer_tls" != 'true' || -z "$renderer" ) ]]; then
+  printf 'WRONGFORM_HELM_RENDERER_TLS must be false, or true with a renderer digest.\n' >&2
   exit 2
 fi
 images=("$previous" "$candidate")

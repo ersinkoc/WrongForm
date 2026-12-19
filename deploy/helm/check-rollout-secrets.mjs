@@ -5,6 +5,27 @@ const component = 'app.kubernetes.io/component'
 const rendererToken = {
   name: 'renderer-token', secretName: 'wrongform-renderer', mountPath: '/run/wrongform-renderer', files: ['token'],
 }
+const rendererTrust = {
+  name: 'renderer-trust', secretName: 'wrongform-renderer-ca', mountPath: '/run/wrongform-renderer-trust', files: ['ca.crt'],
+}
+const rendererCertificate = {
+  name: 'renderer-certificate', secretName: 'wrongform-renderer-tls', mountPath: '/run/wrongform-renderer-tls', files: ['tls.crt', 'tls.key'],
+}
+const tlsEnvironment = {
+  api: {},
+  worker: { WRONGFORM_PDF_RENDERER_ORIGIN: 'https://renderer:3000',
+    WRONGFORM_PDF_RENDERER_CA_FILE: '/run/wrongform-renderer-trust/ca.crt' },
+  renderer: { WRONGFORM_RENDERER_TLS_CERT_FILE: '/run/wrongform-renderer-tls/tls.crt',
+    WRONGFORM_RENDERER_TLS_KEY_FILE: '/run/wrongform-renderer-tls/tls.key' },
+}
+const tlsEnvironmentNames = Object.values(tlsEnvironment).flatMap(Object.keys)
+
+function matchesTlsEnvironment(container, role) {
+  const expected = tlsEnvironment[role]
+  const actual = (container.env ?? []).filter(entry => tlsEnvironmentNames.includes(entry.name))
+  return actual.length === Object.keys(expected).length &&
+    Object.entries(expected).every(([name, value]) => actual.some(entry => entry.name === name && entry.value === value))
+}
 
 function matchesProjection(spec, container, expected) {
   const secret = spec.volumes.find(volume => volume.name === expected.name)?.secret
@@ -18,7 +39,8 @@ function matchesProjection(spec, container, expected) {
     mount.readOnly === true && !mount.subPath && !mount.subPathExpr
 }
 
-export function verifyRolloutSecrets(pods, installationSecret, rendererEnabled) {
+export function verifyRolloutSecrets(pods, installationSecret, rendererEnabled, rendererTls = false) {
+  if (rendererTls && !rendererEnabled) throw new Error('Renderer TLS requires the renderer workload')
   const roles = ['api', 'api', ...(rendererEnabled ? ['renderer'] : []), 'worker']
   if (!Array.isArray(pods?.items) || !isDeepStrictEqual(pods.items.map(pod => pod.metadata.labels?.[component]).sort(), roles)) {
     throw new Error('Unexpected rollout workloads for Secret verification')
@@ -30,6 +52,8 @@ export function verifyRolloutSecrets(pods, installationSecret, rendererEnabled) 
     const role = metadata.labels[component]
     const expected = role === 'renderer' ? [rendererToken] : [installation]
     if (role === 'worker' && rendererEnabled) expected.push(rendererToken)
+    if (rendererTls && role !== 'api') expected.push(rendererTrust)
+    if (rendererTls && role === 'renderer') expected.push(rendererCertificate)
     const [container] = spec.containers
     if (spec.automountServiceAccountToken !== false || spec.containers.length !== 1 || container.name !== role ||
         spec.initContainers?.length || spec.ephemeralContainers?.length ||
@@ -37,6 +61,7 @@ export function verifyRolloutSecrets(pods, installationSecret, rendererEnabled) 
         spec.volumes.some(volume => volume.projected?.sources?.some(source => source.secret || source.serviceAccountToken)) ||
         container.env?.some(entry => entry.valueFrom?.secretKeyRef) ||
         container.envFrom?.some(entry => entry.secretRef) ||
+        (rendererTls && !matchesTlsEnvironment(container, role)) ||
         !expected.every(projection => matchesProjection(spec, container, projection))) {
       throw new Error(`Unexpected ${role === 'api' ? 'API' : role} Secret access in rollout`)
     }
@@ -45,11 +70,11 @@ export function verifyRolloutSecrets(pods, installationSecret, rendererEnabled) 
 }
 
 if (import.meta.main) {
-  const [, , installationSecret, renderer] = process.argv
-  if (!installationSecret || !['true', 'false'].includes(renderer)) {
-    throw new Error('Usage: node check-rollout-secrets.mjs INSTALLATION_SECRET RENDERER_ENABLED')
+  const [, , installationSecret, renderer, tls = 'false'] = process.argv
+  if (!installationSecret || !['true', 'false'].includes(renderer) || !['true', 'false'].includes(tls)) {
+    throw new Error('Usage: node check-rollout-secrets.mjs INSTALLATION_SECRET RENDERER_ENABLED [RENDERER_TLS]')
   }
-  const checked = verifyRolloutSecrets(JSON.parse(readFileSync(0, 'utf8')), installationSecret, renderer === 'true')
+  const checked = verifyRolloutSecrets(JSON.parse(readFileSync(0, 'utf8')), installationSecret, renderer === 'true', tls === 'true')
   process.stderr.write(`Verified read-only Secret files on ${checked.length} rollout pods.\n`)
   process.stdout.write(JSON.stringify(checked) + '\n')
 }
