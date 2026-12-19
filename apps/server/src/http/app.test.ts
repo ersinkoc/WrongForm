@@ -319,15 +319,25 @@ describe('system HTTP application', () => {
     expect(await oversized.json()).toMatchObject({ code: 'http.body_too_large' })
   })
 
-  it('rejects repeated scalar query parameters before dispatch', async () => {
+  it('validates encoded scalar query parameters before dispatch', async () => {
     const handler = vi.fn(({ request }: { request: Request }) => jsonResponse({ label: new URL(request.url).searchParams.get('label') }))
     const app = createHttpApp({ version: '0.4.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true }, routes: [{
       method: 'get', path: '/api/v1/labels', operationId: 'findLabels', summary: 'Read a label',
       parameters: [{ in: 'query', name: 'label', required: false, schema: v.string().min(1) }],
       responses: { 200: { description: 'Label selection' } }, handler,
     }] })
-    const valid = await app.fetch(makeRequest('/api/v1/labels?label=example', { headers: { label: 'header-value' } }))
-    expect(await valid.json()).toEqual({ label: 'example' })
+    const valid = await app.fetch(makeRequest('/api/v1/labels?%6cabel=%C4%B0%C5%9F+%2B+%2525', { headers: { label: 'header-value' } }))
+    expect(await valid.json()).toEqual({ label: 'İş + %25' })
+
+    for (const query of ['label=sample-%', 'label=sample-%FF', 'label=sample-%C4', 'lab%C4el=sample']) {
+      const rejected = await app.fetch(makeRequest('/api/v1/labels?' + query))
+      expect(rejected.status).toBe(422)
+      const body = await rejected.text()
+      expect(problemDetailsSchema.parse(JSON.parse(body))).toMatchObject({
+        code: 'validation.failed', issues: [{ path: ['query'], code: 'invalid_encoding' }],
+      })
+      expect(body).not.toContain('sample')
+    }
 
     const duplicate = await app.fetch(makeRequest('/api/v1/labels?label=first-value&%6cabel=second-value'))
     expect(duplicate.status).toBe(422)

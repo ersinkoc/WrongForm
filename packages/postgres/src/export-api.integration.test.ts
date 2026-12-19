@@ -148,6 +148,8 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('creates and downloads 
       duplicateSignature.searchParams.append('sig', 'fixture-duplicate')
       const denied = await request(duplicateSignature.href)
       expect(denied.status).toBe(404)
+      const malformedSignature = link.url.replace(/([?&]sig=)[^&]*/u, '$1%')
+      expect((await request(malformedSignature)).status).toBe(404)
       expect(await denied.json()).toMatchObject({ code: 'file.not_found' })
       const [stored] = await pool.query('SELECT file_id FROM core.exports WHERE tenant_id = $1 AND id = $2', [tenantId, requested.id])
       if (typeof stored?.file_id !== 'string') throw new Error('Missing fixture export file')

@@ -12,6 +12,7 @@ import { routePath } from './route.js'
 import type { CustomDomainScope, HttpParameter, HttpRequest, HttpRoute, PublishedFramePolicy } from './route.js'
 import { checkSessionCsrf, createResponsePolicy } from './security.js'
 import type { HttpIdentity, HttpSecurityOptions } from './security.js'
+import { parseUrlEncoded } from './url-encoded.js'
 
 type RequestBindings = {
   readonly scope: RequestContext
@@ -37,11 +38,27 @@ function problemResponse(error: unknown, requestId: string): Response {
   })
 }
 
-function readParameter(request: Request, url: URL, params: Record<string, string>, parameter: HttpParameter) {
+function readQueryParameters(request: Request, parameters: readonly HttpParameter[]) {
+  const declared = parameters.filter(parameter => parameter.in === 'query')
+  if (!declared.length) return undefined
+  const url = new URL(request.url)
+  // These routes must preserve their own failure responses for malformed proofs.
+  if (declared.some(parameter => parameter.repetition === 'handler')) return url.searchParams
+  try {
+    return parseUrlEncoded(url.search.slice(1))
+  } catch {
+    const message = 'Use valid UTF-8 percent encoding in the query'
+    throw new WfError('validation.failed', message, {
+      issues: [{ path: ['query'], code: 'invalid_encoding', message }],
+    })
+  }
+}
+
+function readParameter(request: Request, query: URLSearchParams | undefined, params: Record<string, string>, parameter: HttpParameter) {
   switch (parameter.in) {
     case 'path': return params[parameter.name]
     case 'query': {
-      const [value, repeated] = url.searchParams.getAll(parameter.name)
+      const [value, repeated] = query?.getAll(parameter.name) ?? []
       if (repeated !== undefined && parameter.repetition !== 'handler') {
         const message = 'Send the query parameter only once'
         throw new WfError('validation.failed', message, {
@@ -55,9 +72,9 @@ function readParameter(request: Request, url: URL, params: Record<string, string
 }
 
 function validateParameters(request: Request, params: Record<string, string>, parameters: readonly HttpParameter[]) {
-  const url = new URL(request.url)
+  const query = readQueryParameters(request, parameters)
   for (const parameter of parameters) {
-    const value = readParameter(request, url, params, parameter)
+    const value = readParameter(request, query, params, parameter)
     if (value === undefined && !parameter.required) continue
     const parsed = parameter.schema.safeParse(value)
     if (!parsed.success) {

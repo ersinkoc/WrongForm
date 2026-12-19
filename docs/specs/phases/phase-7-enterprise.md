@@ -5807,6 +5807,15 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Ham ve yüzde kodlu geçersiz UTF-8 veya yarım kaçış `400 http.invalid_form` döndürür. Geçerli alan sırası, `+` dönüşümü, kaçışlar, yinelenen alanlar ve gövde sınırları korunur. Geçersiz gövde tek kullanımlık onayı tüketmez. Normal tarayıcı akışları çalışır.
 - Doğrulama: Düzeltme öncesi SAML ve e-posta sınamaları beklenen `400` yanıtını alamadı. Sonrasında e-posta girişi, SAML portalı, katılımcı devamı ve yanıt düzenleme sınamalarında bozuk gövdeler reddedildi. Gerçek tarayıcı akışları, PostgreSQL, OpenAPI ve parçalara bölünmüş UTF-8 dahil 14 hedefli test geçti. Ayrı Chromium ve Keycloak SAML provası da geçti.
 
+### P7-T16jb — API sorgularında geçerli UTF-8 kullan
+
+- [x] Durum
+- Bağımlılık: P7-T16ja
+- Referans: §2.9, `07 §2`, ADR 1169, ADR 1617
+- Dosyalar: HTTP adaptörü ve kodlama okuyucusu, HTTP ve PostgreSQL testleri, ASVS kanıtı
+- Kabul kriterleri: Adaptörün doğruladığı sorgu hatalı yüzde kaçışını ve UTF-8 dizisini işleyiciden önce reddeder. Doğru kodlanmış Unicode, artı ve yüzde işareti korunur. Yinelenen alanlar ve işleyicinin özel hata yanıtları mevcut kurallarla çalışır.
+- Doğrulama: Düzeltme öncesi bozuk kodlama `200` döndürdü. Düzeltmeden sonra işleyici çağrılmadan `422` döndü. HTTP, form okuyucusu ve OpenAPI sınamalarında 28 test geçti. PostgreSQL üzerinde Türkçe form araması, hatalı sorgu kodlaması, imzalı indirme reddi, OIDC ve Sheets dahil beş senaryo geçti. ASVS kapsamı ilgili kanıtlarla güncellendi.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.
