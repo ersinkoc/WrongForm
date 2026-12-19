@@ -104,6 +104,8 @@ Secret for the previous pods and for rollback.
 
 ### Rehearse the upgrade in Kind
 
+The rehearsal checks the admitted deployment templates with browser setup, private metrics, PostgreSQL TLS and renderer HTTPS enabled. Kubernetes dry-run verifies the options together before the upgrade starts. The rehearsal compares the live Pod Secret mounts on both sides of the upgrade. [Kubernetes dry-run](https://kubernetes.io/docs/reference/using-api/api-concepts/#dry-run)
+
 Use Docker, Kind, kubectl, Helm 3, jq, OpenSSL and the workspace Node.js
 and pnpm versions. Install the workspace dependencies. Load both application
 images and `postgres:19-alpine` into Docker before running the rehearsal.

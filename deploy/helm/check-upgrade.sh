@@ -74,6 +74,7 @@ if [ "$previous_id" = "$candidate_id" ]; then
   exit 2
 fi
 kind get kubeconfig --name "$cluster" > "$state/kubeconfig"
+sh "$root/check-optional-secrets.sh" "$state/kubeconfig" >&2
 platform=$(kube get nodes -o json | jq -er '
   [.items[].status.nodeInfo | .operatingSystem + "/" + .architecture]
   | unique | select(length == 1) | .[0]')

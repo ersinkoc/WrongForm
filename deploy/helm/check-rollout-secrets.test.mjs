@@ -107,3 +107,42 @@ test('requires scoped renderer TLS mounts and the worker HTTPS origin', () => {
   worker.spec.volumes.push(renderer.spec.volumes.at(-1))
   expect(() => verifyRolloutSecrets(pods, installation, true, true)).toThrow(/Unexpected worker Secret access/u)
 })
+
+const optional = { browserSetup: true, databaseTls: true, metricsSecret: 'wrongform-metrics' }
+
+function optionalFixture() {
+  const pods = fixture(true)
+  for (const pod of pods.items) {
+    const [container] = pod.spec.containers
+    if (container.name === 'renderer') continue
+    pod.spec.volumes[1].secret.items.push({ key: 'postgres-ca.crt', path: 'postgres-ca.crt' })
+    container.env = [{ name: 'WRONGFORM_DATABASE_TLS_REQUIRED', value: 'true' }]
+    if (container.name === 'api') {
+      pod.spec.volumes[1].secret.items.push({ key: 'setup-key', path: 'setup-key' })
+      pod.spec.volumes.push({ name: 'metrics-token', secret: {
+        secretName: optional.metricsSecret, defaultMode: 0o440, items: [{ key: 'token', path: 'token' }],
+      } })
+      container.volumeMounts.push({ name: 'metrics-token', mountPath: '/run/wrongform-metrics', readOnly: true })
+      container.args = ['--setup-key-file', '/var/lib/wrongform/setup-key', '--metrics-token-file', '/run/wrongform-metrics/token']
+    }
+  }
+  return pods
+}
+
+test('allows optional Secret files only on their declared workloads', () => {
+  expect(verifyRolloutSecrets(optionalFixture(), installation, true, false, optional)).toHaveLength(4)
+})
+
+test.each([
+  ['setup key path', 0, 'API', pod => { pod.spec.containers[0].args[1] = '/tmp/setup-key' }],
+  ['metrics token path', 0, 'API', pod => { pod.spec.containers[0].args[3] = '/tmp/metrics-token' }],
+  ['writable metrics mount', 0, 'API', pod => { pod.spec.containers[0].volumeMounts.at(-1).readOnly = false }],
+  ['setup key on worker', 2, 'worker', pod => { pod.spec.volumes[1].secret.items.push({ key: 'setup-key', path: 'setup-key' }) }],
+  ['PostgreSQL CA missing on worker', 2, 'worker', pod => { pod.spec.volumes[1].secret.items.pop() }],
+  ['PostgreSQL TLS disabled on worker', 2, 'worker', pod => { pod.spec.containers[0].env[0].value = 'false' }],
+  ['PostgreSQL CA on renderer', 3, 'renderer', pod => { pod.spec.volumes[1].secret.items.push({ key: 'postgres-ca.crt', path: 'postgres-ca.crt' }) }],
+])('rejects optional Secret drift for %s', (_description, index, role, change) => {
+  const pods = optionalFixture()
+  change(pods.items[index])
+  expect(() => verifyRolloutSecrets(pods, installation, true, false, optional)).toThrow(`Unexpected ${role} Secret access`)
+})

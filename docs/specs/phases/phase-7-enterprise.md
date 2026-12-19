@@ -5816,6 +5816,15 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Adaptörün doğruladığı sorgu hatalı yüzde kaçışını ve UTF-8 dizisini işleyiciden önce reddeder. Doğru kodlanmış Unicode, artı ve yüzde işareti korunur. Yinelenen alanlar ve işleyicinin özel hata yanıtları mevcut kurallarla çalışır.
 - Doğrulama: Düzeltme öncesi bozuk kodlama `200` döndürdü. Düzeltmeden sonra işleyici çağrılmadan `422` döndü. HTTP, form okuyucusu ve OpenAPI sınamalarında 28 test geçti. PostgreSQL üzerinde Türkçe form araması, hatalı sorgu kodlaması, imzalı indirme reddi, OIDC ve Sheets dahil beş senaryo geçti. ASVS kapsamı ilgili kanıtlarla güncellendi.
 
+### P7-T16jc — İsteğe bağlı Helm Secret bağlantılarını doğrula
+
+- [x] Durum
+- Bağımlılık: P7-T16iy, P7-T14he
+- Referans: §2.8, ASVS 13.3.2, ADR 1605, ADR 1621
+- Dosyalar: Helm yükseltme provası, Pod Secret denetimi ve testleri, kurulum kılavuzu
+- Kabul kriterleri: Kubernetes kuru çalıştırmasında, kurulum anahtarı ve metrik token'ı yalnız API'ye, PostgreSQL CA dosyası API ve worker'a bağlanır. Renderer TLS anahtarı renderer'a aittir. Dosyalar salt okunurdur ve iş yükleri doğru dosyaları kullanır. Ek kaynak veya yanlış görev kapsamı reddedilir. Sır değeri okunmaz ve kaynak oluşturulmaz.
+- Doğrulama: Kind API'si dört iş yükü şablonunu kuru çalıştırmada kabul etti ve ayrı kapsam denetimi geçti. 23 Secret sınaması, yanlış yol, yazılabilir bağlantı ve rol kapsamını denetledi. Ayrı sentetik Pod provasında API ve worker'ın beşer, renderer'ın dört dosyayı yalnız okuma yetkisiyle aldığı ve kalan yolların bulunmadığı doğrulandı. İki geliştirme imajı arasındaki olağan yükseltmenin her iki tarafında üç Pod doğrulandı. Geçiş sırasında 348 istek hatasız tamamlandı. Mevcut oturum, parola girişi ve yanıt verileri doğrulandı.
+
 ## 4. Çıkış kapısı
 
 - [ ] P7-T16 güvenlik paketi temiz.

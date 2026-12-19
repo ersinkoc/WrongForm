@@ -11,6 +11,7 @@ const rendererTrust = {
 const rendererCertificate = {
   name: 'renderer-certificate', secretName: 'wrongform-renderer-tls', mountPath: '/run/wrongform-renderer-tls', files: ['tls.crt', 'tls.key'],
 }
+const optionalFeatures = { browserSetup: true, databaseTls: true, metricsSecret: 'wrongform-metrics' }
 const tlsEnvironment = {
   api: {},
   worker: { WRONGFORM_PDF_RENDERER_ORIGIN: 'https://renderer:3000',
@@ -27,6 +28,19 @@ function matchesTlsEnvironment(container, role) {
     Object.entries(expected).every(([name, value]) => actual.some(entry => entry.name === name && entry.value === value))
 }
 
+function matchesArgument(container, flag, value) {
+  const args = container.args ?? []
+  const index = args.indexOf(flag)
+  return value === undefined ? index === -1 : index >= 0 && args.lastIndexOf(flag) === index && args[index + 1] === value
+}
+
+function matchesOptionalFeatures(container, setup, metrics, databaseTls) {
+  const flags = (container.env ?? []).filter(entry => entry.name === 'WRONGFORM_DATABASE_TLS_REQUIRED')
+  return matchesArgument(container, '--setup-key-file', setup ? '/var/lib/wrongform/setup-key' : undefined) &&
+    matchesArgument(container, '--metrics-token-file', metrics ? '/run/wrongform-metrics/token' : undefined) &&
+    (databaseTls ? flags.length === 1 && flags[0].value === 'true' : flags.length === 0)
+}
+
 function matchesProjection(spec, container, expected) {
   const secret = spec.volumes.find(volume => volume.name === expected.name)?.secret
   const mounts = (container.volumeMounts ?? []).filter(mount =>
@@ -39,18 +53,25 @@ function matchesProjection(spec, container, expected) {
     mount.readOnly === true && !mount.subPath && !mount.subPathExpr
 }
 
-export function verifyRolloutSecrets(pods, installationSecret, rendererEnabled, rendererTls = false) {
+export function verifyRolloutSecrets(pods, installationSecret, rendererEnabled, rendererTls = false,
+  { browserSetup = false, databaseTls = false, metricsSecret } = {}) {
   if (rendererTls && !rendererEnabled) throw new Error('Renderer TLS requires the renderer workload')
   const roles = ['api', 'api', ...(rendererEnabled ? ['renderer'] : []), 'worker']
   if (!Array.isArray(pods?.items) || !isDeepStrictEqual(pods.items.map(pod => pod.metadata.labels?.[component]).sort(), roles)) {
     throw new Error('Unexpected rollout workloads for Secret verification')
   }
-  const installation = {
-    name: 'installation', secretName: installationSecret, mountPath: '/var/lib/wrongform', files: ['config.json', 'installation-url'],
-  }
   for (const { metadata, spec } of pods.items) {
     const role = metadata.labels[component]
-    const expected = role === 'renderer' ? [rendererToken] : [installation]
+    const setup = role === 'api' && browserSetup
+    const metrics = role === 'api' && metricsSecret
+    const postgresTls = role !== 'renderer' && databaseTls
+    const expected = role === 'renderer' ? [rendererToken] : [{
+      name: 'installation', secretName: installationSecret, mountPath: '/var/lib/wrongform',
+      files: ['config.json', 'installation-url', ...(postgresTls ? ['postgres-ca.crt'] : []), ...(setup ? ['setup-key'] : [])],
+    }]
+    if (metrics) expected.push({
+      name: 'metrics-token', secretName: metrics, mountPath: '/run/wrongform-metrics', files: ['token'],
+    })
     if (role === 'worker' && rendererEnabled) expected.push(rendererToken)
     if (rendererTls && role !== 'api') expected.push(rendererTrust)
     if (rendererTls && role === 'renderer') expected.push(rendererCertificate)
@@ -61,6 +82,7 @@ export function verifyRolloutSecrets(pods, installationSecret, rendererEnabled, 
         spec.volumes.some(volume => volume.projected?.sources?.some(source => source.secret || source.serviceAccountToken)) ||
         container.env?.some(entry => entry.valueFrom?.secretKeyRef) ||
         container.envFrom?.some(entry => entry.secretRef) ||
+        !matchesOptionalFeatures(container, setup, metrics, postgresTls) ||
         (rendererTls && !matchesTlsEnvironment(container, role)) ||
         !expected.every(projection => matchesProjection(spec, container, projection))) {
       throw new Error(`Unexpected ${role === 'api' ? 'API' : role} Secret access in rollout`)
@@ -70,11 +92,13 @@ export function verifyRolloutSecrets(pods, installationSecret, rendererEnabled, 
 }
 
 if (import.meta.main) {
-  const [, , installationSecret, renderer, tls = 'false'] = process.argv
-  if (!installationSecret || !['true', 'false'].includes(renderer) || !['true', 'false'].includes(tls)) {
-    throw new Error('Usage: node check-rollout-secrets.mjs INSTALLATION_SECRET RENDERER_ENABLED [RENDERER_TLS]')
+  const [, , installationSecret, renderer, tls = 'false', mode = 'default'] = process.argv
+  if (!installationSecret || !['true', 'false'].includes(renderer) || !['true', 'false'].includes(tls) ||
+      !['default', 'optional'].includes(mode)) {
+    throw new Error('Usage: node check-rollout-secrets.mjs INSTALLATION_SECRET RENDERER_ENABLED [RENDERER_TLS] [default|optional]')
   }
-  const checked = verifyRolloutSecrets(JSON.parse(readFileSync(0, 'utf8')), installationSecret, renderer === 'true', tls === 'true')
+  const checked = verifyRolloutSecrets(JSON.parse(readFileSync(0, 'utf8')), installationSecret, renderer === 'true', tls === 'true',
+    mode === 'optional' ? optionalFeatures : undefined)
   process.stderr.write(`Verified read-only Secret files on ${checked.length} rollout pods.\n`)
   process.stdout.write(JSON.stringify(checked) + '\n')
 }
