@@ -3700,6 +3700,57 @@ async function checkScriptedResponseEditor(page: Page, pool: DatabasePool, origi
     .toEqual([{ values: { note: 'After' }, version }])
 }
 
+async function checkScriptDraftNavigation(page: Page, pool: DatabasePool, origin: string, tenantId: string) {
+  const library = origin + '/admin/settings/scripts'
+  await page.goto(library)
+  await page.getByRole('button', { name: 'New script', exact: true }).click()
+  await page.getByRole('textbox', { name: 'Script name', exact: true }).fill('leave_guard')
+  await page.getByRole('button', { name: 'Create draft', exact: true }).click()
+  await browserExpect(page.getByRole('heading', { name: 'leave_guard', exact: true })).toBeVisible()
+  const draftUrl = page.url()
+  const editor = page.getByRole('textbox', { name: 'JavaScript source', exact: true })
+  const draft = 'export default function () { return 12 }'
+  await editor.click()
+  await editor.fill(draft)
+  const versions = () => pool.query(`SELECT v.version, v.source FROM core.tenant_script_versions v
+    JOIN core.tenant_scripts s ON s.tenant_id = v.tenant_id AND s.id = v.script_id
+    WHERE s.tenant_id = $1 AND s.name = 'leave_guard' ORDER BY v.version`, [tenantId])
+  const before = await versions()
+  expect(before).toHaveLength(1)
+
+  const backToScripts = page.getByRole('link', { name: 'All scripts', exact: true })
+  const forms = page.getByRole('navigation', { name: 'Administration' }).getByRole('link', { name: 'Forms', exact: true })
+  const goBack = () => editor.evaluate(element => element.ownerDocument.defaultView?.history.back())
+  for (const navigate of [() => backToScripts.click(), () => forms.click(), goBack]) {
+    await Promise.all([
+      page.waitForEvent('dialog', { timeout: 5000 }).then(async dialog => {
+        await dialog.dismiss()
+        expect(dialog.type()).toBe('beforeunload')
+      }), navigate(),
+    ])
+    await browserExpect(page).toHaveURL(draftUrl)
+    await browserExpect(editor).toHaveValue(draft)
+    expect(await versions()).toEqual(before)
+  }
+
+  await page.getByRole('button', { name: 'Save new version', exact: true }).click()
+  await browserExpect(page.getByText('Version 2 saved.', { exact: true })).toBeVisible()
+  await backToScripts.click()
+  await browserExpect(page).toHaveURL(library)
+  await page.goto(draftUrl.replace('/scripts?', '/scripts/?'))
+  await browserExpect(editor).toHaveValue(draft)
+  await editor.click()
+  await editor.fill(draft + '\n// Local change')
+  await Promise.all([
+    page.waitForEvent('dialog', { timeout: 5000 }).then(async dialog => {
+      await dialog.accept()
+      expect(dialog.type()).toBe('beforeunload')
+    }), backToScripts.click(),
+  ])
+  await browserExpect(page).toHaveURL(library)
+  expect(await versions()).toEqual([...before, { version: 2, source: draft }])
+}
+
 const editorCases = [
   ['production', 'editor load recovery'],
   ['production', 'print layout'], ['production', 'print raster'],
@@ -3751,6 +3802,7 @@ const editorCases = [
   ['production', 'builder panels'], ['vite', 'builder panels'],
   ['production', 'extension administration page'], ['vite', 'extension administration page'],
   ['production', 'dashboard extension widget'], ['vite', 'dashboard extension widget'],
+  ['production', 'script draft navigation'], ['vite', 'script draft navigation'],
 ] as const
 
 const partition = process.env.WRONGFORM_DB_EDITOR_PARTITION
@@ -3826,7 +3878,8 @@ editorTest('opens, edits and reloads a real form in the %s builder (%s)', async 
           SELECT $1, id, true FROM unnest($2::text[]) AS plugin(id)
         `, [tenantId, plugins.map(plugin => plugin.id)])
         await pool.query('UPDATE core.roles SET permissions = $3 WHERE tenant_id = $1 AND id = $2',
-          [tenantId, roleId, dashboardWidget ? ['analytics:manage'] : scenario === 'reusable blocks' || scenario === 'block updates' ? ['blocks:manage'] :
+          [tenantId, roleId, dashboardWidget ? ['analytics:manage'] : scenario === 'script draft navigation' ? ['tenant:manage'] :
+            scenario === 'reusable blocks' || scenario === 'block updates' ? ['blocks:manage'] :
             scenario === 'ai generation' || scenario === 'ai command' || scenario === 'ai chat' || scenario === 'ai rule' || (scenario === 'ai translate' || scenario === 'ai review' || digitizes) ? ['ai:use'] : []])
         const grantId = newId('wsg')
         const permissions = ['forms:read', 'forms:edit', 'forms:publish', 'forms:comment']
@@ -4007,6 +4060,11 @@ editorTest('opens, edits and reloads a real form in the %s builder (%s)', async 
           }
           if (scenario === 'scripted response') {
             await checkScriptedResponseEditor(page, pool, origin, tenantId, formId, mode)
+            expect(errors).toEqual([])
+            return
+          }
+          if (scenario === 'script draft navigation') {
+            await checkScriptDraftNavigation(page, pool, origin, tenantId)
             expect(errors).toEqual([])
             return
           }

@@ -115,6 +115,7 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Çalıştırma: Çekirdekten ayrı `packages/script-sandbox` adaptöründe `quickjs-emscripten`; her çağrıda temiz bağlam veya önceden derlenmiş bytecode ile havuz; CPU 50 ms (interrupt handler), bellek 16 MB, `Date`, `Math.random`, `eval`, `Function` kaldırılmış; ağ ve I/O yok. Sınırda kaynak en fazla 32 KiB, JSON girdi ve çıktı ayrı ayrı en fazla 64 KiB UTF-8 olur. Tarih farkı UTC takvim tarihleriyle gün cinsinden hesaplanır. Yalnız eşzamanlı varsayılan fonksiyon çalışır. Bkz. [ADR 0885](../../adr/0885-quickjs-isolated-script-host.md).
 - **İzomorfizm:** `function` ve `validator` script'leri runtime'da da çalışır (QuickJS-WASM tarayıcıda, sadece form bu script'leri kullanıyorsa tembel yüklenir) — engine'in deterministik olma garantisi korunur. WASM yüklendikten sonra bağdaştırıcı her çağrıda yeni çalışma zamanı açan eşzamanlı bir değerlendirme sağlar. Bkz. [ADR 0899](../../adr/0899-synchronous-tenant-script-evaluation.md).
 - Admin'de script editörü: `@oxog/codeshine` ile renklendirme, test girdileri ve çıktıları, sürüm geçmişi; script değişikliği bağlı formlarda yeniden yayın gerektirir (form versiyonu script sürümünü `plugin_lock` benzeri `script_lock` ile kilitler).
+- Betik taslakları ayrı belgelerde açılır. Yönetim içi geçiş veya tarayıcı geçmişi nedeniyle belge kapanacaksa kaydedilmemiş metin için tarayıcının ayrılma onayı kullanılır. Bkz. [ADR 1614](../../adr/1614-protect-unsaved-script-navigation.md).
 - Tek seferlik bir yanıt dışa aktarımı isteğe bağlı `transformer` kimliğini kabul eder. İş, aynı kuruluşun etkin `export` betiğinin sürümünü ve kaynak özetini sabitler. İşçi programı her çıktı satırında sunucuda çalıştırır. Betik `{ columns: string[], row: Json[] }` alır ve aynı sayıda JSON hücresi döndürür. Yalnız dışa aktarım için seçilmiş ve izinli hücreler verilir. Hatalı çıktı dosya yayımlanmadan işi sonlandırır. Bkz. [ADR 0943](../../adr/0943-pinned-export-row-transform.md).
 - İş akışının başlatma ve geçiş koşullarında etkin `condition` betiği `tenant.<ad>(...)` olarak çağrılır. Yayın kullanılan sürümleri ve kaynak özetlerini sabitler. Betik sunucuda yalnız açıkça verilen ifade argümanlarını alır ve bir boolean döndürür. Simülasyon etkin taslak seçeneklerini kullanır. Bkz. [ADR 0947](../../adr/0947-pinned-workflow-condition-scripts.md).
 
@@ -1268,6 +1269,15 @@ Aynı kuruluş ve hedefte bir açık kilit bulunur. Boş olmayan gerekçe en ço
 - Referans: §2.6, 07 API, ADR 0893
 - Dosyalar: SDK, kuruluş betik sayfası, Codeshine, i18n ve Chromium testleri
 - Kabul kriterleri: Yönetici telefonda ve masaüstünde yeni betik oluşturur, sözdizimi vurgulu taslağı düzenler ve eski kaynağı açar. Eşzamanlı düzenleme hatası yerel metni korur. Sürüm seçimi taslağa yazmaz.
+
+### P7-T10d1 — Kaydedilmemiş betik metnini gezinmede koru
+
+- [x] Durum
+- Bağımlılık: P7-T10d
+- Referans: §2.6, ADR 0893, ADR 1614
+- Dosyalar: yönetim yönlendiricisi, betik düzenleyicisi ve Chromium testleri
+- Kabul kriterleri: Betik taslağına giriş, başka betiğe geçiş ve taslaktan ayrılma belge gezinmesidir. Kaydedilmemiş kaynak varken yönetim bağlantısı ve tarayıcı geçmişi önce onay gösterir. İptal metni korur. Kaydedilmiş taslaktan uyarısız ayrılınır.
+- Doğrulama: Düzeltme öncesi paketlenmiş yönetim arayüzünde “Tüm betikler” bağlantısı uyarı göstermeden taslaktan çıktı. Üretim ve Vite kiplerinde Chromium liste bağlantısı, yönetim menüsü ve Geri eyleminde iptal edilebilir tarayıcı onayı gösterdi. İptalde yerel metin korundu, kayıtlı sürümler değişmedi. Taslak kaydedildikten sonra uyarısız çıkış ve kaydedilmemiş değişiklikle onaylı ayrılma geçti. Mobil betik düzenleme ve sürüm geçmişi senaryosu da geçti.
 
 ### P7-T10e — Betik editöründe geçici test girdisini çalıştır
 - [x] Durum

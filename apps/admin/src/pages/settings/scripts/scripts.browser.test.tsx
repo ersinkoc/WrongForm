@@ -9,6 +9,15 @@ import { TenantScope } from '../../../api.js'
 import { createAdminI18n } from '../../../i18n.js'
 import Scripts from './index.js'
 
+vi.mock('../../../router.js', async importOriginal => {
+  const router = await importOriginal<typeof import('../../../router.js')>()
+  return { ...router, navigate(href: string) {
+    // Keep the mocked API on this document. The packaged browser test covers native navigation.
+    history.pushState(null, '', router.adminPath(href))
+    window.dispatchEvent(new PopStateEvent('popstate'))
+  } }
+})
+
 const profile: AccountProfile = {
   user: { id: 'manager', email: 'manager@example.test', name: 'Manager', locale: 'en', isPlatformAdmin: false },
   activeTenantId: 'tenant', memberships: [], permissions: { tenant: ['tenant:manage'], workspaces: {} },

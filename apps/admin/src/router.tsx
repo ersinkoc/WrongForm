@@ -57,6 +57,10 @@ export function adminPath(path: string | null): string {
 }
 
 function currentUrl() { return window.location.pathname + window.location.search + window.location.hash }
+function scriptDraftId({ pathname, search }: Pick<URL, 'pathname' | 'search'>): string | null {
+  return matchPath(scriptsPath, pathname) ? new URLSearchParams(search).get('script') || null : null
+}
+
 function subscribe(listener: () => void) {
   window.addEventListener('popstate', listener)
   window.addEventListener('hashchange', listener)
@@ -68,6 +72,13 @@ export function useRoute() { return new URL(useSyncExternalStore(subscribe, curr
 export function navigate(path: string, replace = false): void {
   const next = adminPath(path)
   if (next === currentUrl()) return
+  const { location } = window
+  if (scriptDraftId(location) !== scriptDraftId(new URL(next, location.origin))) {
+    // Keep script drafts in their own document so links and history can trigger beforeunload.
+    if (replace) location.replace(next)
+    else location.assign(next)
+    return
+  }
   if (replace) window.history.replaceState(null, '', next)
   else window.history.pushState(null, '', next)
   window.dispatchEvent(new PopStateEvent('popstate'))
