@@ -440,6 +440,39 @@ describe('release candidate readiness', () => {
     expect(markdownReport(report)).toContain('PAdES evidence package · passed')
   })
 
+  it('requires feature subtasks even when every parent is complete', () => {
+    const features = phase8 + [
+      '', '### P8-T01f — Retention', '- [?] Durum',
+      '', '### P8-T05ee — Checkout correction', '- [ ] Durum',
+      '', '### P8-T07o — Timestamping', '- [x] Durum',
+      '', '### P8-T16 — Publication', '- [ ] Durum',
+      '', '### P8-T16aw — Candidate checks', '- [ ] Durum',
+    ].join('\n')
+    const report = audit(undefined, undefined, features)
+    expect(report.sourceAndCiPassed).toBe(false)
+    expect(report.features).toEqual(expect.arrayContaining([
+      { id: 'P8-T01f', state: 'approval' }, { id: 'P8-T05ee', state: 'open' }, { id: 'P8-T07o', state: 'passed' },
+    ]))
+    expect(markdownReport(report)).toContain('P8-T01f · approval')
+    expect(markdownReport(report)).toContain('P8-T05ee · open')
+    const completed = audit(undefined, undefined, features.replace('- [?] Durum', '- [x] Durum').replace('- [ ] Durum', '- [x] Durum'))
+    expect(completed.sourceAndCiPassed).toBe(true)
+    expect(completed.features).toHaveLength(18)
+  })
+
+  it('reports repeated and malformed feature subtasks as invalid', () => {
+    const features = phase8 + [
+      '', '### P8-T02a — Repeated', '- [x] Durum',
+      '', '### P8-T02a — Repeated again', '- [x] Durum',
+      '', '### P8-T02b — No status', '- Something else',
+    ].join('\n')
+    const report = audit(undefined, undefined, features)
+    expect(report.sourceAndCiPassed).toBe(false)
+    expect(report.features.filter(task => task.state !== 'passed')).toEqual([
+      { id: 'P8-T02a', state: 'invalid' }, { id: 'P8-T02b', state: 'invalid' },
+    ])
+  })
+
   it('requires both Linux browser reports on the packaged PDF application image', () => {
     expect(audit()).toMatchObject({ linuxBrowsers: { state: 'passed', scenarios: 16, publishedResponses: 32,
       versions: { ...matrixVersions, ...nativeFirefoxVersions } } })

@@ -61,15 +61,19 @@ const iosJourney = v.object({
 
 type TaskState = 'passed' | 'open' | 'approval' | 'invalid'
 
-function tasks(text: string, ids: readonly string[]) {
-  const matches = Array.from(text.matchAll(/^### (P[78]-T\d{2}[a-z0-9]*) — [^\r\n]+(?=\r?\n(?:[\t ]*\r?\n)*([^\r\n]*))/gmu))
-  return ids.map(id => {
-    const found = matches.filter(match => match[1] === id)
-    const line = found.length === 1 ? found[0]?.[2] : undefined
-    const marker = line?.match(/^- \[([ x?])\] Durum[\t ]*$/u)?.[1]
-    const state: TaskState = marker === 'x' ? 'passed' : marker === ' ' ? 'open' : marker === '?' ? 'approval' : 'invalid'
-    return { id, state }
-  })
+function readTasks(text: string) {
+  const states = new Map<string, TaskState>()
+  for (const [, id, title, line] of text.matchAll(/^### (P[78]-T\d{2}[a-z0-9]*)\b([^\r\n]*)(?=\r?\n(?:[\t ]*\r?\n)*([^\r\n]*)|$)/gmu)) {
+    if (!id) continue
+    const marker = title?.startsWith(' — ') && title.slice(3).trim() && !states.has(id)
+      ? line?.match(/^- \[([ x?])\] Durum[\t ]*$/u)?.[1] : undefined
+    states.set(id, marker === 'x' ? 'passed' : marker === ' ' ? 'open' : marker === '?' ? 'approval' : 'invalid')
+  }
+  return states
+}
+
+function tasks(states: ReadonlyMap<string, TaskState>, ids: readonly string[]) {
+  return ids.map(id => ({ id, state: states.get(id) ?? 'invalid' }))
 }
 
 function securityExit(text: string) {
@@ -258,8 +262,10 @@ export function inspectReadiness(input: ReadinessInput) {
   const desktopSafari = checkDesktopSafari(candidate, runId, input.desktopSafariReports)
   const nativeIos = checkNativeIos(candidate, repository, input.nativeIos)
   const sdk = verifySdkEvidence(input.sdkDirectory, candidate, runId)
+  const phase7Tasks = readTasks(input.phase7)
+  const phase8Tasks = readTasks(input.phase8)
   const [reflowTask, signingTask, portableImageTask, submissionCohort, accessibilityArchive, identicalSbom] =
-    tasks(input.phase8, ['P8-T16ag', 'P8-T07p', 'P8-T16aj', 'P8-T16ao', 'P8-T16at', 'P8-T16r1'])
+    tasks(phase8Tasks, ['P8-T16ag', 'P8-T07p', 'P8-T16aj', 'P8-T16ao', 'P8-T16at', 'P8-T16r1'])
   const quality = verifyQualityEvidence(input.qualityDirectory, candidate, runId, {
     requireReflow: reflowTask?.state === 'passed', requirePackagedSigning: signingTask?.state === 'passed',
     requireSubmissionCohort: submissionCohort?.state === 'passed',
@@ -276,15 +282,17 @@ export function inspectReadiness(input: ReadinessInput) {
   const { pades, manualAcceptance } = checkOperatorEvidence(input.manualEvidence, candidate, runId, input.padesDirectory)
   const plugins = checkPlugins(candidate, repository, input.pluginEvidence)
   const capacity = checkCapacity(candidate, repository, input.capacityEvidence)
-  const [security, sessionUpgrade, documentUpgrade] = tasks(input.phase7, ['P7-T16', 'P7-T14g', 'P7-T14ha'])
-  const [secretProjectionEvidence, optionalSecretEvidence] = tasks(input.phase8, ['P8-T16aq', 'P8-T16au'])
+  const [security, sessionUpgrade, documentUpgrade] = tasks(phase7Tasks, ['P7-T16', 'P7-T14g', 'P7-T14ha'])
+  const [secretProjectionEvidence, optionalSecretEvidence] = tasks(phase8Tasks, ['P8-T16aq', 'P8-T16au'])
   const helmUpgrade = checkHelmUpgrade(candidate, repository, input.helmUpgradeEvidence,
     offlineArchive.state === 'passed' ? offlineArchive.configurationDigests : undefined,
     { session: sessionUpgrade?.state === 'passed', documents: documentUpgrade?.state === 'passed',
       secretProjections: secretProjectionEvidence?.state === 'passed', optionalSecretProjections: optionalSecretEvidence?.state === 'passed' })
   const phase7Exit = securityExit(input.phase7)
   const asvs = input.asvs ?? { state: 'missing', awaiting: [] } as const
-  const features = tasks(input.phase8, Array.from({ length: 15 }, (_, index) => 'P8-T' + String(index + 1).padStart(2, '0')))
+  const featureParents = Array.from({ length: 15 }, (_, index) => 'P8-T' + String(index + 1).padStart(2, '0'))
+  const featureSubtasks = [...phase8Tasks.keys()].filter(id => /^P8-T(?:0[1-9]|1[0-5])[a-z][a-z0-9]*$/u.test(id))
+  const features = tasks(phase8Tasks, [...featureParents, ...featureSubtasks])
   const sourceAndCiPassed = ci.state === 'passed' && desktopSafari.state === 'passed' && linuxBrowsers.state === 'passed' &&
     sdk.state === 'passed' && quality.passed &&
     nativeIos.state === 'passed' && pades.state === 'passed' && offlineArchive.state === 'passed' && plugins.state === 'passed' && securityReports.passed &&
