@@ -144,6 +144,7 @@ export function PublishedFields({ form, title, languageControl, session, onVerif
   const [focus, setFocus] = useState(0)
   useLayoutEffect(() => { if (focus > 0) focusFirstInvalid(panel.current) }, [focus])
   const pending = submission.state.kind === 'pending'
+  const unconfirmedPayment = submission.state.kind === 'failed' && submission.state.message === 'payment.unconfirmed'
   const accepted = submission.state.kind === 'accepted' ? submission.state.receipt : undefined
   useEmbeddedFormEvents(form.engine, accepted)
   const label = form.schema.submit.buttonLabel && form.engine.interpolate(form.schema.submit.buttonLabel).trim()
@@ -215,7 +216,7 @@ export function PublishedFields({ form, title, languageControl, session, onVerif
       {form.hasUnavailableFields && <p role="status" className="m-0 rounded-xl border border-(--wf-color-border) bg-(--wf-color-surface) p-4 text-sm">
         {form.t('form.missingParts')}
       </p>}
-      {submission.state.kind === 'failed' && <p role="alert" className="m-0 rounded-xl border border-(--wf-color-border) bg-(--wf-color-surface) px-4 py-3 text-sm text-(--wf-color-danger)">
+      {submission.state.kind === 'failed' && !unconfirmedPayment && <p role="alert" className="m-0 rounded-xl border border-(--wf-color-border) bg-(--wf-color-surface) px-4 py-3 text-sm text-(--wf-color-danger)">
         {form.t(submission.state.message)}
       </p>}
       {submission.state.kind === 'issues' && <p role="alert" className="m-0 text-sm font-medium text-(--wf-color-danger)">
@@ -234,7 +235,8 @@ export function PublishedFields({ form, title, languageControl, session, onVerif
           </div>}
       </div>
       {submission.checkout && <PaymentCheckout checkout={submission.checkout}
-        locale={form.locale} t={form.t} pending={pending} send={() => { void submission.send() }} reviewAnswers={submission.reviewAnswers} />}
+        locale={form.locale} t={form.t} pending={pending} unconfirmed={unconfirmedPayment}
+        send={() => { void submission.send() }} reviewAnswers={submission.reviewAnswers} />}
     </>}
   </main>
 }

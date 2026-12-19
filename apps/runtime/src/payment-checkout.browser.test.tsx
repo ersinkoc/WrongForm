@@ -25,10 +25,10 @@ const bootstrap: RespondentBootstrap = {
   theme: {}, messages: {}, verified: {}, initialValues: {}, lockedKeys: [], linkContext: { prefill: {}, url: {} },
 }
 
-test.each(['redirect', 'verify'] as const)('can verify with the original session and payment ID (%s)', async kind => {
+test.each(['redirect', 'verify', 'expires on return', 'expires in place'] as const)('can verify with the original session and payment ID (%s)', async kind => {
   const checkout = {
-    paymentIntentId: intent, client: kind === 'redirect' ? { kind, url: providerUrl } : { kind },
-    expiresAt: kind === 'redirect' ? expiry : new Date(0).toISOString(),
+    paymentIntentId: intent, client: kind === 'verify' ? { kind } : { kind: 'redirect', url: providerUrl },
+    expiresAt: kind === 'verify' ? new Date(0).toISOString() : expiry,
     quote: { fieldId: 'nd_01', fieldPath: ['fee'], provider: 'payment-stripe/checkout', mode: 'capture',
       amountMinor: 1250, currency: 'USD', description: 'Application fee' },
   }
@@ -62,6 +62,7 @@ test.each(['redirect', 'verify'] as const)('can verify with the original session
   host.addEventListener('click', event => { if (event.target instanceof HTMLAnchorElement) event.preventDefault() })
   document.body.append(host)
   vi.stubGlobal('fetch', send)
+  if (kind === 'expires in place') vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
   try {
     const form = await loadPublishedForm(bootstrap)
     flushSync(() => root.render(<PublishedFields form={form} title="Application form" languageControl={null} session={session} onVerified={() => {}} />))
@@ -73,7 +74,7 @@ test.each(['redirect', 'verify'] as const)('can verify with the original session
     const submit = page.getByRole('button', { name: 'Verify payment and send' })
     await expect.element(submit).toBeVisible()
     const back = page.getByRole('button', { name: 'Back to answers' })
-    if (kind === 'redirect') {
+    if (kind !== 'verify') {
       await expect.element(link).toHaveAttribute('href', providerUrl)
       await expect.element(link).toHaveAttribute('target', '_blank')
       await expect.element(link).toHaveAttribute('rel', 'noopener noreferrer')
@@ -83,11 +84,29 @@ test.each(['redirect', 'verify'] as const)('can verify with the original session
       await expect.element(back).not.toBeInTheDocument()
       await expect.element(page.getByText('Your payment was found. Verify it and send your response.')).toBeVisible()
     }
+    if (kind === 'expires on return' || kind === 'expires in place') {
+      const anchor = link.element() as HTMLAnchorElement
+      anchor.focus()
+      if (kind === 'expires on return') {
+        const readClock = Date.now.bind(Date)
+        const timeToDeadline = Date.parse(expiry) - readClock()
+        vi.spyOn(Date, 'now').mockImplementation(() => readClock() + timeToDeadline)
+        document.dispatchEvent(new Event('visibilitychange'))
+      } else {
+        vi.advanceTimersByTime(Date.parse(expiry) - Date.now())
+        vi.useRealTimers()
+      }
+      await expect.element(link).not.toBeInTheDocument()
+      await expect.element(page.getByRole('heading', { name: 'Review payment' })).toHaveFocus()
+      await expect.element(page.getByRole('status')).toHaveTextContent('This checkout link has expired. If you already paid, verify your payment and send your response.')
+    }
     expect(submissions).toHaveLength(1)
     await submit.click()
     if (kind === 'redirect') await expect.element(back).toBeDisabled()
     completePaymentCheck()
-    await expect.element(page.getByRole('alert')).toHaveTextContent('This payment is still unconfirmed. Complete checkout and try again.')
+    await expect.element(page.getByRole('alert')).toHaveTextContent(kind === 'redirect'
+      ? 'This payment is still unconfirmed. Complete checkout and try again.'
+      : 'This payment is still unconfirmed. If you already paid, try verifying again.')
     if (kind === 'redirect') {
       await link.click()
       await expect.element(back).not.toBeInTheDocument()
@@ -102,5 +121,13 @@ test.each(['redirect', 'verify'] as const)('can verify with the original session
     expect(keys[0]).not.toBe(keys[1])
     expect(keys[1]).toBe(keys[2])
     expect(send.mock.calls).toHaveLength(4)
-  } finally { completePaymentCheck(); root.unmount(); host.remove(); importMap.remove(); vi.unstubAllGlobals() }
+  } finally {
+    completePaymentCheck()
+    root.unmount()
+    host.remove()
+    importMap.remove()
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+  }
 })
