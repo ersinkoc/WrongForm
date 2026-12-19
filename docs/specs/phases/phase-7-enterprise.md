@@ -5589,6 +5589,15 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Kabul kriterleri: Aynı sekmede yeni e-posta bağlantısı açılınca önceki parola ve ek faktör girdileri temizlenir. Adres parçası alındıktan sonra kaldırılır. Onay yalnız güncel kanıtı gönderir. Kanıtı kaldırılmış geçmiş adresi, eski formu veya kanıtı geri getirmez.
 - Doğrulama: Düzeltme öncesinde ikinci bağlantı açılınca eski parola alanda kaldı. Sonrasında 16 Chromium testi ve dört gerçek PostgreSQL testi geçti. Aynı sekmede ikinci form önceki girdileri temizledi, yalnız güncel kanıtı gönderdi ve geçmişteki temiz adres kurtarma başlangıcını gösterdi.
 
+### P7-T16ic1 — Parola kurtarmada geçici hatadan ve kayıt hatasından dön
+
+- [x] Durum
+- Bağımlılık: P7-T16ic
+- Referans: `07 §4.1`, ADR 1185, ADR 1543, ADR 1626
+- Dosyalar: parola kurtarma arayüzü ve Chromium provası
+- Kabul kriterleri: Yöntem sorgusu hata verdiğinde kullanıcı tekrar deneyebilir ve geçerli e-posta kanıtı yöntem sorgusundan bağımsız çalışır. İstek gönderilmiş girdileri işlem tamamlanana kadar düzenlemeye kapatır. Başarısız parola kaydından sonra girdiler ve kanıt korunur, kullanıcı düzeltip işlemi tamamlayabilir.
+- Doğrulama: Düzeltme öncesi iki Chromium regresyonu başarısız oldu. Sonrasında 26 giriş ve dört PostgreSQL kurtarma testi geçti. Yeni yönetim paketiyle ayrı Compose provasında ilk yöntem sorgusu 503 verdi. Tekrar denemeden sonra Mailpit bağlantısı açıldı. Sunucunun reddettiği parola düzeltildi ve yeni parola girişte doğrulandı.
+
 ### P7-T16id — Davet onayını güncel e-posta bağlantısına bağla
 
 - [x] Durum

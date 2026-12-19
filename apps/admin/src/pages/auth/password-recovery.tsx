@@ -48,7 +48,7 @@ function PasswordRecoveryForm({ url, initialProof }: { readonly url: URL; readon
   const client = useApi()
   const { t } = useMessages()
   const { busy, error, run } = useAction()
-  const [discovery] = useResource(client.authProviders)
+  const [discovery, retryDiscovery] = useResource(client.authProviders)
   const [proof, setProof] = useState(initialProof)
   const [sent, setSent] = useState(false)
   const [completed, setCompleted] = useState(false)
@@ -112,11 +112,11 @@ function PasswordRecoveryForm({ url, initialProof }: { readonly url: URL; readon
       : proof ? <form className={styles.form} onSubmit={submit} aria-busy={busy}>
         <p>{t(proof.method === 'passkey' ? 'auth.passwordRecoveryVerifyPasskeyHelp' : 'auth.passwordRecoveryVerifyHelp')}</p>
         <Field label={t('auth.newPassword')} error={lengthError} required>{control => <Input {...control} name="password" type="password"
-          autoComplete="new-password" />}</Field>
+          autoComplete="new-password" readOnly={busy} />}</Field>
         <Field label={t('auth.confirmNewPassword')} required error={inputError === 'mismatch' && t('auth.newPasswordMismatch')}>{control =>
-          <Input {...control} name="confirm" type="password" autoComplete="new-password" />}</Field>
+          <Input {...control} name="confirm" type="password" autoComplete="new-password" readOnly={busy} />}</Field>
         <Field label={t('auth.passwordRecoveryAuthenticator')}>{control => <Input {...control} name="totp" autoComplete="one-time-code"
-          inputMode="numeric" pattern="[0-9]{6}" maxLength={6} />}</Field>
+          inputMode="numeric" pattern="[0-9]{6}" maxLength={6} readOnly={busy} />}</Field>
         {proof.method === 'email' && supported && <Button type="button" variant="secondary" disabled={busy || Boolean(proof.passkey)}
           onClick={() => void run(async () => {
             if (!isCurrentRecoveryProof(proof)) return
@@ -128,10 +128,14 @@ function PasswordRecoveryForm({ url, initialProof }: { readonly url: URL; readon
         <Button type="submit" disabled={busy}>{t('auth.resetPassword')}</Button>
       </form>
       : sent ? <p role="status" className={styles.success}>{t('auth.passwordRecoveryEmailSent')}</p>
+      : discovery.kind === 'error' ? <>
+        <RequestError error={discovery.error} />
+        <Button type="button" variant="secondary" onClick={retryDiscovery}>{t('app.retry')}</Button>
+      </>
       : (emailAvailable || passkeyAvailable) ? <form className={styles.form} onSubmit={begin} aria-busy={busy}>
         <p>{t('auth.passwordRecoveryStartHelp')}</p>
         <Field label={t('auth.email')} required>{control => <Input {...control} name="email" type="email" maxLength={254}
-          autoComplete="username" />}</Field>
+          autoComplete="username" readOnly={busy} />}</Field>
         {emailAvailable && <Button type="submit" value="email" disabled={busy}>{t('auth.passwordRecoverySendEmail')}</Button>}
         {passkeyAvailable && <Button type="submit" value="passkey" variant={emailAvailable ? 'secondary' : 'primary'}
           disabled={busy}>{t('auth.passwordRecoveryUsePasskey')}</Button>}

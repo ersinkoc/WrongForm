@@ -193,15 +193,20 @@ test('requests an email link for the selected platform sign-in', async () => {
 
 test('requests and completes a password reset from the login screen', async () => {
   const requests: unknown[] = []
+  let respond: (response: Response) => void = () => expect.unreachable('Expected the email request promise')
+  const pending = new Promise<Response>(resolve => { respond = resolve })
   vi.stubGlobal('fetch', vi.fn<typeof globalThis.fetch>(async (url, init) => {
     if (url === '/api/v1/auth/providers') return Response.json({ providers: ['password', 'magic-link'] })
     requests.push({ url, body: JSON.parse(String(init?.body)) as unknown })
-    return new Response(null, { status: url === '/api/v1/auth/password-recovery/email' ? 202 : 204 })
+    return pending
   }))
   const start = mount('/admin/login?recovery=start')
   try {
-    await page.getByRole('textbox', { name: 'Email address' }).fill('owner@example.test')
+    const email = page.getByRole('textbox', { name: 'Email address' })
+    await email.fill('owner@example.test')
     await page.getByRole('button', { name: 'Send reset link' }).click()
+    await expect.element(email).toHaveAttribute('readonly')
+    respond(new Response(null, { status: 202 }))
     await expect.element(page.getByRole('status')).toHaveTextContent(
       'If your account can be recovered by email, a link will arrive shortly. Open it within five minutes in this browser.')
   } finally { start() }
@@ -227,6 +232,63 @@ test('requests and completes a password reset from the login screen', async () =
       { url: '/api/v1/auth/password-recovery/complete', body: { method: 'email', challenge, newPassword } },
     ])
   } finally { finish() }
+})
+
+test('allows another recovery discovery attempt after a transient error', async () => {
+  let requests = 0
+  vi.stubGlobal('fetch', vi.fn<typeof globalThis.fetch>(async url => {
+    expect(url).toBe('/api/v1/auth/providers')
+    requests++
+    if (requests === 1) return Response.json({ code: 'plugin.unavailable' }, { status: 503 })
+    return Response.json({ providers: ['password', 'magic-link'] })
+  }))
+  const dispose = mount('/admin/login?recovery=start')
+  try {
+    await expect.element(page.getByRole('alert')).toBeVisible()
+    await expect.element(page.getByText('Password recovery is unavailable on this installation or browser.')).not.toBeInTheDocument()
+    await page.getByRole('button', { name: 'Try again', exact: true }).click()
+    await expect.element(page.getByRole('button', { name: 'Send reset link' })).toBeVisible()
+    await expect.element(page.getByRole('alert')).not.toBeInTheDocument()
+    expect(requests).toBe(2)
+  } finally { dispose() }
+})
+
+test('keeps the submitted password and recovery proof available after a failed save', async () => {
+  let respond: (response: Response) => void = () => expect.unreachable('Expected the recovery request promise')
+  const pending = new Promise<Response>(resolve => { respond = resolve })
+  const submitted: unknown[] = []
+  vi.stubGlobal('fetch', vi.fn<typeof globalThis.fetch>(async (url, init) => {
+    if (url === '/api/v1/auth/providers') return Response.json({ code: 'plugin.unavailable' }, { status: 503 })
+    expect(url).toBe('/api/v1/auth/password-recovery/complete')
+    submitted.push(JSON.parse(String(init?.body)) as unknown)
+    return submitted.length === 1 ? pending : new Response(null, { status: 204 })
+  }))
+  const challenge = 'A'.repeat(43)
+  const dispose = mount('/admin/login?recovery=email#' + challenge)
+  try {
+    const first = 'First synthetic recovery password'
+    const second = 'Corrected synthetic recovery password'
+    const password = page.getByLabelText(/^New password\b/u)
+    const confirmation = page.getByLabelText(/^Confirm new password\b/u)
+    const factor = page.getByLabelText('Authenticator app code (if required)')
+    const reset = page.getByRole('button', { name: 'Reset password', exact: true })
+    await password.fill(first)
+    await confirmation.fill(first)
+    await factor.fill('123456')
+    await reset.click()
+    await expect.element(reset).toBeDisabled()
+    for (const control of [password, confirmation, factor]) await expect.element(control).toHaveAttribute('readonly')
+    respond(Response.json({ code: 'plugin.unavailable' }, { status: 503 }))
+    await expect.element(page.getByRole('alert')).toBeVisible()
+    await expect.element(password).toHaveValue(first)
+    await expect.element(confirmation).toHaveValue(first)
+    await expect.element(factor).toHaveValue('123456')
+    await password.fill(second)
+    await confirmation.fill(second)
+    await reset.click()
+    await expect.element(page.getByRole('heading', { name: 'Password reset', exact: true })).toBeVisible()
+    expect(submitted).toEqual([first, second].map(newPassword => ({ method: 'email', challenge, newPassword, totp: '123456' })))
+  } finally { dispose() }
 })
 
 test('switches email recovery proofs and discards the previous password and factor input', async () => {

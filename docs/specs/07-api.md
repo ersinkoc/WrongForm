@@ -206,6 +206,8 @@ Parola kurtarma, beş dakika geçerli ayrı bir tarayıcı çerezi ve amaca bağ
 
 Giriş ekranı e-posta kurtarma kanıtını aldıktan sonra adres parçasını kaldırır. Aynı sekmede yeni bir kanıt açılınca parola ve ek faktör girdileri temizlenir. Kanıtı kaldırılmış bir geçmiş adresi kurtarma başlangıcını gösterir. Parola seçimi ve açık onay güncel kanıtla yapılır. [ADR 1543](../adr/1543-bind-password-recovery-form-to-the-current-email-link.md)
 
+Parola kurtarma başlangıcında yöntem sorgusu başarısız olursa ekranda yeniden deneme açılır. Yöntemin kullanılamadığı bilgisi yalnız başarılı keşiften sonra gösterilir. Eldeki e-posta kurtarma kanıtıyla doğrulama, yöntem sorgusundan bağımsızdır. İstek beklerken girilen e-posta, parola ve ek faktör değerleri salt okunurdur. Başarısız istekten sonra aynı girdiler düzenlenebilir. [ADR 1626](../adr/1626-make-local-password-recovery-retryable.md)
+
 Yönetim arayüzü kurulum, parola kurtarma ve hesap güvenliğindeki parola girdilerini olduğu gibi alır. Yeni parola uzunluğu Unicode kod noktasıyla ölçülür. Arayüz bilinen asgari uzunluğu ve 1.024 kod noktası üst sınırını gönderimden önce doğrular. Kurtarmada güncel kuruluş politikası yetkili sunucu işleminde uygulanır. [ADR 1573](../adr/1573-preserve-complete-local-password-input.md)
 
 İlk yönetici kurulumu, oturum içinden parola değişikliği ve yetkili kurtarma, yerel bağlam sözcüğüyle tam eşleşen parolaya `422 validation.password_context` döndürür. Eşleştirme verileri yanıta eklenmez. Kurtarma kanıtı geçerlilik süresi içinde yeni parola seçilerek yeniden kullanılabilir. [ADR 1490](../adr/1490-reject-context-specific-local-passwords.md)
