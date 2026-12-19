@@ -65,6 +65,7 @@ Kendi küçük servisimiz; ayrı Docker imajı: Chromium (Playwright'ın sabitle
 - HTML ve göreli varlık yolları ayrı bir çevrimdışı bağlamda bellekten sunulur. Varlıklar statik görsel, stil ve yazı tipleridir. Üstbilgi ve altbilgide gömülü görseller kullanılır. `/pdf` istek gövdesi en fazla 24 MiB, bekleyen iş sayısı en fazla 64'tür. Bağlam iş sonunda veya zaman aşımında kapatılır. Üretim Chromium sandbox'ı açık çalışır. [ADR 0474](../../adr/0474-isolated-pdf-renderer.md).
 - `/rasterize` aynı kimlik ve iş kuyruğu sınırlarını kullanır. En fazla 20 MiB, 50 sayfalık şifresiz PDF kabul eder. Sayfalar birden başlar ve istenen sırayla döner. `pages` verilmezse tüm sayfalar döner. Ölçüler kırpma ve sayfa dönüşü uygulanmış punto boyutlarıdır. İş başına 100 milyon piksel ve toplam 32 MiB PNG sınırı uygulanır.
 - Compose, renderer hizmetini isteğe bağlı `pdf` profilinde kendi iç ağına bağlar. Host portu yayımlanmaz. Paylaşılan anahtar dosyadan okunur. Hizmet ayrıcalıksız kullanıcıyla, salt okunur kök dosya sistemi, 1 GiB bellek ve 256 süreç sınırıyla çalışır. Ana makine Chromium sandbox'ı için gerekli kullanıcı ad alanlarını desteklemelidir.
+- Renderer hazırlığını kaybettiğinde yeni ve sırada bekleyen belge isteklerini işlemeye başlamadan 503 ile reddeder. Başlangıç hatasında günlük yalnız yapılandırma, TLS, Chromium veya dinleyici aşamasını belirtir. [ADR 1597](../../adr/1597-reject-unready-renderer-work.md)
 - Akışın belge işi yalnız kaynak yanıta bağlanır. Üretim aynı özel depoda gerçekleşir ve akış, işin hazır veya başarısız olmasıyla devam eder. Bkz. [ADR 0774](../../adr/0774-workflow-private-pdf-jobs.md).
 - Belge işçisi tek bir özel HTTPS origin'ine erişir. Compose'ta `deploy/docker-compose.pdf.yml` uygulamayı renderer iç ağına bağlar ve `http://renderer:3000` kullanır. Kurulum taşıması özel DNS yanıtını denetler, IP'yi bağlantıya sabitler ve yalnız `/pdf` ile `/rasterize` uçlarına Bearer anahtarı ekler. Bkz. [ADR 0477](../../adr/0477-private-pdf-renderer-transport.md).
 - Chromium PDF'inde oluşturma ve değiştirme metaverisi, kaynak yanıtın `metadataAt` olarak verilen UTC oluşturma anına sabitlenir. Tarih taşımayan renderer isteklerinde aynı sabit tarih kullanılır. PDF çıktısı en fazla 32 MiB olabilir. Bkz. [ADR 0479](../../adr/0479-pdf-metadata-time.md).
@@ -236,7 +237,7 @@ type Binding =
 
 ### P4-T01 — Renderer sidecar
 - [x] Durum
-- Bağımlılık: Faz 3, P4-T01a, P4-T01b
+- Bağımlılık: Faz 3, P4-T01a, P4-T01b, P4-T01c
 - Referans: §2.2
 - Dosyalar: `apps/renderer/*`, `deploy/renderer.Dockerfile`, `deploy/docker-compose.yml`
 - İş: HTTP servis, Chromium havuzu, ağ engelleme, JS kapalı, varlık enjeksiyonu, `rasterize` (`pdftoppm`), font paketleri, kimlik, sağlık ucu, kaynak limitleri.
@@ -274,6 +275,15 @@ type Binding =
 - Prova: `deploy/renderer-smoke.sh` kendine ait Compose kurulumunda sağlık, ağ ve kaynak sınırlarını kontrol eder. İki turda 50 eşzamanlı PDF isteği çalıştırır ve özel ağ üzerinden PNG alır. Hazır bir imaj `WRONGFORM_RENDERER_IMAGE` ile, geçici prova için onaylanmış yerel seccomp profili `WRONGFORM_RENDERER_SMOKE_SECCOMP_PROFILE` ile seçilebilir.
 - Doğrulama: Docker 29.10 amd64 üzerinde ayrı Compose kurulumu onaylı dar profille sağlıklı başladı. Port yayımlanmayan iç ağda 101 PDF ve bir PNG üretildi. Bellek ısınma sonrası 159 MiB, iki yük turundan sonra 186 ve 195 MiB, zirvede 245 MiB ölçüldü. 1 GiB bellek sınırı, 256 süreç, salt okunur kök ve boş capability kümesi doğrulandı. Chromium çıktı sürecinde iç içe PID ad alanları ve iki seccomp filtresi gözlendi. Poppler ve Noto paketleri ayrı imaj provasını geçti.
 - Genel doğrulama: `pnpm verify --maxWorkers=2` ile 2093 test geçti.
+
+### P4-T01c — Hazır olmayan renderer'da belge işini başlatma
+
+- [x] Durum
+- Bağımlılık: P4-T01a, P4-T01b
+- Referans: §2.2, ADR 0474, ADR 1597
+- Dosyalar: renderer başlangıcı, HTTP hazırlık denetimi ve testler
+- Kabul kriterleri: Kimlik kontrolü önce uygulanır. Hazır olmayan renderer yeni isteği gövdesini okumadan, bekleyen isteği işe başlamadan 503 ile reddeder. Başlangıç günlüklerinde sır veya hata yığını olmadan başarısız aşama görülür.
+- Doğrulama: Üç HTTP testi kimlik denetimini, okunmayan gövdeyi ve bekleme sırasında hazırlığını kaybeden iki isteği sınadı. Paketlenmiş imajda dört başlangıç arızası yalnız ilgili aşamayı yazdı. Onaylı geçici Compose profiliyle 101 sandbox'lı PDF ve bir PNG üretildi. Standart Kind çalıştırıcısında renderer günlüğü Chromium sandbox başlangıç hatasını doğruladı.
 
 ### P4-T02 — `pdf-chromium` ve belge servisi
 - [x] Durum

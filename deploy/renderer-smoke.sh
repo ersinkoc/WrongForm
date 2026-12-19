@@ -46,6 +46,22 @@ test "$(docker network inspect --format '{{.Internal}}' "${project}_renderer")" 
 
 compose exec -T renderer node --input-type=module < "$directory/check-runtime-package.mjs"
 
+expect_startup_failure() {
+  phase=$1
+  shift
+  if diagnostic=$(compose exec -T "$@" renderer node dist/main.js 2>&1) ||
+    [ "$diagnostic" != "PDF renderer could not complete $phase." ]; then
+    printf 'The renderer did not report only the expected %s failure.\n' "$phase" >&2
+    exit 1
+  fi
+}
+if [ -z "${WRONGFORM_RENDERER_IMAGE:-}" ]; then
+  expect_startup_failure configuration -e WRONGFORM_RENDERER_CONCURRENCY=0
+  expect_startup_failure 'TLS configuration' -e WRONGFORM_RENDERER_TLS_CERT_FILE=/tmp/fixture-missing.crt \
+    -e WRONGFORM_RENDERER_TLS_KEY_FILE=/tmp/fixture-missing.key
+  expect_startup_failure 'Chromium sandbox startup' -e PLAYWRIGHT_BROWSERS_PATH=/tmp/fixture-missing-browsers
+fi
+
 compose exec -T renderer node --input-type=module <<'JS'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'

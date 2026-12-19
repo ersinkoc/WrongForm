@@ -52,6 +52,7 @@ export function createRendererApp({ token, ready, render, concurrency = defaultC
     context.header('cache-control', 'no-store')
   })
   app.get('/healthz', context => ready() ? context.json({ status: 'ok' }) : context.json({ status: 'unavailable' }, 503))
+  const unavailable = (context: Context) => context.json({ code: 'renderer.unavailable' }, 503)
 
   const documentJob = <Input>(schema: v.Schema<Input, unknown, unknown>, limit: number,
     execute: (input: Input, signal: AbortSignal) => Promise<Response>, timeout?: (input: Input) => number) => async (context: Context) => {
@@ -59,6 +60,7 @@ export function createRendererApp({ token, ready, render, concurrency = defaultC
     if (supplied.length !== expected.length || !timingSafeEqual(supplied, expected)) {
       return context.json({ code: 'auth.unauthenticated' }, 401, { 'WWW-Authenticate': 'Bearer' })
     }
+    if (!ready()) return unavailable(context)
     const mediaType = context.req.header('content-type')?.split(';', 1)[0]?.trim().toLowerCase()
     if (mediaType !== 'application/json') return context.json({ code: 'http.unsupported_media_type' }, 415)
     if (Number(context.req.header('content-length')) > limit) return context.json({ code: 'http.body_too_large' }, 413)
@@ -67,7 +69,9 @@ export function createRendererApp({ token, ready, render, concurrency = defaultC
     let signal = deadline
     try {
       return await slots.run(deadline, async () => {
+        if (!ready()) return unavailable(context)
         const input = schema.safeParse(await readJson(context.req.raw, deadline, limit))
+        if (!ready()) return unavailable(context)
         if (!input.success) return context.json({ code: 'validation.failed' }, 422)
         if (timeout) signal = AbortSignal.any([deadline, AbortSignal.timeout(timeout(input.data))])
         const response = await execute(input.data, signal)
@@ -77,7 +81,7 @@ export function createRendererApp({ token, ready, render, concurrency = defaultC
     } catch (error) {
       if (signal.aborted) return context.json({ code: 'renderer.timed_out' }, 504)
       if (error instanceof RendererError) return context.json({ code: error.code }, error.status)
-      return context.json({ code: 'renderer.unavailable' }, 503)
+      return unavailable(context)
     }
   }
   app.post('/pdf', documentJob(pdfRequestSchema, maxBodyBytes, async (input, signal) =>
