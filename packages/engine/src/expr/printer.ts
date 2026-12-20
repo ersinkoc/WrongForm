@@ -9,13 +9,15 @@ function printLiteral(value: Literal['value']): string {
   const printed = String(value)
   if (typeof value !== 'number' || !printed.includes('e')) return printed
 
-  const [significand = '', exponent = ''] = printed.split('e')
+  const negative = printed.startsWith('-')
+  const [significand = '', exponent = ''] = (negative ? printed.slice(1) : printed).split('e')
   const decimal = significand.indexOf('.')
   const digits = significand.replace('.', '')
   const point = (decimal === -1 ? digits.length : decimal) + Number(exponent)
-  if (point <= 0) return `0.${'0'.repeat(-point)}${digits}`
-  if (point >= digits.length) return digits.padEnd(point, '0')
-  return `${digits.slice(0, point)}.${digits.slice(point)}`
+  const magnitude = point <= 0 ? `0.${'0'.repeat(-point)}${digits}`
+    : point >= digits.length ? digits.padEnd(point, '0')
+      : `${digits.slice(0, point)}.${digits.slice(point)}`
+  return negative ? `-${magnitude}` : magnitude
 }
 
 function render(expression: Expression, minPrecedence: number): string {

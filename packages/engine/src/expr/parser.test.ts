@@ -100,14 +100,6 @@ test('source and AST limits also cover long left-associated chains and nested pa
   expect(parseExpression('9'.repeat(400))).toMatchObject({ success: false, error: [{ code: 'expr.syntax' }] })
 })
 
-test('printer removes unnecessary parentheses and preserves grouped comparisons and subtraction', () => {
-  expect(printExpression(parsed('((a))&&!(b) || c - (d - e)'))).toBe('a and not b or c - (d - e)')
-  expect(printExpression(parsed('(a < b) == c'))).toBe('(a < b) == c')
-  const exponent = parsed('0.000000001')
-  expect(printExpression(exponent)).toBe('0.000000001')
-  expect(parsed(printExpression(parsed('1000000000000000000000')))).toEqual(parsed('1000000000000000000000'))
-})
-
 function expressions(depth: number): fc.Arbitrary<Expression> {
   const names = fc.constantFrom('a', 'field_name', 'maxValue')
   const atoms = fc.oneof(

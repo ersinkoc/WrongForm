@@ -41,6 +41,8 @@ Tanımlayıcılar ASCII harfle başlar. `true`, `false`, `null`, `and`, `or`, `n
 
 `parseExpression(source)` anlamı taşıyan AST'yi ve hata halinde `Result` içinde tanılamayı döndürür. `parseExpressionWithGroups(source)` aynı AST ile açık parantezde yazılan alt ağaçları döndürür. Bu bilgi görsel düzenleyicinin grup sınırlarını korumasını sağlar. Tanılama aralığı sıfırdan başlayan, bitişi hariç UTF-16 indeksleridir. `printExpression` operatör takma adlarını `and`, `or` ve `not` olarak yazar ve AST'yi koruyacak parantezleri ekler.
 
+`printExpression` sayısal literalleri de normalize eder. Üs gösterimli bir değer ondalık biçime açılır ve işareti korunur: `1e-7` → `0.0000001`, `-1.5e-7` → `-0.00000015`, `-1e21` → `-1000000000000000000000`. Yazılan kaynak yeniden ayrıştırıldığında aynı sayısal değeri vermeli ve işaret kaybolmamalıdır.
+
 ## 3. Referanslar ve bağlam
 
 | Referans | Anlam |

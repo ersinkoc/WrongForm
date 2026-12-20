@@ -289,7 +289,7 @@ Sayaçlar aynı milisaniyede kabul edilen istekleri aynı satırda birleştirir.
 
 ### P1-T03 — Engine: lexer, parser, AST
 - [x] Durum
-- Bağımlılık: P1-T02
+- Bağımlılık: P1-T02, P1-T03a
 - Referans: `05-expression-language.md §2, §5, §8`
 - Dosyalar: `packages/engine/src/expr/{lexer,parser,ast,printer,errors}.ts`
 - İş:
@@ -302,6 +302,16 @@ Sayaçlar aynı milisaniyede kabul edilen istekleri aynı satırda birleştirir.
   - Property test: rastgele AST → print → parse → aynı AST (fast-check, 10.000 örnek).
   - Hatalı girdilerde exception yok; `Result` döner.
 - Doğrulama: 10.000 gidiş-dönüş örneği ve konumlu hata testleri Node ve Chromium'da geçer. Engine ifade ayrıştırıcısı satır kapsamı %99,08.
+
+### P1-T03a — Üslü sayısal literalleri kanonik biçime yaz
+
+- [x] Durum
+- Bağımlılık: P1-T03
+- Referans: `05-expression-language.md §2`
+- Dosyalar: `packages/engine/src/expr/{printer.ts,printer.test.ts}`
+- İş: Yazdırma sırasında üslü gösterimli sayısal literalleri ondalık biçime aç; işareti koru.
+- Kabul kriterleri: `-1e-7` yazdırıldığında `-0.0000001` çıkar. Yazılan kaynak yeniden ayrıştırıldığında aynı sayısal değeri verir.
+- Doğrulama: Yazdırılan kaynak, düzeltme öncesi `-0.00000-1` gibi ayrıştırılamayan biçim üretti. Düzeltme sonrası Node ve Chromium projelerinde 39 ifade testi geçti; eski yazıcıyla yeni test kırmızıya düşüyor.
 
 ### P1-T04a — Engine: bağımlılık grafiği ve desen denetimi
 - [x] Durum
