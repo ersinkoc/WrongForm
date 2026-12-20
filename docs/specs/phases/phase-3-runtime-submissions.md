@@ -2273,6 +2273,16 @@ interface ThemeTokens {
 - Doğrulama: Canlı düzenleyicide izin kaydedilip yayımlandı. Paylaş panelinden kod kopyalandı ve yalnız izin verilen ayrı yerel kökende açıldı. 390 ve 1440 pikselde axe ihlali görülmedi.
 - Tasarım: Doldurma ayarları HTTP(S) kaynaklarını satır başına kabul eder, normalleştirir ve en fazla 16 farklı kaynak kaydeder. Paylaş paneli, açık genel bağlantı için üç görünümün yapıştırılabilir HTML kodunu üretir. İzinler taslağa yazılır ve sonraki yayımla uygulamaya geçer. [Kullanım kılavuzu](../../../apps/docs/content/form-embedding.md).
 
+### P3-T15ca — Gömme kaynağı normalizasyonunu doğrula
+
+- [x] Durum
+- Bağımlılık: P3-T15c
+- Referans: §2.14
+- Dosyalar: `packages/builder-core/src/client/embed-origin.test.ts`
+- İş: Gömme için izinli kaynak normalizasyonuna birim testi ekle.
+- Kabul kriterleri: http ve https kaynakları normalleşir. Yol, sorgu, parça, kimlik bilgisi ve geçersiz ana bilgisayar taşıyan kaynaklar reddedilir. Uzunluk sınırları uygulanır.
+- Doğrulama: `packages/builder-core/src/client/embed-origin.ts` satır kapsamı %0'dan %100'e çıktı. Node ve Chromium projelerinde beş test geçti.
+
 ### P3-T16 — Dataset'ler ve veri kaynağı uçları
 - [x] Durum
 - Bağımlılık: P3-T16a, P3-T16b, P3-T16c, P3-T16d
