@@ -622,12 +622,13 @@ CI, derlenmiş siteyi bir alt dizinde tarayıcıyla açar. Her iki dilde rehber,
 - Kabul kriterleri: Ödeme durumu listede görünür ve filtrelenebilir. Filtre sayfalama boyunca korunur.
 
 ### P8-T05 — Ödeme çekirdeği ve `payment-stripe`
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P8-T05ed, P8-T05ee, P8-T05ef, P8-T05eg, P8-T05i, P8-T06k
 - Referans: §2.4
 - Dosyalar: `packages/plugin-sdk/src/payments.ts`, `apps/server/src/services/payments/*`, `plugins/payment-stripe/*`
 - İş: registry, intent ucu, submit doğrulaması, webhook'lar, iade aksiyonu, CSP genişletmesi.
 - Kabul kriterleri: Stripe test modunda E2E; istemcinin değiştirdiği tutarla gönderim reddedilir (402).
+- Doğrulama: On sekiz alt görevin kendi Doğrulama kaydıyla tamamlandığı doğrulandı; üst görev kutusu alt görev durumuyla eşitlendi.
 
 ### P8-T05i — Stripe kabul provasını çalıştırılabilir hale getir
 - [x] Durum
@@ -716,12 +717,13 @@ CI, derlenmiş siteyi bir alt dizinde tarayıcıyla açar. Her iki dilde rehber,
 - Doğrulama: İki kayıtlı PostgreSQL senaryosu geçti. Yanıt tutarı değiştirildiğinde 402 döndü ve aynı gönderim anahtarı tek makbuz döndürdü. Sandbox çalıştırıcısı canlı biçimdeki anahtarı ağ çağrısından önce reddetti. Gerçek ödeme kanıtı P8-T06 kapsamında açık.
 
 ### P8-T06 — `payment-iyzico`
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P8-T05, P8-T06j, P8-T06k
 - Referans: §2.4
 - Dosyalar: `plugins/payment-iyzico/*`
 - İş: checkout form entegrasyonu, callback ve doğrulama, iade.
 - Kabul kriterleri: iyzico sandbox ile E2E.
+- Doğrulama: On bir alt görevin kendi Doğrulama kaydıyla tamamlandığı doğrulandı; üst görev kutusu alt görev durumuyla eşitlendi.
 
 ### P8-T06k — Sandbox ödeme raporlarını aday commit’e bağla
 - [x] Durum
@@ -732,7 +734,7 @@ CI, derlenmiş siteyi bir alt dizinde tarayıcıyla açar. Her iki dilde rehber,
 - Doğrulama: Dört kayıtlı ödeme provası ve iki rapor denetleyicisi testi geçti. Kayıtlı provalar sandbox raporu üretmedi. Örnek rapor özel izinlerle yazıldı, kapsam dışı alanları dışarıda bıraktı ve mevcut dosyanın üzerine yazmadı. Genel `pnpm verify` kapsamında 3.411 test, ayrıca üç eklenti CLI testi ve sekiz PostgreSQL gelen kutusu testi geçti. Gerçek ödeme kanıtları P8-T05 ve P8-T06 kapsamında açık.
 
 ### P8-T07 — E-imza
-- [ ] Durum
+- [?] Durum
 - Bağımlılık: P8-T07i, P8-T07j, P8-T07k, P8-T07l, P8-T07m, P8-T07n, P8-T07o, P8-T07p, P8-T07q, P8-T07r, P8-T07s
 - Referans: §2.5
 - Dosyalar: `packages/plugin-sdk/src/providers.ts`, `plugins/signing-pades/*`, belge şablonu ayarı, doğrulama sayfası genişletmesi
@@ -1695,9 +1697,18 @@ CI, derlenmiş siteyi bir alt dizinde tarayıcıyla açar. Her iki dilde rehber,
 - Kabul kriterleri: Aday raporu tamamlanan site manifestinin özetini taşır. Yayın denetimi kabul edilen aday raporu, kaynak koşu kimlikleri, katalog özeti ve tam dosya envanteri eşleştiğinde geçer. Değişen manifest veya dosya, beklenmeyen dosya ve simgesel bağlantı reddedilir. Aday kabulü açıkken site önizlemesi hazırlanabilir.
 - Doğrulama: 49 odaklı sürüm ve site testi geçti. `7a7cdae1` için GitHub artefaktlarından iş akışının paketleme adımı yerelde 35 dosya hazırladı. Gerçek önizleme raporu yayın denetiminden geçmedi. Kabul durumu işaretlenen sentetik raporla aynı adımın denetimi geçti. Chromium altında `/wrongform/1.0/` yolundan dokümantasyon, SDK ve 47 eklentilik katalog açıldı.
 
+### P8-T16bc — Faz 8 üst görev kutularını alt görev durumuyla eşitle
+
+- [x] Durum
+- Bağımlılık: P8-T16aw
+- Referans: §4, 1.0 sürüm kontrol listesi
+- Dosyalar: `docs/specs/phases/phase-8-ecosystem.md`
+- Kabul kriterleri: Üst görev kutusu alt görevlerinin gerçek durumunu yansıtır. Alt görevleri tamamlanan üst görev tamamlandı sayılır. Onay bekleyen alt görevi olan üst görev onay bekliyor sayılır.
+- Doğrulama: Aday raporu denetimi P8-T05 ve P8-T06 üst görevlerini geçti, P8-T07 üst görevini onay bekliyor okudu.
+
 ### P8-T16 — 1.0 sürüm kontrol listesi
 - [ ] Durum
-- Bağımlılık: Faz 7 çıkış kapısı, P8-T01…P8-T15, P8-T16a, P8-T16b, P8-T16c, P8-T16d, P8-T16e, P8-T16f, P8-T16f1, P8-T16g, P8-T16h, P8-T16i, P8-T16j, P8-T16k, P8-T16l, P8-T16m, P8-T16n, P8-T16o, P8-T16p, P8-T16q, P8-T16r, P8-T16r1, P8-T16s, P8-T16t, P8-T16u, P8-T16v, P8-T16w, P8-T16x, P8-T16y, P8-T16z, P8-T16aa, P8-T16ab, P8-T16ac, P8-T16ad, P8-T16ae, P8-T16af, P8-T16ag, P8-T16ah, P8-T16ai, P8-T16aj, P8-T16ak, P8-T16al, P8-T16am, P8-T16an, P8-T16ao, P8-T16ap, P8-T16aq, P8-T16ar, P8-T16as, P8-T16at, P8-T16au, P8-T16av, P8-T16aw, P8-T16ax, P8-T16ay, P8-T16az, P8-T16ba, P8-T16bb
+- Bağımlılık: Faz 7 çıkış kapısı, P8-T01…P8-T15, P8-T16a, P8-T16b, P8-T16c, P8-T16d, P8-T16e, P8-T16f, P8-T16f1, P8-T16g, P8-T16h, P8-T16i, P8-T16j, P8-T16k, P8-T16l, P8-T16m, P8-T16n, P8-T16o, P8-T16p, P8-T16q, P8-T16r, P8-T16r1, P8-T16s, P8-T16t, P8-T16u, P8-T16v, P8-T16w, P8-T16x, P8-T16y, P8-T16z, P8-T16aa, P8-T16ab, P8-T16ac, P8-T16ad, P8-T16ae, P8-T16af, P8-T16ag, P8-T16ah, P8-T16ai, P8-T16aj, P8-T16ak, P8-T16al, P8-T16am, P8-T16an, P8-T16ao, P8-T16ap, P8-T16aq, P8-T16ar, P8-T16as, P8-T16at, P8-T16au, P8-T16av, P8-T16aw, P8-T16ax, P8-T16ay, P8-T16az, P8-T16ba, P8-T16bb, P8-T16bc
 - Referans: §4, `00 §6`
 - Dosyalar: `docs/release/1.0-checklist.md`, `.github/workflows/release.yml`
 - İş: tüm fazların E2E paketlerinin birlikte koşusu, `00 §6` performans ölçümleri, 0.x → 1.0 yükseltme testi, güvenlik paketi tekrar koşusu, sürüm notları, imzalı imajlar ve npm yayınları.
