@@ -821,6 +821,16 @@ Sayaçlar aynı milisaniyede kabul edilen istekleri aynı satırda birleştirir.
 - Kabul kriterleri: Gerçek HTTP toplayıcısı valid span ve histogram alır. 5xx durumu izde hata olarak görülür. Ham istek verisi aktarılmaz. Toplayıcı arızası istekleri etkilemez ve temiz kapanış tamamlanır. Worker modunda HTTP gözlemi açılmaz.
 - Doğrulama: Üretim imajından çıkan iz ve histogramı OpenTelemetry Collector 0.166.0 çözdü. Gerçek HTTP testleri 5xx durumunu, sorgu ve kimlik bilgilerinin dışlanmasını, yönlendirme reddini, devre dışı toplayıcıyla yanıtı ve son parti aktarımını kapsadı. PostgreSQL bileşim testi API ve worker modlarını doğruladı.
 
+### P1-T15aa — Eklenti derleme geçici dizinlerini yoksay
+
+- [x] Durum
+- Bağımlılık: P1-T15a
+- Referans: `06 §1`
+- Dosyalar: `.gitignore`, `plugins/*/.wrongform-source-*/`
+- İş: Kesilen derlemede kalan geçici kaynak dizinlerini sürüm denetimine sokma.
+- Kabul kriterleri: `.wrongform-source-*` desenleri yok sayılır. Depoda kalan dört geçici dizin silinir.
+- Doğrulama: `git check-ignore` dört dizini de yok sayılan olarak gösterdi; dizinler silindi ve `git status` temiz.
+
 ### P1-T16 — `apps/server` kabuğu
 - [x] Durum
 - Bağımlılık: P1-T16g, P1-T16h, P1-T16i, P1-T16j, P1-T16k, P1-T07g, P1-T09, P1-T10, P1-T12

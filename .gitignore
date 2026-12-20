@@ -12,6 +12,7 @@ playwright-report/
 *.tsbuildinfo
 .temp_files/
 acp-sessions/
+.wrongform-source-*
 
 .wrongstack/
 /.wrongstack/*
