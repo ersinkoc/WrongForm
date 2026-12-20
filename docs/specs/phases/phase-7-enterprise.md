@@ -3029,6 +3029,7 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Dosyalar: Önizleme uçları, PostgreSQL geçici istek tablosu ve işçi, Helm belge provası
 - Kabul kriterleri: Ayrı API sürecinde taslak, şablon ve arşiv önizlemeleri mevcut yetki kontrolünden sonra kuruluşun kendi veritabanındaki işçiyi kullanır. İstek ve sonuç şifreli tutulur. İşçi bekleyen kayıtları yalnız kuruluş ve iş kimlikleriyle bulur, şifreli gövdeyi kuruluş kapsamında alır. Zaman aşımı, iptal ve sağlayıcı hatası özel veriye erişim vermez. Geçici kayıtlar tamamlanınca kaldırılır ve süresi dolan kayıtlar temizlenir. Yerel birlikte çalışma modu mevcut sağlayıcısını kullanır.
 - Doğrulama: PostgreSQL provasında oturumsuz istek, eski revizyon ve rolü değişen kullanıcı reddedildi. Ayrı işçi yetkili önizlemeyi tamamladı. Başka kuruluş geçici satırı okuyamadı. Başarı, sağlayıcı hatası ve istemci iptalinden sonra istek satırı, bakım turunda süresi dolmuş satır temizlendi. `pg_restore` envanteri yedeğin geçici tabloyu içerdiğini ve satırları içermediğini doğruladı.
+- PostgreSQL regresyon testi, ayrı veritabanına taşınmış kuruluşun taslak, yayımlanmış şablon ve arşiv önizlemelerini yerel sağlayıcı ve ayrı işçiyle çalıştırır. Ayrı işçi kullanıldığında geçici isteklerin yalnız kuruluşa atanmış veritabanında bulunduğunu ve işlem tamamlandığında kaldırıldığını doğrular.
 
 ### P7-T15 — Yedekleme ve geri yükleme
 - [x] Durum

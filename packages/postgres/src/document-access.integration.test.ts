@@ -5,17 +5,23 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium, expect as browserExpect } from '@playwright/test'
 import { v } from '@oxog/vld'
-import { createIdentitySessions, createRateLimiter, createServerContext, createWrongformKernel, emptySchema, EventProcessor, eventEnvelopeSchema, fileRefSchema, HookPipeline, newId, Outbox, parsePluginManifest, PluginEvents, runCoreMigrations, ServiceRegistry } from '@wrongform/kernel'
+import { createIdentitySessions, createRateLimiter, createServerContext, createWrongformKernel, emptySchema, EventProcessor, eventEnvelopeSchema, fileRefSchema, HookPipeline, newId, Outbox, parsePluginManifest, PluginEvents, runCoreMigrations, SecretKeyRing, ServiceRegistry } from '@wrongform/kernel'
 import type { AiChatRequest, AiChunk, TenantContentRouter } from '@wrongform/kernel'
 import { createBuilderAiRoutes, createDocumentDraftPreviewRoute, createDocumentDraftTemplateOptionsRoute, createDocumentReadRoutes, createDocumentRenderJob, createDocumentRenderRoutes, createDocumentTemplateRoutes, createDocumentVerifyRoutes, createFileAccessRoutes, createHttpApp, createLocalStorage, createPublishedTemplatePreviewRoute, createDocumentPdfElementsRoute,
-  createPluginAssets, createTenantAuthenticator, loadBrowserAssets, loadRuntimeSpa, registerDocumentRenderRequests, startDocumentRenderWorker, startServer } from '@wrongform/server'
+  createDocumentPreviewWorker, createPluginAssets, createTenantAuthenticator, loadBrowserAssets, loadRuntimeSpa, registerDocumentRenderRequests, startDocumentPreviewWorker, startDocumentRenderWorker, startServer } from '@wrongform/server'
 import { expect, test, vi } from 'vitest'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { identityDatabase } from './identity-test-fixture.js'
 import { PostgresJobQueue } from './pg-boss.js'
 import { withTestDatabase } from './test-database.js'
 
-test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('verifies a moved PDF against current assigned metadata', { timeout: 25_000 }, async () => {
+test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('verifies a moved PDF against current assigned metadata',
+  { timeout: 25_000 }, () => verifyMovedPdf('local renderer'))
+
+test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('verifies a moved PDF against current assigned metadata with a separate worker',
+  { timeout: 25_000 }, () => verifyMovedPdf('separate worker'))
+
+async function verifyMovedPdf(mode: 'local renderer' | 'separate worker') {
   await withTestDatabase(async ({ pool: source }) => {
     await withTestDatabase(async ({ pool: target }) => {
       const migration = '0179_document_verification_locations.sql'
@@ -64,36 +70,60 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('verifies a moved PDF a
         .toEqual([{ verify_code: code, document_id: document }])
       const directory = await mkdtemp(join(tmpdir(), 'wrongform-assigned-document-'))
       const kernel = await createWrongformKernel({ directory, database, plugins: [], hookLogger: { warn() {}, error() {} } })
+      let stopPreview: (() => Promise<void>) | undefined
       try {
         await source.query(`INSERT INTO core.plugin_installations (plugin_id, version, trust, manifest, status, candidate_digest)
           VALUES ('pdf-chromium','0.1.0','core','{}','installed','fixture-pdf')`)
         await source.query("INSERT INTO core.tenant_plugins (tenant_id,plugin_id,enabled) VALUES ($1,'pdf-chromium',true)", [tenantId])
         const png = 'iVBORw0KGgoAAAANSUhEUgAAAAMAAAACCAIAAAASFvFNAAAAFUlEQVR4nGOUDJrMwMDAwMDAxAADABGeAQJHeJcBAAAAAElFTkSuQmCC'
         const image = { page: 1, widthPt: 595, heightPt: 842 }
-        const rasterize = vi.fn(async () => [{ ...image, png: Buffer.from(png, 'base64') }])
-        const render = vi.fn<(input: unknown) => Promise<Uint8Array>>(async () => bytes)
-        kernel.registries.pdfRenderers.registerForReload('pdf-chromium', { name: 'chromium', configSchema: v.strictObject({}), render, rasterize })
+        const checkPlacement = async () => {
+          if (mode === 'local renderer') return
+          expect(await source.query('SELECT id FROM core.document_preview_jobs WHERE tenant_id = $1', [tenantId])).toEqual([])
+          expect(await target.query('SELECT status FROM core.document_preview_jobs WHERE tenant_id = $1', [tenantId]))
+            .toEqual([{ status: 'running' }])
+          expect(kernel.requests.require()).toMatchObject({ tenantId, actor: { kind: 'system' } })
+        }
+        const rasterize = vi.fn(async () => {
+          await checkPlacement()
+          return [{ ...image, png: Buffer.from(png, 'base64') }]
+        })
+        const render = vi.fn<(input: unknown) => Promise<Uint8Array>>(async () => { await checkPlacement(); return bytes })
+        const renderer = { name: 'chromium', configSchema: v.strictObject({}), render, rasterize }
+        if (mode === 'local renderer') kernel.registries.pdfRenderers.registerForReload('pdf-chromium', renderer)
         kernel.registries.pdfElements.registerForReload('pdf-chromium', { name: 'note', label: { en: 'Note' }, icon: 'file', defaultProps: {},
           propsSchema: v.strictObject({}), render: () => '<p>Note</p>' })
-        const targetDatabase = identityDatabase(target)
+        const targetDatabase = identityDatabase(target, ['jobs'])
         const content: Pick<TenantContentRouter, 'read' | 'write'> = {
           read: (id, _, run) => targetDatabase.withTenant(id, run, { snapshot: true }),
           write: (id, _, run) => targetDatabase.withTenant(id, run),
         }
         const storage = { name: 'local', driver: createLocalStorage(directory) }
+        const report = vi.fn()
+        const keys = new SecretKeyRing(1, [{ version: 1, key: masterKey }])
+        const previewBridge = mode === 'separate worker' ? { database, keys, content, report } : undefined
+        if (previewBridge) {
+          const reference = 'preview-target'
+          await source.query('UPDATE core.tenants SET db_target = $2 WHERE id = $1', [tenantId, 'dedicated:' + reference])
+          stopPreview = startDocumentPreviewWorker(targetDatabase, createDocumentPreviewWorker({ database: targetDatabase,
+            keys, requests: kernel.requests, assignment: { primary: database, tenantId, reference },
+            resolve: async () => ({ ...renderer, fullName: 'pdf-chromium/chromium', pluginId: 'pdf-chromium' }),
+          }), report, tenantId)
+        }
         await storage.driver.put(storageKey, new Response(bytes).body ?? expect.unreachable(), { size: bytes.length, mime: 'application/pdf' })
         const publicUrl = 'https://forms.example.test'
         const sessions = createIdentitySessions(database, { masterKey })
         const authorization = kernel.authorization ?? expect.unreachable()
         const options = { kernel: { ...kernel, isCurrentPlugin: (plugin: string, candidate: string | null) =>
-          (plugin === 'pdf-chromium' && candidate === 'fixture-pdf') || (plugin === 'pdf-designer' && candidate === 'fixture-layout') }, storage, masterKey, publicUrl, content }
+          (plugin === 'pdf-chromium' && candidate === 'fixture-pdf') || (plugin === 'pdf-designer' && candidate === 'fixture-layout') }, storage, masterKey, publicUrl, content,
+          ...(previewBridge && { pdfWorkerRendering: true, previewBridge }) }
         const app = createHttpApp({ version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
           security: { requests: kernel.requests, publicUrl, authenticate: createTenantAuthenticator({ database, sessions,
             resolvePermissions: authorization.resolvePermissions }) },
           rateLimiter: createRateLimiter(database, { secret: masterKey }),
           routes: [...createDocumentReadRoutes(options), createDocumentDraftTemplateOptionsRoute(options.kernel, content),
-            createDocumentDraftPreviewRoute(options.kernel, storage, content), createDocumentPdfElementsRoute(options.kernel, content),
-            createPublishedTemplatePreviewRoute(options.kernel, storage, content),
+            createDocumentDraftPreviewRoute(options.kernel, storage, content, previewBridge), createDocumentPdfElementsRoute(options.kernel, content),
+            createPublishedTemplatePreviewRoute(options.kernel, storage, content, previewBridge),
             ...createDocumentVerifyRoutes(database, undefined, content)] })
         const request = (path: string, init?: RequestInit) => app.fetch(new Request(new URL(path, publicUrl), init))
         const getPrivate = (path: string) => request(path, { headers: { cookie } })
@@ -169,7 +199,8 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('verifies a moved PDF a
         const previewed = await getPrivate(resource + '/preview')
         expect(previewed.status).toBe(200)
         expect(await previewed.json()).toEqual({ pages: [{ ...image, png }] })
-        expect(rasterize).toHaveBeenCalledExactlyOnceWith(new Uint8Array(bytes), { dpi: 96 }, {}, expect.any(AbortSignal))
+        const archivedPdf = previewBridge ? bytes : new Uint8Array(bytes)
+        expect(rasterize).toHaveBeenCalledExactlyOnceWith(archivedPdf, { dpi: 96 }, {}, expect.any(AbortSignal))
         const { url } = v.object({ url: v.string() }).parse(await (await getPrivate(resource + '/url')).json())
         expect((await request(url)).status).toBe(401)
         const download = await getPrivate(url)
@@ -231,14 +262,17 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('verifies a moved PDF a
         await target.query('UPDATE core.submissions SET anonymized_at = clock_timestamp() WHERE tenant_id = $1 AND id = $2', [tenantId, submission])
         expect((await request(publicPath)).status).toBe(404)
         expect((await getPrivate(resource)).status).toBe(404)
+        expect(await target.query('SELECT id FROM core.document_preview_jobs WHERE tenant_id = $1', [tenantId])).toEqual([])
+        expect(report).not.toHaveBeenCalled()
         expect(await source.query('SELECT revoked_at FROM core.documents WHERE tenant_id = $1 AND id = $2', [tenantId, document])).toEqual([{ revoked_at: null }])
       } finally {
+        await stopPreview?.()
         await kernel.stop()
         await rm(directory, { force: true, recursive: true })
       }
     })
   })
-})
+}
 
 test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('publishes and archives templates on the assigned database', { timeout: 25_000 }, async () => {
   await withTestDatabase(async ({ pool: source }) => {
