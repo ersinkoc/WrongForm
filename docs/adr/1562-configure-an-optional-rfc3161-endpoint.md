@@ -1,28 +1,17 @@
-# ADR 1562 — Configure an optional RFC 3161 endpoint
+# ADR 1562 — İsteğe bağlı RFC 3161 uç noktası
 
-Status: Proposed
+Durum: Önerildi
 
-## Context
+## Bağlam
 
-The PAdES worker supports local signatures. The timestamp verifier and
-PDF assembly have automated evidence using a synthetic authority, and
-production needs an approved delivery and trust policy.
+PAdES işçisi yerel imzaları üretir. Zaman damgası doğrulayıcısı ve PDF birleştirme sentetik bir yetkiliyle otomatik kanıta sahiptir; üretim onaylı bir teslim ve güven politikası gerektirir.
 
-## Decision
+## Karar
 
-Let the installation administrator configure one exact public HTTPS TSA
-endpoint and pin its signing certificate. Expose a separate timestamped
-signing provider for explicit selection in a published template. Use the
-bounded core network transport with redirects refused and private address
-destinations denied. Send an RFC 3161 request containing the signature
-imprint and nonce. Keep the document, identity and tenant records local.
-Use ADR 1410 to verify the response against the pinned certificate.
+Kurulum yöneticisi tam olarak bir genel HTTPS TSA adresi yapılandırır ve imzalayan sertifikasını sabitler. Zaman damgalı imza sağlayıcısı yayımlanmış şablonda ayrıca seçilir. Ağ erişimi mevcut genel ağ kısıtlarıyla sınırlıdır; yönlendirme reddedilir ve özel adreslere istek gönderilmez. RFC 3161 sorgusu imza izini ve nonce içerir. Belge, kimlik ve kuruluş kayıtları yerelde kalır. Yanıt, sabitlenen sertifikaya karşı ADR 1410 ile doğrulanır.
 
-## Consequences
+## Sonuçlar
 
-The connection is disabled until configured. Timestamped jobs fail before
-publication if an approved endpoint or a verified token is unavailable.
-Previously published local-signing policies continue to use local signing.
-Implementation requires human approval for the external service decision.
+Uç nokta yapılandırılana kadar bağlantı kapalıdır. Onaylı uç nokta veya doğrulanmış belirteç yoksa zaman damgalı işler yayımlanmadan önce başarısız olur. Daha önce yayımlanmış yerel imza ilkeleri yerel imzalamayı sürdürür. Dış servis kararı insan onayı gerektirir.
 
-[RFC 3161 HTTP transport](https://www.rfc-editor.org/rfc/rfc3161.html#section-3.4)
+[RFC 3161 HTTP taşıması](https://www.rfc-editor.org/rfc/rfc3161.html#section-3.4)

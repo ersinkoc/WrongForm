@@ -153,7 +153,7 @@ interface SigningProviderDef {
 - Yönetilen belge şablonunun sürümü `sign: { provider, reason, visible? }` ayarını taşır. İmzalama, olağan `document.afterRender` hook'ları tamamlandıktan sonra ve dosya özeti hesaplanmadan önce yapılır (ADR 1403). Doğrulama sayfası başarılı imzalamanın belgeyle birlikte kaydedildiği zamanı gösterir (ADR 1409).
 - Standart dağıtımdaki `signing-pades/pades-local` sağlayıcısı, kuruluş etkinleştirdiğinde kullanılabilir. Belge işçisi kuruluşun `identity` sırrından `{ pkcs12, password }` kaydını okur. `pkcs12` standart base64 kodlu arşivdir. Geçersiz veya eksik kimlik imzalı belge işini durdurur (ADR 1407).
 - Yerel PAdES imzalayan sertifikasının X.509 geçerlilik aralığı yükleme ve belge imzalama zamanını kapsamalıdır. Aralığın uçları dahildir. Geçersiz tarih aralığı olan yükleme mevcut kimliği değiştirmez. İmzalama sırasında geçersiz hale gelen sertifika ile yeni belge yayımlanamaz (ADR 1561).
-- Zaman damgalı PDF bir sentetik zaman damgası yetkilisi ile doğrulanır. Üretim işçisinin isteğe bağlı HTTPS bağlantısı ve sertifikasının sabitlenmesi onay bekler (önerilen ADR 1562).
+- Zaman damgalı PDF bir sentetik zaman damgası yetkilisi ile doğrulanır. Üretim işçisinin isteğe bağlı HTTPS bağlantısı ve sertifikasının sabitlenmesi onay bekler (ADR 1562).
 - Kuruluş yöneticisi eklenti ayarlarında PKCS#12 dosyası ile parolasını yükler. PDF tasarımcısı ve mevcut PDF düzenleyici, etkin sağlayıcıyı seçip imza gerekçesini ve isteğe bağlı görünür alanı şablon sürümüyle yayımlar. Sağlayıcı listesi formun çalışma alanında `documents:manage` yetkisi ister (ADR 1408).
 - Uzaktan imza sağlayıcıları (nitelikli e-imza servisleri) için yönlendirmeli akış arayüzü tanımlanır, somut entegrasyonlar topluluk/ülke paketlerine bırakılır.
 
@@ -846,7 +846,7 @@ CI, derlenmiş siteyi bir alt dizinde tarayıcıyla açar. Her iki dilde rehber,
 ### P8-T07o — Zaman damgalı imzayı belge işçisine bağla
 - [?] Durum
 - Bağımlılık: P8-T07h, P8-T07n
-- Referans: §2.5, `06`, ADR 1410, önerilen ADR 1562
+- Referans: §2.5, `06`, ADR 1410, ADR 1562
 - Kabul kriterleri: Yalnız kurulum yöneticisinin belirlediği tek genel HTTPS TSA adresi ve sabitlenmiş imzalayan sertifikası kullanılır. Zaman damgalı sağlayıcı yayımlanmış şablonda ayrı seçilir. Uç nokta yalnız RFC 3161 sorgusunu alır. Yönlendirme, özel adres, yanıt doğrulama hatası ve eksik yapılandırma PDF yayımını engeller. Yerel imza seçilmiş şablonlar mevcut davranışı sürdürür.
 
 ### P8-T07p — Paketlenmiş kurulumda kuruluşun imzalı PDF akışını doğrula
