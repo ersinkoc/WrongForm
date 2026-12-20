@@ -29,6 +29,7 @@ interface WorkerOptions {
   readonly startWorkflowWork?: () => Promise<Stop>
   readonly startResponseExport?: () => Promise<Stop>
   readonly startDocumentRender?: () => Promise<Stop>
+  readonly startDocumentPreview?: () => Promise<Stop>
   readonly startDigitize?: () => Promise<Stop>
   readonly startGoogleSheetsDelivery?: () => Promise<Stop>
   readonly startSubmissionTextAnalysis?: () => Promise<Stop>
@@ -111,6 +112,8 @@ export async function startServer(options: ServerOptions, signal?: AbortSignal):
       if (startResponseExport) cleanup.push(await startResponseExport())
       const startDocumentRender = options.worker.startDocumentRender
       if (startDocumentRender) cleanup.push(await startDocumentRender())
+      const startDocumentPreview = options.worker.startDocumentPreview
+      if (startDocumentPreview) cleanup.push(await startDocumentPreview())
       const startDigitize = options.worker.startDigitize
       if (startDigitize) cleanup.push(await startDigitize())
       const startSubmissionTextAnalysis = options.worker.startSubmissionTextAnalysis

@@ -88,6 +88,7 @@ export { createSamlProviderSettingsRoutes } from './services/identity/saml-provi
 export { createSamlProviderMetadataRoute } from './services/identity/saml-provider-metadata.js'
 export { loadDocumentPrintModel } from './services/documents/print-model.js'
 export { createDocumentDraftPreviewRoute, createPublishedTemplatePreviewRoute } from './services/documents/draft-preview.js'
+export { createDocumentPreviewWorker, startDocumentPreviewWorker } from './services/documents/preview-worker.js'
 export { createDocumentDraftTemplateOptionsRoute } from './services/documents/draft-template-options.js'
 export { createPdfOverlaySourceRoutes } from './services/documents/overlay-source-routes.js'
 export { createDocumentReadRoutes } from './services/documents/read-routes.js'

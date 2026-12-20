@@ -1,8 +1,8 @@
 import { sql } from 'drizzle-orm'
-import { boolean, check, foreignKey, index, integer, primaryKey, text, unique, uniqueIndex } from 'drizzle-orm/pg-core'
+import { boolean, check, foreignKey, index, integer, primaryKey, text, unique, uniqueIndex, uuid } from 'drizzle-orm/pg-core'
 import type { PgTableExtraConfigValue } from 'drizzle-orm/pg-core'
 import { forms } from './builder.js'
-import { core, jsonObject, tenantPolicy, timestamptz } from './common.js'
+import { bytea, core, jsonObject, tenantPolicy, timestamptz } from './common.js'
 import { tenants } from './identity.js'
 import { submissions } from './submissions.js'
 import { files } from './uploads.js'
@@ -171,5 +171,24 @@ export const documentRenderJobs = core.table('document_render_jobs', {
     OR (${table.bulkId} IS NOT NULL AND ${table.bulkPosition} IS NOT NULL AND ${table.bulkPosition} BETWEEN 1 AND 1000
       AND ${table.requestedByKind} IN ('user', 'apiKey'))`),
   uniqueIndex('document_render_jobs_bulk_position_idx').on(table.tenantId, table.bulkId, table.bulkPosition).where(sql`${table.bulkId} IS NOT NULL`),
+  tenantPolicy(table.tenantId),
+]).enableRLS()
+
+export const documentPreviewJobs = core.table('document_preview_jobs', {
+  tenantId: text('tenant_id').notNull().references(() => tenants.id),
+  id: uuid('id').notNull(),
+  status: text('status', { enum: ['queued', 'running', 'ready', 'failed'] }).notNull().default('queued'),
+  input: bytea('input'),
+  inputVersion: integer('input_version'),
+  output: bytea('output'),
+  outputVersion: integer('output_version'),
+  expiresAt: timestamptz('expires_at').notNull(),
+}, table => [
+  primaryKey({ columns: [table.tenantId, table.id] }),
+  check('document_preview_jobs_status_check', sql`${table.status} IN ('queued', 'running', 'ready', 'failed')`),
+  check('document_preview_jobs_check', sql`(${table.status} IN ('queued', 'running')) = (${table.input} IS NOT NULL AND ${table.inputVersion} IS NOT NULL)`),
+  check('document_preview_jobs_check1', sql`(${table.status} = 'ready') = (${table.output} IS NOT NULL AND ${table.outputVersion} IS NOT NULL)`),
+  index('document_preview_jobs_expiry').on(table.expiresAt, table.tenantId, table.id),
+  index('document_preview_jobs_queued').on(table.expiresAt, table.tenantId, table.id).where(sql`${table.status} = 'queued'`),
   tenantPolicy(table.tenantId),
 ]).enableRLS()

@@ -1,7 +1,9 @@
+import { execFile } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { promisify } from 'node:util'
 import { newId, runCoreMigrations } from '@wrongform/kernel'
 import { createBackup } from '@wrongform/server'
 import { expect, test } from 'vitest'
@@ -66,6 +68,9 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1' && process.env.WRONGFORM
   'runs the installation backup command with pg_dump and a private connection file', { timeout: 30_000 }, async () => {
     await withTestDatabase(async ({ pool, url }) => {
       await runCoreMigrations(pool)
+      const { tenantId } = await seedRealtimeForm(pool, Buffer.alloc(32, 219))
+      await pool.query(`INSERT INTO core.document_preview_jobs (tenant_id, id, input, input_version, expires_at)
+        VALUES ($1, gen_random_uuid(), decode('00', 'hex'), 1, now() + interval '1 minute')`, [tenantId])
       const directory = await mkdtemp(join(tmpdir(), 'wf-backup-cli-'))
       try {
         const source = join(directory, 'connection')
@@ -74,8 +79,12 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1' && process.env.WRONGFORM
         const result = await runInstallationCli(['backup', 'create', '--database-url-file', source, '--output', output])
         expect(result.code, result.stderr).toBe(0)
         expect(result.stdout).not.toContain(url)
-        const archive = await readFile(join(output, 'database.dump'))
+        const path = join(output, 'database.dump')
+        const archive = await readFile(path)
         expect(archive.subarray(0, 5).toString('ascii')).toBe('PGDMP')
+        const { stdout: inventory } = await promisify(execFile)('pg_restore', ['--list', path])
+        expect(inventory).toMatch(/\bTABLE core document_preview_jobs\b/u)
+        expect(inventory).not.toMatch(/\bTABLE DATA core document_preview_jobs\b/u)
         expect(JSON.parse(result.stdout)).toMatchObject({
           directory: output, archive: { sha256: createHash('sha256').update(archive).digest('hex') },
         })

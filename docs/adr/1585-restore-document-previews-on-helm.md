@@ -1,6 +1,6 @@
 # ADR 1585 — Restore document previews on Helm
 
-Status: Proposed
+Status: Accepted
 
 ## Context
 
@@ -15,16 +15,16 @@ transport. This decision still covers the synchronous preview path.
 
 ## Decision
 
-With explicit approval, permit the API pod of the same Helm release to reach
-the configured private renderer on its existing Bearer-authenticated PDF and
-raster endpoints. Keep tenant and document authorization before the renderer
-call. Leave public ingress, renderer egress and other private targets closed.
-
-If the worker-only network policy is retained, route preview requests
-through the worker and keep the API disconnected from the renderer.
+Route previews through the existing worker. Authorize the request and prepare
+the print input in the API. Pass encrypted input and output through an expiring
+request in the tenant's content database. The worker discovers queued requests
+by tenant and opaque request ID, then claims and decrypts one under tenant scope.
+Resolve the enabled renderer in the worker.
+The API waits for the private result and removes the transient request on exit.
+The worker clears expired requests. Installation backups omit these rows.
 
 ## Consequences
 
-The change needs a split API and worker deployment test that renders a
-private preview and exercises the normal document queue. The network policy
-remains worker-only pending approval.
+The Helm renderer connection remains worker-only. Compose can continue to
+render locally. Split deployment acceptance exercises private previews and the
+normal document queue with the same renderer.

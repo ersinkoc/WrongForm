@@ -20,7 +20,7 @@ test('all Drizzle tables have the same column names, types and nullability as th
     }
   }
   const runtimeTables = Object.values({ ...phaseOneTables, ...phaseTwoTables, ...phaseThreeTables, ...phaseFourTables, ...phaseFiveTables, ...phaseSixTables, ...phaseSevenTables, ...phaseEightTables }).map(table => getTableConfig(table))
-  expect(runtimeTables).toHaveLength(131)
+  expect(runtimeTables).toHaveLength(132)
   expect(runtimeTables.map(table => table.name).sort()).toEqual([...definitions.keys()].sort())
   for (const table of runtimeTables) {
     const sql = definitions.get(table.name) ?? ''

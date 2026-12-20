@@ -19,7 +19,8 @@ import { page, pagination, paging } from '../tenancy/pagination.js'
 import { inspectPdfSource, overlaySourceFilter, readPdfSourceBytes, readPdfSourceRecord, readPdfSourceUpload, resolvePdfOverlay } from './overlay-source.js'
 import type { OverlaySourceCandidate } from './overlay-source.js'
 import { rasterizeOverlayPage } from './overlay-source-page.js'
-import { resolveDocumentProvider } from './render-jobs.js'
+import { resolvePreviewRenderer } from './preview-worker.js'
+import type { PreviewBridge } from './preview-worker.js'
 
 const path = '/api/v1/forms/{id}/draft/pdf-sources' as const
 const collection = 'pdf-sources'
@@ -29,11 +30,12 @@ const formParameter: HttpParameter = { in: 'path', name: 'id', required: true, s
 const storedRow = documentPdfSourceSchema.omit('fileId').extend({ id: respondentFileIdSchema })
 type OverlayKernel = Pick<WrongformKernel, 'events' | 'requests' | 'hooks' | 'registries' | 'isCurrentPlugin' | 'enabledTenantPlugins'>
 
-export function createPdfOverlaySourceRoutes({ kernel, storage, scanFiles, content }: {
+export function createPdfOverlaySourceRoutes({ kernel, storage, scanFiles, content, previewBridge }: {
   readonly kernel: OverlayKernel
   readonly storage: UploadStorageSelection
   readonly scanFiles: boolean
   readonly content?: Pick<TenantContentRouter, 'read' | 'write'>
+  readonly previewBridge?: PreviewBridge
 }): readonly HttpRoute[] {
   const read = withFormReadScope(kernel, content)
   const mutate = withFormScope(kernel, content)
@@ -126,7 +128,7 @@ export function createPdfOverlaySourceRoutes({ kernel, storage, scanFiles, conte
         requireFormPermission(scope, 'documents:manage', workspaceId)
         const file = await readPdfSourceRecord(tx, tenantId, formId, fileId)
         const overlay = await resolvePdfOverlay(authority, kernel, tenantId)
-        const renderer = await resolveDocumentProvider(authority, kernel, tenantId)
+        const renderer = await resolvePreviewRenderer(authority, kernel, tenantId, previewBridge)
         if (!renderer?.rasterize) throw new WfError('plugin.unavailable', 'The PDF preview is unavailable')
         return { file, overlay, renderer, rasterize: renderer.rasterize }
       })

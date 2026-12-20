@@ -38,6 +38,7 @@ import { createDocumentDraftPreviewRoute, createPublishedTemplatePreviewRoute } 
 import { createDocumentDraftTemplateOptionsRoute } from './services/documents/draft-template-options.js'
 import { createPdfOverlaySourceRoutes } from './services/documents/overlay-source-routes.js'
 import { createDocumentReadRoutes } from './services/documents/read-routes.js'
+import { createDocumentPreviewWorker, startDocumentPreviewWorker } from './services/documents/preview-worker.js'
 import { createRespondentReceiptDocumentRoutes } from './services/documents/receipt-routes.js'
 import { resolveDocumentProvider, createDocumentRenderJob, registerDocumentRenderRequests, startDocumentRenderWorker } from './services/documents/render-jobs.js'
 import { createDocumentTemplateRoutes } from './services/documents/document-template-routes.js'
@@ -376,6 +377,11 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
     const tls = httpOptions && config.httpTls ? await loadHttpListenerTls(config.httpTls) : undefined
     const masterKey = Buffer.from(config.masterKey, 'base64')
     const secretKeys = new SecretKeyRing(1, [{ version: 1, key: masterKey }])
+    const reportPreviewFailure = () => hookLogger.warn({}, 'Document preview transport failed')
+    const previewBridge = pdfWorkerRendering ? { database, keys: secretKeys,
+      ...(options.tenantContent && { content: options.tenantContent }),
+      report: reportPreviewFailure } : undefined
+    const workerPreviewEnabled = config.mode === 'worker' && config.pdfRenderer !== undefined
     const googleSheetsCredentials = config.googleSheets && { ...config.googleSheets,
       net: { fetch: createSafeFetch(['oauth2.googleapis.com', 'sheets.googleapis.com']) } }
     const googleSheets = googleSheetsCredentials && { secrets: new SecretStore(database, secretKeys),
@@ -571,6 +577,9 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
               })
               workers.push(await startDocumentRenderWorker(targetQueue, render,
                 stage => hookLogger.error({ stage }, 'Assigned document worker operation failed')))
+              if (workerPreviewEnabled) workers.push(startDocumentPreviewWorker(target,
+                createDocumentPreviewWorker({ database: target, keys: secretKeys, requests: kernel.requests, assignment: placement,
+                  resolve: (authority, tenantId) => resolveDocumentProvider(authority, kernel, tenantId) }), reportPreviewFailure, placement.tenantId))
               workers.push(await startDocumentBatchWorker(targetQueue, createDocumentBatchJob({
                 database: target, kernel, storage, render, assignment: placement,
               }), stage => hookLogger.error({ stage }, 'Assigned document batch worker operation failed')))
@@ -647,6 +656,9 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
       stage => hookLogger.error({ stage }, 'Export worker operation failed')),
       startDocumentRender: () => startDocumentRenderWorker(queue, documentRenderJob,
         stage => hookLogger.error({ stage }, 'Document worker operation failed')),
+      ...(workerPreviewEnabled && { startDocumentPreview: async () => startDocumentPreviewWorker(database,
+        createDocumentPreviewWorker({ database, keys: secretKeys, requests: kernel.requests,
+          resolve: (authority, tenantId) => resolveDocumentProvider(authority, kernel, tenantId) }), reportPreviewFailure) }),
       startDigitize: () => startDigitizeWorker(queue, createDigitizeJobWorker({ database, kernel, storage, gateway: tenantAi }),
         stage => hookLogger.error({ stage }, 'Digitization worker operation failed')),
       ...(googleSheets && { startGoogleSheetsDelivery: () => startGoogleSheetsDeliveryWorker(queue,
@@ -749,6 +761,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
             ...createFormMediaRoutes({ kernel, storage, masterKey, publicUrl: config.publicUrl, scanFiles: scan !== undefined,
               ...(options.tenantContent && { content: options.tenantContent }) }),
             ...createPdfOverlaySourceRoutes({ kernel, storage, scanFiles: scan !== undefined,
+              ...(previewBridge && { previewBridge }),
               ...(options.tenantContent && { content: options.tenantContent }) }),
             ...createDigitizedOverlayRoutes({ kernel, storage, scanFiles: scan !== undefined, content: options.tenantContent }),
             ...createDigitizeSourceRoutes({ kernel, storage, scanFiles: scan !== undefined, content: options.tenantContent }),
@@ -818,10 +831,12 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
           ...createPlatformPluginRoutes(kernel), ...createTenantPluginRoutes(kernel), createAdminPagesRoute(kernel),
           ...createResponseExportRoutes({ kernel, storage, masterKey, publicUrl: config.publicUrl,
             ...(options.tenantContent && { content: options.tenantContent }) }),
-          createDocumentDraftPreviewRoute(kernel, storage, options.tenantContent), createDocumentDraftTemplateOptionsRoute(kernel, options.tenantContent),
+          createDocumentDraftPreviewRoute(kernel, storage, options.tenantContent, previewBridge), createDocumentDraftTemplateOptionsRoute(kernel, options.tenantContent),
           ...createDocumentReadRoutes({ kernel, storage, masterKey, publicUrl: config.publicUrl, pdfWorkerRendering,
+            ...(previewBridge && { previewBridge }),
             ...(options.tenantContent && { content: options.tenantContent }) }),
-          ...createDocumentTemplateRoutes(kernel, storage, options.tenantContent), createPublishedTemplatePreviewRoute(kernel, storage, options.tenantContent), createDocumentPdfElementsRoute(kernel, options.tenantContent),
+          ...createDocumentTemplateRoutes(kernel, storage, options.tenantContent),
+          createPublishedTemplatePreviewRoute(kernel, storage, options.tenantContent, previewBridge), createDocumentPdfElementsRoute(kernel, options.tenantContent),
           createDocumentSigningProvidersRoute(kernel, options.tenantContent),
           ...createDocumentRenderRoutes({ kernel, storageAvailable: storage !== undefined, pdfWorkerRendering,
             ...(options.tenantContent && { content: options.tenantContent }) }),

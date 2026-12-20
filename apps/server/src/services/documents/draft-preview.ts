@@ -22,10 +22,12 @@ import { readPdfSourceRecord, resolvePdfOverlay } from './overlay-source.js'
 import { loadDocumentAssets, loadDocumentHeaderLogo, readDocumentImages, readDocumentLogo, readDraftDocumentImages } from './print-assets.js'
 import { isDocumentPdf } from './pdf-bytes.js'
 import { documentPrintState, loadDocumentPrintSource } from './print-model.js'
-import { requireDocumentSource, resolveDocumentProvider } from './render-jobs.js'
+import { resolvePreviewRenderer } from './preview-worker.js'
+import type { PreviewBridge, WorkerDocumentPreview } from './preview-worker.js'
+import { requireDocumentSource } from './render-jobs.js'
 
 type PreviewKernel = Pick<WrongformKernel, 'events' | 'requests' | 'registries' | 'isCurrentPlugin' | 'enabledTenantPlugins'>
-type DocumentProvider = NonNullable<Awaited<ReturnType<typeof resolveDocumentProvider>>>
+type DocumentProvider = NonNullable<Awaited<ReturnType<typeof resolvePreviewRenderer>>>
 type RasterProvider = DocumentProvider & Required<Pick<DocumentProvider, 'rasterize'>>
 type Design = Pick<Extract<Awaited<ReturnType<typeof readDocumentTemplate>>, { kind: 'designed' }>, 'kind' | 'definition' | 'layout' | 'plan'>
 type Overlay = Pick<Extract<Awaited<ReturnType<typeof readDocumentTemplate>>, { kind: 'overlay' }>, 'kind' | 'definition' | 'overlay' | 'plan'>
@@ -40,10 +42,14 @@ function canRasterize(provider: DocumentProvider | undefined): provider is Raste
   return typeof provider?.rasterize === 'function'
 }
 
+function rendersPagesInWorker(provider: DocumentProvider): provider is WorkerDocumentPreview {
+  return 'renderPages' in provider && typeof provider.renderPages === 'function'
+}
+
 const previewLimit: NonNullable<HttpRoute['rateLimit']> = (_request, { tenantId, actor }) => tenantId && actor
   ? { namespace: 'document-preview', subject: tenantId + ':' + actor.id, limit: 60, windowMs: 300_000 } : null
 
-function documentPreview(kernel: PreviewKernel, storage?: UploadStorageSelection, content?: Pick<TenantContentReader, 'read'>) {
+function documentPreview(kernel: PreviewKernel, storage?: UploadStorageSelection, content?: Pick<TenantContentReader, 'read'>, bridge?: PreviewBridge) {
   const withScope = withFormReadScope(kernel, content)
   return async (query: PreviewRequest, signal: AbortSignal) => {
     const { locale: requestedLocale, sampleValues = {}, submissionId } = query.input
@@ -94,7 +100,7 @@ function documentPreview(kernel: PreviewKernel, storage?: UploadStorageSelection
       }
       if (template?.kind === 'overlay') requireFormPermission(scope, 'documents:manage', draft.workspaceId)
       const provider = query.kind === 'template' && template?.kind === 'overlay'
-        ? undefined : await resolveDocumentProvider(authority, kernel, scope.tenantId)
+        ? undefined : await resolvePreviewRenderer(authority, kernel, scope.tenantId, bridge)
       if ((template?.kind !== 'overlay' && !provider) || (query.kind === 'draft' && !canRasterize(provider))) {
         throw new WfError('plugin.unavailable', 'PDF preview is unavailable')
       }
@@ -177,6 +183,9 @@ function documentPreview(kernel: PreviewKernel, storage?: UploadStorageSelection
     } else {
       if (!provider) throw new WfError('plugin.unavailable', 'PDF preview is unavailable')
       const input = prepared.kind === 'auto' ? await buildAutoPreview(prepared) : await buildPreviewDesign(prepared)
+      if (query.kind === 'draft' && rendersPagesInWorker(provider)) {
+        return { pages: await provider.renderPages(input, { dpi: 96 }, signal) }
+      }
       pdf = await provider.render(input, config, signal)
     }
     if (!isDocumentPdf(pdf)) throw new WfError('plugin.unavailable', 'The PDF preview returned an invalid document')
@@ -185,8 +194,8 @@ function documentPreview(kernel: PreviewKernel, storage?: UploadStorageSelection
 }
 
 export function createDocumentDraftPreviewRoute(kernel: PreviewKernel, storage?: UploadStorageSelection,
-  content?: Pick<TenantContentReader, 'read'>): HttpRoute {
-  const render = documentPreview(kernel, storage, content)
+  content?: Pick<TenantContentReader, 'read'>, bridge?: PreviewBridge): HttpRoute {
+  const render = documentPreview(kernel, storage, content, bridge)
   return jsonBodyRoute({
     path: '/api/v1/forms/{id}/draft/print-preview', method: 'post', operationId: 'renderDraftPrintPreview', summary: 'Render the saved form draft to sample page images',
     authentication: 'required', parameters: [{ in: 'path', name: 'id', required: true, schema: formIdSchema }],
@@ -198,9 +207,13 @@ export function createDocumentDraftPreviewRoute(kernel: PreviewKernel, storage?:
     },
   }, async ({ request, params }, input) => {
     const formId = formIdSchema.parse(params.id)
-    const { pdf, provider, config } = await render({ kind: 'draft', formId, input }, request.signal)
-    if (!canRasterize(provider)) throw new WfError('plugin.unavailable', 'PDF preview is unavailable')
-    const pages = await provider.rasterize(pdf, { dpi: 96 }, config, request.signal)
+    const preview = await render({ kind: 'draft', formId, input }, request.signal)
+    let pages = preview.pages
+    if (!pages) {
+      const { pdf, provider, config } = preview
+      if (!pdf || !canRasterize(provider)) throw new WfError('plugin.unavailable', 'PDF preview is unavailable')
+      pages = await provider.rasterize(pdf, { dpi: 96 }, config, request.signal)
+    }
     return jsonResponse(draftPrintPreviewResult.parse({
       rev: input.rev, pages: pages.map(({ png, ...page }) => ({ ...page, png: Buffer.from(png).toString('base64') })),
     }), 200, privateFileHeaders)
@@ -208,8 +221,8 @@ export function createDocumentDraftPreviewRoute(kernel: PreviewKernel, storage?:
 }
 
 export function createPublishedTemplatePreviewRoute(kernel: PreviewKernel, storage?: UploadStorageSelection,
-  content?: Pick<TenantContentReader, 'read'>): HttpRoute {
-  const render = documentPreview(kernel, storage, content)
+  content?: Pick<TenantContentReader, 'read'>, bridge?: PreviewBridge): HttpRoute {
+  const render = documentPreview(kernel, storage, content, bridge)
   return jsonBodyRoute({
     path: '/api/v1/document-templates/{id}/preview', method: 'post', operationId: 'renderDocumentTemplatePreview',
     summary: 'Preview a published PDF template', authentication: 'required',
@@ -219,6 +232,7 @@ export function createPublishedTemplatePreviewRoute(kernel: PreviewKernel, stora
   }, async ({ request, params }, input) => {
     const templateId = documentTemplateIdSchema.parse(params.id)
     const { pdf } = await render({ kind: 'template', templateId, input }, request.signal)
+    if (!pdf) throw new WfError('plugin.unavailable', 'PDF preview is unavailable')
     return new Response(new Uint8Array(pdf), { headers: { ...privateFileHeaders, 'Content-Type': 'application/pdf' } })
   })
 }

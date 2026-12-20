@@ -31,7 +31,7 @@ export async function verifyUpgradeDocuments({ origin, session, formPath, draftR
     const preview = await request(previewPath, { headers: session, body: previewInput })
     observed.previewStatus = preview.status
     assert.equal(preview.status, 200)
-    assert.equal(preview.headers.get('cache-control'), 'private, no-store')
+    assert.ok(['no-store', 'private, no-store'].includes(preview.headers.get('cache-control')))
     const { rev, pages } = await preview.json()
     assert.equal(rev, draftRev)
     assert.ok(Array.isArray(pages) && pages.length > 0)

@@ -201,6 +201,8 @@ wrongform backup verify --database-url-file /run/secrets/wrongform-maintenance-u
 
 The backup includes a PostgreSQL archive and an inventory of private objects. Back up the object bytes, installation keys, and PostgreSQL role definitions separately. Restore into an empty database with the required roles before attaching the app. Verification uses a disposable database on the maintenance connection and checks row counts, migration digests, audit chains, and private object metadata against the manifest. Restore the separate object copy through your storage provider and check that an authorized user can download a known private document with the expected checksum. [Backup and restore behavior](../../docs/specs/phases/phase-7-enterprise.md#28-dağıtım-ve-operasyon)
 
+In-flight PDF preview requests are temporary. Installation backups preserve the preview table definition and omit its rows. [Helm preview transport](../adr/1585-restore-document-previews-on-helm.md)
+
 Export a tenant audit chain to a file and verify it locally.
 
 ```sh

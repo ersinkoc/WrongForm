@@ -236,6 +236,7 @@ type Binding =
 - Inbox detay çekmecesinde belgeler sekmesi: üret, önizle, indir, iptal, yeniden üret. Üretim yeteneği yayımlanmış varsayılan şablon ve etkin sağlayıcıyla belirlenir. Bkz. [ADR 0561](../../adr/0561-response-document-generation-availability.md). Önizleme arşivdeki aynı PDF’nin sayfalarını yetkili kullanıcıya özel görüntüler olarak açar. Bkz. [ADR 0563](../../adr/0563-stored-document-preview.md). Yeniden üretme seçilen belgenin şablon sürümünü yeni bir belge işinde kullanır. Bkz. [ADR 0569](../../adr/0569-regenerate-stored-document.md).
 - Toplu üretim: seçili/filtrelenmiş submission'lar için iş; `merge: true` ise pdf-lib ile tek PDF, değilse ZIP. PDF birleştirme her girdiyi ayrı işler ve çıktı çapraz referanslarını geçici özel dosyada tutar. İstek yetkili seçimi ve şablonu dondurur. Çıktı özel depoda saklanır. Bkz. [ADR 0571](../../adr/0571-stream-merged-pdf.md) ve [ADR 0574](../../adr/0574-private-batch-document-production.md). Yanıt listesindeki belge eylemi seçili yanıtları veya uygulanan filtreyi kullanır. Paket durumu sayfa yenilendiğinde geri gelir. Bkz. [ADR 0575](../../adr/0575-inbox-document-batch-controls.md).
 - Varsayılan şablon çözümü: `print.defaultTemplateId` → yoksa otomatik yerleşim.
+- Ayrı API ve işçi kurulumunda PDF önizlemesini çalıştıran renderer işçiye bağlıdır. Yetki ve veri hazırlama API'de kalır. Kuruluşun aynı içerik veritabanında şifreli ve süreli önizleme verisi kullanılır. HTTP yanıtı mevcut özel PDF veya PNG biçimindedir. [ADR 1585](../../adr/1585-restore-document-previews-on-helm.md)
 
 ## 3. Görevler
 

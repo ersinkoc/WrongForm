@@ -21,7 +21,9 @@ import { activeSource, authorizeDocumentWorkspace, documentJoin, findDocument, s
 import { readDocumentTemplate } from './document-template.js'
 import { isDocumentPdf } from './pdf-bytes.js'
 import { printImagePixels } from './print-image-size.js'
-import { canQueuePdfWork, resolveDocumentProvider } from './render-jobs.js'
+import { canQueuePdfWork } from './render-jobs.js'
+import { resolvePreviewRenderer } from './preview-worker.js'
+import type { PreviewBridge } from './preview-worker.js'
 
 const documentId = responseDocumentIdSchema
 const documentPath = '/api/v1/documents/{id}'
@@ -44,12 +46,13 @@ const responseGenerationScope = v.strictObject({
 const metadataColumns = `d.id, s.id AS "submissionId", t.name AS "templateName", d.template_version AS "templateVersion",
   d.created_at AS "createdAt", d.revoked_at AS "revokedAt", f.adapter`
 
-export function createDocumentReadRoutes({ kernel, storage, masterKey, publicUrl, content, pdfWorkerRendering = false }: {
+export function createDocumentReadRoutes({ kernel, storage, masterKey, publicUrl, content, pdfWorkerRendering = false, previewBridge }: {
   readonly kernel: Pick<WrongformKernel, 'events' | 'requests' | 'registries' | 'isCurrentPlugin'>
   readonly storage: UploadStorageSelection | undefined
   readonly masterKey: Uint8Array
   readonly publicUrl: string
   readonly pdfWorkerRendering?: boolean
+  readonly previewBridge?: PreviewBridge
   readonly content?: Pick<TenantContentRouter, 'read' | 'write'>
 }): readonly HttpRoute[] {
   const read = withFormReadScope(kernel, content)
@@ -163,7 +166,7 @@ export function createDocumentReadRoutes({ kernel, storage, masterKey, publicUrl
       const { signal } = request
       const { file, driver, renderer } = await read(async (tx, scope, authority) => {
         const source = await findFile(tx, authority, scope, id)
-        return { ...source, renderer: await resolveDocumentProvider(authority, kernel, scope.tenantId) }
+        return { ...source, renderer: await resolvePreviewRenderer(authority, kernel, scope.tenantId, previewBridge) }
       })
       const rasterize = renderer?.rasterize
       if (!renderer || !rasterize) throw new WfError('plugin.unavailable', 'PDF preview is unavailable')

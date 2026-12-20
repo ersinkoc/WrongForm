@@ -18,7 +18,8 @@ const runFile = promisify(execFile)
 
 export async function dumpPostgres(connection: string, snapshot: string, destination: string) {
   try {
-    await runFile('pg_dump', ['--format=custom', '--no-password', '--snapshot', snapshot, '--file', destination], {
+    await runFile('pg_dump', ['--format=custom', '--no-password', '--exclude-table-data=core.document_preview_jobs',
+      '--snapshot', snapshot, '--file', destination], {
       env: postgresEnvironment(connection), windowsHide: true,
     })
   } catch (error) {

@@ -2941,12 +2941,13 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 
 ### P7-T14h — Helm'de belge önizlemesini ve kuyruğa almayı doğrula
 
-- [?] Durum
-- Bağımlılık: P7-T14a, P4-T05
+- [x] Durum
+- Bağımlılık: P7-T14a, P7-T14hi, P4-T05
 - Referans: §2.8, Faz 4 §2, ADR 0477, ADR 1585
 - Dosyalar: Helm renderer ve belge önizleme provası
 - Kabul kriterleri: Ayrı API ve worker dağıtımında yetkili kullanıcı PDF önizlemesi alabilir ve normal belge işini kuyruğa ekleyebilir. Yetkisiz istek belgeye veya renderer'a ulaşmaz. Renderer genel ağa açılmaz.
-- Açık karar: Helm bağlantı ilkesi yalnız worker'a izin verir. Aynı servis için API erişimi veya worker üzerinden önizleme taşınması onay bekler.
+- Karar: API yetki kontrolünü yapar ve önizlemeyi mevcut işçiye iletir. Renderer erişimi yalnız işçidedir.
+- Doğrulama: Kind üzerindeki ayrı API ve işçi yükseltmesinde özel HTTPS renderer ile yetkili taslak PNG önizlemesi ve hazır PDF indirmesi geçti. Oturumsuz iki istek reddedildi. Yükseltme sırasında sağlık ve giriş uçlarındaki 398 örnek hatasızdı. API podlarında renderer kimlik bilgisi ve CA bağlantısı yoktu. Yayımlanmış 0.x imajından sürüm provası Faz 8 kapsamında izlenir.
 
 ### P7-T14ha — Ayrı Helm iş yüklerinde belge senaryosunu çalıştır
 
@@ -3019,6 +3020,15 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Dosyalar: Helm değerleri, çalışma yükü ve ağ şablonları, chart denetimi ve kurulum kılavuzu
 - Kabul kriterleri: Varsayılanı kapalı dış renderer ayarı tek özel IPv4 ve TCP portu kabul eder. Etkinken chart paketli renderer oluşturmaz. İşçi için yalnız belirlenen adres ve porta çıkış kuralı, Bearer sırrı ve sertifika otoritesi verilir. API yalnız belge kuyruğu bayrağını alır. Dış ve paketli renderer birlikte etkinleştirilemez. Genel veya geçersiz adres ve eksik API veya worker politikası reddedilir. Geçerli IP sertifikasıyla yetkili belge işi özel PDF üretir.
 - Kanıt: Kind üzerinde ayrı API ve işçiyle yapılan yükseltme provası özel HTTPS renderer kullandı. Oturumsuz önizleme ve kuyruk istekleri `401` döndü. Yetkili kuyruk isteği `202` döndü ve hazır belge `200` ile özel PDF olarak indirildi. API'deki eşzamanlı önizleme ADR 1585'e bağlı olarak `503` döndü.
+
+### P7-T14hi — Yetkili PDF önizlemelerini belge işçisi üzerinden çalıştır
+
+- [x] Durum
+- Bağımlılık: P7-T14hb, P7-T14hh
+- Referans: §2.8, Faz 4 §2.8, ADR 1585
+- Dosyalar: Önizleme uçları, PostgreSQL geçici istek tablosu ve işçi, Helm belge provası
+- Kabul kriterleri: Ayrı API sürecinde taslak, şablon ve arşiv önizlemeleri mevcut yetki kontrolünden sonra kuruluşun kendi veritabanındaki işçiyi kullanır. İstek ve sonuç şifreli tutulur. İşçi bekleyen kayıtları yalnız kuruluş ve iş kimlikleriyle bulur, şifreli gövdeyi kuruluş kapsamında alır. Zaman aşımı, iptal ve sağlayıcı hatası özel veriye erişim vermez. Geçici kayıtlar tamamlanınca kaldırılır ve süresi dolan kayıtlar temizlenir. Yerel birlikte çalışma modu mevcut sağlayıcısını kullanır.
+- Doğrulama: PostgreSQL provasında oturumsuz istek, eski revizyon ve rolü değişen kullanıcı reddedildi. Ayrı işçi yetkili önizlemeyi tamamladı. Başka kuruluş geçici satırı okuyamadı. Başarı, sağlayıcı hatası ve istemci iptalinden sonra istek satırı, bakım turunda süresi dolmuş satır temizlendi. `pg_restore` envanteri yedeğin geçici tabloyu içerdiğini ve satırları içermediğini doğruladı.
 
 ### P7-T15 — Yedekleme ve geri yükleme
 - [x] Durum
@@ -5980,7 +5990,7 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - [x] Audit zinciri kurcalama testi (P7-T08) yeşil.
 - [x] OIDC, SAML ve SCIM E2E'leri yeşil.
 - [x] Helm yükseltme testi (P7-T14) yeşil.
-- [ ] Ayrı Helm API ve worker dağıtımında PDF önizlemesi ve belge kuyruğu (P7-T14h) yeşil.
+- [x] Ayrı Helm API ve worker dağıtımında PDF önizlemesi ve belge kuyruğu (P7-T14h) yeşil.
 
 Tarayıcı kapsamı `00 §6` tablosuna göre değerlendirilir. Mobil Safari tabanını P7-T16gr'deki gerçek iOS 16.0 form raporu karşılar. Elle başlatılan alternatif iOS koşucuları ve simülatör toparlama denemeleri isteğe bağlı CI altyapısı işleridir. Masaüstü Safari için paketli form akışının ardışık iki ana sürümde başarılı olması gerekir. [ADR 1365](../../adr/1365-use-browser-versions-for-release-coverage.md)
 

@@ -276,6 +276,7 @@ const coreFiles = [
   '0208_ai_reserved_tenant_index.sql',
   '0209_magic_login_return_to.sql',
   '0210_document_signing_failure_code.sql',
+  '0211_document_preview_jobs.sql',
 ]
 
 test('uses the installed core baseline and records exact file checksums', async () => {
