@@ -719,6 +719,16 @@ Düzenleme yetkisi olan kullanıcı doldurma ayarlarında otomatik kayıt, e-pos
 - Kabul kriterleri: Türkçe ondalık ayracı ve yerel rakamlar çalışır. Para kodu ve hassasiyet kuralları ortaktır. Fazla basamaklar ve güvenli tamsayı aralığı dışı değerler geçersizdir. Boş, sıfır, negatif ve salt okunur tutarlar ayrı davranır. Tutar en yüksek güvenli alt birimde görüntülenirken yuvarlanmaz.
 - Doğrulama: Dört hedef test, SDK API raporu, eklenti conformance ve `pnpm verify --maxWorkers=2` ile 1.497 test geçti. Üretim ve Vite Chromium koşuları para kodu ayarını, JPY için kesir hatasını, hatalı metnin görünür kalmasını ve odakla değişen gruplamayı doğruladı. Yerel denetim `@oxog/strkit@1.1.1` ve `@oxog/codeshine@1.1.1` için geçici yayın yaşı istisnasıyla çalıştı.
 
+### P2-T07a18a — Para hassasiyet yardımcısını doğrula
+
+- [x] Durum
+- Bağımlılık: P2-T07a18
+- Referans: `04 §7`, `06 §3.1`
+- Dosyalar: `packages/schema/src/money.test.ts`
+- İş: Para kodu başına azami basamak sayısını doğrulayan yardımcıya birim testi ekle.
+- Kabul kriterleri: İki, üç ve sıfır basamaklı para kodları doğru hassasiyeti verir. Üç harfli olmayan kod reddedilir.
+- Doğrulama: `packages/schema/src/money.ts` satır kapsamı %0'dan %100'e çıktı. Node ve Chromium projelerinde üç test geçti.
+
 ### P2-T07a19 — Tarih sınırlarını formdaki cevaplara bağla
 - [x] Durum
 - Bağımlılık: P2-T07a10, P2-T09a, P2-T10h
