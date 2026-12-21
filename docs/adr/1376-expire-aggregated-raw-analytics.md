@@ -1,6 +1,6 @@
 # ADR 1376 — Expire aggregated raw analytics
 
-Status: Proposed
+Status: Accepted
 
 ## Context
 

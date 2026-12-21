@@ -9,9 +9,11 @@
     "build": "wrongform-plugin build",
     "check": "wrongform-plugin check",
     "typecheck": "node ../../node_modules/typescript-native/bin/tsc --noEmit",
-    "lint": "eslint src wrongform.plugin.ts"
+    "lint": "eslint src wrongform.plugin.ts",
+    "test": "vitest run --root ../.. plugins/analytics"
   },
   "dependencies": {
+    "@oxog/vld": "3.3.3",
     "@wrongform/plugin-sdk": "workspace:*"
   },
   "devDependencies": {

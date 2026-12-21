@@ -52,3 +52,15 @@ export async function startAnalyticsRollupWorker(queue: Queue, database: Databas
     if (failures) throw new WfError('db.analytics_rollup_failed', 'Analytics totals could not be calculated for every organization', { failures })
   })
 }
+
+const retentionName = 'core.analytics.retention'
+
+export async function startAnalyticsEventRetentionWorker(queue: Queue, database: DatabasePools,
+  retention: unknown, content?: Pick<TenantContentRouter, 'write'>): Promise<() => Promise<void>> {
+  if (typeof retention !== 'function') {
+    await queue.configureCron(retentionName, null, 'core')
+    return async () => {}
+  }
+  return (retention as (queue: Queue, database: DatabasePools,
+    content?: Pick<TenantContentRouter, 'write'>) => Promise<() => Promise<void>>)(queue, database, content)
+}
