@@ -530,6 +530,33 @@ test('verifies a plain iPhone field and retries partial native input', async () 
   ])
 })
 
+test('continues an iPhone field after a timed out clear command', async () => {
+  const timeout = new DOMException('The operation was aborted due to timeout', 'TimeoutError')
+  const { page, command, read } = fixture([
+    4,
+    { matches: true, length: 2, focused: true, connected: true },
+  ], true)
+  command.mockRejectedValueOnce(timeout)
+
+  await expect(page.fillCharacters('input', 'ab', 'Ad ve soyad', { wholeTextFirst: true, focusBeforeInput: true }))
+    .resolves.toBeUndefined()
+
+  expect(command.mock.calls).toEqual([
+    ['/element/first/clear', 'POST', {}],
+    ['/element/first/value', 'POST', { text: 'ab' }],
+  ])
+  expect(read).toHaveBeenCalledTimes(2)
+})
+
+test('keeps a failed iPhone clear command fatal when it is not a timeout', async () => {
+  const error = new Error('Element command failed')
+  const { page, command } = fixture([], true)
+  command.mockRejectedValueOnce(error)
+
+  await expect(page.fillCharacters('input', 'ab', 'Ad ve soyad', { wholeTextFirst: true, focusBeforeInput: true }))
+    .rejects.toBe(error)
+})
+
 test('waits for acknowledged iPhone text before issuing more keys', async () => {
   const { page, command, read, locate } = fixture([
     0,

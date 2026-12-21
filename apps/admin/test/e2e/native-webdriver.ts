@@ -123,6 +123,11 @@ function isSafariAttachTimeout(error: unknown) {
     error.message.includes('timed out') && error.message.includes('waiting for its RWIApplication to appear')
 }
 
+function isMissingResponse(error: unknown) {
+  if (error instanceof Error && error.message.includes('did not return a response')) return true
+  return error instanceof DOMException && error.name === 'TimeoutError'
+}
+
 function iPhoneHealthUrl(startupPage: string) {
   const url = new URL(startupPage)
   if (url.protocol !== 'http:' || url.hostname !== '127.0.0.1' || !url.port || url.pathname !== '/healthz' ||
@@ -362,7 +367,14 @@ export class NativePage {
       const element = referenceFor(target)
       const readBeforeClear = clearOnlyIfPopulated && this.input === 'desktop-safari' && attempt === 0
       const empty = readBeforeClear && await this.script("return arguments[0].value === ''", [element]) === true
-      if (!empty) await this.request(target + '/clear', 'POST', {})
+      if (!empty) {
+        try {
+          await this.request(target + '/clear', 'POST', {})
+        } catch (error) {
+          if (this.input !== 'iphone' || !focusBeforeInput || !isMissingResponse(error)) throw error
+          process.stderr.write('SafariDriver did not answer the clear command for the iPhone field. The native selection replaces the existing text.\n')
+        }
+      }
       let afterClear: number | undefined
       if (focusBeforeInput) {
         const prepared = await this.script(`
