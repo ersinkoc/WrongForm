@@ -200,7 +200,9 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('pins the signing polic
       const enabled = await write(pluginPath, { enabled: true }, pluginDetails.headers.get('etag') ?? expect.unreachable())
       expect(await enabled.json()).toMatchObject({ enabled: true })
       expect(enabled.status).toBe(200)
-      expect(await (await providers()).json()).toEqual({ items: [policy.provider, localTemplate.sign.provider].sort() })
+      expect(await (await providers()).json()).toEqual({
+        items: [policy.provider, localTemplate.sign.provider, localSignerId + '/pades-timestamped'].sort(),
+      })
       const local = await write(templateItem, localTemplate, previousRevision)
       expect(local.status).toBe(200)
       const missingIdentity = await queue()
