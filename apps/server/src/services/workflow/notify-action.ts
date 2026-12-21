@@ -14,7 +14,10 @@ export const workflowMemberNotifyConfig = v.strictObject({
 export const workflowSlackNotifyConfig = v.strictObject({
   channel: v.literal('slack'), template: v.literal('workflow'), recipients: v.array(workflowAssigneeSchema).max(0), includePdf: v.literal(false).exactOptional(),
 })
-export const workflowNotifyConfig = v.union([workflowMemberNotifyConfig, workflowSlackNotifyConfig])
+export const workflowTeamsNotifyConfig = v.strictObject({
+  channel: v.literal('teams'), template: v.literal('workflow'), recipients: v.array(workflowAssigneeSchema).max(0), includePdf: v.literal(false).exactOptional(),
+})
+export const workflowNotifyConfig = v.union([workflowMemberNotifyConfig, workflowSlackNotifyConfig, workflowTeamsNotifyConfig])
 
 type Notify = WorkflowStepContext<unknown>['actions']['notify']
 
@@ -23,15 +26,18 @@ export async function notifyWorkflowMembers(input: InvokeWorkflowStep, evaluate:
   const { work, response, tx, authority, signal } = input
   if (work.kind !== 'step') return false
   const { tenantId, runId, eventId, occurredAt } = work
-  if (request.channel === 'slack') {
-    if (!workflowSlackNotifyConfig.safeParse(request).success || !workflowSlackNotifyConfig.safeParse(input.step.config).success) return false
+  if (request.channel === 'slack' || request.channel === 'teams') {
+    const slack = request.channel === 'slack'
+    const config = slack ? workflowSlackNotifyConfig : workflowTeamsNotifyConfig
+    if (!config.safeParse(request).success || !config.safeParse(input.step.config).success) return false
     const tokenId = input.token.id
     const [queued] = await tx.query(`
       INSERT INTO core.workflow_run_inputs (tenant_id, run_id, input_key, input, processed_at)
       VALUES ($1,$2,$3,'{"kind":"workReceipt"}',statement_timestamp())
       ON CONFLICT (tenant_id, run_id, input_key) DO NOTHING RETURNING input_key
-    `, [tenantId, runId, 'slack:' + tokenId])
-    if (queued) await tx.emit('core.workflow.slack_requested', { tokenId }, { subject: { type: 'workflow_run', id: runId } })
+    `, [tenantId, runId, (slack ? 'slack' : 'teams') + ':' + tokenId])
+    if (queued) await tx.emit(slack ? 'core.workflow.slack_requested' : 'core.workflow.teams_requested', { tokenId },
+      { subject: { type: 'workflow_run', id: runId } })
     throw workflowStepDeferred
   }
   if (!workflowMemberNotifyConfig.safeParse(request).success) return false

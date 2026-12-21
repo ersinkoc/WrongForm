@@ -1,6 +1,6 @@
 # ADR 1382 — Microsoft Teams Workflows webhooks
 
-Durum: Önerildi
+Durum: Kabul
 
 ## Bağlam
 

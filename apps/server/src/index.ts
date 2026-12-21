@@ -63,6 +63,7 @@ export { registerSubmissionReceiptDelivery } from './services/notify/receipt-del
 export { registerSubmissionCorrectionDelivery } from './services/notify/correction-delivery.js'
 export { registerTeamNotificationDelivery } from './services/notify/team-delivery.js'
 export { registerSlackDelivery } from './services/notify/slack-delivery.js'
+export { registerTeamsDelivery } from './services/notify/teams-delivery.js'
 export { createSubmissionNotificationsRoute } from './services/notify/delivery-summary.js'
 export { createTenantSettingsRoutes } from './services/tenancy/tenant-settings.js'
 export { createFormCommentRoutes } from './services/comments/comment-routes.js'
