@@ -212,7 +212,9 @@ import { registerTenantInvitationDelivery } from './services/tenancy/invitation-
 import { createFormEmailRenderer } from './services/notify/form-email.js'
 import { createFormEmailSender, createSmtpRelayPolicy } from './services/notify/form-email-delivery.js'
 import { registerSlackDelivery, slackChannelName, slackDeliveryConsumers } from './services/notify/slack-delivery.js'
+import { registerTeamsDelivery, teamsChannelName, teamsDeliveryConsumers } from './services/notify/teams-delivery.js'
 import { registerWorkflowSlackDelivery, workflowSlackConsumer } from './services/workflow/slack-action.js'
+import { registerWorkflowTeamsDelivery, workflowTeamsConsumer } from './services/workflow/teams-action.js'
 import { registerSubmissionReceiptDelivery } from './services/notify/receipt-delivery.js'
 import { registerWorkflowActionDelivery } from './services/notify/workflow-action-delivery.js'
 import { registerWorkflowRespondentStatus } from './services/notify/workflow-respondent-status.js'
@@ -284,7 +286,8 @@ export interface ConfiguredServerOptions {
 
 const readinessTenant = 'tnt_00000000000000000000000000'
 const assignedConsumerIds: readonly string[] = [
-  ...slackDeliveryConsumers, googleSheetsDeliveryConsumer, workflowSlackConsumer, dashboardReportDeliveryConsumer,
+  ...slackDeliveryConsumers, ...teamsDeliveryConsumers, googleSheetsDeliveryConsumer, workflowSlackConsumer, workflowTeamsConsumer,
+  dashboardReportDeliveryConsumer,
   'audit.audit-core-events', 'core.queue-workflow-advance', 'core.queue-workflow-step', 'core.queue-workflow-timer',
   'core.workflow-created', 'core.workflow-status', 'core.notify-task-assigned', 'core.notify-task-reminded',
   'core.notify-task-reassigned', 'core.notify-run-failed', 'core.send-workflow-member-email', 'core.send-workflow-digest', 'core.queue-team-notifications', 'core.send-team-notification',
@@ -404,6 +407,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
       clamAvScans: new Map([['antivirus-clamav', createClamAvScan()]]),
       ...(config.pdfRenderer && { pdfRendererTransport: createPdfRendererTransport(config.pdfRenderer) }),
       ...(config.ollama && { ollamaTransport: createOllamaTransport(config.ollama) }),
+      publicEgressFetch: createSafeFetch(['*']),
       ...(config.security.webhookPrivateTargets && { webhookPrivateTargets: config.security.webhookPrivateTargets }),
       totp: createIdentityTotp(database, { masterKey, secretKeys, sessionTtlHours, mfaRequiredForPlatformAdmins }),
       magicLinks: createIdentityMagicLinks(database, sessions, { publicUrl: config.publicUrl }),
@@ -420,6 +424,12 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
       && config.plugins.some(plugin => plugin.id === 'analytics' && plugin.trust === 'core')
       ? kernel.services.use('analytics.select-events') : undefined
     const analyticsAvailable = typeof analytics === 'function'
+    type AnalyticsRetentionStarter = (queue: Parameters<typeof startAnalyticsRollupWorker>[0],
+      database: Parameters<typeof startAnalyticsRollupWorker>[1],
+      content?: Parameters<typeof startAnalyticsRollupWorker>[3]) => Promise<() => Promise<void>>
+    const isAnalyticsRetentionStarter = (value: unknown): value is AnalyticsRetentionStarter =>
+      typeof value === 'function'
+    const startAnalyticsRetention = analyticsAvailable ? kernel.services.use('analytics.retention') : undefined
     const keyRing = new ResponseKeyRing(1, [{ version: 1, key: masterKey }])
     const useLocalProvider = config.plugins.some(plugin => plugin.id === 'kms-local' && plugin.trust === 'core')
       && kernel.plugins.status('kms-local')?.state === 'ready'
@@ -468,8 +478,14 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
         kernel.plugins.status('notify-slack')?.state === 'ready' ? kernel.registries.notifyChannels.get(slackChannelName) : undefined }
       : undefined
     if (slack) registerSlackDelivery({ consumers, ...slack })
+    const teams = kernel.secrets && config.plugins.some(plugin => plugin.id === 'notify-teams' && plugin.trust === 'core')
+      ? { secrets: kernel.secrets, provider: () =>
+        kernel.plugins.status('notify-teams')?.state === 'ready' ? kernel.registries.notifyChannels.get(teamsChannelName) : undefined }
+      : undefined
+    if (teams) registerTeamsDelivery({ consumers, ...teams })
     if (googleSheets) registerGoogleSheetsDelivery(consumers, queue)
     registerWorkflowSlackDelivery(consumers, database, slack)
+    registerWorkflowTeamsDelivery(consumers, database, teams)
     registerWorkflowActionDelivery({ consumers, masterKey, publicUrl: config.publicUrl, render: renderFormEmail, send: sendFormEmail })
     registerWorkflowRespondentStatus({ consumers, masterKey, publicUrl: config.publicUrl, render: renderFormEmail, send: sendFormEmail, contactKeys: responseKeys })
     registerWorkflowTrackingRecovery({ consumers, masterKey, publicUrl: config.publicUrl, render: renderFormEmail, send: sendFormEmail, contactKeys: responseKeys })
@@ -537,6 +553,9 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
       startAnalyticsRollup: () => startAnalyticsRollupWorker(queue, database, analyticsAvailable, options.tenantContent),
       startAnalyticsPartitions: () => startAnalyticsPartitionWorker(queue, database, analyticsAvailable,
         skipped => hookLogger.warn({ skipped }, 'Analytics partition creation skipped occupied months')),
+      startAnalyticsRetention: () => isAnalyticsRetentionStarter(startAnalyticsRetention)
+        ? startAnalyticsRetention(queue, database, options.tenantContent)
+        : Promise.resolve(async () => {}),
       startPartitionMaintenance: () => startMonthlyPartitionMaintenance(queue, database,
         table => hookLogger.error({ table }, 'Monthly partition maintenance failed')),
       startResponseKeyMaintenance: () => startResponseKeyMaintenance(queue, database, responseKeys,
@@ -879,7 +898,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
             ...createWorkflowAnalyticsRoutes(kernel, options.tenantContent),
             ...createDashboardRoutes(kernel, options.tenantContent, secretKeys, { clock: queue, available: sendFormEmail.available,
               pdfAvailable: async (authority, tenantId) => !!await resolveDocumentProvider(authority, kernel, tenantId) }),
-          ] : []), ...createWorkflowDefinitionRoutes(kernel, options.tenantContent, slack),
+          ] : []), ...createWorkflowDefinitionRoutes(kernel, options.tenantContent, slack, teams),
           createWorkflowSimulationRoute(kernel, options.tenantContent), createWorkflowCatalogueRoute(kernel, options.tenantContent, slack),
           createWorkflowMemberRoute(kernel, options.tenantContent), ...createResponseWorkflowRoutes(kernel, options.tenantContent),
           ...createWorkflowNotificationRoutes(kernel, options.tenantContent), ...createWorkflowNotificationPreferencesRoutes(database, kernel.requests), createWorkflowTaskListRoute(kernel, options.tenantContent), createWorkflowTaskDecisionRoute(kernel, invokeWorkflowStep, database, responseValues, options.tenantContent), createWorkflowBatchApprovalRoute(kernel, invokeWorkflowStep, options.tenantContent), ...createWorkflowDelegationRoutes(kernel, options.tenantContent), createSubmissionListRoute(kernel, database, options.tenantContent),

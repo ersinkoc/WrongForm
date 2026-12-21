@@ -247,13 +247,13 @@ CI, derlenmiş siteyi bir alt dizinde tarayıcıyla açar. Her iki dilde rehber,
 - Kabul kriterleri: Tekrarlanan gece işi sonraki üç UTC ayını hazırlar. Uygulama rolü DDL işlevini çağıramaz, yeni bölümlerde RLS uygulanır. Varsayılan bölümde çakışan kayıtlar dururken sonraki ay hazırlanır.
 
 ### P8-T01f — Ham analitik olaylarını saklama süresi sonunda temizle
-- [?] Durum
+- [x] Durum
 - Bağımlılık: P8-T01e
 - Referans: §2.1, ADR 1376
 - Kabul kriterleri: Kurulumda etkinleştirilirse, yalnız 90 günü aşmış ve toplamları hesaplanmış uygun UTC günlerinin ham olayları kaldırılır. Etkin oturumların olayları ve sonraki bir bekleyen günün hesabı için gereken olaylar saklanır. Günlük toplamlar korunur.
 
 ### P8-T01 — Analitik toplama ve toplamlar
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P8-T01f
 - Referans: §2.1
 - Dosyalar: `plugins/analytics/src/{ingest,rollup,schema}.ts`, `apps/runtime/src/analytics.ts`, eklenti migration'ları
@@ -734,7 +734,7 @@ CI, derlenmiş siteyi bir alt dizinde tarayıcıyla açar. Her iki dilde rehber,
 - Doğrulama: Dört kayıtlı ödeme provası ve iki rapor denetleyicisi testi geçti. Kayıtlı provalar sandbox raporu üretmedi. Örnek rapor özel izinlerle yazıldı, kapsam dışı alanları dışarıda bıraktı ve mevcut dosyanın üzerine yazmadı. Genel `pnpm verify` kapsamında 3.411 test, ayrıca üç eklenti CLI testi ve sekiz PostgreSQL gelen kutusu testi geçti. Gerçek ödeme kanıtları P8-T05 ve P8-T06 kapsamında açık.
 
 ### P8-T07 — E-imza
-- [?] Durum
+- [x] Durum
 - Bağımlılık: P8-T07i, P8-T07j, P8-T07k, P8-T07l, P8-T07m, P8-T07n, P8-T07o, P8-T07p, P8-T07q, P8-T07r, P8-T07s
 - Referans: §2.5
 - Dosyalar: `packages/plugin-sdk/src/providers.ts`, `plugins/signing-pades/*`, belge şablonu ayarı, doğrulama sayfası genişletmesi
@@ -846,7 +846,7 @@ CI, derlenmiş siteyi bir alt dizinde tarayıcıyla açar. Her iki dilde rehber,
 - Doğrulama: PostgreSQL provasında süresi dolan ve gelecekte geçerli olacak yüklemeler reddedildi. Saklanmış, süresi dolan sertifikayla belge dosyası ve doğrulama kaydı yayımlanmadı. OpenSSL ve Poppler beş imza örneğini doğruladı. Süre uçları, eşleşmeyen anahtar ve tarayıcı hata metni denetlendi.
 
 ### P8-T07o — Zaman damgalı imzayı belge işçisine bağla
-- [?] Durum
+- [x] Durum
 - Bağımlılık: P8-T07h, P8-T07n
 - Referans: §2.5, `06`, ADR 1410, ADR 1562
 - Kabul kriterleri: Yalnız kurulum yöneticisinin belirlediği tek genel HTTPS TSA adresi ve sabitlenmiş imzalayan sertifikası kullanılır. Zaman damgalı sağlayıcı yayımlanmış şablonda ayrı seçilir. Uç nokta yalnız RFC 3161 sorgusunu alır. Yönlendirme, özel adres, yanıt doğrulama hatası ve eksik yapılandırma PDF yayımını engeller. Yerel imza seçilmiş şablonlar mevcut davranışı sürdürür.
@@ -923,7 +923,7 @@ CI, derlenmiş siteyi bir alt dizinde tarayıcıyla açar. Her iki dilde rehber,
 - Kabul kriterleri: Yalnız yetkili yayıncı yapılandırılmış kanalı seçebilir. Worker güncel izinleri ve etkin akışı denetler. Yanıt değerleri ve sırlar iş akışı olayına girmez. Gönderim sonucu akış dalını belirler.
 
 ### P8-T10d — Teams Workflows bildirimlerini teslim et
-- [?] Durum
+- [x] Durum
 - Bağımlılık: P8-T10c
 - Referans: §2.7, `06`, `07`, ADR 1382
 - Dosyalar: `plugins/notify-teams/*`, bildirim worker'ı ve iş akışı ayarları
@@ -1020,7 +1020,7 @@ CI, derlenmiş siteyi bir alt dizinde tarayıcıyla açar. Her iki dilde rehber,
 - Doğrulama: Düzeltme öncesi iki PostgreSQL sınamasında hata kuyruğu eksikti. Düzeltme sonrasında ortak ve atanmış yerleşimlerde sentetik HTTP 429 yanıtı gerçek pg-boss hata kuyruğuna ve kuruluş kaydına ulaştı. Eşzamanlı tekrarlar tek kayıt üretti. Kalıcı 403 ayrı neden ile kaydedildi. Duraklatılan eşleme kayıt ve sağlayıcı çağrısı üretmedi.
 
 ### P8-T10 — Slack, Teams, Google Sheets
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P8-T10c, P8-T10d, P8-T10g, P8-T10g3, P8-T10g4, P8-T10f4
 - Referans: §2.7
 - Dosyalar: `plugins/notify-slack/*`, `plugins/notify-teams/*`, `plugins/sheets-google/*`
