@@ -32,6 +32,8 @@ on:
       - pnpm-lock.yaml
       - pnpm-workspace.yaml
       - patches/**
+      - tooling/browser-tests/ios-session-retryable.sh
+      - tooling/browser-tests/ios-session-retryable.test.ts
       - tooling/browser-tests/run-native-ios-safari.sh
       - tooling/browser-tests/run-native-safari.sh
       - apps/admin/test/e2e/company-editor.e2e.ts
@@ -49,7 +51,7 @@ jobs:
     name: Safari on iOS 16.0
     if: github.ref == 'refs/heads/main'
     runs-on: ${{ inputs.runner == 'macos-26' && 'macos-26' || inputs.runner == 'macos-15' && 'macos-15' || 'macos-15-intel' }}
-    timeout-minutes: ${{ inputs.runner == 'macos-26' && 50 || 35 }}
+    timeout-minutes: 50
     env:
       DEVELOPER_DIR: ${{ inputs.runner == 'macos-26' && '/Applications/Xcode_26.6.app/Contents/Developer' || '/Applications/Xcode_16.4.app/Contents/Developer' }}
       EXPECTED_ARCHITECTURE: ${{ (inputs.runner == 'macos-15' || inputs.runner == 'macos-26') && 'arm64' || 'x64' }}
@@ -99,12 +101,31 @@ jobs:
           WRONGFORM_NATIVE_IOS_DIAGNOSTICS: ${{ runner.temp }}/wrongform-ios-simulator
         run: |
           report="$RUNNER_TEMP/wrongform-native-ios-safari.json"
-          output="$RUNNER_TEMP/wrongform-native-ios-safari.log"
-          if ! bash tooling/browser-tests/run-native-ios-safari.sh "$report" 2>&1 | tee "$output"; then
+          attempt=0
+          status=1
+          while (( attempt < 2 )); do
+            attempt=$(( attempt + 1 ))
+            output="$RUNNER_TEMP/wrongform-native-ios-safari.log"
+            diagnostics="$RUNNER_TEMP/wrongform-ios-simulator"
+            if (( attempt == 2 )); then
+              output="$RUNNER_TEMP/wrongform-native-ios-safari-retry.log"
+              diagnostics="$RUNNER_TEMP/wrongform-ios-simulator-retry"
+            fi
+            export WRONGFORM_NATIVE_IOS_DIAGNOSTICS="$diagnostics"
+            if bash tooling/browser-tests/run-native-ios-safari.sh "$report" 2>&1 | tee "$output"; then
+              status=0
+              break
+            fi
+            if ! bash tooling/browser-tests/ios-session-retryable.sh "$output"; then
+              break
+            fi
+            printf 'SafariDriver could not attach to the simulator Safari. Retrying the journey on a fresh Simulator device.\n'
+          done
+          if (( status != 0 )); then
             if grep -Fq 'WebDriver POST /session failed:' "$output" && ! grep -Fq 'Opened native Safari ' "$output"; then
               echo 'session-failed=true' >> "$GITHUB_OUTPUT"
             fi
-            if [[ -f "$WRONGFORM_NATIVE_IOS_DIAGNOSTICS/form-startup.json" || -f "$WRONGFORM_NATIVE_IOS_DIAGNOSTICS/form-startup.png" ]]; then
+            if [[ -f "$diagnostics/form-startup.json" || -f "$diagnostics/form-startup.png" ]]; then
               echo 'form-startup-failed=true' >> "$GITHUB_OUTPUT"
             fi
             exit 1
@@ -132,6 +153,7 @@ jobs:
           path: |
             ~/Library/Logs/com.apple.WebDriver/
             ${{ runner.temp }}/wrongform-ios-simulator/
+            ${{ runner.temp }}/wrongform-ios-simulator-retry/
           if-no-files-found: warn
           retention-days: 7
       - name: Preserve native iOS form startup diagnostics
@@ -139,6 +161,8 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: wrongform-ios-form-startup
-          path: ${{ runner.temp }}/wrongform-ios-simulator/form-startup.*
+          path: |
+            ${{ runner.temp }}/wrongform-ios-simulator/form-startup.*
+            ${{ runner.temp }}/wrongform-ios-simulator-retry/form-startup.*
           if-no-files-found: error
           retention-days: 7
