@@ -5293,6 +5293,15 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Yerel doğrulama: 96 hedefli test geçti. Sürücüye bırakılan gezinmede sertifika kuruldu, önceden `simctl openurl` çağrılmadı ve prova aynı yerel sağlık adresiyle başladı.
 - Elle seçilen macOS 15 ARM64 koşusunda test sertifikası kuruldu ve ilk oturum isteğinden önce `simctl openurl` çalışmadı. Bir SafariDriver oturum zaman aşımından sonra tekrar Safari'yi koruyup oturumu kurdu ve sağlık sayfasını oturum içinden doğruladı. Aynı dalın Intel yolu başarıyla çalıştı. [ARM64 koşusu](https://github.com/ersinkoc/WrongForm/actions/runs/50710793687/job/156480597465) · [Intel koşusu](https://github.com/ersinkoc/WrongForm/actions/runs/50709886251/job/156477749046)
 
+### P7-T16gs1 — Masaüstü Safari ana sürüm kapsamının koşucu envanterine göre kararlaştırılmasını onayla
+
+- [?] Durum
+- Bağımlılık: P7-T16go, P7-T16gp
+- Referans: `00 §6`, ADR 1302, ADR 1365, ADR 1661
+- Dosyalar: `docs/adr/1661-evaluate-desktop-safari-coverage-by-runner-inventory.md`, `tooling/release/readiness.ts`, `docs/specs/phases/phase-7-enterprise.md`, `docs/specs/phases/phase-8-ecosystem.md`
+- Kabul kriterleri: Karar `/adr` içinde incelenir ve kabul edilir veya reddedilir. Kabul edilen karar `Durum: Kabul edildi` olur ve masaüstü Safari kapsam denetimi ile Faz 7 çıkış kapısı metni aynı commit'te karara uygun hâle gelir. Reddedilen kararda görev açık kalır ve Safari 26 kapsam boşluğu kayıt altında tutulur.
+- Doğrulama: Beklemede — karar insan onayına bağlıdır. [ADR 1661](../../adr/1661-evaluate-desktop-safari-coverage-by-runner-inventory.md)
+
 ### P7-T16grf — Aygıtı Simulator uygulamasıyla başlat
 
 - [x] Durum
