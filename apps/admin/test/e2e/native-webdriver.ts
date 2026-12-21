@@ -142,6 +142,12 @@ export async function openIPhoneHealthPage(page: NativePage, startupPage: string
   process.stdout.write('Loaded the loopback health page in iPhone Safari.\n')
 }
 
+function simulatorFailure(error: unknown): { readonly status: number; readonly output: string } | undefined {
+  if (!(error instanceof Error) || !('status' in error) || typeof error.status !== 'number' || error.status === 0 ||
+    !('stderr' in error) || (typeof error.stderr !== 'string' && !Buffer.isBuffer(error.stderr))) return undefined
+  return { status: error.status, output: error.stderr.toString().trim() }
+}
+
 export function reopenIPhoneSafari(deviceId: string, startupPage: string, {
   keepRunning = false,
   run = (args, timeout) => {
@@ -155,8 +161,10 @@ export function reopenIPhoneSafari(deviceId: string, startupPage: string, {
     try {
       run(open, timeout)
       process.stdout.write('Asked the running MobileSafari to open the loopback health page.\n')
-    } catch {
-      process.stderr.write('Could not warm the running MobileSafari before the final session request.\n')
+    } catch (error) {
+      const failure = simulatorFailure(error)
+      const detail = failure ? `status ${failure.status}: ${failure.output}` : error instanceof Error ? error.message : String(error)
+      process.stderr.write(`Could not warm the running MobileSafari before the final session request: ${detail}\n`)
     }
     return
   }
@@ -165,9 +173,8 @@ export function reopenIPhoneSafari(deviceId: string, startupPage: string, {
   process.stdout.write('Opening the health page in restarted MobileSafari.\n')
   try { run(open, timeout) }
   catch (error) {
-    if (!(error instanceof Error) || !('status' in error) || typeof error.status !== 'number' || error.status === 0 ||
-      !('stderr' in error) || (typeof error.stderr !== 'string' && !Buffer.isBuffer(error.stderr)) ||
-      !error.stderr.toString().includes('(domain=NSPOSIXErrorDomain, code=60)')) throw error
+    const failure = simulatorFailure(error)
+    if (!failure || !failure.output.includes('(domain=NSPOSIXErrorDomain, code=60)')) throw error
     process.stderr.write('Retrying the restarted MobileSafari health page after NSPOSIXErrorDomain code 60.\n')
     run(open, timeout)
   }

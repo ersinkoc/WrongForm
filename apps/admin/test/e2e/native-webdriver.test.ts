@@ -309,6 +309,21 @@ test.each([false, true])('keeps MobileSafari running for the final attachment at
   } finally { vi.unstubAllGlobals() }
 })
 
+test('records the warm-up command result when the running MobileSafari cannot be warmed', () => {
+  const health = 'http://127.0.0.1:6105/healthz'
+  const run = vi.fn<(args: readonly string[], timeout: number) => void>(() => {
+    throw Object.assign(new Error('Could not open the loopback health page'), {
+      status: 60, stderr: Buffer.from('(domain=NSPOSIXErrorDomain, code=60)'),
+    })
+  })
+  const output = vi.spyOn(process.stderr, 'write').mockImplementation(() => true)
+  try {
+    reopenIPhoneSafari('fixture-device', health, { keepRunning: true, run })
+    expect(output).toHaveBeenCalledWith(
+      'Could not warm the running MobileSafari before the final session request: status 60: (domain=NSPOSIXErrorDomain, code=60)\n')
+  } finally { output.mockRestore() }
+})
+
 test.each([
   { device: 'fixture-device', code: 'session not created', message: iosAttachTimeout, retries: true, retrySucceeds: true },
   { device: 'fixture-device', code: 'session not created', message: iosAttachTimeout, retries: true, retrySucceeds: false },
