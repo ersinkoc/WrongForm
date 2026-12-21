@@ -131,6 +131,8 @@ open_simulator_window() {
   run_simulator_command 'window launch' 30000 \
     open -a "$developer_dir/Applications/Simulator.app" --args -CurrentDeviceUDID "$device"
 }
+# WebDriver text entry requires the software keyboard; a connected hardware keyboard can drop key events.
+defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
 for attempt in 1 2; do
   device=$(xcrun simctl create 'WrongForm Safari iOS 16.0' "$device_type" "$runtime")
   boot_status_args=("$device")

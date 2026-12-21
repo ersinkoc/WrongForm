@@ -141,6 +141,9 @@ case "$WF_IOS_JOURNEY" in
     exit 9 ;;
 esac
 `, { mode: 0o700 })
+    await writeFile(join(directory, 'defaults'), `#!/bin/bash
+printf 'defaults %s\n' "$*" >> "$WF_IOS_INVOCATIONS"
+`, { mode: 0o700 })
     await writeFile(join(directory, 'sleep'), '#!/bin/bash\nexit 0\n', { mode: 0o700 })
     if (refuseGroupSignal) {
       await writeFile(join(directory, 'refuse-group.mjs'), `
@@ -225,6 +228,9 @@ exec "$WF_IOS_NODE" "$@"
     }
     expect(calls).toContain('simctl shutdown fixture-device\nsimctl delete fixture-device\n')
     expect(calls.match(/^simctl create /gmu)).toHaveLength(replacement ? 2 : 1)
+    expect(calls).toContain('defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false\n')
+    expect(calls.indexOf('defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false\n'))
+      .toBeLessThan(calls.indexOf('simctl create '))
     if (replacement) {
       expect(calls).toContain('simctl delete fixture-device\nsimctl create ')
       if (replacementExit || timeoutStage === 'replacement boot') {
