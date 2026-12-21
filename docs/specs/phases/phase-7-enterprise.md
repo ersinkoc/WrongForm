@@ -5183,6 +5183,8 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - `79eb86b0` üzerindeki macOS 26 koşusu iOS 16.0 çalışma ortamını kurdu ve prova oturum aşamasına ulaştı; SafariDriver oturumu `RWIApplication` beklerken zaman aşımına uğradı (`session not created`) ve tanı ekran görüntüsü alındı. Form provası çalışmadı. [Koşu](https://github.com/ersinkoc/WrongForm/actions/runs/50709887053/job/156477755522)
 - macOS 26 koşusunun SafariDriver günlüğü, oturum isteğinin `safari:useSimulator` ve aygıt kimliğiyle doğru gittiğini ve sürücünün uzak Safari'nin `RWIApplication` sürecini beklerken otuz saniyede zaman aşımına uğradığını gösteriyor; simülatörde `webinspectord` ve MobileSafari çalışırken bağlantı kurulamadı. [Tanı](https://github.com/ersinkoc/WrongForm/actions/runs/50709887053/artifacts/17399934872)
 
+- `2ef2a76a` üzerindeki macOS 26 koşusunda iOS 16.0 çalışma ortamı kuruldu ve test sertifikası kuruldu; iki oturum isteği zaman aşımına uğradı ve son oturum isteği `session not created` ile döndü. Form provası çalışmadı. [Koşu](https://github.com/ersinkoc/WrongForm/actions/runs/50901879019/job/157124163427)
+
 ### P7-T16grai — macOS 26 provasının iPhone açılışını tek komutla izle
 
 - [x] Durum
@@ -5219,6 +5221,8 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - `79eb86b0` üzerindeki macOS 26 koşusunda SafariDriver oturumu açılamadığı için sağlık sayfası oturum içinden açılamadı. Oturum, Safari örneğine bağlanırken `RWIApplication` beklerken zaman aşımına uğradı. [Koşu](https://github.com/ersinkoc/WrongForm/actions/runs/50709887053/job/156477755522)
 - macOS 26 koşusunun SafariDriver günlüğü, oturum isteğinin `safari:useSimulator` ve aygıt kimliğiyle doğru gittiğini ve sürücünün uzak Safari'nin `RWIApplication` sürecini beklerken otuz saniyede zaman aşımına uğradığını gösteriyor; simülatörde `webinspectord` ve MobileSafari çalışırken bağlantı kurulamadı. [Tanı](https://github.com/ersinkoc/WrongForm/actions/runs/50709887053/artifacts/17399934872)
 
+- `2ef2a76a` üzerindeki macOS 26 koşusunda sertifika kuruldu; çalışan MobileSafari'yi ısıtma komutu `xcrun` çağrısında süre aşımına uğradı ve oturum kurulamadığı için sağlık sayfası oturum içinden açılamadı. [Koşu](https://github.com/ersinkoc/WrongForm/actions/runs/50901879019/job/157124163427)
+
 ### P7-T16gral — Durumu doğrulanamayan iOS aygıtını doğrudan açılan aygıtla değiştir
 
 - [ ] Durum
@@ -5231,6 +5235,8 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - `34047200` üzerindeki Intel koşusunda ilk aygıtın durumu doğrulanamadı. Kapatma ve silme komutları süre sınırına ulaştı. Bu koşuda yedek aygıt oluşturulmadı. [GitHub kanıtı](https://github.com/ersinkoc/WrongForm/actions/runs/49991756251/job/154096841381)
 - `79eb86b0` üzerindeki macOS 26 koşusunda doğrudan açılan aygıt kullanıldı ancak SafariDriver yine Safari örneğini bulamadı; doğrudan açılış durumun doğrulanabilirliğini sağlamadı. [Koşu](https://github.com/ersinkoc/WrongForm/actions/runs/50709887053/job/156477755522)
 - macOS 26 koşusunun SafariDriver günlüğü, oturum isteğinin `safari:useSimulator` ve aygıt kimliğiyle doğru gittiğini ve sürücünün uzak Safari'nin `RWIApplication` sürecini beklerken otuz saniyede zaman aşımına uğradığını gösteriyor; simülatörde `webinspectord` ve MobileSafari çalışırken bağlantı kurulamadı. [Tanı](https://github.com/ersinkoc/WrongForm/actions/runs/50709887053/artifacts/17399934872)
+
+- `2ef2a76a` üzerindeki macOS 26 koşusunda sertifika kurulumu tamamlandı ancak oturum kurulamadı; rapor doğrulaması yapılamadı. [Koşu](https://github.com/ersinkoc/WrongForm/actions/runs/50901879019/job/157124163427)
 
 ### P7-T16gram — macOS 26 simülatöründe oturum isteğinden önce Safari'yi başlat
 
@@ -5266,6 +5272,8 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - `79eb86b0` üzerindeki macOS 26 koşusunda oturum isteği Safari örneği oluşmadan zaman aşımına uğradı; çalışan Safari'yi koruyan tekrar mekanizması devreye girmedi. [Koşu](https://github.com/ersinkoc/WrongForm/actions/runs/50709887053/job/156477755522)
 - macOS 26 koşusunun SafariDriver günlüğü, oturum isteğinin `safari:useSimulator` ve aygıt kimliğiyle doğru gittiğini ve sürücünün uzak Safari'nin `RWIApplication` sürecini beklerken otuz saniyede zaman aşımına uğradığını gösteriyor; simülatörde `webinspectord` ve MobileSafari çalışırken bağlantı kurulamadı. [Tanı](https://github.com/ersinkoc/WrongForm/actions/runs/50709887053/artifacts/17399934872)
 
+- `2ef2a76a` üzerindeki macOS 26 koşusunda iki oturum isteği zaman aşımına uğradı; çalışan Safari'yi koruyan tekrar mekanizması devreye girdi ama ısıtma komutu `xcrun` çağrısında süre aşımına uğradı ve son oturum isteği `session not created` ile döndü. [Koşu](https://github.com/ersinkoc/WrongForm/actions/runs/50901879019/job/157124163427)
+
 ### P7-T16grap — Intel iPhone provasını temiz aygıtta doğrudan başlat
 
 - [x] Durum
@@ -5291,6 +5299,7 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - `22dec885` üzerindeki ARM64 koşusunda doğrudan açılış ve sertifika kurulumu tamamlandı, sağlık sayfası MobileSafari'ye açıldı ancak oturum yine kurulamadı; rapor doğrulaması yapılamadı. [ARM64 koşusu](https://github.com/ersinkoc/WrongForm/actions/runs/50896743881/job/157106604477)
 - `7503a0ce` üzerindeki ARM64 koşusunda doğrudan açılış ve sertifika kurulumu tamamlandı, sağlık sayfasını açma komutu süre aşımına uğradı ve oturum kurulamadı; rapor doğrulaması yapılamadı. [ARM64 koşusu](https://github.com/ersinkoc/WrongForm/actions/runs/50897959889/job/157110791355)
 - `2ef2a76a` üzerindeki ARM64 koşusunda doğrudan açılış ve sertifika kurulumu tamamlandı; sağlık sayfasını açma komutu başarılı oldu ama oturum kurulamadı; rapor doğrulaması yapılamadı. [ARM64 koşusu](https://github.com/ersinkoc/WrongForm/actions/runs/50901873777/job/157124176184)
+- `2ef2a76a` üzerindeki elle başlatılan Intel koşusunda da sertifika kuruldu ve iki oturum isteği `RWIApplication` beklerken zaman aşımına uğradı; Intel varsayılan yolunun başarısızlığı da aralıklı ve imaj düzeyinde görünüyor. [Intel koşusu](https://github.com/ersinkoc/WrongForm/actions/runs/50901868928/job/157124128297)
 - ARM64 koşusunun SafariDriver günlüğü, oturum isteğinin `safari:useSimulator` ve aygıt kimliğiyle doğru gittiğini ve sürücünün uzak Safari'nin `RWIApplication` sürecini beklerken otuz saniyede zaman aşımına uğradığını gösteriyor; simülatörde `webinspectord` ve MobileSafari çalışırken bağlantı kurulamadı. [Tanı](https://github.com/ersinkoc/WrongForm/actions/runs/50901873777/artifacts/17481824214)
 
 ### P7-T16grar — macOS 15 ARM64 doğrudan açılışında sağlık sayfasını SafariDriver ile aç

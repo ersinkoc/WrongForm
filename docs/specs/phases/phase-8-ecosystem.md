@@ -1717,6 +1717,8 @@ CI, derlenmiş siteyi bir alt dizinde tarayıcıyla açar. Her iki dilde rehber,
 ## 4. Çıkış kapısı
 
 - [ ] Faz 7 çıkış kapısı, masaüstü Safari kapsamı dahil, karşılandı.
+
+Masaüstü Safari kapsamının koşucu envanteriyle nasıl değerlendirileceği P7-T16gs1 ve [ADR 1661](../../adr/1661-evaluate-desktop-safari-coverage-by-runner-inventory.md) ile incelemeye açıktır; dört konukçulu macOS imajı da Safari 27.2 taşıdığı için denetim iki ardışık ana sürüm göremez.
 - [ ] `@wrongform/plugin-sdk@1.0.0` yayınlandı; semver politikası yürürlükte.
 - [ ] Tüm fazların E2E paketleri tek koşuda yeşil.
 - [ ] `00 §6` kalite hedefleri ölçülmüş ve sağlanmış.
