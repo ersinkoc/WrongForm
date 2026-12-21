@@ -999,3 +999,39 @@ test.each([
     else expect(capture).not.toHaveBeenCalled()
   } finally { vi.unstubAllGlobals() }
 })
+
+test('retries the desktop Safari element lookup once when the driver does not answer', async () => {
+  const timeout = new DOMException('The operation was aborted due to timeout', 'TimeoutError')
+  const command = vi.fn<ConstructorParameters<typeof NativePage>[0]>()
+    .mockRejectedValueOnce(timeout)
+    .mockResolvedValueOnce({ 'element-6066-11e4-a52e-4f735466cecf': 'first' })
+  const page = new NativePage(command, 'desktop-safari')
+  const output = vi.spyOn(process.stderr, 'write').mockImplementation(() => true)
+
+  try {
+    await expect(page.element('input')).resolves.toBe('/element/first')
+    expect(command).toHaveBeenCalledTimes(2)
+    expect(output).toHaveBeenCalledExactlyOnceWith('SafariDriver did not answer the element lookup. Retrying the lookup once.\n')
+  } finally { output.mockRestore() }
+})
+
+test('stops the desktop Safari element lookup when the driver does not answer twice', async () => {
+  const timeout = new DOMException('The operation was aborted due to timeout', 'TimeoutError')
+  const command = vi.fn<ConstructorParameters<typeof NativePage>[0]>().mockRejectedValue(timeout)
+  const page = new NativePage(command, 'desktop-safari')
+  const output = vi.spyOn(process.stderr, 'write').mockImplementation(() => true)
+
+  try {
+    await expect(page.element('input')).rejects.toBe(timeout)
+    expect(command).toHaveBeenCalledTimes(2)
+  } finally { output.mockRestore() }
+})
+
+test.each(['iphone', 'default'] as const)('keeps the element lookup failure fatal for the %s input', async input => {
+  const timeout = new DOMException('The operation was aborted due to timeout', 'TimeoutError')
+  const command = vi.fn<ConstructorParameters<typeof NativePage>[0]>().mockRejectedValue(timeout)
+  const page = new NativePage(command, input)
+
+  await expect(page.element('input')).rejects.toBe(timeout)
+  expect(command).toHaveBeenCalledTimes(1)
+})

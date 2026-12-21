@@ -488,25 +488,33 @@ export class NativePage {
 
   async element(selector: string, text?: string, labelled = false, visible = true) {
     const deadline = Date.now() + 20_000
-    do {
-      const value = await this.script(`
-        const [selector, text, labelled, visible] = arguments
-        const tidy = value => (value ?? '').replace(/\\s+/g, ' ').trim()
-        return [...document.querySelectorAll(selector)].find(element => {
-          if (visible && (!element.getClientRects().length || getComputedStyle(element).visibility === 'hidden')) return false
-          if (text === null) return true
-          const label = tidy(element.getAttribute('aria-label'))
-          const content = tidy(element.textContent)
-          if (!labelled) return label === text || content === text
-          const labelledBy = (element.getAttribute('aria-labelledby') ?? '').split(/\\s+/)
-            .flatMap(id => document.getElementById(id)?.textContent ?? [])
-          return [label, ...labelledBy, ...[...(element.labels ?? [])].map(item => item.textContent)]
-            .map(tidy).some(name => name === text || name === text + ' *')
-        }) ?? null
-      `, [selector, text ?? null, labelled, visible])
-      if (value) return '/element/' + encodeURIComponent(elementReference.parse(value)[elementKey])
-      await pause(120)
-    } while (Date.now() < deadline)
+    let retried = false
+    for (;;) {
+      try {
+        const value = await this.script(`
+          const [selector, text, labelled, visible] = arguments
+          const tidy = value => (value ?? '').replace(/\\s+/g, ' ').trim()
+          return [...document.querySelectorAll(selector)].find(element => {
+            if (visible && (!element.getClientRects().length || getComputedStyle(element).visibility === 'hidden')) return false
+            if (text === null) return true
+            const label = tidy(element.getAttribute('aria-label'))
+            const content = tidy(element.textContent)
+            if (!labelled) return label === text || content === text
+            const labelledBy = (element.getAttribute('aria-labelledby') ?? '').split(/\\s+/)
+              .flatMap(id => document.getElementById(id)?.textContent ?? [])
+            return [label, ...labelledBy, ...[...(element.labels ?? [])].map(item => item.textContent)]
+              .map(tidy).some(name => name === text || name === text + ' *')
+          }) ?? null
+        `, [selector, text ?? null, labelled, visible])
+        if (value) return '/element/' + encodeURIComponent(elementReference.parse(value)[elementKey])
+        await pause(120)
+        if (Date.now() >= deadline) break
+      } catch (error) {
+        if (this.input !== 'desktop-safari' || retried || !isMissingResponse(error)) throw error
+        retried = true
+        process.stderr.write('SafariDriver did not answer the element lookup. Retrying the lookup once.\n')
+      }
+    }
     throw new Error(`WebDriver did not find ${selector}${text ? ' named ' + text : ''}`)
   }
 }
