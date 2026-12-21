@@ -1,6 +1,6 @@
 # ADR 1562 — İsteğe bağlı RFC 3161 uç noktası
 
-Durum: Önerildi
+Durum: Kabul
 
 ## Bağlam
 

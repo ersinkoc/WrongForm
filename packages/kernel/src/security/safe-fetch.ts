@@ -32,9 +32,10 @@ function targetUrl(raw: string, base?: URL): URL {
 }
 
 function canReach(host: string, allowed: readonly string[]): boolean {
-  return allowed.some(rule => rule.startsWith('*.')
+  // '*' grants the platform-scoped public egress transport to trusted core plugins.
+  return allowed.some(rule => rule === '*' || (rule.startsWith('*.')
     ? host.length > rule.length - 1 && host.endsWith(rule.slice(1))
-    : host === rule)
+    : host === rule))
 }
 
 function withSignal<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {

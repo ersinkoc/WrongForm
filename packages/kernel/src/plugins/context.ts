@@ -130,6 +130,7 @@ export interface ServerContextOptions {
   readonly pdfRendererTransport?: PdfRendererTransport
   readonly ollamaTransport?: OllamaTransport
   readonly webhookPrivateTargets?: readonly PrivateWebhookTarget[]
+  readonly publicEgressFetch?: PluginNetContext['fetch']
   readonly approvedPermissions?: ReadonlySet<string>
 }
 
@@ -405,6 +406,8 @@ export function createServerContext(
   const approvedHosts = manifest.permissions.filter((permission: string) => permission.startsWith('network:') && allows(permission))
     .map((permission: string) => permission.slice('network:'.length))
   const safeFetch = approvedHosts.length === 0 ? undefined : createSafeFetch(approvedHosts)
+  const publicEgressFetch = manifest.trust === 'core' && id === 'signing-pades' ? options.publicEgressFetch : undefined
+  const netFetch = safeFetch ?? publicEgressFetch
   const webhookTransport = id === 'webhooks' && requests && allows('webhooks:deliver') && createWebhookTransport(undefined, options.webhookPrivateTargets)
   function requireWebhookTenant(): void {
     requireActive()
@@ -412,10 +415,10 @@ export function createServerContext(
   }
   const target: ServerContext = {
     log: createPluginLogger(options.logWriter, requests, id, requireActive),
-    ...(safeFetch && { net: Object.freeze<PluginNetContext>({
+    ...(netFetch && { net: Object.freeze<PluginNetContext>({
       async fetch(url, init) {
         requireActive()
-        const response = await safeFetch(url, init)
+        const response = await netFetch(url, init)
         requireActive()
         return response
       },

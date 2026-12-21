@@ -209,3 +209,15 @@ test('masks transport errors while reading the stream', async () => {
   })
   expect(fixture.source.locked).toBe(false)
 })
+
+test('approves every host for the public egress sentinel under the same address policy', async () => {
+  const lookup = vi.fn(async () => [address])
+  const transport = vi.fn<(request: Request) => Promise<Response>>(async () => new Response('egress'))
+  const connect = vi.fn<(_target: typeof address) => RequestTransport>(() => transport)
+  const fetch = createSafeFetch(['*'], { lookup, connect })
+  const response = await fetch('https://timestamp-authority.example.test/stamp', { method: 'POST', body: new Uint8Array([1, 2, 3]) })
+  expect(await response.text()).toBe('egress')
+  expect(lookup.mock.calls).toEqual([['timestamp-authority.example.test']])
+  const denied = createSafeFetch([], { lookup, connect })
+  await expect(denied('https://timestamp-authority.example.test/stamp')).rejects.toMatchObject({ code: 'network.host_denied' })
+})

@@ -3,7 +3,7 @@ import type { StepContext as WorkflowStepContext, TaskRecord as WorkflowTaskReco
 import type { McpApplyFormChangesInput, McpFormChanges, McpFormCreationInput, McpFormListInput, McpFormProposalInput,
   McpFormPublicationInput, McpFormSnapshot, McpFormSnapshotInput, McpSubmissionAggregateInput, McpSubmissionQueryInput, McpSubmissionUpdateInput,
   McpTransport } from '@wrongform/plugin-sdk'
-import type { AiChatRequest, AiChunk, AiFeature, AiToolCall, ClamAvScan, ExportColumn, ExportFile, ExportRow, ExportTable, FormProofChallenge, FormProofFactory, FormProofScope, FormProofSolution, FormSubmissionGuard, MagicLinkIdentity, NotifyFacade, OllamaTransport, PdfRendererTransport, PluginLogger, PrintModel, StorageDriver, TotpProvider } from '@wrongform/plugin-sdk'
+import type { AiChatRequest, AiChunk, AiFeature, AiToolCall, ClamAvScan, ExportColumn, ExportFile, ExportRow, ExportTable, FormProofChallenge, FormProofFactory, FormProofScope, FormProofSolution, FormSubmissionGuard, MagicLinkIdentity, NotifyFacade, OllamaTransport, PdfRendererTransport, PluginLogger, PluginNetContext, PrintModel, StorageDriver, TotpProvider } from '@wrongform/plugin-sdk'
 import metadata from '../package.json' with { type: 'json' }
 import { RequestContextStore } from './context/request-context.js'
 import type { MigrationResult } from './db/migrate.js'
@@ -168,6 +168,7 @@ export interface WrongformKernelOptions extends PluginDiscoveryOptions {
   readonly clamAvScans?: ReadonlyMap<string, ClamAvScan>
   readonly pdfRendererTransport?: PdfRendererTransport
   readonly ollamaTransport?: OllamaTransport
+  readonly publicEgressFetch?: PluginNetContext['fetch']
   readonly platformNotify?: NotifyFacade
   readonly platformNotificationChannel?: PlatformNotificationChannel
   readonly platformSmsChannel?: PlatformNotificationChannel
@@ -253,6 +254,7 @@ export async function createWrongformKernel(options: WrongformKernelOptions): Pr
     ...(options.clamAvScans && { clamAvScans: options.clamAvScans }),
     ...(options.pdfRendererTransport && { pdfRendererTransport: options.pdfRendererTransport }),
     ...(options.ollamaTransport && { ollamaTransport: options.ollamaTransport }),
+    ...(options.publicEgressFetch && { publicEgressFetch: options.publicEgressFetch }),
     ...(options.webhookPrivateTargets && { webhookPrivateTargets: options.webhookPrivateTargets }),
     ...(platformNotify ? { platformNotify } : {}),
   })

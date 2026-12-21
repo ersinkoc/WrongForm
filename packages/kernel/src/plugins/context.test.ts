@@ -510,3 +510,13 @@ test('validates document layout definitions before planning assets or rendering'
   registration.revoke()
   expect(() => layout.plan({ title: 'Kapalı' })).toThrow(denied)
 })
+
+test('grants the platform-configured egress fetch only to the core signing plugin', async () => {
+  const registries = createRegistryCatalog(() => new Set())
+  const egress = async () => new Response('ok')
+  const signing = parsePluginManifest({ ...manifest, id: 'signing-pades', trust: 'core', permissions: [] })
+  const { context } = createServerContext(signing, registries, new ServiceRegistry(), { publicEgressFetch: egress })
+  expect(context.net?.fetch).toBeTypeOf('function')
+  const unrelated = createServerContext(manifest, registries, new ServiceRegistry(), { publicEgressFetch: egress })
+  expect('net' in unrelated.context).toBe(false)
+})

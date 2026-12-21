@@ -1,9 +1,10 @@
 import { v } from '@oxog/vld'
 import { defineServer, SigningIdentityUnavailableError } from '@wrongform/plugin-sdk'
 import { createDetachedCadesSignature, validateSigningIdentity } from './cades.js'
-import { localSigningConfig } from './config.js'
+import { signingConfig } from './config.js'
 import { signPdf } from './pdf-signature.js'
 import { maxPkcs12Bytes, readPkcs12Identity } from './pkcs12.js'
+import { createHttpTimestampAuthority, parseTimestampAuthority } from './tsa.js'
 
 const maxBase64Length = 4 * Math.ceil(maxPkcs12Bytes / 3)
 const identitySchema = v.strictObject({
@@ -40,13 +41,25 @@ export default defineServer(ctx => {
   })
   ctx.signingProviders.register({
     name: 'pades-local',
-    configSchema: localSigningConfig,
+    configSchema: signingConfig,
     async sign(pdf, input, _config, signal) {
       signal.throwIfAborted()
       const identity = await openIdentity(await ctx.secrets.get('identity'), signal)
       const signedAt = new Date()
       return signPdf(pdf, { reason: input.reason, ...(input.visible && { visible: input.visible }), signedAt },
         ranges => createDetachedCadesSignature(ranges, identity, signal, undefined, signedAt))
+    },
+  })
+  ctx.signingProviders.register({
+    name: 'pades-timestamped',
+    configSchema: signingConfig,
+    async sign(pdf, input, _config, signal) {
+      signal.throwIfAborted()
+      const timestamped = createHttpTimestampAuthority(parseTimestampAuthority(ctx.config.platform()), ctx.net)
+      const identity = await openIdentity(await ctx.secrets.get('identity'), signal)
+      const signedAt = new Date()
+      return signPdf(pdf, { reason: input.reason, ...(input.visible && { visible: input.visible }), signedAt },
+        ranges => createDetachedCadesSignature(ranges, identity, signal, timestamped, signedAt))
     },
   })
 })
