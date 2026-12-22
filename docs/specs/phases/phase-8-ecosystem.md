@@ -1348,7 +1348,7 @@ CI, derlenmiş siteyi bir alt dizinde tarayıcıyla açar. Her iki dilde rehber,
 - Kabul kriterleri: Sürüm adayı iş akışı aynı aday koşusundan alınan dokümantasyonu ve doğrulanan eklenti dizinini tek statik artefakta yerleştirir. Başlangıç sayfasından iki site açılır ve paket bir alt dizinde çalışır. Manifest aday commit’i, iki koşu kimliği ve site dosyalarının SHA-256 özetlerini içerir. Paketin oluşturulması kamuya açık bir site yayımlamaz.
 - Doğrulama: `5f732276` için [dokümantasyon](https://github.com/ersinkoc/WrongForm/actions/runs/50214592218) ve [eklenti dizini](https://github.com/ersinkoc/WrongForm/actions/runs/50214604558) artefaktlarıyla aynı iş akışı adımı yerelde 35 dosyalık paket üretti. Chromium `/site/` altında iki bağlantıyı açtı, 479 API bağlantısını, SDK bölüm bağlantısını ve 47 eklentilik matrisi gösterdi. Sunucudan okunan 35 dosya manifest özetleriyle eşleşti.
 - Paketleme testleri değiştirilmiş kataloğu, eksik referansı ve simgesel bağlantıyı reddetti, mevcut hedefi korudu. `actionlint`, genel `pnpm verify` ve ayrı konteynerdeki üç eklenti CLI testi geçti.
-- GitHub doğrulaması: `3837a01c` adayı için iş akışı statik paketi yükledi. İndirilen 35 dosyanın özeti eşleşti. Bu koşuda CI hâlâ devam ettiğinden aday kabul raporu açık kaldı. [GitHub paketi](https://github.com/ersinkoc/WrongForm/actions/runs/50218476362/artifacts/17192096702)
+- GitHub doğrulaması: `3837a01c` adayı için iş akışı statik paketi yükledi. İndirilen 35 dosyanın özeti eşleşti. Bu koşuda CI hâlâ devam ettiğinden aday kabul raporu açık kaldı. [GitHub paketi](https://github.com/ersinkoc/WrongForm/actions/runs/50218476362/artifacts/17192049524)
 
 ### P8-T16o — Çevrimdışı sürüm imajlarını SBOM ile birlikte imzala
 - [x] Durum
