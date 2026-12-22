@@ -1,6 +1,6 @@
 # ADR 1661 — Masaüstü Safari kapsamını koşucu envanterine göre değerlendir
 
-Durum: Önerildi
+Durum: Kabul edildi
 
 ## Bağlam
 

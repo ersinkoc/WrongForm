@@ -1245,7 +1245,7 @@ CI, derlenmiş siteyi bir alt dizinde tarayıcıyla açar. Her iki dilde rehber,
 - Bağımlılık: P8-T16a
 - Referans: `00 §6`, ADR 1365, ADR 1465
 - Dosyalar: CI ve sürüm adayı iş akışları, sürüm denetleyicisi ve testleri
-- Kabul kriterleri: Ana dal CI’ı her yerel Safari akışının başarısını ister. 1.0 denetimi yalnız aday commit’in son ana dal CI’ına ait iki başarılı raporu kullanır. Eksik rapor, yanlış commit veya koşu, yinelenen sürüm ve ardışık olmayan ana sürümler sürüm kontrolünü durdurur.
+- Kabul kriterleri: Ana dal CI’ı her yerel Safari akışının başarısını ister. 1.0 denetimi yalnız aday commit’in son ana dal CI’ına ait iki başarılı raporu kullanır. Eksik rapor, yanlış commit veya koşu, ADR 1661 istisnası dışında yinelenen sürüm ve ardışık olmayan ana sürümler sürüm kontrolünü durdurur.
 - Doğrulama: Aday denetleyicisinin 10 testi ve iki iş akışının `actionlint` denetimi geçti. 50201153368 koşusundan indirilen gerçek ARM64 ve Intel raporları paketli akışta birer yanıt bildirdi. Yerel denemede iki Safari 27.2 raporu sürüm kapsamı açığı olarak raporlandı.
 
 ### P8-T16d — Doğrulanan SDK arşivlerini sürüm adayına bağla
@@ -1713,13 +1713,13 @@ CI, derlenmiş siteyi bir alt dizinde tarayıcıyla açar. Her iki dilde rehber,
 - Dosyalar: `docs/release/1.0-checklist.md`, `.github/workflows/release.yml`
 - İş: tüm fazların E2E paketlerinin birlikte koşusu, `00 §6` performans ölçümleri, 0.x → 1.0 yükseltme testi, güvenlik paketi tekrar koşusu, sürüm notları, imzalı imajlar ve npm yayınları.
 - Kabul kriterleri: Kontrol listesindeki her madde kanıt bağlantısıyla işaretli.
-- Doğrulama: `e1c1faf6` adayında ana CI koşusunun 26 işi de yeşil; aday raporu CI koşusunu, Linux tarayıcı matrisini, native iOS 16.0 Safari'yi, altı kalite raporunu, üç güvenlik raporunu, PAdES paketini, imzalı çevrimdışı arşivi, eklenti dizinini, SDK arşivlerini, ASVS envanterini, Faz 7 çıkış denetimini ve 132 Faz 8 özellik görevini doğruladı. Kontrol listesinde kanıt bağlantısıyla işaretlenen maddeler: Faz 7 çıkış kapısı ve P8-T01…P8-T15, tarayıcı raporları, kalite ölçümleri, eklenti dizini, SDK arşivleri, imzalı arşiv ve SBOM, ASVS. İşaretlenmeyen maddeler ve engelleri: masaüstü Safari ardışık iki ana sürüm kapsamı (P7-T16gs1 ve [ADR 1661](../../adr/1661-evaluate-desktop-safari-coverage-by-runner-inventory.md) önerisi incelemede), tam kapasite koşusu (kendi barındıran `wrongform-capacity` koşucusu yok), yayımlanmış 0.x tabanı olmadığı için Helm yükseltme provası, Stripe ve iyzico sandbox raporları, Acrobat Reader incelemesi, npm yayını, yayın sitesi ve 1.0.0 etiketi. [Ana CI](https://github.com/ersinkoc/WrongForm/actions/runs/50958367692) · [Aday raporu](https://github.com/ersinkoc/WrongForm/actions/runs/50962408157/artifacts/17507057578)
+- Doğrulama: `e1c1faf6` adayında ana CI koşusunun 26 işi de yeşil; aday raporu CI koşusunu, Linux tarayıcı matrisini, native iOS 16.0 Safari'yi, altı kalite raporunu, üç güvenlik raporunu, PAdES paketini, imzalı çevrimdışı arşivi, eklenti dizinini, SDK arşivlerini, ASVS envanterini, Faz 7 çıkış denetimini ve 132 Faz 8 özellik görevini doğruladı. Kontrol listesinde kanıt bağlantısıyla işaretlenen maddeler: Faz 7 çıkış kapısı ve P8-T01…P8-T15, tarayıcı raporları, kalite ölçümleri, eklenti dizini, SDK arşivleri, imzalı arşiv ve SBOM, ASVS. İşaretlenmeyen maddeler ve engelleri: masaüstü Safari ardışık iki ana sürüm kapsamı (P7-T16gs1 ve [ADR 1661](../../adr/1661-evaluate-desktop-safari-coverage-by-runner-inventory.md) o provada henüz öneriydi), tam kapasite koşusu (kendi barındıran `wrongform-capacity` koşucusu yok), yayımlanmış 0.x tabanı olmadığı için Helm yükseltme provası, Stripe ve iyzico sandbox raporları, Acrobat Reader incelemesi, npm yayını, yayın sitesi ve 1.0.0 etiketi. [Ana CI](https://github.com/ersinkoc/WrongForm/actions/runs/50958367692) · [Aday raporu](https://github.com/ersinkoc/WrongForm/actions/runs/50962408157/artifacts/17507057578)
 
 ## 4. Çıkış kapısı
 
 - [ ] Faz 7 çıkış kapısı, masaüstü Safari kapsamı dahil, karşılandı.
 
-Masaüstü Safari kapsamının koşucu envanteriyle nasıl değerlendirileceği P7-T16gs1 ve [ADR 1661](../../adr/1661-evaluate-desktop-safari-coverage-by-runner-inventory.md) ile incelemeye açıktır; dört konukçulu macOS imajı da Safari 27.2 taşıdığı için denetim iki ardışık ana sürüm göremez.
+P7-T16gs1 ve [ADR 1661](../../adr/1661-evaluate-desktop-safari-coverage-by-runner-inventory.md) uyarınca tek ana sürüm istisnası için aynı CI koşusunda dört imajdan kanıt gerekir. Safari 26 kapsam açığı sürüm raporunda ve kontrol listesinde izlenir. Yeni aday doğrulanmadan bu madde kapanmaz.
 - [ ] `@wrongform/plugin-sdk@1.0.0` yayınlandı; semver politikası yürürlükte.
 - [x] Tüm fazların E2E paketleri tek koşuda yeşil. [Ana CI](https://github.com/ersinkoc/WrongForm/actions/runs/50958367692)
 - [ ] `00 §6` kalite hedefleri ölçülmüş ve sağlanmış.

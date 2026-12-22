@@ -5375,12 +5375,12 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 
 ### P7-T16gs1 — Masaüstü Safari ana sürüm kapsamının koşucu envanterine göre kararlaştırılmasını onayla
 
-- [?] Durum
+- [x] Durum
 - Bağımlılık: P7-T16go, P7-T16gp
 - Referans: `00 §6`, ADR 1302, ADR 1365, ADR 1661
-- Dosyalar: `docs/adr/1661-evaluate-desktop-safari-coverage-by-runner-inventory.md`, `tooling/release/readiness.ts`, `docs/specs/phases/phase-7-enterprise.md`, `docs/specs/phases/phase-8-ecosystem.md`
+- Dosyalar: CI ve sürüm iş akışları, masaüstü Safari provası, sürüm kontrol listesi, denetleyici testleri, `docs/adr/1661-evaluate-desktop-safari-coverage-by-runner-inventory.md`, `tooling/release/readiness.ts`, `docs/specs/phases/phase-7-enterprise.md`, `docs/specs/phases/phase-8-ecosystem.md`
 - Kabul kriterleri: Karar `/adr` içinde incelenir ve kabul edilir veya reddedilir. Kabul edilen karar `Durum: Kabul edildi` olur ve masaüstü Safari kapsam denetimi ile Faz 7 çıkış kapısı metni aynı commit'te karara uygun hâle gelir. Reddedilen kararda görev açık kalır ve Safari 26 kapsam boşluğu kayıt altında tutulur.
-- Doğrulama: Beklemede — karar insan onayına bağlıdır. [ADR 1661](../../adr/1661-evaluate-desktop-safari-coverage-by-runner-inventory.md)
+- Doğrulama: Karar `/adr` içinde kabul edildi (revizyon 2). Denetleyici testleri tek sürüm istisnasını, eksik veya yanlış envanteri ve ardışık sürüm koşuluna dönüşü kapsar. [ADR 1661](../../adr/1661-evaluate-desktop-safari-coverage-by-runner-inventory.md)
 
 ### P7-T16grf — Aygıtı Simulator uygulamasıyla başlat
 
@@ -6100,6 +6100,6 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - [x] Helm yükseltme testi (P7-T14) yeşil.
 - [x] Ayrı Helm API ve worker dağıtımında PDF önizlemesi ve belge kuyruğu (P7-T14h) yeşil.
 
-Tarayıcı kapsamı `00 §6` tablosuna göre değerlendirilir. Mobil Safari tabanını P7-T16gr'deki gerçek iOS 16.0 form raporu karşılar. Elle başlatılan alternatif iOS koşucuları ve simülatör toparlama denemeleri isteğe bağlı CI altyapısı işleridir. Masaüstü Safari için paketli form akışının ardışık iki ana sürümde başarılı olması gerekir. [ADR 1365](../../adr/1365-use-browser-versions-for-release-coverage.md)
+Tarayıcı kapsamı `00 §6` tablosuna göre değerlendirilir. Mobil Safari tabanını P7-T16gr'deki gerçek iOS 16.0 form raporu karşılar. Elle başlatılan alternatif iOS koşucuları ve simülatör toparlama denemeleri isteğe bağlı CI altyapısı işleridir. Masaüstü Safari için macOS 26 ARM64 ve macOS 15 Intel üzerinde paketli form akışı PDF bırakma ve bir kalıcı yanıtla tamamlanır. En güncel iki ardışık ana sürüm aranır. Yalnız aynı aday ve CI koşusunda bu iki rapor ile `macos-15` ve `macos-26-intel` ölçümlerinin tamamı tek ana sürüm gösterirse bu sürüm iki mimaride yeterlidir. Önceki sürüm raporda ve kontrol listesinde kapsam açığı olarak kalır. İki ardışık sürüm yeniden sunulduğunda iki akışın da farklı sürümleri kanıtlaması gerekir. [ADR 1661](../../adr/1661-evaluate-desktop-safari-coverage-by-runner-inventory.md) [ADR 1365](../../adr/1365-use-browser-versions-for-release-coverage.md)
 
 Çıkış provasında sentetik hassas veriler için PostgreSQL dökümü tarandı, denetim zincirindeki değişiklik saptandı, OIDC ve SAML akışları gerçek Keycloak ile ve SCIM yaşam döngüsü gerçek HTTP/PostgreSQL ile doğrulandı.

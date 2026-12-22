@@ -110,7 +110,7 @@ jobs:
           if run_id=$(jq -er --arg sha "$CANDIDATE_SHA" '
             .workflow_runs[0] | select(.head_sha == $sha and .head_branch == "main" and .event == "push") | .id | numbers
           ' "$RUNNER_TEMP/ci-runs.json"); then
-            for architecture in arm64 x64; do
+            for architecture in arm64 x64 macos-15 macos-26-intel; do
               gh run download "$run_id" --repo "$GITHUB_REPOSITORY" \
                 --name "wrongform-native-safari-$architecture" --dir "$RUNNER_TEMP/native-safari/$architecture" ||
                 printf 'Safari report unavailable for %s in CI run %s.\n' "$architecture" "$run_id"

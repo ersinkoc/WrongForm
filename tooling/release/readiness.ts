@@ -36,7 +36,11 @@ const manualSelection = v.strictObject({ runId: v.number().int().positive().max(
 const manualEvidence = v.strictObject({ stripe: v.unknown().exactOptional(), iyzico: v.unknown().exactOptional(), reader: v.unknown().exactOptional() })
 
 const architectures = ['arm64', 'x64'] as const
-const desktopSafariInput = v.strictObject({ arm64: v.unknown().optional(), x64: v.unknown().optional() })
+const inventoryRunners = ['macos-15', 'macos-26-intel'] as const
+const desktopSafariInput = v.strictObject({
+  arm64: v.unknown().optional(), x64: v.unknown().optional(),
+  'macos-15': v.unknown().optional(), 'macos-26-intel': v.unknown().optional(),
+})
 const safariJourneyFields = {
   headSha: commit,
   ciRunId: v.number().int().positive(),
@@ -49,7 +53,10 @@ const safariJourney = v.object({
   ...safariJourneyFields,
   platform: v.literal('darwin'),
   platformVersion: v.string().regex(/^\d+(?:\.\d+){1,2}$/u),
-  attachmentSelection: v.enum(['native-file-input', 'browser-drop']),
+  attachmentSelection: v.literal('browser-drop'),
+})
+const safariInventory = v.strictObject({
+  headSha: commit, ciRunId: safariJourneyFields.ciRunId, runner: v.enum(inventoryRunners), version: safariJourneyFields.version,
 })
 const iosJourney = v.object({
   ...safariJourneyFields,
@@ -157,7 +164,8 @@ function checkDesktopSafari(candidate: string, runId: number | undefined, input:
     const raw = bundle.data[architecture]
     if (raw === undefined) continue
     const report = safariJourney.safeParse(raw)
-    if (!report.success || report.data.headSha !== candidate || report.data.ciRunId !== runId || report.data.architecture !== architecture) {
+    if (!report.success || report.data.headSha !== candidate || report.data.ciRunId !== runId || report.data.architecture !== architecture ||
+        !report.data.platformVersion.startsWith(architecture === 'arm64' ? '26.' : '15.')) {
       invalid = true
       continue
     }
@@ -166,9 +174,26 @@ function checkDesktopSafari(candidate: string, runId: number | undefined, input:
   }
   if (invalid) return { state: 'invalid' as const, reports }
   if (reports.length !== architectures.length) return { state: 'missing' as const, reports }
-  const [first, second] = reports.map(({ version }) => Number(version.split('.')[0])).sort((left, right) => left - right)
-  const consecutive = first !== undefined && second !== undefined && Number.isSafeInteger(second) && second - first === 1
-  return { state: consecutive ? 'passed' as const : 'gap' as const, reports }
+  const majors = reports.map(({ version }) => Number(version.split('.')[0]))
+  const inventory: Record<string, string> = {}
+  for (const runner of inventoryRunners) {
+    const raw = bundle.data[runner]
+    if (raw === undefined) continue
+    const probe = safariInventory.safeParse(raw)
+    if (!probe.success || probe.data.runner !== runner || probe.data.headSha !== candidate || probe.data.ciRunId !== runId) {
+      return { state: 'invalid' as const, reports }
+    }
+    inventory[runner] = probe.data.version
+  }
+  const available = [...majors, ...Object.values(inventory).map(version => Number(version.split('.')[0]))]
+  if (!available.every(Number.isSafeInteger)) return { state: 'invalid' as const, reports }
+  const newest = Math.max(...available)
+  if (majors.includes(newest) && majors.includes(newest - 1)) return { state: 'passed' as const, reports, inventory }
+  // ADR 1661: identical journey versions alone cannot prove a single-major inventory.
+  if (newest > 1 && new Set(available).size === 1 && Object.keys(inventory).length === inventoryRunners.length) {
+    return { state: 'passed' as const, reports, inventory, missingMajor: newest - 1 }
+  }
+  return { state: 'gap' as const, reports, inventory }
 }
 
 function checkNativeIos(candidate: string, repository: string, input: ReadinessInput['nativeIos']) {
@@ -329,6 +354,8 @@ export function markdownReport(report: ReadinessReport): string {
       ...Object.entries(report.linuxBrowsers.versions).map(([browser, version]) => `  - ${browser} ${version}`),
     ] : []),
     `- Native desktop Safari version coverage · ${report.desktopSafari.state}`,
+    ...('missingMajor' in report.desktopSafari
+      ? [`  - Safari ${report.desktopSafari.missingMajor} coverage gap · single hosted major (ADR 1661)`] : []),
     ...report.desktopSafari.reports.map(({ architecture, version, platformVersion }) => `  - ${architecture} Safari ${version} (macOS ${platformVersion})`),
     `- ${iosRun} · ${nativeIos.state}`,
     ...('viewportWidth' in nativeIos ? [`  - Safari ${nativeIos.version} (iOS ${nativeIos.platformVersion}, ${nativeIos.viewportWidth} px)`] : []),
@@ -396,8 +423,8 @@ function loadEvidence(path: string): unknown {
 }
 
 function loadDesktopSafari(directory: string) {
-  return Object.fromEntries(architectures.map(architecture =>
-    [architecture, loadEvidence(join(directory, architecture, 'wrongform-native-safari.json'))]))
+  return Object.fromEntries([...architectures, ...inventoryRunners].map(image =>
+    [image, loadEvidence(join(directory, image, 'wrongform-native-safari.json'))]))
 }
 
 function loadManualSelection(path: string): ManualEvidence | undefined {

@@ -217,7 +217,8 @@ async function verify(run: WithBrowser, browser: 'safari' | 'firefox', reportPat
         ios = { platformVersion: iosVersion, viewportWidth: screen.width }
       }
       await fillExperience(page, capture)
-      const canRead = !runOnIPhone && await checkStandaloneFile(page, pdfPath, pdf.byteLength)
+      const canRead = !runOnIPhone && process.env.WRONGFORM_SAFARI_BROWSER_DROP !== '1' &&
+        await checkStandaloneFile(page, pdfPath, pdf.byteLength)
       const useNativePicker = browser === 'safari' && canRead
       await fillAddressAndSubmit(page, pdfPath, useNativePicker ? undefined : pdf)
       return { version, ios, attachmentSelection: useNativePicker ? 'native-file-input' : 'browser-drop' }

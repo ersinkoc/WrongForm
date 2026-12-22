@@ -826,6 +826,30 @@ jobs:
             ${{ runner.temp }}/wrongform-builder-ai.md
           if-no-files-found: error
 
+  # ADR 1661: sample the two images not covered by the packaged journeys.
+  safari-inventory:
+    if: github.event_name == 'push'
+    runs-on: ${{ matrix.image }}
+    timeout-minutes: 5
+    permissions: {}
+    strategy:
+      fail-fast: false
+      matrix:
+        image: [macos-15, macos-26-intel]
+    steps:
+      - name: Record installed Safari version
+        env:
+          IMAGE: ${{ matrix.image }}
+        run: |
+          version=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' /Applications/Safari.app/Contents/Info.plist)
+          jq -n --arg version "$version" --arg runner "$IMAGE" --arg headSha "$GITHUB_SHA" --argjson ciRunId "$GITHUB_RUN_ID" \
+            '{version: $version, runner: $runner, headSha: $headSha, ciRunId: $ciRunId}' > "$RUNNER_TEMP/wrongform-native-safari.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: wrongform-native-safari-${{ matrix.image }}
+          path: ${{ runner.temp }}/wrongform-native-safari.json
+          if-no-files-found: error
+
   native-safari:
     name: Native Safari (${{ matrix.architecture }})
     runs-on: ${{ matrix.runner }}
@@ -863,11 +887,12 @@ jobs:
       - name: Verify the native Safari journey
         env:
           EXPECTED_ARCHITECTURE: ${{ matrix.architecture }}
+          WRONGFORM_SAFARI_BROWSER_DROP: '1'
         run: |
           report="$RUNNER_TEMP/wrongform-native-safari.json"
           bash tooling/browser-tests/run-native-safari.sh "$report"
           jq -e --arg arch "$EXPECTED_ARCHITECTURE" --arg sha "$GITHUB_SHA" --argjson run "$GITHUB_RUN_ID" '
-            select(.browser == "safari" and .platform == "darwin" and .architecture == $arch and .publishedResponses == 1) |
+            select(.browser == "safari" and .platform == "darwin" and .architecture == $arch and .attachmentSelection == "browser-drop" and .publishedResponses == 1) |
             . + {headSha: $sha, ciRunId: $run}
           ' "$report" > "$report.bound"
           mv "$report.bound" "$report"
@@ -921,7 +946,7 @@ jobs:
 
   verify:
     if: ${{ always() }}
-    needs: [source, workbook-compatibility, isomorphic, postgres, http-latency, deployment, packaged-sign-in, packaged-documents, packaged-browsers, dedicated-database, pdf-visual, builder-ai, native-safari, authorization-evidence]
+    needs: [source, workbook-compatibility, isomorphic, postgres, http-latency, deployment, packaged-sign-in, packaged-documents, packaged-browsers, dedicated-database, pdf-visual, builder-ai, native-safari, safari-inventory, authorization-evidence]
     permissions: {}
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -940,6 +965,7 @@ jobs:
           DEDICATED_DATABASE_RESULT: ${{ needs.dedicated-database.result }}
           PDF_VISUAL_RESULT: ${{ needs.pdf-visual.result }}
           BUILDER_AI_RESULT: ${{ needs.builder-ai.result }}
+          SAFARI_INVENTORY_RESULT: ${{ needs.safari-inventory.result }}
           NATIVE_SAFARI_RESULT: ${{ needs.native-safari.result }}
           AUTHORIZATION_EVIDENCE_RESULT: ${{ needs.authorization-evidence.result }}
         run: |
@@ -963,5 +989,6 @@ jobs:
           test "$BUILDER_AI_RESULT" = success
           printf 'Native Safari %s\n' "$NATIVE_SAFARI_RESULT"
           test "$NATIVE_SAFARI_RESULT" = success
+          if [ "$GITHUB_EVENT_NAME" = push ]; then test "$SAFARI_INVENTORY_RESULT" = success; fi
           printf 'Authorization evidence %s\n' "$AUTHORIZATION_EVIDENCE_RESULT"
           test "$AUTHORIZATION_EVIDENCE_RESULT" = success

@@ -22,11 +22,11 @@ const run = {
 
 const safariReport = {
   headSha: candidate, ciRunId: run.id, browser: 'safari', platform: 'darwin', platformVersion: '26.4',
-  publishedResponses: 1, attachmentSelection: 'native-file-input',
+  publishedResponses: 1, attachmentSelection: 'browser-drop',
 }
 const reports = {
   arm64: { ...safariReport, architecture: 'arm64', version: '27.2' },
-  x64: { ...safariReport, architecture: 'x64', version: '26.6' },
+  x64: { ...safariReport, architecture: 'x64', platformVersion: '15.8.3', version: '26.6' },
 }
 const iosRun = { ...run, id: 103, event: 'workflow_dispatch', path: '.github/workflows/native-ios-safari.yml' }
 const iosReport = {
@@ -1009,6 +1009,26 @@ describe('release candidate readiness', () => {
     expect(markdownReport(report)).toContain('arm64 Safari 26.6 (macOS 26.4)')
   })
 
+  it('accepts one hosted major only with both inventory probes and reports the missing major', () => {
+    const arm = { headSha: candidate, ciRunId: run.id, runner: 'macos-15', version: '27.1' }
+    const intel = { ...arm, runner: 'macos-26-intel', version: '27.2' }
+    const single = { ...reports, x64: { ...reports.x64, version: '27.2' }, 'macos-15': arm, 'macos-26-intel': intel }
+    const check = (bundle: unknown) => audit([run], phase7, phase8, bundle)
+    const accepted = check(single)
+    expect(accepted.sourceAndCiPassed).toBe(true)
+    expect(accepted.desktopSafari).toMatchObject({ state: 'passed', missingMajor: 26 })
+    expect(markdownReport(accepted)).toContain('Safari 26 coverage gap')
+    for (const version of ['26.6', '28.0', '25.3']) {
+      expect(check({ ...single, 'macos-15': { ...arm, version } }).desktopSafari.state).toBe('gap')
+    }
+    expect(check({ ...single, 'macos-15': undefined }).desktopSafari.state).toBe('gap')
+    for (const patch of [{ ciRunId: 99 }, { headSha: 'b'.repeat(40) }, { runner: 'macos-15' }, { version: 'bad' }]) {
+      expect(check({ ...single, 'macos-26-intel': { ...intel, ...patch } }).desktopSafari.state).toBe('invalid')
+    }
+    expect(check({ ...single, x64: reports.x64 }).desktopSafari.state).toBe('passed')
+    expect(check({ ...single, x64: undefined }).desktopSafari.state).toBe('missing')
+  })
+
   it('reports a coverage gap even when both native Safari jobs passed', () => {
     for (const version of ['27.1', '25.3']) {
       const report = audit([run], phase7, phase8, { ...reports, x64: { ...reports.x64, version } })
@@ -1024,7 +1044,7 @@ describe('release candidate readiness', () => {
     expect(incomplete.sourceAndCiPassed).toBe(false)
     for (const patch of [
       { headSha: 'b'.repeat(40) }, { ciRunId: 99 }, { architecture: 'arm64' }, { browser: 'webkit' },
-      { platform: 'ios' }, { publishedResponses: 0 }, { version: 'not a version' },
+      { platform: 'ios' }, { platformVersion: '26.7' }, { attachmentSelection: 'native-file-input' }, { publishedResponses: 0 }, { version: 'not a version' },
     ]) {
       const report = audit([run], phase7, phase8, { ...reports, x64: { ...reports.x64, ...patch } })
       expect(report.desktopSafari.state).toBe('invalid')
