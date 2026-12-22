@@ -4807,6 +4807,7 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Tekrar koşusu: Karakter karakter giriş ve değer doğrulamasından sonra Safari 27.2 ve 26.6 aynı CI koşusunda birer kalıcı yanıt verdi. [GitHub kanıtı](https://github.com/ersinkoc/WrongForm/actions/runs/48618086423)
 - Giriş dayanıklılığı: WebDriver'ın okuduğu değer beklenen metinle eşleşmezse ilgili alan bulunup temizlenir ve karakter girişi bir kez tekrarlanır. Dört test ilk denemede başarıyı, tek tekrarla toparlanmayı, ikinci eşleşmezliği ve WebDriver komut hatasını doğrular. [ADR 1304](../../adr/1304-retry-incomplete-native-browser-input.md)
 - `a149896f` üzerindeki ana dal CI koşusunda paketli kurulumun ARM64 masaüstü yolu geçti: Safari 27.2 ve macOS 26.7.3 üzerinde kuruluş girişi, e-posta doğrulaması, PDF yüklemesi ve PostgreSQL'de bir kalıcı yanıt doğrulandı; PDF tarayıcıdan bırakıldı. `79eb86b0` koşusunda aynı yol yeniden geçti. [Koşu](https://github.com/ersinkoc/WrongForm/actions/runs/50755946596/job/156623501216) · [Rapor](https://github.com/ersinkoc/WrongForm/actions/runs/50755946596/artifacts/17419570164)
+- `4b3bbeb4` üzerindeki ana dal CI koşusunda paketli kurulumun ARM64 masaüstü yolu yeniden geçti: Safari 27.2 ve macOS 26.7.3 üzerinde kuruluş girişi, e-posta doğrulaması, tarayıcıdan PDF bırakma ve PostgreSQL'de bir kalıcı yanıt doğrulandı. [Koşu](https://github.com/ersinkoc/WrongForm/actions/runs/50938070909/job/157246896608) · [Rapor](https://github.com/ersinkoc/WrongForm/actions/runs/50938070909/artifacts/17496676835)
 
 ### P7-T16gp — Önceki yerel Safari sürümünü Intel koşucusunda doğrula
 
@@ -4822,6 +4823,7 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - `f02effd6` koşusunda 19 iş geçti. ARM64 ve Intel raporlarında Safari 27.2 birer yanıt kaydetti. Birleşik kontrol ardışık Safari ana sürümleri adımında durdu. Güncel uygulamanın gerçek Safari 26 doğrulaması için kullanılabilir bir koşucu bekleniyor. [GitHub kanıtı](https://github.com/ersinkoc/WrongForm/actions/runs/49947804223/job/153962444193)
 - Apple'ın Sequoia için Safari 26.6.1 dağıtımı, hedef birimdeki etkin ve bekleyen WebKit çerçevelerinin sürümlerini denetler. Aynı veya daha yeni WebKit bulunduğunda hedef birim denetimi kurulum hatası verir. [Apple dağıtım tanımı](https://swdist.apple.com/content/downloads/12/20/140-79446-A_WLCAU1QGJT/4052afep8j2bk88w59sl238x1rartjy93h/140-79446.English.dist)
 - `a149896f` üzerindeki Intel koşusunda macOS 15 imajı Safari 27.2 ve macOS 15.8.3 verdi; paketli form akışı tarayıcıdan PDF bırakma ve bir kalıcı yanıtla geçti. ARM64 ve Intel raporları bu nedenle aynı ana sürümü gösterir ve sürüm adayı denetimi Safari 26 kapsamını açık bırakır. GitHub'ın dört macOS imajı da (macos-15, macos-15-arm64, macos-26, macos-26-arm64) Safari 27.2 taşıdığı için ardışık iki ana sürümün koşucu çifti artık sunulmuyor. [Koşu](https://github.com/ersinkoc/WrongForm/actions/runs/50755946596)
+- `4b3bbeb4` üzerindeki Intel koşusunda macOS 15 imajı yine Safari 27.2 ve macOS 15.8.3 verdi; paketli form akışı tarayıcıdan PDF bırakma ve bir kalıcı yanıtla geçti. Aynı CI koşusunun ARM64 raporu da Safari 27.2 verdiği için iki mimari aynı ana sürümü gösteriyor ve sürüm adayı denetiminin Safari 26 kapsamı açık kalıyor. [Koşu](https://github.com/ersinkoc/WrongForm/actions/runs/50938070909/job/157246896522) · [Rapor](https://github.com/ersinkoc/WrongForm/actions/runs/50938070909/artifacts/17495634235)
 
 ### P7-T16gpa — Intel Safari oturumunu bağımsız doğrula
 
@@ -4904,6 +4906,7 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - `7503a0ce` üzerindeki ana dal Intel koşusunda oturum açıldı ve form alanına kadar ilerledi; SafariDriver temizleme komutunu yanıtlamadığı için istemci zaman aşımıyla durdu. `003b3441` düzeltmesi eksik yanıt durumunda yerel seçimle devam ediyor; düzeltmeli koşu sırada. [Koşu](https://github.com/ersinkoc/WrongForm/actions/runs/50897950487/job/157110748096)
 - `003b3441` üzerindeki ana dal Intel koşusu temizleme komutunun yanıtsız kaldığı durumda düzeltmeyle devam etti: gerçek iOS 16.0 Safari oturumu açıldı, 390 piksel görünümde form dolduruldu, tarayıcıdan bırakılan PDF yüklendi ve bir kalıcı yanıt doğrulandı. Mobil Safari tabanı güncel uygulamada yeniden kanıtlandı. [Koşu](https://github.com/ersinkoc/WrongForm/actions/runs/50906163580/job/157138796516) · [Rapor](https://github.com/ersinkoc/WrongForm/actions/runs/50906163580/artifacts/17484986250)
 - `f9e0eeaf` üzerindeki ana dal Intel koşusu iOS 16.0 çalışma ortamı indirilirken ağ bağlantısı koptu (`NSURLErrorDomain` kodu -1005); form provası başlamadan durdu. [Koşu](https://github.com/ersinkoc/WrongForm/actions/runs/50930528473/job/157221473903)
+- `4b3bbeb4` üzerindeki Intel koşusunda sertifika kuruldu, sağlık sayfası açıldı ve gerçek iOS 16.0 Safari oturumu ilk denemede kuruldu: form 390 piksel görünümde dolduruldu, tarayıcıdan bırakılan PDF yüklendi ve bir kalıcı yanıt doğrulandı. Mobil Safari tabanı güncel adayda yeniden kanıtlandı. [Koşu](https://github.com/ersinkoc/WrongForm/actions/runs/50939572803/job/157252017212) · [Rapor](https://github.com/ersinkoc/WrongForm/actions/runs/50939572803/artifacts/17499656463)
 
 ### P7-T16grg — Başarısız iOS oturumunun simülatör durumunu sakla
 
@@ -5077,6 +5080,7 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - `ddb58312` üzerindeki ikinci ARM64 koşusunda sertifika kuruldu ve iki oturum isteği zaman aşımına uğradı; çalışan MobileSafari'yi ısıtma komutu `NSPOSIXErrorDomain` kod 60 nedeniyle süre aşımına uğradı ve son oturum isteği gönderilemedi. [Koşu](https://github.com/ersinkoc/WrongForm/actions/runs/50907742473/job/157144210716)
 - `8770e30f` üzerindeki ARM64 koşusunda sertifika kuruldu; iki oturum isteği zaman aşımına uğradı, ısıtma komutu `xcrun` çağrısında süre aşımına uğradı ve son oturum isteği `session not created` ile döndü. [Koşu](https://github.com/ersinkoc/WrongForm/actions/runs/50909825494/job/157151349584)
 - `18a86232` üzerindeki ARM64 koşusunda sürücü uzak Safari'ye bağlanamadı; toparlama mekanizması yeni bir Simulator aygıtında ikinci denemeyi yaptı ve ikinci deneme bağlantıyı kurdu. Rapor ARM64 mimarisini, 390 piksel mobil görünüm genişliğini, tarayıcıdan PDF bırakmayı ve bir kalıcı yanıtı doğruladı. [Koşu](https://github.com/ersinkoc/WrongForm/actions/runs/50921333132/job/157190548949) · [Rapor](https://github.com/ersinkoc/WrongForm/actions/runs/50921333132/artifacts/17491828027)
+- `4b3bbeb4` üzerindeki elle seçilen macOS 15 ARM64 koşusunda SafariDriver ilk oturum isteğinde zaman aşımına uğradı ve ikinci denemede de bağlanamadı; kurtarma MobileSafari'yi yeniden başlatıp sağlık sayfasını açtıktan sonra oturum kuruldu. Rapor ARM64 mimarisini, 390 piksel mobil görünüm genişliğini, tarayıcıdan PDF bırakmayı ve bir kalıcı yanıtı doğruladı. [Koşu](https://github.com/ersinkoc/WrongForm/actions/runs/50939424346/job/157251513865) · [Rapor](https://github.com/ersinkoc/WrongForm/actions/runs/50939424346/artifacts/17499416073)
 
 ### P7-T16grv — Yerel form provasının ilk sayfa geçişini doğrula
 
@@ -5261,7 +5265,7 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 
 ### P7-T16gral — Durumu doğrulanamayan iOS aygıtını doğrudan açılan aygıtla değiştir
 
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T16grag, P7-T16grai
 - Referans: `00 §6`, ADR 1313, ADR 1349, ADR 1352, ADR 1357
 - Dosyalar: `tooling/browser-tests/run-native-ios-safari{.sh,.test.ts}`
@@ -5275,6 +5279,7 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - `2ef2a76a` üzerindeki macOS 26 koşusunda sertifika kurulumu tamamlandı ancak oturum kurulamadı; rapor doğrulaması yapılamadı. [Koşu](https://github.com/ersinkoc/WrongForm/actions/runs/50901879019/job/157124163427)
 - `18a86232` üzerindeki macOS 26 koşusunda sertifika kurulumu tamamlandı, sürücü uzak Safari'ye bağlanamadı ve yeni aygıttaki ikinci denemede de oturum kurulamadı; rapor doğrulaması yapılamadı. [Koşu](https://github.com/ersinkoc/WrongForm/actions/runs/50921315589/job/157190491332)
 - `f9e0eeaf` üzerindeki macOS 26 koşusunda ilk aygıtta oturum kurulamadı; toparlama yeni bir aygıtı `simctl bootstatus -b` ile açtı, sertifika kuruldu ve ikinci denemede oturum kuruldu. Durumu doğrulanamayan aygıtın silinip değiştirilmesi yolu bu koşuda devreye girmedi. [Koşu](https://github.com/ersinkoc/WrongForm/actions/runs/50930576924/job/157221653899)
+- `4b3bbeb4` üzerindeki macOS 15 ARM64 koşusunda durumu doğrulanamayan aygıt kapatılıp silindi ve tek bir yeni aygıt `simctl bootstatus -b` ile açıldı; koşucunun Safari başlatma düzeniyle sağlık sayfası açıldı, sürücü bağlandı ve form akışı tamamlandı: bir kalıcı yanıt doğrulandı. [Koşu](https://github.com/ersinkoc/WrongForm/actions/runs/50938629452/job/157248831319) · [Rapor](https://github.com/ersinkoc/WrongForm/actions/runs/50938629452/artifacts/17496539700)
 
 ### P7-T16gram — macOS 26 simülatöründe oturum isteğinden önce Safari'yi başlat
 
@@ -5313,6 +5318,8 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - `2ef2a76a` üzerindeki macOS 26 koşusunda iki oturum isteği zaman aşımına uğradı; çalışan Safari'yi koruyan tekrar mekanizması devreye girdi ama ısıtma komutu `xcrun` çağrısında süre aşımına uğradı ve son oturum isteği `session not created` ile döndü. [Koşu](https://github.com/ersinkoc/WrongForm/actions/runs/50901879019/job/157124163427)
 - `18a86232` üzerindeki macOS 26 koşusunda çalışan Safari'yi koruyan tekrar mekanizması devreye girdi: sürücü uzak Safari'ye bağlanamadıktan sonra yeni bir Simulator aygıtında ikinci deneme yapıldı, ikinci denemede de oturum kurulamadı. [Koşu](https://github.com/ersinkoc/WrongForm/actions/runs/50921315589/job/157190491332)
 - `f9e0eeaf` üzerindeki macOS 26 koşusunda çalışan Safari'yi koruyan tekrar mekanizması devreye girdi: ısıtma komutu `status 60` hatasıyla sonuçlandı ve komut sonucu günlüğe yazıldı, tek bir son SafariDriver isteği gönderildi ve oturum kurulamadı. Yeni Simulator aygıtındaki ikinci denemede oturum kuruldu ve form akışı tamamlandı. [Koşu](https://github.com/ersinkoc/WrongForm/actions/runs/50930576924/job/157221653899)
+- `4b3bbeb4` üzerindeki macOS 26 koşusunda çalışan Safari'yi koruyan tekrar mekanizması yine devreye girdi: iki oturum isteği zaman aşımına uğradı, ısıtma komutu `xcrun` çağrısında süre aşımına uğradı ve komut sonucu günlüğe yazıldı, tek bir son SafariDriver isteği gönderildi ve oturum kurulamadı. Yeni Simulator aygıtındaki ikinci denemede oturum kuruldu, sağlık sayfası oturum içinden doğrulandı ve form akışı tamamlandı. [Koşu](https://github.com/ersinkoc/WrongForm/actions/runs/50938625269/job/157248816507) · [Rapor](https://github.com/ersinkoc/WrongForm/actions/runs/50938625269/artifacts/17498850988)
+- `4b3bbeb4` üzerindeki ikinci macOS 26 koşusunda çalışan Safari'yi koruyan tekrar mekanizması üçüncü kez devreye girdi: iki oturum isteği zaman aşımına uğradı, ısıtma komutu `NSPOSIXErrorDomain` kod 60 ile zaman aşımına uğradı ve komut sonucu günlüğe yazıldı, tek bir son SafariDriver isteği `session not created` ile döndü. Yeni Simulator aygıtındaki ikinci denemede oturum kuruldu, sağlık sayfası oturum içinden doğrulandı ve form akışı tamamlandı. [Koşu](https://github.com/ersinkoc/WrongForm/actions/runs/50939420245/job/157251506187) · [Rapor](https://github.com/ersinkoc/WrongForm/actions/runs/50939420245/artifacts/17499436946)
 
 ### P7-T16grap — Intel iPhone provasını temiz aygıtta doğrudan başlat
 
@@ -5378,6 +5385,7 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - Dosyalar: iOS simülatör betiği, açılış testi ve GitHub iş akışı
 - Kabul kriterleri: Seçili Xcode'un Simulator uygulaması bu koşunun aygıtını başlatır. Betik aynı aygıtın `Booted` durumuna geçmesini bekler ve yeniden başlatma isteği vermeden hazır oluşunu denetler. Başlatıcının ana dal değişiklikleri gerçek iOS 16.0 provasını tetikler.
 - Doğrulama: GitHub'da hem ayrı `simctl boot` hem `bootstatus -b` Simulator ile yarışınca 405 döndü. Yerel testler `Booting` durumundan `Booted` durumuna geçişi ve başarısız veri geçişinde Safari'nin başlatılmadığını doğruladı. [İlk koşu](https://github.com/ersinkoc/WrongForm/actions/runs/49777192449) · [İkinci koşu](https://github.com/ersinkoc/WrongForm/actions/runs/49780133309)
+- `4b3bbeb4` üzerindeki Intel koşusunda Simulator penceresi açılmadı; pencere açılış komutu otuz saniyelik sınırına ulaştı ve iş tarayıcı oturumu açılmadan kontrollü olarak sonlandı. [Koşu](https://github.com/ersinkoc/WrongForm/actions/runs/50939229788/job/157250862775)
 
 ### P7-T16gra — iOS 16.0 katılımcı modüllerini yükle
 
