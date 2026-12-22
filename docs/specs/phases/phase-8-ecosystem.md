@@ -1713,6 +1713,7 @@ CI, derlenmiş siteyi bir alt dizinde tarayıcıyla açar. Her iki dilde rehber,
 - Dosyalar: `docs/release/1.0-checklist.md`, `.github/workflows/release.yml`
 - İş: tüm fazların E2E paketlerinin birlikte koşusu, `00 §6` performans ölçümleri, 0.x → 1.0 yükseltme testi, güvenlik paketi tekrar koşusu, sürüm notları, imzalı imajlar ve npm yayınları.
 - Kabul kriterleri: Kontrol listesindeki her madde kanıt bağlantısıyla işaretli.
+- Doğrulama: `e1c1faf6` adayında ana CI koşusunun 26 işi de yeşil; aday raporu CI koşusunu, Linux tarayıcı matrisini, native iOS 16.0 Safari'yi, altı kalite raporunu, üç güvenlik raporunu, PAdES paketini, imzalı çevrimdışı arşivi, eklenti dizinini, SDK arşivlerini, ASVS envanterini, Faz 7 çıkış denetimini ve 132 Faz 8 özellik görevini doğruladı. Kontrol listesinde kanıt bağlantısıyla işaretlenen maddeler: Faz 7 çıkış kapısı ve P8-T01…P8-T15, tarayıcı raporları, kalite ölçümleri, eklenti dizini, SDK arşivleri, imzalı arşiv ve SBOM, ASVS. İşaretlenmeyen maddeler ve engelleri: masaüstü Safari ardışık iki ana sürüm kapsamı (P7-T16gs1 ve [ADR 1661](../../adr/1661-evaluate-desktop-safari-coverage-by-runner-inventory.md) önerisi incelemede), tam kapasite koşusu (kendi barındıran `wrongform-capacity` koşucusu yok), yayımlanmış 0.x tabanı olmadığı için Helm yükseltme provası, Stripe ve iyzico sandbox raporları, Acrobat Reader incelemesi, npm yayını, yayın sitesi ve 1.0.0 etiketi. [Ana CI](https://github.com/ersinkoc/WrongForm/actions/runs/50958367692) · [Aday raporu](https://github.com/ersinkoc/WrongForm/actions/runs/50962408157/artifacts/17507057578)
 
 ## 4. Çıkış kapısı
 
@@ -1720,7 +1721,7 @@ CI, derlenmiş siteyi bir alt dizinde tarayıcıyla açar. Her iki dilde rehber,
 
 Masaüstü Safari kapsamının koşucu envanteriyle nasıl değerlendirileceği P7-T16gs1 ve [ADR 1661](../../adr/1661-evaluate-desktop-safari-coverage-by-runner-inventory.md) ile incelemeye açıktır; dört konukçulu macOS imajı da Safari 27.2 taşıdığı için denetim iki ardışık ana sürüm göremez.
 - [ ] `@wrongform/plugin-sdk@1.0.0` yayınlandı; semver politikası yürürlükte.
-- [ ] Tüm fazların E2E paketleri tek koşuda yeşil.
+- [x] Tüm fazların E2E paketleri tek koşuda yeşil. [Ana CI](https://github.com/ersinkoc/WrongForm/actions/runs/50958367692)
 - [ ] `00 §6` kalite hedefleri ölçülmüş ve sağlanmış.
 - [ ] 0.x → 1.0 yükseltme testi yeşil.
 - [ ] Eklenti dizini ve uyumluluk matrisi yayında.
