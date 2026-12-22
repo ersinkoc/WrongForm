@@ -5307,7 +5307,7 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 
 ### P7-T16grao — macOS 26 oturum tekrarında çalışan Safari'yi koru
 
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P7-T16gram, P7-T16grai
 - Referans: `00 §6`, ADR 1294, ADR 1354, ADR 1361
 - Dosyalar: `apps/admin/test/e2e/{company-native-safari.e2e,native-webdriver,native-webdriver.test}.ts`
@@ -5323,6 +5323,7 @@ Kind üzerinde iki API podu, ayrı worker ve Chromium belge servisi hazır oldu.
 - `4b3bbeb4` üzerindeki macOS 26 koşusunda çalışan Safari'yi koruyan tekrar mekanizması yine devreye girdi: iki oturum isteği zaman aşımına uğradı, ısıtma komutu `xcrun` çağrısında süre aşımına uğradı ve komut sonucu günlüğe yazıldı, tek bir son SafariDriver isteği gönderildi ve oturum kurulamadı. Yeni Simulator aygıtındaki ikinci denemede oturum kuruldu, sağlık sayfası oturum içinden doğrulandı ve form akışı tamamlandı. [Koşu](https://github.com/ersinkoc/WrongForm/actions/runs/50938625269/job/157248816507) · [Rapor](https://github.com/ersinkoc/WrongForm/actions/runs/50938625269/artifacts/17498850988)
 - `4b3bbeb4` üzerindeki ikinci macOS 26 koşusunda çalışan Safari'yi koruyan tekrar mekanizması üçüncü kez devreye girdi: iki oturum isteği zaman aşımına uğradı, ısıtma komutu `NSPOSIXErrorDomain` kod 60 ile zaman aşımına uğradı ve komut sonucu günlüğe yazıldı, tek bir son SafariDriver isteği `session not created` ile döndü. Yeni Simulator aygıtındaki ikinci denemede oturum kuruldu, sağlık sayfası oturum içinden doğrulandı ve form akışı tamamlandı. [Koşu](https://github.com/ersinkoc/WrongForm/actions/runs/50939420245/job/157251506187) · [Rapor](https://github.com/ersinkoc/WrongForm/actions/runs/50939420245/artifacts/17499436946)
 - Aynı iki macOS 26 koşusunda ilk aygıt ile taze aygıt arasındaki fark ölçüldü: `50938625269`'da ilk aygıtın izlenmesi 00:53:41'de başlayıp 01:08:02'de sertifikayı kurdu (14m21s), taze aygıt 01:11:06'da başlayıp 01:13:10'da sertifikayı kurdu (2m04s); `50939420245`'te aynı ölçüm 15m02s ve 2m19s. Yavaş ilk aygıtın oturum isteklerine sürücü yanıt vermedi, taze aygıt ise ilk oturum isteğinde bağlandı. macOS 26 imajındaki ilk aygıtın bu yavaş kurulumu, çalışan Safari'yi koruyan kurtarmanın tek başına oturum kuramamasıyla birlikte görünüyor.
+- `0d459495` üzerindeki macOS 26 koşusunda çalışan Safari'yi koruyan tekrar mekanizması ilk kez başarıyla tamamlandı. İlk aygıtta ısıtma komutu `xcrun` çağrısında zaman aşımına uğradı ve oturum kurulamadı; taze aygıtta iki oturum isteği zaman aşımına uğradı, ısıtma komutu başarıyla döndü (`Asked the running MobileSafari to open the loopback health page.`) ve komut sonucu günlüğe yazıldı, tek bir son SafariDriver isteği oturumu kurdu. Sürücü oturum içinden aynı `127.0.0.1` sağlık sayfasını yükleyip adres ve `status: ok` doğrulamasından sonra HTTPS form akışını tamamladı; rapor ARM64 mimarisini, 390 piksel görünüm genişliğini, tarayıcıdan PDF bırakmayı ve bir kalıcı yanıtı doğruladı. macOS 15 kurtarma yolu ayrı koşularda korunuyor. [Koşu](https://github.com/ersinkoc/WrongForm/actions/runs/50947776974/job/157279436917) · [Rapor](https://github.com/ersinkoc/WrongForm/actions/runs/50947776974/artifacts/17501558347)
 
 ### P7-T16grap — Intel iPhone provasını temiz aygıtta doğrudan başlat
 
