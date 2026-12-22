@@ -7,7 +7,7 @@ import { expect, test } from 'vitest'
 import { recordPlugin } from './fake-context.js'
 
 const plugin = definePlugin({
-  id: 'example-plugin', version: '1.0.0', engine: '^0.0.0', trust: 'platform', author: 'Fixture', license: 'MIT',
+  id: 'example-plugin', version: '1.0.0', engine: '>=0.9.0 <2.0.0', trust: 'platform', author: 'Fixture', license: 'MIT',
   displayName: { en: 'Fixture' }, description: { en: 'Fixture plugin' },
   contributes: ['fields', 'httpRoutes'], permissions: ['http:routes'],
   entries: { server: './server.ts', runtime: './runtime.ts', builder: './builder.tsx', print: './print.tsx' },
@@ -38,7 +38,7 @@ test('records owned contributions across the four declared environments', async 
 })
 
 test('reports unsupported engine or undeclared permissions through kernel errors', async () => {
-  await expect(recordPlugin(plugin, { engineVersion: '1.0.0' })).rejects.toMatchObject({ code: 'plugin.engine_incompatible' })
+  await expect(recordPlugin(plugin, { engineVersion: '2.0.0' })).rejects.toMatchObject({ code: 'plugin.engine_incompatible' })
   const server = { ...plugin, entries: { server: './server.ts' } }
   await expect(recordPlugin(server, { entries: { server(ctx) { ctx.kv.get('unknown') } } }))
     .rejects.toMatchObject({ code: 'plugin.permission_denied' })

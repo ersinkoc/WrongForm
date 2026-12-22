@@ -5,7 +5,7 @@ import { prepareSourceManifest } from './manifest.js'
 
 const config = v.strictObject({ port: v.number().default(42) })
 const source = {
-  id: 'sample-plugin', version: '1.0.0', engine: '^0.0.0', trust: 'platform', author: 'Fixture', license: 'MIT',
+  id: 'sample-plugin', version: '1.0.0', engine: '>=0.9.0 <2.0.0', trust: 'platform', author: 'Fixture', license: 'MIT',
   displayName: { en: 'Fixture' }, description: { en: 'Sample source' },
   config, configScope: 'tenant', entries: { server: './src/server.ts', runtime: './src/runtime.tsx' },
 }

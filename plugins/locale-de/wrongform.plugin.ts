@@ -3,7 +3,7 @@ import { definePlugin } from '@wrongform/plugin-sdk'
 export default definePlugin({
   id: 'locale-de',
   version: '0.1.0',
-  engine: '^0.0.0',
+  engine: '>=0.9.0 <2.0.0',
   displayName: { en: 'Germany', de: 'Deutschland' },
   description: { en: 'German tax identifiers, postal codes, address and phone formats, and DSGVO blocks.',
     de: 'Deutsche Steuerkennzeichen, Postleitzahlen, Adress- und Telefonformate sowie DSGVO-Bausteine.' },

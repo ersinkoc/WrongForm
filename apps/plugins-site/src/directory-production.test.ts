@@ -21,11 +21,11 @@ test('serves the plugin directory and filters real outcomes on a narrow screen',
   let browser: Browser | undefined
   try {
     await build({ root, build: { outDir, emptyOutDir: false }, logLevel: 'silent' })
-    const shared = { version: '0.1.0', engine: '^0.0.0', permissions: [] }
+    const shared = { version: '0.1.0', engine: '>=0.9.0 <2.0.0', permissions: [] }
     await writeFile(join(outDir, 'plugin-catalog.json'), JSON.stringify({
       registry: { state: 'checked', items: [
         { name: '@example/team-note', version: '1.0.0', description: 'Published notes', provenance: 'verified',
-          manifest: { title: { en: 'Published team note' }, description: { en: 'Published notes' }, engine: '^0.0.0',
+          manifest: { title: { en: 'Published team note' }, description: { en: 'Published notes' }, engine: '>=0.9.0 <2.0.0',
             contributions: ['dashboardWidgets'], permissions: [] } },
         { name: 'another-plugin', version: '2.0.0', description: 'Other package', provenance: 'unverified' },
       ] },

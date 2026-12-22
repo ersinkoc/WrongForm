@@ -38,7 +38,7 @@ export async function writeRespondentChoiceFixture(directory: string) {
     writeFile(join(packageDir, 'package.json'), JSON.stringify({ name, version, type: 'module' })),
     writeFile(join(dist, 'runtime.js'), runtime),
     writeFile(join(dist, 'plugin.json'), JSON.stringify({
-      id, version, trust, engine: '^0.0.0', author: 'WrongForm', license: 'MIT', displayName: { en: 'Test choices' },
+      id, version, trust, engine: '>=0.9.0 <2.0.0', author: 'WrongForm', license: 'MIT', displayName: { en: 'Test choices' },
       description: { en: 'Runtime choices test fixture' }, contributes: ['fields', 'dataSources'], entries: { runtime: './runtime.js' },
       integrity: { runtime: 'sha256-' + createHash('sha256').update(runtime).digest('base64') },
     })),

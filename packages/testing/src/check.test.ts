@@ -6,7 +6,7 @@ import { runConformance } from './conformance.js'
 import type { FixtureEntries } from './fixtures.js'
 
 const plugin = definePlugin({
-  id: 'test-plugin', version: '1.0.0', engine: '^0.0.0', trust: 'platform', author: 'Fixture', license: 'MIT',
+  id: 'test-plugin', version: '1.0.0', engine: '>=0.9.0 <2.0.0', trust: 'platform', author: 'Fixture', license: 'MIT',
   displayName: { en: 'Test' }, description: { en: 'Fixture' }, entries: { server: './server.ts' },
   contributes: ['fields', 'functions', 'validators', 'locales'],
 })

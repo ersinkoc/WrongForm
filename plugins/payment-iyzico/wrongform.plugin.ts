@@ -2,7 +2,7 @@ import { definePlugin } from '@wrongform/plugin-sdk'
 import { iyzicoConfig } from './src/config.js'
 
 export default definePlugin({
-  id: 'payment-iyzico', version: '0.1.0', engine: '^0.0.0', trust: 'core', author: 'WrongForm', license: 'MIT',
+  id: 'payment-iyzico', version: '0.1.0', engine: '>=0.9.0 <2.0.0', trust: 'core', author: 'WrongForm', license: 'MIT',
   displayName: { en: 'iyzico Checkout', tr: 'iyzico Ödeme' },
   description: { en: 'Accept payments on the iyzico hosted Checkout Form.',
     tr: 'iyzico ödeme sayfasında ödeme alın.' },

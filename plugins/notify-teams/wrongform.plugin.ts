@@ -2,7 +2,7 @@ import { v } from '@oxog/vld'
 import { definePlugin } from '@wrongform/plugin-sdk'
 
 export default definePlugin({
-  id: 'notify-teams', version: '0.1.0', engine: '^0.0.0', trust: 'core', author: 'WrongForm', license: 'MIT',
+  id: 'notify-teams', version: '0.1.0', engine: '>=0.9.0 <2.0.0', trust: 'core', author: 'WrongForm', license: 'MIT',
   displayName: { en: 'Microsoft Teams notifications', tr: 'Microsoft Teams bildirimleri' },
   description: {
     en: 'Deliver record notifications to Microsoft Teams through a Teams Workflows trigger.',

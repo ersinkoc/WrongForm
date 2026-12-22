@@ -11,7 +11,7 @@ import { expect, test } from 'vitest'
 import { createTestKernel } from './test-kernel.js'
 
 const plugin = definePlugin({
-  id: 'exports-core', version: '0.1.0', engine: '^0.0.0', displayName: { en: 'Table exports' }, description: { en: 'Workbook test fixture' },
+  id: 'exports-core', version: '0.1.0', engine: '>=0.9.0 <2.0.0', displayName: { en: 'Table exports' }, description: { en: 'Workbook test fixture' },
   author: 'WrongForm', license: 'MIT', trust: 'core', contributes: ['exports'], entries: { server: './dist/server.js' },
 })
 

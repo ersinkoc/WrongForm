@@ -1715,9 +1715,18 @@ CI, derlenmiş siteyi bir alt dizinde tarayıcıyla açar. Her iki dilde rehber,
 - Kabul kriterleri: Envanter durumu değerlendirmenin tamamlandığını gösterir. Rapor, değerlendirilmiş ama açık kalan maddelerin sayısını ve kimliklerini ayrıca yazar. Bilinen açık maddeler tek başına kabulü kapatmaz. Güvenlik bildirimi yolu depo kökünde belgelenir. Üretim bağımlılıklarında bilinen güvenlik uyarısı kalmaz.
 - Doğrulama: Aday raporu 75 bilinen açık maddeyi kimlikleriyle listeler. Typecheck, lint, mimari kuralları ve süre testleri geçti. Kapsamlı koşuda 3.724 sınama geçti ve kapsam eşikleri sağlandı. `hono` 4.13.27 ile yönetim, izin, MCP, yanıt gönderme, dosya ve belge erişimi HTTP akışları gerçek PostgreSQL üzerinde geçti. `pnpm audit --prod` uyarı bildirmedi.
 
+### P8-T16be — 0.9.0 taban sürümünün yayın hattını hazırla
+
+- [x] Durum
+- Bağımlılık: P8-T16ay, P8-T16bd
+- Referans: §4, `06 §2.1`, ADR 1656, ADR 1662
+- Dosyalar: 0.x yayın iş akışı, imaj yayımlama betiği ve testleri, çekirdek sürümü, eklenti manifestleri, Helm chart, 0.9.0 sürüm notları
+- Kabul kriterleri: Etiket yalnız ana dal CI'ında sınanan imajları yayımlar. Sürüm uyuşmazlığı, var olan farklı imaj, belirsiz registry yanıtı ve eşleşmeyen yapılandırma yayını durdurur. Özetler Helm taban denetiminin beklediği biçimdedir. Birinci parti eklentiler çekirdeğin güncel sürümünü ve 1.x hattını kabul eder.
+- Doğrulama: Betik gerçek bir yerel registry üzerinde iki imajı yayımladı, yinelenen koşuda aynı özetleri verdi ve farklı imajı reddetti. Hata yolları `publish-tested-images.test.ts` içinde sınandı. İş akışı `actionlint` denetiminden geçti. Typecheck, lint ve mimari kuralları geçti. Çekirdek 0.9.0 iken yapılandırılmış sunucu, kurulum, MCP, yayın, yanıt ve yedekleme akışları gerçek PostgreSQL üzerinde geçti. Tam yerel koşuda 3.725 sınama geçti. Yük altında süresi dolan tek pano sınaması ayrı altı koşuda geçti. PDF araç kurulumu yavaşladığında 15 dakikayı aşan PostgreSQL CI işinin sınırı 20 dakikaya çıkarıldı. GHCR yayını etiketle yapılacaktır.
+
 ### P8-T16 — 1.0 sürüm kontrol listesi
 - [ ] Durum
-- Bağımlılık: Faz 7 çıkış kapısı, P8-T01…P8-T15, P8-T16a, P8-T16b, P8-T16c, P8-T16d, P8-T16e, P8-T16f, P8-T16f1, P8-T16g, P8-T16h, P8-T16i, P8-T16j, P8-T16k, P8-T16l, P8-T16m, P8-T16n, P8-T16o, P8-T16p, P8-T16q, P8-T16r, P8-T16r1, P8-T16s, P8-T16t, P8-T16u, P8-T16v, P8-T16w, P8-T16x, P8-T16y, P8-T16z, P8-T16aa, P8-T16ab, P8-T16ac, P8-T16ad, P8-T16ae, P8-T16af, P8-T16ag, P8-T16ah, P8-T16ai, P8-T16aj, P8-T16ak, P8-T16al, P8-T16am, P8-T16an, P8-T16ao, P8-T16ap, P8-T16aq, P8-T16ar, P8-T16as, P8-T16at, P8-T16au, P8-T16av, P8-T16aw, P8-T16ax, P8-T16ay, P8-T16az, P8-T16ba, P8-T16bb, P8-T16bc, P8-T16bd
+- Bağımlılık: Faz 7 çıkış kapısı, P8-T01…P8-T15, P8-T16a, P8-T16b, P8-T16c, P8-T16d, P8-T16e, P8-T16f, P8-T16f1, P8-T16g, P8-T16h, P8-T16i, P8-T16j, P8-T16k, P8-T16l, P8-T16m, P8-T16n, P8-T16o, P8-T16p, P8-T16q, P8-T16r, P8-T16r1, P8-T16s, P8-T16t, P8-T16u, P8-T16v, P8-T16w, P8-T16x, P8-T16y, P8-T16z, P8-T16aa, P8-T16ab, P8-T16ac, P8-T16ad, P8-T16ae, P8-T16af, P8-T16ag, P8-T16ah, P8-T16ai, P8-T16aj, P8-T16ak, P8-T16al, P8-T16am, P8-T16an, P8-T16ao, P8-T16ap, P8-T16aq, P8-T16ar, P8-T16as, P8-T16at, P8-T16au, P8-T16av, P8-T16aw, P8-T16ax, P8-T16ay, P8-T16az, P8-T16ba, P8-T16bb, P8-T16bc, P8-T16bd, P8-T16be
 - Referans: §4, `00 §6`
 - Dosyalar: `docs/release/1.0-checklist.md`, `.github/workflows/release.yml`
 - İş: tüm fazların E2E paketlerinin birlikte koşusu, `00 §6` performans ölçümleri, 0.x → 1.0 yükseltme testi, güvenlik paketi tekrar koşusu, sürüm notları, imzalı imajlar ve npm yayınları.

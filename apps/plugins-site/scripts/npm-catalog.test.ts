@@ -18,7 +18,7 @@ async function fixtureArchive() {
   try {
     await mkdir(join(root, 'package/dist'), { recursive: true })
     await writeFile(join(root, 'package/dist/plugin.json'), JSON.stringify({
-      id: 'dashboard-notes', version, engine: '^0.0.0', displayName: { en: 'Dashboard notes' },
+      id: 'dashboard-notes', version, engine: '>=0.9.0 <2.0.0', displayName: { en: 'Dashboard notes' },
       description: { en: 'Recorded in the archive' }, author: 'Example', license: 'MIT', trust: 'platform',
       contributes: ['dashboardWidgets'], permissions: [], entries: {}, integrity: {},
     }))
@@ -70,7 +70,7 @@ test('pages npm discovery, verifies package integrity and records the exact atte
   expect(requestedPages).toEqual(['0', '100'])
   expect(result).toEqual({ state: 'checked', items: [{ ...fallback, provenance: 'verified', conformance: 'passed', manifest: {
     title: { en: 'Dashboard notes' }, description: { en: 'Recorded in the archive' },
-    engine: '^0.0.0', contributions: ['dashboardWidgets'], permissions: [],
+    engine: '>=0.9.0 <2.0.0', contributions: ['dashboardWidgets'], permissions: [],
   } }] })
 })
 

@@ -270,7 +270,7 @@ test('loads the actual server modules in dependency order and isolates platform 
     { id: 'invalid-export', code: 'export default { setup() {} }' },
     { id: 'import-failure', code: 'throw Error("broken module")' },
     {
-      id: 'provider', engine: '^0.0.0',
+      id: 'provider', engine: '>=0.9.0 <2.0.0',
       code: 'log("provider import"); export default ctx => { ctx.services.provide("provider.name", "field"); log("provider setup") }',
     },
   ])

@@ -1,0 +1,89 @@
+name: Publish 0.x release
+
+on:
+  push:
+    tags: ['v0.*']
+
+permissions:
+  actions: read
+  contents: write
+  packages: write
+
+concurrency:
+  group: publish-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Match the tag to a main commit and its version
+        id: release
+        shell: bash
+        run: |
+          version=${GITHUB_REF_NAME#v}
+          commit=$(git rev-parse 'HEAD^{commit}')
+          git merge-base --is-ancestor "$commit" origin/main || {
+            printf 'Tag a commit from main history.\n' >&2
+            exit 1
+          }
+          if [[ "$(jq -er .version packages/kernel/package.json)" != "$version" ]]; then
+            printf 'The tag must match the kernel version.\n' >&2
+            exit 1
+          fi
+          test -s "docs/release/$version-notes.md"
+          printf 'version=%s\ncommit=%s\n' "$version" "$commit" >> "$GITHUB_OUTPUT"
+      - name: Load the images tested by main CI
+        shell: bash
+        env:
+          COMMIT: ${{ steps.release.outputs.commit }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          run=$(gh api --method GET "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs" \
+            -f branch=main -f event=push -f status=success -f "head_sha=$COMMIT" -F per_page=1 |
+            jq -er '.workflow_runs[0].id')
+          directory="$RUNNER_TEMP/wrongform-tested"
+          candidate=$(bash tooling/ci/download-tested-images.sh "$GITHUB_REPOSITORY" "$run" "$directory")
+          [[ "$candidate" == "$COMMIT" ]]
+          bash tooling/ci/load-tested-images.sh "$directory/images/wrongform-images.tar.gz" \
+            "$directory/rehearsal/wrongform-archive-rehearsal.json" "$candidate" "$run"
+      - name: Publish the tested images
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          trap 'docker logout ghcr.io' EXIT
+          owner=${GITHUB_REPOSITORY_OWNER,,}
+          bash tooling/ci/publish-tested-images.sh "ghcr.io/$owner" "$VERSION" \
+            "$RUNNER_TEMP/wrongform-tested/rehearsal/wrongform-archive-rehearsal.json" "$RUNNER_TEMP/release"
+          cat "$RUNNER_TEMP"/release/*-digest.txt | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Check anonymous access to both images
+        shell: bash
+        run: |
+          anonymous=$(mktemp -d "$RUNNER_TEMP/anonymous.XXXXXX")
+          for file in "$RUNNER_TEMP"/release/*-digest.txt; do
+            reference=$(cat "$file")
+            if ! DOCKER_CONFIG="$anonymous" docker buildx imagetools inspect --raw "$reference" > /dev/null; then
+              printf 'Set the visibility of %s to public in its GitHub package settings, then rerun this job.\n' "${reference%@*}" >&2
+              exit 1
+            fi
+          done
+      - name: Create the GitHub release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --prerelease \
+            --title "WrongForm $VERSION" --notes-file "docs/release/$VERSION-notes.md" \
+            "$RUNNER_TEMP/release/wrongform-application-digest.txt" \
+            "$RUNNER_TEMP/release/wrongform-renderer-digest.txt" \
+            "$RUNNER_TEMP/wrongform-tested/rehearsal/wrongform-archive-rehearsal.json" \
+            "$RUNNER_TEMP/wrongform-tested/rehearsal/wrongform-runtime.cdx.json"

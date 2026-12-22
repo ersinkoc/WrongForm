@@ -94,7 +94,7 @@ const pluginInventory = { kernel: '0.0.0', packages: [
 ] }
 const pluginRun = { ...run, id: 102, event: 'workflow_dispatch', path: '.github/workflows/plugin-compat.yml' }
 const pluginItems = pluginInventory.packages.map((pkg, index) => ({
-  ...pkg, id: index === 0 ? 'alpha' : 'beta', engine: '^0.0.0', title: { en: pkg.name }, description: { en: pkg.name },
+  ...pkg, id: index === 0 ? 'alpha' : 'beta', engine: '>=0.9.0 <2.0.0', title: { en: pkg.name }, description: { en: pkg.name },
   contributions: [], permissions: [], compatible: true,
 }))
 

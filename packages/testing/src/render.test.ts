@@ -11,7 +11,7 @@ const field = defineFieldType({
   valueSchema: props => v.number().min(props.minimum), exprType: 'number', ai: { description: 'Numeric amount' },
 })
 const plugin = definePlugin({
-  id: 'example-render', version: '1.0.0', engine: '^0.0.0', trust: 'platform', author: 'Fixture', license: 'MIT',
+  id: 'example-render', version: '1.0.0', engine: '>=0.9.0 <2.0.0', trust: 'platform', author: 'Fixture', license: 'MIT',
   displayName: { en: 'Example' }, description: { en: 'Renderer test' }, contributes: ['fields'],
   entries: { server: './server.ts', runtime: './runtime.tsx', builder: './builder.tsx', print: './print.tsx' },
 })
