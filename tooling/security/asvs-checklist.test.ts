@@ -71,17 +71,19 @@ test('reports missing or stale candidate assessments and verifies candidate evid
   const markdown = await readFile(document, 'utf8')
   const status = await inspectAsvsChecklist(markdown, document)
   expect(status.state).toMatch(/^(?:open|passed)$/u)
-  expect(await inspectAsvsChecklist(undefined, document)).toEqual({ state: 'missing', awaiting: [] })
+  expect(markdown).toContain(`${status.trackedOpen.length} tracked open`)
+  expect(status.trackedOpen).toContain('6.2.4')
+  expect(await inspectAsvsChecklist(undefined, document)).toEqual({ state: 'missing', awaiting: [], trackedOpen: [] })
   expect(await inspectAsvsChecklist(markdown.replace('| V17 |', '| V18 |'), document))
-    .toEqual({ state: 'invalid', awaiting: [] })
+    .toEqual({ state: 'invalid', awaiting: [], trackedOpen: [] })
   expect(await inspectAsvsChecklist(markdown.replace('17.3.2 | — |', '17.3.1 | — |'), document))
-    .toEqual({ state: 'invalid', awaiting: [] })
+    .toEqual({ state: 'invalid', awaiting: [], trackedOpen: [] })
   const evaluatedPaths = new Set<string>()
   const candidateLookup = async (target: URL) => {
     evaluatedPaths.add(target.pathname)
     if (target.pathname.endsWith('/deploy/docker-compose.yml')) throw new Error('No file at candidate commit')
   }
-  expect(await inspectAsvsChecklist(markdown, document, candidateLookup)).toEqual({ state: 'invalid', awaiting: [] })
+  expect(await inspectAsvsChecklist(markdown, document, candidateLookup)).toEqual({ state: 'invalid', awaiting: [], trackedOpen: [] })
   expect([...evaluatedPaths].some(path => path.endsWith('/deploy/docker-compose.yml'))).toBe(true)
 
   const generated = markdown.split('<!-- asvs-level-2:start -->')[1]?.split('<!-- asvs-level-2:end -->')[0] ?? ''
@@ -89,5 +91,5 @@ test('reports missing or stale candidate assessments and verifies candidate evid
   const decisions = status.awaiting.map(id => `| v5.0.0-${id} | Fixture review. [Evidence](../../AGENTS.md) |`).join('\n')
   const assessed = markdown.replace('## Known open requirements\n', `## Known open requirements\n\n${decisions}\n`)
   const complete = await updateAsvsChecklist({ requirements: ids.map(id => ({ req_id: `V${id}`, L: '2' })) }, assessed, document)
-  expect(await inspectAsvsChecklist(complete, document)).toEqual({ state: 'passed', awaiting: [] })
+  expect(await inspectAsvsChecklist(complete, document)).toMatchObject({ state: 'passed', awaiting: [] })
 })

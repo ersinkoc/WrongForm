@@ -19,6 +19,7 @@ type LocalEvidenceLookup = (target: URL) => Promise<void>
 export interface AsvsAssessment {
   readonly state: 'missing' | 'invalid' | 'open' | 'passed'
   readonly awaiting: readonly string[]
+  readonly trackedOpen: readonly string[]
 }
 
 async function setEvidence(
@@ -98,8 +99,8 @@ export async function updateAsvsChecklist(input: unknown, markdown: string, docu
 
 export async function inspectAsvsChecklist(markdown: string | undefined, document: URL,
   checkLocalEvidence: LocalEvidenceLookup = access): Promise<AsvsAssessment> {
-  if (markdown === undefined) return { state: 'missing', awaiting: [] }
-  const invalid = { state: 'invalid', awaiting: [] } as const
+  if (markdown === undefined) return { state: 'missing', awaiting: [], trackedOpen: [] }
+  const invalid = { state: 'invalid', awaiting: [], trackedOpen: [] } as const
   const checklist = markdown.split(start)[1]?.split(end)[0] ?? ''
   const ids = checklist.match(/\b\d+\.\d+\.\d+\b/gu) ?? []
   if (createHash('sha256').update([...ids].sort().join('\n')).digest('hex') !== level2IdentifiersSha256) return invalid
@@ -108,9 +109,10 @@ export async function inspectAsvsChecklist(markdown: string | undefined, documen
     .map(id => ({ req_id: `V${id}`, L: '2' }))
   try {
     if (await updateAsvsChecklist({ requirements }, markdown, document, checkLocalEvidence) !== markdown) return invalid
-    const awaiting = [...checklist.matchAll(/^\| V\d+ \| [^|]+ \| [^|]+ \| [^|]+ \| ([^|]+) \|$/gmu)]
-      .flatMap(row => (row[1] ?? '').match(/\b\d+\.\d+\.\d+\b/gu) ?? [])
-    return { state: awaiting.length ? 'open' : 'passed', awaiting }
+    const rows = [...checklist.matchAll(/^\| V\d+ \| [^|]+ \| ([^|]+) \| [^|]+ \| ([^|]+) \|$/gmu)]
+    const identifiers = (column: 1 | 2) => rows.flatMap(row => (row[column] ?? '').match(/\b\d+\.\d+\.\d+\b/gu) ?? [])
+    const awaiting = identifiers(2)
+    return { state: awaiting.length ? 'open' : 'passed', awaiting, trackedOpen: identifiers(1) }
   } catch {
     return invalid
   }

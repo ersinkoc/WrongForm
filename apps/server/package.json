@@ -37,7 +37,7 @@
     "@wrongform/script-sandbox": "workspace:*",
     "@wrongform/workflow-engine": "workspace:*",
     "@xmldom/xmldom": "0.9.12",
-    "hono": "4.13.23",
+    "hono": "4.13.27",
     "pdf-lib": "1.17.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",

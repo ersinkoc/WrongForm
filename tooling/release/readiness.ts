@@ -314,7 +314,7 @@ export function inspectReadiness(input: ReadinessInput) {
     { session: sessionUpgrade?.state === 'passed', documents: documentUpgrade?.state === 'passed',
       secretProjections: secretProjectionEvidence?.state === 'passed', optionalSecretProjections: optionalSecretEvidence?.state === 'passed' })
   const phase7Exit = securityExit(input.phase7)
-  const asvs = input.asvs ?? { state: 'missing', awaiting: [] } as const
+  const asvs = input.asvs ?? { state: 'missing', awaiting: [], trackedOpen: [] } as const
   const featureParents = Array.from({ length: 15 }, (_, index) => 'P8-T' + String(index + 1).padStart(2, '0'))
   const featureSubtasks = [...phase8Tasks.keys()].filter(id => /^P8-T(?:0[1-9]|1[0-5])[a-z][a-z0-9]*$/u.test(id))
   const features = tasks(phase8Tasks, [...featureParents, ...featureSubtasks])
@@ -397,6 +397,8 @@ export function markdownReport(report: ReadinessReport): string {
     ...(catalog?.failed ? [`  - ${catalog.count} packages · kernel ${catalog.kernel}`, ...catalog.failed.map(name => `  - ${name} · failed`)] : []),
     `- Phase 7 security suite · ${report.security?.state ?? 'invalid'}`,
     `- ASVS Level 2 inventory · ${report.asvs.state}`,
+    ...(report.asvs.trackedOpen.length
+      ? [`  - ${report.asvs.trackedOpen.length} known open requirements · ${report.asvs.trackedOpen.join(', ')}`] : []),
     ...report.asvs.awaiting.map(id => `  - ASVS ${id} · awaiting assessment`),
     `- Phase 7 exit checklist · ${report.phase7Exit.passed ? 'passed' : 'open'}`,
     ...report.phase7Exit.open.map(label => `  - ${label}`),
@@ -449,7 +451,7 @@ async function checkCandidateAsvs(candidate: string) {
   try {
     contents = execFileSync('git', ['show', `${candidate}:${path}`], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })
   } catch {
-    return { state: 'missing', awaiting: [] } as const
+    return { state: 'missing', awaiting: [], trackedOpen: [] } as const
   }
   const confirmed = new Set<string>()
   return inspectAsvsChecklist(contents, document, async target => {

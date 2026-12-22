@@ -193,7 +193,7 @@ const audit = (workflow_runs: unknown[] = [run], security = phase7, features = p
   helmUpgradeEvidence?: Parameters<typeof inspectReadiness>[0]['helmUpgradeEvidence'],
   archiveEvidence: Parameters<typeof inspectReadiness>[0]['offlineArchiveEvidence'] = offlineArchiveEvidence,
   manualEvidence?: unknown,
-  asvs: Parameters<typeof inspectReadiness>[0]['asvs'] = { state: 'passed', awaiting: [] }) =>
+  asvs: Parameters<typeof inspectReadiness>[0]['asvs'] = { state: 'passed', awaiting: [], trackedOpen: [] }) =>
   inspectReadiness({ candidate, repository,
   phase7: security, phase8: features, response: { workflow_runs }, desktopSafariReports, sdkDirectory: sdk, qualityDirectory: quality,
   pluginEvidence: { directory: plugins, inventory: pluginInventory }, padesDirectory: pades, nativeIos, candidateSecurityReports,
@@ -1069,9 +1069,9 @@ describe('release candidate readiness', () => {
 
   it('requires a valid assessed ASVS inventory even when the phase exit checkbox passes', () => {
     for (const asvs of [
-      { state: 'missing', awaiting: [] },
-      { state: 'invalid', awaiting: [] },
-      { state: 'open', awaiting: ['1.2.4', '15.3.5'] },
+      { state: 'missing', awaiting: [], trackedOpen: [] },
+      { state: 'invalid', awaiting: [], trackedOpen: [] },
+      { state: 'open', awaiting: ['1.2.4', '15.3.5'], trackedOpen: [] },
     ] as const) {
       const report = audit([run], phase7, phase8, reports, sdkDirectory, qualityDirectory, pluginDirectory, padesDirectory,
         iosEvidence, prepareSecurityFixture(), undefined, undefined, offlineArchiveEvidence, undefined, asvs)
@@ -1081,6 +1081,14 @@ describe('release candidate readiness', () => {
       expect(markdownReport(report)).toContain(`ASVS Level 2 inventory · ${asvs.state}`)
       for (const id of asvs.awaiting) expect(markdownReport(report)).toContain(`ASVS ${id} · awaiting assessment`)
     }
+  })
+
+  it('lists known open ASVS requirements beside an assessed inventory', () => {
+    const asvs = { state: 'passed', awaiting: [], trackedOpen: ['6.2.4', '6.4.4'] } as const
+    const report = audit([run], phase7, phase8, reports, sdkDirectory, qualityDirectory, pluginDirectory, padesDirectory,
+      iosEvidence, prepareSecurityFixture(), undefined, undefined, offlineArchiveEvidence, undefined, asvs)
+    expect(report.sourceAndCiPassed).toBe(true)
+    expect(markdownReport(report)).toContain('2 known open requirements · 6.2.4, 6.4.4')
   })
 
   it('fails closed for missing or duplicate task markers and a missing exit section', () => {
