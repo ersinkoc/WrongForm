@@ -55,16 +55,22 @@ export function WorkflowGraph({ steps, start, selected, editable, select, place,
     initial.current = { ...position, node: stepId, origin: { x: event.clientX, y: event.clientY } }
     event.currentTarget.setPointerCapture(event.pointerId)
   }
-  function pointerMove(event: PointerEvent<HTMLButtonElement>) {
+  function moved(event: PointerEvent<HTMLButtonElement>): Move | undefined {
     const start = initial.current
     if (!start) return
     const x = event.clientX - start.origin.x
     const y = event.clientY - start.origin.y
     if (!preview && Math.hypot(x, y) < 4) return
-    setPreview({ ...start, ...point(start.x + x, start.y + y) })
+    return { ...start, ...point(start.x + x, start.y + y) }
   }
-  function pointerEnd() {
-    if (preview) place?.(preview.node, point(preview.x, preview.y))
+  function pointerMove(event: PointerEvent<HTMLButtonElement>) {
+    const next = moved(event)
+    if (next) setPreview(next)
+  }
+  function pointerEnd(event: PointerEvent<HTMLButtonElement>) {
+    // The last move may not have rendered yet, so measure the release itself.
+    const next = moved(event)
+    if (next) place?.(next.node, { x: next.x, y: next.y })
     pointerCancel()
   }
   function pointerCancel() {

@@ -21,6 +21,13 @@ function move(keys: readonly string[], from: number, to: number): string[] {
   return next
 }
 
+function dragged(drag: Drag, clientY: number): Pick<Drag, 'offset' | 'to'> {
+  const offset = clientY - drag.start
+  const center = (drag.centers[drag.from] ?? 0) + offset
+  const to = drag.centers.filter((other, index) => index !== drag.from && (index < drag.from ? other < center : other <= center)).length
+  return { offset, to }
+}
+
 export function RankingControl(field: FieldRendererProps<RankingProps, string[]>) {
   const { ids, props, state, locale, t } = field
   const editable = field.mode === 'fill' && state.enabled && !state.readonly
@@ -97,10 +104,7 @@ export function RankingControl(field: FieldRendererProps<RankingProps, string[]>
   }
   function onPointerMove(event: PointerEvent) {
     if (drag?.pointer !== event.pointerId) return
-    const offset = event.clientY - drag.start
-    const center = (drag.centers[drag.from] ?? 0) + offset
-    const to = drag.centers.filter((other, index) => index !== drag.from && (index < drag.from ? other < center : other <= center)).length
-    setDrag({ ...drag, offset, to })
+    setDrag({ ...drag, ...dragged(drag, event.clientY) })
   }
   function shift(index: number): number {
     if (!drag) return 0
@@ -135,7 +139,8 @@ export function RankingControl(field: FieldRendererProps<RankingProps, string[]>
             onPointerUp={event => {
               if (drag?.pointer !== event.pointerId) return
               setDrag(null)
-              reorder(key, drag.to)
+              // The last move may not have rendered yet, so measure the release itself.
+              reorder(key, dragged(drag, event.clientY).to)
             }}
             onPointerCancel={() => { setDrag(null) }}><GripIcon width={18} height={18} /></Button>}
           <span style={{ flex: '1 1 6rem', minInlineSize: 0, overflowWrap: 'anywhere', paddingInline: 'var(--wf-space-1)' }}>

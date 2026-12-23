@@ -109,6 +109,23 @@ test('reorders by mouse, by touch and with single clicks', async () => {
   } finally { close() }
 })
 
+test('drops at the release position when the pointer moves and lifts before the next render', async () => {
+  const { changed, close } = mount({}, ['speed', 'price', 'support'])
+  try {
+    const speed = handle('Speed').element()
+    const { x, y } = center(speed)
+    const last = center(handle('Support').element()).y + 4
+    const send = (type: string, clientY: number) => speed.dispatchEvent(new PointerEvent(type, {
+      bubbles: true, cancelable: true, pointerId: 1, pointerType: 'mouse', button: type === 'pointermove' ? -1 : 0, clientX: x, clientY,
+    }))
+    send('pointerdown', y)
+    await expect.poll(() => getComputedStyle(speed).cursor).toBe('grabbing')
+    send('pointermove', last)
+    send('pointerup', last)
+    expect(changed).toHaveBeenLastCalledWith(['price', 'support', 'speed'])
+  } finally { close() }
+})
+
 test('stops at the last available rank and offers no controls in a read-only answer', async () => {
   const limited = mount({ maxRank: 1 })
   try {
