@@ -39,6 +39,11 @@ spec:
           imagePullPolicy: {{ .Values.imagePullPolicy }}
           securityContext:
             {{- include "wrongform.containerSecurityContext" . | nindent 12 }}
+            {{- with .Values.renderer.seccompLocalhostProfile }}
+            seccompProfile:
+              type: Localhost
+              localhostProfile: {{ . | quote }}
+            {{- end }}
           resources:
             {{- toYaml .Values.renderer.resources | nindent 12 }}
           ports:

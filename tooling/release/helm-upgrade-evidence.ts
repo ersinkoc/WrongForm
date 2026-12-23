@@ -40,7 +40,7 @@ const evidence = v.strictObject({
     responseAcceptedAfterUpgrade: v.boolean(), responseNumbers: v.array(count),
     managementSessionRetained: v.boolean().exactOptional(), passwordLoginAfterUpgrade: v.boolean().exactOptional() }),
   documents: v.strictObject({ anonymousDenied: v.boolean(), draftPreview: v.boolean(), queuedPdf: v.boolean(), renderer: image,
-    rendererPod: identifier.exactOptional(), rendererTls }).exactOptional(),
+    rendererPod: identifier.exactOptional(), rendererTls, rendererSeccompProfile: identifier.exactOptional() }).exactOptional(),
   secretProjections: secretProjections.exactOptional(),
   optionalSecretProjections: optionalSecretEvidence,
 })
@@ -103,7 +103,8 @@ export function inspectHelmUpgradeEvidence(input: unknown, expected: v.infer<typ
     ...(optionalSecretProjections && { optionalSecretProjections }),
     ...(documents && { documents: { renderer: documents.renderer.image, configurationDigest: documents.renderer.configurationDigest,
       anonymousDenied: documents.anonymousDenied, draftPreview: documents.draftPreview, queuedPdf: documents.queuedPdf,
-      ...(documents.rendererTls && { rendererTls: documents.rendererTls }) } }),
+      ...(documents.rendererTls && { rendererTls: documents.rendererTls }),
+      ...(documents.rendererSeccompProfile && { rendererSeccompProfile: documents.rendererSeccompProfile }) } }),
     samples: samples.map(({ path, attempts, attemptsDuringUpgrade, errors }) => ({ path, attempts, attemptsDuringUpgrade, errors })) }
   if (samples.some(sample => sample.attemptsDuringUpgrade < 10 || sample.errors !== 0) ||
     !data.publicationRetained || !data.originalResponseRetained || !data.responseAcceptedAfterUpgrade ||

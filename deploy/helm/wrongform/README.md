@@ -36,6 +36,19 @@ To deploy the PDF renderer, set `renderer.enabled`, `renderer.image`, and `rende
 
 The renderer's startup probe checks `/healthz` every five seconds for up to twelve attempts. Before opening the HTTP listener, sandboxed Chromium renders a synthetic PDF and Poppler rasterizes it. The startup log identifies the failed stage if either check fails. The pod enters Service routing when it becomes ready. Once the startup probe succeeds, the regular readiness and liveness probes take over. [Kubernetes startup probes](https://kubernetes.io/docs/concepts/workloads/pods/probes/#startup-probe)
 
+### Allow the Chromium sandbox on restricted nodes
+
+The renderer needs to create user namespaces for Chromium's sandbox. Some container runtimes reject this under `RuntimeDefault`, and the renderer log then reports `no usable sandbox`. The chart includes a profile for this case. Compared with a default profile it also allows `clone`, `setns`, `unshare` and `chroot`, which exposes more of the kernel to the renderer container. Chromium's sandbox stays on.
+
+Copy `files/renderer-seccomp.json` to `/var/lib/kubelet/seccomp/profiles/wrongform-renderer.json` on every node that can run the renderer, including nodes added later. Use the seccomp directory under your kubelet root if it differs. Then set:
+
+```yaml
+renderer:
+  seccompLocalhostProfile: profiles/wrongform-renderer.json
+```
+
+The setting applies only to the renderer container and is empty by default. A pod scheduled on a node without the file fails to start. Ubuntu 23.10 and later can also block user namespaces for processes without an AppArmor profile. The seccomp profile does not change that, so run the renderer preflight on the target nodes. [Localhost profiles](https://kubernetes.io/docs/tutorials/security/seccomp/) · [Profile decision](../../../docs/adr/1665-offer-a-renderer-seccomp-profile-in-helm.md)
+
 ### Enable verified renderer HTTPS
 
 Set `renderer.tls.enabled=true` with the renderer enabled. Provide a serving Secret under `renderer.tls.certificateSecret` with `tls.crt` and `tls.key`. The certificate must cover `renderer`. Provide the PEM trust bundle under `ca.crt` in `renderer.tls.caSecret`. The worker and the renderer health probes verify the certificate using that bundle. Only the renderer mounts the serving key.
@@ -168,6 +181,8 @@ sh deploy/helm/check-renderer.sh wrongform-upgrade wrongform-renderer:candidate
 
 The preflight loads the local production renderer image and runs its bundled startup command in the chart's workload. It uses a temporary namespace with the restricted Pod Security Standard, waits for the sandboxed PDF and PNG startup checks, and cleans up the fixture. The `no usable sandbox` diagnostic means Chromium could not initialize its sandbox on the selected node. `RuntimeDefault` is supplied by the node's container runtime and can vary across environments. [Kubernetes seccomp reference](https://kubernetes.io/docs/reference/node/seccomp/) · [Renderer preflight decision](../../../docs/adr/1653-preflight-the-helm-renderer.md)
 
+Set `WRONGFORM_HELM_RENDERER_SECCOMP=true` for the preflight or the full rehearsal to install the chart's seccomp profile on the Kind nodes and enable it for the renderer. On an Ubuntu host with `kernel.apparmor_restrict_unprivileged_userns=1`, Chromium still cannot start in Kind because its pods run without an AppArmor profile. The hosted workflows turn that setting off on their disposable runner when `renderer_seccomp` is selected.
+
 To check the GitHub-hosted Linux runner, run **Helm renderer preflight**
 with the ID of a successful main CI push containing **wrongform-tested-images**.
 The workflow loads the verified archive and uses the chart at that commit.
@@ -176,7 +191,7 @@ preflight covers renderer startup. The registry-digest upgrade and document
 journey run separately. [Hosted preflight decision](../../../docs/adr/1657-preflight-the-ci-renderer-on-hosted-kind.md)
 
 ```sh
-gh workflow run helm-renderer-preflight.yml --ref main -f ci_run="$run_id"
+gh workflow run helm-renderer-preflight.yml --ref main -f ci_run="$run_id" -f renderer_seccomp=true
 ```
 
 Use the same renderer image for the full rehearsal.
@@ -212,6 +227,7 @@ disposable Kind cluster. Supply both published application image digests
 and the full commit SHA for the candidate if it differs from the current
 `main` commit. The runner needs pull access to both references.
 When supplying a renderer image, select `renderer_tls` to run the document rehearsal over verified HTTPS.
+Select `renderer_seccomp` to use the chart's renderer seccomp profile.
 The rehearsal prepares a separate candidate configuration from the baseline
 configuration and both image locks. Candidate and previous pods mount their
 respective Secrets during the rollout.
@@ -219,7 +235,8 @@ respective Secrets during the rollout.
 ```sh
 gh workflow run helm-upgrade.yml --ref main \
   -f previous_image="$previous_image" -f candidate_image="$candidate_image" \
-  -f renderer_image="$renderer_image" -f candidate="$(git rev-parse HEAD)"
+  -f renderer_image="$renderer_image" -f candidate="$(git rev-parse HEAD)" \
+  -f renderer_seccomp=true
 ```
 
 Attach `helm-upgrade.json` and `verification.json` from the

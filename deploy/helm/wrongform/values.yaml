@@ -66,6 +66,7 @@ renderer:
   enabled: false
   image: wrongform-renderer:local
   existingSecret: wrongform-renderer
+  seccompLocalhostProfile: ""
   external:
     enabled: false
     address: ""

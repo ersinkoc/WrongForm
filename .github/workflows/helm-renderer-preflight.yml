@@ -7,6 +7,10 @@ on:
         description: Successful main push CI run with the tested image archive
         type: string
         required: true
+      renderer_seccomp:
+        description: Use the chart's renderer seccomp profile
+        type: boolean
+        default: false
 
 permissions:
   actions: read
@@ -33,11 +37,16 @@ jobs:
           directory="$RUNNER_TEMP/wrongform-tested"
           candidate=$(bash tooling/ci/download-tested-images.sh "$GITHUB_REPOSITORY" "$CI_RUN" "$directory")
           printf 'candidate=%s\n' "$candidate" >> "$GITHUB_OUTPUT"
+      - name: Allow user namespaces for unconfined Kind pods
+        if: inputs.renderer_seccomp
+        # ADR 1665 permits this on the disposable runner only.
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - name: Preflight the candidate renderer with Kind
         shell: bash
         env:
           CI_RUN: ${{ inputs.ci_run }}
           CANDIDATE: ${{ steps.source.outputs.candidate }}
+          WRONGFORM_HELM_RENDERER_SECCOMP: ${{ inputs.renderer_seccomp }}
         run: |
           directory="$RUNNER_TEMP/wrongform-tested"
           report="$directory/rehearsal/wrongform-archive-rehearsal.json"

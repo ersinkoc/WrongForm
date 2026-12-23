@@ -19,6 +19,10 @@ on:
         description: Use verified HTTPS for the private renderer connection
         type: boolean
         default: false
+      renderer_seccomp:
+        description: Use the chart's renderer seccomp profile
+        type: boolean
+        default: false
       candidate:
         description: Full commit SHA from main history (leave empty for the current main commit)
         type: string
@@ -53,6 +57,10 @@ jobs:
           git checkout --detach "$candidate"
       - uses: ./.github/actions/setup-workspace
       - uses: ./.github/actions/setup-public-docker
+      - name: Allow user namespaces for unconfined Kind pods
+        if: inputs.renderer_seccomp
+        # ADR 1665 permits this on the disposable runner only.
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - name: Rehearse the registry image upgrade
         id: rehearse
         shell: bash
@@ -61,6 +69,7 @@ jobs:
           CANDIDATE_IMAGE: ${{ inputs.candidate_image }}
           RENDERER_IMAGE: ${{ inputs.renderer_image }}
           WRONGFORM_HELM_RENDERER_TLS: ${{ inputs.renderer_tls }}
+          WRONGFORM_HELM_RENDERER_SECCOMP: ${{ inputs.renderer_seccomp }}
         run: |
           bash "$RUNNER_TEMP/rehearse-helm-upgrade.sh" "$PREVIOUS_IMAGE" "$CANDIDATE_IMAGE" \
             "$RUNNER_TEMP/wrongform-helm-upgrade" "$RENDERER_IMAGE" | tee -a "$GITHUB_STEP_SUMMARY"

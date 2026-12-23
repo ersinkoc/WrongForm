@@ -19,6 +19,11 @@ esac
 postgres=postgres:19-alpine
 root=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 . "$root/renderer-startup-logs.sh"
+. "$root/renderer-seccomp.sh"
+if [ "$renderer_seccomp_profile" = true ] && [ -z "$renderer" ]; then
+  echo 'The renderer seccomp profile requires a renderer image.' >&2
+  exit 2
+fi
 namespace="wrongform-upgrade-$(date +%s)-$$"
 umask 077
 state=$(mktemp -d)
@@ -75,6 +80,7 @@ if [ "$previous_id" = "$candidate_id" ]; then
   exit 2
 fi
 kind get kubeconfig --name "$cluster" > "$state/kubeconfig"
+if [ "$renderer_seccomp_profile" = true ]; then install_renderer_seccomp_profile "$cluster"; fi
 sh "$root/check-optional-secrets.sh" "$state/kubeconfig" > "$state/optional-secret-projections.json"
 platform=$(kube get nodes -o json | jq -er '
   [.items[].status.nodeInfo | .operatingSystem + "/" + .architecture]
@@ -235,6 +241,9 @@ rollout() {
   if [ "$pdf_enabled" = true ] && [ "$image" = "$candidate_loaded" ]; then
     set -- "$@" --set renderer.enabled=true --set-string "renderer.image=$renderer_loaded"
     if [ "$renderer_tls" = true ]; then set -- "$@" --set renderer.tls.enabled=true; fi
+    if [ "$renderer_seccomp_profile" = true ]; then
+      set -- "$@" --set-string renderer.seccompLocalhostProfile=profiles/wrongform-renderer.json
+    fi
   else
     set -- "$@" --wait
   fi
@@ -379,12 +388,14 @@ if [ "$pdf_enabled" = true ]; then
       .items |
       select(length == 1 and .[0].spec.containers[0].image == $image and .[0].status.containerStatuses[0].ready) |
       .[0] |
-      {name: .metadata.name, runtimeId: (.status.containerStatuses[0].imageID | strings | select(length > 0))}
+      {name: .metadata.name, runtimeId: (.status.containerStatuses[0].imageID | strings | select(length > 0)),
+        seccomp: .spec.containers[0].securityContext.seccompProfile.localhostProfile}
     ' > "$state/renderer-pod.json"
   jq --arg loadedAs "$renderer_loaded" --arg configurationDigest "$renderer_configuration_digest" \
     --argjson rendererTls "$renderer_tls" --slurpfile pod "$state/renderer-pod.json" \
     '{renderer: (. + {$loadedAs, runtimeId: $pod[0].runtimeId, $configurationDigest}), rendererPod: $pod[0].name}
-      + (if $rendererTls then {$rendererTls} else {} end)' \
+      + (if $rendererTls then {$rendererTls} else {} end)
+      + (if $pod[0].seccomp then {rendererSeccompProfile: $pod[0].seccomp} else {} end)' \
     "$state/renderer-image.json" > "$state/renderer-evidence.json"
 fi
 kube logs upgrade-probe > "$state/probe-report.json"

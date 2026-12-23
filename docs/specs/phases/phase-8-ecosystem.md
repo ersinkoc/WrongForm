@@ -1740,7 +1740,7 @@ CI, derlenmiş siteyi bir alt dizinde tarayıcıyla açar. Her iki dilde rehber,
 - Referans: §4, ADR 1662
 - Dosyalar: `.github/workflows/publish-candidate.yml`, `tooling/ci/publish-tested-images.sh` ve testi, sürüm kontrol listesi
 - Kabul kriterleri: İş akışı yalnız başarılı ana dal CI koşusunun imajlarını tam commit kimliğiyle yayımlar. 0.9.0'dan adaya Helm provası renderer ve doğrulanmış HTTPS ile geçer.
-- Durum notu: `938009d3` imajları [yayımlandı](https://github.com/ersinkoc/WrongForm/actions/runs/51224613049). 0.9.0'dan bu adaya [renderer'sız Helm yükseltmesi](https://github.com/ersinkoc/WrongForm/actions/runs/51226749923) geçti. Renderer'lı [HTTP](https://github.com/ersinkoc/WrongForm/actions/runs/51225156944) ve [HTTPS](https://github.com/ersinkoc/WrongForm/actions/runs/51225152856) provaları, `RuntimeDefault` seccomp altında Chromium kullanılabilir sandbox bulamadığı için kaldı. Chart'a isteğe bağlı dar bir seccomp profili eklemek proje sahibinin kararını bekler; ADR 0476 yalnız geçici prova konteynerini kapsar.
+- Durum notu: `938009d3` imajları [yayımlandı](https://github.com/ersinkoc/WrongForm/actions/runs/51224613049). 0.9.0'dan bu adaya [renderer'sız Helm yükseltmesi](https://github.com/ersinkoc/WrongForm/actions/runs/51226749923) geçti. Renderer'lı [HTTP](https://github.com/ersinkoc/WrongForm/actions/runs/51225156944) ve [HTTPS](https://github.com/ersinkoc/WrongForm/actions/runs/51225152856) provaları, `RuntimeDefault` seccomp altında Chromium kullanılabilir sandbox bulamadığı için kaldı. Proje sahibi chart'a isteğe bağlı dar bir seccomp profili eklenmesini onayladı (P8-T16bl). Renderer'lı prova bu profille yinelenecek.
 
 ### P8-T16bh — Birinci parti ASVS kanıt taramasını tamamla
 
@@ -1775,9 +1775,17 @@ CI, derlenmiş siteyi bir alt dizinde tarayıcıyla açar. Her iki dilde rehber,
 - Dosyalar: kimlik servisleri, platform yönetimi arayüzü ve ilgili testler
 - Kabul kriterleri: Platform yöneticisi bir kullanıcının veya tüm kullanıcıların oturumlarını kurulum genelinde kapatır. İşlem denetim kaydına yazılır.
 
+### P8-T16bl — Helm renderer için isteğe bağlı seccomp profili sun
+
+- [x] Durum
+- Bağımlılık: P8-T16bf
+- Referans: ADR 0476, ADR 1665
+- Dosyalar: `deploy/helm/`, `tooling/security/build-renderer-seccomp.ts` ve testi, Helm iş akışları, `tooling/release/helm-upgrade-evidence.ts`
+- Kabul kriterleri: Profil yalnız renderer konteynerine uygulanır ve varsayılan `RuntimeDefault` kalır. Dağıtılan profil, yetenek gerektiren çağrıları içermez. Chromium bu profille sandbox açıkken PDF üretir. Kubernetes üzerindeki uçtan uca kanıt P8-T16bg'de izlenir.
+
 ### P8-T16 — 1.0 sürüm kontrol listesi
 - [ ] Durum
-- Bağımlılık: Faz 7 çıkış kapısı, P8-T01…P8-T15, P8-T16a, P8-T16b, P8-T16c, P8-T16d, P8-T16e, P8-T16f, P8-T16f1, P8-T16g, P8-T16h, P8-T16i, P8-T16j, P8-T16k, P8-T16l, P8-T16m, P8-T16n, P8-T16o, P8-T16p, P8-T16q, P8-T16r, P8-T16r1, P8-T16s, P8-T16t, P8-T16u, P8-T16v, P8-T16w, P8-T16x, P8-T16y, P8-T16z, P8-T16aa, P8-T16ab, P8-T16ac, P8-T16ad, P8-T16ae, P8-T16af, P8-T16ag, P8-T16ah, P8-T16ai, P8-T16aj, P8-T16ak, P8-T16al, P8-T16am, P8-T16an, P8-T16ao, P8-T16ap, P8-T16aq, P8-T16ar, P8-T16as, P8-T16at, P8-T16au, P8-T16av, P8-T16aw, P8-T16ax, P8-T16ay, P8-T16az, P8-T16ba, P8-T16bb, P8-T16bc, P8-T16bd, P8-T16be, P8-T16bf, P8-T16bg, P8-T16bh, P8-T16bi, P8-T16bj, P8-T16bk
+- Bağımlılık: Faz 7 çıkış kapısı, P8-T01…P8-T15, P8-T16a, P8-T16b, P8-T16c, P8-T16d, P8-T16e, P8-T16f, P8-T16f1, P8-T16g, P8-T16h, P8-T16i, P8-T16j, P8-T16k, P8-T16l, P8-T16m, P8-T16n, P8-T16o, P8-T16p, P8-T16q, P8-T16r, P8-T16r1, P8-T16s, P8-T16t, P8-T16u, P8-T16v, P8-T16w, P8-T16x, P8-T16y, P8-T16z, P8-T16aa, P8-T16ab, P8-T16ac, P8-T16ad, P8-T16ae, P8-T16af, P8-T16ag, P8-T16ah, P8-T16ai, P8-T16aj, P8-T16ak, P8-T16al, P8-T16am, P8-T16an, P8-T16ao, P8-T16ap, P8-T16aq, P8-T16ar, P8-T16as, P8-T16at, P8-T16au, P8-T16av, P8-T16aw, P8-T16ax, P8-T16ay, P8-T16az, P8-T16ba, P8-T16bb, P8-T16bc, P8-T16bd, P8-T16be, P8-T16bf, P8-T16bg, P8-T16bh, P8-T16bi, P8-T16bj, P8-T16bk, P8-T16bl
 - Referans: §4, `00 §6`
 - Dosyalar: `docs/release/1.0-checklist.md`, `.github/workflows/release.yml`
 - İş: tüm fazların E2E paketlerinin birlikte koşusu, `00 §6` performans ölçümleri, 0.x → 1.0 yükseltme testi, güvenlik paketi tekrar koşusu, sürüm notları, imzalı imajlar ve npm yayınları.

@@ -131,6 +131,11 @@ test('requires the selected renderer digest and candidate revision when document
   expect(inspectHelmUpgradeEvidence(rendered, { ...requested, rendererTls: true })).toMatchObject({ state: 'missing' })
   const verified = inspectHelmUpgradeEvidence(tlsReport, { ...requested, rendererTls: true })
   expect(verified).toMatchObject({ state: 'passed', documents: { rendererTls: true } })
+  expect(verified).not.toHaveProperty('documents.rendererSeccompProfile')
+  const profiled = { ...rendered, documents: { ...rendered.documents, rendererSeccompProfile: 'profiles/wrongform-renderer.json' } }
+  expect(inspectHelmUpgradeEvidence(profiled, requested)).toMatchObject({
+    state: 'passed', documents: { rendererSeccompProfile: 'profiles/wrongform-renderer.json' },
+  })
   expect(recheckHelmUpgradeEvidence(rendered, verified, commit)).toMatchObject({ state: 'missing' })
   expect(recheckHelmUpgradeEvidence(tlsReport, verified, commit)).toMatchObject({ state: 'passed' })
   expect(inspectHelmUpgradeEvidence({ ...tlsReport, secretProjections: undefined }, requested)).toEqual({ state: 'invalid' })
