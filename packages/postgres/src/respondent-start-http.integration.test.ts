@@ -32,8 +32,8 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('starts an anonymous re
       })
       const integrity = 'sha256-' + Buffer.alloc(32, 67).toString('base64')
       const runtime = { ...kernel, listClientBundles: async () => [
-        { pluginId: 'core-fields', version: '0.33.0', entry: 'runtime' as const, integrity },
-        { pluginId: 'core-fields', version: '0.33.0', entry: 'builder' as const, integrity },
+        { pluginId: 'core-fields', version: '0.34.0', entry: 'runtime' as const, integrity },
+        { pluginId: 'core-fields', version: '0.34.0', entry: 'builder' as const, integrity },
         { pluginId: 'core-display', version: '0.9.9', entry: 'runtime' as const, integrity },
       ] }
       const rateChecks: { namespace: string; subject: string; limit: number; windowMs: number }[] = []
@@ -66,7 +66,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('starts an anonymous re
         INSERT INTO core.form_versions (id, tenant_id, form_id, version, schema, schema_hash, plugin_lock, draft_rev, published_by)
         VALUES ($1,$2,$3,1,$4::jsonb,'fixture',$5::jsonb,0,'test')
       `, [versionId, tenantId, formId, { ...schema, settings: { ...schema.settings, locales: ['en', 'tr'] } },
-        { 'core-fields': '0.33.0', 'core-display': '0.3.0' }])
+        { 'core-fields': '0.34.0', 'core-display': '0.3.0' }])
       await pool.query("UPDATE core.forms SET current_version_id = $3, status = 'published' WHERE tenant_id = $1 AND id = $2", [tenantId, formId, versionId])
       expect((await request(location, 'en', 'blocked-agent')).status).toBe(403)
       expect((await request(location, 'tr')).status).toBe(403)
@@ -81,7 +81,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('starts an anonymous re
       expect(raw).toMatchObject({
         sessionToken: expect.stringMatching(/^rs_[0-9A-HJKMNP-TV-Z]{26}\.[A-Za-z0-9_-]{43}$/u),
         bootstrap: { session: { locale: 'en', timezone: 'Europe/Istanbul' }, form: { id: formId, versionId, version: 1 },
-          registry: { plugins: [{ id: 'core-fields', version: '0.33.0', runtimeUrl: '/_plugins/core-fields/0.33.0/runtime.js?v=' + Buffer.from(integrity.slice(7), 'base64').toString('base64url'), integrity }] },
+          registry: { plugins: [{ id: 'core-fields', version: '0.34.0', runtimeUrl: '/_plugins/core-fields/0.34.0/runtime.js?v=' + Buffer.from(integrity.slice(7), 'base64').toString('base64url'), integrity }] },
           initialValues: {}, linkContext: { prefill: {}, url: {} }, lockedKeys: [], messages: { welcome: 'Welcome' } },
       })
       expect(issued.sessionToken.startsWith(issued.bootstrap.session.id + '.')).toBe(true)

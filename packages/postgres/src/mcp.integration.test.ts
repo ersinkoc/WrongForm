@@ -366,7 +366,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('restricts MCP response
       } }
       for (const [id, version, schema] of [[previous, 1, historical], [current, 2, { ...root, nodes: fields }]] as const) {
         await pool.query(`INSERT INTO core.form_versions (id,tenant_id,form_id,version,schema,schema_hash,plugin_lock,draft_rev,published_by)
-          VALUES ($1,$2,$3,$4,$5,'fixture','{"core-fields":"0.33.0"}',0,$6)`, [id, tenantId, formId, version, schema, userId])
+          VALUES ($1,$2,$3,$4,$5,'fixture','{"core-fields":"0.34.0"}',0,$6)`, [id, tenantId, formId, version, schema, userId])
       }
       await pool.query("UPDATE core.forms SET current_version_id = $3, status = 'published' WHERE tenant_id = $1 AND id = $2",
         [tenantId, formId, current])
@@ -890,7 +890,7 @@ async function withMcpApp(pool: DatabasePool, key: string, run: (fixture: {
     await mkdir(join(directory, 'node_modules', '@wrongform'), { recursive: true })
     const documents = options?.documentStorageAvailable === true
     const plugins = [plugin,
-      ...(fields ? [{ id: 'core-fields', package: '@wrongform/plugin-core-fields', version: '0.33.0', trust: 'core' as const }] : []),
+      ...(fields ? [{ id: 'core-fields', package: '@wrongform/plugin-core-fields', version: '0.34.0', trust: 'core' as const }] : []),
       ...(options?.respondents ? [{ id: 'antiabuse', package: '@wrongform/plugin-antiabuse', version: '0.1.0', trust: 'core' as const }] : []),
       ...(documents ? [{ id: 'pdf-chromium', package: '@wrongform/plugin-pdf-chromium', version: '0.1.0', trust: 'core' as const }] : []),
     ]

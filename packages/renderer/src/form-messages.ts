@@ -141,7 +141,21 @@ export const formMessages = {
     "form.repeatRemove": "Remove {label}",
     "form.repeatMoveUp": "Move {label} up",
     "form.repeatMoveDown": "Move {label} down",
-    "form.repeatRow": "Row"
+    "form.repeatRow": "Row",
+    "form.rankingHint": "Choose options in order of preference. {count} of {max} ranked.",
+    "form.rankingRanked": "Your ranking",
+    "form.rankingRemaining": "Not ranked",
+    "form.rankingAdd": "Rank {label}",
+    "form.rankingHandle": "Reorder {label}",
+    "form.rankingKeyboard": "Press Space to pick up, use the up and down arrows to move, then press Space to drop or Escape to cancel. You can also drag.",
+    "form.rankingMoveUp": "Move {label} up",
+    "form.rankingMoveDown": "Move {label} down",
+    "form.rankingRemove": "Remove {label} from the ranking",
+    "form.rankingMoved": "{label}: position {position} of {count}.",
+    "form.rankingPicked": "{label} picked up. Position {position} of {count}.",
+    "form.rankingDropped": "{label} dropped at position {position} of {count}.",
+    "form.rankingCancelled": "Move cancelled. {label} is back in its original position.",
+    "form.rankingRemoved": "{label} removed from the ranking."
   },
   "tr": {
     "tenant.validator_invalid": "Bu alandaki değeri kontrol edin.",
@@ -285,6 +299,20 @@ export const formMessages = {
     "form.repeatRemove": "{label} satırını kaldır",
     "form.repeatMoveUp": "{label} satırını yukarı taşı",
     "form.repeatMoveDown": "{label} satırını aşağı taşı",
-    "form.repeatRow": "Satır"
+    "form.repeatRow": "Satır",
+    "form.rankingHint": "Seçenekleri tercih sırasına göre ekleyin. {count}/{max} sıralandı.",
+    "form.rankingRanked": "Sıralamanız",
+    "form.rankingRemaining": "Sıralanmayanlar",
+    "form.rankingAdd": "Sıralamaya ekle: {label}",
+    "form.rankingHandle": "Yerini değiştir: {label}",
+    "form.rankingKeyboard": "Almak için Boşluk tuşuna basın, yukarı ve aşağı oklarla taşıyın, bırakmak için yeniden Boşluk, vazgeçmek için Escape tuşuna basın. Sürükleyerek de taşıyabilirsiniz.",
+    "form.rankingMoveUp": "Yukarı taşı: {label}",
+    "form.rankingMoveDown": "Aşağı taşı: {label}",
+    "form.rankingRemove": "Sıralamadan çıkar: {label}",
+    "form.rankingMoved": "{label}: {count} seçenek içinde {position}. sırada.",
+    "form.rankingPicked": "{label} alındı. {count} seçenek içinde {position}. sırada.",
+    "form.rankingDropped": "{label} bırakıldı. {count} seçenek içinde {position}. sırada.",
+    "form.rankingCancelled": "Taşıma iptal edildi. {label} ilk yerine döndü.",
+    "form.rankingRemoved": "{label} sıralamadan çıkarıldı."
   }
 } as const

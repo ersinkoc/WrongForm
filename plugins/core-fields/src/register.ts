@@ -17,6 +17,7 @@ import { multiselectField } from './types/multiselect.js'
 import { numberField } from './types/number.js'
 import { phoneField } from './types/phone.js'
 import { radioField } from './types/radio.js'
+import { rankingField } from './types/ranking.js'
 import { ratingField } from './types/rating.js'
 import { repeatField } from './types/repeat.js'
 import { richTextField } from './types/richtext.js'
@@ -32,7 +33,7 @@ import { urlField } from './types/url.js'
 
 export function registerCoreFields({ fields }: Pick<FormContributionRegistries, 'fields'>,
   { address = addressField, checkboxes = checkboxesField, computed = computedField, matrix = matrixField, date = dateField,
-    dateRange = dateRangeField, dateTime = dateTimeField, money = moneyField }: {
+    dateRange = dateRangeField, dateTime = dateTimeField, money = moneyField, ranking = rankingField }: {
     address?: typeof addressField
     checkboxes?: typeof checkboxesField
     computed?: typeof computedField
@@ -41,6 +42,7 @@ export function registerCoreFields({ fields }: Pick<FormContributionRegistries, 
     dateRange?: typeof dateRangeField
     dateTime?: typeof dateTimeField
     money?: typeof moneyField
+    ranking?: typeof rankingField
   } = {}) {
   fields.register(sectionField)
   fields.register(repeatField)
@@ -58,6 +60,7 @@ export function registerCoreFields({ fields }: Pick<FormContributionRegistries, 
   fields.register(multiselectField)
   fields.register(matrix)
   fields.register(scaleField)
+  fields.register(ranking)
   fields.register(timeField)
   fields.register(date)
   fields.register(dateTime)

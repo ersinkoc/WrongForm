@@ -252,6 +252,8 @@ Statik `core-fields/checkboxes` seçilen benzersiz değerleri sırasıyla dizi o
 
 Statik `core-fields/multiselect` aynı değer ve sınır sözleşmesini kompakt açılır listede kullanır. Seçim sırasında liste açık kalır. Kapalı denetim seçilen etiketlerin özetini gösterir. Bkz. [ADR 0191](../adr/0191-multiple-choice-dropdown.md).
 
+Statik `core-fields/ranking` seçenek anahtarlarını tercih sırasıyla saklar. Yanıt boş başlar ve yanıtlayan seçenekleri sıraya ekler. `maxRank` yalnız ilk N tercihi ister. `minRank` yoksa bütün sıralar doldurulur. Dışa aktarmada her sıra ayrı kolondur ve seçenek etiketini taşır. İlk tercih ifadede `first(alan)` ile okunur. Bkz. [ADR 1674](../adr/1674-ranking-field.md).
+
 ### 6.3 Gün seçimi
 
 `core-fields/date` bir saat dilimine bağlanmayan `YYYY-MM-DD` değeri saklar. Takvim, form dilinde gösterilen Gregoryen takvimidir ve hafta pazartesi başlar. `disableWeekends` cumartesi ve pazarı seçilemez yapar ve aynı sınır motor doğrulamasında uygulanır. `min` ve `max` WFX ifadeleri geçerli bir tarih döndürdüğünde bu sınırlar dahil olarak uygulanır. Sonucu null olan ifade o tarafta sınır koymaz. Alt sınır üst sınırı geçerse hiçbir tarih seçilemez. Sınır değişince daha önce verilmiş yanıt görünür kalır ve yeniden doğrulanır. Bkz. [ADR 0216](../adr/0216-date-bounds-from-expressions.md). Bkz. [ADR 0193](../adr/0193-date-picker.md).
@@ -278,6 +280,7 @@ Statik `core-fields/multiselect` aynı değer ve sınır sözleşmesini kompakt 
 | `core-fields/toggle` | field | `boolean` | `onLabel`, `offLabel` |
 | `core-fields/rating` | field | `number` | `max` (3-10), `icon: 'star'\|'heart'\|'number'` |
 | `core-fields/scale` | field | `number` | `min`, `max`, `minLabel`, `maxLabel` (NPS dahil) |
+| `core-fields/ranking` | field | `string[]` (ilk öğe en üst tercih) | `options`, `minRank`, `maxRank` |
 | `core-fields/matrix` | field | `Record<string, string \| string[]>` | `rows: Option[]`, `columns: Option[]`, `multiple` |
 | `core-fields/date` | field | `string` (`YYYY-MM-DD`) | `min`, `max` (Expr), `disableWeekends` |
 | `core-fields/time` | field | `string` (`HH:mm`) | `min`, `max`, `stepMinutes` |

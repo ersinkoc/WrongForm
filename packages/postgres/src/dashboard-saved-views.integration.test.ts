@@ -6,7 +6,7 @@ import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
 
 const analytics = { id: 'analytics', package: '@wrongform/plugin-analytics', version: '0.1.0', trust: 'core' } as const
-const fields = { id: 'core-fields', package: '@wrongform/plugin-core-fields', version: '0.33.0', trust: 'core' } as const
+const fields = { id: 'core-fields', package: '@wrongform/plugin-core-fields', version: '0.34.0', trust: 'core' } as const
 const origin = 'https://forms.example.test'
 
 test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('shows a live saved inbox query with the dashboard viewer’s current permissions', { timeout: 30_000 }, async () => {

@@ -17,6 +17,7 @@ export default defineBuilder(ctx => {
   ctx.palette.add({ type: 'core-fields/multiselect', group: 'choice', keywords: ['multiselect', 'select', 'çoklu açılır liste'] })
   ctx.palette.add({ type: 'core-fields/matrix', group: 'choice', keywords: ['grid', 'matrix', 'rows', 'matris', 'tablo', 'satır'] })
   ctx.palette.add({ type: 'core-fields/scale', group: 'choice', keywords: ['score', 'NPS', 'puan', 'ölçek'] })
+  ctx.palette.add({ type: 'core-fields/ranking', group: 'choice', keywords: ['rank', 'order', 'priority', 'preference', 'sırala', 'öncelik', 'tercih'] })
   ctx.palette.add({ type: 'core-fields/time', group: 'date', keywords: ['time', 'hour', 'saat'] })
   ctx.palette.add({ type: 'core-fields/date', group: 'date', keywords: ['calendar', 'day', 'takvim', 'tarih'] })
   ctx.palette.add({ type: 'core-fields/datetime', group: 'date', keywords: ['calendar', 'timezone', 'schedule', 'tarih', 'saat dilimi', 'randevu'] })

@@ -19,7 +19,7 @@ import { withTestDatabase } from './test-database.js'
 const masterKey = Buffer.alloc(32, 128)
 const origin = 'https://template-eval.example.test'
 const plugins = [
-  { id: 'core-fields', package: '@wrongform/plugin-core-fields', version: '0.33.0', trust: 'core' },
+  { id: 'core-fields', package: '@wrongform/plugin-core-fields', version: '0.34.0', trust: 'core' },
   { id: 'pdf-designer', package: '@wrongform/plugin-pdf-designer', version: '0.1.0', trust: 'core' },
   { id: 'pdf-chromium', package: '@wrongform/plugin-pdf-chromium', version: '0.1.0', trust: 'core' },
 ] as const

@@ -13,6 +13,7 @@ import { CheckboxesControl, MatrixControl, MultiSelectControl, RadioControl, Sel
 import { ConsentControl } from './consent-control.js'
 import { DateTimeControl } from './date-time-control.js'
 import { MoneyControl } from './money-control.js'
+import { RankingControl } from './ranking-control.js'
 import { RegionalPhoneControl } from './regional-phone-control.js'
 import { registerCoreFields } from './register.js'
 import { RatingControl, ScaleControl } from './score-controls.js'
@@ -178,6 +179,7 @@ export default defineRuntime(ctx => {
   ctx.fields.registerRenderer('multiselect', MultiSelectControl)
   ctx.fields.registerRenderer('matrix', MatrixControl)
   ctx.fields.registerRenderer('scale', ScaleControl)
+  ctx.fields.registerRenderer('ranking', RankingControl)
   ctx.fields.registerRenderer('time', TimeInput)
   ctx.fields.registerRenderer('date', DateInput)
   ctx.fields.registerRenderer('datetime', DateTimeControl)

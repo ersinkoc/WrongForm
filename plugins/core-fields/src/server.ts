@@ -5,6 +5,7 @@ import { printDate, printDateRange, printDateTime } from './print/calendar.js'
 import { printCheckboxes } from './print/checkboxes.js'
 import { printMatrix } from './print/matrix.js'
 import { printMoney } from './print/money.js'
+import { printRanking } from './print/ranking.js'
 import { registerCoreFields } from './register.js'
 import { addressField } from './types/address.js'
 import { checkboxesField } from './types/checkboxes.js'
@@ -14,6 +15,7 @@ import { dateRangeField } from './types/daterange.js'
 import { dateTimeField } from './types/datetime.js'
 import { matrixField } from './types/matrix.js'
 import { moneyField } from './types/money.js'
+import { rankingField } from './types/ranking.js'
 
 export default defineServer(ctx => registerCoreFields(ctx, {
   address: { ...addressField, fieldPrint: printAddress },
@@ -22,6 +24,7 @@ export default defineServer(ctx => registerCoreFields(ctx, {
   date: { ...dateField, fieldPrint: (value, _props, { locale }) => printDate(value, locale) },
   dateRange: { ...dateRangeField, fieldPrint: (value, _props, { locale }) => printDateRange(value, locale) },
   dateTime: { ...dateTimeField, fieldPrint: (value, props, { locale }) => printDateTime(value, props, locale) },
+  ranking: { ...rankingField, fieldPrint: printRanking },
   matrix: { ...matrixField, fieldPrint: printMatrix },
   money: { ...moneyField, fieldPrint: (value, props, { locale }) => printMoney(value, props, locale) },
 }))

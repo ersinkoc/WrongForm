@@ -19,15 +19,16 @@ import { withTestDatabase } from './test-database.js'
 const run = promisify(execFile)
 const databaseTests = process.env.WRONGFORM_DATABASE_TESTS === '1'
 const runtimeDirectory = fileURLToPath(new URL('../../../apps/runtime/dist/', import.meta.url))
-const plugin = { id: 'core-fields', package: '@wrongform/plugin-core-fields', version: '0.33.0', trust: 'core' } as const
+const plugin = { id: 'core-fields', package: '@wrongform/plugin-core-fields', version: '0.34.0', trust: 'core' } as const
 const analyticsPlugin = { id: 'analytics', package: '@wrongform/plugin-analytics', version: '0.1.0', trust: 'core' } as const
 const fixtureUrl = '/f/realtime-test/realtime-form'
 const disableNativeImportMaps = "Object.defineProperty(HTMLScriptElement, 'supports', { value: () => false })"
 
 async function withPublishedForm(mode: 'single' | 'wizard', fieldCount: number,
   check: (url: string, directory: string, pool: DatabasePool) => Promise<void>,
-  { media, validateFirstAnswer = false, analytics, locale = 'en' }: {
+  { media, ranking = false, validateFirstAnswer = false, analytics, locale = 'en' }: {
     readonly media?: 'attachment' | 'signature'
+    readonly ranking?: boolean
     readonly validateFirstAnswer?: boolean
     readonly analytics?: 'enabled' | 'disabled'
     readonly locale?: 'en' | 'tr'
@@ -48,6 +49,10 @@ async function withPublishedForm(mode: 'single' | 'wizard', fieldCount: number,
     }] : []), ...(media === 'signature' ? [{
       id: newId('nd'), key: 'sign', kind: 'field', type: 'core-fields/signature', typeVersion: 1,
       props: {}, layout: { span: 12 }, label: { en: 'Signature' }, logic: { required: false },
+    }] : []), ...(ranking ? [{
+      id: newId('nd'), key: 'priority', kind: 'field', type: 'core-fields/ranking', typeVersion: 1, layout: { span: 12 },
+      props: { options: ['Speed', 'Price', 'Support'].map(name => ({ value: name.toLowerCase(), label: { en: name } })) },
+      label: { en: 'Priorities' }, logic: { required: true },
     }] : [])]
     const page = (name: string, nodes: typeof fields) => ({ id: newId('pg'), title: { [locale]: name }, children: nodes.map(node => node.id) })
     const pages = mode === 'wizard' ? [page('Request details', fields.slice(0, 3)), page('Delivery', fields.slice(3))] : [page('Request details', fields)]
@@ -349,6 +354,30 @@ test.runIf(databaseTests)('saves, replaces and removes a typed signature through
     } finally { await browser.close() }
   }, { media: 'signature' })
 }, 35_000)
+
+test.runIf(databaseTests)('ranks options in the published form without WCAG violations and stores the order', async () => {
+  await withPublishedForm('single', 0, async (url, _directory, pool) => {
+    const browser = await chromium.launch()
+    try {
+      const page = await browser.newPage({ viewport: { width: 360, height: 800 }, locale: 'en-US', bypassCSP: true })
+      await page.goto(url)
+      const group = page.getByRole('group', { name: 'Priorities' })
+      await browserExpect(group).toBeVisible()
+      await page.addScriptTag({ content: axe.source })
+      await auditAccessibility(page)
+      for (const name of ['Speed', 'Price', 'Support']) await group.getByRole('button', { name: `Rank ${name}`, exact: true }).click()
+      await group.getByRole('button', { name: 'Reorder Support', exact: true }).press('Space')
+      await page.keyboard.press('ArrowUp')
+      await browserExpect(group.getByRole('status')).toHaveText('Support: position 2 of 3.')
+      await auditAccessibility(page)
+      await page.keyboard.press('Space')
+      await group.getByRole('button', { name: 'Reorder Speed', exact: true }).dragTo(group.getByRole('button', { name: 'Reorder Price', exact: true }))
+      await browserExpect(group.getByRole('listitem')).toHaveText(['1. Support', '2. Price', '3. Speed'])
+      await page.getByRole('button', { name: 'Send response', exact: true }).click()
+      await expect.poll(() => pool.query('SELECT values FROM core.submissions')).toEqual([{ values: { priority: ['support', 'price', 'speed'] } }])
+    } finally { await browser.close() }
+  }, { ranking: true })
+})
 
 test.runIf(databaseTests && process.env.WRONGFORM_LIGHTHOUSE === '1')('keeps the production runtime inside its Lighthouse and gzip budgets', async () => {
   const fieldCount = 50
