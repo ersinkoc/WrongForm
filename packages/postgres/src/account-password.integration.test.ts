@@ -57,6 +57,10 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('changes an existing pa
     const refused = await change(previous, email.toUpperCase())
     expect(refused.status).toBe(422)
     expect(await refused.json()).toMatchObject({ code: 'validation.password_context' })
+    const common = await change(previous, 'QWERTYUIOPASDFGH')
+    expect(common.status).toBe(422)
+    expect(await common.json()).toMatchObject({ code: 'validation.password_common' })
+    expect(await login.verify({ email, password: previous })).toBe(id)
     const [first, second] = await Promise.all([change(previous, candidates[0]), change(previous, candidates[1])])
     expect([first.status, second.status].sort()).toEqual([204, 422])
     const next = candidates[first.status === 204 ? 0 : 1]

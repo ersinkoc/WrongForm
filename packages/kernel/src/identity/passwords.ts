@@ -3,6 +3,7 @@ import { v } from '@oxog/vld'
 import type { PasswordVerifier } from '@wrongform/plugin-sdk'
 import type { DatabasePools, SqlExecutor } from '../db/pools.js'
 import { WfError } from '../errors.js'
+import { isCommonPassword, normalizePasswordForComparison as normalize } from './common-passwords.js'
 
 const passwordSchema = v.string().min(1).max(1_024)
 export const minimumLocalPasswordLength = 8
@@ -61,18 +62,18 @@ export async function readAccountPasswordPolicy(sql: SqlExecutor, userId: string
   return policyRow.parse(policy)
 }
 
-export function assertPasswordContext(password: string, email: string): void {
-  const normalize = (value: string) => value.normalize('NFKC').trim().toLowerCase()
+export function assertPasswordAllowed(password: string, email: string): void {
   const candidate = normalize(password)
   const localPart = email.slice(0, email.lastIndexOf('@'))
   if (['WrongForm', 'Wrong Form', email, localPart].some(word => normalize(word) === candidate)) {
     throw new WfError('validation.password_context', 'Choose a password different from the application name and your sign-in address')
   }
+  if (isCommonPassword(password)) throw new WfError('validation.password_common', 'Choose a password that is not commonly used')
 }
 
 // The caller authenticates the operation and locks the active account before writing.
 export async function writeExistingLocalPassword(sql: SqlExecutor, userId: string, password: string, email: string): Promise<void> {
-  assertPasswordContext(password, email)
+  assertPasswordAllowed(password, email)
   const hash = await hashPassword(password)
   const length = [...password].length
   const [row] = await sql.query(`

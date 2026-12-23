@@ -897,6 +897,7 @@
   "auth.newPasswordMismatch": "Enter the same new password in both fields.",
   "auth.passwordPolicyUnavailable": "Password verification is temporarily unavailable.",
   "auth.newPasswordContext": "Choose a password different from the app name and your email or the part before @.",
+  "auth.newPasswordCommon": "This password is widely used and easy to guess. Choose a different one.",
   "auth.savePassword": "Save password",
   "auth.passwordChanged": "Password updated.",
   "auth.passwordChangedAndSessionsEnded": "Password updated. Other devices were signed out.",

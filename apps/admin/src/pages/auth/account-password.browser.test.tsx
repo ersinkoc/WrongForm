@@ -35,6 +35,7 @@ test('changes a local password from account security with keyboard access and cl
   document.cookie = `wf_csrf=${token}; path=/`
   const previous = 'Fixture current password'
   const contextual = 'fixture-user@example.test'
+  const common = 'qwertyuiopasdfghjkl'
   const next = '🗝'.repeat(1_024)
   const requests: unknown[] = []
   const sessionRead = vi.fn()
@@ -45,6 +46,7 @@ test('changes a local password from account security with keyboard access and cl
     requests.push(JSON.parse(String(init?.body)) as unknown)
     if (requests.length === 1) return Response.json({ code: 'validation.current_password' }, { status: 422 })
     if (requests.length === 2) return Response.json({ code: 'validation.password_context' }, { status: 422 })
+    if (requests.length === 3) return Response.json({ code: 'validation.password_common' }, { status: 422 })
     return new Response(null, { status: 204 })
   }, sessionRead)
   try {
@@ -82,6 +84,10 @@ test('changes a local password from account security with keyboard access and cl
     await confirmation.fill(contextual)
     await save.click()
     await expect.element(dialog.getByRole('alert')).toHaveTextContent('Choose a password different from the app name and your email or the part before @.')
+    await replacement.fill(common)
+    await confirmation.fill(common)
+    await save.click()
+    await expect.element(dialog.getByRole('alert')).toHaveTextContent('This password is widely used and easy to guess. Choose a different one.')
     expect(sessionRead).toHaveBeenCalledTimes(1)
     await replacement.fill(next)
     await confirmation.fill(next)
@@ -94,6 +100,7 @@ test('changes a local password from account security with keyboard access and cl
     expect(requests).toEqual([
       { currentPassword: previous, newPassword: next },
       { currentPassword: previous, newPassword: contextual },
+      { currentPassword: previous, newPassword: common },
       { currentPassword: previous, newPassword: next, revokeOtherSessions: true },
     ])
     await control.click()

@@ -213,6 +213,8 @@ Yönetim arayüzü kurulum, parola kurtarma ve hesap güvenliğindeki parola gir
 
 İlk yönetici kurulumu, oturum içinden parola değişikliği ve yetkili kurtarma, yerel bağlam sözcüğüyle tam eşleşen parolaya `422 validation.password_context` döndürür. Eşleştirme verileri yanıta eklenmez. Kurtarma kanıtı geçerlilik süresi içinde yeni parola seçilerek yeniden kullanılabilir. [ADR 1490](../adr/1490-reject-context-specific-local-passwords.md)
 
+Aynı üç işlem, uygulamayla dağıtılan yaygın parola listesindeki değerlere `422 validation.password_common` döndürür. Karşılaştırma NFKC, kenar boşluklarını kaldırma ve küçük harf dönüşümünü kullanır; ağ isteği yapılmaz. Mevcut parolalarla giriş sürer. [ADR 1664](../adr/1664-reject-common-local-passwords.md)
+
 `POST /api/v1/auth/mfa/verify`, `totp` yönteminde şifreyle açılmış oturum ve CSRF kontrolünden sonra altı haneli TOTP veya kurtarma kodu kabul eder. `challengeId` cookie'nin oturumuyla eşleşir. Başarı `200 { mfaRequired: false }` ve yeni oturum cookie'leri döndürür. Geçersiz, adımı dolmuş veya kullanılmış kod `401 auth.invalid_mfa` döner. TOTP kurulumunda, ikinci faktör doğrulamasında ve faktör kaldırmada yalnız PostgreSQL saatinin güncel 30 saniyelik adımı kabul edilir. Kabul edilen adım tekrar kullanılamaz (ADR 1131).
 
 `POST /api/v1/auth/mfa/passkey/options` gövdesinde `{ challengeId }` alır. Geçiş anahtarı onayı `{ challengeId, challenge, response }` alır. Başarı oturumu yeniler ve `{ mfaRequired: false }` döndürür. MFA bekleyen oturumun birincil yöntemi geçiş anahtarıysa ikinci faktör geçiş anahtarı kullanılamaz. Bkz. [ADR 0812](../adr/0812-passkey-second-factor.md).

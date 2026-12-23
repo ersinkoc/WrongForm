@@ -897,6 +897,7 @@
   "auth.newPasswordMismatch": "İki alana da aynı yeni parolayı girin.",
   "auth.passwordPolicyUnavailable": "Parola denetimi şu anda yapılamıyor.",
   "auth.newPasswordContext": "Uygulama adından, e-posta adresinizden ve adresinizin @ öncesindeki bölümünden farklı bir parola seçin.",
+  "auth.newPasswordCommon": "Bu parola çok yaygın ve kolay tahmin edilir. Farklı bir parola seçin.",
   "auth.savePassword": "Parolayı kaydet",
   "auth.passwordChanged": "Parola güncellendi.",
   "auth.passwordChangedAndSessionsEnded": "Parola güncellendi. Diğer cihazlardaki oturumlar kapatıldı.",

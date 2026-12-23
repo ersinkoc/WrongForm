@@ -93,6 +93,10 @@ dbTest('validates and saves setup SMTP only through the available core provider'
       expect(await refused.json()).toMatchObject({ code: 'validation.password_context' })
       expect(await pool.query('SELECT id FROM core.users')).toEqual([])
     }
+    const common = await submit(base, headers, { ...input, password: 'Password123' })
+    expect(common.status).toBe(422)
+    expect(await common.json()).toMatchObject({ code: 'validation.password_common' })
+    expect(await pool.query('SELECT id FROM core.users')).toEqual([])
     const invalid = await submit(base, headers, { ...input, smtp: { ...smtpSettings, url: 'https://fixture-invalid.example.test' } })
     expect(invalid.status).toBe(422)
     const problem = await invalid.text()
