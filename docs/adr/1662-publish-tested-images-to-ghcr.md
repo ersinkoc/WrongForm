@@ -10,6 +10,8 @@ Helm yükseltme provası yayımlanmış bir 0.x imajı ister. Depoda yayımlanm�
 
 Proje sahibi GitHub Container Registry'yi seçti. `v0.*` etiketi, ana dal CI koşusunda sınanan uygulama ve renderer imajlarını yeniden derlemeden GHCR'ye taşır. Etiket çekirdek sürümüyle eşleşmeli ve ana dal geçmişindeki bir commit'i göstermelidir. Var olan bir sürüm farklı imajla değiştirilmez. GitHub sürümü, iki imajın anonim erişimi doğrulandıktan sonra oluşturulur.
 
+Proje sahibi 2026-12-23'te aday imajların da GHCR'de yayımlanmasını onayladı. **Publish candidate images** iş akışı seçilen CI koşusunun imajlarını tam commit kimliğiyle etiketler ve GitHub sürümü oluşturmaz.
+
 Çekirdek 0.9.0 bildirir. Birinci parti eklentiler `>=0.9.0 <2.0.0` aralığını kullanır.
 
 ## Sonuçlar

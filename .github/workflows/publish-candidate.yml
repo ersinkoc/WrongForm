@@ -1,0 +1,59 @@
+name: Publish candidate images
+
+on:
+  workflow_dispatch:
+    inputs:
+      ci_run:
+        description: Successful main CI run ID that tested the candidate images
+        type: string
+        required: true
+
+permissions:
+  actions: read
+  contents: read
+  packages: write
+
+concurrency:
+  group: publish-candidate-${{ inputs.ci_run }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Load the images tested by main CI
+        id: images
+        shell: bash
+        env:
+          CI_RUN: ${{ inputs.ci_run }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          directory="$RUNNER_TEMP/wrongform-tested"
+          candidate=$(bash tooling/ci/download-tested-images.sh "$GITHUB_REPOSITORY" "$CI_RUN" "$directory")
+          bash tooling/ci/load-tested-images.sh "$directory/images/wrongform-images.tar.gz" \
+            "$directory/rehearsal/wrongform-archive-rehearsal.json" "$candidate" "$CI_RUN"
+          printf 'candidate=%s\n' "$candidate" >> "$GITHUB_OUTPUT"
+      - name: Publish the images by commit
+        shell: bash
+        env:
+          CANDIDATE: ${{ steps.images.outputs.candidate }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          trap 'docker logout ghcr.io' EXIT
+          owner=${GITHUB_REPOSITORY_OWNER,,}
+          bash tooling/ci/publish-tested-images.sh "ghcr.io/$owner" "$CANDIDATE" \
+            "$RUNNER_TEMP/wrongform-tested/rehearsal/wrongform-archive-rehearsal.json" "$RUNNER_TEMP/candidate"
+          cat "$RUNNER_TEMP"/candidate/*-digest.txt | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: wrongform-candidate-digests
+          path: ${{ runner.temp }}/candidate/*-digest.txt
+          if-no-files-found: error
+          overwrite: true

@@ -2,8 +2,8 @@
 set -euo pipefail
 
 if [[ $# != 4 || ! "$1" =~ ^[a-z0-9.-]+(:[0-9]+)?(/[a-z0-9._-]+)+$ ||
-  ! "$2" =~ ^0\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$ ]]; then
-  printf 'Usage: %s REGISTRY/OWNER 0.x.VERSION REHEARSAL_REPORT OUTPUT_DIRECTORY\n' "$0" >&2
+  ! "$2" =~ ^(0\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?|[0-9a-f]{40})$ ]]; then
+  printf 'Usage: %s REGISTRY/OWNER 0.x.VERSION|COMMIT REHEARSAL_REPORT OUTPUT_DIRECTORY\n' "$0" >&2
   exit 2
 fi
 

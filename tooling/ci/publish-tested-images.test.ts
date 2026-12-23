@@ -64,6 +64,12 @@ test.runIf(process.platform === 'linux')('publishes tested images once and never
     expect(await readFile(join(directory, 'output', 'wrongform-renderer-digest.txt'), 'utf8'))
       .toBe(`registry.example/team/wrongform-renderer@${digest}\n`)
 
+    const commit = 'd'.repeat(40)
+    await publish({}, commit)
+    expect((await readFile(calls, 'utf8')).trim().split('\n'))
+      .toEqual(['registry.example/team/wrongform:' + commit, 'registry.example/team/wrongform-renderer:' + commit])
+    await expect(publish({}, commit.slice(1))).rejects.toMatchObject({ code: 2 })
+
     await publish({ FAKE_DELAY: '2' })
     expect((await readFile(reads, 'utf8')).trim().split('\n')).toHaveLength(4)
     await expect(publish({ FAKE_DELAY: '99' })).rejects.toMatchObject({ stderr: expect.stringContaining('not found') })
