@@ -41,7 +41,7 @@ test('exports matched route spans and a duration histogram on shutdown', async (
     try {
       for (let index = 0; index < 2; index++) {
         const request = new Request(`http://wrongform.test/example/private-id-${index}?token=private-query`,
-          { headers: { authorization: 'Bearer fixture-secret', cookie: 'wf_session=fixture-session' } })
+          { headers: { authorization: 'Bearer fixture-secret', cookie: '__Host-wf_session=fixture-session' } })
         expect((await app.fetch(request)).status).toBe(503)
       }
       expect((await app.fetch(new Request('http://wrongform.test/private-unmatched-path', { method: 'CUSTOM' }))).status).toBe(404)

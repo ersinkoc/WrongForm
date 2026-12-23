@@ -1784,9 +1784,49 @@ CI, derlenmiş siteyi bir alt dizinde tarayıcıyla açar. Her iki dilde rehber,
 - Dosyalar: `deploy/helm/`, `tooling/security/build-renderer-seccomp.ts` ve testi, Helm iş akışları, `tooling/release/helm-upgrade-evidence.ts`
 - Kabul kriterleri: Profil yalnız renderer konteynerine uygulanır ve varsayılan `RuntimeDefault` kalır. Dağıtılan profil, yetenek gerektiren çağrıları içermez. Chromium bu profille sandbox açıkken PDF üretir. Kubernetes üzerindeki uçtan uca kanıt P8-T16bg'de izlenir.
 
+### P8-T16bm — Önizleme senaryolarını çıkışta sil
+
+- [x] Durum
+- Bağımlılık: P8-T16bh
+- Referans: ADR 1181, ADR 1670, ASVS 14.3.1, 14.3.3
+- Dosyalar: `packages/builder-core/src/client/preview-scenarios.ts`, `apps/admin/src/admin-session.ts`
+- Kabul kriterleri: Başarılı çıkış bu tarayıcıdaki bütün senaryoları siler. Başarısız çıkış ve diğer tarayıcı kayıtları etkilenmez.
+
+### P8-T16bn — Öneksiz eski çerez adlarını kaldır
+
+- [x] Durum
+- Bağımlılık: P8-T16bh
+- Referans: ADR 1180, ADR 1670, ASVS 3.3.1
+- Dosyalar: `apps/server/src/http/security.ts`, `apps/server/src/services/identity/`, `packages/sdk-js`
+- Kabul kriterleri: Sunucu ve SDK yalnız önekli çerezleri okur. Eski adla gelen oturum, CSRF değeri veya federasyon kanıtı reddedilir.
+
+### P8-T16bo — Sahip ve yöneticiler için iki aşamalı doğrulamayı varsayılan yap
+
+- [ ] Durum
+- Bağımlılık: P8-T16bj
+- Referans: ADR 1670, `docs/security/authentication.md`, ASVS 6.3.3
+- Dosyalar: `apps/server/src/services/tenancy/platform-provisioning.ts`, `packages/kernel/src/identity/tenant-security-policy.ts`
+- Kabul kriterleri: Yeni kuruluş bu politikayla açılır, mevcut kuruluşlar değişmez. Etkeni olmayan ilk sahip kurulumdan kilitlenmeden geçer. Kuruluş politikayı değiştirebilir.
+
+### P8-T16bp — Kurulumun ana anahtarını değiştir
+
+- [ ] Durum
+- Bağımlılık: P8-T16bh
+- Referans: ADR 1670, `docs/security/cryptography.md`, ASVS 11.2.2
+- Dosyalar: `apps/server/src/cli/`, `packages/kernel/src/security/`
+- Kabul kriterleri: Kod yazılmadan önce ana anahtardan türeyen her değer envantere alınır ve tasarım ADR olarak yazılır. Komut yarıda kesilince güvenle sürdürülür. Gerçek PostgreSQL testi, değişimden sonra yeni anahtarla verilerin okunduğunu ve eski anahtarın yetmediğini gösterir.
+
+### P8-T16bq — Dağıtım güvenliği rehberini tamamla
+
+- [ ] Durum
+- Bağımlılık: P8-T16bh
+- Referans: ADR 1670, `docs/operations/self-hosting.md`, ASVS 3.5.4, 12.3.1, 12.3.3, 16.4.3
+- Dosyalar: `docs/operations/self-hosting.md`, `docs/security/asvs.md`
+- Kabul kriterleri: Rehber ayrı form alan adını, çok makineli kurulumda servisler arası TLS'yi ve denetim kayıtlarının zamanlanmış aktarımını çalıştırılabilir örneklerle anlatır.
+
 ### P8-T16 — 1.0 sürüm kontrol listesi
 - [ ] Durum
-- Bağımlılık: Faz 7 çıkış kapısı, P8-T01…P8-T15, P8-T16a, P8-T16b, P8-T16c, P8-T16d, P8-T16e, P8-T16f, P8-T16f1, P8-T16g, P8-T16h, P8-T16i, P8-T16j, P8-T16k, P8-T16l, P8-T16m, P8-T16n, P8-T16o, P8-T16p, P8-T16q, P8-T16r, P8-T16r1, P8-T16s, P8-T16t, P8-T16u, P8-T16v, P8-T16w, P8-T16x, P8-T16y, P8-T16z, P8-T16aa, P8-T16ab, P8-T16ac, P8-T16ad, P8-T16ae, P8-T16af, P8-T16ag, P8-T16ah, P8-T16ai, P8-T16aj, P8-T16ak, P8-T16al, P8-T16am, P8-T16an, P8-T16ao, P8-T16ap, P8-T16aq, P8-T16ar, P8-T16as, P8-T16at, P8-T16au, P8-T16av, P8-T16aw, P8-T16ax, P8-T16ay, P8-T16az, P8-T16ba, P8-T16bb, P8-T16bc, P8-T16bd, P8-T16be, P8-T16bf, P8-T16bg, P8-T16bh, P8-T16bi, P8-T16bj, P8-T16bk, P8-T16bl
+- Bağımlılık: Faz 7 çıkış kapısı, P8-T01…P8-T15, P8-T16a, P8-T16b, P8-T16c, P8-T16d, P8-T16e, P8-T16f, P8-T16f1, P8-T16g, P8-T16h, P8-T16i, P8-T16j, P8-T16k, P8-T16l, P8-T16m, P8-T16n, P8-T16o, P8-T16p, P8-T16q, P8-T16r, P8-T16r1, P8-T16s, P8-T16t, P8-T16u, P8-T16v, P8-T16w, P8-T16x, P8-T16y, P8-T16z, P8-T16aa, P8-T16ab, P8-T16ac, P8-T16ad, P8-T16ae, P8-T16af, P8-T16ag, P8-T16ah, P8-T16ai, P8-T16aj, P8-T16ak, P8-T16al, P8-T16am, P8-T16an, P8-T16ao, P8-T16ap, P8-T16aq, P8-T16ar, P8-T16as, P8-T16at, P8-T16au, P8-T16av, P8-T16aw, P8-T16ax, P8-T16ay, P8-T16az, P8-T16ba, P8-T16bb, P8-T16bc, P8-T16bd, P8-T16be, P8-T16bf, P8-T16bg, P8-T16bh, P8-T16bi, P8-T16bj, P8-T16bk, P8-T16bl, P8-T16bm, P8-T16bn, P8-T16bo, P8-T16bp, P8-T16bq
 - Referans: §4, `00 §6`
 - Dosyalar: `docs/release/1.0-checklist.md`, `.github/workflows/release.yml`
 - İş: tüm fazların E2E paketlerinin birlikte koşusu, `00 §6` performans ölçümleri, 0.x → 1.0 yükseltme testi, güvenlik paketi tekrar koşusu, sürüm notları, imzalı imajlar ve npm yayınları.

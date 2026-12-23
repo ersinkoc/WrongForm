@@ -86,7 +86,7 @@ test('enforces identity type, tenant enablement, permission, CSRF and parsed JSO
   const send = (identity?: string, body: BodyInit = '{"message":" hello "}', media = 'application/json', csrf = true) => request(adminPath, {
     method: 'POST', body, headers: {
       'content-type': media, ...(identity ? { 'x-fixture-identity': identity } : {}),
-      ...(csrf ? { cookie: 'wf_csrf=session-token', 'x-wf-csrf': 'session-token' } : {}),
+      ...(csrf ? { cookie: '__Host-wf_csrf=session-token', 'x-wf-csrf': 'session-token' } : {}),
     },
   })
   try {

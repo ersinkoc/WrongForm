@@ -1,4 +1,5 @@
 import type { AccountProfile, WrongformClient } from '@wrongform/sdk'
+import { previewScenarioScope } from '@wrongform/builder-react'
 import { WrongformApiError } from '@wrongform/sdk'
 import { expect, test, vi } from 'vitest'
 import { fetchAdmin, watchAdminSession } from './admin-session.js'
@@ -40,7 +41,7 @@ test('hides a cached document and its portalled dialog until the management sess
 
 test.each([
   ['__Host-wf_csrf=' + 'a'.repeat(43), '__Host-wf_csrf=' + 'b'.repeat(43)],
-  ['wf_csrf=' + 'a'.repeat(43), ''],
+  ['__Host-wf_csrf=' + 'a'.repeat(43), ''],
   ['', '__Host-wf_csrf=' + 'b'.repeat(43)],
 ])('keeps restored management hidden when its session cookie changes during the profile request', async (before, after) => {
   const cookie = vi.spyOn(document, 'cookie', 'get').mockReturnValue(before)
@@ -195,6 +196,27 @@ test('sends a same-origin notification only after confirmed session termination'
     await fetchAdmin('/api/v1/me/totp', { method: 'DELETE' })
     expect(messages.mock.calls).toEqual([['ended'], ['ended'], ['ended']])
   } finally { vi.unstubAllGlobals() }
+})
+
+test('removes saved preview scenarios from this browser only after a confirmed sign-out', async () => {
+  const scenarios = [previewScenarioScope('tenant', 'editor', 'form') + 'First', previewScenarioScope('tenant', 'colleague', 'form') + 'Second']
+  const other = 'wrongform-scenario-neighbour'
+  const fetch = vi.fn<typeof globalThis.fetch>()
+    .mockResolvedValueOnce(new Response(null, { status: 503 }))
+    .mockResolvedValue(new Response(null, { status: 204 }))
+  vi.stubGlobal('fetch', fetch)
+  try {
+    for (const key of [...scenarios, other]) localStorage.setItem(key, 'fixture')
+    await fetchAdmin('/api/v1/auth/logout', { method: 'POST' })
+    await fetchAdmin('/api/v1/me/sessions/session-id', { method: 'DELETE' })
+    expect(scenarios.map(key => localStorage.getItem(key))).toEqual(['fixture', 'fixture'])
+    await fetchAdmin('/api/v1/auth/logout', { method: 'POST' })
+    expect(scenarios.map(key => localStorage.getItem(key))).toEqual([null, null])
+    expect(localStorage.getItem(other)).toBe('fixture')
+  } finally {
+    for (const key of [...scenarios, other]) localStorage.removeItem(key)
+    vi.unstubAllGlobals()
+  }
 })
 
 test('notifies another document through storage when the session channel is unavailable', async () => {

@@ -5,9 +5,19 @@ const channelName = 'wrongform-admin-session'
 const storageMarker = 'wrongform-admin-session-ended'
 const ended = 'ended'
 const sessionRejected = 'wrongform-admin-session-rejected'
+// The form editor stores named preview scenarios under this prefix. Importing its scope helper would load the editor at sign-in.
+const previewScenarioPrefix = 'wrongform.preview/'
 
 function sessionChannel() {
   try { return new BroadcastChannel(channelName) } catch { return undefined }
+}
+
+function clearPreviewScenarios() {
+  try {
+    const storage = window.localStorage
+    const keys = Array.from({ length: storage.length }, (_, index) => storage.key(index))
+    for (const key of keys) if (key?.startsWith(previewScenarioPrefix)) storage.removeItem(key)
+  } catch { /* Browsers can disable storage for this context. */ }
 }
 
 export const fetchAdmin: typeof fetch = async (input, init) => {
@@ -24,6 +34,7 @@ export const fetchAdmin: typeof fetch = async (input, init) => {
   const revokesSession = (init?.method === 'POST' && pathname === '/api/v1/auth/logout') ||
     (init?.method === 'DELETE' && (pathname === '/api/v1/me/sessions' || pathname === '/api/v1/me/totp'))
   if (revokesSession) {
+    clearPreviewScenarios()
     const channel = sessionChannel()
     try { channel?.postMessage(ended) } catch { /* Local storage can still notify other tabs. */ }
     finally { channel?.close() }

@@ -110,11 +110,9 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('removes optional TOTP 
           expect((await removed.headersArray()).filter(header => header.name.toLowerCase() === 'set-cookie').map(header => header.value)).toEqual([
             '__Host-wf_session=; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0',
             '__Host-wf_csrf=; Path=/; Secure; SameSite=Lax; Max-Age=0',
-            'wf_session=; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0',
-            'wf_csrf=; Path=/; Secure; SameSite=Lax; Max-Age=0',
           ])
           await browserExpect(page).toHaveURL(/\/admin\/login(?:\?|$)/u)
-          const managementNames = new Set(['wf_session', 'wf_csrf', '__Host-wf_session', '__Host-wf_csrf'])
+          const managementNames = new Set(['__Host-wf_session', '__Host-wf_csrf'])
           expect((await page.context().cookies()).filter(cookie => managementNames.has(cookie.name))).toEqual([])
         } finally { await browser.close() }
 

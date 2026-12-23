@@ -6,7 +6,7 @@ import type { HttpRequest, HttpRoute } from '../../http/route.js'
 import { readSessionCredentials } from '../../http/security.js'
 import { activePasskeyProvider, installationPasskeyScope } from './passkey-http.js'
 import { passkeyAssertionProof, verifyPasskeyAssertion } from './passkey-login.js'
-import { issuedSessionCookies, sessionProof } from './session-http.js'
+import { sessionCookies, sessionProof } from './session-http.js'
 
 const challengeIdSchema = v.string().regex(/^ses_[0-9A-HJKMNP-TV-Z]{26}$/u)
 const verified = v.strictObject({ mfaRequired: v.literal(false) })
@@ -83,7 +83,7 @@ export function createPasskeyMfaRoutes({ database, kernel, sessions, publicUrl, 
       return { verified: true, value: await sessions.completePasskeyMfa(tx, proof, userId, scope.sessionId) }
     })
     const headers = new Headers(noStore)
-    for (const cookie of issuedSessionCookies(credentials)) headers.append('Set-Cookie', cookie)
+    for (const cookie of sessionCookies(credentials)) headers.append('Set-Cookie', cookie)
     return Response.json({ mfaRequired: false }, { headers })
   })]
 }

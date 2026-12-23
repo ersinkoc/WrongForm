@@ -110,7 +110,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('confirms independent S
       const proofAttributes = 'Secure; HttpOnly; SameSite=Lax'
       expect(startCookies[0]).toMatch(/^__Secure-wf_saml_portal=[A-Za-z0-9._-]+; /u)
       expect(startCookies[0]).toContain(`Path=${confirm};`)
-      expect(startCookies[1]).toBe(`wf_saml_portal=; Path=${confirm}; Max-Age=0; ${proofAttributes}`)
+      expect(startCookies).toHaveLength(1)
       expect(await context.cookies(origin + confirm)).toContainEqual(expect.objectContaining({
         name: '__Secure-wf_saml_portal', path: confirm, httpOnly: true, secure: true, sameSite: 'Lax',
       }))
@@ -148,7 +148,6 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('confirms independent S
       expect(confirmationCookies.filter(header => header.name.toLowerCase() === 'set-cookie').map(header => header.value))
         .toEqual(expect.arrayContaining([
           `__Secure-wf_saml_portal=; Path=${confirm}; Max-Age=0; ${proofAttributes}`,
-          `wf_saml_portal=; Path=${confirm}; Max-Age=0; ${proofAttributes}`,
         ]))
       expect(await context.cookies(origin + confirm)).not.toContainEqual(expect.objectContaining({ name: '__Secure-wf_saml_portal' }))
       const me = await context.request.get(origin + '/api/v1/me')

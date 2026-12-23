@@ -270,9 +270,9 @@ test.runIf(databaseTests)('manages account visibility, tenant selection and logo
       version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
       routes: createSessionManagementRoutes({ sessions, resolvePermissions }),
     })
-    function request(path: string, session = issued, { tenantId, csrf = session.csrfToken, legacy = false }:
-      { tenantId?: string; csrf?: string; legacy?: boolean } = {}) {
-      const cookie = legacy ? `wf_session=${session.token}; wf_csrf=${session.csrfToken}`
+    function request(path: string, session = issued, { tenantId, csrf = session.csrfToken, unprefixed = false }:
+      { tenantId?: string; csrf?: string; unprefixed?: boolean } = {}) {
+      const cookie = unprefixed ? `wf_session=${session.token}; wf_csrf=${session.csrfToken}`
         : sessionCookies(session).map(value => value.split(';', 1)[0]).join('; ')
       const headers = new Headers({ cookie, 'x-wf-csrf': csrf })
       if (tenantId !== undefined) headers.set('Content-Type', 'application/json')
@@ -304,7 +304,8 @@ test.runIf(databaseTests)('manages account visibility, tenant selection and logo
       expect(denied.status).toBe(403)
       expect(await denied.json()).toMatchObject({ code: 'auth.forbidden' })
     }
-    expect((await request('session/switch-tenant', issued, { tenantId: first.id, legacy: true })).status).toBe(204)
+    expect((await request('session/switch-tenant', issued, { tenantId: first.id, unprefixed: true })).status).toBe(401)
+    expect((await request('session/switch-tenant', issued, { tenantId: first.id })).status).toBe(204)
     expect(await (await request('me')).json()).toMatchObject({
       activeTenantId: first.id, permissions: { tenant: ['forms:edit', 'forms:read'], workspaces: { [workspaceId]: ['forms:read'] } },
     })
@@ -338,14 +339,13 @@ test.runIf(databaseTests)('manages account visibility, tenant selection and logo
     const clearedCookies = [
       '__Host-wf_session=; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0',
       '__Host-wf_csrf=; Path=/; Secure; SameSite=Lax; Max-Age=0',
-      'wf_session=; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0', 'wf_csrf=; Path=/; Secure; SameSite=Lax; Max-Age=0',
     ]
     for (const logout of await Promise.all([request('auth/logout'), request('auth/logout')])) {
       expect(logout.status).toBe(204)
       expect(logout.headers.getSetCookie()).toEqual(clearedCookies)
       expect(logout.headers.get('Cache-Control')).toBe('no-store')
     }
-    const repeated = await request('auth/logout', issued, { legacy: true })
+    const repeated = await request('auth/logout', issued)
     expect(repeated.status).toBe(204)
     expect(repeated.headers.getSetCookie()).toEqual(clearedCookies)
     const missing = await app.fetch(new Request('https://wrongform.test/api/v1/auth/logout', { method: 'POST' }))

@@ -13,7 +13,7 @@ import { samlPortalPath, samlPublicPath, samlServiceProvider } from './saml-addr
 import { activePortalApproval, consumePortalApproval, readPortalProof, registerPortalApproval, sealPortalProof } from './saml-portal-proof.js'
 import type { PortalKeys } from './saml-portal-proof.js'
 import { renderSamlPortalConfirmation } from './saml-portal-view.js'
-import { issuedSessionCookies, sessionProof } from './session-http.js'
+import { sessionCookies, sessionProof } from './session-http.js'
 import type { TenantSessionPolicy } from './tenant-sso-policy.js'
 import type { TenantNetworkPolicy } from './tenant-network.js'
 import { supportsFederatedSignIn } from './federated-origin.js'
@@ -33,8 +33,8 @@ const storedProvider = v.strictObject({
   emailAttribute: v.string(), nameAttribute: v.string().nullable(), claimMapping: federatedRoleMappingSchema, tenantSlug: slugSchema, tenantName: v.string(),
 })
 const noStore = { 'Cache-Control': 'no-store' }
-const proofCookie = createFederatedProofCookie('wf_saml', id => `${base}/${id}/acs`, 'None')
-const portalCookie = createFederatedProofCookie('wf_saml_portal', id => samlPortalPath(id) + '/confirm', 'Lax')
+const proofCookie = createFederatedProofCookie('__Secure-wf_saml', id => `${base}/${id}/acs`, 'None')
+const portalCookie = createFederatedProofCookie('__Secure-wf_saml_portal', id => samlPortalPath(id) + '/confirm', 'Lax')
 const acsFormLimit = 1024 * 1024
 
 interface SamlLoginOptions {
@@ -302,7 +302,7 @@ export function createSamlLoginRoutes({ publicUrl, database, kernel, sessions, t
             reauthentication, subjectDigest(configuration, identity), authenticatedAt,
             tenantNetwork && (tx => tenantNetwork.enforceWithin(tx, tenantId, event.clientIp)))) : null
         if (!credentials) await sessions.recordLoginFailure('saml')
-        return credentials ? signInRedirect(id, reauthenticationDestination, issuedSessionCookies(credentials)) : signInRedirect(id, reauthenticationFailure)
+        return credentials ? signInRedirect(id, reauthenticationDestination, sessionCookies(credentials)) : signInRedirect(id, reauthenticationFailure)
       }
       const session = identity && activeSamlProvider(kernel) === provider ? await issueSession(configuration, identity, event) : null
       const redirect = { tenant: configuration.tenantSlug, returnTo: proof.returnTo }
@@ -312,7 +312,7 @@ export function createSamlLoginRoutes({ publicUrl, database, kernel, sessions, t
       }
       const location = session.mfaPending
         ? `/admin/login?${new URLSearchParams({ ...redirect, challengeId: session.id })}` : proof.returnTo
-      return signInRedirect(id, location, issuedSessionCookies(session))
+      return signInRedirect(id, location, sessionCookies(session))
     },
   }, {
     method: 'post', path: `${base}/{id}/portal`, operationId: 'receiveSamlPortalResponse', summary: 'Receive a portal-initiated SAML response',
@@ -383,7 +383,7 @@ export function createSamlLoginRoutes({ publicUrl, database, kernel, sessions, t
         return portalRedirect(id, '/admin/login?' + new URLSearchParams({ ...details, samlError: '1' }), '', 0)
       }
       const location = session.mfaPending ? '/admin/login?' + new URLSearchParams({ ...details, challengeId: session.id }) : portalHome
-      return portalRedirect(id, location, '', 0, issuedSessionCookies(session))
+      return portalRedirect(id, location, '', 0, sessionCookies(session))
     },
   }]
 }

@@ -4,7 +4,7 @@ import type { IdentitySessions, RateLimitRule, WrongformKernel } from '@wrongfor
 import { jsonBodyRoute } from '../../http/json.js'
 import type { HttpRequest, HttpRoute } from '../../http/route.js'
 import { readSessionCredentials } from '../../http/security.js'
-import { clearedSession, issuedSessionCookies, sessionProof } from './session-http.js'
+import { clearedSession, sessionCookies, sessionProof } from './session-http.js'
 
 const windowMs = 15 * 60_000
 const code = v.string().regex(/^\d{6}$/u)
@@ -49,9 +49,9 @@ async function limitedProof(event: HttpRequest) {
   return proof
 }
 
-function rotatedSession(credentials: Parameters<typeof issuedSessionCookies>[0], payload: unknown) {
+function rotatedSession(credentials: Parameters<typeof sessionCookies>[0], payload: unknown) {
   const headers = new Headers({ 'Cache-Control': 'no-store' })
-  for (const cookie of issuedSessionCookies(credentials)) headers.append('Set-Cookie', cookie)
+  for (const cookie of sessionCookies(credentials)) headers.append('Set-Cookie', cookie)
   return Response.json(payload, { headers })
 }
 

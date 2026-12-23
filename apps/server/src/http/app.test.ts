@@ -123,7 +123,7 @@ describe('system HTTP application', () => {
       request.headers.get('authorization') === 'Bearer fixture-member'
         ? { kind: 'apiKey', id: 'key_fixture', tenantId: 'tnt_fixture', permissions } : null)
     const authenticatePlatform = vi.fn<NonNullable<HttpSecurityOptions['authenticatePlatform']>>(({ request }) =>
-      request.headers.get('cookie') === 'wf_session=fixture-platform'
+      request.headers.get('cookie') === '__Host-wf_session=fixture-platform'
         ? { kind: 'session', id: 'usr_fixture', tenantId: null, csrfToken: 'fixture', permissions } : null)
     const app = createHttpApp({
       version: '0.4.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
@@ -141,7 +141,7 @@ describe('system HTTP application', () => {
       expect(paths[path]).toMatchObject({ get: { 'x-wrongform-authentication': mode } })
       expect((await app.fetch(makeRequest(path))).status).toBe(anonymous)
       expect((await app.fetch(makeRequest(path, { headers: { authorization: 'Bearer fixture-member' } }))).status).toBe(member)
-      expect((await app.fetch(makeRequest(path, { headers: { cookie: 'wf_session=fixture-platform' } }))).status).toBe(administrator)
+      expect((await app.fetch(makeRequest(path, { headers: { cookie: '__Host-wf_session=fixture-platform' } }))).status).toBe(administrator)
     }
     expect(authenticate.mock.calls.map(([{ request }]) => new URL(request.url).pathname)).toEqual([
       ...Array<string>(3).fill('/api/v1/fixture-optional'), ...Array<string>(3).fill('/api/v1/fixture-required'),

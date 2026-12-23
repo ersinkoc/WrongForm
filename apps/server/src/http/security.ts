@@ -27,39 +27,16 @@ export interface HttpSecurityOptions {
 
 const safeMethods = new Set(['GET', 'HEAD', 'OPTIONS'])
 
-export const sessionCookieNames = {
-  host: { session: '__Host-wf_session', csrf: '__Host-wf_csrf' },
-  legacy: { session: 'wf_session', csrf: 'wf_csrf' },
-}
+export const sessionCookieNames = { session: '__Host-wf_session', csrf: '__Host-wf_csrf' }
 
-function uniqueCookie(cookies: readonly string[], name: string): string | undefined {
+export function readUniqueCookie(request: Request, name: string): string | undefined {
   const prefix = `${name}=`
-  const values = cookies.filter(value => value.startsWith(prefix))
+  const values = request.headers.get('cookie')?.split(';').map(value => value.trim()).filter(value => value.startsWith(prefix)) ?? []
   return values.length === 1 ? values[0]?.slice(prefix.length) : undefined
 }
 
-function requestCookies(request: Request): readonly string[] {
-  return request.headers.get('cookie')?.split(';').map(value => value.trim()) ?? []
-}
-
-export function readUniqueCookie(request: Request, name: string): string | undefined {
-  return uniqueCookie(requestCookies(request), name)
-}
-
-function hasCookie(cookies: readonly string[], name: string): boolean {
-  return cookies.some(value => value.startsWith(name + '='))
-}
-
-export function readPreferredCookie(request: Request, preferred: string, legacy: string): string | undefined {
-  const cookies = requestCookies(request)
-  return uniqueCookie(cookies, hasCookie(cookies, preferred) ? preferred : legacy)
-}
-
 export function readSessionCredentials(request: Request) {
-  const cookies = requestCookies(request)
-  const names = hasCookie(cookies, sessionCookieNames.host.session)
-    ? sessionCookieNames.host : sessionCookieNames.legacy
-  return { token: uniqueCookie(cookies, names.session), csrfToken: uniqueCookie(cookies, names.csrf) }
+  return { token: readUniqueCookie(request, sessionCookieNames.session), csrfToken: readUniqueCookie(request, sessionCookieNames.csrf) }
 }
 
 export function checkSessionCsrf(request: Request, identity: HttpIdentity): void {

@@ -225,19 +225,19 @@ test('validates double-submit against the verified session and exempts verified 
       if (request.headers.get('authorization') === 'Bearer verified') {
         return { kind: 'apiKey', id: 'key_fixture', tenantId: 'tenant', permissions }
       }
-      if (request.headers.get('cookie')?.startsWith('wf_session=verified')) {
+      if (request.headers.get('cookie')?.startsWith('__Host-wf_session=verified')) {
         return { kind: 'session', id: 'user_fixture', tenantId: 'tenant', permissions, csrfToken: 'expected-token' }
       }
       return null
     },
   })
   const call = (headers: HeadersInit) => app.fetch(request('/edit', { method: 'POST', headers }))
-  const validCookie = 'wf_session=verified; wf_csrf=expected-token'
+  const validCookie = '__Host-wf_session=verified; __Host-wf_csrf=expected-token'
   for (const headers of [
     { Cookie: validCookie },
     { Cookie: validCookie, 'X-WF-CSRF': 'wrong-token' },
-    { Cookie: 'wf_session=verified; wf_csrf=other', 'X-WF-CSRF': 'other' },
-    { Cookie: validCookie + '; wf_csrf=expected-token', 'X-WF-CSRF': 'expected-token' },
+    { Cookie: '__Host-wf_session=verified; __Host-wf_csrf=other', 'X-WF-CSRF': 'other' },
+    { Cookie: validCookie + '; __Host-wf_csrf=expected-token', 'X-WF-CSRF': 'expected-token' },
     { Cookie: validCookie, Authorization: 'Bearer unverified' },
   ]) {
     const blocked = await call(headers)

@@ -127,10 +127,10 @@ const authenticate: NonNullable<HttpSecurityOptions['authenticate']> = ({ reques
   if (request.headers.get('authorization') === 'Bearer verified') {
     return { kind: 'apiKey', id: 'key-a', tenantId: 'tenant-a', permissions }
   }
-  if (request.headers.get('cookie') === 'wf_session=verified') {
+  if (request.headers.get('cookie') === '__Host-wf_session=verified') {
     return { kind: 'session', id: 'user-a', tenantId: 'tenant-a', permissions, csrfToken: 'expected' }
   }
-  if (request.headers.get('cookie') === 'wf_session=verified-other') {
+  if (request.headers.get('cookie') === '__Host-wf_session=verified-other') {
     return { kind: 'session', id: 'user-b', tenantId: 'tenant-b', permissions, csrfToken: 'other' }
   }
   return null
@@ -180,7 +180,7 @@ test('distinguishes documents from assets and supplies only the authenticated ad
     expect((await fetch('/admin/settings/members', { headers: { Accept: 'text/html;q=0, */*;q=1' } })).status).toBe(404)
     expect(verifyIdentity).not.toHaveBeenCalled()
 
-    const homepage = await fetch('/', { headers: { Cookie: 'wf_session=verified' } })
+    const homepage = await fetch('/', { headers: { Cookie: '__Host-wf_session=verified' } })
     expect(homepage.status).toBe(200)
     expect(homepage.headers.get('content-type')).toContain('text/html')
     expect(homepage.headers.get('cache-control')).toBe('no-store')
@@ -205,7 +205,7 @@ test('distinguishes documents from assets and supplies only the authenticated ad
     expect(kernel.listClientBundles).not.toHaveBeenCalled()
 
     const member = await fetch('/admin/settings/members?tenant=other-tenant', {
-      headers: { Accept: 'text/html;q=0.7', Cookie: 'wf_session=verified' },
+      headers: { Accept: 'text/html;q=0.7', Cookie: '__Host-wf_session=verified' },
     })
     expect(member.status).toBe(200)
     expect(member.headers.get('cache-control')).toBe('no-store')
@@ -220,18 +220,18 @@ test('distinguishes documents from assets and supplies only the authenticated ad
 
     const formEditor = '/admin/forms/frm_00000000000000000000000001/builder'
     const renderEditor = (cookie: string) => fetch(formEditor, { headers: { Accept: 'text/html', Cookie: cookie } })
-    const editorHtml = await (await renderEditor('wf_session=verified')).text()
+    const editorHtml = await (await renderEditor('__Host-wf_session=verified')).text()
     expect(editorHtml).toContain(runtimeModule)
     expect(editorHtml).toContain('data-wf-editor-form="frm_00000000000000000000000001" data-wf-editor-tenant="tenant-a"')
-    const otherEditor = await (await renderEditor('wf_session=verified-other')).text()
+    const otherEditor = await (await renderEditor('__Host-wf_session=verified-other')).text()
     expect(otherEditor).not.toContain(runtimeModule)
     expect(otherEditor).toContain('data-wf-editor-tenant="tenant-b"')
     const anonymousEditor = await (await renderEditor('')).text()
     expect(anonymousEditor).not.toContain(runtimeModule)
     expect(anonymousEditor).not.toContain('data-wf-editor-form')
     const renderLibrary = (cookie: string) => fetch('/admin/forms', { headers: { Accept: 'text/html', Cookie: cookie } })
-    expect(await (await renderLibrary('wf_session=verified')).text()).toContain(runtimeModule)
-    expect(await (await renderLibrary('wf_session=verified-other')).text()).not.toContain(runtimeModule)
+    expect(await (await renderLibrary('__Host-wf_session=verified')).text()).toContain(runtimeModule)
+    expect(await (await renderLibrary('__Host-wf_session=verified-other')).text()).not.toContain(runtimeModule)
     await writeFile(join(dist, 'index.html'), `<script type="module" src="/admin/assets/main.js"></script>${marker}`)
     await expect(loadAdminSpa(dist, pluginAssets)).rejects.toMatchObject({ code: 'http.invalid_admin_spa' })
   } finally {
@@ -279,7 +279,7 @@ test('loads the built admin application and verified modules from a deep Chromiu
       const browser = await chromium.launch()
       try {
         const page = await browser.newPage()
-        await page.context().addCookies([{ name: 'wf_session', value: 'verified', url: base }])
+        await page.context().addCookies([{ name: '__Host-wf_session', value: 'verified', domain: new URL(base).hostname, path: '/', secure: true }])
         const errors: string[] = []
         page.on('pageerror', error => errors.push(error.message))
         const response = await page.goto(`${base}/admin/forms/frm_00000000000000000000000001/builder?tenant=tenant-b`)

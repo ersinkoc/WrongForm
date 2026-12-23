@@ -191,7 +191,10 @@ export async function withCompanyInstallation<Result>(run: (fixture: {
 
     async function fixture(organization: string, tenant: string, placement: 'shared' | 'assigned', seedForm?: string) {
       const { token, csrfToken } = issueSession(organization)
-      const browserCookies = [{ name: 'wf_session', value: token, url: origin.origin }, { name: 'wf_csrf', value: csrfToken, url: origin.origin }]
+      const browserCookies = [
+        { name: '__Host-wf_session', value: token, domain: origin.hostname, path: '/', secure: true },
+        { name: '__Host-wf_csrf', value: csrfToken, domain: origin.hostname, path: '/', secure: true },
+      ]
       const clientOptions: WrongformClientOptions = { baseUrl: origin.origin, tenantId: organization, csrfToken: () => csrfToken, fetch(input, options) {
         const headers = new Headers(options?.headers)
         headers.set('origin', origin.origin)
@@ -227,7 +230,7 @@ export async function withCompanyInstallation<Result>(run: (fixture: {
 
     const general = issueSession()
     const create = await fetch(new URL('/api/platform/v1/tenants', origin), {
-      method: 'POST', headers: { Origin: origin.origin, Connection: 'close', Cookie: `wf_session=${general.token}; wf_csrf=${general.csrfToken}`,
+      method: 'POST', headers: { Origin: origin.origin, Connection: 'close', Cookie: `__Host-wf_session=${general.token}; __Host-wf_csrf=${general.csrfToken}`,
         'X-WF-CSRF': general.csrfToken, 'Content-Type': 'application/json' },
       body: JSON.stringify({ slug: assignedSlug, name: 'Assigned company fixture', planId: 'demo-team', ownerUserId: userId }),
     })

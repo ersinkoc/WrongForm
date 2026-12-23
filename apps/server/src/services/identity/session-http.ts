@@ -43,23 +43,11 @@ export function createPlatformAuthenticator({ sessions }: Pick<SessionAuthentica
 
 type SessionCredentials = Pick<IssuedAdminSession, 'token' | 'csrfToken'>
 
-function serializeSessionCookies({ token, csrfToken }: SessionCredentials, names: typeof sessionCookieNames.host): readonly [string, string] {
+export function sessionCookies({ token, csrfToken }: SessionCredentials): readonly [string, string] {
   return [
-    `${names.session}=${encodeURIComponent(token)}; Path=/; Secure; HttpOnly; SameSite=Lax`,
-    `${names.csrf}=${encodeURIComponent(csrfToken)}; Path=/; Secure; SameSite=Lax`,
+    `${sessionCookieNames.session}=${encodeURIComponent(token)}; Path=/; Secure; HttpOnly; SameSite=Lax`,
+    `${sessionCookieNames.csrf}=${encodeURIComponent(csrfToken)}; Path=/; Secure; SameSite=Lax`,
   ]
-}
-
-export function sessionCookies(credentials: SessionCredentials): readonly [string, string] {
-  return serializeSessionCookies(credentials, sessionCookieNames.host)
-}
-
-function expiredCookies(names: typeof sessionCookieNames.host): readonly string[] {
-  return serializeSessionCookies({ token: '', csrfToken: '' }, names).map(cookie => `${cookie}; Max-Age=0`)
-}
-
-export function issuedSessionCookies(credentials: SessionCredentials): readonly string[] {
-  return [...sessionCookies(credentials), ...expiredCookies(sessionCookieNames.legacy)]
 }
 
 export const primarySignInResult = v.union([
@@ -69,15 +57,13 @@ export const primarySignInResult = v.union([
 
 export function primarySignInResponse(session: IssuedAdminSession): Response {
   const headers = new Headers({ 'Cache-Control': 'no-store' })
-  for (const cookie of issuedSessionCookies(session)) headers.append('Set-Cookie', cookie)
+  for (const cookie of sessionCookies(session)) headers.append('Set-Cookie', cookie)
   return Response.json(session.mfaPending ? { mfaRequired: true, challengeId: session.id } : { mfaRequired: false }, { headers })
 }
 
 export function clearedSession() {
   const headers = new Headers({ 'Cache-Control': 'no-store' })
-  for (const names of Object.values(sessionCookieNames)) {
-    for (const cookie of expiredCookies(names)) headers.append('Set-Cookie', cookie)
-  }
+  for (const cookie of sessionCookies({ token: '', csrfToken: '' })) headers.append('Set-Cookie', `${cookie}; Max-Age=0`)
   return new Response(null, { status: 204, headers })
 }
 

@@ -2187,7 +2187,7 @@
   "builder.explainUnnamed": "Adsız alan",
   "builder.explainRow": "{label} · Satır {row}",
   "builder.previewScenarios": "Test verileri",
-  "builder.previewScenariosDescription": "Örnek cevapları bu tarayıcıya kaydet. Hassas alanlar, hesaplanan cevaplar ve ekler kayda alınmaz.",
+  "builder.previewScenariosDescription": "Örnek cevapları çıkış yapana kadar bu tarayıcıda sakla. Hassas alanlar, hesaplanan cevaplar ve ekler kayda alınmaz.",
   "builder.emptyScenarios": "Kayıtlı senaryo yok",
   "builder.previewScenarioName": "Senaryo adı",
   "builder.saveScenario": "Mevcut cevapları kaydet",

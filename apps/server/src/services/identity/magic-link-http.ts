@@ -5,7 +5,7 @@ import { invalidFormResponse, readFormPayload, readSameOriginForm, uniqueFormFie
 import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
 import type { HttpParameter, HttpRequest, HttpRoute } from '../../http/route.js'
 import { readUniqueCookie } from '../../http/security.js'
-import { issuedSessionCookies } from './session-http.js'
+import { sessionCookies } from './session-http.js'
 
 const basePath = '/api/v1/auth/magic-link'
 const confirmationCookie = '__Host-wf_magic_confirm'
@@ -152,7 +152,7 @@ export function createMagicLinkRoutes(kernel: Pick<WrongformKernel, 'plugins' | 
     const challenge = new URLSearchParams({ challengeId: session.id, ...(returnTo !== '/admin/' && { returnTo }) })
     const location = session.mfaPending ? `/admin/login?${challenge}` : returnTo
     const headers = new Headers({ ...noStore, Location: location })
-    for (const cookie of issuedSessionCookies(session)) headers.append('Set-Cookie', cookie)
+    for (const cookie of sessionCookies(session)) headers.append('Set-Cookie', cookie)
     headers.append('Set-Cookie', `${confirmationCookie}=; Max-Age=0; ${cookieFlags}`)
     return new Response(null, { status: 303, headers })
   }

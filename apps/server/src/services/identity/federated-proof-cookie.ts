@@ -1,14 +1,10 @@
-import { readPreferredCookie } from '../../http/security.js'
+import { readUniqueCookie } from '../../http/security.js'
 
-export function createFederatedProofCookie(legacyName: string, callbackPath: (id: string) => string, sameSite: 'Lax' | 'None') {
-  const name = `__Secure-${legacyName}`
+export function createFederatedProofCookie(name: `__Secure-${string}`, callbackPath: (id: string) => string, sameSite: 'Lax' | 'None') {
   return {
-    read: (request: Request) => readPreferredCookie(request, name, legacyName),
+    read: (request: Request) => readUniqueCookie(request, name),
     write(headers: Headers, providerId: string, value: string, maxAge: number) {
-      const path = callbackPath(providerId)
-      const flags = `Secure; HttpOnly; SameSite=${sameSite}`
-      headers.append('Set-Cookie', `${name}=${value}; Path=${path}; Max-Age=${maxAge}; ${flags}`)
-      headers.append('Set-Cookie', `${legacyName}=; Path=${path}; Max-Age=0; ${flags}`)
+      headers.append('Set-Cookie', `${name}=${value}; Path=${callbackPath(providerId)}; Max-Age=${maxAge}; Secure; HttpOnly; SameSite=${sameSite}`)
     },
   }
 }

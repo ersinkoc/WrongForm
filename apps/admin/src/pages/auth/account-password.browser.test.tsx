@@ -32,7 +32,7 @@ function renderSecurity(account: typeof fetch, onSessionRead?: () => void, readT
 test('changes a local password from account security with keyboard access and clear feedback', async () => {
   await page.viewport(390, 844)
   const token = 'k'.repeat(43)
-  document.cookie = `wf_csrf=${token}; path=/`
+  document.cookie = `__Host-wf_csrf=${token}; path=/; Secure`
   const previous = 'Fixture current password'
   const contextual = 'fixture-user@example.test'
   const common = 'qwertyuiopasdfghjkl'
@@ -108,7 +108,7 @@ test('changes a local password from account security with keyboard access and cl
     await expect.element(replacement).toHaveValue('')
     await userEvent.keyboard('{Escape}')
     await expect.element(dialog).not.toBeInTheDocument()
-  } finally { cleanup(); document.cookie = 'wf_csrf=; Max-Age=0; path=/' }
+  } finally { cleanup(); document.cookie = '__Host-wf_csrf=; Max-Age=0; path=/; Secure' }
 })
 
 test('keeps entered passwords and focus when authenticator enrollment becomes available', async () => {

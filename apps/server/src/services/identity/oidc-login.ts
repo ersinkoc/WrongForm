@@ -7,7 +7,7 @@ import { requireDocumentNavigation } from '../../http/navigation-context.js'
 import type { HttpRequest, HttpRoute } from '../../http/route.js'
 import { associateOidcAccount, oidcAccountSubject } from './oidc-account.js'
 import { applyFederatedMembership } from './federated-membership.js'
-import { issuedSessionCookies, sessionProof } from './session-http.js'
+import { sessionCookies, sessionProof } from './session-http.js'
 import type { TenantNetworkPolicy } from './tenant-network.js'
 import { supportsFederatedSignIn } from './federated-origin.js'
 import { createFederatedProofCookie } from './federated-proof-cookie.js'
@@ -26,7 +26,7 @@ const configRow = v.strictObject({
   providerRevision: v.string(), claimMapping: federatedRoleMappingSchema, tenantSlug: slugSchema,
 })
 const noStore = { 'Cache-Control': 'no-store' }
-const proofCookie = createFederatedProofCookie('wf_oidc', id => `${base}/${id}/callback`, 'Lax')
+const proofCookie = createFederatedProofCookie('__Secure-wf_oidc', id => `${base}/${id}/callback`, 'Lax')
 const providerName = 'auth-oidc/oidc'
 
 interface OidcLoginOptions {
@@ -197,7 +197,7 @@ export function createOidcLoginRoutes({ publicUrl, database, kernel, secretKeys,
             reauthentication.proof, oidcAccountSubject(binding, client, identity), authenticatedAt,
             tenantNetwork && (tx => tenantNetwork.enforceWithin(tx, tenantId, event.clientIp)))) : null
         if (!credentials) await sessions.recordLoginFailure('oidc')
-        return credentials ? signInRedirect(id, reauthenticationDestination, issuedSessionCookies(credentials)) : signInRedirect(id, reauthenticationFailure)
+        return credentials ? signInRedirect(id, reauthenticationDestination, sessionCookies(credentials)) : signInRedirect(id, reauthenticationFailure)
       }
       const context = kernel.requests.require()
       const session = identity && outbox && activeOidcProvider(kernel) === provider
@@ -217,7 +217,7 @@ export function createOidcLoginRoutes({ publicUrl, database, kernel, secretKeys,
       }
       const location = session.mfaPending
         ? `/admin/login?${new URLSearchParams({ tenant: tenantSlug, returnTo: proof.returnTo, challengeId: session.id })}` : proof.returnTo
-      return signInRedirect(id, location, issuedSessionCookies(session))
+      return signInRedirect(id, location, sessionCookies(session))
     },
   }]
 }
