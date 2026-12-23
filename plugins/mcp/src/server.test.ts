@@ -75,3 +75,19 @@ test('advertises valid JSON Schema 2020-12 tuples in response query tools', asyn
   expect(catalogue.match(/"prefixItems":/gu)).toHaveLength(2)
   expect(catalogue).toContain('"minItems":2,"maxItems":2')
 })
+
+test('queues an export only with an exact form, format and replay key', async () => {
+  const exportSubmissions = vi.fn(async () => ({ id: 'exp_fixture', status: 'queued' as const }))
+  const input = { formId: 'frm_' + '0'.repeat(26), format: 'csv', idempotencyKey: 'weekly' }
+  const send = async (value: object, services: object = { exportSubmissions }) => (await handleMcp(new Headers({ accept }), {
+    readPayload: async () => ({ ok: true, value: { jsonrpc: '2.0', id: 1, method: 'tools/call',
+      params: { name: 'export_submissions', arguments: value } } }), ...services,
+  })).json()
+  expect(await send(input)).toMatchObject({ result: { structuredContent: { id: 'exp_fixture', status: 'queued' } } })
+  expect(exportSubmissions).toHaveBeenCalledExactlyOnceWith(input)
+  for (const value of [{ ...input, format: 'pdf' }, { ...input, filter: {} }, { formId: input.formId, format: 'csv' }]) {
+    expect(await send(value)).toMatchObject({ error: { code: -32602, message: 'Invalid export_submissions arguments' } })
+  }
+  expect(await send(input, {})).toMatchObject({ error: { message: 'Unknown tool' } })
+  expect(exportSubmissions).toHaveBeenCalledOnce()
+})

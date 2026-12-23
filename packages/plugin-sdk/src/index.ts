@@ -30,6 +30,6 @@ export { workflowTaskDecisionSchema as mcpTaskDecisionSchema, workflowTaskFilter
   workflowTaskIdSchema as mcpTaskIdSchema } from '@wrongform/schema'
 export { querySchema as mcpSubmissionQuerySchema } from '@wrongform/schema/query'
 export { aggregateQuerySchema as mcpSubmissionAggregateSchema } from '@wrongform/schema'
-export { createSubmissionNoteSchema as mcpSubmissionNoteSchema, documentTemplateIdSchema as mcpDocumentTemplateIdSchema, patchSubmissionMetadataSchema as mcpSubmissionMetadataSchema } from '@wrongform/schema/inbox'
+export { createSubmissionNoteSchema as mcpSubmissionNoteSchema, documentTemplateIdSchema as mcpDocumentTemplateIdSchema, exportFormatSchema as mcpExportFormatSchema, patchSubmissionMetadataSchema as mcpSubmissionMetadataSchema } from '@wrongform/schema/inbox'
 
 export { normalizeJsonSchema } from '@wrongform/schema'

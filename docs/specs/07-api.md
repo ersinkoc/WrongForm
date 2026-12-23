@@ -34,6 +34,10 @@ OIDC oturumunda `/api/v1/me` yalnız giriş yapılan kuruluşun üyeliğini dön
 
 `generate_document` bir `submissionId`, isteğe bağlı `templateId` ve `idempotencyKey` alır. `submissions:read`, `documents:read` ve `documents:generate` gerekir. REST ile ortak hız sınırı ve tekrar kaydı kullanılır. Sonuç `{ id, status: "queued" }` olur ve iş durumu mevcut `GET /api/v1/document-jobs/:id` ucundan izlenir. Bkz. [ADR 1389](../adr/1389-mcp-response-pdf-jobs.md).
 
+`export_submissions` bir `formId`, `format` (`csv`, `json`, `xlsx`, `zip`) ve `idempotencyKey` alır, formun bütün yanıtları için özel dışa aktarma işini sıralar. `submissions:read` ve `submissions:export` gerekir. REST ile ortak hız sınırı ve tekrar kaydı kullanılır. Sonuç `{ id, status: "queued" }` olur. Durum ve dosya `GET /api/v1/exports/:id` uçlarından aynı anahtarla okunur. Bkz. [ADR 1675](../adr/1675-name-mcp-calls-and-queue-exports.md).
+
+Her kimliği doğrulanmış MCP isteği `mcp.request` olarak denetim kaydına yazılır. Kayıt yöntemi, araç adını ve varsa form, yanıt, görev veya çalışma alanı kimliğini içerir. Tanınmayan adlar `unknown` olur ve istemci metni kayda girmez.
+
 `list_my_tasks` isteğe bağlı `status`, `formId` ve `deadline` filtreleri alır. `complete_task`, `taskId`, `decision` ve isteğe bağlı `comment` ile bir üye görevini tamamlar. İki araç da güncel `submissions:read`, anahtarı oluşturan üyenin aynı kuruluştaki etkin oturum çerezleri ve `X-WF-CSRF` ister. Bkz. [ADR 1390](../adr/1390-mcp-member-workflow-tasks.md).
 
 ## 2. Ortak kurallar

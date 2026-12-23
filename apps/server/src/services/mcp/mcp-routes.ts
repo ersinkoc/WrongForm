@@ -3,8 +3,10 @@ import type { McpFormListInput, McpTransport, TenantContentRouter, WrongformKern
 import { readJsonPayload } from '../../http/json.js'
 import type { HttpRequest, HttpRoute } from '../../http/route.js'
 import { createDocumentRenderRequest, documentRenderRateLimit } from '../documents/render-routes.js'
+import { createResponseExportRequest, responseExportRateLimit } from '../exports/export-request.js'
 import { withFormScope } from '../forms/form-access.js'
 import { createFormList, createFormWorkspaceList } from '../forms/form-routes.js'
+import { describeMcpCall } from './audit.js'
 import { createMcpFormAuthoring, mcpToolOutcome } from './form-authoring.js'
 import type { McpAuthoringOptions } from './form-authoring.js'
 import { createMcpFormEdits } from './form-edits.js'
@@ -40,6 +42,8 @@ export function createMcpRoutes(kernel: McpHost, transport: () => McpTransport |
   const queueDocument = options.documentStorageAvailable && (!content || writable)
     ? createDocumentRenderRequest({ kernel, storageAvailable: true, pdfWorkerRendering: options.pdfWorkerRendering === true,
       ...(writable && { content: writable }) }) : undefined
+  const queueExport = options.documentStorageAvailable && (!content || writable)
+    ? createResponseExportRequest(kernel, true, writable) : undefined
   const authoring = !content || writable ? createMcpFormAuthoring(kernel, writable, options) : undefined
   const edits = authoring && options.draftReviewKey && createMcpFormEdits(kernel, options.draftReviewKey, writable)
 
@@ -53,17 +57,20 @@ export function createMcpRoutes(kernel: McpHost, transport: () => McpTransport |
     if (!handle) throw new WfError('http.not_found', 'The requested route was not found')
     const member = request.method === 'POST' && options.workflow
       ? await readMcpWorkflowMember(request, options.workflow.authenticateMember) : undefined
+    // Read the body first so that the audit record can name the call. A failed read is audited and then reported.
+    const payload = request.method === 'POST' ? readJsonPayload(request, 64 * 1024) : undefined
+    const { data, subject } = describeMcpCall(await payload?.catch(() => undefined))
     const authorized = await withScope(async (tx, scope) => {
       if (!(await kernel.enabledTenantPlugins(scope.tenantId, tx)).has('mcp')) {
         throw new WfError('http.not_found', 'The requested route was not found')
       }
       await appendAudit(tx, {
         tenantId: scope.tenantId, actor: { type: 'apiKey', id: scope.actor.id }, action: 'mcp.request',
-        subject: { type: 'tenant', id: scope.tenantId }, data: { via: 'mcp' }, occurredAt: scope.now.toISOString(),
+        subject: subject ?? { type: 'tenant', id: scope.tenantId }, data, occurredAt: scope.now.toISOString(),
       })
       return { permissions: scope.permissions, ...(member && await isMcpWorkflowMember(tx, scope, member) && { member }) }
     })
-    return { handle, ...authorized }
+    return { handle, payload, ...authorized }
   }
 
   return [{
@@ -76,7 +83,7 @@ export function createMcpRoutes(kernel: McpHost, transport: () => McpTransport |
     },
     async handler(event) {
       const { request } = event
-      const { handle, permissions, member } = await authorize(event)
+      const { handle, payload, permissions, member } = await authorize(event)
       const protocolHeaders = new Headers()
       for (const name of ['accept', 'mcp-protocol-version', 'mcp-method', 'mcp-name']) {
         const value = request.headers.get(name)
@@ -84,7 +91,7 @@ export function createMcpRoutes(kernel: McpHost, transport: () => McpTransport |
       }
       return handle(protocolHeaders, {
         async readPayload() {
-          try { return { ok: true, value: await readJsonPayload(request, 64 * 1024) } }
+          try { return { ok: true, value: await payload } }
           catch (error) {
             if (error instanceof WfError && error.code === 'http.invalid_json') return { ok: false }
             throw error
@@ -119,6 +126,13 @@ export function createMcpRoutes(kernel: McpHost, transport: () => McpTransport |
             const rule = documentRenderRateLimit(kernel.requests.require())
             if (rule) await event.consumeRateLimit(rule)
             return queueDocument(input.submissionId, input.idempotencyKey, input.templateId)
+          }),
+        }),
+        ...(queueExport && can(permissions, 'submissions:read') && can(permissions, 'submissions:export') && {
+          exportSubmissions: ({ formId, format, idempotencyKey }) => mcpToolOutcome(async () => {
+            const rule = responseExportRateLimit(kernel.requests.require())
+            if (rule) await event.consumeRateLimit(rule)
+            return queueExport(formId, { format }, idempotencyKey)
           }),
         }),
       })

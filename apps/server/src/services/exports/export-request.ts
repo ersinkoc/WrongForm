@@ -1,8 +1,12 @@
 import { newId, WfError } from '@wrongform/kernel'
-import type { OutboxTransaction, SqlExecutor, WrongformKernel } from '@wrongform/kernel'
+import type { OutboxTransaction, RateLimitRule, RequestContext, SqlExecutor, TenantContentRouter, WrongformKernel } from '@wrongform/kernel'
+import { responseExportAcceptedSchema } from '@wrongform/builder-core/query'
 import type { ExportFormat, ResponseExportRequest } from '@wrongform/builder-core/query'
+import { canonicalJsonHash } from '../canonical-json.js'
+import { requireFormPermission, requireFormWorkspace, withFormScope } from '../forms/form-access.js'
 import type { FormScope } from '../forms/form-access.js'
-import type { loadForm } from '../forms/form-records.js'
+import { loadForm } from '../forms/form-records.js'
+import { replayCreation } from '../tenancy/creation-requests.js'
 import { effectivePluginInstallations } from '../plugins/effective-installations.js'
 import { readLatestSubmissionNumber } from '../submissions/response-notices.js'
 import { resolveExportFormat } from './render-output.js'
@@ -39,4 +43,32 @@ export async function enqueueResponseExport(tx: OutboxTransaction, plan: Plan, {
   `, [id, tenantId, formId, versionId, format, locale, JSON.stringify(query), latestNumber, actor.id, actor.kind, now])
   await tx.emit('core.export_requested', {}, { subject: { type: 'export', id } })
   return { id, status: 'queued' as const }
+}
+
+export async function authorizeExportForm(tx: SqlExecutor, scope: FormScope, formId: string, authority: SqlExecutor, lock = false) {
+  const form = await loadForm(tx, scope, formId, 'submissions:read', false, authority)
+  if (tx === authority) requireFormPermission(scope, 'submissions:export', form.workspaceId)
+  else await requireFormWorkspace(authority, scope, 'submissions:export', form.workspaceId, lock)
+  return form
+}
+
+/** REST and MCP requests share one budget for each requester. */
+export function responseExportRateLimit({ tenantId, actor }: Pick<RequestContext, 'tenantId' | 'actor'>): RateLimitRule | null {
+  return tenantId && actor
+    ? { namespace: 'response-export-create', subject: `${tenantId}:${actor.kind}:${actor.id}`, limit: 12, windowMs: 600_000 } : null
+}
+
+export function createResponseExportRequest(kernel: RequestKernel & Pick<WrongformKernel, 'events' | 'requests'>, storageAvailable: boolean,
+  content?: Pick<TenantContentRouter, 'write'>) {
+  const withScope = withFormScope(kernel, content)
+  return (formId: string, { format, transformer, ...query }: ResponseExportRequest, idempotencyKey: string | null) =>
+    withScope(async (tx, scope, authority) => {
+      const { tenantId, actor, locale, now } = scope
+      const form = await authorizeExportForm(tx, scope, formId, authority, true)
+      return replayCreation(tx, { tenantId, actorId: actor.id, operation: 'export.create' }, idempotencyKey,
+        [formId, canonicalJsonHash({ format, query, ...(transformer && { transformer }) })], responseExportAcceptedSchema, async () => {
+          const plan = await planResponseExport(tx, kernel, tenantId, form, locale, format, query, storageAvailable, transformer, authority)
+          return enqueueResponseExport(tx, plan, { actor, locale, now })
+        })
+    })
 }

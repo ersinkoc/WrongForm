@@ -117,6 +117,13 @@ export const authorizationCases = [
     operations: ['callMcp'],
   },
   {
+    id: 'mcp-export-queue-contract',
+    file: 'packages/postgres/src/mcp.integration.test.ts',
+    title: 'queues authorized MCP exports with the REST replay record and rate limit',
+    scenario: 'Live export scope, requester-only status, form isolation, and shared REST replay and rate limit.',
+    operations: ['callMcp'],
+  },
+  {
     id: 'mcp-workflow-member-contract',
     file: 'packages/postgres/src/mcp.integration.test.ts',
     title: 'requires the MCP key creator’s member session to decide an assigned workflow task',

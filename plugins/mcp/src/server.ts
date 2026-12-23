@@ -1,5 +1,5 @@
 import { v } from '@oxog/vld'
-import { defineServer, mcpDocumentTemplateIdSchema, mcpSubmissionAggregateSchema, mcpSubmissionMetadataSchema, mcpSubmissionNoteSchema, mcpSubmissionQuerySchema, mcpTaskDecisionSchema, mcpTaskFiltersSchema, mcpTaskIdSchema, normalizeJsonSchema } from '@wrongform/plugin-sdk'
+import { defineServer, mcpDocumentTemplateIdSchema, mcpExportFormatSchema, mcpSubmissionAggregateSchema, mcpSubmissionMetadataSchema, mcpSubmissionNoteSchema, mcpSubmissionQuerySchema, mcpTaskDecisionSchema, mcpTaskFiltersSchema, mcpTaskIdSchema, normalizeJsonSchema } from '@wrongform/plugin-sdk'
 import type { McpRequestServices, McpTransport } from '@wrongform/plugin-sdk'
 
 const current = '2026-07-28'
@@ -89,6 +89,11 @@ const aggregateArguments = v.strictObject({ formId: formIdSchema, query: mcpSubm
 const generateDocumentTool = {
   name: 'generate_document', description: 'Queue a private PDF for a response using its default or a selected template.',
   inputSchema: normalizeJsonSchema(generateDocumentArguments.toJSONSchema()), annotations: { idempotentHint: true },
+}
+const exportSubmissionsArguments = v.strictObject({ formId: formIdSchema, format: mcpExportFormatSchema, idempotencyKey })
+const exportSubmissionsTool = {
+  name: 'export_submissions', description: 'Queue a private export file of every response to a form. Returns the job ID, not the file.',
+  inputSchema: normalizeJsonSchema(exportSubmissionsArguments.toJSONSchema()), annotations: { idempotentHint: true },
 }
 const querySubmissionsTool = {
   name: 'query_submissions', description: 'List responses with an optional filter, sort, preview columns, and page cursor.',
@@ -203,6 +208,11 @@ async function callTool(params: v.infer<typeof paramsSchema> | undefined, servic
     if (!parsed.success) return fault(id, -32602, 'Invalid generate_document arguments', 200)
     const { templateId, ...input } = parsed.data
     return toolOutcome(id, { ...await services.generateDocument({ ...input, ...(templateId !== undefined && { templateId }) }) }, modern)
+  }
+  if (params?.name === exportSubmissionsTool.name && services.exportSubmissions) {
+    const parsed = exportSubmissionsArguments.safeParse(params.arguments)
+    if (!parsed.success) return fault(id, -32602, 'Invalid export_submissions arguments', 200)
+    return toolOutcome(id, { ...await services.exportSubmissions(parsed.data) }, modern)
   }
   if (params?.name === updateSubmissionTool.name && services.updateSubmission) {
     const parsed = submissionUpdateArguments.safeParse(params.arguments)
@@ -361,6 +371,7 @@ export const handleMcp: McpTransport = async (headers, services) => {
         ...(services.applyFormChanges ? [applyFormChangesTool] : []),
         ...(services.completeTask ? [completeTaskTool] : []),
         ...(services.createForm ? [createFormTool] : []),
+        ...(services.exportSubmissions ? [exportSubmissionsTool] : []),
         ...(services.generateDocument ? [generateDocumentTool] : []),
         ...(services.getForm ? [getFormTool] : []),
         ...(services.getSubmission ? [getSubmissionTool] : []),

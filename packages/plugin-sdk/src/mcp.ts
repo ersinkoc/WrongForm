@@ -1,5 +1,5 @@
 import type { AggregateQuery, FormSchema, FormSchemaDiff, FormValues, WorkflowTaskDecision, WorkflowTaskFilters } from '@wrongform/schema'
-import type { PatchSubmissionMetadata, SubmissionListItem, SubmissionMetadata, SubmissionNoteReceipt, SubmissionSummary, SubmissionsPage } from '@wrongform/schema/inbox'
+import type { ExportFormat, PatchSubmissionMetadata, SubmissionListItem, SubmissionMetadata, SubmissionNoteReceipt, SubmissionSummary, SubmissionsPage } from '@wrongform/schema/inbox'
 import type { Query } from '@wrongform/schema/query'
 
 export interface McpFormListInput {
@@ -53,6 +53,7 @@ export interface McpRequestServices {
   readonly listMyTasks?: (input: WorkflowTaskFilters) => Promise<McpToolOutcome<McpWorkflowTaskList>>
   readonly completeTask?: (input: McpWorkflowTaskDecision) => Promise<McpToolOutcome<McpWorkflowTaskCompleted>>
   readonly generateDocument?: (input: McpDocumentGenerationInput) => Promise<McpToolOutcome<McpDocumentQueued>>
+  readonly exportSubmissions?: (input: McpSubmissionExportInput) => Promise<McpToolOutcome<McpSubmissionExportQueued>>
   readonly aggregateSubmissions?: (input: McpSubmissionAggregateInput) => Promise<McpToolOutcome<McpSubmissionAggregate>>
 }
 
@@ -175,6 +176,17 @@ export interface McpDocumentGenerationInput {
 }
 
 export interface McpDocumentQueued {
+  readonly id: string
+  readonly status: 'queued'
+}
+
+export interface McpSubmissionExportInput {
+  readonly formId: string
+  readonly format: ExportFormat
+  readonly idempotencyKey: string
+}
+
+export interface McpSubmissionExportQueued {
   readonly id: string
   readonly status: 'queued'
 }

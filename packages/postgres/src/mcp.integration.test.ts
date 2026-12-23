@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createApiKeyToken, createIdentitySessions, createRateLimiter, createWrongformKernel, emptySchema, newId, ResponseKeyRing, runCoreMigrations, TenantResponseKeyStore } from '@wrongform/kernel'
 import type { DatabasePool, FormSubmissionGuard, TenantContentRouter } from '@wrongform/kernel'
-import { createDocumentRenderRoutes, createHttpApp, createMcpRoutes, createProtectedResponseValues, createRespondentStartRoute, createRespondentSubmitRoute, createSessionAuthenticator, createTenantAuthenticator, sessionCookies } from '@wrongform/server'
+import { createDocumentRenderRoutes, createHttpApp, createLocalStorage, createMcpRoutes, createProtectedResponseValues, createRespondentStartRoute, createRespondentSubmitRoute, createResponseExportRoutes, createSessionAuthenticator, createTenantAuthenticator, sessionCookies } from '@wrongform/server'
 import { expect, test, vi } from 'vitest'
 import { seedRealtimeFormRows } from './draft-realtime-test-fixture.js'
 import { identityDatabase } from './identity-test-fixture.js'
@@ -121,9 +121,22 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('limits MCP form discov
         await pool.query("UPDATE core.roles SET permissions = array_remove(permissions,'forms:read') WHERE tenant_id = $1 AND id = $2", [tenantId, roleId])
         expect(await (await post(call({}))).json()).toMatchObject({ error: { code: -32602 } })
         expect(await callRpc(readResource(formId, '/schema'))).toMatchObject({ error: { code: -32002 } })
-        expect(await pool.query("SELECT actor,data FROM core.audit_log WHERE tenant_id = $1 AND action = 'mcp.request' ORDER BY seq", [tenantId]))
-          .toEqual(expect.arrayContaining([{ actor: { type: 'apiKey', id: reader.id }, data: { via: 'mcp' } },
-            { actor: { type: 'apiKey', id: limited.id }, data: { via: 'mcp' } }]))
+        const malformed = await app.fetch(new Request(path, { method: 'POST', headers: {
+          accept, 'content-type': 'application/json', authorization: `Bearer ${reader.token}` }, body: '{' }))
+        expect(malformed.status).toBe(400)
+        const oversized = await post({ ...listTools, params: { cursor: 'x'.repeat(70_000) } })
+        expect(oversized.status).toBe(413)
+        const recorded = await pool.query(`SELECT actor, data, subject_type AS type, subject_id AS id FROM core.audit_log
+          WHERE tenant_id = $1 AND action = 'mcp.request' ORDER BY seq`, [tenantId])
+        const tenant = { type: 'tenant', id: tenantId }
+        expect(recorded).toEqual(expect.arrayContaining([
+          { actor: { type: 'apiKey', id: reader.id }, data: { via: 'mcp', method: 'tools/call', tool: 'list_forms' }, ...tenant },
+          { actor: { type: 'apiKey', id: reader.id }, data: { via: 'mcp', method: 'tools/call', tool: 'get_form' }, type: 'form', id: formId },
+          { actor: { type: 'apiKey', id: limited.id }, data: { via: 'mcp', method: 'tools/call', tool: 'get_form' }, type: 'form', id: formId },
+          { actor: { type: 'apiKey', id: reader.id }, data: { via: 'mcp', method: 'resources/read' }, type: 'form', id: formId },
+        ]))
+        expect(recorded.slice(-2)).toEqual(Array.from({ length: 2 }, () => (
+          { actor: { type: 'apiKey', id: reader.id }, data: { via: 'mcp', method: 'unknown' }, ...tenant })))
         expect(await pool.query("SELECT data FROM core.audit_log WHERE tenant_id = $1 AND action = 'mcp.request'", [foreign])).toEqual([])
       })
     })
@@ -599,6 +612,62 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('queues authorized MCP 
     }))
   })
 
+test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('queues authorized MCP exports with the REST replay record and rate limit',
+  { timeout: 45_000 }, async () => {
+    await withTestDatabase(async ({ pool }) => {
+      await runCoreMigrations(pool)
+      const { tenantId, formId, roleId, userId } = await seedRealtimeFormRows(pool)
+      await seedSnapshots(pool, tenantId, formId, userId)
+      await seedSubmission(pool, tenantId, formId)
+      const scopes = ['forms:read', 'forms:create', 'forms:edit', 'forms:publish', 'submissions:read', 'submissions:edit', 'submissions:export']
+      await pool.query('UPDATE core.roles SET permissions = $3 WHERE tenant_id = $1 AND id = $2', [tenantId, roleId, scopes])
+      const key = await issueKey(pool, tenantId, userId, scopes)
+      const reader = await issueKey(pool, tenantId, userId, ['submissions:read'])
+      const other = await issueKey(pool, tenantId, userId, scopes)
+      const input = { formId, format: 'csv', idempotencyKey: 'mcp-export' }
+      await withMcpApp(pool, key.token, async ({ callRpc, app }) => {
+        await pool.query("INSERT INTO core.tenant_plugins (tenant_id,plugin_id,enabled) VALUES ($1,'mcp',true)", [tenantId])
+        const tool = (args: object, token?: string) => callRpc(submissionTool('export_submissions', args), token)
+        const rest = (address: string, token = key.token, body?: object) => app.fetch(new Request(new URL(address, origin), {
+          method: body ? 'POST' : 'GET', headers: { authorization: `Bearer ${token}`,
+            ...(body && { 'content-type': 'application/json', 'idempotency-key': input.idempotencyKey }) },
+          ...(body && { body: JSON.stringify(body) }),
+        }))
+        expect(await tool(input, reader.token)).toMatchObject({ error: { code: -32602, message: 'Unknown tool' } })
+        expect(await tool(input)).toMatchObject({ result: { isError: true, structuredContent: { error: 'plugin.unavailable' } } })
+        await pool.query("INSERT INTO core.tenant_plugins (tenant_id,plugin_id,enabled) VALUES ($1,'exports-core',true)", [tenantId])
+        const shape = v.object({ result: v.object({ structuredContent: v.strictObject({ id: v.string(), status: v.literal('queued') }) }) })
+        const job = shape.parse(await tool(input)).result.structuredContent
+        expect(shape.parse(await tool(input)).result.structuredContent).toEqual(job)
+        const collection = '/api/v1/forms/' + formId + '/exports'
+        const direct = await rest(collection, key.token, { format: 'csv' })
+        expect(direct.status).toBe(202)
+        expect(await direct.json()).toEqual(job)
+        expect(await (await rest('/api/v1/exports/' + job.id)).json()).toMatchObject({ id: job.id, status: 'queued', format: 'csv' })
+        expect((await rest('/api/v1/exports/' + job.id, other.token)).status).toBe(404)
+        expect(await tool({ ...input, format: 'json' })).toMatchObject({
+          result: { isError: true, structuredContent: { error: 'conflict.idempotency_key' } } })
+        expect(await tool({ ...input, formId: newId('frm') })).toMatchObject({
+          result: { isError: true, structuredContent: { error: 'forms.not_found' } } })
+        expect(await pool.query(`SELECT id, requested_by, requested_by_kind FROM core.exports WHERE tenant_id = $1`, [tenantId]))
+          .toEqual([{ id: job.id, requested_by: key.id, requested_by_kind: 'apiKey' }])
+        // Six calls reached the shared budget of twelve requests.
+        for (let i = 0; i < 6; i++) expect((await rest(collection, key.token, { format: 'csv' })).status).toBe(202)
+        expect(await tool(input)).toMatchObject({ result: { isError: true, structuredContent: { error: 'rate_limited' } } })
+        expect((await rest(collection, key.token, { format: 'csv' })).status).toBe(429)
+
+        // The audit record keeps its own list of tool names. Every advertised tool must be in it.
+        const toolList = v.object({ result: v.object({ tools: v.array(v.object({ name: v.string() })) }) })
+        const names = toolList.parse(await callRpc({ id: 1, method: 'tools/list' })).result.tools.map(({ name }) => name)
+        expect(names).toHaveLength(12)
+        for (const name of names) await callRpc(submissionTool(name, {}))
+        const audited = await pool.query(`SELECT data->>'tool' AS tool FROM core.audit_log
+          WHERE tenant_id = $1 AND action = 'mcp.request' ORDER BY seq DESC LIMIT $2`, [tenantId, names.length])
+        expect(audited.map(({ tool: name }) => name).reverse()).toEqual(names)
+      }, undefined, { exports: true, draftReviewKey: new Uint8Array(32).fill(27) })
+    })
+  })
+
 test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('requires the MCP key creator’s member session to decide an assigned workflow task',
   { timeout: 45_000 }, async () => {
     await withTestDatabase(async ({ pool: source }) => withTestDatabase(async ({ pool: assigned }) => {
@@ -883,15 +952,18 @@ async function withMcpApp(pool: DatabasePool, key: string, run: (fixture: {
 }) => Promise<void>, content?: Pick<TenantContentRouter, 'read'> & Partial<Pick<TenantContentRouter, 'write'>>,
   options?: Omit<NonNullable<Parameters<typeof createMcpRoutes>[4]>, 'workflow'> & {
     readonly respondents?: boolean
+    readonly exports?: boolean
     readonly workflowInvoke?: NonNullable<NonNullable<Parameters<typeof createMcpRoutes>[4]>['workflow']>['invoke']
   }, fields = false) {
   const directory = await mkdtemp(join(tmpdir(), 'wrongform-mcp-'))
   try {
     await mkdir(join(directory, 'node_modules', '@wrongform'), { recursive: true })
     const documents = options?.documentStorageAvailable === true
+    const files = options?.exports ? { name: 'local', driver: createLocalStorage(join(directory, 'files')) } : undefined
     const plugins = [plugin,
       ...(fields ? [{ id: 'core-fields', package: '@wrongform/plugin-core-fields', version: '0.34.0', trust: 'core' as const }] : []),
       ...(options?.respondents ? [{ id: 'antiabuse', package: '@wrongform/plugin-antiabuse', version: '0.1.0', trust: 'core' as const }] : []),
+      ...(files ? [{ id: 'exports-core', package: '@wrongform/plugin-exports-core', version: '0.2.0', trust: 'core' as const }] : []),
       ...(documents ? [{ id: 'pdf-chromium', package: '@wrongform/plugin-pdf-chromium', version: '0.1.0', trust: 'core' as const }] : []),
     ]
     for (const entry of plugins) {
@@ -924,15 +996,16 @@ async function withMcpApp(pool: DatabasePool, key: string, run: (fixture: {
       const app = createHttpApp({
         version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
         security: { requests: kernel.requests, publicUrl: origin.href, authenticate: createTenantAuthenticator({ database, sessions, resolvePermissions }) },
-        ...((documents || options?.respondents) && { rateLimiter: createRateLimiter(database, { secret: new Uint8Array(32).fill(26) }) }),
+        ...((documents || files || options?.respondents) && { rateLimiter: createRateLimiter(database, { secret: new Uint8Array(32).fill(26) }) }),
         routes: [
           ...respondentRoutes,
           ...createMcpRoutes(kernel, () => {
             const transport = kernel.services.use('mcp.streamable-http')
             return typeof transport === 'function' ? transport as ReturnType<Parameters<typeof createMcpRoutes>[1]> : undefined
-          }, async () => origin, content, { ...options, ...(options?.workflowInvoke && {
+          }, async () => origin, content, { ...options, ...(files && { documentStorageAvailable: true }), ...(options?.workflowInvoke && {
             workflow: { invoke: options.workflowInvoke, authenticateMember: createSessionAuthenticator({ sessions, resolvePermissions }) },
           }) }),
+          ...(files ? createResponseExportRoutes({ kernel, storage: files, masterKey, publicUrl: origin.href }) : []),
           ...(documents && (!content || documentContent)
             ? createDocumentRenderRoutes({ kernel, storageAvailable: true, pdfWorkerRendering: options?.pdfWorkerRendering === true,
               ...(documentContent && { content: documentContent }) }) : []),

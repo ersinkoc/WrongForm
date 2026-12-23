@@ -503,7 +503,7 @@ Yerleşik MCP eklentisinin `mcp.streamable-http` servisi `McpTransport` tipini u
 
 `McpRequestServices.updateSubmission` varsa `submissions:edit` kapsamıyla yanıt üstverisi güncellenir veya ekip notu eklenir. Güncelleme mevcut yanıtın revizyon etiketini, not işlemi ise ek yorum yetkisini ve idempotency anahtarını kullanır.
 
-`McpRequestServices.generateDocument` varsa yetkili API anahtarı PDF işini sıraya alabilir. SDK yayımlanmış şablon kimliği şemasını sağlar. İş sonucunda yalnız kimlik ve sıra durumu bulunur.
+`McpRequestServices.generateDocument` varsa yetkili API anahtarı PDF işini sıraya alabilir. SDK yayımlanmış şablon kimliği şemasını sağlar. İş sonucunda yalnız kimlik ve sıra durumu bulunur. `McpRequestServices.exportSubmissions` aynı biçimde yanıt dışa aktarma işini sıralar ve `mcpExportFormatSchema` geçerli biçimleri tanımlar.
 
 `McpRequestServices.listMyTasks` ve `completeTask` varsa API anahtarı aynı kuruluşta kendi etkin üye oturumuyla eşleşmiştir. Karar işlemi üye kimliğine yazılır. Görev sonuçları yanıt değerlerini ve karar yorumlarını içermez.
 

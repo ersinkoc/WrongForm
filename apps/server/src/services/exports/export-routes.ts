@@ -7,20 +7,18 @@ import type { InstallationKeySource, SqlExecutor, TenantContentRouter, Wrongform
 import { formIdSchema } from '../../api/schemas/forms.js'
 import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
 import type { HttpParameter, HttpRequest, HttpRoute } from '../../http/route.js'
-import { canonicalJsonHash } from '../canonical-json.js'
 import { fileLinkSchema, privateFileHeaders, signedFileParameters } from '../files/private-file-links.js'
 import { privateFileResponse, unavailableFile } from '../files/private-file-response.js'
 import { createSignedFileUrls } from '../files/signed-url.js'
 import { respondentFileIdSchema } from '../files/tus-protocol.js'
 import { uploadStorageFor } from '../files/upload-records.js'
 import type { UploadStorageSelection } from '../files/upload-records.js'
-import { requireFormPermission, requireFormWorkspace, withFormReadScope, withFormScope } from '../forms/form-access.js'
+import { withFormReadScope } from '../forms/form-access.js'
 import type { FormScope } from '../forms/form-access.js'
-import { loadForm } from '../forms/form-records.js'
 import { effectivePluginInstallations } from '../plugins/effective-installations.js'
-import { idempotencyKey, replayCreation } from '../tenancy/creation-requests.js'
+import { idempotencyKey } from '../tenancy/creation-requests.js'
 import { page, pagination, paging } from '../tenancy/pagination.js'
-import { enqueueResponseExport, planResponseExport } from './export-request.js'
+import { authorizeExportForm, createResponseExportRequest, responseExportRateLimit } from './export-request.js'
 import { activeExportTransformers } from '../scripts/export-row-transformer.js'
 
 const formPath = '/api/v1/forms/{id}/exports'
@@ -57,20 +55,13 @@ function readExport(raw: unknown) {
     completedAt: completedAt?.toISOString() ?? null, expiresAt: expiresAt?.toISOString() ?? null })
 }
 
-async function authorizedForm(tx: SqlExecutor, scope: FormScope, formId: string, authority: SqlExecutor, lock = false) {
-  const form = await loadForm(tx, scope, formId, 'submissions:read', false, authority)
-  if (tx === authority) requireFormPermission(scope, 'submissions:export', form.workspaceId)
-  else await requireFormWorkspace(authority, scope, 'submissions:export', form.workspaceId, lock)
-  return form
-}
-
 async function ownedExport(tx: SqlExecutor, scope: FormScope, id: string, authority: SqlExecutor) {
   const [record] = await tx.query(`SELECT ${exportColumns} FROM core.exports e ${joinedFile}
     WHERE e.tenant_id = $1 AND e.id = $2 AND e.requested_by = $3 AND e.requested_by_kind = $4`,
   [scope.tenantId, id, scope.actor.id, scope.actor.kind])
   if (!record) throw new WfError('exports.not_found', 'The export was not found')
   const job = readExport(record)
-  await authorizedForm(tx, scope, job.formId, authority)
+  await authorizeExportForm(tx, scope, job.formId, authority)
   return job
 }
 
@@ -78,7 +69,7 @@ function jobAddress(id: string) { return `/api/v1/exports/${id}` }
 
 export function createResponseExportRoutes({ kernel, storage, masterKey, publicUrl, content }: ExportRouteOptions): readonly HttpRoute[] {
   const withReadScope = withFormReadScope(kernel, content)
-  const withWriteScope = withFormScope(kernel, content)
+  const requestExport = createResponseExportRequest(kernel, storage !== undefined, content)
   const signedFiles = createSignedFileUrls(masterKey, publicUrl)
 
   async function getFile(id: string, expectedTenant: string | null = null) {
@@ -114,23 +105,14 @@ export function createResponseExportRoutes({ kernel, storage, masterKey, publicU
   return [jsonBodyRoute({
     path: formPath, method: 'post', operationId: 'createResponseExport', summary: 'Queue an export of selected form responses',
     authentication: 'required', parameters: [formParameter, idempotencyKey], body: responseExportRequestSchema, maxBodyBytes: 65_536,
-    rateLimit: (_request, { tenantId, actor }) => tenantId && actor
-      ? { namespace: 'response-export-create', subject: `${tenantId}:${actor.kind}:${actor.id}`, limit: 12, windowMs: 600_000 } : null,
+    rateLimit: (_request, context) => responseExportRateLimit(context),
     responses: {
       202: { description: 'Queued export', schema: responseExportAcceptedSchema, headers: { Location: v.string() } },
       429: { description: 'Manual export request budget exhausted', headers: { 'Retry-After': v.string() } },
     },
-  }, async ({ request, params }, { format, transformer, ...query }) => {
+  }, async ({ request, params }, input) => {
     const formId = formIdSchema.parse(params.id)
-    const result = await withWriteScope(async (tx, scope, authority) => {
-      const { tenantId, actor, locale, now } = scope
-      const form = await authorizedForm(tx, scope, formId, authority, true)
-      return replayCreation(tx, { tenantId, actorId: actor.id, operation: 'export.create' }, request.headers.get('idempotency-key'),
-        [formId, canonicalJsonHash({ format, query, ...(transformer && { transformer }) })], responseExportAcceptedSchema, async () => {
-          const plan = await planResponseExport(tx, kernel, tenantId, form, locale, format, query, storage !== undefined, transformer, authority)
-          return enqueueResponseExport(tx, plan, { actor, locale, now })
-        })
-    })
+    const result = await requestExport(formId, input, request.headers.get('idempotency-key'))
     return jsonResponse(result, 202, { ...privateFileHeaders, Location: jobAddress(result.id) })
   }), {
     path: formPath, method: 'get', operationId: 'listFormResponseExports', summary: 'List the requester’s form export history and formats',
@@ -141,7 +123,7 @@ export function createResponseExportRoutes({ kernel, storage, masterKey, publicU
       const collection = `exports/${formId}`
       const { limit, after } = pagination(request, collection, exportIdSchema)
       const result = await withReadScope(async (tx, scope, authority) => {
-        const form = await authorizedForm(tx, scope, formId, authority)
+        const form = await authorizeExportForm(tx, scope, formId, authority)
         const { tenantId, actor } = scope
         const installations = storage && form.currentVersionId ? await effectivePluginInstallations(authority, tenantId) : undefined
         const installed = installations && installations.get('exports-core')
