@@ -511,6 +511,31 @@ test.each([true, false])('requires full residual text selection before native iP
   ])
 })
 
+test('clears a partial iPhone email before retrying when the control reports no selection', async () => {
+  const { page, command, read } = fixture([], true)
+  read.mockImplementation((script, args) => {
+    const element = JSON.stringify(args?.[0])
+    if (args?.[1] === true) {
+      expect(script).toContain('control.selectionStart !== null &&')
+      return Promise.resolve(element.includes('second') ? 1 : 0)
+    }
+    if (script.includes("control.value === ''")) return Promise.resolve(true)
+    if (script.includes('setSelectionRange')) return Promise.resolve(false)
+    const retried = command.mock.calls.some(([route, , body]) =>
+      route === '/element/second/value' && JSON.stringify(body) === JSON.stringify({ text: 'b' }))
+    return Promise.resolve({ matches: retried, length: retried ? 3 : 1, focused: true, connected: true })
+  })
+
+  await expect(page.fill('input', 'a@b', 'E-posta adresi')).resolves.toBeUndefined()
+  expect(command.mock.calls.slice(2)).toEqual([
+    ['/element/second/clear', 'POST', {}],
+    ['/element/second/value', 'POST', { text: '\uE003' }],
+    ['/element/second/value', 'POST', { text: 'a' }],
+    ['/element/second/value', 'POST', { text: '@' }],
+    ['/element/second/value', 'POST', { text: 'b' }],
+  ])
+})
+
 test('verifies a plain iPhone field and retries partial native input', async () => {
   const { page, command, read } = fixture([], true)
   read.mockImplementation((_script, args) => {

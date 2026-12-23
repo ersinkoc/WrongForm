@@ -27,6 +27,18 @@ registry_configuration() {
   jq -er '.config.digest | select(test("^sha256:[0-9a-f]{64}$"))' <<< "$manifest"
 }
 
+# A registry can briefly report a new tag as missing after accepting its push.
+published_digest() {
+  local attempt
+  for attempt in 1 2 3 4 5 6; do
+    if docker buildx imagetools inspect --format '{{.Manifest.Digest}}' "$1" 2> "$directory/error"; then return 0; fi
+    if ! grep -Eqi 'not found|manifest unknown|name unknown' "$directory/error"; then break; fi
+    if [[ $attempt != 6 ]]; then sleep "${WRONGFORM_PUBLISH_RETRY_SECONDS:-5}"; fi
+  done
+  cat "$directory/error" >&2
+  return 1
+}
+
 publish() {
   local component=$1 source=$2 repository=$namespace/$3 expected actual digest
   local target=$repository:$version
@@ -46,7 +58,7 @@ publish() {
     docker image push "$target" >&2
   fi
 
-  digest=$(docker buildx imagetools inspect --format '{{.Manifest.Digest}}' "$target")
+  digest=$(published_digest "$target")
   if [[ ! "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
     printf 'The registry returned no digest for %s.\n' "$target" >&2
     return 1

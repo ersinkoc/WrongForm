@@ -384,7 +384,9 @@ export class NativePage {
           if (!selectRemainingText) return true
           if (control.value) {
             control.select()
-            if (control.selectionStart !== 0 || control.selectionEnd !== control.value.length) return 'selection failed'
+            // Email and number inputs report a null selection. A retry verifies the cleared value instead.
+            if (control.selectionStart !== null &&
+              (control.selectionStart !== 0 || control.selectionEnd !== control.value.length)) return 'selection failed'
           }
           return control.value.length
         `, this.input === 'iphone' ? [element, true] : [element])

@@ -20,6 +20,7 @@ minimumReleaseAgeExclude:
 overrides:
   "@n8n/utils@1.57.2>semver": "7.8.6"
   "@oxog/pigment": "1.1.0"
+  "n8n-workflow@2.50.12>axios": "1.21.0"
 
 patchedDependencies:
   '@oxog/filekit@1.2.3': patches/@oxog__filekit@1.2.3.patch

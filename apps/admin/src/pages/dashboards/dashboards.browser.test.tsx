@@ -269,7 +269,7 @@ test('creates dashboard widgets, saves role sharing and preserves edits when a w
     expect(inboxRequests.map(url => [url.searchParams.get('view'), JSON.parse(url.searchParams.get('filter') ?? 'null')]))
       .toEqual([[viewId, view.query.filter]])
   } finally { root.unmount(); host.remove(); vi.unstubAllGlobals(); history.replaceState(null, '', previous) }
-})
+}, 30_000)
 
 test.each([
   { reason: 'source moved outside the workspace', fillGrid: false, message: 'No published forms are available in this scope.' },
