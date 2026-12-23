@@ -15,17 +15,21 @@ export const revokedSessionsSchema = v.strictObject({ count: v.number().int().mi
 const accountRow = v.strictObject({ id: v.string() })
 
 // Two administrators must not wait for each other's session. The second one starts after the first commits.
-export async function lockInstallationSessionRevocation(sql: SqlExecutor): Promise<void> {
+export async function lockInstallationSecurity(sql: SqlExecutor): Promise<void> {
   await sql.query('SELECT pg_catalog.pg_advisory_xact_lock($1::integer, $2::integer)', [0x57465352, 1])
+}
+
+export async function requireRecentPlatformAdministrator(sql: SqlExecutor, administrator: AdminSession): Promise<void> {
+  if (!administrator.isPlatformAdmin || administrator.mfaPending || administrator.mfaVerifiedAt === null) {
+    throw new WfError('auth.forbidden', 'Platform administration requires a verified second factor')
+  }
+  await requireRecentAccountAuthentication(sql, administrator.id)
 }
 
 export async function revokeInstallationSessions(sql: SqlExecutor, administrator: AdminSession,
   input: v.infer<typeof installationSessionTarget>): Promise<v.infer<typeof revokedSessionsSchema>> {
   const target = installationSessionTarget.parse(input)
-  if (!administrator.isPlatformAdmin || administrator.mfaPending || administrator.mfaVerifiedAt === null) {
-    throw new WfError('auth.forbidden', 'Platform administration requires a verified second factor')
-  }
-  await requireRecentAccountAuthentication(sql, administrator.id)
+  await requireRecentPlatformAdministrator(sql, administrator)
   let userId: string | null = null
   if (target.scope === 'user') {
     const [account] = await sql.query('SELECT id FROM core.users WHERE email OPERATOR(core.=) $1::core.citext FOR UPDATE', [target.email])

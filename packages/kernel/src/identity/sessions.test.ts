@@ -385,3 +385,20 @@ describe('changing an existing password', () => {
     ])
   })
 })
+
+test('locks installation security before it checks an administrator’s session for account operations', async () => {
+  const { sessions, query } = fixture()
+  query.mockResolvedValueOnce([{ id: userId }]).mockResolvedValueOnce([row])
+  const session = await sessions.issue(userId, { mfaSatisfied: false })
+  const operations = [
+    () => sessions.revokeInstallationSessions(session, { scope: 'all' }),
+    () => sessions.resetAccountFactors(session, { email: 'member@example.test', verification: 'in-person' }, 'fixture'),
+  ]
+  for (const operation of operations) {
+    query.mockClear()
+    query.mockResolvedValueOnce([]).mockResolvedValueOnce([{ id: userId }]).mockResolvedValueOnce([{ id: sessionId }]).mockResolvedValueOnce([row])
+    await expect(operation()).rejects.toMatchObject({ code: 'auth.forbidden' })
+    expect(query.mock.calls[0]?.[0]).toContain('pg_advisory_xact_lock')
+    expect(query).toHaveBeenCalledTimes(4)
+  }
+})

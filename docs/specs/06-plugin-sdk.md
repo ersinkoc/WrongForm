@@ -408,6 +408,7 @@ Eklentiler kendi ad alanlarında event tanımlar ve yayınlar. Kendi ad alanına
 | `tenant.ai_settings_updated` | tenant | `{ provider, model }` (AI kapalıysa null) | 2 |
 | `apikey.created` / `apikey.revoked` | api_key | `{ prefix }` | 1 |
 | `job.retry_requested` | job | `{}` (platform kapsamı) | 1 |
+| `account.factors_reset` | user | `{}` (platform kapsamı) | 8 |
 | `form.created` / `form.archived` / `form.deleted` | form | `{ title, workspaceId }` | 2 |
 | `form.published` | form | `{ versionId, version, schemaHash }` | 2 |
 | `link.created` / `link.revoked` | access_link | `{ formId, kind }` | 3 |

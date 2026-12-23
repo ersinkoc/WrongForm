@@ -55,4 +55,17 @@ Keep the recovery codes issued at authenticator enrollment. Each code can satisf
 
 Choose **Forgot your password?** on the management sign-in page. Use a previously registered passkey or, when installation email is available, open the reset link within five minutes in the browser that requested it. The reset checks current account and organization MFA rules. A primary passkey does not satisfy the additional factor. After the new password is saved, existing application sessions end and you can sign in again under your normal organization policy. [Password recovery contract](../adr/1185-recover-local-password-with-existing-factors.md) · [Browser and email proofs](../adr/1311-serve-password-recovery-proofs.md)
 
-The signed-in password change form requires the current password. An identity-proofing process for users who lose every required factor remains open. [Password change contract](../adr/0950-change-existing-account-password.md) · [Release evidence](asvs.md#known-open-requirements)
+The signed-in password change form requires the current password. [Password change contract](../adr/0950-change-existing-account-password.md)
+
+### Accounts that lost every factor
+
+Check the person's identity in person, by video call or by calling a phone number you already have. Do not rely on a request that arrives by email. Then open **Platform › Account access › Reset the second step**, enter the account email and choose how you checked. This removes the authenticator, recovery codes and passkeys and ends the account's sessions. The person signs in with their password or email link and sets up a new second step.
+
+Platform administrators are reset on the server by an operator with database access:
+
+```sh
+wrongform reset-account-factors --database-url-file /path/to/database-url \
+  --email admin@example.com --verification in-person
+```
+
+Both paths write an `auth.factors.reset` entry to the platform audit chain and send the account holder an email when installation email is available. [Recovery decision](../adr/1667-recover-accounts-without-factors.md)

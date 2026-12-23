@@ -57,6 +57,18 @@ test('describes the password recovery link and its initiating browser in the sel
   })
 })
 
+test('tells the account holder about a factor reset in the selected language', async () => {
+  vi.clearAllMocks()
+  const url = 'https://forms.example.test/admin/login'
+  const config = { url: 'smtp://mail.example.test', from: 'sender@example.test' }
+  for (const locale of ['tr', 'en']) await expect(smtpChannel.send({ template: 'factors-reset', locale, data: { url }, to: 'recipient@example.test' },
+    config, { tenantId: null, signal: new AbortController().signal })).rejects.toThrow()
+  expect(failure.send.mock.calls).toEqual([
+    [expect.objectContaining({ subject: 'WrongForm ikinci adımınız sıfırlandı', text: expect.stringContaining('Bunu siz istemediyseniz') })],
+    [expect.objectContaining({ subject: 'Your WrongForm second step was reset', text: expect.stringContaining('If you did not ask for this') })],
+  ])
+})
+
 test('escapes an endpoint name in the owner pause notice', async () => {
   vi.clearAllMocks()
   const url = 'https://forms.example.test/admin/settings/webhooks?endpoint=fixture'

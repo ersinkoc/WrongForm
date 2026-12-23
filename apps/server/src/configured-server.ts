@@ -202,7 +202,8 @@ import { createTenantSessionPolicy } from './services/identity/tenant-sso-policy
 import { createTenantNetworkPolicy } from './services/identity/tenant-network.js'
 import { createTenantMemberSessionRoutes } from './services/identity/tenant-member-sessions.js'
 import { createSessionManagementRoutes } from './services/identity/session-management.js'
-import { createPlatformSessionRoute } from './services/identity/platform-sessions.js'
+import { registerFactorResetNotice } from './services/identity/factor-reset-notice.js'
+import { createFactorResetRoute, createPlatformSessionRoute } from './services/identity/platform-sessions.js'
 import { createSetupRoutes } from './services/identity/setup-http.js'
 import { activeTotpProvider, createTotpRoutes, createTotpStatusRoute } from './services/identity/totp-http.js'
 import { createPlatformPluginRoutes } from './services/plugins/platform-plugins.js'
@@ -448,6 +449,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
     }
     const { resolvePermissions } = kernel.authorization
     registerTenantInvitationDelivery({ consumers, ...(platformNotify && { notify: platformNotify }), publicUrl: config.publicUrl, secretKeys })
+    if (platformNotify) registerFactorResetNotice({ consumers, notify: platformNotify, available: platformNotificationsAvailable, publicUrl: config.publicUrl })
     const renderFormEmail = await createFormEmailRenderer()
     const requireSmtpRelay = createSmtpRelayPolicy(config.security.tenantSmtpRelays, async () => {
       if (notificationChannel?.name !== smtpChannelName) return
@@ -847,7 +849,9 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
               secretKeys, ready: async () => activeMagicLinkProvider(kernel) !== null && await platformNotificationsAvailable(),
             } }),
           }),
-          createPlatformSessionRoute(sessions), ...createPlatformJobRoutes({ kernel, deliveries, queue }), ...createAiPriceRoutes(database, kernel), createPlatformAiUsageRoute(database, kernel),
+          createPlatformSessionRoute(sessions),
+          createFactorResetRoute({ sessions, kernel, emailAvailable: async () => platformNotify !== undefined && await platformNotificationsAvailable() }),
+          ...createPlatformJobRoutes({ kernel, deliveries, queue }), ...createAiPriceRoutes(database, kernel), createPlatformAiUsageRoute(database, kernel),
           ...createPlatformPluginRoutes(kernel), ...createTenantPluginRoutes(kernel), createAdminPagesRoute(kernel),
           ...createResponseExportRoutes({ kernel, storage, masterKey, publicUrl: config.publicUrl,
             ...(options.tenantContent && { content: options.tenantContent }) }),

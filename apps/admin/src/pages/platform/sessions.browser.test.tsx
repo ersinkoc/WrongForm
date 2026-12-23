@@ -57,3 +57,41 @@ test('ends sessions of one account or every account after confirmation on a phon
     vi.unstubAllGlobals()
   }
 })
+
+test('resets the second step only after an identity check is chosen', async () => {
+  await page.viewport(390, 844)
+  const requests: unknown[] = []
+  let administrator = true
+  vi.stubGlobal('fetch', vi.fn<typeof fetch>(async (url, init) => {
+    if (url !== '/api/platform/v1/accounts/reset-factors' || init?.method !== 'POST') return Response.json({}, { status: 404 })
+    if (administrator) return Response.json({ code: 'conflict.platform_admin_factors', title: 'Rejected', status: 409 }, { status: 409 })
+    requests.push(JSON.parse(String(init.body)))
+    return Response.json({ authenticator: true, passkeys: 1, sessions: 2, emailAvailable: false })
+  }))
+  const host = document.createElement('main')
+  document.body.append(host)
+  const root = createRoot(host)
+  flushSync(() => root.render(<I18nProvider i18n={createAdminI18n('en')}><ApiProvider><PlatformSessions /></ApiProvider></I18nProvider>))
+  try {
+    const reset = page.getByRole('button', { name: 'Reset second step', exact: true })
+    const confirmation = page.getByRole('alertdialog')
+    await page.getByLabelText('Email of the locked-out account').fill('member@example.test')
+    await expect.element(reset).toBeDisabled()
+    await page.getByRole('combobox', { name: 'How did you check their identity?' }).click()
+    await page.getByRole('option', { name: 'Video call' }).click()
+    await reset.click()
+    await expect.element(confirmation.getByText(/passkeys of member@example\.test/u)).toBeVisible()
+    await confirmation.getByRole('button', { name: 'Reset second step' }).click()
+    await expect.element(confirmation.getByText('This is a platform administrator. Reset the account with the installation command line.')).toBeVisible()
+    administrator = false
+    await confirmation.getByRole('button', { name: 'Reset second step' }).click()
+    await expect.element(page.getByRole('status')).toHaveTextContent('Second step reset. Email is not set up, so tell the account holder yourself.')
+    expect(requests).toEqual([{ email: 'member@example.test', verification: 'video-call' }])
+    await expect.element(reset).toBeDisabled()
+    expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(390)
+  } finally {
+    root.unmount()
+    host.remove()
+    vi.unstubAllGlobals()
+  }
+})

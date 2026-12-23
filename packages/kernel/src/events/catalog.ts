@@ -84,6 +84,7 @@ const CORE_EVENTS: Readonly<Record<string, EventSchema>> = {
   'apikey.created': v.strictObject({ prefix: nonEmpty }),
   'apikey.revoked': v.strictObject({ prefix: nonEmpty }),
   'job.retry_requested': v.strictObject({}),
+  'account.factors_reset': v.strictObject({}),
   'plugin.permissions_approved': plugin,
   'form.created': form,
   'form.deleted': form,

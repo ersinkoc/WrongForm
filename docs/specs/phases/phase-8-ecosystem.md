@@ -1761,9 +1761,9 @@ CI, derlenmiş siteyi bir alt dizinde tarayıcıyla açar. Her iki dilde rehber,
 
 ### P8-T16bj — Tüm etkenlerini kaybeden hesabı kurtar
 
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P8-T16bi
-- Referans: ADR 1663, ASVS 6.4.4
+- Referans: ADR 1663, ADR 1667, ASVS 6.4.4
 - Dosyalar: kimlik servisleri, yönetim arayüzü, hesap kurtarma belgesi ve ilgili testler
 - Kabul kriterleri: Tüm etkenlerini kaybeden hesap, kayıttakine eş güçte kimlik doğrulamasıyla kurtarılır. İşlem denetim kaydına yazılır.
 

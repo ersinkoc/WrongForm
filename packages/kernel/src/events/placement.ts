@@ -1,7 +1,7 @@
 import type { DatabasePools, SqlExecutor, SqlParameter } from '../db/pools.js'
 
 const primaryEventTypes: readonly string[] = [
-  'ai.pricing_updated', 'apikey.created', 'apikey.revoked',
+  'account.factors_reset', 'ai.pricing_updated', 'apikey.created', 'apikey.revoked',
   'domain.archived', 'domain.created', 'domain.restored', 'domain.verified', 'job.retry_requested',
   'member.invited', 'member.joined', 'member.removed', 'member.updated',
   'plan.created', 'plan.updated', 'plugin.config_updated', 'plugin.disabled',

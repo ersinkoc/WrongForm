@@ -521,6 +521,7 @@ Eklentiler ekranı, seçili kuruluşta yetkili yöneticiye dosya bağlantısı v
 | `POST /api/platform/v1/plugins/:id/approve-permissions` | Yeni izinleri onayla |
 | `GET /api/platform/v1/jobs`, `POST /api/platform/v1/jobs/:id/retry` | Kuyruk durumu, dead olay teslimleri |
 | `POST /api/platform/v1/sessions/revoke` | Bir hesabın veya tüm hesapların yönetim oturumlarını kapat |
+| `POST /api/platform/v1/accounts/reset-factors` | Tüm etkenlerini kaybeden hesabın ikinci etkenlerini kaldır |
 | `GET /api/platform/v1/health` | Ayrıntılı sağlık |
 | `GET /api/platform/v1/audit-checks` | Son zincir denetimi ve ilk sorun |
 | `GET/PATCH /api/platform/v1/ai/pricing` | Model token fiyatları |
@@ -546,6 +547,8 @@ Yönetim uygulaması planları `/admin/platform/plans`, tenant'ları `/admin/pla
 Birincil iş görünümü platform ve kuruluş yönetimi teslimatlarını ve ortak veritabanına atanmış kuruluşların içerik teslimatlarını listeler. Özel veritabanına atanmış içeriğin önceki kopyası listelenmez ve birincilde tekrar zamanlanmaz. Bkz. [ADR 0997](../adr/0997-keep-event-retries-on-the-owning-database.md).
 
 `POST /api/platform/v1/sessions/revoke` gövdesi `{ scope: "user", email }` veya `{ scope: "all" }` olur ve `{ count }` döner. Son on dakika içinde yapılmış giriş veya ikinci etken doğrulaması gerekir; yoksa `403 auth.session_reauthentication_required` döner. Hesap yoksa `404 account.not_found` döner. İsteği yapan oturum açık kalır. Kapsamdaki diğer geçerli oturumlar ve platform denetim kaydı aynı transaction'da yazılır. Bkz. [ADR 1666](../adr/1666-end-sessions-across-the-installation.md).
+
+`POST /api/platform/v1/accounts/reset-factors` gövdesi `{ email, verification }` olur. `verification` kimliğin nasıl doğrulandığını `in-person`, `video-call` veya `known-phone` ile belirtir. Oturum kapatma ucuyla aynı yakın giriş şartı geçerlidir. Yanıt `{ authenticator, passkeys, sessions, emailAvailable }` olur. Etkin hesap yoksa `404 account.not_found`, hesap platform yöneticisiyse `409 conflict.platform_admin_factors` döner. Platform yöneticileri `wrongform reset-account-factors` komutuyla kurtarılır. Bkz. [ADR 1667](../adr/1667-recover-accounts-without-factors.md).
 
 `GET /api/platform/v1/ai/pricing` ETag ile `{ items }` döndürür. Her öğe `provider`, `model`, `inputMicrosPerMillion`, `outputMicrosPerMillion` ve fiyatın kaynak veya platform kaydı olup olmadığını belirten `source` alanlarını taşır. Fiyatlar milyon token başına mikro USD cinsinden ondalık tam sayı dizgesidir. `PATCH`, aynı alanları `source` hariç alır ve güncel `If-Match` ile bir model fiyatı yazar. Güncelleme diğer model kayıtlarını korur. Eski ETag 409 döner. Platform yönetiminde girişler USD / milyon token olarak düzenlenir ve tutarlar tam mikro USD olarak gönderilir. Çakışma sonrası güncel fiyat gözden geçirilirken yazılan değerler pencere içinde kalır. Bkz. [ADR 0281](../adr/0281-model-rate-catalog.md).
 

@@ -15,6 +15,7 @@ interface AuditData {
   'auth.mfa.verified': { method: 'totp' | 'recovery-code' | 'passkey' }
   'auth.mfa.removed': { method: 'totp'; revokedSessions: number }
   'auth.mfa.failed': { stage: MfaStage } | { stage: 'verification'; method: 'passkey' }
+  'auth.factors.reset': { verification: 'in-person' | 'video-call' | 'known-phone'; authenticator: boolean; passkeys: number; revokedSessions: number }
   'auth.passkey.registered': Record<string, never>
   'auth.passkey.revoked': Record<string, never>
   'auth.session.revoked': { reason: 'logout' | 'system' | 'account' }

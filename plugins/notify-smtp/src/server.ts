@@ -76,6 +76,16 @@ function render(message: NotifyMessage<string>) {
       url,
     )
   }
+  if (message.template === 'factors-reset') {
+    const { url } = linkMessage.parse(message.data)
+    return emailContent(
+      turkish ? 'WrongForm ikinci adımınız sıfırlandı' : 'Your WrongForm second step was reset',
+      turkish ? 'Bir yönetici hesabınızın doğrulama uygulamasını, kurtarma kodlarını ve geçiş anahtarlarını kaldırdı. Giriş yapıp yeni bir ikinci adım kurun. Bunu siz istemediyseniz hemen yöneticinizle görüşün.'
+        : 'An administrator removed the authenticator, recovery codes and passkeys from your account. Sign in and set up a new second step. If you did not ask for this, contact your administrator right away.',
+      turkish ? 'Giriş yap' : 'Sign in',
+      url,
+    )
+  }
   if (message.template === 'magic-link') {
     const { url } = linkMessage.parse(message.data)
     return emailContent(

@@ -309,6 +309,9 @@ const platformPlugin = v.object({
 export const platformPluginsSchema = v.object({ items: v.array(platformPlugin), nextCursor: v.string().nullable() })
 export const platformPluginApprovalSchema = v.object({ restartRequired: v.literal(true) })
 export const revokedSessionsSchema = v.strictObject({ count: v.number().int().min(0) })
+export const factorResetResultSchema = v.strictObject({
+  authenticator: v.boolean(), passkeys: v.number().int().min(0), sessions: v.number().int().min(0), emailAvailable: v.boolean(),
+})
 const queueCount = v.number().int().min(0).max(Number.MAX_SAFE_INTEGER)
 const platformQueue = v.object({
   id: v.string(), paused: v.boolean(), queued: queueCount, deferred: queueCount, blocked: queueCount,

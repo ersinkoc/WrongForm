@@ -47,7 +47,7 @@ import { accountPasswordSchema, accountSessionsSchema, memberSessionsSchema, iss
 import { authProvidersSchema, invitationSchema, issuedKeySchema, managementPages, managementSchemas, oidcProviderOptions, oidcProviderSettings, oidcProviderSettingsPage,
   organizationSignInProviders, organizationSignInRedirect, ownerInvitationStatusSchema, setupStatusSchema, samlProviderMetadata, samlProviderSettings, samlProviderSettingsPage, samlSignInProviders, totpStatusSchema } from './schemas.js'
 import { tenantSmtpSchema } from './schemas.js'
-import { platformAuditChecksSchema, platformDeliveriesSchema, platformHealthSchema, platformPluginApprovalSchema, platformPluginsSchema, platformQueuesSchema, revokedSessionsSchema } from './schemas.js'
+import { platformAuditChecksSchema, platformDeliveriesSchema, platformHealthSchema, platformPluginApprovalSchema, platformPluginsSchema, platformQueuesSchema, revokedSessionsSchema, factorResetResultSchema } from './schemas.js'
 import { blockMetadata, blockSnapshot, builderCatalog, formMetadata, formRestoreResultSchema, formsSchema, formTemplateSchema, formTemplatesSchema, formVersionDetailSchema, formVersionsSchema, formWorkspaceOptionsSchema, readableFormWorkspacesSchema } from './schemas.js'
 import { formMediaPageSchema, formMediaUploadSchema } from './schemas.js'
 import { bulkFormLinksSchema, formLinkIssuedSchema, formLinkPageSchema, formLinkSchema } from './schemas.js'
@@ -531,6 +531,9 @@ function createAccountSecurityClient(send: ReturnType<typeof createWrongformRequ
     /** Ends management sessions across the installation. The current session stays open. */
     revokeInstallationSessions: (target: { readonly scope: 'user'; readonly email: string } | { readonly scope: 'all' }) =>
       json(send('/api/platform/v1/sessions/revoke', 'POST', target), revokedSessionsSchema),
+    /** Removes the authenticator, recovery codes and passkeys of an account and ends its sessions. */
+    resetAccountFactors: (input: { readonly email: string; readonly verification: 'in-person' | 'video-call' | 'known-phone' }) =>
+      json(send('/api/platform/v1/accounts/reset-factors', 'POST', input), factorResetResultSchema),
   }
 }
 

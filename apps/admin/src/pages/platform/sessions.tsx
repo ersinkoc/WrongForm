@@ -1,5 +1,5 @@
 import { v } from '@oxog/vld'
-import { Card, Field, Input } from '@wrongform/ui'
+import { Card, Field, Input, Select } from '@wrongform/ui'
 import { useState } from 'react'
 import { useApi } from '../../api.js'
 import { useMessages } from '../../i18n.js'
@@ -9,6 +9,37 @@ import { EndSessionControl } from '../auth/account-sessions.js'
 import operations from './operations.module.css'
 
 const emailSchema = v.string().trim().email()
+
+const verifications = ['in-person', 'video-call', 'known-phone'] as const
+type Verification = typeof verifications[number]
+
+function FactorReset({ signInAgain }: { readonly signInAgain: () => Promise<void> }) {
+  const client = useApi()
+  const { t } = useMessages()
+  const [email, setEmail] = useState('')
+  const [verification, setVerification] = useState<Verification | null>(null)
+  const [emailed, setEmailed] = useState<boolean | null>(null)
+  const address = emailSchema.safeParse(email)
+  return <Card className={operations.health}>
+    <section aria-labelledby="platform-factor-reset" className={operations.section}>
+      <h2 id="platform-factor-reset">{t('platformFactors.title')}</h2>
+      <p className="m-0 text-sm text-(--wf-color-muted)">{t('platformFactors.help')}</p>
+      <Field label={t('platformFactors.email')}>{control => <Input {...control} type="email" autoComplete="off" value={email}
+        onChange={event => setEmail(event.currentTarget.value)} />}</Field>
+      <Field label={t('platformFactors.verification')}>{control => <Select name="verification" value={verification ?? ''} triggerProps={control}
+        options={verifications.map(value => ({ value, label: t(`platformFactors.${value}`) }))}
+        onValueChange={value => setVerification(verifications.find(item => item === value) ?? null)} />}</Field>
+      <EndSessionControl label={t('platformFactors.reset')} disabled={!address.success || verification === null} signInAgain={signInAgain}
+        description={t('platformFactors.confirm', { email: address.success ? address.data : email })}
+        end={async () => {
+          if (!address.success || verification === null) return
+          setEmailed(null)
+          setEmailed((await client.resetAccountFactors({ email: address.data, verification })).emailAvailable)
+        }} onEnded={() => { setEmail(''); setVerification(null) }} />
+      {emailed !== null && <p className="m-0" role="status">{t(emailed ? 'platformFactors.done' : 'platformFactors.doneWithoutEmail')}</p>}
+    </section>
+  </Card>
+}
 
 export default function PlatformSessions() {
   const client = useApi()
@@ -44,6 +75,7 @@ export default function PlatformSessions() {
           description={t('platformSessions.confirmAll')} end={() => end({ scope: 'all' })} onEnded={() => {}} />
       </section>
     </Card>
+    <FactorReset signInAgain={signInAgain} />
     {ended !== null && <p role="status">{t('platformSessions.ended', { count: formatNumber(ended) })}</p>}
   </>
 }

@@ -421,7 +421,14 @@ export const authorizationCases = [
       'listPlatformTenants', 'createPlatformTenant', 'getPlatformTenant', 'updatePlatformTenant',
       'getInitialOwnerInvitation', 'resendInitialOwnerInvitation', 'listPlatformPlugins', 'approvePlatformPluginPermissions',
       'listPlatformJobs', 'retryPlatformJob', 'getPlatformHealth', 'readAuditChecks', 'getAiPricing', 'updateAiPrice', 'getPlatformAiUsage',
-      'revokeInstallationSessions'],
+      'revokeInstallationSessions', 'resetAccountFactors'],
+  },
+  {
+    id: 'platform-factor-reset-contract',
+    file: 'packages/postgres/src/account-factor-reset.integration.test.ts',
+    title: 'recovers an account without factors after an administrator checks the identity',
+    scenario: 'Verified and recent platform sessions, unknown, suspended and administrator accounts, rollback, audit and the operator command.',
+    operations: ['resetAccountFactors'],
   },
   {
     id: 'platform-session-revocation-contract',

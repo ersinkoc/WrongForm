@@ -5,7 +5,7 @@ import { readFile } from 'node:fs/promises'
 import { stdin, stdout } from 'node:process'
 import { CLIError, CLIImplementation } from '@oxog/cli'
 import { v } from '@oxog/vld'
-import { activateTenantDatabaseTarget, copyTenantArchives, copyTenantCollaboration, copyTenantCreationRequests, copyTenantDatasets, copyTenantDigitization, copyTenantEvents, copyTenantFiles, copyTenantForms, copyTenantPluginStorage, copyTenantRecipientState, copyTenantResponses, copyTenantRetention, copyTenantScripts, copyTenantWebhooks, copyTenantWorkflows, createDatabasePools, createFirstPlatformAdmin, databaseTargetRefSchema, inspectTenantDatabaseTarget, loadWrongformConfig, magicLinkRequestSchema, migratePluginInstallation, PluginInstallations, preflightTenantDatabaseMove, readLockedPluginInstallations, reserveTenantDatabaseTarget, ResponseKeyRing, runCoreMigrations, tenantIdSchema, TenantResponseKeyStore, verifyTenantDatabaseCopy, WfError, withDedicatedDatabaseTarget } from '@wrongform/kernel'
+import { activateTenantDatabaseTarget, copyTenantArchives, copyTenantCollaboration, copyTenantCreationRequests, copyTenantDatasets, copyTenantDigitization, copyTenantEvents, copyTenantFiles, copyTenantForms, copyTenantPluginStorage, copyTenantRecipientState, copyTenantResponses, copyTenantRetention, copyTenantScripts, copyTenantWebhooks, copyTenantWorkflows, createDatabasePools, createFirstPlatformAdmin, databaseTargetRefSchema, identityVerificationSchema, resetAccountFactorsInDatabase, inspectTenantDatabaseTarget, loadWrongformConfig, magicLinkRequestSchema, migratePluginInstallation, PluginInstallations, preflightTenantDatabaseMove, readLockedPluginInstallations, reserveTenantDatabaseTarget, ResponseKeyRing, runCoreMigrations, tenantIdSchema, TenantResponseKeyStore, verifyTenantDatabaseCopy, WfError, withDedicatedDatabaseTarget } from '@wrongform/kernel'
 import type { DatabaseDriver, DatabasePool, DatabasePools, WrongformConfig } from '@wrongform/kernel'
 import { pluginInstallationsPage } from './api/schemas/platform-plugins.js'
 import { exportAuditProof } from './cli/audit-export.js'
@@ -73,6 +73,7 @@ const legacySealOptions = responseEncryptionOptions.extend(responseBatchOptions)
 const encryptionInspectOptions = connectionOptions.extend({ tenant: tenantIdSchema, ...responseBatchOptions })
 const auditVerifyOptions = v.object({ 'expected-head': auditProofHead.exactOptional() })
 const adminOptions = connectionOptions.extend({ email: v.string().min(1), name: v.string().min(1) })
+const factorResetOptions = connectionOptions.extend({ email: magicLinkRequestSchema.shape.email, verification: identityVerificationSchema })
 const demoOptions = connectionOptions.extend({ 'owner-email': magicLinkRequestSchema.shape.email.exactOptional() })
 const migrateOptions = connectionOptions.extend({ directory: v.string().min(1).exactOptional() })
 const serveOptions = migrateOptions.extend({
@@ -223,6 +224,19 @@ export async function runWrongformCli(infrastructure: CliInfrastructure, args = 
         return createFirstPlatformAdmin(pool, { email, name, password })
       }, provisioningError)
       stdout.write(`${result.id}\n`)
+    })
+  cli.command('reset-account-factors')
+    .describe('Remove the second factors and passkeys of an account after checking the person’s identity')
+    .option(connectionFlag, connectionDescription, { required: true })
+    .option('--email <address>', 'Account email', { required: true })
+    .option('--verification <method>', 'How the identity was checked: in-person, video-call or known-phone', { required: true })
+    .action(async ({ options }) => {
+      const parsed = factorResetOptions.safeParse(options)
+      if (!parsed.success) throw new CLIError('A database URL file, a valid email and a verification method are required', 'INVALID_OPTIONS')
+      const { 'database-url-file': path, email, verification } = parsed.data
+      const result = await withDatabase(driver, path, pool => resetAccountFactorsInDatabase(platformDatabase(pool), { email, verification }),
+        error => installationFailure('Could not reset the account factors', error))
+      stdout.write(`${JSON.stringify(result)}\n`)
     })
   cli.command('seed-demo')
     .describe('Create sample plans, a demo organization and an example form for an existing platform administrator')
