@@ -1928,6 +1928,7 @@ CI, derlenmiş siteyi bir alt dizinde tarayıcıyla açar. Her iki dilde rehber,
 - Referans: §4, `06 §2.1`, ADR 1662
 - Dosyalar: kök, sunucu, çekirdek, CLI ve dağıtım paketleri, Helm chart, `docs/release/1.0.0-notes.md`, sürüm kontrol listesi
 - Kabul kriterleri: Çekirdek, chart ve dağıtım paketi 1.0.0 bildirir. Yayın iş akışı sürüm notlarını etiketin beklediği adla bulur ve notlardaki bağlantılar GitHub sürüm sayfasında da çalışır. Birinci parti eklentiler 1.0.0 çekirdeğinde yüklenir.
+- Bağımlılık düzeltmesi: n8n paketinin geliştirme bağımlılığı axios 1.22.0 sürümünü kullanır (GHSA-26pv-57r2-4g6r). Üretim bağımlılıkları etkilenmemişti.
 - Not: Stripe, iyzico ve Acrobat Reader raporları adayın tam commit kimliğine bağlıdır. İncelemeler bu commit'ten seçilen adayda yapılır.
 
 ### P8-T16 — 1.0 sürüm kontrol listesi
