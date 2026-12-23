@@ -1735,12 +1735,12 @@ CI, derlenmiş siteyi bir alt dizinde tarayıcıyla açar. Her iki dilde rehber,
 
 ### P8-T16bg — Aday imajlarını yayımla ve 0.9.0'dan yükseltmeyi prova et
 
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P8-T16bf
 - Referans: §4, ADR 1662
 - Dosyalar: `.github/workflows/publish-candidate.yml`, `tooling/ci/publish-tested-images.sh` ve testi, sürüm kontrol listesi
 - Kabul kriterleri: İş akışı yalnız başarılı ana dal CI koşusunun imajlarını tam commit kimliğiyle yayımlar. 0.9.0'dan adaya Helm provası renderer ve doğrulanmış HTTPS ile geçer.
-- Durum notu: `938009d3` imajları [yayımlandı](https://github.com/ersinkoc/WrongForm/actions/runs/51224613049). 0.9.0'dan bu adaya [renderer'sız Helm yükseltmesi](https://github.com/ersinkoc/WrongForm/actions/runs/51226749923) geçti. Renderer'lı [HTTP](https://github.com/ersinkoc/WrongForm/actions/runs/51225156944) ve [HTTPS](https://github.com/ersinkoc/WrongForm/actions/runs/51225152856) provaları, `RuntimeDefault` seccomp altında Chromium kullanılabilir sandbox bulamadığı için kaldı. Proje sahibi chart'a isteğe bağlı dar bir seccomp profili eklenmesini onayladı (P8-T16bl). Renderer'lı prova bu profille yinelenecek.
+- Durum notu: `938009d3` imajları [yayımlandı](https://github.com/ersinkoc/WrongForm/actions/runs/51224613049). 0.9.0'dan bu adaya [renderer'sız Helm yükseltmesi](https://github.com/ersinkoc/WrongForm/actions/runs/51226749923) geçti. Renderer'lı [HTTP](https://github.com/ersinkoc/WrongForm/actions/runs/51225156944) ve [HTTPS](https://github.com/ersinkoc/WrongForm/actions/runs/51225152856) provaları, `RuntimeDefault` seccomp altında Chromium kullanılabilir sandbox bulamadığı için kaldı. Proje sahibi chart'a isteğe bağlı dar bir seccomp profili eklenmesini onayladı (P8-T16bl). `9e0ff3f4` imajları [yayımlandı](https://github.com/ersinkoc/WrongForm/actions/runs/51314518037). Bu profille renderer [ön denemesi](https://github.com/ersinkoc/WrongForm/actions/runs/51314524074) ile 0.9.0'dan adaya renderer'lı [HTTP](https://github.com/ersinkoc/WrongForm/actions/runs/51315035550) ve [doğrulanmış HTTPS](https://github.com/ersinkoc/WrongForm/actions/runs/51315039997) yükseltme provaları geçti. 1.0 adayı seçildiğinde prova o adayla yinelenir.
 
 ### P8-T16bh — Birinci parti ASVS kanıt taramasını tamamla
 
