@@ -12,6 +12,11 @@ const tested = 'sha256:' + 'a'.repeat(64)
 const other = 'sha256:' + 'b'.repeat(64)
 const digest = 'sha256:' + 'c'.repeat(64)
 
+test.runIf(process.platform === 'linux')('accepts a complete version or commit as the image tag', async () => {
+  await Promise.all(['latest', 'v1.0.0', '1.0', '01.0.0'].map(version =>
+    expect(exec('bash', [script, 'registry.example/team', version, 'report.json', 'output'])).rejects.toMatchObject({ code: 2 })))
+})
+
 test.runIf(process.platform === 'linux')('publishes tested images once and never replaces a different version', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'wrongform-publish-'))
   const report = join(directory, 'report.json')
@@ -48,7 +53,6 @@ test.runIf(process.platform === 'linux')('publishes tested images once and never
       })
     }
 
-    await expect(publish({}, '1.0.0')).rejects.toMatchObject({ code: 2 })
     await expect(publish({ FAKE_EXISTING: other })).rejects.toMatchObject({ stderr: expect.stringContaining('different image') })
     await expect(readFile(calls)).rejects.toMatchObject({ code: 'ENOENT' })
     await expect(publish({ FAKE_ERROR: 'unexpected status: 503' })).rejects.toMatchObject({ stderr: expect.stringContaining('Could not determine') })
@@ -63,6 +67,10 @@ test.runIf(process.platform === 'linux')('publishes tested images once and never
       .toBe(`registry.example/team/wrongform@${digest}\n`)
     expect(await readFile(join(directory, 'output', 'wrongform-renderer-digest.txt'), 'utf8'))
       .toBe(`registry.example/team/wrongform-renderer@${digest}\n`)
+
+    await publish({}, '1.0.0')
+    expect((await readFile(calls, 'utf8')).trim().split('\n'))
+      .toEqual(['registry.example/team/wrongform:1.0.0', 'registry.example/team/wrongform-renderer:1.0.0'])
 
     const commit = 'd'.repeat(40)
     await publish({}, commit)

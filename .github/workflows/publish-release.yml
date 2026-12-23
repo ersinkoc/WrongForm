@@ -1,8 +1,8 @@
-name: Publish 0.x release
+name: Publish release
 
 on:
   push:
-    tags: ['v0.*']
+    tags: ['v[0-9]*']
 
 permissions:
   actions: read
@@ -39,6 +39,7 @@ jobs:
           test -s "docs/release/$version-notes.md"
           printf 'version=%s\ncommit=%s\n' "$version" "$commit" >> "$GITHUB_OUTPUT"
       - name: Load the images tested by main CI
+        id: images
         shell: bash
         env:
           COMMIT: ${{ steps.release.outputs.commit }}
@@ -52,6 +53,16 @@ jobs:
           [[ "$candidate" == "$COMMIT" ]]
           bash tooling/ci/load-tested-images.sh "$directory/images/wrongform-images.tar.gz" \
             "$directory/rehearsal/wrongform-archive-rehearsal.json" "$candidate" "$run"
+          printf 'ci_run=%s\n' "$run" >> "$GITHUB_OUTPUT"
+      - name: Require the accepted candidate report
+        if: "!startsWith(steps.release.outputs.version, '0.')"
+        shell: bash
+        env:
+          CI_RUN: ${{ steps.images.outputs.ci_run }}
+          COMMIT: ${{ steps.release.outputs.commit }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          bash tooling/ci/download-accepted-candidate.sh "$GITHUB_REPOSITORY" "$COMMIT" "$CI_RUN" "$RUNNER_TEMP/accepted"
       - name: Publish the tested images
         shell: bash
         env:
@@ -81,7 +92,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.release.outputs.version }}
         run: |
-          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --prerelease \
+          options=()
+          if [[ "$VERSION" == 0.* || "$VERSION" == *-* ]]; then options+=(--prerelease); fi
+          report="$RUNNER_TEMP/accepted/wrongform-release-candidate.json"
+          if [[ -f "$report" ]]; then options+=("$report"); fi
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag "${options[@]}" \
             --title "WrongForm $VERSION" --notes-file "docs/release/$VERSION-notes.md" \
             "$RUNNER_TEMP/release/wrongform-application-digest.txt" \
             "$RUNNER_TEMP/release/wrongform-renderer-digest.txt" \
