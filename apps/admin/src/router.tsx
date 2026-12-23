@@ -47,6 +47,7 @@ export function formWorkflowsPath(formId: string) { return `${formDetailsPath(fo
 export function formBuilderPath(formId: string) { return `${formDetailsPath(formId)}/builder` }
 export function formBuilderPreviewPath(formId: string) { return `${formBuilderPath(formId)}/preview` }
 export const platformHomePath = '/admin/platform'
+export const platformSessionsPath = platformHomePath + '/sessions'
 export const setupPath = '/admin/setup'
 
 export function adminPath(path: string | null): string {

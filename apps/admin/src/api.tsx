@@ -106,6 +106,7 @@ function errorKey(error: unknown): Message {
     case 'conflict.tenant_deleted': return 'error.deletedTenant'
     case 'plan.not_found': return 'error.missingPlan'
     case 'user.not_found': return 'error.missingUser'
+    case 'account.not_found': return 'platformSessions.noAccount'
     case 'forms.not_found': return 'forms.notFound'
     case 'conflict.tenant_changed': return 'error.tenantChanged'
     case 'conflict.plugin_dependency': return 'error.pluginDependency'

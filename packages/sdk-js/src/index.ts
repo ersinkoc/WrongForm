@@ -47,7 +47,7 @@ import { accountPasswordSchema, accountSessionsSchema, memberSessionsSchema, iss
 import { authProvidersSchema, invitationSchema, issuedKeySchema, managementPages, managementSchemas, oidcProviderOptions, oidcProviderSettings, oidcProviderSettingsPage,
   organizationSignInProviders, organizationSignInRedirect, ownerInvitationStatusSchema, setupStatusSchema, samlProviderMetadata, samlProviderSettings, samlProviderSettingsPage, samlSignInProviders, totpStatusSchema } from './schemas.js'
 import { tenantSmtpSchema } from './schemas.js'
-import { platformAuditChecksSchema, platformDeliveriesSchema, platformHealthSchema, platformPluginApprovalSchema, platformPluginsSchema, platformQueuesSchema } from './schemas.js'
+import { platformAuditChecksSchema, platformDeliveriesSchema, platformHealthSchema, platformPluginApprovalSchema, platformPluginsSchema, platformQueuesSchema, revokedSessionsSchema } from './schemas.js'
 import { blockMetadata, blockSnapshot, builderCatalog, formMetadata, formRestoreResultSchema, formsSchema, formTemplateSchema, formTemplatesSchema, formVersionDetailSchema, formVersionsSchema, formWorkspaceOptionsSchema, readableFormWorkspacesSchema } from './schemas.js'
 import { formMediaPageSchema, formMediaUploadSchema } from './schemas.js'
 import { bulkFormLinksSchema, formLinkIssuedSchema, formLinkPageSchema, formLinkSchema } from './schemas.js'
@@ -528,6 +528,9 @@ function createAccountSecurityClient(send: ReturnType<typeof createWrongformRequ
       json(send(withCursor('/me/sessions', cursor), 'GET', undefined, signal), accountSessionsSchema),
     async revokeAccountSession(id: string) { await send(`/me/sessions/${encodeURIComponent(id)}`, 'DELETE') },
     async revokeAccountSessions() { await send('/me/sessions', 'DELETE') },
+    /** Ends management sessions across the installation. The current session stays open. */
+    revokeInstallationSessions: (target: { readonly scope: 'user'; readonly email: string } | { readonly scope: 'all' }) =>
+      json(send('/api/platform/v1/sessions/revoke', 'POST', target), revokedSessionsSchema),
   }
 }
 

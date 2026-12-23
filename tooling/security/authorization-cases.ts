@@ -420,7 +420,15 @@ export const authorizationCases = [
     operations: ['listPlatformPlans', 'createPlatformPlan', 'getPlatformPlan', 'updatePlatformPlan',
       'listPlatformTenants', 'createPlatformTenant', 'getPlatformTenant', 'updatePlatformTenant',
       'getInitialOwnerInvitation', 'resendInitialOwnerInvitation', 'listPlatformPlugins', 'approvePlatformPluginPermissions',
-      'listPlatformJobs', 'retryPlatformJob', 'getPlatformHealth', 'readAuditChecks', 'getAiPricing', 'updateAiPrice', 'getPlatformAiUsage'],
+      'listPlatformJobs', 'retryPlatformJob', 'getPlatformHealth', 'readAuditChecks', 'getAiPricing', 'updateAiPrice', 'getPlatformAiUsage',
+      'revokeInstallationSessions'],
+  },
+  {
+    id: 'platform-session-revocation-contract',
+    file: 'packages/postgres/src/platform-sessions.integration.test.ts',
+    title: 'lets a platform administrator end sessions of one account or every account',
+    scenario: 'Verified and recent platform sessions, sessions in two organizations, unknown accounts, audit rollback and competing administrators.',
+    operations: ['revokeInstallationSessions'],
   },
   {
     id: 'platform-tenancy-contract',

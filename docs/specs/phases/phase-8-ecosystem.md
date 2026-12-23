@@ -1769,9 +1769,9 @@ CI, derlenmiş siteyi bir alt dizinde tarayıcıyla açar. Her iki dilde rehber,
 
 ### P8-T16bk — Kurulum genelinde oturumları kapat
 
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P8-T16bi
-- Referans: ADR 1142, ADR 1663, ASVS 7.4.5
+- Referans: ADR 1142, ADR 1663, ADR 1666, ASVS 7.4.5
 - Dosyalar: kimlik servisleri, platform yönetimi arayüzü ve ilgili testler
 - Kabul kriterleri: Platform yöneticisi bir kullanıcının veya tüm kullanıcıların oturumlarını kurulum genelinde kapatır. İşlem denetim kaydına yazılır.
 

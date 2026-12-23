@@ -72,16 +72,17 @@ export function AccountSessions() {
   </section>
 }
 
-export function EndSessionControl({ end, description, onEnded, label, signInAgain, endsCurrentSession = false }: {
+export function EndSessionControl({ end, description, onEnded, label, signInAgain, endsCurrentSession = false, disabled = false }: {
   readonly end: () => Promise<void>; readonly description: string; readonly onEnded: () => void
   readonly label?: string; readonly signInAgain?: (() => Promise<void>) | undefined
   readonly endsCurrentSession?: boolean
+  readonly disabled?: boolean
 }) {
   const { t } = useMessages()
   const [open, setOpen] = useState(false)
   const actionLabel = label ?? t('sessions.end')
   return <AlertDialog.Root open={open} onOpenChange={setOpen}>
-    <AlertDialog.Trigger asChild><Button variant="secondary" className="justify-self-start">{actionLabel}</Button></AlertDialog.Trigger>
+    <AlertDialog.Trigger asChild><Button variant="secondary" className="justify-self-start" disabled={disabled}>{actionLabel}</Button></AlertDialog.Trigger>
     {open && <EndSessionDialog end={end} done={() => { if (!endsCurrentSession) setOpen(false); onEnded() }}
       description={description} label={actionLabel} signInAgain={signInAgain} endsCurrentSession={endsCurrentSession} />}
   </AlertDialog.Root>

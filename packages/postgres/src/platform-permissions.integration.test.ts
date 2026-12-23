@@ -1,7 +1,7 @@
 import { v } from '@oxog/vld'
 import { createIdentitySessions, createWrongformKernel, EventDeliveries, EventProcessor, newId, runCoreMigrations, systemRolePermissions } from '@wrongform/kernel'
 import { createAiPriceRoutes, createAuditChecksRoute, createHttpApp, createPlatformAiUsageRoute, createPlatformAuthenticator,
-  createPlatformJobRoutes, createPlatformPluginRoutes, createPlatformTenancyRoutes, sessionCookies } from '@wrongform/server'
+  createPlatformJobRoutes, createPlatformPluginRoutes, createPlatformSessionRoute, createPlatformTenancyRoutes, sessionCookies } from '@wrongform/server'
 import { expect, test } from 'vitest'
 import { identityDatabase } from './identity-test-fixture.js'
 import { PostgresJobQueue } from './pg-boss.js'
@@ -33,7 +33,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('enforces platform auth
         security: { requests: kernel.requests, authenticatePlatform: createPlatformAuthenticator({ sessions }) },
         routes: [...createPlatformTenancyRoutes({ kernel, database }), ...createPlatformJobRoutes({ kernel, deliveries, queue }),
           ...createPlatformPluginRoutes(kernel), ...createAiPriceRoutes(database, kernel), createPlatformAiUsageRoute(database, kernel),
-          createAuditChecksRoute(database)],
+          createAuditChecksRoute(database), createPlatformSessionRoute(sessions)],
       })
       async function seedOrganization(slug: string) {
         const id = newId('tnt')
@@ -75,7 +75,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('enforces platform auth
       const writes = [
         ['POST', '/plans'], ['PATCH', `/plans/${plan}`], ['POST', '/tenants'], ['PATCH', `/tenants/${south.id}`],
         ['POST', `/tenants/${south.id}/owner-invitation`], ['POST', `/plugins/${installedPlugin}/approve-permissions`],
-        ['POST', `/jobs/${newId('job')}/retry`], ['PATCH', '/ai/pricing'],
+        ['POST', `/jobs/${newId('job')}/retry`], ['PATCH', '/ai/pricing'], ['POST', '/sessions/revoke'],
       ] as const
       const request = (method: string, path: string, proof?: Session, csrf = proof?.csrfToken) => app.fetch(new Request(
         'https://wrongform.test/api/platform/v1' + path, { method, headers: proof ? {

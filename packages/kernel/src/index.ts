@@ -90,6 +90,7 @@ export * from './identity/sessions.js'
 export { defaultTenantSecurityPolicy, readTenantSecurityPolicy, tenantApiKeyAgeSchema, tenantIpAllowlistSchema, tenantPasswordMinimumSchema, tenantSecurityPolicySchema, tenantSessionIdleSchema, writeTenantApiKeyAge, writeTenantMfaPolicy, writeTenantNetworkPolicy, writeTenantPasswordMinimum, writeTenantSecurityPolicy, writeTenantSessionIdle, writeTenantSessionTtl, writeTenantSsoRequirement } from './identity/tenant-security-policy.js'
 export { createMemberSessionAdministration, memberSessionRow } from './identity/member-sessions.js'
 export { accountSessionId } from './identity/own-sessions.js'
+export { installationSessionTarget, revokedSessionsSchema } from './identity/installation-sessions.js'
 export { accountProfileSchema } from './identity/account-profile.js'
 export { tenantIdSchema } from './db/tenant.js'
 export { aiFormReview, aiFormReviewCategory, aiFormReviewField, aiFormReviewMessage, aiFormReviewRequest, aiFormReviewSeverity,

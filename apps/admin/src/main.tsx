@@ -15,7 +15,7 @@ import { AppShell, FullscreenFrame, PublicFrame } from './app-shell.js'
 import type { NavigationPage } from './app-shell.js'
 import { createAdminI18n, languageOf, storedLanguage, useMessages } from './i18n.js'
 import { accountSecurityPath, afterLogin, datasetsPath, domainsPath, formAnalyticsPattern, formBuilderPattern, formBuilderPreviewPattern, formDetailsPattern, formDocumentsPattern, formInboxPattern, formResponseEditPattern, formsPath, formWorkflowsPattern, homePath, Link, localSignInDestination, loginPath, matchPath, myTasksPath, navigate, organizationSignInMode, organizationSlug, platformHomePath, scriptsPath, setupPath, themesPath, useRoute, webhooksPath, workAccountTenant } from './router.js'
-import { dashboardDetailPattern, dashboardsPath, setupEntryPath } from './router.js'
+import { dashboardDetailPattern, dashboardsPath, platformSessionsPath, setupEntryPath } from './router.js'
 import { PageHeading } from './page-heading.js'
 import { EditorLoading } from './pages/forms/editor-loading.js'
 import { EditorBoundary, editorStep } from './pages/forms/editor-recovery.js'
@@ -61,6 +61,7 @@ const PlatformPlans = lazy(() => import('./pages/platform/plans.js'))
 const PlatformPrices = lazy(() => import('./pages/platform/prices.js'))
 const PlatformPlugins = lazy(() => import('./pages/platform/plugins.js'))
 const PlatformJobs = lazy(() => import('./pages/platform/jobs.js'))
+const PlatformSessions = lazy(() => import('./pages/platform/sessions.js'))
 
 interface ProtectedPage extends NavigationPage {
   readonly component?: ComponentType
@@ -112,6 +113,7 @@ const pages: readonly ProtectedPage[] = [
   { path: '/admin/platform/ai/usage', label: 'navigation.platformAiUsage', component: PlatformAiUsage, group: 'platform', icon: PulseIcon },
   { path: '/admin/platform/plugins', label: 'navigation.platformPlugins', component: PlatformPlugins, group: 'platform', icon: GridIcon },
   { path: '/admin/platform/jobs', label: 'navigation.platformJobs', component: PlatformJobs, group: 'platform', icon: PulseIcon },
+  { path: platformSessionsPath, label: 'navigation.platformSessions', component: PlatformSessions, group: 'platform', icon: ShieldIcon },
   { path: accountSecurityPath, label: 'navigation.security', component: Security, group: 'account', icon: ShieldIcon },
 ]
 

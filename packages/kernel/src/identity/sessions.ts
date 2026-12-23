@@ -8,6 +8,8 @@ import type { AccountProfile } from './account-profile.js'
 import { writeIdentityAudit } from './audit.js'
 import type { LoginMethod } from './audit.js'
 import { createSessionTokens } from './session-tokens.js'
+import { lockInstallationSessionRevocation, revokeInstallationSessions } from './installation-sessions.js'
+import type { installationSessionTarget, revokedSessionsSchema } from './installation-sessions.js'
 import { activeFederatedSessionScope, isFederatedLogin, unscopedLoginMethod } from './federated-session-scope.js'
 import type { FederatedLoginMethod } from './federated-session-scope.js'
 import { accountSessionId, ownSessionRow, ownSessionScope, ownSessionsPageInput, reauthenticationProofSchema, requireRecentAccountAuthentication, revokeAccountSessions,
@@ -79,6 +81,7 @@ export interface IdentitySessions {
   listOwnSessions(token: string, page: v.infer<typeof ownSessionsPageInput>): Promise<readonly v.infer<typeof ownSessionRow>[]>
   revokeOwnSession(proof: SessionProof, id: string): Promise<void>
   revokeOwnSessions(proof: SessionProof): Promise<void>
+  revokeInstallationSessions(proof: SessionProof, target: v.infer<typeof installationSessionTarget>): Promise<v.infer<typeof revokedSessionsSchema>>
   beginFederatedReauthentication(proof: SessionProof, method: FederatedLoginMethod):
     Promise<{ readonly scope: FederatedSessionScope; readonly proof: ReauthenticationProof }>
   completeFederatedReauthentication(method: FederatedLoginMethod, scope: FederatedSessionScope, proof: ReauthenticationProof,
@@ -187,11 +190,12 @@ export function createIdentitySessions(database: Pick<DatabasePools, 'withPlatfo
   }
 
   async function withSessionProof<Result>({ token, csrfToken }: SessionProof,
-    run: (sql: SqlExecutor, session: AdminSession) => Promise<Result>, lockAccount = false) {
+    run: (sql: SqlExecutor, session: AdminSession) => Promise<Result>, lock?: 'account' | 'installation') {
     if (!valid(token)) throw new WfError('auth.unauthenticated', 'Authentication is required')
     if (!matchesCsrf(token, csrfToken)) throw new WfError('auth.csrf_invalid', 'The CSRF token is missing or invalid')
     return database.withPlatform('identity', async sql => {
-      if (lockAccount) {
+      if (lock === 'installation') await lockInstallationSessionRevocation(sql)
+      if (lock) {
         const [account] = await sql.query(`
           SELECT u.id FROM core.users u JOIN core.sessions s ON s.user_id = u.id
           WHERE s.token_hash = $1 AND s.revoked_at IS NULL AND u.status = 'active' FOR UPDATE OF u
@@ -324,7 +328,7 @@ export function createIdentitySessions(database: Pick<DatabasePools, 'withPlatfo
             action: 'auth.sessions.revoked', data: { reason: 'password-change', count },
           })
         }
-      }, true)
+      }, 'account')
     },
     async listOwnSessions(token, page) {
       if (!valid(token)) throw new WfError('auth.unauthenticated', 'Authentication is required')
@@ -354,7 +358,7 @@ export function createIdentitySessions(database: Pick<DatabasePools, 'withPlatfo
           actorUserId: session.userId, subject: { type: 'session', id: target },
           action: 'auth.session.revoked', data: { reason: 'account' },
         })
-      }, true)
+      }, 'account')
     },
     revokeOwnSessions(proof) {
       return withSessionProof(proof, async (sql, session) => {
@@ -365,7 +369,10 @@ export function createIdentitySessions(database: Pick<DatabasePools, 'withPlatfo
           actorUserId: session.userId, subject: { type: 'user', id: session.userId },
           action: 'auth.sessions.revoked', data: { reason: 'account', count },
         })
-      }, true)
+      }, 'account')
+    },
+    revokeInstallationSessions(proof, target) {
+      return withSessionProof(proof, (sql, session) => revokeInstallationSessions(sql, session, target), 'installation')
     },
     beginFederatedReauthentication(proof, method) {
       return withSessionProof(proof, async (sql, session) => {
