@@ -1,6 +1,6 @@
 {
   "name": "@wrongform/deployment",
-  "version": "0.9.0",
+  "version": "1.0.0",
   "private": true,
   "type": "module",
   "scripts": { "dev": "node node_modules/@wrongform/cli/dist/dev.js" },
