@@ -198,7 +198,7 @@ API referansı, paketli sunucunun aynı CI koşusunda ürettiği OpenAPI belgesi
 
 SDK referansı, yayımlanan SDK girişlerinin TypeScript deklarasyonlarından üretilir. Dışa aktarılan ad, erişilebilir girişler ve ilgili deklarasyon birlikte gösterilir. Referans arama, giriş filtresi ve doğrudan bağlantı sunar (ADR 1439).
 
-İngilizce ve Türkçe rehberler aynı kimlik ve bölüm bağlantılarını paylaşır. Rehber dizini seçili dilde içerik arar. Derleme, rehber bağlantılarını ve işaret edilen depo dosyalarını doğrular (ADR 1440).
+İngilizce ve Türkçe rehberler aynı kimlik ve bölüm bağlantılarını paylaşır. Rehber dizini seçili dilde içerik arar. Derleme, rehber bağlantılarını ve işaret edilen depo dosyalarını doğrular (ADR 1440). Rehberde tırnak içinde yazılan ekran adları yönetim panelinin çevirileriyle karşılaştırılır.
 
 WFX referansı, `05`'teki grameri, standart işlev imzalarını, operatör önceliklerini, bağlamı, tipleri ve sınırları kullanır. Standart işlev adları derlenen SDK kataloğuyla karşılaştırılır. İşlevler aranabilir ve doğrudan bağlanabilir (ADR 1441).
 
@@ -1832,9 +1832,17 @@ CI, derlenmiş siteyi bir alt dizinde tarayıcıyla açar. Her iki dilde rehber,
 - Dosyalar: `tooling/release/capacity-evidence.ts`, `tooling/ci/rehearse-capacity.sh`, `packages/postgres/src/install-capacity-fixture.ts`, `.github/workflows/installation-capacity.yml`
 - Kabul kriterleri: 10 milyon yanıtlı aday koşusu yalnız geçerli 50 milyon kaydıyla birlikte kabul edilir. Farklı commit, kirli kaynak veya sınırı aşan ölçüm reddedilir.
 
+### P8-T16bs — Günlük kullanım rehberlerini genişlet
+
+- [x] Durum
+- Bağımlılık: P8-T15c
+- Referans: §2.9, ADR 1440
+- Dosyalar: `apps/docs/src/guide-content.ts`, `apps/docs/src/guide-index.test.ts`
+- Kabul kriterleri: İki dilde form başlangıcı, sürüm güncelleme, bağlantı türleri, yanıt işleme, düzeltme isteği, dışa aktarma, inceleme görevi, üye daveti ve veri talebi anlatılır. Rehberde tırnak içinde geçen her ekran adı yönetim panelinin aynı dildeki çevirisinde bulunur.
+
 ### P8-T16 — 1.0 sürüm kontrol listesi
 - [ ] Durum
-- Bağımlılık: Faz 7 çıkış kapısı, P8-T01…P8-T15, P8-T16a, P8-T16b, P8-T16c, P8-T16d, P8-T16e, P8-T16f, P8-T16f1, P8-T16g, P8-T16h, P8-T16i, P8-T16j, P8-T16k, P8-T16l, P8-T16m, P8-T16n, P8-T16o, P8-T16p, P8-T16q, P8-T16r, P8-T16r1, P8-T16s, P8-T16t, P8-T16u, P8-T16v, P8-T16w, P8-T16x, P8-T16y, P8-T16z, P8-T16aa, P8-T16ab, P8-T16ac, P8-T16ad, P8-T16ae, P8-T16af, P8-T16ag, P8-T16ah, P8-T16ai, P8-T16aj, P8-T16ak, P8-T16al, P8-T16am, P8-T16an, P8-T16ao, P8-T16ap, P8-T16aq, P8-T16ar, P8-T16as, P8-T16at, P8-T16au, P8-T16av, P8-T16aw, P8-T16ax, P8-T16ay, P8-T16az, P8-T16ba, P8-T16bb, P8-T16bc, P8-T16bd, P8-T16be, P8-T16bf, P8-T16bg, P8-T16bh, P8-T16bi, P8-T16bj, P8-T16bk, P8-T16bl, P8-T16bm, P8-T16bn, P8-T16bo, P8-T16bp, P8-T16bq, P8-T16br
+- Bağımlılık: Faz 7 çıkış kapısı, P8-T01…P8-T15, P8-T16a, P8-T16b, P8-T16c, P8-T16d, P8-T16e, P8-T16f, P8-T16f1, P8-T16g, P8-T16h, P8-T16i, P8-T16j, P8-T16k, P8-T16l, P8-T16m, P8-T16n, P8-T16o, P8-T16p, P8-T16q, P8-T16r, P8-T16r1, P8-T16s, P8-T16t, P8-T16u, P8-T16v, P8-T16w, P8-T16x, P8-T16y, P8-T16z, P8-T16aa, P8-T16ab, P8-T16ac, P8-T16ad, P8-T16ae, P8-T16af, P8-T16ag, P8-T16ah, P8-T16ai, P8-T16aj, P8-T16ak, P8-T16al, P8-T16am, P8-T16an, P8-T16ao, P8-T16ap, P8-T16aq, P8-T16ar, P8-T16as, P8-T16at, P8-T16au, P8-T16av, P8-T16aw, P8-T16ax, P8-T16ay, P8-T16az, P8-T16ba, P8-T16bb, P8-T16bc, P8-T16bd, P8-T16be, P8-T16bf, P8-T16bg, P8-T16bh, P8-T16bi, P8-T16bj, P8-T16bk, P8-T16bl, P8-T16bm, P8-T16bn, P8-T16bo, P8-T16bp, P8-T16bq, P8-T16br, P8-T16bs
 - Referans: §4, `00 §6`
 - Dosyalar: `docs/release/1.0-checklist.md`, `.github/workflows/release.yml`
 - İş: tüm fazların E2E paketlerinin birlikte koşusu, `00 §6` performans ölçümleri, 0.x → 1.0 yükseltme testi, güvenlik paketi tekrar koşusu, sürüm notları, imzalı imajlar ve npm yayınları.

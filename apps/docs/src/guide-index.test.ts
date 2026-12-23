@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { v } from '@oxog/vld'
 import { expect, test } from 'vitest'
 import { guides } from './guide-content.js'
 import { guideHref, searchGuides, validateGuideLinks } from './guide-index.js'
@@ -21,4 +23,15 @@ test('searches guide content in the selected language and accepts unaccented Tur
   expect(searchGuides(guides, 'kurulus girisi', 'tr').map(guide => guide.id)).toContain('getting-started')
   expect(searchGuides(guides, 'postgresql ingress', 'tr').map(guide => guide.id)).toEqual(['deployment'])
   expect(searchGuides(guides, 'emitenta', 'en')).toEqual([])
+})
+
+test.each(['en', 'tr'] as const)('quotes only screen labels that the %s administration panel shows', locale => {
+  const catalog = v.record(v.string(), v.string()).parse(
+    JSON.parse(readFileSync(new URL(`../../admin/locales/${locale}.json`, import.meta.url), 'utf8')))
+  const labels = new Set(Object.values(catalog))
+  const quoted = guides.flatMap(guide => guide.sections)
+    .flatMap(section => [...section.paragraphs?.[locale] ?? [], ...section.steps?.[locale] ?? []])
+    .flatMap(body => [...body.matchAll(/“([^”]+)”/gu)].map(match => match[1] ?? ''))
+  expect(quoted.length).toBeGreaterThan(40)
+  expect(quoted.filter(label => !labels.has(label))).toEqual([])
 })

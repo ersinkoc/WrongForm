@@ -57,12 +57,62 @@ export const guides: readonly Guide[] = [
         ),
       },
       {
+        id: 'start-from', title: text('Choose a starting point', 'Başlangıç noktasını seçin'),
+        steps: text(
+          ['To start empty, choose “Blank form”. “Template gallery” shows the pages and fields of ready-made forms before you use one.', 'To convert a paper form, choose “From a document” and add a PDF, a Word document or scanned pages. A blank copy gives the best result. Review the detected fields before creating the form.', 'If your organization has an AI provider, “With AI” prepares a draft from your description. Check every field and rule it suggests.'],
+          ['Boş başlamak için “Boş form” seçeneğini kullanın. “Şablon galerisi”, hazır formların sayfalarını ve alanlarını kullanmadan önce gösterir.', 'Kâğıt bir formu dönüştürmek için “Belgeden” seçeneğiyle PDF, Word belgesi veya taranmış sayfa ekleyin. En iyi sonucu doldurulmamış kopya verir. Formu oluşturmadan önce bulunan alanları inceleyin.', 'Kuruluşunuzda yapay zekâ sağlayıcısı varsa “AI ile” seçeneği açıklamanızdan bir taslak hazırlar. Önerdiği her alanı ve kuralı kontrol edin.'],
+        ),
+      },
+      {
         id: 'publish', title: text('Publish and share', 'Yayımlayın ve paylaşın'),
         paragraphs: text(
           ['Publishing creates an immutable form version. Copy the respondent link from the published form and test it in a separate browser session. Choose any access restrictions or verification the form requires.', 'Send a test response and check that it appears in the organization inbox. Change a draft and publish a new version when you need to update the form.'],
           ['Yayımlama, değiştirilemeyen bir form sürümü oluşturur. Yayımlanan formdan katılımcı bağlantısını kopyalayıp ayrı bir tarayıcı oturumunda deneyin. Formun gerektirdiği erişim kısıtlarını veya doğrulama adımlarını seçin.', 'Bir deneme yanıtı gönderip kuruluşun gelen kutusunda göründüğünü kontrol edin. Formu güncellemek için taslağı düzenleyip yeni bir sürüm yayımlayın.'],
         ),
         links: [link('#rules', 'Expression rules', 'İfade kuralları'), link('repo:apps/docs/content/form-embedding.md', 'Embed a published form', 'Yayımlanan formu gömün')],
+      },
+      {
+        id: 'links', title: text('Choose the right link', 'Doğru bağlantıyı seçin'),
+        steps: text(
+          ['Open “Share” on a published form. Use “Public link” when anyone with the address may respond, and “Show QR code” for printed material.', 'Under “Restricted links”, create a “Single use”, “Personal” or “Expiring” link. Set an opening time, a closing time or a response limit where you need one. Copy the address immediately, because it is shown only once.', 'To invite many people, choose “Import recipients” and add a CSV or JSON file with an email column and an optional name column. One file can hold 200 recipients, or 20 when WrongForm emails the links.', 'Use “Pause link” to stop responses for a while. “Revoke” is permanent.'],
+          ['Yayımlanmış formda “Paylaş” penceresini açın. Adresi bilen herkes yanıt verebilecekse “Herkese açık bağlantı”, basılı malzeme için “QR kodunu göster” seçeneğini kullanın.', '“Sınırlı bağlantılar” altında “Tek kullanımlık”, “Kişiye özel” veya “Süreli” bağlantı oluşturun. Gerekirse açılış zamanı, kapanış zamanı veya yanıt sınırı belirleyin. Adres yalnızca bir kez gösterildiği için hemen kopyalayın.', 'Çok kişiyi davet etmek için “Alıcıları içe aktar” seçeneğiyle email sütunu ve isteğe bağlı name sütunu olan bir CSV veya JSON dosyası ekleyin. Bir dosyada en çok 200 alıcı olabilir. Bağlantıları WrongForm e-postalayacaksa sınır 20’dir.', 'Yanıtları bir süre durdurmak için “Bağlantıyı duraklat” seçeneğini kullanın. “İptal et” işlemi geri alınamaz.'],
+        ),
+        links: [link('#responses/triage', 'Work with incoming responses', 'Gelen yanıtlarla çalışın')],
+      },
+      {
+        id: 'versions', title: text('Update a published form', 'Yayımlanmış formu güncelleyin'),
+        steps: text(
+          ['Edit the draft. The published version keeps accepting responses until you publish again.', 'Try the change in “Preview”. Save sample answers under “Test data” to repeat the same check later. They stay in your browser until you sign out.', 'Choose “Publish”, add a version note and select “Publish version”. Earlier responses keep the version they were submitted with.', 'To see what changed, use “Compare versions” in “Version history”. “Restore draft” loads an older version into the draft and leaves the current publication in place.'],
+          ['Taslağı düzenleyin. Yeniden yayımlayana kadar yayındaki sürüm yanıt almayı sürdürür.', 'Değişikliği “Önizleme” ekranında deneyin. Aynı denemeyi tekrarlamak için örnek cevapları “Test verileri” altında kaydedin. Kayıtlar çıkış yapana kadar tarayıcınızda kalır.', '“Yayımla” seçeneğini açın, sürüm notu ekleyin ve “Sürümü yayımla” düğmesini kullanın. Önceki yanıtlar gönderildikleri sürüme bağlı kalır.', 'Farkları görmek için “Sürüm geçmişi” içinde “Sürümleri karşılaştır” seçeneğini kullanın. “Taslağa yükle”, eski sürümü taslağa alır ve güncel yayını değiştirmez.'],
+        ),
+      },
+    ],
+  },
+  {
+    id: 'responses', title: text('Work with responses', 'Yanıtlarla çalışma'),
+    summary: text('Find, assign, correct and export the responses your form receives.', 'Formunuza gelen yanıtları bulun, atayın, düzelttirin ve dışa aktarın.'),
+    sections: [
+      {
+        id: 'triage', title: text('Find and assign responses', 'Yanıtları bulun ve atayın'),
+        steps: text(
+          ['Open “Responses” for the form. Use “Filters” to combine conditions and “Columns” to choose what the list shows.', 'Choose “Save view” to keep the filters, sorting and columns. A “Personal” view is yours, and a “Shared” view is available to the team.', 'Open a response to change its status, assignee and tags. Use “Add note” for the team and “Mention teammate” to notify someone.', 'To update several responses, turn on “Select responses” and choose “Bulk actions”.'],
+          ['Formun “Yanıtlar” ekranını açın. Koşulları birleştirmek için “Filtreler”, listede görünecek bilgileri seçmek için “Kolonlar” seçeneğini kullanın.', 'Filtreleri, sıralamayı ve kolonları saklamak için “Görünümü kaydet” seçeneğini kullanın. “Kişisel” görünüm size aittir, “Paylaşılan” görünümü ekip de kullanabilir.', 'Durumu, atanan kişiyi ve etiketleri değiştirmek için yanıtı açın. Ekip için “Not ekle”, birine haber vermek için “Ekip üyesinden bahset” seçeneğini kullanın.', 'Birden çok yanıtı güncellemek için “Yanıt seç” kipini açıp “Toplu işlemler” menüsünü kullanın.'],
+        ),
+      },
+      {
+        id: 'corrections', title: text('Ask the respondent for a correction', 'Dolduran kişiden düzeltme isteyin'),
+        steps: text(
+          ['The respondent must have verified an email address on the form. Without one, the request cannot be sent.', 'In the response, choose “Request changes”, write what should change, and allow all editable fields or only selected ones.', 'The recipient gets a link that works once within seven days. “History” shows when the request was sent and completed.'],
+          ['Dolduran kişinin formda e-posta adresini doğrulamış olması gerekir. Doğrulanmış adres yoksa istek gönderilemez.', 'Yanıtta “Düzeltme iste” seçeneğini açın, neyin değişmesi gerektiğini yazın ve düzenlenebilir alanların tümüne veya yalnız seçtiklerinize izin verin.', 'Alıcıya yedi gün içinde bir kez kullanabileceği bir bağlantı gider. İsteğin gönderildiği ve tamamlandığı zaman “Geçmiş” sekmesinde görünür.'],
+        ),
+      },
+      {
+        id: 'export', title: text('Export responses and documents', 'Yanıtları ve belgeleri dışa aktarın'),
+        steps: text(
+          ['Choose “Export” and pick CSV, Excel, JSON or a ZIP archive. The current filters or your selection decide which responses are included.', '“Use only visible columns” leaves out the rest, and “Include response attachments” adds the uploaded files.', 'For regular delivery, open “Schedules” and create one with a time, a time zone and up to 20 recipients who may read and export these responses.', 'For PDFs, choose “Create documents” for the selected responses. A batch holds up to 1,000 responses as one PDF or separate files.'],
+          ['“Dışa aktar” seçeneğini açıp CSV, Excel, JSON veya ZIP arşivi seçin. Hangi yanıtların dahil olacağını geçerli filtreler veya seçiminiz belirler.', '“Yalnız görünen kolonları kullan” diğer kolonları dışarıda bırakır, “Yanıt eklerini dahil et” yüklenen dosyaları ekler.', 'Düzenli teslim için “Programlar” sekmesinde saat, saat dilimi ve en çok 20 alıcı belirleyerek program oluşturun. Alıcıların bu yanıtları okuma ve dışa aktarma izni olmalıdır.', 'PDF için seçili yanıtlarda “Belgeleri oluştur” seçeneğini kullanın. Bir pakette tek PDF veya ayrı dosyalar halinde en çok 1.000 yanıt olabilir.'],
+        ),
+        links: [link('#documents/templates', 'Design the document template', 'Belge şablonunu tasarlayın')],
       },
     ],
   },
@@ -103,14 +153,23 @@ export const guides: readonly Guide[] = [
   {
     id: 'workflows', title: text('Approval workflows', 'Onay iş akışları'),
     summary: text('Assign reviews and test each outcome before activating a workflow.', 'İnceleme görevlerini atayın ve akışı etkinleştirmeden her sonucu sınayın.'),
-    sections: [{
-      id: 'approvals', title: text('Set up an approval flow', 'Onay akışı kurun'),
-      steps: text(
-        ['Create a workflow for the form and choose when new responses start it.', 'Add a review task, choose the responsible role or member, and connect the approve and reject outcomes. Add a notification or document step where the process requires it.', 'Simulate the branches, publish the workflow, and submit a test response. Verify that the assigned reviewer sees the task and that the recorded decision runs the expected branch.'],
-        ['Form için bir iş akışı oluşturun ve yeni yanıtların akışı ne zaman başlatacağını seçin.', 'İnceleme görevi ekleyin, sorumlu rolü veya üyeyi seçin ve onay ile ret sonuçlarını bağlayın. İşlem gerektiriyorsa bildirim veya belge adımı ekleyin.', 'Dalları simüle edin, iş akışını yayımlayın ve deneme yanıtı gönderin. Atanan üyenin görevi gördüğünü ve kaydedilen kararın beklenen dalı çalıştırdığını doğrulayın.'],
-      ),
-      links: [link('repo:docs/specs/phases/phase-6-workflow.md', 'Workflow steps, assignments and outcomes', 'İş akışı adımları, atamalar ve sonuçlar')],
-    }],
+    sections: [
+      {
+        id: 'approvals', title: text('Set up an approval flow', 'Onay akışı kurun'),
+        steps: text(
+          ['Create a workflow for the form and choose when new responses start it.', 'Add a review task, choose the responsible role or member, and connect the approve and reject outcomes. Add a notification or document step where the process requires it.', 'Simulate the branches, publish the workflow, and submit a test response. Verify that the assigned reviewer sees the task and that the recorded decision runs the expected branch.'],
+          ['Form için bir iş akışı oluşturun ve yeni yanıtların akışı ne zaman başlatacağını seçin.', 'İnceleme görevi ekleyin, sorumlu rolü veya üyeyi seçin ve onay ile ret sonuçlarını bağlayın. İşlem gerektiriyorsa bildirim veya belge adımı ekleyin.', 'Dalları simüle edin, iş akışını yayımlayın ve deneme yanıtı gönderin. Atanan üyenin görevi gördüğünü ve kaydedilen kararın beklenen dalı çalıştırdığını doğrulayın.'],
+        ),
+        links: [link('repo:docs/specs/phases/phase-6-workflow.md', 'Workflow steps, assignments and outcomes', 'İş akışı adımları, atamalar ve sonuçlar')],
+      },
+      {
+        id: 'tasks', title: text('Complete a review task', 'İnceleme görevini tamamlayın'),
+        steps: text(
+          ['Open “My tasks” to see the reviews assigned to you. Filter by form or deadline to find urgent work.', 'Read the response, choose a decision and add a comment when the task asks for one. Workflow managers see the recorded decision on the response under “Workflows”.', 'If someone else should decide, choose “Transfer task” and pick a member who can read the response.'],
+          ['Size atanan incelemeleri görmek için “Görevlerim” ekranını açın. Acil işleri bulmak için forma veya son tarihe göre filtreleyin.', 'Yanıtı okuyun, kararı seçin ve görev istiyorsa yorum ekleyin. İş akışı yöneticileri kaydedilen kararı yanıtın “Akışlar” sekmesinde görür.', 'Kararı başkası vermeliyse “Görevi devret” seçeneğiyle yanıtı okuyabilen bir üye seçin.'],
+        ),
+      },
+    ],
   },
   {
     id: 'ai', title: text('AI tools', 'Yapay zekâ araçları'),
@@ -127,26 +186,44 @@ export const guides: readonly Guide[] = [
   {
     id: 'administration', title: text('Organization administration', 'Kuruluş yönetimi'),
     summary: text('Manage members, roles, workspaces and organization plugins.', 'Üyeleri, rolleri, çalışma alanlarını ve kuruluş eklentilerini yönetin.'),
-    sections: [{
-      id: 'access', title: text('Set up organization access', 'Kuruluş erişimini yapılandırın'),
-      paragraphs: text(
-        ['Use the organization switcher to confirm which organization you are managing. Create workspaces for the teams or projects you need to isolate. Invite members and assign roles that grant the required workspace or organization permissions.', 'Enable installed plugins in the organization when their capabilities are needed. Check provider settings with an authorized member before making the feature available to forms.'],
-        ['Yönettiğiniz kuruluşu kuruluş seçicisinden doğrulayın. Ayrı erişim gerektiren ekip veya projeler için çalışma alanları oluşturun. Üyeleri davet edip gereken çalışma alanı veya kuruluş yetkilerini veren rolleri atayın.', 'Gerektiğinde kurulu eklentileri kuruluşta etkinleştirin. Özelliği formlara açmadan önce sağlayıcı ayarlarını yetkili bir üyeyle doğrulayın.'],
-      ),
-      links: [link('#security', 'Account and organization security', 'Hesap ve kuruluş güvenliği'), link('repo:docs/specs/01-architecture.md', 'Organization and workspace boundaries', 'Kuruluş ve çalışma alanı sınırları')],
-    }],
+    sections: [
+      {
+        id: 'access', title: text('Set up organization access', 'Kuruluş erişimini yapılandırın'),
+        paragraphs: text(
+          ['Use the organization switcher to confirm which organization you are managing. Create workspaces for the teams or projects you need to isolate. Invite members and assign roles that grant the required workspace or organization permissions.', 'Enable installed plugins in the organization when their capabilities are needed. Check provider settings with an authorized member before making the feature available to forms.'],
+          ['Yönettiğiniz kuruluşu kuruluş seçicisinden doğrulayın. Ayrı erişim gerektiren ekip veya projeler için çalışma alanları oluşturun. Üyeleri davet edip gereken çalışma alanı veya kuruluş yetkilerini veren rolleri atayın.', 'Gerektiğinde kurulu eklentileri kuruluşta etkinleştirin. Özelliği formlara açmadan önce sağlayıcı ayarlarını yetkili bir üyeyle doğrulayın.'],
+        ),
+        links: [link('#security', 'Account and organization security', 'Hesap ve kuruluş güvenliği'), link('repo:docs/specs/01-architecture.md', 'Organization and workspace boundaries', 'Kuruluş ve çalışma alanı sınırları')],
+      },
+      {
+        id: 'members', title: text('Invite a member', 'Üye davet edin'),
+        steps: text(
+          ['Open “Members”, choose “Invite member”, and enter the email address and role. The member appears as “Invited” until they accept.', 'Give the narrowest role that covers the work. Create a custom role under “Roles” when the system roles grant too much.', 'Owners and administrators of new organizations set up a second factor at their first sign-in.'],
+          ['“Üyeler” ekranında “Üye davet et” seçeneğini açıp e-posta adresini ve rolü girin. Üye, daveti kabul edene kadar “Davetli” görünür.', 'İşi karşılayan en dar rolü verin. Sistem rolleri gereğinden fazla yetki veriyorsa “Roller” ekranında özel rol oluşturun.', 'Yeni kuruluşlarda sahip ve yöneticiler ilk girişlerinde ikinci doğrulama adımını kurar.'],
+        ),
+      },
+    ],
   },
   {
     id: 'security', title: text('Security and privacy', 'Güvenlik ve gizlilik'),
     summary: text('Protect sign-in, respondent access and private records.', 'Oturum açmayı, katılımcı erişimini ve özel kayıtları koruyun.'),
-    sections: [{
-      id: 'review', title: text('Review a form before sharing it', 'Formu paylaşmadan önce erişimi inceleyin'),
-      steps: text(
-        ['Use HTTPS and verify the configured public URL before issuing links. Check organization sign-in and MFA policy with a test member.', 'Check the respondent link expiry and required verification. Run the flow as a respondent and confirm what information the link reveals.', 'Review who can read responses, sensitive values, exported files and uploaded attachments. Keep backups and exported audit records in restricted storage.'],
-        ['Bağlantı oluşturmadan önce HTTPS kullanın ve ayarlanan genel URL’yi doğrulayın. Kuruluş girişini ve MFA politikasını bir deneme üyesiyle kontrol edin.', 'Katılımcı bağlantısının süresini ve doğrulama gereksinimlerini inceleyin. Akışı katılımcı olarak deneyip bağlantının hangi bilgileri gösterdiğini doğrulayın.', 'Yanıtları, hassas değerleri, dışa aktarımları ve yüklenen ekleri kimin okuyabildiğini inceleyin. Yedekleri ve dışa aktarılan denetim kayıtlarını sınırlı erişimli depoda saklayın.'],
-      ),
-      links: [link('repo:docs/security/data-protection.md', 'Data protection inventory', 'Veri koruma envanteri'), link('repo:docs/operations/network-connections.md', 'Network connections inventory', 'Ağ bağlantıları envanteri')],
-    }],
+    sections: [
+      {
+        id: 'review', title: text('Review a form before sharing it', 'Formu paylaşmadan önce erişimi inceleyin'),
+        steps: text(
+          ['Use HTTPS and verify the configured public URL before issuing links. Check organization sign-in and MFA policy with a test member.', 'Check the respondent link expiry and required verification. Run the flow as a respondent and confirm what information the link reveals.', 'Review who can read responses, sensitive values, exported files and uploaded attachments. Keep backups and exported audit records in restricted storage.'],
+          ['Bağlantı oluşturmadan önce HTTPS kullanın ve ayarlanan genel URL’yi doğrulayın. Kuruluş girişini ve MFA politikasını bir deneme üyesiyle kontrol edin.', 'Katılımcı bağlantısının süresini ve doğrulama gereksinimlerini inceleyin. Akışı katılımcı olarak deneyip bağlantının hangi bilgileri gösterdiğini doğrulayın.', 'Yanıtları, hassas değerleri, dışa aktarımları ve yüklenen ekleri kimin okuyabildiğini inceleyin. Yedekleri ve dışa aktarılan denetim kayıtlarını sınırlı erişimli depoda saklayın.'],
+        ),
+        links: [link('repo:docs/security/data-protection.md', 'Data protection inventory', 'Veri koruma envanteri'), link('repo:docs/operations/network-connections.md', 'Network connections inventory', 'Ağ bağlantıları envanteri')],
+      },
+      {
+        id: 'data-requests', title: text('Answer a data request', 'Veri talebini yanıtlayın'),
+        steps: text(
+          ['Open “Data requests”, choose “New request”, and enter the email address the person used on the form.', 'For “Data copy”, prepare the ZIP and deliver it through a private channel. The archive stays available for seven days.', 'For “Erasure request”, choose “Review erasure” and check the matching responses first. Approval anonymizes them and permanently deletes their private attachments.'],
+          ['“Veri talepleri” ekranında “Yeni talep” seçeneğini açıp kişinin formda kullandığı e-posta adresini girin.', '“Veri kopyası” için ZIP dosyasını hazırlayıp özel bir kanaldan iletin. Arşiv yedi gün boyunca indirilebilir.', '“Silme talebi” için “Silme talebini incele” seçeneğini açıp önce eşleşen yanıtları kontrol edin. Onay, yanıtları anonimleştirir ve özel eklerini kalıcı olarak siler.'],
+        ),
+      },
+    ],
   },
   {
     id: 'deployment', title: text('Deployment and operations', 'Dağıtım ve işletim'),

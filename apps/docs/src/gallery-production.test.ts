@@ -36,7 +36,7 @@ test('serves the bilingual handbook, direct guide links and the existing compone
     expect(response?.status()).toBe(200)
     await playwrightExpect(page.getByRole('heading', { name: 'Documentation', exact: true })).toBeVisible()
     const guides = page.getByRole('navigation', { name: 'Product guides' })
-    await playwrightExpect(guides.getByRole('link')).toHaveCount(12)
+    await playwrightExpect(guides.getByRole('link')).toHaveCount(13)
     const search = page.getByRole('searchbox', { name: 'Search guides' })
     await search.fill('PostgreSQL ingress')
     await playwrightExpect(guides.getByRole('link')).toHaveCount(1)
