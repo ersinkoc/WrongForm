@@ -64,7 +64,7 @@ testAdminEdit('authorizes only the original script of an editable response and k
     try {
       await writeFile(join(directory, 'index.html'), '<html><head><!-- wrongform:import-map --></head><body></body></html>')
       const scripts = createAdminSubmissionScriptEdit(kernel)
-      const adminSpa = await loadAdminSpa(directory, { importMap: async () => ({ imports: {}, integrity: {} }) })
+      const adminSpa = await loadAdminSpa(directory, { importMap: async () => ({ imports: {}, integrity: {} }), builtInPlugins: async () => [] })
       const sessions = createIdentitySessions(database, { masterKey })
       const { resolvePermissions } = kernel.authorization ?? expect.unreachable('Expected the organization authorizer')
       const authenticate = createSessionAuthenticator({ sessions, resolvePermissions })

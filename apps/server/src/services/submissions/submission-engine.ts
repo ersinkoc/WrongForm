@@ -5,7 +5,8 @@ import { createSubmissionFormEngine } from '@wrongform/engine/submission'
 import type { SqlExecutor, WrongformKernel } from '@wrongform/kernel'
 import { enabledFields, enabledFunctions, enabledLocaleFieldData, enabledValidators, engineFields } from '../builder-catalog/contributions.js'
 import { effectivePluginInstallations } from '../plugins/effective-installations.js'
-import { unavailableContribution } from '../respondent/published-contributions.js'
+import { servesPublication, unavailableContribution } from '../respondent/published-contributions.js'
+import type { PublicationPluginKernel } from '../respondent/published-contributions.js'
 import type { StoredRespondent } from '../respondent/session-access.js'
 
 const runtimeValidator = v.custom<EngineValidator['validate']>(value => typeof value === 'function')
@@ -31,12 +32,12 @@ interface SubmissionEngineContext {
   }
 }
 
-export async function pinnedSubmissionPlugins(tx: SqlExecutor, { link, form }: SubmissionPublication, kernel: Pick<WrongformKernel, 'isCurrentPlugin'>) {
+export async function pinnedSubmissionPlugins(tx: SqlExecutor, { link, form }: SubmissionPublication, kernel: PublicationPluginKernel) {
   const installed = await effectivePluginInstallations(tx, link.tenantId)
   const enabled = new Set<string>()
   for (const [id, version] of Object.entries(form.pluginLock)) {
     const current = installed.get(id)
-    if (!current || current.version !== version || !kernel.isCurrentPlugin?.(id, current.candidate)) unavailableContribution()
+    if (!current || !servesPublication(kernel, current, version)) unavailableContribution()
     enabled.add(id)
   }
   return enabled

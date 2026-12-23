@@ -1,5 +1,5 @@
 import { v } from '@oxog/vld'
-import { bundleIntegritySchema } from '@wrongform/kernel'
+import { bundleIntegritySchema, runsPublishedPlugin } from '@wrongform/kernel'
 import type { ClientPluginBundle, ClientPluginEntry } from '@wrongform/kernel'
 
 const validationOrigin = 'https://wrongform.invalid'
@@ -54,7 +54,10 @@ export function createImportMapBuilder(
     for (const [specifier, asset] of shared) add(specifier, asset)
     for (const bundle of bundles) {
       if (!entries.includes(bundle.entry) || (pluginIds && !pluginIds.has(bundle.pluginId))) continue
-      if (pluginVersions && (!Object.hasOwn(pluginVersions, bundle.pluginId) || pluginVersions[bundle.pluginId] !== bundle.version)) continue
+      if (pluginVersions) {
+        const published = Object.hasOwn(pluginVersions, bundle.pluginId) ? pluginVersions[bundle.pluginId] : undefined
+        if (published === undefined || !runsPublishedPlugin(bundle, published)) continue
+      }
       add(`@wrongform/plugin-${bundle.pluginId}/${bundle.entry}`, {
         url: pluginBundleUrl(bundle), integrity: bundle.integrity,
       })

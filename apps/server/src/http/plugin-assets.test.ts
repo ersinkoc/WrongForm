@@ -137,6 +137,21 @@ test('builds the tenant and environment-specific import map with URL integrity r
   expect((await assets.importMap('disabled', { entry: 'runtime' })).imports).toEqual({ 'shared-fixture': sharedUrl })
 })
 
+test('serves earlier publications from newer built-in bundles only', async () => {
+  const { assets, listClientBundles } = fixture()
+  const release = { ...runtime, version: '1.2.0' }
+  const map = async (trust: 'core' | 'platform', published: string) => {
+    listClientBundles.mockResolvedValueOnce([{ ...release, trust }])
+    return Object.keys((await assets.importMap('active', { entry: 'runtime', pluginVersions: { 'demo-client': published } })).imports).includes(entrySpecifier)
+  }
+  expect(await map('core', '1.1.0')).toBe(true)
+  expect(await map('core', '1.3.0')).toBe(false)
+  expect(await map('platform', '1.1.0')).toBe(false)
+  expect(await map('platform', '1.2.0')).toBe(true)
+  listClientBundles.mockResolvedValueOnce([{ ...release, trust: 'core' }, { ...release, pluginId: 'other', trust: 'platform' }])
+  expect(await assets.builtInPlugins('active')).toEqual(['demo-client'])
+})
+
 test('development maps use the active digest and their responses are never cached', async () => {
   const { assets, app, listClientBundles, readClientBundle } = fixture(true)
   const { imports, integrity } = await assets.importMap('active', { entry: 'runtime' })

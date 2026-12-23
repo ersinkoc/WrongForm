@@ -73,7 +73,7 @@ test('replays the published route with pinned normalizers, functions, and locked
     .toThrow(expect.objectContaining({ code: 'plugin.unavailable' }))
 })
 
-test('loads the locked artifact only when its installed version and candidate still match', async () => {
+test('requires the recorded version or a compatible built-in release, and the current candidate', async () => {
   const rows = [
     { id: fields, version: '0.1.0', candidate: 'fixture-a', dependsOn: [] },
     { id: functions, version: '0.1.0', candidate: null, dependsOn: [] },
@@ -89,4 +89,12 @@ test('loads the locked artifact only when its installed version and candidate st
   await expect(pinnedSubmissionPlugins({ query }, published, { isCurrentPlugin })).rejects.toMatchObject({ code: 'plugin.unavailable' })
   query.mockResolvedValueOnce([{ ...rows[0], version: '0.1.1' }, rows[1]!])
   await expect(pinnedSubmissionPlugins({ query }, published, { isCurrentPlugin })).rejects.toMatchObject({ code: 'plugin.unavailable' })
+
+  const upgraded = [{ ...rows[0], version: '0.2.0' }, rows[1]!]
+  const runsPublishedPlugin = vi.fn((id: string, version: string) => id === fields && version === '0.1.0')
+  query.mockResolvedValue(upgraded)
+  expect(await pinnedSubmissionPlugins({ query }, published, { isCurrentPlugin, runsPublishedPlugin })).toEqual(new Set([fields, functions]))
+  expect(runsPublishedPlugin).toHaveBeenCalledExactlyOnceWith(fields, '0.1.0')
+  isCurrentPlugin.mockReturnValueOnce(false)
+  await expect(pinnedSubmissionPlugins({ query }, published, { isCurrentPlugin, runsPublishedPlugin })).rejects.toMatchObject({ code: 'plugin.unavailable' })
 })

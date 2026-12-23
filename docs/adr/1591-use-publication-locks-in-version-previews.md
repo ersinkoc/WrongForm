@@ -1,6 +1,6 @@
 # ADR 1591 — Use publication locks in version previews
 
-Status: Accepted
+Status: Accepted. Amended for built-in plugins by [ADR 1678](1678-run-publications-on-compatible-built-in-plugins.md).
 
 ## Context
 

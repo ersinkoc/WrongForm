@@ -206,6 +206,7 @@ Tercih sırası: (1) @oxog paketi, (2) kendi kodumuz / platform API'si, (3) aşa
 
 - Ana dal `main`; görev dalları `p3-t07-inbox-views`.
 - Commit: `P3-T07: kısa açıklama` (Türkçe veya İngilizce, tutarlı). Spec değişikliği aynı commit'te.
+- Yerleşik eklentide yayımlanmış formu bozan değişiklik yeni ana sürüm ister. [ADR 1678](../adr/1678-run-publications-on-compatible-built-in-plugins.md).
 - Paket sürümleri: changesets. `plugin-sdk` 1.0 öncesi `0.x`; 1.0'dan sonra semver sıkı.
 
 ## 11. Güvenlik konvansiyonları

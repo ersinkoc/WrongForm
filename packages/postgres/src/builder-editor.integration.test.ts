@@ -1901,12 +1901,18 @@ async function checkVersionPreviews(page: Page, canvas: Locator, saved: Locator,
   expect(top.y).toBeLessThan(bottom.y)
   expect(await page.locator('html').evaluate(element => element.scrollWidth)).toBeLessThanOrEqual(390)
 
-  // Simulate a historical snapshot whose original bundle is no longer installed.
+  // An earlier compatible built-in release still previews. A snapshot from another major version does not.
+  let recorded = '0.1.0'
   await page.route(url => url.pathname.endsWith('/versions/' + firstVersionId), async route => {
     const response = await route.fetch()
     const detail = formVersionDetailSchema.parse(await response.json())
-    await route.fulfill({ response, json: { ...detail, pluginLock: { ...detail.pluginLock, 'core-fields': '0.0.0' } } })
+    await route.fulfill({ response, json: { ...detail, pluginLock: { ...detail.pluginLock, 'core-fields': recorded } } })
   })
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: 'Compare versions', exact: true }).press('Enter')
+  await dialog.getByRole('tab', { name: 'Version previews', exact: true }).press('Enter')
+  await browserExpect(previous.getByRole('textbox').first()).toBeVisible()
+  recorded = '99.0.0'
   await page.keyboard.press('Escape')
   await page.getByRole('button', { name: 'Compare versions', exact: true }).press('Enter')
   await dialog.getByRole('tab', { name: 'Version previews', exact: true }).press('Enter')

@@ -235,7 +235,7 @@ test('lists enabled ready client bundles and verifies served bytes against the a
     enabledPluginIds: tenant => new Set(tenant === 'enabled' ? ['demo-client', 'broken-client'] : []),
   })
   const integrity = `sha256-${createHash('sha256').update(runtime).digest('base64')}`
-  const bytes = { pluginId: 'demo-client', version: '1.2.0', entry: 'runtime', integrity }
+  const bytes = { pluginId: 'demo-client', version: '1.2.0', entry: 'runtime', integrity, trust: 'platform' }
   try {
     expect(await kernel.listClientBundles('disabled')).toEqual([])
     expect(await kernel.listClientBundles('enabled')).toEqual([bytes])

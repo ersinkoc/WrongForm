@@ -97,7 +97,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('exposes scoped builder
     const preview = createAdminDraftScriptPreview(kernel)
     const directory = await mkdtemp(join(tmpdir(), 'wf-admin-script-preview-'))
     await writeFile(join(directory, 'index.html'), '<!doctype html><html><head><!-- wrongform:import-map --></head><body></body></html>')
-    const adminSpa = await loadAdminSpa(directory, { importMap: async () => ({ imports: {}, integrity: {} }) })
+    const adminSpa = await loadAdminSpa(directory, { importMap: async () => ({ imports: {}, integrity: {} }), builtInPlugins: async () => [] })
     const authenticate = createSessionAuthenticator({ sessions, resolvePermissions })
     const app = createHttpApp({
       version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },

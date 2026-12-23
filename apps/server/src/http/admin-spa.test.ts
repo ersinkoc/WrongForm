@@ -26,7 +26,7 @@ const builderCode = 'export const value = "Tenant A settings"'
 const runtimeCode = 'export { useState } from "react"'
 const permissions = { tenant: new Set<string>(), workspaces: new Map<string, ReadonlySet<string>>() }
 const bundle: ClientPluginBundle = {
-  pluginId: 'demo-admin', version: '1.0.0', entry: 'builder',
+  pluginId: 'demo-admin', version: '1.0.0', entry: 'builder', trust: 'core',
   integrity: `sha256-${createHash('sha256').update(builderCode).digest('base64')}`,
 }
 const runtime: ClientPluginBundle = {
@@ -216,6 +216,7 @@ test('distinguishes documents from assets and supplies only the authenticated ad
     expect(html).toContain(builderModule)
     expect(html).toContain('/_plugins/demo-admin/1.0.0/builder.js')
     expect(html).not.toContain(runtimeModule)
+    expect(html).not.toContain('data-wf-built-in-plugins')
     expect(kernel.listClientBundles).toHaveBeenCalledExactlyOnceWith('tenant-a')
 
     const formEditor = '/admin/forms/frm_00000000000000000000000001/builder'
@@ -223,8 +224,10 @@ test('distinguishes documents from assets and supplies only the authenticated ad
     const editorHtml = await (await renderEditor('__Host-wf_session=verified')).text()
     expect(editorHtml).toContain(runtimeModule)
     expect(editorHtml).toContain('data-wf-editor-form="frm_00000000000000000000000001" data-wf-editor-tenant="tenant-a"')
+    expect(editorHtml).toContain('data-wf-built-in-plugins="demo-admin"')
     const otherEditor = await (await renderEditor('__Host-wf_session=verified-other')).text()
     expect(otherEditor).not.toContain(runtimeModule)
+    expect(otherEditor).not.toContain('data-wf-built-in-plugins')
     expect(otherEditor).toContain('data-wf-editor-tenant="tenant-b"')
     const anonymousEditor = await (await renderEditor('')).text()
     expect(anonymousEditor).not.toContain(runtimeModule)

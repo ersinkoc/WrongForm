@@ -460,7 +460,7 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
   try {
     await writeFile(join(runtimeDirectory, 'index.html'), '<html lang="en"><head><title>WrongForm</title><!-- wrongform:import-map --></head><body><div id="wf-root"></div></body></html>')
     const runtime = await loadRuntimeSpa(runtimeDirectory, { importMap: async () => ({ imports: {}, integrity: {} }) })
-    const adminSpa = await loadAdminSpa(runtimeDirectory, { importMap: async () => ({ imports: {}, integrity: {} }) })
+    const adminSpa = await loadAdminSpa(runtimeDirectory, { importMap: async () => ({ imports: {}, integrity: {} }), builtInPlugins: async () => [] })
     const deliveredLinks: URL[] = []
     let deliveryFails = false
     const delivery: NonNullable<Parameters<typeof createRespondentResumeRoutes>[0]['delivery']> = {

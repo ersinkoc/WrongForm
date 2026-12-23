@@ -677,7 +677,7 @@ Kurulum `WRONGFORM_MAINTENANCE_RESPONSE_RETENTION_MAX_DAYS` belirlediğinde ön 
 
 Sürüm listesi, form kapsamına bağlı cursor ile yeni sürümden eskiye sıralanır. Her öğe `{ id, formId, version, draftRev, notes, publishedBy, publishedAt, current }` taşır. Tek sürüm yanıtında `schema, schemaHash, pluginLock` da bulunur. Sürüm başka bir forma aitse 404 döner. Bkz. [ADR 0170](../adr/0170-visible-form-version-history.md).
 
-Yan yana sürüm önizlemeleri doğrulanmış modül haritasındaki girdileri her sürümün kendi `pluginLock` değerine göre seçer. Gereken modülü bulunamayan kart, durum bildirimi gösterir. Yapısal karşılaştırma erişilebilir kalır. [ADR 1591](../adr/1591-use-publication-locks-in-version-previews.md)
+Yan yana sürüm önizlemeleri doğrulanmış modül haritasındaki girdileri her sürümün kendi `pluginLock` değerine göre seçer. Yerleşik eklentinin aynı ana sürümdeki daha yeni hâli de eşleşir. [ADR 1678](../adr/1678-run-publications-on-compatible-built-in-plugins.md). Gereken modülü bulunamayan kart, durum bildirimi gösterir. Yapısal karşılaştırma erişilebilir kalır. [ADR 1591](../adr/1591-use-publication-locks-in-version-previews.md)
 
 Karşılaştırma yanıtı `{ before, after, changes: { nodes, pages, settings } }` biçimindedir. `before` ve `after` sürüm numaralarıdır. Alan ve sayfa değişiklikleri `id, kind, moved, paths, label?` taşır. `kind` değeri `added`, `removed` veya `changed` olabilir. Alanın veri anahtarı varsa `key` eklenir. Sayfa için `position` son sürümdeki, kaldırılan sayfalarda ise ilk sürümdeki bir tabanlı sıra numarasıdır. `paths` ve ayarlar, metin anahtarı veya sıfır tabanlı dizi indeksi içeren şema yollarıdır. İki sürüm de aynı okunabilir forma ait olmalıdır. Bkz. [ADR 0201](../adr/0201-compare-published-forms.md).
 

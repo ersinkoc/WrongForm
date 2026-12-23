@@ -4,9 +4,10 @@ import type { SqlExecutor, WrongformKernel } from '@wrongform/kernel'
 import type { Query, QueryField } from '@wrongform/builder-core/query'
 import { enabledFields, engineFields } from '../builder-catalog/contributions.js'
 import { effectivePluginInstallations } from '../plugins/effective-installations.js'
+import { servesPublication } from '../respondent/published-contributions.js'
 import { submissionQueryFields } from './query-fields.js'
 
-type CatalogKernel = Pick<WrongformKernel, 'registries' | 'isCurrentPlugin'>
+type CatalogKernel = Pick<WrongformKernel, 'registries' | 'isCurrentPlugin' | 'runsPublishedPlugin'>
 const edition = v.strictObject({ schema: v.unknown(), pluginLock: v.record(pluginIdSchema, versionSchema) })
 const protectedField = v.strictObject({ key: v.string(), email: v.boolean(), kind: v.enum(['field', 'repeat']) })
 
@@ -55,7 +56,7 @@ export async function readSubmissionPublication(tx: SqlExecutor, kernel: Catalog
   const installations = candidates ?? await effectivePluginInstallations(tx, tenantId)
   const available = new Set(Object.entries(publication.pluginLock).flatMap(([id, version]) => {
     const installed = installations.get(id)
-    return installed && installed.version === version && kernel.isCurrentPlugin?.(id, installed.candidate) ? [id] : []
+    return installed && servesPublication(kernel, installed, version) ? [id] : []
   }))
   return { schema: migrated.data, fields: enabledFields(kernel.registries, available) }
 }

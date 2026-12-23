@@ -1,6 +1,6 @@
 # ADR 0318 — Kurulu olmayan yayın alanını yerinde göster
 
-Durum: Kabul edildi
+Durum: Kabul edildi. Yerleşik eklentiler için [ADR 1678](1678-run-publications-on-compatible-built-in-plugins.md) ile değişti.
 
 ## Bağlam
 

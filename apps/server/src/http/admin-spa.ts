@@ -46,7 +46,7 @@ function wantsHtml(request: Request): boolean {
   }) ?? false
 }
 
-export async function loadAdminSpa(directory: string, plugins: Pick<PluginAssets, 'importMap'>): Promise<AdminSpa> {
+export async function loadAdminSpa(directory: string, plugins: Pick<PluginAssets, 'importMap' | 'builtInPlugins'>): Promise<AdminSpa> {
   try {
     const root = await realpath(directory)
     const entry = join(root, 'index.html')
@@ -75,11 +75,13 @@ export async function loadAdminSpa(directory: string, plugins: Pick<PluginAssets
         const loadedForm = formIdSchema.safeParse(preview?.[1])
         const provenance = tenantId && loadedForm.success
           ? ` data-wf-editor-form="${loadedForm.data}" data-wf-editor-tenant="${encodeURIComponent(tenantId)}"` : ''
+        const builtIn = tenantId && preview ? await plugins.builtInPlugins(tenantId) : []
+        const builtInPlugins = builtIn.length ? ` data-wf-built-in-plugins="${builtIn.join(' ')}"` : ''
         const json = JSON.stringify(importMap).replaceAll('<', '\\u003c')
         const response = submissionIdSchema.safeParse(submission?.[2])
         const editedSubmission = provenance && response.success ? ` data-wf-editor-submission="${response.data}"` : ''
         const scripts = scriptAuthorized ? ' data-wf-admin-wasm="authorized"' : ''
-        const html = `${head}<script type="importmap" nonce="${cspNonce}"${provenance}${editedSubmission}${scripts}>${json}</script>${tail}`
+        const html = `${head}<script type="importmap" nonce="${cspNonce}"${provenance}${editedSubmission}${builtInPlugins}${scripts}>${json}</script>${tail}`
         return new Response(html, { headers: { 'Content-Type': 'text/html; charset=utf-8' } })
       },
     }

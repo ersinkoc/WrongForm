@@ -446,6 +446,7 @@ Yeni form diyaloğu şablonu gerçek renderer ile salt okunur gösterir. Önizle
 - `schemaVersion` şemanın genel biçimidir. Değiştiğinde `packages/schema/src/migrations/<n>-to-<n+1>.ts` eklenir; yükleme sırasında zincir halinde uygulanır.
 - Node tipi `propsSchema`'sı kırıcı şekilde değiştiğinde tip tanımı `version`'ını artırır ve `migrateProps(fromVersion, props)` sağlar. Node'daki `typeVersion` buna göre güncellenir.
 - Yayınlanmış `form_versions.schema` asla yerinde değiştirilmez; okunurken bellekte migrate edilir.
+- Yayın, eklentilerini `pluginLock` sürümleriyle çalıştırır. Yerleşik eklentide aynı ana sürümün daha yenisi kabul edilir, dış eklentide sürüm birebir aynı olmalıdır. Kurulu tip sürümü `typeVersion` ile eşleşmezse form açılmaz. [ADR 1678](../adr/1678-run-publications-on-compatible-built-in-plugins.md).
 - `migrateSchema(raw)` şema biçimini vld ile doğrulayan bir `Result<FormSchema, Issue[]>` döndürür. Desteklenmeyen sürüm ve biçim hatası `schema.invalid` olur. Taslakların yapısal sorunları ayrı denetlenir. Okuyucu §14'teki kısaltılmış node ve sayfa kimliklerini kabul eder. Üretici `02-conventions.md §3` içindeki tam ULID biçimini kullanır.
 
 ## 13. Yayın öncesi değişmezler (publish checks)

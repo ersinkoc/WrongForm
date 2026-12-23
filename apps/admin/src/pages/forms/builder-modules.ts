@@ -1,7 +1,7 @@
 import { v } from '@oxog/vld'
 import type { BuilderContext, BuilderLintDef, BuilderPanelDef, BuilderPanelProps, ClientComponent, PdfLayoutEditorDef, PdfOverlayAcroFormEditorProps, PdfOverlayCanvasProps, PdfOverlayPlacementInspectorProps, PdfOverlayTemplateDeserializer, PdfOverlayTemplateSerializer, PluginSetup, RuntimeContext, WorkflowInspectorProps } from '@wrongform/plugin-sdk/client'
 import { textSchema } from '@wrongform/plugin-sdk/client'
-import { createRuntimeRegistry } from '@wrongform/renderer'
+import { createRuntimeRegistry, runsPublishedPlugin } from '@wrongform/renderer'
 import type { SubmissionEditContext } from '@wrongform/sdk'
 import { loadPdfElementInspectors } from './documents/element-modules.js'
 import type { PdfElementCatalogue } from './documents/element-modules.js'
@@ -170,7 +170,10 @@ export async function loadPublicationModules(signal: AbortSignal, formId: string
 export async function publicationModuleLoader(signal: AbortSignal, formId: string) {
   const entries = await readRuntimeEntries(signal, formBuilderPath(formId))
   return (lock: Readonly<Record<string, string>>) =>
-    registerRuntime(signal, entries.filter(({ pluginId, version }) => Object.hasOwn(lock, pluginId) && lock[pluginId] === version))
+    registerRuntime(signal, entries.filter(({ pluginId, version, trust }) => {
+      const published = Object.hasOwn(lock, pluginId) ? lock[pluginId] : undefined
+      return published !== undefined && runsPublishedPlugin({ version, trust }, published)
+    }))
 }
 
 export function loadTemplatePreviewModules(signal: AbortSignal) {
@@ -183,13 +186,14 @@ async function loadRuntimeModules(signal: AbortSignal, pathname?: string) {
 
 async function readRuntimeEntries(signal: AbortSignal, pathname?: string) {
   const page = await moduleDocument(signal, pathname)
-  const contents = page.querySelector('script[type="importmap"]')?.textContent ?? '{"imports":{}}'
-  const { imports } = importMap.parse(JSON.parse(contents))
+  const inlineMap = page.querySelector<HTMLScriptElement>('script[type="importmap"]')
+  const { imports } = importMap.parse(JSON.parse(inlineMap?.textContent ?? '{"imports":{}}'))
+  const builtIn = new Set(inlineMap?.dataset.wfBuiltInPlugins?.split(' '))
   return Object.entries(imports).flatMap(([specifier, url]) => {
     const pluginId = runtimeName.exec(specifier)?.[1]
     if (!pluginId || !runtimeUrl.test(url)) return []
     const target = import.meta.env.DEV ? `/admin/__editor-runtime${url}` : url
-    return [{ pluginId, version: url.split('/')[3], target, specifier: import.meta.env.DEV || pathname ? target : specifier }]
+    return [{ pluginId, version: url.split('/')[3] ?? '', trust: builtIn.has(pluginId) ? 'core' as const : undefined, target, specifier: import.meta.env.DEV || pathname ? target : specifier }]
   })
 }
 

@@ -1,5 +1,5 @@
 import { v } from '@oxog/vld'
-import { WfError } from '@wrongform/kernel'
+import { runsPublishedPlugin, WfError } from '@wrongform/kernel'
 import type { ClientPluginBundle, DatabasePools, SqlExecutor, TenantContentReader, WrongformKernel } from '@wrongform/kernel'
 import { respondentBootstrapSchema, runtimePresentationSchema } from '../../api/schemas/respondent.js'
 import type { RespondentDraft, RespondentVerified } from '../../api/schemas/respondent.js'
@@ -48,7 +48,10 @@ export async function readRespondentPresentation(tx: SqlExecutor, authority: Sql
 }
 
 export function lockedRuntimeBundles(bundles: readonly ClientPluginBundle[], lock: Readonly<Record<string, string>>) {
-  return bundles.filter(bundle => bundle.entry === 'runtime' && Object.hasOwn(lock, bundle.pluginId) && lock[bundle.pluginId] === bundle.version)
+  return bundles.filter(bundle => {
+    const published = Object.hasOwn(lock, bundle.pluginId) ? lock[bundle.pluginId] : undefined
+    return bundle.entry === 'runtime' && published !== undefined && runsPublishedPlugin(bundle, published)
+  })
     .map(bundle => ({ id: bundle.pluginId, version: bundle.version, runtimeUrl: pluginBundleUrl(bundle), integrity: bundle.integrity }))
 }
 

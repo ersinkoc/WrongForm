@@ -52,6 +52,7 @@ export interface ClientPluginBundle {
   readonly version: string
   readonly entry: ClientPluginEntry
   readonly integrity: string
+  readonly trust?: PluginManifest['trust']
 }
 
 async function readJson(file: string): Promise<unknown> {
@@ -93,7 +94,7 @@ async function verifiedBundle(plugin: VerifiedPlugin, name: (typeof pluginEntryN
 export function clientBundleMetadata(plugin: VerifiedPlugin, entry: ClientPluginEntry): ClientPluginBundle | undefined {
   const integrity = plugin.manifest.integrity[entry]
   if (integrity === undefined) return
-  return { pluginId: plugin.id, version: plugin.manifest.version, entry, integrity }
+  return { pluginId: plugin.id, version: plugin.manifest.version, entry, integrity, trust: plugin.manifest.trust }
 }
 
 export async function readVerifiedClientBundle(plugin: VerifiedPlugin, entry: ClientPluginEntry) {

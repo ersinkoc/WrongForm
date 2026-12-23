@@ -35,6 +35,7 @@ import { SecretStore } from './security/secrets.js'
 import type { SecretKeyRing } from './security/secrets.js'
 import type { PrivateWebhookTarget } from './security/webhook-targets.js'
 import { ServiceRegistry } from './services/registry.js'
+import { runsPublishedPlugin } from '@wrongform/schema'
 
 export * from './ids.js'
 export type { WorkflowStepContext, WorkflowTaskRecord }
@@ -107,7 +108,7 @@ export { submissionAnalysisPreviewRequestSchema, submissionAnalysisPreviewSchema
 export type { SubmissionAnalysisPreviewRequest } from '@wrongform/schema'
 export { aiRuleProposal, aiRuleRequest } from '@wrongform/schema'
 export type { AiRuleProposal, AiRuleRequest } from '@wrongform/schema'
-export { blockFragmentSchema, checkBlockFragment, checkStructural, choicePropsSchema, dataKeySchema, emptySchema, fileRefSchema, formSchema, formValuesSchema, layoutSchema, localeDirection, localeFieldData, localeSchema, migrateSchema, nodeIdSchema, nodeTypeSchema, optionSchema, pageIdSchema, pluginIdSchema, repeatPropsSchema, resolveText, textSchema } from '@wrongform/schema'
+export { blockFragmentSchema, checkBlockFragment, checkStructural, choicePropsSchema, dataKeySchema, emptySchema, fileRefSchema, formSchema, formValuesSchema, layoutSchema, localeDirection, localeFieldData, localeSchema, migrateSchema, nodeIdSchema, nodeTypeSchema, optionSchema, pageIdSchema, pluginIdSchema, repeatPropsSchema, resolveText, runsPublishedPlugin, textSchema } from '@wrongform/schema'
 export { analyticsDaySchema, analyticsDeviceSchema, analyticsVersionSchema, formAnalyticsFieldsSchema, formAnalyticsFunnelSchema, formAnalyticsResponsesSchema, formAnalyticsTotalsSchema, respondentAnalyticsBatchSchema, selectPublishedAnalyticsEvents } from '@wrongform/schema'
 export type { FormAnalyticsFunnel } from '@wrongform/schema'
 export { dashboardDefinitionSchema, dashboardIdSchema, dashboardSchema, dashboardSummarySchema, dashboardsPageSchema } from '@wrongform/schema'
@@ -199,6 +200,8 @@ export interface WrongformKernel {
   readonly platformSms?: { readonly notify: NotifyFacade; ready(): Promise<boolean> }
   platformNotificationsAvailable(): Promise<boolean>
   isCurrentPlugin?(pluginId: string, candidate: string | null): boolean
+  /** Whether the running release of a plugin may serve a publication that recorded this version. */
+  runsPublishedPlugin?(pluginId: string, publishedVersion: string): boolean
   builderLintPlugins(enabled: ReadonlySet<string>): readonly string[]
   builderPanelPlugins(enabled: ReadonlySet<string>): readonly string[]
   listClientBundles(tenantId: string): Promise<readonly ClientPluginBundle[]>
@@ -297,6 +300,10 @@ export async function createWrongformKernel(options: WrongformKernelOptions): Pr
       const plugin = discoveries.find(plugin => plugin.id === pluginId)
       const configured = options.plugins.find(plugin => plugin.id === pluginId)
       return plugin?.state === 'verified' && configured !== undefined && pluginCandidateDigest(configured.package, plugin.manifest) === candidate
+    },
+    runsPublishedPlugin(pluginId, publishedVersion) {
+      const plugin = discoveries.find(plugin => plugin.id === pluginId)
+      return plugin?.state === 'verified' && plugins.status(pluginId)?.state === 'ready' && runsPublishedPlugin(plugin.manifest, publishedVersion)
     },
     builderLintPlugins: enabled => builderPlugins(enabled, 'builderLints'),
     builderPanelPlugins: enabled => builderPlugins(enabled, 'builderPanels'),

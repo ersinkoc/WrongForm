@@ -16,6 +16,8 @@ export interface PluginAssetsOptions {
 export interface PluginAssets {
   readonly route: HttpRoute
   importMap(tenantId: string | null, selection: ImportMapSelection): Promise<ClientImportMap>
+  /** Built-in plugins whose current runtime may display publications from earlier compatible releases. */
+  builtInPlugins(tenantId: string): Promise<readonly string[]>
 }
 
 function bundleNotFound() {
@@ -56,6 +58,9 @@ export function createPluginAssets({ kernel, development = false, sharedModules 
     route,
     async importMap(tenantId, selection) {
       return createImportMap(tenantId === null ? [] : await kernel.listClientBundles(tenantId), selection)
+    },
+    async builtInPlugins(tenantId) {
+      return [...new Set((await kernel.listClientBundles(tenantId)).flatMap(bundle => bundle.trust === 'core' ? [bundle.pluginId] : []))].sort()
     },
   }
 }

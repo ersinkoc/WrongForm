@@ -63,8 +63,8 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each(['single', 'wizard
     await pool.query(`
       INSERT INTO core.form_versions (id, tenant_id, form_id, version, schema, schema_hash, plugin_lock, draft_rev, published_by)
       VALUES ($1,$3,$4,1,$5::jsonb,'fixture',$6::jsonb,0,'test'), ($2,$3,$4,2,$5::jsonb,'fixture',$7::jsonb,0,'test')
-    `, [older, newer, tenantId, formId, schema, { [fieldPlugin.id]: fieldPlugin.version, ...(mode === 'wizard' && { [validatorPlugin]: '1.0.0', [respondentChoicePlugin.id]: respondentChoicePlugin.version }) },
-      { [fieldPlugin.id]: '0.14.0' }])
+    `, [older, newer, tenantId, formId, schema, { [fieldPlugin.id]: mode === 'wizard' ? '0.33.0' : fieldPlugin.version, ...(mode === 'wizard' && { [validatorPlugin]: '1.0.0', [respondentChoicePlugin.id]: respondentChoicePlugin.version }) },
+      { [fieldPlugin.id]: '0.99.0' }])
     const scriptId = newId('tsc')
     const validatorOnly = mode === 'single'
     const pinnedSource = validatorOnly ? 'export default ({ value, params }) => value.startsWith(params.prefix)' : 'export default () => true'

@@ -33,11 +33,20 @@ export function unavailableContribution(): never {
   throw new WfError('plugin.unavailable', 'The published form service is unavailable')
 }
 
+export type PublicationPluginKernel = Pick<WrongformKernel, 'isCurrentPlugin' | 'runsPublishedPlugin'>
+
+/** Built-in plugins may serve publications from earlier releases of the same major version. Others need the recorded version. */
+export function servesPublication(kernel: PublicationPluginKernel, installed: { readonly id: string; readonly version: string; readonly candidate: string | null },
+  published: string) {
+  return (installed.version === published || kernel.runsPublishedPlugin?.(installed.id, published) === true)
+    && kernel.isCurrentPlugin?.(installed.id, installed.candidate) === true
+}
+
 export async function requirePinnedContribution(tx: SqlExecutor, { link, form }: PreparedRespondent, pluginId: string,
-  kernel: Pick<WrongformKernel, 'isCurrentPlugin'>) {
+  kernel: PublicationPluginKernel) {
   const installed = (await effectivePluginInstallations(tx, link.tenantId)).get(pluginId)
-  if (!installed || !Object.hasOwn(form.pluginLock, pluginId) || installed.version !== form.pluginLock[pluginId]
-    || !kernel.isCurrentPlugin?.(pluginId, installed.candidate)) unavailableContribution()
+  const published = Object.hasOwn(form.pluginLock, pluginId) ? form.pluginLock[pluginId] : undefined
+  if (!installed || published === undefined || !servesPublication(kernel, installed, published)) unavailableContribution()
 }
 
 export async function runPublishedContribution<Result>(parent: AbortSignal, timeoutMs: number, run: (signal: AbortSignal) => Promise<Result>) {
