@@ -941,6 +941,8 @@ jobs:
           overwrite: true
       - name: Require evidence for each packaged operation
         run: node tooling/security/authorization-evidence.ts check "$RUNNER_TEMP/wrongform-authorization-evidence.json"
+      - name: Require a closed HTTP contract
+        run: node tooling/security/http-contract.ts "$RUNNER_TEMP/wrongform-authorization-input/wrongform-openapi.json" >> "$GITHUB_STEP_SUMMARY"
       - name: Require scoped authorization matrices
         run: node tooling/security/authorization-evidence.ts check-matrices "$RUNNER_TEMP/wrongform-authorization-evidence.json" >> "$GITHUB_STEP_SUMMARY"
 

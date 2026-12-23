@@ -2,6 +2,7 @@ import { once } from 'node:events'
 import { fileURLToPath } from 'node:url'
 import { createHttpBuilderTransport, createWebSocketBuilderTransport, MAX_REALTIME_MESSAGE_BYTES, parseRealtimeServerFrame } from '@wrongform/builder-core'
 import { createIdentitySessions, emptySchema, newId, runCoreMigrations } from '@wrongform/kernel'
+import type { HookLogger } from '@wrongform/kernel'
 import { identifyAccessLink, sessionCookies, startConfiguredServer, startRespondentSession } from '@wrongform/server'
 import { expect, test, vi } from 'vitest'
 import { connectRealtime, seedRealtimeForm } from './draft-realtime-test-fixture.js'
@@ -10,13 +11,14 @@ import { withTestDatabase } from './test-database.js'
 
 const origin = 'https://builder.example.test'
 
-function startGateway(pool: Parameters<typeof seedRealtimeForm>[0], url: string, database: Awaited<ReturnType<typeof seedRealtimeForm>>['database'], secret: Buffer) {
+function startGateway(pool: Parameters<typeof seedRealtimeForm>[0], url: string, database: Awaited<ReturnType<typeof seedRealtimeForm>>['database'], secret: Buffer,
+  hookLogger: HookLogger = { warn() {}, error() {} }) {
   const queue = new PostgresJobQueue(url, () => {})
   return startConfiguredServer({
     config: { publicUrl: origin, mode: 'api', database: { url }, storage: { default: 'local' }, masterKey: secret.toString('base64') },
     database, directory: process.cwd(), installationPool: pool, queue, subscribe: postgresOutboxSubscriber(url),
     realtime: postgresRealtimeSubscriber(url), closeInfrastructure: () => queue.close(),
-    hookLogger: { warn() {}, error() {} },
+    hookLogger,
     http: {
       hostname: '127.0.0.1', port: 0,
       adminDirectory: fileURLToPath(new URL('../../../apps/admin/dist/', import.meta.url)),
@@ -30,7 +32,8 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('uses the saved install
     await runCoreMigrations(pool)
     const secret = Buffer.alloc(32, 57)
     const { database, cookie } = await seedRealtimeForm(pool, secret)
-    const gateway = await startGateway(pool, url, database, secret)
+    const warn = vi.fn<HookLogger['warn']>()
+    const gateway = await startGateway(pool, url, database, secret, { warn, error() {} })
     try {
       const port = gateway.address?.port ?? expect.unreachable('API listener missing')
       const bootstrap = connectRealtime(port, cookie, origin)
@@ -43,12 +46,17 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('uses the saved install
       await installed.open()
       installed.send({ t: 'watchNotifications' })
       await installed.receive('notificationsChanged').toEqual({ t: 'notificationsChanged' })
-      installed.socket.close()
+      installed.socket.send('{"t":"private-invalid-frame"}')
+      await once(installed.socket, 'close', { signal: AbortSignal.timeout(5_000) })
 
       for (const rejectedOrigin of [origin, 'https://other.example.test']) {
         const rejected = connectRealtime(port, cookie, rejectedOrigin)
         await once(rejected.socket, 'error', { signal: AbortSignal.timeout(5_000) })
       }
+      const denied = [{ operationId: 'openRealtime', reason: 'origin' }, 'Realtime access denied']
+      expect(warn.mock.calls.filter(([fields]) => fields.operationId === 'openRealtime')).toEqual([
+        [{ operationId: 'openRealtime', reason: 'invalid_message' }, 'Realtime message rejected'], denied, denied,
+      ])
     } finally { await gateway.stop() }
   })
 }, 25_000)

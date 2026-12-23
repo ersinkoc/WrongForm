@@ -1744,11 +1744,12 @@ CI, derlenmiş siteyi bir alt dizinde tarayıcıyla açar. Her iki dilde rehber,
 
 ### P8-T16bh — Birinci parti ASVS kanıt taramasını tamamla
 
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P8-T16bf
 - Referans: ADR 1663, `docs/security/asvs.md`
-- Dosyalar: `docs/security/asvs.md` ve taramada kusur bulunan birinci parti dosyalar
+- Dosyalar: `docs/security/asvs.md`, `tooling/security/http-contract.ts`, `.github/workflows/ci.yml` ve taramada kusur bulunan birinci parti dosyalar
 - Kabul kriterleri: ADR 1663'ün birinci grubundaki 33 gereksinimin kalan birinci parti yüzeyleri incelenir. Her madde kanıtla kapanır veya kalan kapsamı açıkça yazılır. Bulunan kusurlar test ile düzeltilir.
+- Sonuç: 27 gereksinim kanıtla kapandı. 1.3.6, 11.5.1, 14.2.1, 14.2.4, 14.3.1 ve 15.2.2 açık kaldı; kalan kapsamları envanterde yazılı. Tarama iki kusur buldu ve düzeltti: karakter kümesi bilinmeyen metin yüklemelerinin türü ([ADR 1668](../../adr/1668-deliver-unverified-text-as-opaque-bytes.md)) ve gerçek zamanlı bağlantı retlerinin kaydı ([ADR 1669](../../adr/1669-record-realtime-refusals-locally.md)). CI, API istek ve yanıt şemalarının kapalı kalmasını ve adreste yetki taşıyan işlemler listesinin sabit kalmasını denetler.
 
 ### P8-T16bi — Yaygın yerel parolaları reddet
 

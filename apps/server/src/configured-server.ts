@@ -936,7 +936,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
         requireOriginHostname: config.domainTls !== undefined, trustedProxies, enforceTenantNetwork: tenantNetwork.enforce,
         latestSubmissionNumber: createResponseNoticeReader(kernel, options.tenantContent),
         authenticate: request => authenticate({ request }), displayName: async userId => (await sessions.profile(userId))?.user.name,
-        subscribeDrafts: options.realtime.drafts, subscribePresence: options.realtime.presence, secretKeys,
+        subscribeDrafts: options.realtime.drafts, subscribePresence: options.realtime.presence, secretKeys, logger: hookLogger,
         ...(dedicatedDrafts && { tenantDraftSource: resolveTenantDraftSource(database, config.databaseTargets, dedicatedDrafts.driver, dedicatedDrafts.subscribe) }),
         ...(options.realtime.notifications && { subscribeNotifications: options.realtime.notifications }),
         publishPresence: payloads => database.withPlatform('outbox', async tx => {

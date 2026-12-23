@@ -7,8 +7,11 @@ export function fileDisposition(mime: string, requested: string | null): FileUrl
   return requested === 'inline' && previewTypes.has(mime) ? 'inline' : 'attachment'
 }
 
-export function isSvgAttachment({ mime, name }: Pick<PrivateFile, 'mime' | 'name'>): boolean {
-  return mime.split(';', 1)[0]?.trim().toLowerCase() === 'image/svg+xml' || /\.svgz?$/iu.test(name.trim())
+// Text and XML types need a character set to describe their bytes. Uploaded text has no verified encoding.
+export function isOpaqueAttachment({ mime, name }: Pick<PrivateFile, 'mime' | 'name'>): boolean {
+  const type = mime.split(';', 1)[0]?.trim().toLowerCase() ?? ''
+  if (type === 'image/svg+xml' || /\.svgz?$/iu.test(name.trim())) return true
+  return /^text\/|[/+]xml$/u.test(type) && !/;\s*charset=/iu.test(mime)
 }
 
 export function unavailableFile(): never {
@@ -60,7 +63,7 @@ export async function privateFileResponse(request: Request, driver: StorageDrive
   const info = await readPrivateStorage(() => driver.head(file.storageKey))
   if (!info || info.size !== (protectedContent?.storageSize ?? file.size)) return unavailableFile()
   const etag = `"${file.sha256}"`
-  const contentType = isSvgAttachment(file) ? 'application/octet-stream' : file.mime
+  const contentType = isOpaqueAttachment(file) ? 'application/octet-stream' : file.mime
   const headers = new Headers({
     'Cache-Control': 'private, no-store',
     'Content-Type': contentType,

@@ -100,3 +100,14 @@ test.each([
     expect(await response.text()).toBe(body)
   }
 })
+
+test.each([
+  ['text/plain', 'application/octet-stream'], ['Text/HTML', 'application/octet-stream'], ['application/xml', 'application/octet-stream'],
+  ['application/atom+xml', 'application/octet-stream'], ['text/csv; charset=utf-8', 'text/csv; charset=utf-8'], ['application/json', 'application/json'],
+])('describes a stored %s file as %s', async (mime, expected) => {
+  const { request } = fixture(undefined, { ...file, name: 'notes.txt', mime }, 'inline')
+  const response = await request()
+  expect(response.headers.get('content-type')).toBe(expected)
+  expect(response.headers.get('content-disposition')).toMatch(/^attachment;/u)
+  expect(await response.text()).toBe('abc')
+})

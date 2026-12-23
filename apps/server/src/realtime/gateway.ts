@@ -5,7 +5,7 @@ import {
 } from '@wrongform/builder-core'
 import type { PresenceMember, RealtimeClientMessage, RealtimeServerMessage } from '@wrongform/builder-core'
 import { newId, tenantIdSchema, WfError } from '@wrongform/kernel'
-import type { RequestContextStore, SecretKeyRing } from '@wrongform/kernel'
+import type { HookLogger, RequestContextStore, SecretKeyRing } from '@wrongform/kernel'
 import { WebSocket, WebSocketServer } from 'ws'
 import type { RawData } from 'ws'
 import { createClientIpResolver } from '../http/client-ip.js'
@@ -35,6 +35,7 @@ interface GatewayOptions {
   readonly subscribeNotifications?: SubscribeRealtime
   readonly publishPresence: (payloads: readonly string[]) => Promise<void>
   readonly secretKeys: SecretKeyRing
+  readonly logger?: HookLogger
 }
 
 const route = '/api/v1/realtime'
@@ -46,13 +47,21 @@ function isSession(identity: HttpIdentity | null): identity is Session {
   return identity?.kind === 'session' && identity.tenantId !== null
 }
 
+// Records name the refused control only. Addresses, cookies and frames stay out of the log.
+function record({ logger }: GatewayOptions, level: 'warn' | 'error', reason: string, message: string) {
+  try { logger?.[level]({ operationId: 'openRealtime', reason }, message) } catch { /* Logging must not affect the connection. */ }
+}
+
 async function authenticate(options: GatewayOptions, request: Request, clientIp: string | null) {
   try {
     const identity = await options.authenticate(request)
     if (isSession(identity)) await options.enforceTenantNetwork?.(identity.tenantId, clientIp)
     return identity
   } catch (error) {
-    if (error instanceof WfError && ['auth.tenant_network_denied', 'auth.tenant_sso_required', 'auth.tenant_mfa_required', 'auth.tenant_session_expired', 'tenant.suspended'].includes(error.code)) return null
+    if (error instanceof WfError && ['auth.tenant_network_denied', 'auth.tenant_sso_required', 'auth.tenant_mfa_required', 'auth.tenant_session_expired', 'tenant.suspended'].includes(error.code)) {
+      record(options, 'warn', error.code, 'Realtime access denied')
+      return null
+    }
     throw error
   }
 }
@@ -116,10 +125,18 @@ class DraftConnection {
     })
     socket.on('message', (data, binary) => {
       if (socket.readyState !== WebSocket.OPEN) return
-      if (binary) { socket.close(1003, 'Text frames required'); return }
+      if (binary) {
+        record(options, 'warn', 'binary_frame', 'Realtime message rejected')
+        socket.close(1003, 'Text frames required')
+        return
+      }
       const frame = text(data)
       const parsed = parseRealtimeClientFrame(frame)
-      if (!parsed.success) { socket.close(1008, 'Invalid message'); return }
+      if (!parsed.success) {
+        record(options, 'warn', 'invalid_message', 'Realtime message rejected')
+        socket.close(1008, 'Invalid message')
+        return
+      }
       if (parsed.data.t === 'presence' && !this.#allowPresence()) return
       const bytes = Buffer.byteLength(frame)
       if (this.#messages.length >= pendingLimit || this.#pendingBytes + bytes > MAX_REALTIME_MESSAGE_BYTES) {
@@ -423,13 +440,19 @@ export function createDraftGateway(options: GatewayOptions) {
 
     async function upgrade(incoming: IncomingMessage, socket: Duplex, head: Buffer) {
       if (incoming.url !== route || incoming.method !== 'GET') return rejectUpgrade(socket, '404 Not Found')
-      if (peers.size + upgrades.size >= connectionLimit) return rejectUpgrade(socket, '503 Service Unavailable')
+      if (peers.size + upgrades.size >= connectionLimit) {
+        record(options, 'warn', 'connection_limit', 'Realtime connection refused')
+        return rejectUpgrade(socket, '503 Service Unavailable')
+      }
       const origin = await options.resolveOrigin()
       if (stopping || socket.destroyed) return
       if (options.requireOriginHostname && URL.parse('https://' + incoming.headers.host)?.hostname !== origin.hostname) {
         return rejectUpgrade(socket, '404 Not Found')
       }
-      if (incoming.headers.origin !== origin.origin) return rejectUpgrade(socket, '403 Forbidden')
+      if (incoming.headers.origin !== origin.origin) {
+        record(options, 'warn', 'origin', 'Realtime access denied')
+        return rejectUpgrade(socket, '403 Forbidden')
+      }
       const cookie = incoming.headers.cookie
       const request = new Request(new URL(route, origin), cookie ? { headers: { cookie } } : {})
       const forwarded = incoming.headers['x-forwarded-for']
@@ -454,7 +477,10 @@ export function createDraftGateway(options: GatewayOptions) {
       socket.on('error', () => socket.destroy())
       const timer = setTimeout(() => socket.destroy(), 10_000).unref()
       const job = upgrade(incoming, socket, head)
-        .catch(() => { if (!socket.destroyed) rejectUpgrade(socket, '503 Service Unavailable') })
+        .catch((error: unknown) => {
+          record(options, 'error', errorCode(error), 'Realtime connection failed')
+          if (!socket.destroyed) rejectUpgrade(socket, '503 Service Unavailable')
+        })
         .finally(() => { clearTimeout(timer); upgrades.delete(socket) })
       upgrades.set(socket, job)
     }
