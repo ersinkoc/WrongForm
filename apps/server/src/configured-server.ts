@@ -845,7 +845,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
           ...createSessionManagementRoutes({ sessions, resolvePermissions, tenantNetwork, tenantSso }),
           ...createAccountPasswordRoutes(sessions, () => activePasswordProvider(kernel) !== null),
           ...createTenantMemberSessionRoutes({ database, kernel }), ...createPlatformTenancyRoutes({
-            database, kernel, ...(platformNotify && { ownerInvitations: {
+            database, kernel, secondFactor: { available: () => activeTotpProvider(kernel) !== null, platformTtlHours: sessionTtlHours }, ...(platformNotify && { ownerInvitations: {
               secretKeys, ready: async () => activeMagicLinkProvider(kernel) !== null && await platformNotificationsAvailable(),
             } }),
           }),

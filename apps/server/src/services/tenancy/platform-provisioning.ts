@@ -1,6 +1,6 @@
 import type { v } from '@oxog/vld'
 import { newId, systemRolePermissions, WfError } from '@wrongform/kernel'
-import type { EventOrigin, Outbox, SecretKeyRing, SqlExecutor } from '@wrongform/kernel'
+import type { EventOrigin, initialTenantSecurityPolicy, Outbox, SecretKeyRing, SqlExecutor } from '@wrongform/kernel'
 import type { createPlanSchema, createTenantSchema } from '../../api/schemas/platform-tenancy.js'
 import { resolveInitialOwner } from './initial-owner.js'
 import { writeMemberInvitation } from './invitation-records.js'
@@ -44,7 +44,11 @@ export async function activateDefaultFormPlugins(sql: SqlExecutor, tenantId: str
 }
 
 export async function provisionTenant(
-  sql: SqlExecutor, outbox: Pick<Outbox, 'bind'>, origin: Omit<EventOrigin, 'tenantId'>, input: v.infer<typeof createTenantSchema>, ownerInvitationKeys?: SecretKeyRing,
+  sql: SqlExecutor, outbox: Pick<Outbox, 'bind'>, origin: Omit<EventOrigin, 'tenantId'>, input: v.infer<typeof createTenantSchema>,
+  { ownerInvitationKeys, securityPolicy }: {
+    readonly ownerInvitationKeys?: SecretKeyRing | undefined
+    readonly securityPolicy?: ReturnType<typeof initialTenantSecurityPolicy> | undefined
+  } = {},
 ) {
   const [plan] = await sql.query('SELECT limits FROM core.plans WHERE id = $1 FOR SHARE', [input.planId])
   if (!plan) throw new WfError('plan.not_found', 'The selected plan was not found')
@@ -53,9 +57,9 @@ export async function provisionTenant(
 
   const tenantId = newId('tnt')
   const [row] = await sql.query(`
-    INSERT INTO core.tenants (id, slug, name, status, plan_id)
-    VALUES ($1, $2, $3, 'active', $4) ON CONFLICT (slug) DO NOTHING RETURNING ${tenantColumns}
-  `, [tenantId, input.slug, input.name, input.planId])
+    INSERT INTO core.tenants (id, slug, name, status, plan_id, security_policy)
+    VALUES ($1, $2, $3, 'active', $4, $5::jsonb) ON CONFLICT (slug) DO NOTHING RETURNING ${tenantColumns}
+  `, [tenantId, input.slug, input.name, input.planId, securityPolicy ?? {}])
   if (!row) throw new WfError('conflict.tenant_slug', 'The tenant slug is already in use')
   const ownerRoleId = newId('rol')
   const roles = Object.entries(systemRolePermissions).map(([key, permissions]) => ({

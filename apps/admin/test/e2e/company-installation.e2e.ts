@@ -49,6 +49,7 @@ try {
   const masterKey = Buffer.from(config.masterKey, 'base64')
   const identity = createIdentitySessions(database, { masterKey })
   const session = await identity.issue(userId, { mfaSatisfied: true })
+  await database.withPlatform('identity', sql => sql.query("UPDATE core.sessions SET mfa_method = 'totp' WHERE id = $1", [session.id]))
   if (tenantId) await identity.switchTenant(session, tenantId)
   process.stdout.write(JSON.stringify({ token: session.token, csrfToken: session.csrfToken }))
 } finally { await database.close() }

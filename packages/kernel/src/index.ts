@@ -87,7 +87,7 @@ export { responseKeyCheckSchema, TenantResponseKeyStore } from './security/respo
 export type { ResponseKeyProtector } from './security/response-key-store.js'
 export * from './security/secrets.js'
 export * from './identity/sessions.js'
-export { defaultTenantSecurityPolicy, readTenantSecurityPolicy, tenantApiKeyAgeSchema, tenantIpAllowlistSchema, tenantPasswordMinimumSchema, tenantSecurityPolicySchema, tenantSessionIdleSchema, writeTenantApiKeyAge, writeTenantMfaPolicy, writeTenantNetworkPolicy, writeTenantPasswordMinimum, writeTenantSecurityPolicy, writeTenantSessionIdle, writeTenantSessionTtl, writeTenantSsoRequirement } from './identity/tenant-security-policy.js'
+export { defaultTenantSecurityPolicy, initialTenantSecurityPolicy, readTenantSecurityPolicy, tenantApiKeyAgeSchema, tenantIpAllowlistSchema, tenantPasswordMinimumSchema, tenantSecurityPolicySchema, tenantSessionIdleSchema, writeTenantApiKeyAge, writeTenantMfaPolicy, writeTenantNetworkPolicy, writeTenantPasswordMinimum, writeTenantSecurityPolicy, writeTenantSessionIdle, writeTenantSessionTtl, writeTenantSsoRequirement } from './identity/tenant-security-policy.js'
 export { createMemberSessionAdministration, memberSessionRow } from './identity/member-sessions.js'
 export { accountSessionId } from './identity/own-sessions.js'
 export { factorResetResultSchema, factorResetSchema, identityVerificationSchema, resetAccountFactorsInDatabase } from './identity/factor-reset.js'

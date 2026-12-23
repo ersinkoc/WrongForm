@@ -9,7 +9,7 @@ import { v } from '@oxog/vld'
 import { createIdentitySessions, hashPassword, newId, SecretKeyRing, SecretStore } from '@wrongform/kernel'
 import { sessionCookies, startConfiguredServer } from '@wrongform/server'
 import { expect, test, vi } from 'vitest'
-import { identityDatabase, installAuthPlugins, magicInstallation, passwordInstallation, readIdentityCookies, totpInstallation } from './identity-test-fixture.js'
+import { authenticatorCode, freshAuthenticatorCounter, identityDatabase, installAuthPlugins, magicInstallation, passwordInstallation, readIdentityCookies, totpInstallation } from './identity-test-fixture.js'
 import { PostgresJobQueue, postgresOutboxSubscriber } from './pg-boss.js'
 import { writeNotificationFixture } from './plugin-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
@@ -125,7 +125,18 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('starts the configured 
           const [tenant] = await pool.query(`SELECT id FROM core.tenants WHERE slug = 'demo'`)
           const login = await request('/api/v1/auth/login', body({ email: 'owner@example.test', password }))
           expect(login.status).toBe(200)
-          const { cookie, csrf } = readIdentityCookies(login)
+          const primary = readIdentityCookies(login)
+          const primaryHeaders = { cookie: primary.cookie, 'x-wf-csrf': primary.csrf }
+          const withoutFactor = await request('/api/v1/session/switch-tenant', body({ tenantId: tenant?.id }, primaryHeaders))
+          expect(withoutFactor.status).toBe(403)
+          expect(await withoutFactor.json()).toMatchObject({ code: 'auth.tenant_mfa_required' })
+          const enrollment = await request('/api/v1/me/totp', { method: 'POST', headers: primaryHeaders })
+          expect(enrollment.status).toBe(200)
+          const { secret } = v.object({ secret: v.string() }).parse(await enrollment.json())
+          const enrolled = await request('/api/v1/auth/mfa/totp/confirm',
+            body({ code: authenticatorCode(secret, await freshAuthenticatorCounter()) }, primaryHeaders))
+          expect(enrolled.status).toBe(200)
+          const { cookie, csrf } = readIdentityCookies(enrolled)
           const tenantHeaders = { cookie, 'x-wf-csrf': csrf }
           expect((await request('/api/v1/session/switch-tenant', body({ tenantId: tenant?.id }, tenantHeaders))).status).toBe(204)
           expect(await (await request('/api/v1/tenant/usage', { headers: tenantHeaders })).json()).toMatchObject({ limits: plans, usage: { members: 1 } })
@@ -133,6 +144,12 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('starts the configured 
             { id: 'auth-password', configuredEnabled: false }, { id: 'auth-totp', configuredEnabled: false },
             { id: installation.id, configuredEnabled: false },
           ] })
+          const mfaPolicy = await request('/api/v1/tenant/mfa-policy', { headers: tenantHeaders })
+          expect(await mfaPolicy.clone().json()).toMatchObject({ requirement: { requiredForRoles: ['owner', 'admin'] } })
+          const relaxed = await request('/api/v1/tenant/mfa-policy', { method: 'PUT',
+            headers: { ...tenantHeaders, 'content-type': 'application/json', 'if-match': mfaPolicy.headers.get('etag') ?? '' },
+            body: JSON.stringify({ requirement: 'optional', methods: ['totp', 'passkey'] }) })
+          expect(relaxed.status, await relaxed.clone().text()).toBe(200)
           const [viewer] = await pool.query(`SELECT id FROM core.roles WHERE tenant_id = $1 AND key = 'viewer'`, [String(tenant?.id)])
           const invite = body({ email: 'invitee@example.test', roleId: viewer?.id }, { ...tenantHeaders, 'idempotency-key': 'first-invite' })
           expect((await request('/api/v1/members', invite)).status).toBe(503)

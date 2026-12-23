@@ -43,6 +43,11 @@ export function defaultTenantSecurityPolicy(platformTtlHours: number): Policy {
   }
 }
 
+/** New organizations ask their owners and administrators for a second factor. They can change this policy later. */
+export function initialTenantSecurityPolicy(platformTtlHours: number): Policy {
+  return { ...defaultTenantSecurityPolicy(platformTtlHours), sessionTtlInherited: true, mfa: { requiredForRoles: ['owner', 'admin'] } }
+}
+
 function effectivePolicy(row: unknown, platformTtlHours: number) {
   const parsed = policyRow.parse(row)
   const platformTtl = sessionTtlSchema.parse(platformTtlHours)

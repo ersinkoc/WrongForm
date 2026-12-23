@@ -1802,7 +1802,7 @@ CI, derlenmiş siteyi bir alt dizinde tarayıcıyla açar. Her iki dilde rehber,
 
 ### P8-T16bo — Sahip ve yöneticiler için iki aşamalı doğrulamayı varsayılan yap
 
-- [ ] Durum
+- [x] Durum
 - Bağımlılık: P8-T16bj
 - Referans: ADR 1670, `docs/security/authentication.md`, ASVS 6.3.3
 - Dosyalar: `apps/server/src/services/tenancy/platform-provisioning.ts`, `packages/kernel/src/identity/tenant-security-policy.ts`

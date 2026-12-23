@@ -1,4 +1,4 @@
-import { tenantIdSchema, WfError } from '@wrongform/kernel'
+import { initialTenantSecurityPolicy, tenantIdSchema, WfError } from '@wrongform/kernel'
 import type { DatabasePools, WrongformKernel } from '@wrongform/kernel'
 import {
   createPlanSchema, createTenantSchema, planIdSchema, planSchema, plansPageSchema, tenantSchema, tenantsPageSchema,
@@ -13,10 +13,12 @@ import { noStore, planColumns, platformPath, readPlan, readTenant, tenantColumns
 import { insertPlatformPlan, provisionTenant } from './platform-provisioning.js'
 import { createPlatformTenancyUpdateRoutes } from './platform-updates.js'
 
-export function createPlatformTenancyRoutes({ database, kernel, ownerInvitations }: {
+export function createPlatformTenancyRoutes({ database, kernel, ownerInvitations, secondFactor }: {
   readonly database: Pick<DatabasePools, 'withPlatform'>
   readonly kernel: Pick<WrongformKernel, 'requests' | 'events'>
   readonly ownerInvitations?: OwnerInvitationDelivery
+  /** New organizations require a second factor for owners and administrators while the installation can enroll one. */
+  readonly secondFactor?: { readonly available: () => boolean; readonly platformTtlHours: number }
 }): readonly HttpRoute[] {
   const outbox = kernel.events.outbox
   if (!outbox) throw new WfError('event.outbox_unavailable', 'Tenant provisioning requires a transactional outbox')
@@ -72,7 +74,9 @@ export function createPlatformTenancyRoutes({ database, kernel, ownerInvitations
     const ownerInvitationKeys = 'ownerEmail' in input ? await availableOwnerInvitationKeys(ownerInvitations) : undefined
     const result = await database.withPlatform('tenancy', sql => replayCreation(
       sql, { actorId: scope.actor.id, operation: 'tenant.create' }, request.headers.get('idempotency-key'),
-      [input.slug, input.name, input.planId, ...owner], tenantSchema, () => provisionTenant(sql, outbox, scope, input, ownerInvitationKeys),
+      [input.slug, input.name, input.planId, ...owner], tenantSchema, () => provisionTenant(sql, outbox, scope, input, {
+        ownerInvitationKeys, securityPolicy: secondFactor?.available() ? initialTenantSecurityPolicy(secondFactor.platformTtlHours) : undefined,
+      }),
     ))
     return jsonResponse(result, 201, noStore)
   }), ...createPlatformTenancyUpdateRoutes(database, outbox, origin), ...createInitialOwnerRoutes(database, outbox, origin, ownerInvitations)]

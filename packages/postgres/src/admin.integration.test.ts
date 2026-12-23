@@ -36,6 +36,12 @@ async function signIn(page: Page, email: string) {
   await page.getByRole('button', { name: 'Sign in', exact: true }).click()
 }
 
+/** An authenticator code is accepted once, so a later sign-in waits for the next period. */
+async function laterAuthenticatorCode(secret: string, previous: number) {
+  await vi.waitFor(() => expect(Math.floor(Date.now() / 30_000)).toBeGreaterThan(previous), { timeout: 31_000, interval: 250 })
+  return authenticatorCode(secret, await freshAuthenticatorCounter())
+}
+
 async function selectOrganization(page: Page, name: string) {
   await page.getByRole('combobox', { name: /^(Organization|Kuruluş)$/u }).press('Enter')
   const document = page.waitForResponse(response => response.request().resourceType() === 'document' && response.url().startsWith(new URL('/admin/', page.url()).href))
@@ -531,7 +537,8 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('uses the compiled admi
           await browserExpect(heading(operator, 'Verify your identity')).toBeVisible()
           await operator.getByRole('button', { name: 'Set up an authenticator' }).click()
           const key = await operator.getByLabel('Setup key').inputValue()
-          await operator.getByLabel('Verification code').fill(authenticatorCode(key, await freshAuthenticatorCounter()))
+          const operatorCounter = await freshAuthenticatorCounter()
+          await operator.getByLabel('Verification code').fill(authenticatorCode(key, operatorCounter))
           await operator.getByRole('button', { name: 'Confirm setup' }).click()
           await browserExpect(heading(operator, 'Recovery codes')).toBeVisible()
           const recovery = await operator.locator('main code').first().innerText()
@@ -577,6 +584,15 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('uses the compiled admi
           await vi.waitFor(() => expect(linkFrom('magic-link', 'owner@example.test')).toContain('/api/v1/auth/magic-link/'), { timeout: 7_000 })
           await member.goto(linkFrom('magic-link', 'owner@example.test'))
           await member.getByRole('button', { name: 'Sign in', exact: true }).click()
+          await browserExpect(heading(member, 'Other team')).toBeVisible()
+          await member.getByRole('link', { name: 'Account security', exact: true }).click()
+          await member.getByRole('button', { name: 'Set up an authenticator' }).click()
+          const memberKey = await member.getByLabel('Setup key').inputValue()
+          const memberCounter = await freshAuthenticatorCounter()
+          await member.getByLabel('Verification code').fill(authenticatorCode(memberKey, memberCounter))
+          await member.getByRole('button', { name: 'Confirm setup' }).click()
+          await browserExpect(heading(member, 'Recovery codes')).toBeVisible()
+          await member.getByRole('button', { name: 'Continue' }).click()
           await browserExpect(heading(member, 'Overview')).toBeVisible()
           await browserExpect(heading(member, 'Other team')).toBeVisible()
           const before = await (await member.request.get(base + '/api/v1/me')).json()
@@ -847,6 +863,9 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('uses the compiled admi
           await vi.waitFor(() => expect(linkFrom('magic-link', 'owner@example.test')).not.toBe(previousLink), { timeout: 7_000 })
           await picker.goto(linkFrom('magic-link', 'owner@example.test'))
           await picker.getByRole('button', { name: 'Sign in', exact: true }).click()
+          await browserExpect(heading(picker, 'Verify your identity')).toBeVisible()
+          await picker.getByLabel('Verification code').fill(await laterAuthenticatorCode(memberKey, memberCounter))
+          await picker.getByRole('button', { name: 'Verify', exact: true }).click()
           await browserExpect(heading(picker, 'Choose a workspace')).toBeVisible()
           expect(await (await picker.request.get(base + '/api/v1/me')).json()).toMatchObject({ activeTenantId: null })
           const choice = picker.getByRole('button', { name: 'Primary team', exact: true })
@@ -861,6 +880,12 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('uses the compiled admi
             JOIN core.roles r ON r.tenant_id = t.id AND r.key = 'owner'
             CROSS JOIN core.users u WHERE t.slug = 'other' AND u.email = 'operator@example.test'`, [newId('mem')])
           await operator.goto(`${base}/admin/`)
+          await browserExpect(heading(operator, 'Other team')).toBeVisible()
+          await operator.getByRole('link', { name: 'Verify and sign in', exact: true }).click()
+          await signIn(operator, 'operator@example.test')
+          await operator.getByLabel('Verification code').fill(await laterAuthenticatorCode(key, operatorCounter))
+          await operator.getByRole('button', { name: 'Verify', exact: true }).click()
+          await operator.getByRole('button', { name: 'Open this organization', exact: true }).click()
           await browserExpect(heading(operator, 'Other team')).toBeVisible()
           await browserExpect(operator.getByRole('link', { name: 'Platform plans' })).toHaveCount(0)
           await accountDetails.click()
@@ -1137,4 +1162,4 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('uses the compiled admi
       } finally { await server.stop() }
     })
   } finally { await rm(directory, { recursive: true, force: true }) }
-}, 95_000)
+}, 150_000)
