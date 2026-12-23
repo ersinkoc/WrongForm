@@ -1,6 +1,6 @@
 import { v } from '@oxog/vld'
 import type { FieldNode, NodeId, Option } from '@wrongform/builder-core'
-import { displayPrintBlockSchema, fieldPrintValueSchema } from '@wrongform/kernel'
+import { displayPrintBlockSchema, fieldPrintValueSchema, WfError } from '@wrongform/kernel'
 import type { PrintModel } from '@wrongform/kernel'
 import { AutomaticPrint, PrintPageBand, selectPrintContent } from '@wrongform/renderer/print'
 import type { PrintSelection } from '@wrongform/renderer/print'
@@ -26,7 +26,7 @@ type FieldDefinitions = Readonly<ReturnType<typeof enabledFields>>
 
 export function selectDocumentPrintContent(model: PrintModel, fieldDefinitions: FieldDefinitions) {
   const fields = new Map(fieldDefinitions.map(definition => [definition.entry.fullName, definition]))
-  return selectPrintContent(model, node => {
+  const selection = selectPrintContent(model, node => {
     const definition = fields.get(node.type)
     if (definition?.kind !== 'field' || definition.version !== node.typeVersion || !('designOnly' in definition.entry)) return false
     const hidden = designOnly.safeParse(definition.entry.designOnly).data
@@ -34,6 +34,10 @@ export function selectDocumentPrintContent(model: PrintModel, fieldDefinitions: 
     const props = definition.propsSchema.safeParse(node.props)
     return !props.success || hidden(props.data)
   })
+  if (selection.failedConditions.length) {
+    throw new WfError('validation.print_condition', 'A print condition could not be evaluated')
+  }
+  return selection
 }
 
 export function resolveDocumentDisplayBlocks(model: PrintModel, selection: PrintSelection, fieldDefinitions: FieldDefinitions) {

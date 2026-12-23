@@ -61,6 +61,7 @@ function PrintSettings({ node, locale, checkPrintLabel, save, t }: SettingsProps
   const previous = node.print?.label?.[locale] ?? ''
   const value = label?.trim() ?? previous
   const changedLabel = label !== undefined && value !== previous
+  const ruled = typeof node.print?.hidden === 'string'
   const ops = printFlags.flatMap(([key]): Op[] => {
     const changed = flags[key]
     return changed !== undefined && changed !== (node.print?.[key] === true)
@@ -75,7 +76,8 @@ function PrintSettings({ node, locale, checkPrintLabel, save, t }: SettingsProps
     setLabel(undefined)
     setFlags({})
   }}>
-    {printFlags.map(([key, title]) => <Field key={key} label={t(title)}>{control => <Switch {...control}
+    {printFlags.map(([key, title]) => <Field key={key} label={t(title)}
+      {...(key === 'hidden' && ruled && { description: t('builder.requiredByRule') })}>{control => <Switch {...control} disabled={key === 'hidden' && ruled}
       checked={flags[key] ?? node.print?.[key] === true}
       onCheckedChange={checked => setFlags(current => ({ ...current, [key]: checked }))} />}</Field>)}
     <Field label={t('builder.printLabel')} error={invalid ? t('builder.invalidPrintLabel') : undefined}>

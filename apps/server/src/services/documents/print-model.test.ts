@@ -3,6 +3,7 @@ import { createRegistryCatalog, emptySchema } from '@wrongform/kernel'
 import type { SqlExecutor } from '@wrongform/kernel'
 import { expect, test, vi } from 'vitest'
 import { loadDocumentPrintModel, loadDocumentPrintSource } from './print-model.js'
+import { projectDocumentPrintScope } from './print-projection.js'
 
 const tenantId = 'tnt_' + 'A'.repeat(26)
 const formId = 'frm_' + 'A'.repeat(26)
@@ -124,4 +125,23 @@ test('replays a published script for PDF data and shares it with the document te
   await expect(loadDocumentPrintSource({ query: missing.query }, missing.kernel, scope)).rejects.toMatchObject({ code: 'plugin.unavailable' })
   const failed = fixture(input, '1.0.0', [{ name: 'show', kind: 'function', source: 'export default () => { throw new Error("private") }' }])
   await expect(loadDocumentPrintSource({ query: failed.query }, failed.kernel, scope)).rejects.toMatchObject({ code: 'plugin.unavailable' })
+})
+
+test('evaluates print conditions separately for each stored response', async () => {
+  const schema = { ...stored.schema, settings: { ...baseSchema.settings, statuses: stored.schema.settings.statuses },
+    pages: [{ id: 'pg_01', children: ['nd_01', 'nd_02', 'nd_03', 'nd_04'] }],
+    nodes: {
+      nd_01: { ...field, id: 'nd_01', key: 'applicant' },
+      nd_02: { ...field, id: 'nd_02', key: 'tax_no', print: { hidden: 'applicant != "company"' } },
+      nd_03: { ...field, id: 'nd_03', key: 'decision', print: { hidden: '$submission.status != "done"' } },
+      nd_04: { ...field, id: 'nd_04', key: 'internal', print: { hidden: true } },
+    } }
+  async function printedKeys(row: { readonly status: string; readonly applicant: string }) {
+    const values = { applicant: row.applicant, tax_no: 'T-1', decision: 'ok', internal: 'note' }
+    const { query, kernel } = fixture({ ...stored, status: row.status, values, schema } as never)
+    const { model, fieldDefinitions } = await loadDocumentPrintSource({ query }, kernel, scope)
+    return Object.keys(projectDocumentPrintScope(model, fieldDefinitions).values)
+  }
+  expect(await printedKeys({ status: 'done', applicant: 'company' })).toEqual(['applicant', 'tax_no', 'decision'])
+  expect(await printedKeys({ status: 'new', applicant: 'person' })).toEqual(['applicant'])
 })

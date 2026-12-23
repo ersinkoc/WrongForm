@@ -1,4 +1,4 @@
-import { createAiRuleTransaction, createBuilderStore, emptyOperators, explainRuleSource, invalidValidatorExpressions, managedValueExpression, newBuilderNode, newBuilderPage, nodeDropPosition, nodePosition, paletteLabel, planFieldKey, planFieldType, planNodeProperties, planPageFlow, readBuilderClipboard, repeatedFields, ruleFields, ruleReferences, ruleStorageValue, sectionGroupPosition, sensitiveTextFields, siblingDropTarget, textSchema, validateFieldRule, validateValueExpression, validatorsForField, validPrintLabel, writeBuilderClipboard } from '@wrongform/builder-core'
+import { createAiRuleTransaction, createBuilderStore, emptyOperators, explainRuleSource, invalidValidatorExpressions, managedValueExpression, newBuilderNode, newBuilderPage, nodeDropPosition, nodePosition, paletteLabel, planFieldKey, planFieldType, planNodeProperties, planPageFlow, readBuilderClipboard, repeatedFields, ruleFields, ruleReferences, fieldRuleOp, sectionGroupPosition, sensitiveTextFields, siblingDropTarget, textSchema, validateFieldRule, validateValueExpression, validatorsForField, validPrintLabel, writeBuilderClipboard } from '@wrongform/builder-core'
 import type { AiRuleProposal, AiRuleRequest, AiTranslationProposal, AiTranslationRequest, BuilderDraft, BuilderField, BuilderValidator, FormSchema, LogicGraphNode, Node, NodeDropTarget, NodeId, NodeRegistry, Op, PageId, PreviewScenario, SelectionMode, TransportFailure, WebSocketBuilderTransport } from '@wrongform/builder-core'
 import { packBlockSelection, planBlockDetach, planBlockInsertion, planBlockUpdate } from '@wrongform/builder-core'
 import type { BlockCatalogEntry, KeyRename } from '@wrongform/builder-core'
@@ -491,7 +491,7 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
         return true
       }} />
     : null
-  const logic = selected && references && <FieldLogic logic={selected.logic} fields={references} locale={localeOfForm}
+  const logic = selected && references && <FieldLogic logic={selected.logic} printHidden={selected.print?.hidden} fields={references} locale={localeOfForm}
     explain={source => explainRuleSource(source, schema, locale)}
     {...(edit && requestAiRule && { assistant: {
       revision: snapshot.rev, field: label(selected), unavailable: draftBlocked,
@@ -521,7 +521,7 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
       const current = store.getSnapshot().schema
       const error = validateFieldRule(current, selected.id, setting, value, engineRegistry)
       if (!error) {
-        save([{ kind: 'node.set', nodeId: selected.id, path: ['logic', setting], value: ruleStorageValue(setting, value) }], description)
+        save([fieldRuleOp(selected.id, setting, value)], description)
       }
       return error
     }} />

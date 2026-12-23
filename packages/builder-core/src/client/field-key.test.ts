@@ -69,3 +69,11 @@ test('preserves independent repeat contexts and rejects occupied or stale keys',
     { kind: 'node.set', nodeId: 'nd_03', path: ['logic'], value: { visible: '$item.total > 0' } },
   ] })
 })
+
+test('renames a key inside a print condition', () => {
+  const kind = field('nd_01', 'kind')
+  const tax = field('nd_02', 'tax_no', { print: { hidden: 'kind == 1', keepTogether: true } })
+  const result = planFieldKey(fixture([kind, tax], [kind.id, tax.id]), kind.id, 'kind', 'applicant', engine)
+  if ('error' in result) expect.unreachable(result.error)
+  expect(result.ops).toContainEqual({ kind: 'node.set', nodeId: tax.id, path: ['print'], value: { hidden: 'applicant == 1', keepTogether: true } })
+})

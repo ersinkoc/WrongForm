@@ -110,3 +110,22 @@ test('reports repeated evaluation and the last result of a lazy list predicate',
     { source: '$item > 1', evaluations: 2, value: true },
   ] } })
 })
+
+test('evaluates a print condition per row without changing form visibility', () => {
+  const printed = (id: NodeId, key: string, hidden: boolean | string) => ({ ...field(id, key), print: { hidden } })
+  const engine = fixture([
+    field('nd_01', 'kind'), printed('nd_02', 'tax_no', "kind != 'company'"),
+    { ...field('nd_03', 'rows'), kind: 'repeat', children: ['nd_04', 'nd_05'] }, field('nd_04', 'qty'),
+    printed('nd_05', 'note', '$item.qty < 5'), printed('nd_06', 'approval', "$submission.status != 'approved'"), printed('nd_07', 'internal', true),
+  ], ['nd_01', 'nd_02', 'nd_03', 'nd_06', 'nd_07'], { kind: 'person', tax_no: 'T-1', rows: [{ qty: 2 }, { qty: 7 }] })
+  const state = () => engine.getState().nodes
+  expect(state().get('nd_02')).toMatchObject({ visible: true, printHidden: true, value: 'T-1' })
+  engine.setValue(['kind'], 'company')
+  expect(state().get('nd_02')).toMatchObject({ visible: true, printHidden: false })
+  expect(state().get('nd_05@rows.0')?.printHidden).toBe(true)
+  expect(state().get('nd_05@rows.1')?.printHidden).toBe(false)
+  expect(state().get('nd_06')?.printHidden).toBe(true)
+  expect(state().get('nd_07')).not.toHaveProperty('printHidden')
+  expect(engine.explain('nd_02.printHidden')).toMatchObject({ value: false, source: "kind != 'company'" })
+  expect(engine.getState().diagnostics).toEqual([])
+})

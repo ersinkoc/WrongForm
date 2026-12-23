@@ -152,7 +152,7 @@ export const nodeLogicSchema = v.strictObject({
   default: exprSchema.optional(),
 })
 export const nodePrintSchema = v.strictObject({
-  hidden: v.boolean().optional(),
+  hidden: booleanOrExpr.optional(),
   label: textSchema.optional(),
   pageBreakBefore: v.boolean().optional(),
   keepTogether: v.boolean().optional(),

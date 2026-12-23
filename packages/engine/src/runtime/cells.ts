@@ -965,6 +965,7 @@ export class FormCells {
       nodes.set(node.id + row.suffix, {
         visible: state('visible') === true, enabled: state('enabled') === true, required: state('required') === true,
         readonly: node.logic?.value !== undefined || state('readonly') === true, value: copyValue(state('value')), issues: [],
+        ...(typeof node.print?.hidden === 'string' && { printHidden: state('printHidden') === true }),
         ...(options && { options }),
         ...(field?.expressions && { expressionProps: this.#expressionProps(node, field, row) }),
       })

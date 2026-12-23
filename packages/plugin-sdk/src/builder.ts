@@ -93,7 +93,7 @@ export function printableFieldNodes(schema: FormSchema): readonly FieldNode[] {
   function from(ids: FormSchema['pages'][number]['children']): readonly FieldNode[] {
     return ids.flatMap(id => {
       const field = schema.nodes[id]
-      if (!field || field.print?.hidden) return []
+      if (!field || field.print?.hidden === true) return []
       if (field.kind === 'section') return from(field.children)
       if (field.kind === 'field' && !field.sensitive) return [field]
       return []

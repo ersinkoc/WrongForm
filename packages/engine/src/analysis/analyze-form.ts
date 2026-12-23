@@ -366,6 +366,9 @@ export function analyzeForm(schema: FormSchema, registry: AnalysisRegistry,
     addText(node.label, [...path, 'label'], context)
     addText(node.description, [...path, 'description'], context)
     addText(node.help, [...path, 'help'], context)
+    if (typeof node.print?.hidden === 'string') {
+      add(`${id}.printHidden`, [...path, 'print', 'hidden'], postSubmit(context), 'boolean', node.print.hidden)
+    }
     addText(node.print?.label, [...path, 'print', 'label'], postSubmit(context))
     for (const key of registeredFields.get(id)?.textTemplates ?? []) {
       if (!Object.hasOwn(node.props, key)) continue

@@ -26,13 +26,13 @@ export function layoutRepeatSources(schema: FormSchema, locale: string) {
   function readFields(ids: FormSchema['pages'][number]['children']): readonly FieldNode[] {
     return ids.flatMap(id => {
       const field = schema.nodes[id]
-      if (!field || field.print?.hidden) return []
+      if (!field || field.print?.hidden === true) return []
       if (field.kind === 'section') return readFields(field.children)
       return field.kind === 'field' && !field.sensitive ? [field] : []
     })
   }
   return Object.values(schema.nodes).flatMap(node => {
-    if (node.kind !== 'repeat' || node.print?.hidden) return []
+    if (node.kind !== 'repeat' || node.print?.hidden === true) return []
     return [{
       key: node.key,
       label: node.label ? resolveText(node.label, locale, schema.settings.defaultLocale) || node.key : node.key,

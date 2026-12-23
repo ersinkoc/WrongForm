@@ -95,7 +95,9 @@ export function rewriteNode(node: Node, rewrite: Rewrite, rewriteRepeatText: Rew
     const text = node[key]
     if (text) next[key] = rewriteText(text, rewrite)
   }
-  if (node.print?.label) next.print = { ...node.print, label: rewriteText(node.print.label, rewrite) }
+  if (node.print) next.print = { ...node.print,
+    ...(typeof node.print.hidden === 'string' && { hidden: rewrite(node.print.hidden) }),
+    ...(node.print.label && { label: rewriteText(node.print.label, rewrite) }) }
   if (node.logic) {
     const logic = { ...node.logic }
     for (const key of ['visible', 'enabled', 'required', 'readonly', 'value', 'default'] as const) {

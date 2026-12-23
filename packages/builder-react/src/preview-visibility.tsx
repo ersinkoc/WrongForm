@@ -89,6 +89,7 @@ function VisibilityDetails({ schema, engine, registry, selected, requested, choo
   const { base, suffix } = addressParts(value)
   const node = nodes.get(base)
   const explanation = engine.explain(`${base}.visible${suffix}`)
+  const print = engine.explain(`${base}.printHidden${suffix}`)
   const hiddenByDisplay = node?.kind === 'field' && registry.designOnly(node)
   const visible = explanation?.value === true && !hiddenByDisplay
   const dependencies = (explanation?.dependencies ?? []).filter(({ address, value }) =>
@@ -130,6 +131,14 @@ function VisibilityDetails({ schema, engine, registry, selected, requested, choo
           <Accordion.Content><TraceRows steps={explanation.trace.children} t={t} /></Accordion.Content>
         </Accordion.Item>
       </Accordion.Root>}
+    </div>}
+    {print && <div className="grid min-w-0 gap-3 rounded-xl border border-(--wf-color-border) p-3">
+      <Badge tone={print.value === true ? 'neutral' : 'success'} className="justify-self-start">
+        {t(print.value === true ? 'builder.explainPrintHidden' : 'builder.explainPrintShown')}
+      </Badge>
+      {typeof print.source === 'string' && <code className="rounded-lg bg-(--wf-color-background) p-2 text-sm [overflow-wrap:anywhere]">
+        {print.source}
+      </code>}
     </div>}
   </div>
 }

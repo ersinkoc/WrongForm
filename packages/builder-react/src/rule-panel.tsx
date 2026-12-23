@@ -1,5 +1,5 @@
 import { readRuleConstant, readVisualRuleTree, ruleSyntaxIssue } from '@wrongform/builder-core'
-import type { emptyOperators, Node, NodeId, RuleError, RuleField, RuleReference, RuleSetting } from '@wrongform/builder-core'
+import type { emptyOperators, Node, FieldRuleSetting, NodeId, RuleError, RuleField, RuleReference } from '@wrongform/builder-core'
 import type { FormViewProps } from '@wrongform/renderer'
 import { Accordion, Button, Tabs } from '@wrongform/ui'
 import { useMemo, useState } from 'react'
@@ -12,6 +12,7 @@ import type { WfxReferenceProps } from './wfx-field.js'
 
 interface FieldLogicProps {
   readonly logic: Node['logic']
+  readonly printHidden: boolean | string | undefined
   readonly assistant?: RuleAssistant
   readonly fields: readonly RuleField[]
   readonly explain: (source: string) => string | undefined
@@ -19,7 +20,7 @@ interface FieldLogicProps {
   readonly locale: string
   readonly references: () => readonly RuleReference[]
   readonly highlightReference: (nodeId: NodeId | undefined) => void
-  readonly apply: (setting: RuleSetting, value: boolean | string, label: string) => RuleError | null
+  readonly apply: (setting: FieldRuleSetting, value: boolean | string, label: string) => RuleError | null
   readonly valueFormula?: { readonly source: string; readonly apply: (value: string) => RuleError | null }
   readonly t: FormViewProps['t']
 }
@@ -33,15 +34,17 @@ const rulePanels = [
     inactive: 'builder.disableField', applyLabel: 'builder.applyAvailability', defaultValue: true },
   { setting: 'readonly', title: 'builder.fieldReadOnly', modeLabel: 'builder.lockField', active: 'builder.showAlways',
     inactive: 'builder.keepEditable', applyLabel: 'builder.applyReadOnly', defaultValue: false },
+  { setting: 'printHidden', title: 'builder.printVisibility', modeLabel: 'builder.hideInPrint', active: 'builder.showAlways',
+    inactive: 'builder.printShown', applyLabel: 'builder.applyPrintRule', defaultValue: false },
 ] as const
 
-interface RulePanelProps extends Omit<FieldLogicProps, 'logic' | 'apply' | 'valueFormula'> {
+interface RulePanelProps extends Omit<FieldLogicProps, 'logic' | 'printHidden' | 'apply' | 'valueFormula'> {
   readonly panel: typeof rulePanels[number]
   readonly current: boolean | string | undefined
   readonly apply: (value: boolean | string) => RuleError | null
 }
 
-export function FieldLogic({ logic, assistant, fields, explain, emptyChecks, locale, references, highlightReference, apply, t, valueFormula }: FieldLogicProps) {
+export function FieldLogic({ logic, printHidden, assistant, fields, explain, emptyChecks, locale, references, highlightReference, apply, t, valueFormula }: FieldLogicProps) {
   return <Accordion.Root type="single" collapsible defaultValue={valueFormula ? 'formula' : 'visible'}>
     {valueFormula && <Accordion.Item value="formula">
       <Accordion.Header><Accordion.Trigger>{t('builder.valueFormulaTitle')}</Accordion.Trigger></Accordion.Header>
@@ -53,7 +56,7 @@ export function FieldLogic({ logic, assistant, fields, explain, emptyChecks, loc
     {rulePanels.map(panel => <Accordion.Item key={panel.setting} value={panel.setting}>
       <Accordion.Header><Accordion.Trigger>{t(panel.title)}</Accordion.Trigger></Accordion.Header>
       <Accordion.Content>
-        <RulePanel panel={panel} current={logic?.[panel.setting]} fields={fields} explain={explain} emptyChecks={emptyChecks} locale={locale} references={references}
+        <RulePanel panel={panel} current={panel.setting === 'printHidden' ? printHidden : logic?.[panel.setting]} fields={fields} explain={explain} emptyChecks={emptyChecks} locale={locale} references={references}
           highlightReference={highlightReference} t={t} {...(assistant && { assistant })}
           apply={value => apply(panel.setting, value, t(panel.applyLabel))} />
       </Accordion.Content>
@@ -93,7 +96,7 @@ function RulePanel(props: RulePanelProps) {
       <Tabs.Trigger value="visual" disabled={!canEditVisually}>{t('builder.ruleVisual')}</Tabs.Trigger>
       <Tabs.Trigger value="expression">{t('builder.ruleSource')}</Tabs.Trigger>
     </Tabs.List>
-    {props.assistant && <DescribeRule assistant={props.assistant} setting={panel.setting} title={t(panel.title)} label={t(panel.applyLabel)} t={t} />}
+    {props.assistant && panel.setting !== 'printHidden' && <DescribeRule assistant={props.assistant} setting={panel.setting} title={t(panel.title)} label={t(panel.applyLabel)} t={t} />}
     {canEditVisually && <Tabs.Content value="visual">
       <VisualRuleForm key={String(current)} panel={panel} fields={fields} emptyChecks={emptyChecks} locale={props.locale}
         apply={props.apply} explain={props.explain} t={t} rule={rule} constant={constant} />

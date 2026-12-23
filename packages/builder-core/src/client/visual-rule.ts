@@ -3,7 +3,7 @@ import type { EngineRegistry, Expression } from '@wrongform/engine'
 import { explainExpression, readScalarMembership } from '@wrongform/engine/explain-text'
 import { choicePropsSchema, newId } from '@wrongform/schema'
 import type { AiRuleProposal, FieldNode, FormSchema, NodeId, Option } from '@wrongform/schema'
-import type { Transaction } from '../ops/types.js'
+import type { Op, Transaction } from '../ops/types.js'
 import { nodesInScope } from './scope.js'
 
 export const equalityOperators = ['==', '!='] as const
@@ -161,6 +161,8 @@ function staticChoiceOptions(props: FieldNode['props']): readonly Option[] | und
 }
 
 export type RuleSetting = 'visible' | 'required' | 'enabled' | 'readonly'
+/** Rules the field panel edits. Print visibility is stored with the print settings. */
+export type FieldRuleSetting = RuleSetting | 'printHidden'
 export type RuleError = 'cycle' | 'invalid'
 
 export function ruleSyntaxIssue(source: string) {
@@ -174,8 +176,13 @@ export function readRuleConstant(value: boolean | string | undefined): boolean |
   if (parsed.success && parsed.data.kind === 'literal' && typeof parsed.data.value === 'boolean') return parsed.data.value
 }
 
-export function ruleStorageValue(setting: RuleSetting, value: string | boolean): string | boolean {
+export function ruleStorageValue(setting: FieldRuleSetting, value: string | boolean): string | boolean {
   return typeof value === 'boolean' && (setting === 'visible' || setting === 'enabled') ? String(value) : value
+}
+
+export function fieldRuleOp(nodeId: NodeId, setting: FieldRuleSetting, value: string | boolean): Op {
+  return { kind: 'node.set', nodeId, path: setting === 'printHidden' ? ['print', 'hidden'] : ['logic', setting],
+    value: ruleStorageValue(setting, value) }
 }
 
 export function createAiRuleTransaction(nodeId: NodeId, setting: RuleSetting, proposal: AiRuleProposal, label: string): Transaction {
@@ -185,12 +192,14 @@ export function createAiRuleTransaction(nodeId: NodeId, setting: RuleSetting, pr
 }
 
 export function validateFieldRule(
-  schema: FormSchema, target: NodeId, setting: RuleSetting, value: string | boolean, registry: EngineRegistry,
+  schema: FormSchema, target: NodeId, setting: FieldRuleSetting, value: string | boolean, registry: EngineRegistry,
 ): RuleError | null {
   const node = schema.nodes[target]
   if (!node) return 'invalid'
-  const logic = { ...node.logic, [setting]: ruleStorageValue(setting, value) }
-  const result = analyzeForm({ ...schema, nodes: { ...schema.nodes, [target]: { ...node, logic } } }, registry)
+  const stored = ruleStorageValue(setting, value)
+  const changed: typeof node = setting === 'printHidden' ? { ...node, print: { ...node.print, hidden: stored } }
+    : { ...node, logic: { ...node.logic, [setting]: stored } }
+  const result = analyzeForm({ ...schema, nodes: { ...schema.nodes, [target]: changed } }, registry)
   if (result.success) return null
   return result.error.some(issue => issue.code === 'expr.cycle') ? 'cycle' : 'invalid'
 }

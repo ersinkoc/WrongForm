@@ -396,6 +396,8 @@ interface PrintSettings {
 
 Otomatik PDF'de yapılandırılmış `header` ve `footer` yanıt dilindeki tek satır olarak tekrarlanır. Desteklenen yer tutucular `$form.title`, `$submission.number`, `$page` ve `$pages` değerleridir. Diğer yer tutucular düz metin kalır. Bkz. [ADR 0499](../adr/0499-automatic-pdf-page-bands.md). Üstbilgi ayarı atlandığında form başlığı ve varsa atanmış temanın uygun logosu tekrarlanır. Boş şablon üstbilgiyi kapatır. Bkz. [ADR 0504](../adr/0504-automatic-pdf-brand-header.md).
 
+Düğümün `print.hidden` değeri boolean veya WFX ifadesidir. İfade kayıtlı yanıta ve `$submission` bilgisine göre her belge için ayrı değerlendirilir. Otomatik, tasarlanmış ve üst katmanlı PDF aynı sonucu kullanır. Ekrandaki görünürlüğü değiştirmez. Bkz. [ADR 1673](../adr/1673-conditional-print-visibility.md).
+
 `showQr` etkinse otomatik PDF'nin sağ altına belgeye özgü doğrulama adresi gömülür. QR en az 18 mm karedir. Belge üretiminde alt kenar boşluğu QR'ı sığdıracak şekilde artırılır. Yeni belge kendi doğrulama kodunu alır. Bkz. [ADR 0502](../adr/0502-print-document-verification-qr.md).
 
 Builder'ın Baskı sekmesi yön, kâğıt, kenar boşlukları ve çıktı seçeneklerini taslağa kaydeder. Üstbilgi ve altbilgi metinleri seçili form dilinde yazılır. Yerleşim kılavuzu sayfanın fiziksel oranını gösterir. Bkz. [ADR 0505](../adr/0505-builder-print-layout.md). Paketlenmiş PDF sağlayıcısı varsa kaydedilmiş taslaktan gerçek sayfalar yenilenir. İstek seçili dil ve örnek senaryoyu kullanır. Bkz. [ADR 0507](../adr/0507-builder-print-preview-ui.md). Şablon seçicisi etkin üretim yolunun desteklediği seçenekleri gösterir. Baskı bayrakları form sırasıyla listelenir ve ilgili alan denetimine açılır. Bkz. [ADR 0508](../adr/0508-builder-print-template-and-flags.md).

@@ -309,3 +309,26 @@ test('drops fields suppressed by their published print contribution from the WFX
   expect(projection.readField('name', { values: projection.values, context: {} })).toBeUndefined()
   expect(projection.values).toHaveProperty('choice', 'yes')
 })
+
+test('applies print conditions to every PDF layout and refuses a condition that failed', () => {
+  const base = printFixture()
+  const withCondition = (printHidden: boolean, diagnostics: PrintModel['state']['diagnostics'] = []): PrintModel => {
+    const name = base.schema.nodes.nd_01
+    const state = base.state.nodes.get('nd_01')
+    if (name?.kind !== 'field' || !state) throw new Error('Invalid print fixture')
+    return { ...base,
+      schema: { ...base.schema, nodes: { ...base.schema.nodes, nd_01: { ...name, print: { hidden: "choice == 'yes'" } } } },
+      state: { ...base.state, diagnostics, nodes: new Map([...base.state.nodes, ['nd_01', { ...state, printHidden }]]) } }
+  }
+  const hidden = withCondition(true)
+  expect(buildAutomaticPrintInput(hidden).html).not.toContain('Ada &lt;strong&gt;')
+  // Designed and overlay templates read their values from this projection.
+  const projection = projectDocumentPrintScope(hidden, [])
+  expect(projection.values).not.toHaveProperty('name')
+  expect(projection.readField('name', { values: projection.values, context: {} })).toBeUndefined()
+  const shown = withCondition(false)
+  expect(buildAutomaticPrintInput(shown).html).toContain('Ada &lt;strong&gt;')
+  expect(projectDocumentPrintScope(shown, []).values).toHaveProperty('name')
+  const failed = withCondition(false, [{ code: 'expr.runtime', cell: 'nd_01.printHidden' }])
+  expect(() => selectDocumentPrintContent(failed, [])).toThrow(expect.objectContaining({ code: 'validation.print_condition' }))
+})

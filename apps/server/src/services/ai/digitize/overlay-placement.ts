@@ -21,7 +21,7 @@ interface Page {
 }
 
 function printableFields(schema: FormSchema) {
-  const nodes = Object.fromEntries(Object.entries(schema.nodes).filter(([, node]) => !node.print?.hidden && node.kind !== 'repeat'))
+  const nodes = Object.fromEntries(Object.entries(schema.nodes).filter(([, node]) => node.print?.hidden !== true && node.kind !== 'repeat'))
   return Array.from(nodesInScope(nodes, schema.pages.flatMap(({ children }) => children)))
     .filter((node): node is FieldNode => node.kind === 'field' && !node.sensitive && node.logic?.visible?.trim() !== 'false')
 }

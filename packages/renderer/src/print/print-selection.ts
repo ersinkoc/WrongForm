@@ -13,6 +13,8 @@ export interface PrintSelection {
   readonly pages: readonly { id: PageId; title: Text | undefined; nodes: readonly PrintNode[] }[]
   readonly attachments: readonly { type: string; ref: FileRef }[]
   readonly displays: ReadonlyMap<NodeId, DisplayNode>
+  /** Items left out because their print condition could not be evaluated. */
+  readonly failedConditions: readonly NodeId[]
 }
 
 function fileReferences(value: unknown): readonly FileRef[] {
@@ -30,12 +32,20 @@ function fileReferences(value: unknown): readonly FileRef[] {
 export function selectPrintContent(model: PrintModel, designOnly?: (node: FieldNode) => boolean): PrintSelection {
   const attachments: { type: string; ref: FileRef }[] = []
   const displays = new Map<NodeId, DisplayNode>()
+  const failedConditions: NodeId[] = []
+  const failedCells = new Set(model.state.diagnostics.map(({ cell }) => cell))
+  function hiddenInPrint(node: Node, state: NodeState, suffix: string) {
+    if (typeof node.print?.hidden !== 'string') return node.print?.hidden === true
+    if (state.printHidden !== undefined && !failedCells.has(`${node.id}.printHidden${suffix}`)) return state.printHidden
+    failedConditions.push(node.id)
+    return true
+  }
   function selectNodes(ids: readonly NodeId[], values: Readonly<Record<string, unknown>>, path: readonly (string | number)[]): PrintNode[] {
     const suffix = path.length ? `@${path.join('.')}` : ''
     return ids.flatMap<PrintNode>(id => {
       const node = model.schema.nodes[id]
       const state = model.state.nodes.get(id + suffix)
-      if (!node || !state?.visible || !state.enabled || node.print?.hidden) return []
+      if (!node || !state?.visible || !state.enabled || hiddenInPrint(node, state, suffix)) return []
       if (node.kind === 'display') {
         displays.set(id, node)
         return [{ kind: 'display', node }]
@@ -64,5 +74,5 @@ export function selectPrintContent(model: PrintModel, designOnly?: (node: FieldN
     if (!state?.visible || (model.schema.settings.mode === 'wizard' && !state.visited)) return []
     return [{ id, title, nodes: selectNodes(children, model.values, []) }]
   })
-  return { pages, attachments, displays }
+  return { pages, attachments, displays, failedConditions }
 }

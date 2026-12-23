@@ -4,7 +4,7 @@ import { emptySchema } from '@wrongform/schema'
 import type { FormSchema, NodeType } from '@wrongform/schema'
 import { expect, test } from 'vitest'
 import { apply } from '../ops/apply.js'
-import { printVisualRule, readRuleConstant, readVisualRule, ruleFields, ruleStorageValue, validateFieldRule } from './visual-rule.js'
+import { fieldRuleOp, printVisualRule, readRuleConstant, readVisualRule, ruleFields, ruleStorageValue, validateFieldRule } from './visual-rule.js'
 import type { VisualRule } from './visual-rule.js'
 
 test.each<VisualRule>([
@@ -48,6 +48,11 @@ test('offers fields in the root scope and rejects circular visibility and incomp
   expect(ruleFields(schema, 'nd_01', registry)?.map(field => field.node.id)).toEqual(['nd_02'])
   expect(ruleFields(schema, undefined, registry)?.map(field => field.node.id)).toEqual(['nd_01', 'nd_02'])
   expect(validateFieldRule(schema, 'nd_01', 'visible', 'isFilled(details)', registry)).toBe('cycle')
+  expect(validateFieldRule(schema, 'nd_01', 'printHidden', 'isFilled(details)', registry)).toBeNull()
+  expect(validateFieldRule(schema, 'nd_01', 'printHidden', 'missing_key == 1', registry)).toBe('invalid')
+  expect(validateFieldRule(schema, 'nd_01', 'printHidden', '1 + 2', registry)).toBe('invalid')
+  expect(fieldRuleOp('nd_01', 'printHidden', true)).toEqual({ kind: 'node.set', nodeId: 'nd_01', path: ['print', 'hidden'], value: true })
+  expect(fieldRuleOp('nd_01', 'visible', true)).toEqual({ kind: 'node.set', nodeId: 'nd_01', path: ['logic', 'visible'], value: 'true' })
   expect(validateFieldRule(schema, 'nd_02', 'visible', 'contact > 3', registry)).toBe('invalid')
   expect(validateFieldRule(schema, 'nd_02', 'visible', 'contact == "Ada"', registry)).toBeNull()
   expect(validateFieldRule(schema, 'nd_02', 'visible', 'isEmpty(contact)', registry)).toBeNull()

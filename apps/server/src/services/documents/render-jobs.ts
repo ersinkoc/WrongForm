@@ -141,7 +141,7 @@ export function createDocumentRenderJob({ database, kernel, storage, publicUrl, 
       return run(tx, authority === sql ? tx : authority)
     })
   }
-  const terminal = new Set(['auth.forbidden', 'submissions.not_found', 'tenant.not_found', 'tenant.suspended', 'conflict.stale', 'documents.not_found', 'hook.invalid_result', 'validation.document_template', 'conflict.workflow_document_closed', 'quota.storage'])
+  const terminal = new Set(['auth.forbidden', 'submissions.not_found', 'tenant.not_found', 'tenant.suspended', 'conflict.stale', 'documents.not_found', 'hook.invalid_result', 'validation.document_template', 'validation.print_condition', 'conflict.workflow_document_closed', 'quota.storage'])
   const ending = v.strictObject({ submissionId: submissionIdSchema, eventId: v.string().nullable(), workflow: workflowDocumentBindingSchema.nullable() })
   const sendReceiptRequest = async (tx: SqlExecutor, { tenantId, documentId }: Job, submissionId: string, eventId: string | null) => {
     if (!eventId) return

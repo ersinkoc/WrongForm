@@ -46,6 +46,8 @@ export interface NodeState {
   enabled: boolean
   required: boolean
   readonly: boolean
+  /** Result of a print condition. Absent when print.hidden is a constant. */
+  printHidden?: boolean
   value: ExprValue
   issues: readonly FormIssue[]
   options?: readonly Option[]

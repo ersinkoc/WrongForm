@@ -98,7 +98,7 @@ export function createPdfOverlaySourceRoutes({ kernel, storage, scanFiles, conte
         const file = await readPdfSourceRecord(tx, scope.tenantId, formId, fileId)
         const candidates: OverlaySourceCandidate[] = []
         const fallback = draft.schema.settings.defaultLocale
-        const printable = Object.fromEntries(Object.entries(draft.schema.nodes).filter(([, node]) => !node.print?.hidden))
+        const printable = Object.fromEntries(Object.entries(draft.schema.nodes).filter(([, node]) => node.print?.hidden !== true))
         for (const node of nodesInScope(printable, draft.schema.pages.flatMap(page => page.children))) {
           if (node.kind !== 'field' || node.sensitive) continue
           if (candidates.length === 500) break

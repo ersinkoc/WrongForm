@@ -32,7 +32,9 @@ export function PrintItemFlags({ schema, language, locate, t }: {
           {locate ? <Button variant="ghost" className="justify-self-start" onClick={() => locate(node.id)}>{label}</Button>
             : <span className="text-sm font-medium">{label}</span>}
           <div className="flex flex-wrap gap-1">
-            {printFlags.map(([key, title]) => node.print?.[key] && <Badge key={key}>{t(title)}</Badge>)}
+            {printFlags.map(([key, title]) => node.print?.[key] && <Badge key={key}>
+              {t(typeof node.print[key] === 'string' ? 'builder.hideInPrintRule' : title)}
+            </Badge>)}
           </div>
         </li>
       })}
