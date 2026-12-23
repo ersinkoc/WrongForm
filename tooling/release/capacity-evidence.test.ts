@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { expect, test } from 'vitest'
-import { inspectCapacityEvidence } from './capacity-evidence.ts'
+import { inspectCapacityEvidence, recordedFullCapacity } from './capacity-evidence.ts'
 
 const candidate = 'a'.repeat(40)
 const measured = {
@@ -21,6 +21,20 @@ test('requires a clean candidate and the full measured installation', () => {
   expect(inspectCapacityEvidence({ mode: 'full', status: 'insufficient-disk' }, candidate)).toEqual({ state: 'incomplete' })
   expect(inspectCapacityEvidence({ mode: 'smoke', status: 'insufficient-disk' }, candidate)).toEqual({ state: 'incomplete' })
   expect(inspectCapacityEvidence({ mode: 'smoke', status: 'seeding' }, candidate)).toEqual({ state: 'invalid' })
+})
+
+test('accepts a candidate regression run only together with the recorded full rehearsal', () => {
+  const regression = { ...measured, mode: 'regression', responses: 10_000_000 }
+  const recorded = recordedFullCapacity()
+  expect(inspectCapacityEvidence(regression, candidate, recorded)).toMatchObject({ state: 'passed', mode: 'regression' })
+  expect(inspectCapacityEvidence(regression, candidate)).toMatchObject({ state: 'partial' })
+  expect(inspectCapacityEvidence(regression, candidate, regression)).toMatchObject({ state: 'partial' })
+  expect(inspectCapacityEvidence(regression, candidate, { ...measured, samplesMs: { ...measured.samplesMs, first: Array<number>(20).fill(500) },
+    p95Ms: { ...measured.p95Ms, first: 500 } })).toMatchObject({ state: 'partial' })
+  expect(inspectCapacityEvidence(regression, 'b'.repeat(40), recorded)).toMatchObject({ state: 'mismatch' })
+  expect(inspectCapacityEvidence({ ...regression, sourceClean: false }, candidate, recorded)).toMatchObject({ state: 'unbound' })
+  expect(inspectCapacityEvidence({ ...regression, responses: 50_000_000 }, candidate, recorded)).toEqual({ state: 'invalid' })
+  expect(inspectCapacityEvidence({ mode: 'regression', status: 'seeding' }, candidate, recorded)).toEqual({ state: 'incomplete' })
 })
 
 test('recalculates the nearest-rank percentiles and enforces the strict threshold', () => {

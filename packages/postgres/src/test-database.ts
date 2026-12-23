@@ -11,7 +11,10 @@ interface TestDatabase {
   readonly connection: Sql
 }
 
-export async function withTestDatabase<Result>(run: (database: TestDatabase) => Promise<Result>, port = 5432): Promise<Result> {
+// Point the suite at a disposable server when the shared development disk is busy.
+export const testDatabasePort = Number(process.env.WRONGFORM_TEST_DATABASE_PORT ?? 5432)
+
+export async function withTestDatabase<Result>(run: (database: TestDatabase) => Promise<Result>, port = testDatabasePort): Promise<Result> {
   const url = new URL(`postgres://wrongform:wrongform@127.0.0.1:${port}/wrongform`)
   const admin = postgres(url.href, { max: 1 })
   const name = `wf_test_${randomUUID().replaceAll('-', '')}`

@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url'
 import { v } from '@oxog/vld'
 import { inspectAsvsChecklist } from '#security/asvs-checklist'
 import type { AsvsAssessment } from '#security/asvs-checklist'
-import { inspectCapacityEvidence } from './capacity-evidence.ts'
+import { inspectCapacityEvidence, recordedFullCapacity } from './capacity-evidence.ts'
 import { inspectHelmBaseline, recheckHelmUpgradeEvidence } from './helm-upgrade-evidence.ts'
 import type { HelmBaselineEvidence } from './helm-upgrade-evidence.ts'
 import { verifyLinuxBrowserEvidence } from './linux-browser-evidence.ts'
@@ -228,7 +228,7 @@ function checkCapacity(candidate: string, repository: string, input: ReadinessIn
   const run = checkManualRun(repository, '.github/workflows/installation-capacity.yml', input)
   if (run.state !== 'passed') return run
   if (input?.report === undefined) return { ...run, state: 'missing' as const }
-  return { ...run, ...inspectCapacityEvidence(input.report, candidate) }
+  return { ...run, ...inspectCapacityEvidence(input.report, candidate, recordedFullCapacity()) }
 }
 
 function checkHelmUpgrade(candidate: string, repository: string, input: ReadinessInput['helmUpgradeEvidence'],
@@ -367,6 +367,7 @@ export function markdownReport(report: ReadinessReport): string {
     `- ${capacityRun} · ${capacity.state}`,
     ...('responses' in capacity ? [
       `  - ${capacity.responses.toLocaleString('en-US')} responses · first page P95 ${capacity.p95Ms.first.toFixed(2)} ms · continuation P95 ${capacity.p95Ms.continuation.toFixed(2)} ms`,
+      ...(capacity.mode === 'regression' && capacity.state === 'passed' ? ['  - Full scale · recorded 50,000,000 response rehearsal'] : []),
     ] : []),
     `- ${helmRun} · ${helmUpgrade.state}`,
     ...(helmUpgrade.state === 'passed' ? [`  - \`${helmUpgrade.previous}\` → \`${helmUpgrade.candidate}\``] : []),

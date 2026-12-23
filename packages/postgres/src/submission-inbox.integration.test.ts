@@ -461,7 +461,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1' && Boolean(process.env.W
   { timeout: 4 * 60 * 60 * 1_000 }, async () => {
     const mode = process.env.WRONGFORM_INSTALL_CAPACITY
     const report = process.env.WRONGFORM_CAPACITY_REPORT
-    if ((mode !== 'smoke' && mode !== 'full') || !report) throw new Error('Specify smoke or full and a capacity report path')
+    if ((mode !== 'smoke' && mode !== 'regression' && mode !== 'full') || !report) throw new Error('Specify smoke, regression or full and a capacity report path')
     const source = captureTestSource()
     const size = capacitySizes[mode]
     const rawPort = process.env.WRONGFORM_CAPACITY_DATABASE_PORT

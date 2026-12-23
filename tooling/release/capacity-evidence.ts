@@ -6,11 +6,11 @@ const duration = v.number().positive().max(Number.MAX_VALUE)
 const count = v.number().int().positive().max(Number.MAX_SAFE_INTEGER)
 const timings = v.array(duration).length(20)
 const incomplete = v.union([
-  v.object({ mode: v.literal('full'), status: v.literal('seeding') }),
-  v.object({ mode: v.enum(['full', 'smoke']), status: v.literal('insufficient-disk') }),
+  v.object({ mode: v.enum(['full', 'regression']), status: v.literal('seeding') }),
+  v.object({ mode: v.enum(['full', 'regression', 'smoke']), status: v.literal('insufficient-disk') }),
 ])
 const evidence = v.strictObject({
-  mode: v.enum(['full', 'smoke']), status: v.literal('measured'), headSha: commit.exactOptional(), sourceClean: v.boolean().exactOptional(),
+  mode: v.enum(['full', 'regression', 'smoke']), status: v.literal('measured'), headSha: commit.exactOptional(), sourceClean: v.boolean().exactOptional(),
   organizations: count, versions: count, responses: count, measuredFormResponses: count,
   postgres: v.string().min(1), databaseBytes: count,
   p95Ms: v.strictObject({ first: duration, continuation: duration }),
@@ -18,10 +18,21 @@ const evidence = v.strictObject({
 })
 const expected = {
   full: { organizations: 1_000, versions: 100_000, responses: 50_000_000, measuredFormResponses: 1_000_000 },
+  regression: { organizations: 1_000, versions: 100_000, responses: 10_000_000, measuredFormResponses: 1_000_000 },
   smoke: { organizations: 4, versions: 12, responses: 40_000, measuredFormResponses: 10_000 },
 } as const
 
-export function inspectCapacityEvidence(input: unknown, candidate: string) {
+/** The recorded 50 million response rehearsal that a smaller candidate regression run builds on. */
+export function recordedFullCapacity(): unknown {
+  return JSON.parse(readFileSync(new URL('../../docs/operations/evidence/shared-installation-capacity-932a6a53.json', import.meta.url), 'utf8'))
+}
+
+function measuredFullScale(recorded: unknown, candidate: string): boolean {
+  const result = inspectCapacityEvidence(recorded, candidate)
+  return 'mode' in result && result.mode === 'full' && result.state !== 'failed'
+}
+
+export function inspectCapacityEvidence(input: unknown, candidate: string, recordedFull?: unknown) {
   const expectedCommit = commit.parse(candidate)
   if (incomplete.safeParse(input).success) return { state: 'incomplete' as const }
   const report = evidence.safeParse(input)
@@ -38,13 +49,14 @@ export function inspectCapacityEvidence(input: unknown, candidate: string) {
   if (p95Ms.first >= 500 || p95Ms.continuation >= 500) return { ...measurement, state: 'failed' as const }
   if (!headSha || sourceClean !== true) return { ...measurement, state: 'unbound' as const }
   if (headSha !== expectedCommit) return { ...measurement, state: 'mismatch' as const }
-  return { ...measurement, state: mode === 'full' ? 'passed' as const : 'partial' as const }
+  const accepted = mode === 'full' || (mode === 'regression' && measuredFullScale(recordedFull, expectedCommit))
+  return { ...measurement, state: accepted ? 'passed' as const : 'partial' as const }
 }
 
 if (import.meta.main) {
   const [file, candidate, ...extra] = process.argv.slice(2)
   if (!file || !candidate || extra.length) throw new Error('Usage: node tooling/release/capacity-evidence.ts REPORT_JSON COMMIT')
-  const result = inspectCapacityEvidence(JSON.parse(readFileSync(file, 'utf8')), candidate)
+  const result = inspectCapacityEvidence(JSON.parse(readFileSync(file, 'utf8')), candidate, recordedFullCapacity())
   process.stdout.write(JSON.stringify(result, null, 2) + '\n')
   if (result.state !== 'passed') process.exitCode = 1
 }

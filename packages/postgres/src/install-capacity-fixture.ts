@@ -14,6 +14,7 @@ const containerId = v.string().regex(/^[0-9a-f]{64}$/u).optional()
 const execute = promisify(execFile)
 export const capacitySizes = {
   smoke: { organizations: 4, versionsPerOrganization: 3, responses: 40_000, measuredFormResponses: 10_000 },
+  regression: { organizations: 1000, versionsPerOrganization: 100, responses: 10_000_000, measuredFormResponses: 1_000_000 },
   full: { organizations: 1000, versionsPerOrganization: 100, responses: 50_000_000, measuredFormResponses: 1_000_000 },
 } as const
 
@@ -122,7 +123,7 @@ export async function seedInstallCapacity(pool: SqlExecutor, { tenantId, formId 
       `, [measured ? tenantId : 'tnt_' + id, measured ? formId : 'frm_' + id, seeded - first + 1, first, last, size.versionsPerOrganization])
       seeded += last - first + 1
       const reachedProgress = seeded >= nextProgress
-      if (mode === 'full' && (seeded === forecastSamples || (reachedProgress && !measured))) {
+      if (mode !== 'smoke' && (seeded === forecastSamples || (reachedProgress && !measured))) {
         const info = await readDatabaseInfo()
         const availableBytes = await available()
         const remainingBytes = Math.ceil((info.databaseBytes - baseline.databaseBytes) / seeded * (size.responses - seeded))

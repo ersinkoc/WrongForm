@@ -5,7 +5,7 @@ import type { SqlExecutor } from '@wrongform/kernel'
 import { advanceWorkflowRun, enqueueWorkflowInput, remindWorkflowTask } from '@wrongform/server'
 import { expect, test } from 'vitest'
 import { identityDatabase } from './identity-test-fixture.js'
-import { withTestDatabase } from './test-database.js'
+import { testDatabasePort, withTestDatabase } from './test-database.js'
 import { postgresDriver } from './index.js'
 
 interface Tenant {
@@ -46,7 +46,7 @@ async function seed(sql: SqlExecutor, fixture?: { definition: Record<string, unk
 }
 
 test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('workflow persistence is tenant-scoped, immutable and idempotent', async () => {
-  const pool = postgresDriver({ url: 'postgres://wrongform:wrongform@127.0.0.1:5432/wrongform', max: 1 })
+  const pool = postgresDriver({ url: `postgres://wrongform:wrongform@127.0.0.1:${testDatabasePort}/wrongform`, max: 1 })
   const rollback = new Error('Roll back isolated workflow fixture')
   try {
     await runMigrations(pool)

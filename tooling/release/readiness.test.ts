@@ -378,6 +378,12 @@ describe('release candidate readiness', () => {
     expect(markdownReport(report)).toContain('[Installation capacity run 104](https://github.com/ersinkoc/WrongForm/actions/runs/104) · passed')
   })
 
+  it('accepts a candidate regression run on top of the recorded full rehearsal', () => {
+    const report = auditCapacity(capacityRun, { ...measurement, mode: 'regression', responses: 10_000_000 })
+    expect(report).toMatchObject({ automatedAcceptancePassed: true, capacity: { state: 'passed', responses: 10_000_000 } })
+    expect(markdownReport(report)).toContain('recorded 50,000,000 response rehearsal')
+  })
+
   it('keeps acceptance open for absent, partial, unrelated, unsuccessful, or invalid capacity evidence', () => {
     expect(audit()).toMatchObject({ automatedAcceptancePassed: false, capacity: { state: 'missing' } })
     const cases = [

@@ -8,7 +8,7 @@ on:
         type: choice
         required: true
         default: smoke
-        options: [smoke, full]
+        options: [smoke, regression, full]
       candidate:
         description: Full commit SHA from main history (leave empty for the current main commit)
         type: string
@@ -21,7 +21,7 @@ jobs:
   capacity:
     if: github.ref == 'refs/heads/main'
     runs-on: ${{ fromJSON(inputs.mode == 'full' && '["self-hosted","linux","wrongform-capacity"]' || '["ubuntu-latest"]') }}
-    timeout-minutes: ${{ inputs.mode == 'full' && 260 || 20 }}
+    timeout-minutes: ${{ inputs.mode == 'full' && 260 || inputs.mode == 'regression' && 180 || 20 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

@@ -3,8 +3,8 @@ set -euo pipefail
 
 mode=${1:-}
 output=${2:-}
-if [[ $# != 2 || "$output" != /* || ( "$mode" != smoke && "$mode" != full ) ]]; then
-  printf 'Usage: %s smoke|full /absolute/output-directory\n' "$0" >&2
+if [[ $# != 2 || "$output" != /* || ( "$mode" != smoke && "$mode" != regression && "$mode" != full ) ]]; then
+  printf 'Usage: %s smoke|regression|full /absolute/output-directory\n' "$0" >&2
   exit 2
 fi
 
@@ -87,14 +87,14 @@ if (( cleanup_status != 0 )); then exit "$cleanup_status"; fi
 if [[ -f "$raw" ]]; then
   node --input-type=module - "$mode" "$candidate" "$raw" "$output/verification.json" <<'NODE'
 import { readFileSync, writeFileSync } from 'node:fs'
-import { inspectCapacityEvidence } from './tooling/release/capacity-evidence.ts'
+import { inspectCapacityEvidence, recordedFullCapacity } from './tooling/release/capacity-evidence.ts'
 
 const [, , mode, candidate, raw, output] = process.argv
-const result = inspectCapacityEvidence(JSON.parse(readFileSync(raw, 'utf8')), candidate)
+const result = inspectCapacityEvidence(JSON.parse(readFileSync(raw, 'utf8')), candidate, recordedFullCapacity())
 const report = JSON.stringify(result, null, 2) + '\n'
 writeFileSync(output, report)
 process.stdout.write(report)
-if (result.state !== (mode === 'full' ? 'passed' : 'partial')) process.exitCode = 1
+if (result.state !== (mode === 'smoke' ? 'partial' : 'passed')) process.exitCode = 1
 NODE
 else
   printf 'The capacity test did not produce its report.\n' >&2

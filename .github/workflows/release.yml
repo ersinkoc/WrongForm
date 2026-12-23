@@ -181,7 +181,8 @@ jobs:
           HELM_BASELINE_TAG: ${{ inputs.helm_baseline_tag }}
         run: |
           download_manual() {
-            local id=$1 name=$2 workflow=$3 artifact=$4 fallback=${5:-} run
+            local id=$1 name=$2 workflow=$3 run artifact
+            shift 3
             local directory="$RUNNER_TEMP/$name"
             if [[ -z "$id" ]]; then return 0; fi
             if [[ ! "$id" =~ ^[1-9][0-9]{0,14}$ ]]; then
@@ -195,13 +196,14 @@ jobs:
               .id == $runId and .path == $path and .head_branch == "main" and
               .event == "workflow_dispatch" and .status == "completed" and .conclusion == "success"
             ' <<<"$run" >/dev/null; then
-              gh run download "$id" --repo "$GITHUB_REPOSITORY" --name "$artifact" --dir "$directory" ||
-                { [[ -n "$fallback" ]] && gh run download "$id" --repo "$GITHUB_REPOSITORY" --name "$fallback" --dir "$directory"; } ||
-                printf 'Evidence unavailable in run %s.\n' "$id"
+              for artifact in "$@"; do
+                if gh run download "$id" --repo "$GITHUB_REPOSITORY" --name "$artifact" --dir "$directory"; then return 0; fi
+              done
+              printf 'Evidence unavailable in run %s.\n' "$id"
             fi
           }
           download_manual "$CAPACITY_RUN" capacity installation-capacity.yml \
-            wrongform-installation-capacity-full wrongform-installation-capacity-smoke
+            wrongform-installation-capacity-full wrongform-installation-capacity-regression wrongform-installation-capacity-smoke
           download_manual "$HELM_UPGRADE_RUN" helm helm-upgrade.yml wrongform-helm-upgrade
           if [[ -f "$RUNNER_TEMP/helm/helm-upgrade.json" && -n "$HELM_BASELINE_TAG" ]]; then
             bash tooling/ci/download-helm-baseline.sh "$GITHUB_REPOSITORY" "$HELM_BASELINE_TAG" "$RUNNER_TEMP/helm" ||
