@@ -47,6 +47,16 @@ export const privateWebhookTargetsSchema = v.array(v.strictObject({
 
 export type PrivateWebhookTarget = v.infer<typeof privateWebhookTargetsSchema>[number]
 
+export const webhookPortsSchema = v.array(v.number().int().min(1).max(65_535)).min(1).refine(
+  ports => new Set(ports).size === ports.length, 'Webhook ports must be unique.')
+
+/** Organizations may use the listed ports. A private target already names its exact origin, including the port. */
+export function createWebhookPortPolicy(ports: readonly number[] = [443], targets: readonly PrivateWebhookTarget[] = []) {
+  const allowed = new Set(webhookPortsSchema.parse(ports))
+  const origins = new Set(targets.map(({ origin }) => new URL(origin).origin))
+  return (url: URL): boolean => allowed.has(url.port === '' ? 443 : Number(url.port)) || origins.has(url.origin)
+}
+
 export function createWebhookAddressPolicy(targets: readonly PrivateWebhookTarget[]) {
   const entries = privateWebhookTargetsSchema.parse(targets)
   const approved = new Map(entries.map(({ origin, ips }) => {

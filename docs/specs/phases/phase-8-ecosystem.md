@@ -1875,9 +1875,18 @@ CI, derlenmiş siteyi bir alt dizinde tarayıcıyla açar. Her iki dilde rehber,
 - Kabul kriterleri: Denetim kaydı aracı, anahtarı ve hedef kimliği gösterir, istemci metni içermez. Duyurulan her araç adıyla kaydolur. Dışa aktarma aracı yetkisiz anahtara görünmez, REST ile aynı işi döndürür ve hız sınırını paylaşır. İşi yalnız isteyen anahtar okuyabilir.
 - Doğrulama: Genel paketten 3.788 sınama ile dışa aktarma, izin, sıralama ve MCP veritabanı testleri geçti. Bozuk ve 64 KiB sınırını aşan gövdeler reddedildi ve kaydoldu.
 
+### P8-T16bx — Webhook portlarını kurulum listesiyle sınırla
+
+- [x] Durum
+- Bağımlılık: P8-T16bq
+- Referans: ADR 1676, `07-api.md`, ASVS 1.3.6
+- Dosyalar: `packages/kernel/src/security`, `packages/kernel/src/config`, `apps/server/src/services/webhooks/settings.ts`, `apps/admin/src/api.tsx`, `packages/postgres/src/webhook-settings.integration.test.ts`
+- Kabul kriterleri: Ayar verilmezse yalnız 443 kullanılır. Kurulum listesi başka portlara izin verir. Özel hedef kendi origin'indeki portla çalışır. Listede olmayan port kayıtta, etkinleştirmede ve bağlantıdan önce reddedilir, yönetici nedeni görür.
+- Doğrulama: Genel paketten 3.790 sınama ile webhook ayarları veritabanı testi geçti. Engellenen portta ad çözümü ve bağlantı yapılmadı.
+
 ### P8-T16 — 1.0 sürüm kontrol listesi
 - [ ] Durum
-- Bağımlılık: Faz 7 çıkış kapısı, P8-T01…P8-T15, P8-T16a, P8-T16b, P8-T16c, P8-T16d, P8-T16e, P8-T16f, P8-T16f1, P8-T16g, P8-T16h, P8-T16i, P8-T16j, P8-T16k, P8-T16l, P8-T16m, P8-T16n, P8-T16o, P8-T16p, P8-T16q, P8-T16r, P8-T16r1, P8-T16s, P8-T16t, P8-T16u, P8-T16v, P8-T16w, P8-T16x, P8-T16y, P8-T16z, P8-T16aa, P8-T16ab, P8-T16ac, P8-T16ad, P8-T16ae, P8-T16af, P8-T16ag, P8-T16ah, P8-T16ai, P8-T16aj, P8-T16ak, P8-T16al, P8-T16am, P8-T16an, P8-T16ao, P8-T16ap, P8-T16aq, P8-T16ar, P8-T16as, P8-T16at, P8-T16au, P8-T16av, P8-T16aw, P8-T16ax, P8-T16ay, P8-T16az, P8-T16ba, P8-T16bb, P8-T16bc, P8-T16bd, P8-T16be, P8-T16bf, P8-T16bg, P8-T16bh, P8-T16bi, P8-T16bj, P8-T16bk, P8-T16bl, P8-T16bm, P8-T16bn, P8-T16bo, P8-T16bp, P8-T16bq, P8-T16br, P8-T16bs, P8-T16bt, P8-T16bu, P8-T16bv, P8-T16bw
+- Bağımlılık: Faz 7 çıkış kapısı, P8-T01…P8-T15, P8-T16a, P8-T16b, P8-T16c, P8-T16d, P8-T16e, P8-T16f, P8-T16f1, P8-T16g, P8-T16h, P8-T16i, P8-T16j, P8-T16k, P8-T16l, P8-T16m, P8-T16n, P8-T16o, P8-T16p, P8-T16q, P8-T16r, P8-T16r1, P8-T16s, P8-T16t, P8-T16u, P8-T16v, P8-T16w, P8-T16x, P8-T16y, P8-T16z, P8-T16aa, P8-T16ab, P8-T16ac, P8-T16ad, P8-T16ae, P8-T16af, P8-T16ag, P8-T16ah, P8-T16ai, P8-T16aj, P8-T16ak, P8-T16al, P8-T16am, P8-T16an, P8-T16ao, P8-T16ap, P8-T16aq, P8-T16ar, P8-T16as, P8-T16at, P8-T16au, P8-T16av, P8-T16aw, P8-T16ax, P8-T16ay, P8-T16az, P8-T16ba, P8-T16bb, P8-T16bc, P8-T16bd, P8-T16be, P8-T16bf, P8-T16bg, P8-T16bh, P8-T16bi, P8-T16bj, P8-T16bk, P8-T16bl, P8-T16bm, P8-T16bn, P8-T16bo, P8-T16bp, P8-T16bq, P8-T16br, P8-T16bs, P8-T16bt, P8-T16bu, P8-T16bv, P8-T16bw, P8-T16bx
 - Referans: §4, `00 §6`
 - Dosyalar: `docs/release/1.0-checklist.md`, `.github/workflows/release.yml`
 - İş: tüm fazların E2E paketlerinin birlikte koşusu, `00 §6` performans ölçümleri, 0.x → 1.0 yükseltme testi, güvenlik paketi tekrar koşusu, sürüm notları, imzalı imajlar ve npm yayınları.

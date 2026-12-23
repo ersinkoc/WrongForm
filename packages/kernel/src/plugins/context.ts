@@ -130,6 +130,7 @@ export interface ServerContextOptions {
   readonly pdfRendererTransport?: PdfRendererTransport
   readonly ollamaTransport?: OllamaTransport
   readonly webhookPrivateTargets?: readonly PrivateWebhookTarget[]
+  readonly webhookPorts?: readonly number[]
   readonly publicEgressFetch?: PluginNetContext['fetch']
   readonly approvedPermissions?: ReadonlySet<string>
 }
@@ -408,7 +409,7 @@ export function createServerContext(
   const safeFetch = approvedHosts.length === 0 ? undefined : createSafeFetch(approvedHosts)
   const publicEgressFetch = manifest.trust === 'core' && id === 'signing-pades' ? options.publicEgressFetch : undefined
   const netFetch = safeFetch ?? publicEgressFetch
-  const webhookTransport = id === 'webhooks' && requests && allows('webhooks:deliver') && createWebhookTransport(undefined, options.webhookPrivateTargets)
+  const webhookTransport = id === 'webhooks' && requests && allows('webhooks:deliver') && createWebhookTransport(undefined, options.webhookPrivateTargets, options.webhookPorts)
   function requireWebhookTenant(): void {
     requireActive()
     if (!requests?.current()?.tenantId) throw new WfError('plugin.permission_denied', 'Webhook delivery requires a tenant scope')

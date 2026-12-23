@@ -50,6 +50,7 @@ const environmentFields = Object.entries({
   SECURITY_MFA_REQUIRED_FOR_PLATFORM_ADMINS: ['security.mfaRequiredForPlatformAdmins', 'boolean'],
   SECURITY_TRUSTED_PROXIES: ['security.trustedProxies', 'json'],
   SECURITY_WEBHOOK_PRIVATE_TARGETS: ['security.webhookPrivateTargets', 'json'],
+  SECURITY_WEBHOOK_PORTS: ['security.webhookPorts', 'json'],
   SECURITY_TENANT_SMTP_RELAYS: ['security.tenantSmtpRelays', 'json'],
   SECURITY_CONFIRMATION_REDIRECT_ORIGINS: ['security.confirmationRedirectOrigins', 'json'],
   MAINTENANCE_PRUNE_DRAFT_HISTORY: ['maintenance.pruneDraftHistory', 'boolean'],

@@ -7,7 +7,7 @@ import { WfError } from '../errors.js'
 import { pluginInstallationSchema } from '../plugins/loader.js'
 import { pdfRendererConfiguration } from '../security/pdf-renderer-transport.js'
 import { ollamaConfiguration } from '../security/ollama-transport.js'
-import { privateWebhookTargetsSchema } from '../security/webhook-targets.js'
+import { privateWebhookTargetsSchema, webhookPortsSchema } from '../security/webhook-targets.js'
 import { installationPublicUrlSchema } from './installation-public-url.js'
 
 function endpoint(protocols: readonly string[]) {
@@ -59,6 +59,7 @@ const security = v.strictObject({
   mfaRequiredForPlatformAdmins: v.boolean().default(true),
   trustedProxies: v.array(trustedProxySchema).default(() => []),
   webhookPrivateTargets: privateWebhookTargetsSchema.exactOptional(),
+  webhookPorts: webhookPortsSchema.exactOptional(),
   tenantSmtpRelays: v.array(tenantSmtpRelaySchema).default(() => []),
   confirmationRedirectOrigins: confirmationRedirectOrigins.exactOptional(),
 }).default(() => ({ sessionTtlHours: 12, mfaRequiredForPlatformAdmins: true, trustedProxies: [], tenantSmtpRelays: [] }))

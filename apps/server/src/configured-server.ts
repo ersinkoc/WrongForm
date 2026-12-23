@@ -1,7 +1,7 @@
 import { hkdfSync } from 'node:crypto'
 import {
   createIdentityMagicLinks, createIdentitySessions, createIdentityTotp, createOllamaTransport,
-  createPdfRendererTransport, createRateLimiter, createSafeFetch, createWrongformKernel, currentKey, EventDeliveries,
+  createPdfRendererTransport, createRateLimiter, createSafeFetch, createWebhookPortPolicy, createWrongformKernel, currentKey, EventDeliveries,
   EventProcessor, kernelVersion, loadInstallationKeys, Outbox, OutboxDispatcher, parseWrongformConfig,
   resolveInstallationPublicUrl, SecretStore, startEventWorker, TenantResponseKeyStore, WfError,
 } from '@wrongform/kernel'
@@ -414,6 +414,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
       ...(config.ollama && { ollamaTransport: createOllamaTransport(config.ollama) }),
       publicEgressFetch: createSafeFetch(['*']),
       ...(config.security.webhookPrivateTargets && { webhookPrivateTargets: config.security.webhookPrivateTargets }),
+      ...(config.security.webhookPorts && { webhookPorts: config.security.webhookPorts }),
       totp: createIdentityTotp(database, { masterKey: masterKey.current, secretKeys, sessionTtlHours, mfaRequiredForPlatformAdmins }),
       magicLinks: createIdentityMagicLinks(database, sessions, { publicUrl: config.publicUrl }),
       ...(options.logWriter && { logWriter: options.logWriter }),
@@ -897,7 +898,9 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
           ...createOidcLoginRoutes({ publicUrl: config.publicUrl, database, kernel, secretKeys,
             secrets: new SecretStore(database, secretKeys), sessions, tenantNetwork }),
           ...createSamlLoginRoutes({ publicUrl: config.publicUrl, database, kernel, sessions, tenantNetwork, tenantSso, secretKeys }),
-          ...createTenantWebhookRoutes(kernel, options.tenantContent), ...createWebhookDeliveryRoutes(kernel, options.tenantContent), ...createThemeRoutes(kernel, options.tenantContent),
+          ...createTenantWebhookRoutes(kernel, options.tenantContent,
+            createWebhookPortPolicy(config.security.webhookPorts, config.security.webhookPrivateTargets)),
+          ...createWebhookDeliveryRoutes(kernel, options.tenantContent), ...createThemeRoutes(kernel, options.tenantContent),
           ...createTenantDomainRoutes(kernel, new URL(config.publicUrl)), ...createDatasetRoutes(kernel, options.tenantContent),
           ...createDatasetRowRoutes(kernel, options.tenantContent), createAuditRoute(kernel), createAuditVerificationRoute(kernel), createAuditChecksRoute(database),
           ...createFormRoutes(kernel, options.tenantContent), ...mcpRoutes,

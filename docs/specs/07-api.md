@@ -1445,6 +1445,8 @@ Teslim ayrıntısı ve yeniden gönderme, seçili kuruluş ve uç nokta kapsamı
 
 Özel ağ webhook'u yalnız kurulumdaki `security.webhookPrivateTargets` listesindeki HTTPS origin ve sabit IP eşleşmesiyle kullanılabilir. Tenant uç noktası aynı origin'in yolunu seçer. DNS başka bir adres döndürürse bağlantı açılmaz. [ADR 0394](../adr/0394-private-webhook-origins.md).
 
+Webhook adresi yalnız `security.webhookPorts` listesindeki portları kullanabilir. Varsayılan liste 443'tür. Özel ağ hedefi kendi origin'indeki portla çalışır. Başka bir port kayıtta ve etkinleştirmede `422 validation.webhook_port` döndürür, worker da bu porta bağlanmaz. [ADR 1676](../adr/1676-limit-webhook-ports.md).
+
 Worker her denemede etkin endpoint, form kapsamı ve planlanan URL'yi yeniden doğrular. `webhook.beforeDeliver` imzalanan olayın izinli `data` alanlarını azaltabilir. İmzalanan zarf ve kalan veri değerleri sabittir. Aynı teslimde denemeler aynı gövdeyi ve yeni zaman damgasını kullanır. Bkz. [ADR 0401](../adr/0401-webhook-delivery-attempts.md).
 
 Özel veritabanı hazırlığında uçlar, teslimatlar ve deneme geçmişi aynı hedef transaction'ında kopyalanabilir. Teslimat kimliği, yeniden teslim ilişkisi, hazırlanmış gövde ve zamanlar korunur. Komut uçlara istek göndermez. Bkz. [ADR 0983](../adr/0983-copy-dedicated-webhook-state.md).

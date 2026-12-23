@@ -266,3 +266,9 @@ test('can clear file-based private webhook targets from the worker environment',
     WRONGFORM_SECURITY_WEBHOOK_PRIVATE_TARGETS: '[]',
   } })).security.webhookPrivateTargets).toEqual([])
 })
+
+test('reads the allowed webhook ports from the environment and rejects invalid lists', async () => {
+  const load = (ports: string) => loadWrongformConfig({ directory, env: { ...minimumEnv, WRONGFORM_SECURITY_WEBHOOK_PORTS: ports } })
+  expect((await load('[443,8443]')).security.webhookPorts).toEqual([443, 8443])
+  for (const ports of ['[]', '[0]', '[65536]', '[443,443]', '["443"]', '443']) await expect(load(ports)).rejects.toThrow()
+})

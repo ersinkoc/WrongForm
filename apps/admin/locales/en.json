@@ -2685,6 +2685,7 @@
   "webhooks.name": "Endpoint name",
   "webhooks.url": "HTTPS endpoint URL",
   "webhooks.invalidUrl": "Enter an HTTPS URL without credentials or a fragment.",
+  "webhooks.portDenied": "This installation does not allow the port in this address. Use port 443 or ask the platform administrator to allow it.",
   "webhooks.events": "Events to send",
   "webhooks.eventPublished": "Form published",
   "webhooks.eventSubmission": "Response received",

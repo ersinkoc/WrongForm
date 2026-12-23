@@ -3,7 +3,7 @@ import type { PluginWebhookTransport } from '@wrongform/plugin-sdk'
 import { WfError } from '../errors.js'
 import { eventTypeSchema } from '../events/catalog.js'
 import { createSafeFetch } from './safe-fetch.js'
-import { createWebhookAddressPolicy } from './webhook-targets.js'
+import { createWebhookAddressPolicy, createWebhookPortPolicy } from './webhook-targets.js'
 import type { PrivateWebhookTarget } from './webhook-targets.js'
 
 const maximumBodyBytes = 1_048_576
@@ -22,8 +22,9 @@ const deliverySchema = v.strictObject({
 })
 
 export function createWebhookTransport(options?: Parameters<typeof createSafeFetch>[1],
-  privateTargets: readonly PrivateWebhookTarget[] = []): Pick<PluginWebhookTransport, 'post'> {
+  privateTargets: readonly PrivateWebhookTarget[] = [], ports?: readonly number[]): Pick<PluginWebhookTransport, 'post'> {
   const addressAllowed = createWebhookAddressPolicy(privateTargets)
+  const portAllowed = createWebhookPortPolicy(ports, privateTargets)
   return {
     async post(endpoint, delivery, signal) {
       const target = webhookEndpointSchema.safeParse(endpoint)
@@ -31,6 +32,7 @@ export function createWebhookTransport(options?: Parameters<typeof createSafeFet
         throw new WfError('validation.webhook_endpoint', 'Expected an HTTPS endpoint without credentials or a fragment')
       }
       const url = new URL(target.data)
+      if (!portAllowed(url)) throw new WfError('validation.webhook_port', 'The installation does not allow this webhook port')
       const checked = deliverySchema.safeParse(delivery)
       if (!checked.success || Buffer.byteLength(checked.data.body, 'utf8') > maximumBodyBytes) {
         throw new WfError('validation.webhook_delivery', 'Invalid webhook delivery request')

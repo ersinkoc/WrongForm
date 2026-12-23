@@ -87,7 +87,7 @@ interface WrongformConfig {
   antivirus?: { host: string; port: number }
   smtp?: { url: string; from: string }     // notify-smtp platform varsayılanı
   sms?: { channel: string; config: Record<string, unknown> } // onaylı eklenti/sms katkısı
-  security: { sessionTtlHours: number; mfaRequiredForPlatformAdmins: boolean; trustedProxies: string[]; tenantSmtpRelays: string[] }
+  security: { sessionTtlHours: number; mfaRequiredForPlatformAdmins: boolean; trustedProxies: string[]; tenantSmtpRelays: string[]; webhookPorts?: number[] }
   maintenance?: { pruneDraftHistory: boolean; pruneRespondentRecords: boolean }
   telemetry?: { otlpEndpoint?: string }
 }
@@ -116,6 +116,7 @@ Ortam değişkenleri dosyadaki eşleşen alanları geçersiz kılar. Verilmeyen 
 | `SMS` | `sms` | JSON nesnesi |
 | `SECURITY_SESSION_TTL_HOURS`, `SECURITY_MFA_REQUIRED_FOR_PLATFORM_ADMINS`, `SECURITY_TRUSTED_PROXIES` | `security.sessionTtlHours`, `security.mfaRequiredForPlatformAdmins`, `security.trustedProxies` | Tam sayı, boolean, JSON dizisi |
 | `SECURITY_TENANT_SMTP_RELAYS` | `security.tenantSmtpRelays` | JSON dizisi |
+| `SECURITY_WEBHOOK_PORTS` | `security.webhookPorts` | JSON dizisi, varsayılan `[443]` |
 | `MAINTENANCE_PRUNE_DRAFT_HISTORY` | `maintenance.pruneDraftHistory` | Boolean, varsayılan kapalı |
 | `MAINTENANCE_PRUNE_RESPONDENT_RECORDS` | `maintenance.pruneRespondentRecords` | Boolean, varsayılan kapalı |
 | `TELEMETRY_OTLP_ENDPOINT` | `telemetry.otlpEndpoint` | Metin |

@@ -150,6 +150,7 @@ export { createSafeFetch } from './security/safe-fetch.js'
 export { createPdfRendererTransport } from './security/pdf-renderer-transport.js'
 export { createOllamaTransport } from './security/ollama-transport.js'
 export { webhookEndpointSchema } from './security/webhook-transport.js'
+export { createWebhookPortPolicy } from './security/webhook-targets.js'
 export * from './plugins/config.js'
 export * from './plugins/kv.js'
 export type { PlatformOperation } from './db/platform.js'
@@ -168,6 +169,7 @@ export interface WrongformKernelOptions extends PluginDiscoveryOptions {
   readonly magicLinks?: MagicLinkIdentity
   readonly localStorageFactories?: ReadonlyMap<string, LocalStorageFactory>
   readonly webhookPrivateTargets?: readonly PrivateWebhookTarget[]
+  readonly webhookPorts?: readonly number[]
   readonly clamAvScans?: ReadonlyMap<string, ClamAvScan>
   readonly pdfRendererTransport?: PdfRendererTransport
   readonly ollamaTransport?: OllamaTransport
@@ -259,6 +261,7 @@ export async function createWrongformKernel(options: WrongformKernelOptions): Pr
     ...(options.ollamaTransport && { ollamaTransport: options.ollamaTransport }),
     ...(options.publicEgressFetch && { publicEgressFetch: options.publicEgressFetch }),
     ...(options.webhookPrivateTargets && { webhookPrivateTargets: options.webhookPrivateTargets }),
+    ...(options.webhookPorts && { webhookPorts: options.webhookPorts }),
     ...(platformNotify ? { platformNotify } : {}),
   })
   await plugins.start(plan.installations, plan.failures)

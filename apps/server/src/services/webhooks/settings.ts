@@ -1,5 +1,5 @@
 import { v } from '@oxog/vld'
-import { createOpaqueToken, newId, WfError } from '@wrongform/kernel'
+import { createOpaqueToken, createWebhookPortPolicy, newId, WfError } from '@wrongform/kernel'
 import type { OutboxTransaction, SqlExecutor, TenantContentRouter, WrongformKernel } from '@wrongform/kernel'
 import { createWebhookSchema, issuedWebhookSchema, patchWebhookSchema, webhookIdSchema, webhookSchema, webhooksPageSchema } from '../../api/schemas/webhooks.js'
 import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
@@ -61,7 +61,10 @@ async function updateEndpoint(tx: OutboxTransaction, tenantId: string, endpoint:
 }
 
 export function createTenantWebhookRoutes(kernel: Pick<WrongformKernel, 'requests' | 'events' | 'secrets'>,
-  content?: Pick<TenantContentRouter, 'read' | 'write'>): readonly HttpRoute[] {
+  content?: Pick<TenantContentRouter, 'read' | 'write'>, portAllowed = createWebhookPortPolicy()): readonly HttpRoute[] {
+  const checkPort = (url: string) => {
+    if (!portAllowed(new URL(url))) throw new WfError('validation.webhook_port', 'The installation does not allow this webhook port')
+  }
   const { read, mutate } = tenantManagement(kernel, 'webhooks:manage', undefined, content)
   return [{
     path, method: 'get', operationId: 'listTenantWebhooks', summary: 'List organization webhook endpoints',
@@ -82,6 +85,7 @@ export function createTenantWebhookRoutes(kernel: Pick<WrongformKernel, 'request
   }, async ({ request }, input) => {
     const secrets = kernel.secrets
     if (!secrets) throw new WfError('plugin.unavailable', 'Webhook signing secrets are unavailable')
+    checkPort(input.url)
     const result = await mutate(async (tx, { tenantId, actor }, _allowed, authority) => {
       const { name, url, events, formIds } = normalizedSettings(input)
       const webhook = await replayCreation(tx, { tenantId, actorId: actor.id, operation: 'webhook.create' },
@@ -125,6 +129,7 @@ export function createTenantWebhookRoutes(kernel: Pick<WrongformKernel, 'request
       }
       const proposal = { ...current.body, ...input }
       const next = { ...proposal, ...normalizedSettings(proposal) }
+      if (next.url !== current.body.url || next.status === 'active') checkPort(next.url)
       if (input.formIds !== undefined) await checkFormScope(tx, tenantId, next.formIds)
       if (JSON.stringify(next) === JSON.stringify(current.body)) return current
       return updateEndpoint(tx, tenantId, next)

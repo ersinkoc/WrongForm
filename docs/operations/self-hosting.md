@@ -89,7 +89,9 @@ Configure SMTP during setup or through deployment configuration to send invitati
 
 For form phone verification, configure the `sms` object or `WRONGFORM_SMS`. Supported channel identifiers include `notify-sms-twilio/sms` and `notify-sms-netgsm/sms`. Set provider credentials through a protected configuration file or secret injection. [SMS configuration](../../docs/specs/phases/phase-1-core.md#22-konfigürasyon)
 
-For a private webhook receiver, configure `security.webhookPrivateTargets` or `WRONGFORM_SECURITY_WEBHOOK_PRIVATE_TARGETS` on the worker. Use an explicit HTTPS origin and the permitted IP addresses. The certificate must match the origin, and the receiver's DNS records must resolve to permitted addresses. [Webhook delivery and network policy](../../docs/specs/phases/phase-6-workflow.md)
+For a private webhook receiver, configure `security.webhookPrivateTargets` or `WRONGFORM_SECURITY_WEBHOOK_PRIVATE_TARGETS` on the API and worker. Use an explicit HTTPS origin and the permitted IP addresses. The certificate must match the origin, and the receiver's DNS records must resolve to permitted addresses. [Webhook delivery and network policy](../../docs/specs/phases/phase-6-workflow.md)
+
+Webhooks can use port 443 by default. To allow other ports, set `security.webhookPorts` or `WRONGFORM_SECURITY_WEBHOOK_PORTS` on the API and worker to the full list, for example `[443,8443]`. A private target already includes its port and does not need an entry. Before upgrading from 0.9.0, add the ports your active webhooks use. Deliveries to other ports fail until the port is on the list. [Port policy](../adr/1676-limit-webhook-ports.md)
 
 ### Slack event notices
 

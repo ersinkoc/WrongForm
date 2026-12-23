@@ -57,6 +57,7 @@ function errorKey(error: unknown): Message {
   switch (error.code) {
     case 'validation.workflow_task_fields': return 'workflows.taskFieldsInvalid'
     case 'validation.document_bulk': return 'documentBatch.limit'
+    case 'validation.webhook_port': return 'webhooks.portDenied'
     case 'auth.invalid_credentials': return 'error.credentials'
     case 'auth.invalid_setup_key': return 'setup.invalidKey'
     case 'conflict.platform_admin_email': return 'setup.emailInUse'

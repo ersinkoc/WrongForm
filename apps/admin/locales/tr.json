@@ -2685,6 +2685,7 @@
   "webhooks.name": "Uç nokta adı",
   "webhooks.url": "HTTPS uç nokta adresi",
   "webhooks.invalidUrl": "Kimlik bilgisi ve sayfa parçası içermeyen bir HTTPS adresi girin.",
+  "webhooks.portDenied": "Bu kurulum adresteki porta izin vermiyor. 443 portunu kullanın veya platform yöneticisinden izin isteyin.",
   "webhooks.events": "Gönderilecek olaylar",
   "webhooks.eventPublished": "Form yayımlandı",
   "webhooks.eventSubmission": "Yanıt alındı",

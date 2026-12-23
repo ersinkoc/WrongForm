@@ -72,11 +72,25 @@ test('pins a configured HTTPS origin to its private addresses and rejects answer
   await expect(transport.post(target, input)).resolves.toMatchObject({ status: 204 })
   expect(connect).toHaveBeenCalledExactlyOnceWith(office)
   await expect(transport.post(endpoint, input)).rejects.toMatchObject({ code: 'network.address_denied' })
-  await expect(transport.post('https://other.example.test:9443/events', input)).rejects.toMatchObject({ code: 'network.address_denied' })
+  await expect(transport.post('https://other.example.test:9443/events', input)).rejects.toMatchObject({ code: 'validation.webhook_port' })
+  await expect(transport.post('https://other.example.test/events', input)).rejects.toMatchObject({ code: 'network.address_denied' })
   for (const address of [publicAddress, { address: '10.0.0.8', family: 4 }, { address: '127.0.0.1', family: 4 },
     { address: '169.254.169.254', family: 4 }, { address: 'fd00:ec2::254', family: 6 }]) {
     lookup.mockResolvedValueOnce([office, address])
     await expect(transport.post(target, input)).rejects.toMatchObject({ code: 'network.address_denied' })
   }
   expect(connect).toHaveBeenCalledTimes(1)
+})
+
+test('refuses ports outside the installation list before resolving the hostname', async () => {
+  const send = vi.fn(async () => new Response(null, { status: 204 }))
+  const connect = vi.fn<(_address: typeof publicAddress) => RequestTransport>(() => send)
+  const lookup = vi.fn(async () => [publicAddress])
+  const alternate = 'https://receiver.example.test:8443/events'
+  await expect(createWebhookTransport({ lookup, connect }).post(alternate, input)).rejects.toMatchObject({ code: 'validation.webhook_port' })
+  expect(lookup).not.toHaveBeenCalled()
+  await expect(createWebhookTransport({ lookup, connect }).post('https://receiver.example.test:443/events', input)).resolves.toMatchObject({ status: 204 })
+  const configured = createWebhookTransport({ lookup, connect }, [], [8443])
+  await expect(configured.post(alternate, input)).resolves.toMatchObject({ status: 204 })
+  await expect(configured.post(endpoint, input)).rejects.toMatchObject({ code: 'validation.webhook_port' })
 })
