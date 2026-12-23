@@ -1,7 +1,7 @@
 import { v } from '@oxog/vld'
 import { documentBatchAcceptedSchema, documentBatchIdSchema, documentBatchInputSchema, documentBatchLinkSchema, documentBatchStatusSchema } from '@wrongform/builder-core/query'
 import { tenantIdSchema, WfError } from '@wrongform/kernel'
-import type { SqlExecutor, TenantContentRouter, WrongformKernel } from '@wrongform/kernel'
+import type { InstallationKeySource, SqlExecutor, TenantContentRouter, WrongformKernel } from '@wrongform/kernel'
 import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
 import type { HttpRequest, HttpRoute } from '../../http/route.js'
 import { canonicalJsonHash } from '../canonical-json.js'
@@ -38,7 +38,7 @@ async function ownedBatch(tx: SqlExecutor, scope: FormScope, batchId: string, au
 export function createDocumentBatchRoutes({ kernel, storage, masterKey, publicUrl, content, pdfWorkerRendering = false }: {
   readonly kernel: Pick<WrongformKernel, 'events' | 'requests' | 'registries' | 'isCurrentPlugin'>
   readonly storage: UploadStorageSelection | undefined
-  readonly masterKey: Uint8Array
+  readonly masterKey: InstallationKeySource
   readonly publicUrl: string
   readonly pdfWorkerRendering?: boolean
   readonly content?: Pick<TenantContentRouter, 'read' | 'write'>

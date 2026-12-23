@@ -1,6 +1,6 @@
 import { v } from '@oxog/vld'
 import { documentRenderStatusSchema, respondentReceiptDocumentSchema, submissionIdSchema } from '@wrongform/builder-core/query'
-import type { DatabasePools, SqlExecutor, TenantContentReader, WrongformKernel } from '@wrongform/kernel'
+import type { DatabasePools, InstallationKeySource, SqlExecutor, TenantContentReader, WrongformKernel } from '@wrongform/kernel'
 import { respondentSessionIdSchema } from '../../api/schemas/respondent.js'
 import { jsonResponse } from '../../http/json.js'
 import type { HttpParameter, HttpRoute } from '../../http/route.js'
@@ -29,7 +29,7 @@ export function createRespondentReceiptDocumentRoutes({ database, requests, stor
   readonly database: DatabasePools
   readonly requests: WrongformKernel['requests']
   readonly storage: UploadStorageSelection
-  readonly masterKey: Uint8Array
+  readonly masterKey: InstallationKeySource
   readonly publicUrl: string
   readonly content?: Pick<TenantContentReader, 'read'>
 }): readonly HttpRoute[] {

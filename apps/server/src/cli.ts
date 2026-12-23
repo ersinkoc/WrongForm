@@ -5,10 +5,11 @@ import { readFile } from 'node:fs/promises'
 import { stdin, stdout } from 'node:process'
 import { CLIError, CLIImplementation } from '@oxog/cli'
 import { v } from '@oxog/vld'
-import { activateTenantDatabaseTarget, copyTenantArchives, copyTenantCollaboration, copyTenantCreationRequests, copyTenantDatasets, copyTenantDigitization, copyTenantEvents, copyTenantFiles, copyTenantForms, copyTenantPluginStorage, copyTenantRecipientState, copyTenantResponses, copyTenantRetention, copyTenantScripts, copyTenantWebhooks, copyTenantWorkflows, createDatabasePools, createFirstPlatformAdmin, databaseTargetRefSchema, identityVerificationSchema, resetAccountFactorsInDatabase, inspectTenantDatabaseTarget, loadWrongformConfig, magicLinkRequestSchema, migratePluginInstallation, PluginInstallations, preflightTenantDatabaseMove, readLockedPluginInstallations, reserveTenantDatabaseTarget, ResponseKeyRing, runCoreMigrations, tenantIdSchema, TenantResponseKeyStore, verifyTenantDatabaseCopy, WfError, withDedicatedDatabaseTarget } from '@wrongform/kernel'
-import type { DatabaseDriver, DatabasePool, DatabasePools, WrongformConfig } from '@wrongform/kernel'
+import { activateTenantDatabaseTarget, copyTenantArchives, copyTenantCollaboration, copyTenantCreationRequests, copyTenantDatasets, copyTenantDigitization, copyTenantEvents, copyTenantFiles, copyTenantForms, copyTenantPluginStorage, copyTenantRecipientState, copyTenantResponses, copyTenantRetention, copyTenantScripts, copyTenantWebhooks, copyTenantWorkflows, createDatabasePools, createFirstPlatformAdmin, databaseTargetRefSchema, identityVerificationSchema, resetAccountFactorsInDatabase, inspectTenantDatabaseTarget, loadInstallationKeys, loadWrongformConfig, magicLinkRequestSchema, migratePluginInstallation, PluginInstallations, preflightTenantDatabaseMove, readLockedPluginInstallations, reserveTenantDatabaseTarget, runCoreMigrations, tenantIdSchema, TenantResponseKeyStore, verifyTenantDatabaseCopy, WfError, withDedicatedDatabaseTarget } from '@wrongform/kernel'
+import type { DatabaseDriver, DatabasePool, DatabasePools, InstallationKeys, WrongformConfig } from '@wrongform/kernel'
 import { pluginInstallationsPage } from './api/schemas/platform-plugins.js'
 import { exportAuditProof } from './cli/audit-export.js'
+import { replaceMasterKey } from './cli/master-key-replacement.js'
 import { auditProofHead, verifyAuditProof } from './cli/audit-verify.js'
 import { createBackup } from './cli/backup/create.js'
 import { normalizeBackupConnection } from './cli/backup/postgres.js'
@@ -61,6 +62,9 @@ const tenantDatabaseTargetOptions = tenantDatabaseOptions.extend({ target: datab
 const tenantDatabaseCopyOptions = tenantDatabaseTargetOptions.extend({ offline: v.literal(true) })
 const tenantDatabaseMigrationOptions = tenantDatabaseConfigOptions.extend({
   target: databaseTargetRefSchema.exactOptional(), directory: v.string().min(1).exactOptional(),
+})
+const masterKeyReplacementOptions = v.strictObject({
+  'config-file': v.string().min(1), 'new-key-file': v.string().min(1), offline: v.literal(true),
 })
 const responseRotationOptions = responseEncryptionOptions.extend({
   'current-version': v.string().regex(/^[1-9][0-9]{0,9}$/u).transform(Number).refine(version => version <= 2_147_483_647),
@@ -117,6 +121,18 @@ async function readDatabaseUrl(path: string): Promise<string> {
   return parsed.data
 }
 
+async function readMasterKey(path: string): Promise<Buffer> {
+  const raw = await readFile(path, 'utf8').catch(() => {
+    throw new CLIError('Could not read the new master key file', 'MASTER_KEY_FILE')
+  })
+  const encoded = raw.replace(/\r?\n$/u, '')
+  const key = Buffer.from(encoded, 'base64')
+  if (key.byteLength !== 32 || key.toString('base64') !== encoded) {
+    throw new CLIError('The new master key file must contain 32 random bytes in Base64', 'INVALID_MASTER_KEY')
+  }
+  return key
+}
+
 function provisioningError(error: unknown): CLIError {
   if (error instanceof WfError) {
     switch (error.code) {
@@ -146,12 +162,14 @@ async function withDatabase<T>(driver: DatabaseDriver, path: string, run: (pool:
 }
 
 async function withResponseEncryptionConfig<T>(driver: DatabaseDriver, file: string,
-  run: (database: DatabasePools, masterKey: Buffer) => Promise<T>): Promise<T> {
+  run: (database: DatabasePools, masterKey: InstallationKeys) => Promise<T>): Promise<T> {
   const config = await loadWrongformConfig({ directory: dirname(resolve(file)), file: resolve(file) })
-  const database = await createDatabasePools({ url: config.database.url, poolSize: 1 }, driver)
+  const { url, platformUrl } = config.database
+  if (!platformUrl) throw new WfError('validation.server_platform_database', 'The platform role connection is required')
+  const database = await createDatabasePools({ url, platformUrl, poolSize: 1 }, driver)
   const masterKey = Buffer.from(config.masterKey, 'base64')
   try {
-    return await run(database, masterKey)
+    return await run(database, await loadInstallationKeys(database, masterKey))
   } finally {
     masterKey.fill(0)
     await database.close()
@@ -805,6 +823,26 @@ export async function runWrongformCli(infrastructure: CliInfrastructure, args = 
         throw installationFailure('Could not rotate the response data key', error)
       }
     })
+  encryption.addCommand('replace-master-key')
+    .describe('Replace the installation master key during an offline maintenance window')
+    .option('--config-file <path>', 'Configuration file used by the running installation', { required: true })
+    .option('--new-key-file <path>', 'File containing the new Base64 master key', { required: true })
+    .option('--offline', 'Confirm every API and worker process is stopped')
+    .action(async ({ options }) => {
+      const parsed = masterKeyReplacementOptions.safeParse(options)
+      if (!parsed.success) throw new CLIError('A configuration file, a new key file and --offline are required', 'INVALID_OPTIONS')
+      const { 'config-file': file, 'new-key-file': keyFile } = parsed.data
+      const replacement = await readMasterKey(keyFile)
+      try {
+        const result = await withTenantDatabaseConfig(driver, file, (primary, config) =>
+          replaceMasterKey(primary, Buffer.from(config.masterKey, 'base64'), replacement,
+            new Map(Object.keys(config.databaseTargets ?? {}).sort().map(reference => [reference, run =>
+              withDedicatedDatabaseTarget(primary, reference, config.databaseTargets, driver, (_installation, database) => run(database))]))))
+        stdout.write(JSON.stringify(result) + '\n')
+      } catch (error) {
+        throw installationFailure('Could not replace the installation master key', error)
+      } finally { replacement.fill(0) }
+    })
   encryption.addCommand('inspect')
     .describe('Count responses that still store protected values in plaintext')
     .option(connectionFlag, connectionDescription, { required: true })
@@ -831,7 +869,7 @@ export async function runWrongformCli(infrastructure: CliInfrastructure, args = 
       const { 'config-file': file, tenant, limit = 100, after } = parsed.data
       try {
         const result = await withResponseEncryptionConfig(driver, file, (database, masterKey) => {
-          const keys = new TenantResponseKeyStore(new ResponseKeyRing(1, [{ version: 1, key: masterKey }]))
+          const keys = new TenantResponseKeyStore(masterKey.responses)
           const protection = createProtectedResponseValues(keys, createPrivacySubjectHash(masterKey))
           return sealLegacyResponseBatch(database, protection, createProtectedReceiptContact(masterKey), tenant, limit, after)
         })

@@ -40,6 +40,41 @@ node tooling/wrongform-cli/dist/cli.js serve \
 
 Use `--directory <installation-directory>` with migration and serve commands when the installation has a separate plugin directory and `wrongform.plugins.lock.json`. Use `--mode=api` or `--mode=worker` to run a single process role. To enable browser setup outside Compose, supply `--setup-key-file` with a protected file containing 32 random bytes encoded as unpadded Base64URL.
 
+### Serve public forms from their own hostname
+
+Use one hostname for the management pages and another for the public forms, for example `https://manage.example.org` and `https://forms.example.net`. The browser then keeps the management cookies and storage apart from the pages that respondents open. Choose a different registered domain for the forms when you can.
+
+1. Set the public URL to the management hostname.
+2. In each organization's **Domains** settings, add and verify the form hostname.
+3. Point the reverse proxy at the installation for both names. Follow the [custom domain guide](../../apps/docs/content/deploy/custom-domains.md) for Caddy, Nginx and Traefik.
+4. Share form links with the form hostname, then check that its management address leads to the management hostname.
+
+```sh
+curl --silent --output /dev/null --write-out '%{http_code} %{redirect_url}\n' https://forms.example.net/admin/
+```
+
+The installation hostname keeps serving form links as well, so links that were shared earlier continue to work.
+
+### Protect connections between machines
+
+When every service runs on one machine, the Compose network keeps internal traffic on that host. When the application, worker, PostgreSQL, PDF renderer or reverse proxy run on different machines, encrypt each connection between them before the installation receives real data. This is a required step for such a deployment.
+
+| Connection | Setting |
+| --- | --- |
+| Application and worker to PostgreSQL | [Verified PostgreSQL TLS](#require-verified-postgresql-tls) with `WRONGFORM_DATABASE_TLS_REQUIRED=true` |
+| Worker to the PDF renderer | [Renderer HTTPS](#authenticate-the-pdf-renderer-over-https) |
+| Reverse proxy to the application | [Encrypted upstream connections](../../apps/docs/content/deploy/custom-domains.md#encrypt-the-caddy-upstream-connections) |
+| Application to SMTP, object storage and OTLP | `smtps://` or `https://` addresses |
+| Worker to ClamAV | ClamAV's protocol has no TLS. Run it on the same machine as the worker or inside an encrypted private network such as WireGuard. |
+
+Verify the PostgreSQL connections from the database. Every row for a WrongForm role must show `t`.
+
+```sql
+SELECT a.usename, a.client_addr, s.ssl, s.version
+FROM pg_stat_activity a JOIN pg_stat_ssl s USING (pid)
+WHERE a.usename LIKE 'wrongform%';
+```
+
 ### Require verified PostgreSQL TLS
 
 For deployments with a TLS-enabled PostgreSQL server, set `WRONGFORM_DATABASE_TLS_REQUIRED=true` on the API, worker and any WrongForm CLI used for migrations or maintenance. Every PostgreSQL URL used by those processes must include `sslmode=verify-full` and an absolute `sslrootcert` path to a mounted CA bundle. This covers the installation connection, application and platform pools, and any read replicas or assigned databases. The URL hostname must match the server certificate. For backup and restore, make the same CA file readable by the process running the PostgreSQL tools. [PostgreSQL certificate verification](https://www.postgresql.org/docs/current/libpq-ssl.html) · [Helm setup](../../deploy/helm/wrongform/README.md#require-verified-postgresql-tls)
@@ -157,10 +192,10 @@ WRONGFORM_DATABASE_TESTS=1 WRONGFORM_INSTALL_CAPACITY=full \
     packages/postgres/src/submission-inbox.integration.test.ts -t 'shared installation capacity'
 ```
 
-The report records actual database counts and size, the PostgreSQL version, and twenty samples each for the first and continuation pages of the filtered inbox. Set the mode to `smoke` to check the rehearsal with a smaller data set.
+The report records actual database counts and size, the PostgreSQL version, and twenty samples each for the first and continuation pages of the filtered inbox. Set the mode to `smoke` to check the rehearsal with a smaller data set. The `regression` mode keeps the 1,000 organizations, the 100,000 versions and the measured form, and seeds 10 million responses in total. A release candidate needs it together with the [recorded full rehearsal](evidence/shared-installation-capacity-932a6a53.json). [Acceptance rule](../adr/1672-accept-recorded-full-scale-with-regression.md)
 
 The **Installation capacity** workflow on `main` accepts a candidate SHA from
-main history. The smoke mode uses a GitHub-hosted runner. Full mode uses a
+main history. The smoke and regression modes use a GitHub-hosted runner. Full mode uses a
 Linux self-hosted runner labelled `wrongform-capacity` with local Docker and
 capacity for the full data set. The run starts a new loopback PostgreSQL
 container and volume and uploads the raw and verified reports. The script
@@ -173,7 +208,7 @@ want to measure a specific accessible path on the PostgreSQL data filesystem.
 
 ```sh
 gh workflow run installation-capacity.yml --ref main \
-  -f mode=full -f candidate="$(git rev-parse HEAD)"
+  -f mode=regression -f candidate="$(git rev-parse HEAD)"
 ```
 
 For candidate evidence, prepare the build and run the full rehearsal from a
@@ -211,6 +246,66 @@ wrongform audit verify audit.jsonl
 ```
 
 When a trusted chain head is saved separately, pass it with `--expected-head <sha256>`.
+
+### Send audit records to another system
+
+An attacker who controls the application server can also reach its local records. Send copies of the audit chains and the operational logs to a system with separate credentials. The packaged deployment leaves this step to the operator.
+
+This script exports the platform chain and the chain of every organization, verifies each file and copies them to another host. It uses `psql` with a [connection service file](https://www.postgresql.org/docs/current/libpq-pgservice.html), so the password stays out of the process list. Give the remote account permission to add files only.
+
+```sh
+#!/bin/sh
+# /usr/local/bin/wrongform-audit-archive
+set -eu
+umask 077
+url_file=/run/secrets/wrongform-installation-url
+destination=audit-archive@logs.example.org:wrongform
+staging=$(mktemp -d)
+trap 'rm -rf "$staging"' EXIT
+stamp=$(date -u +%Y%m%dT%H%M%SZ)
+tenants=$(psql "service=wrongform" --no-align --tuples-only --command 'SELECT id FROM core.tenants ORDER BY id')
+for scope in platform $tenants; do
+  file="$staging/$stamp-$scope.jsonl"
+  wrongform audit export --database-url-file "$url_file" --tenant "$scope" > "$file"
+  wrongform audit verify "$file"
+done
+rsync --archive --ignore-existing "$staging/" "$destination/"
+```
+
+Run it from a timer. The export stops with an error when a chain is damaged, so alert on a failed unit.
+
+```ini
+# /etc/systemd/system/wrongform-audit-archive.service
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/wrongform-audit-archive
+
+# /etc/systemd/system/wrongform-audit-archive.timer
+[Timer]
+OnCalendar=hourly
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+```
+
+```sh
+systemctl enable --now wrongform-audit-archive.timer
+```
+
+For the operational logs, configure the container runtime or the process supervisor. This Compose file sends them to a syslog collector over TLS. Save it as `log-delivery.yml` and add it to the Compose command with `-f log-delivery.yml`. [Docker syslog driver](https://docs.docker.com/engine/logging/drivers/syslog/)
+
+```yaml
+services:
+  app:
+    logging:
+      driver: syslog
+      options:
+        syslog-address: tcp+tls://logs.example.org:6514
+        syslog-tls-ca-cert: /etc/wrongform/log-collector-ca.pem
+        syslog-format: rfc5424micro
+        tag: wrongform-app
+```
 
 ## Logging and telemetry
 
@@ -315,6 +410,31 @@ wrongform encryption rotate --config-file /var/lib/wrongform/config.json --tenan
 wrongform encryption seal-legacy --config-file /var/lib/wrongform/config.json --tenant <tenant-id> --limit 100
 wrongform partitions inspect --database-url-file /run/secrets/wrongform-installation-url
 ```
+
+### Replace the installation master key
+
+Replace the master key on your own schedule, or when someone without a need for it may have seen it. The command re-encrypts stored secrets, organization response keys, authenticator app secrets, protected receipt addresses and payment records on the primary database and every configured dedicated database.
+
+1. Create and verify a [backup](#backup-restore-and-audit), and keep the current key with it. Backups made before the replacement need the current key.
+2. Write a new key to a protected file.
+3. Stop every API and worker process.
+4. Run the command with the configuration that still contains the current key.
+5. Put the new key in `masterKey` or `WRONGFORM_MASTER_KEY` for every process, then start them.
+6. Remove the new key file.
+
+```sh
+(umask 077 && openssl rand -base64 32 > /run/secrets/wrongform-new-master-key)
+wrongform encryption replace-master-key --config-file /var/lib/wrongform/config.json \
+  --new-key-file /run/secrets/wrongform-new-master-key --offline
+```
+
+The output lists the re-encrypted records for each database. If the command stops early, run it again with the same new key file. From the moment the new key is active, processes that use the previous key fail to start with `secret.master_key_mismatch`, and the new key opens every record.
+
+`"complete": false` means that some records could not be opened with any known key. The `unreadable` counts show their type. These records were already unreadable before the replacement, and the command leaves them unchanged.
+
+Everyone signs in to the management pages again. Links to response tracking, corrections and approvals that were already sent keep working. Private file links that were opened before the replacement stop working and can be requested again.
+
+WrongForm keeps the previous keys in the database, encrypted with the new key. A person who has both a previous key and a copy of the database can still read short-lived retry records, waiting invitations and team notices, and pinned analysis plans. They can also test email addresses against stored digests and derive tracking, correction and approval links. [Design](../adr/1671-replace-installation-master-key.md)
 
 ### Stage a dedicated tenant database
 

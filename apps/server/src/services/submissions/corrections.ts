@@ -3,7 +3,7 @@ import { nodesInScope } from '@wrongform/builder-core'
 import type { Text } from '@wrongform/builder-core'
 import { createSubmissionCorrectionSchema, submissionCorrectionReceiptSchema } from '@wrongform/builder-core/query'
 import { digestOpaqueToken, newId, WfError } from '@wrongform/kernel'
-import type { OutboxTransaction, SqlExecutor, TenantContentRouter, WrongformKernel } from '@wrongform/kernel'
+import type { InstallationKeySource, OutboxTransaction, SqlExecutor, TenantContentRouter, WrongformKernel } from '@wrongform/kernel'
 import { formIdSchema } from '../../api/schemas/forms.js'
 import { submissionIdSchema } from '../../api/schemas/submissions.js'
 import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
@@ -60,7 +60,7 @@ interface NewCorrection {
   readonly dueAt?: string
 }
 
-export function createSubmissionCorrectionWriter(masterKey: Uint8Array) {
+export function createSubmissionCorrectionWriter(masterKey: InstallationKeySource) {
   const createToken = createSubmissionCorrectionToken(masterKey)
   return async (tx: OutboxTransaction, input: NewCorrection, authority: SqlExecutor = tx) => {
     const { tenantId, submissionId, now, note, fieldKeys, actor, workflowTaskId, dueAt } = input
@@ -81,7 +81,7 @@ export function createSubmissionCorrectionWriter(masterKey: Uint8Array) {
 }
 
 export function createSubmissionCorrectionRoute(kernel: Pick<WrongformKernel, 'events' | 'requests' | 'isCurrentPlugin'>,
-  masterKey: Uint8Array, content?: Pick<TenantContentRouter, 'write'>): HttpRoute {
+  masterKey: InstallationKeySource, content?: Pick<TenantContentRouter, 'write'>): HttpRoute {
   const withScope = withFormScope(kernel, content)
   const writeCorrection = createSubmissionCorrectionWriter(masterKey)
   const createToken = createSubmissionCorrectionToken(masterKey)

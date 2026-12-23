@@ -1,7 +1,10 @@
 import { createHmac, createSecretKey, hkdfSync, randomInt, timingSafeEqual } from 'node:crypto'
 import { v } from '@oxog/vld'
-import { createOpaqueToken, opaqueTokenSchema, WfError } from '@wrongform/kernel'
-import type { DatabasePools, RequestContextStore, SecretKeyRing, SqlExecutor, TenantContentRouter, WrongformKernelOptions } from '@wrongform/kernel'
+import { createOpaqueToken, currentKey, opaqueTokenSchema, WfError } from '@wrongform/kernel'
+import type {
+  DatabasePools, InstallationKeySource, RequestContextStore, SecretKeyRing, SqlExecutor, TenantContentRouter,
+  WrongformKernelOptions,
+} from '@wrongform/kernel'
 import {
   checkVerificationSchema, confirmedVerificationSchema, respondentSessionIdSchema, startVerificationSchema, verificationChannelSchema,
 } from '../../api/schemas/respondent.js'
@@ -86,12 +89,12 @@ export function createRespondentVerificationRoutes({ database, requests, secretK
   readonly database: DatabasePools
   readonly requests: RequestContextStore
   readonly secretKeys: SecretKeyRing
-  readonly masterKey: Uint8Array
+  readonly masterKey: InstallationKeySource
   readonly contactKeys?: ContactKeys
   readonly content?: Pick<TenantContentRouter, 'write'>
   readonly delivery: Readonly<Partial<Record<VerificationChannel, VerificationDelivery>>>
 }): readonly HttpRoute[] {
-  const key = createSecretKey(Buffer.from(hkdfSync('sha256', masterKey, 'wrongform', 'wrongform.respondent-verification.v1', 32)))
+  const key = createSecretKey(Buffer.from(hkdfSync('sha256', currentKey(masterKey), 'wrongform', 'wrongform.respondent-verification.v1', 32)))
   const digest = ({ tenantId, id, channel }: Scope, nonce: string, code: string) =>
     createHmac('sha256', key).update(JSON.stringify([tenantId, id, channel, nonce, code])).digest()
   const matches = (scope: Scope, proof: v.infer<typeof challenge>, code: string) =>

@@ -1,6 +1,6 @@
 import { v } from '@oxog/vld'
 import { digestOpaqueToken, textSchema, workflowTrackingResponseSchema, workflowTrackingStepSchema, WfError } from '@wrongform/kernel'
-import type { DatabasePools, SqlExecutor, TenantContentReader } from '@wrongform/kernel'
+import type { DatabasePools, InstallationKeySource, SqlExecutor, TenantContentReader } from '@wrongform/kernel'
 import { jsonResponse } from '../../http/json.js'
 import type { HttpRoute } from '../../http/route.js'
 import { openCorrectionWorkflowReview } from '../submissions/corrections.js'
@@ -39,7 +39,7 @@ async function publicSteps(tx: SqlExecutor, tenantId: string, submissionId: stri
   return rows.toReversed().map(row => workflowTrackingStepSchema.parse(row))
 }
 
-export function createWorkflowTrackingRoute(database: Pick<DatabasePools, 'withPlatform' | 'withTenant'>, masterKey: Uint8Array,
+export function createWorkflowTrackingRoute(database: Pick<DatabasePools, 'withPlatform' | 'withTenant'>, masterKey: InstallationKeySource,
   content?: Pick<TenantContentReader, 'read'>, transport: 'path' | 'header' = 'path'): HttpRoute {
   const authorization = createTrackingAuthorization(masterKey)
   const legacy = transport === 'path'

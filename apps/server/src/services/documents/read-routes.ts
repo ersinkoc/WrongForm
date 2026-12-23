@@ -2,7 +2,7 @@ import { v } from '@oxog/vld'
 import { documentRevocationInputSchema, documentRevocationSchema, responseDocumentIdSchema, responseDocumentLinkSchema,
   responseDocumentPreviewSchema, responseDocumentSchema, responseDocumentsPageSchema } from '@wrongform/builder-core/query'
 import { appendAudit, can, tenantIdSchema, WfError } from '@wrongform/kernel'
-import type { SqlExecutor, TenantContentRouter, WrongformKernel } from '@wrongform/kernel'
+import type { InstallationKeySource, SqlExecutor, TenantContentRouter, WrongformKernel } from '@wrongform/kernel'
 import { formIdSchema } from '../../api/schemas/forms.js'
 import { submissionIdSchema } from '../../api/schemas/submissions.js'
 import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
@@ -49,7 +49,7 @@ const metadataColumns = `d.id, s.id AS "submissionId", t.name AS "templateName",
 export function createDocumentReadRoutes({ kernel, storage, masterKey, publicUrl, content, pdfWorkerRendering = false, previewBridge }: {
   readonly kernel: Pick<WrongformKernel, 'events' | 'requests' | 'registries' | 'isCurrentPlugin'>
   readonly storage: UploadStorageSelection | undefined
-  readonly masterKey: Uint8Array
+  readonly masterKey: InstallationKeySource
   readonly publicUrl: string
   readonly pdfWorkerRendering?: boolean
   readonly previewBridge?: PreviewBridge

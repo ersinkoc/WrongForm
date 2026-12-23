@@ -1,19 +1,19 @@
 import { v } from '@oxog/vld'
-import { appendAudit, SecretKeyRing } from '@wrongform/kernel'
-import type { SqlExecutor } from '@wrongform/kernel'
+import { appendAudit, installationKeys } from '@wrongform/kernel'
+import type { InstallationKeySource, SqlExecutor } from '@wrongform/kernel'
 
 const storedContact = v.strictObject({ ciphertext: v.instanceof(Uint8Array), keyVersion: v.number().int().positive() })
 const email = v.email()
 
-function address(tenantId: string, submissionId: string) {
+export function receiptContactAddress(tenantId: string, submissionId: string) {
   return { tenantId, owner: 'core-receipt-contact', name: submissionId }
 }
 
-export function createProtectedReceiptContact(masterKey: Uint8Array) {
-  const keys = new SecretKeyRing(1, [{ version: 1, key: masterKey }])
+export function createProtectedReceiptContact(masterKey: InstallationKeySource) {
+  const keys = installationKeys(masterKey).secrets
   return {
     encrypt(tenantId: string, submissionId: string, recipient: string) {
-      return keys.encrypt(address(tenantId, submissionId), recipient)
+      return keys.encrypt(receiptContactAddress(tenantId, submissionId), recipient)
     },
     async read(tx: SqlExecutor, tenantId: string, submissionId: string, authority = tx) {
       const [row] = await tx.query(`
@@ -23,7 +23,7 @@ export function createProtectedReceiptContact(masterKey: Uint8Array) {
       `, [tenantId, submissionId])
       if (!row) return
       const { ciphertext, keyVersion } = storedContact.parse(row)
-      const recipient = email.parse(keys.decrypt(address(tenantId, submissionId), ciphertext, keyVersion))
+      const recipient = email.parse(keys.decrypt(receiptContactAddress(tenantId, submissionId), ciphertext, keyVersion))
       await appendAudit(authority, { tenantId, actor: { type: 'system', id: null }, action: 'submission.sensitive_read',
         subject: { type: 'submission', id: submissionId }, data: {}, occurredAt: new Date().toISOString() })
       return recipient

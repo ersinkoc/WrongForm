@@ -3,7 +3,7 @@ import {
   exportFormats, exportIdSchema, responseExportAcceptedSchema, responseExportLinkSchema, responseExportRequestSchema, responseExportSchema, responseExportsPageSchema,
 } from '@wrongform/builder-core/query'
 import { tenantIdSchema, WfError } from '@wrongform/kernel'
-import type { SqlExecutor, TenantContentRouter, WrongformKernel } from '@wrongform/kernel'
+import type { InstallationKeySource, SqlExecutor, TenantContentRouter, WrongformKernel } from '@wrongform/kernel'
 import { formIdSchema } from '../../api/schemas/forms.js'
 import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
 import type { HttpParameter, HttpRequest, HttpRoute } from '../../http/route.js'
@@ -46,7 +46,7 @@ const joinedFile = `LEFT JOIN core.files f ON f.tenant_id = e.tenant_id AND f.id
 interface ExportRouteOptions {
   readonly kernel: Pick<WrongformKernel, 'events' | 'requests' | 'registries' | 'isCurrentPlugin'>
   readonly storage: UploadStorageSelection | undefined
-  readonly masterKey: Uint8Array
+  readonly masterKey: InstallationKeySource
   readonly publicUrl: string
   readonly content?: Pick<TenantContentRouter, 'read' | 'write'>
 }

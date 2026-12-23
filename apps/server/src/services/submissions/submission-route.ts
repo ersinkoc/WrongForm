@@ -1,5 +1,8 @@
-import { newId, resolveInstallationPublicUrl, SecretKeyRing, WfError } from '@wrongform/kernel'
-import type { DatabasePools, FormSubmissionGuard, HookLogger, SqlExecutor, TenantContentRouter, WrongformKernel } from '@wrongform/kernel'
+import { installationKeys, newId, resolveInstallationPublicUrl, SecretKeyRing, WfError } from '@wrongform/kernel'
+import type {
+  DatabasePools, FormSubmissionGuard, HookLogger, InstallationKeySource, SqlExecutor, TenantContentRouter,
+  WrongformKernel,
+} from '@wrongform/kernel'
 import { maxRespondentSubmissionBytes, respondentSessionIdSchema, respondentSubmissionReceiptSchema, respondentSubmissionSchema } from '../../api/schemas/respondent.js'
 import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
 import type { HttpRoute } from '../../http/route.js'
@@ -47,7 +50,7 @@ export function createRespondentSubmitRoute({ database, kernel, masterKey, publi
   guard, rejectedSpam, failureLogger, documentsAvailable = false, pdfWorkerRendering = false, protection, contactKeys, content, paymentKeys }: {
   readonly database: DatabasePools
   readonly kernel: SubmissionKernel
-  readonly masterKey: Uint8Array
+  readonly masterKey: InstallationKeySource
   readonly publicUrl: URL
   readonly confirmationRedirectOrigins?: readonly string[]
   readonly guard?: FormSubmissionGuard
@@ -71,7 +74,7 @@ export function createRespondentSubmitRoute({ database, kernel, masterKey, publi
   const trackingAuthorization = createTrackingAuthorization(masterKey)
   const evaluatePayment = createPaymentQuoteEvaluator(database, kernel, content)
   const accountFor = kernel.configurations && createPaymentAccountResolver({ ...kernel, configurations: kernel.configurations })
-  const intents = createPaymentIntentStore(paymentKeys ?? new SecretKeyRing(1, [{ version: 1, key: masterKey }]))
+  const intents = createPaymentIntentStore(paymentKeys ?? installationKeys(masterKey).secrets)
   const allowedOrigins = new Set(confirmationRedirectOrigins.map(origin => new URL(origin).origin))
   return jsonBodyRoute({
     path: '/api/public/v1/sessions/{id}/submit', method: 'post', operationId: submitOperationId,

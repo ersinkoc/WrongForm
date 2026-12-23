@@ -1,7 +1,7 @@
 import { v } from '@oxog/vld'
 import { privacyExportLinkSchema, privacyRequestIdSchema } from '@wrongform/builder-core'
 import { tenantIdSchema } from '@wrongform/kernel'
-import type { TenantContentReader } from '@wrongform/kernel'
+import type { InstallationKeySource, TenantContentReader } from '@wrongform/kernel'
 import { jsonResponse } from '../../http/json.js'
 import type { HttpParameter, HttpRequest, HttpRoute } from '../../http/route.js'
 import { fileLinkSchema, privateFileHeaders, signedFileParameters } from '../files/private-file-links.js'
@@ -32,7 +32,7 @@ const downloadPath = (id: string) => `/api/v1/gdpr-requests/${id}/download`
 export function createPrivacyDownloadRoutes({ kernel, storage, masterKey, publicUrl, content }: {
   readonly kernel: TenantManagementKernel
   readonly storage: UploadStorageSelection | undefined
-  readonly masterKey: Uint8Array
+  readonly masterKey: InstallationKeySource
   readonly publicUrl: string
   readonly content?: Pick<TenantContentReader, 'read'>
 }): readonly HttpRoute[] {

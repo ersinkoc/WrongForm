@@ -1,6 +1,6 @@
 import { v } from '@oxog/vld'
 import { appendAudit, can, formValuesSchema, migrateSchema, tenantIdSchema } from '@wrongform/kernel'
-import type { DatabasePools, SqlExecutor, TenantContentRouter } from '@wrongform/kernel'
+import type { DatabasePools, InstallationKeySource, SqlExecutor, TenantContentRouter } from '@wrongform/kernel'
 import { respondentSessionIdSchema } from '../../api/schemas/respondent.js'
 import { submissionIdSchema } from '../../api/schemas/submissions.js'
 import { workspaceIdSchema } from '../../api/schemas/tenant-workspaces.js'
@@ -33,7 +33,7 @@ export function createFileAccessRoutes({ database, kernel, storage, masterKey, p
   readonly database: DatabasePools
   readonly kernel: TenantManagementKernel
   readonly storage: UploadStorageSelection
-  readonly masterKey: Uint8Array
+  readonly masterKey: InstallationKeySource
   readonly publicUrl: string
   readonly protection?: ProtectedFileContent
   readonly content?: Pick<TenantContentRouter, 'read' | 'write'>

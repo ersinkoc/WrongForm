@@ -1,5 +1,6 @@
 import { v } from '@oxog/vld'
-import { SecretKeyRing, WfError } from '@wrongform/kernel'
+import type { InstallationKeySource } from '@wrongform/kernel'
+import { installationKeys, WfError } from '@wrongform/kernel'
 import { storedSubmissionReceiptSchema } from '../../api/schemas/respondent.js'
 import { canonicalJsonHash } from '../canonical-json.js'
 
@@ -13,8 +14,8 @@ function address({ tenantId, actorId }: ReceiptScope, key: string) {
   return { tenantId, owner: 'core-submission-receipt', name: canonicalJsonHash([actorId, key]) }
 }
 
-export function createReplayReceiptProtection(masterKey: Uint8Array) {
-  const keys = new SecretKeyRing(1, [{ version: 1, key: masterKey }])
+export function createReplayReceiptProtection(masterKey: InstallationKeySource) {
+  const keys = installationKeys(masterKey).secrets
   return {
     encrypt(scope: ReceiptScope, key: string, receipt: SubmissionReceipt): ReplayReceipt {
       const { ciphertext, keyVersion } = keys.encrypt(address(scope, key), JSON.stringify(receipt))

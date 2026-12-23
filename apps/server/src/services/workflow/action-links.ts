@@ -1,8 +1,10 @@
 import { createHmac, hkdfSync, timingSafeEqual } from 'node:crypto'
 import { v } from '@oxog/vld'
-import { digestOpaqueToken, opaqueTokenSchema, tenantIdSchema, WfError,
-  workflowActionContextSchema, workflowActionDecisionSchema, workflowActionInputSchema } from '@wrongform/kernel'
-import type { DatabasePools, SqlExecutor, TenantContentRouter, WrongformKernel } from '@wrongform/kernel'
+import {
+  currentKey, digestOpaqueToken, opaqueTokenSchema, tenantIdSchema, WfError, workflowActionContextSchema,
+  workflowActionDecisionSchema, workflowActionInputSchema,
+} from '@wrongform/kernel'
+import type { DatabasePools, InstallationKeySource, SqlExecutor, TenantContentRouter, WrongformKernel } from '@wrongform/kernel'
 import { workflowTaskIdSchema } from '@wrongform/workflow-engine'
 import type { StepResult } from '@wrongform/workflow-engine'
 import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
@@ -31,8 +33,8 @@ const taskDetails = v.strictObject({
 
 const unavailable = () => new WfError('workflow.action.not_found', 'The approval link is not available')
 
-function requestProof(masterKey: Uint8Array) {
-  const key = Buffer.from(hkdfSync('sha256', masterKey, 'wrongform', 'wrongform.workflow-action-csrf.v1', 32))
+function requestProof(masterKey: InstallationKeySource) {
+  const key = Buffer.from(hkdfSync('sha256', currentKey(masterKey), 'wrongform', 'wrongform.workflow-action-csrf.v1', 32))
   const bucketMs = 15 * 60_000
   const proof = (digest: string, bucket: number) => createHmac('sha256', key).update(JSON.stringify([digest, bucket])).digest('base64url')
   return {
@@ -117,7 +119,7 @@ export async function loadAction(tx: SqlExecutor, { tenantId, runId, taskId, dig
 }
 
 export function createWorkflowActionRoutes(database: Pick<DatabasePools, 'withTenant' | 'withPlatform'>,
-  kernel: Pick<WrongformKernel, 'events' | 'requests'>, masterKey: Uint8Array,
+  kernel: Pick<WrongformKernel, 'events' | 'requests'>, masterKey: InstallationKeySource,
   invoke: (input: InvokeWorkflowStep) => Promise<StepResult | undefined>,
   content?: Pick<TenantContentRouter, 'read' | 'write'>): readonly HttpRoute[] {
   const outbox = kernel.events.outbox

@@ -1,8 +1,11 @@
 import { createHmac, createSecretKey, hkdfSync, timingSafeEqual } from 'node:crypto'
 import { v } from '@oxog/vld'
 import { diff, opSchema } from '@wrongform/builder-core'
-import { newId, WfError } from '@wrongform/kernel'
-import type { McpApplyFormChangesInput, McpFormChanges, McpFormProposalInput, TenantContentRouter, WrongformKernel } from '@wrongform/kernel'
+import { currentKey, newId, WfError } from '@wrongform/kernel'
+import type {
+  InstallationKeySource, McpApplyFormChangesInput, McpFormChanges, McpFormProposalInput, TenantContentRouter,
+  WrongformKernel,
+} from '@wrongform/kernel'
 import { draftRequestSchema } from '../../api/schemas/drafts.js'
 import { canonicalJsonHash } from '../canonical-json.js'
 import { createDraftService } from '../drafts/draft-service.js'
@@ -35,10 +38,10 @@ function reviewRequest(transactionId: string, revision: number, input: ReturnTyp
   return request.data
 }
 
-export function createMcpFormEdits(kernel: Kernel, masterKey: Uint8Array,
+export function createMcpFormEdits(kernel: Kernel, masterKey: InstallationKeySource,
   content?: Pick<TenantContentRouter, 'read' | 'write'>) {
   const drafts = createDraftService(kernel, content)
-  const key = createSecretKey(hkdfSync('sha256', masterKey, '', 'wrongform/mcp-form-review/v1', 32))
+  const key = createSecretKey(hkdfSync('sha256', currentKey(masterKey), '', 'wrongform/mcp-form-review/v1', 32))
   const signature = (payload: string) => createHmac('sha256', key).update(payload).digest()
 
   function identity(formId: string) {

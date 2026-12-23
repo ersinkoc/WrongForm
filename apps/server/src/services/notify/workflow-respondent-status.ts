@@ -1,6 +1,6 @@
 import { v } from '@oxog/vld'
 import { digestOpaqueToken, resolveInstallationPublicUrl } from '@wrongform/kernel'
-import type { EventConsumers } from '@wrongform/kernel'
+import type { EventConsumers, InstallationKeySource } from '@wrongform/kernel'
 import { storedTenantSettings } from '../../api/schemas/tenant-settings.js'
 import type { ContactKeys } from '../respondent/verified-contact.js'
 import { submissionRevisionSchema } from '../submissions/metadata.js'
@@ -20,7 +20,7 @@ const receipt = verifiedResponseRecipientColumns.extend({
 
 export function registerWorkflowRespondentStatus({ consumers, masterKey, publicUrl, render, send, contactKeys }: {
   readonly consumers: EventConsumers
-  readonly masterKey: Uint8Array
+  readonly masterKey: InstallationKeySource
   readonly publicUrl: string
   readonly render: Awaited<ReturnType<typeof createFormEmailRenderer>>
   readonly send: FormEmailSender

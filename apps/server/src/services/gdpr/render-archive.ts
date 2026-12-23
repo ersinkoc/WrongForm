@@ -1,6 +1,9 @@
 import { v } from '@oxog/vld'
-import { appendAudit, formValuesSchema, migrateSchema, ResponseKeyRing, TenantResponseKeyStore, WfError } from '@wrongform/kernel'
-import type { DatabasePools, ExportColumn, ExportFile, ExportRow, SecretStore, SqlExecutor, WrongformKernel } from '@wrongform/kernel'
+import { appendAudit, formValuesSchema, installationKeys, migrateSchema, TenantResponseKeyStore, WfError } from '@wrongform/kernel'
+import type {
+  DatabasePools, ExportColumn, ExportFile, ExportRow, InstallationKeySource, SecretStore, SqlExecutor,
+  WrongformKernel,
+} from '@wrongform/kernel'
 import { formIdSchema } from '../../api/schemas/forms.js'
 import { submissionIdSchema } from '../../api/schemas/submissions.js'
 import { verifyAttachment } from '../exports/attachments.js'
@@ -114,7 +117,7 @@ interface PrivacyArchiveInput {
   readonly database: Pick<DatabasePools, 'withTenant'>
   readonly primary?: Pick<DatabasePools, 'withTenant'>
   readonly kernel: Pick<WrongformKernel, 'registries' | 'isCurrentPlugin'>
-  readonly masterKey: Uint8Array
+  readonly masterKey: InstallationKeySource
   readonly secrets: Pick<SecretStore, 'getWithin'>
   readonly storage: UploadStorageSelection
   readonly tenantId: string
@@ -134,7 +137,7 @@ interface PrivacyArchive {
 export function stagePrivacyArchive<Result>({ database, primary, kernel, masterKey, secrets, storage, tenantId, requestId, scope, signal }: PrivacyArchiveInput,
   consume: (archive: PrivacyArchive) => Promise<Result>) {
   const read = createPrivacySubmissionReader(database, secrets, masterKey, primary)
-  const keys = new TenantResponseKeyStore(new ResponseKeyRing(1, [{ version: 1, key: masterKey }]))
+  const keys = new TenantResponseKeyStore(installationKeys(masterKey).responses)
   const protection = createProtectedResponseValues(keys)
   const fileProtection = createProtectedFileContent(keys)
   const protectedWorkspaces = new Set<string>()

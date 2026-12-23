@@ -2,7 +2,7 @@ import { v } from '@oxog/vld'
 import { nodesInScope, privacyRequestIdSchema, privacyRequestKindSchema, privacySubjectEmailSchema } from '@wrongform/builder-core'
 import type { FormSchema, NodeId } from '@wrongform/builder-core'
 import { checkStructural, migrateSchema, WfError } from '@wrongform/kernel'
-import type { DatabasePools, SecretStore, SqlExecutor } from '@wrongform/kernel'
+import type { DatabasePools, InstallationKeySource, SecretStore, SqlExecutor } from '@wrongform/kernel'
 import { formIdSchema } from '../../api/schemas/forms.js'
 import { submissionIdSchema } from '../../api/schemas/submissions.js'
 import { submissionRevisionSchema } from '../submissions/metadata.js'
@@ -40,7 +40,7 @@ function* emailPaths(schema: FormSchema, roots: readonly NodeId[], scope: string
 }
 
 export function createPrivacySubmissionReader(database: Pick<DatabasePools, 'withTenant'>, secrets: Pick<SecretStore, 'getWithin'>,
-  masterKey: Uint8Array, primary?: Pick<DatabasePools, 'withTenant'>) {
+  masterKey: InstallationKeySource, primary?: Pick<DatabasePools, 'withTenant'>) {
   const subjectHash = createPrivacySubjectHash(masterKey)
   return async <Result>(tenantId: string, id: string, read: (snapshot: PrivacySnapshot) => Promise<Result>, options: PrivacyMatchingOptions = {}) => {
     const requestId = privacyRequestIdSchema.parse(id)
@@ -72,7 +72,7 @@ export async function readPrivacySubject(tx: SqlExecutor, secrets: Pick<SecretSt
 }
 
 export function createPrivacySubmissionMatcher(database: Pick<DatabasePools, 'withTenant'>, secrets: Pick<SecretStore, 'getWithin'>,
-  masterKey: Uint8Array) {
+  masterKey: InstallationKeySource) {
   const read = createPrivacySubmissionReader(database, secrets, masterKey)
   return (tenantId: string, id: string, consumer: (matches: readonly PrivacySubmissionMatch[], snapshot: SqlExecutor) => Promise<void> | void,
     options?: PrivacyMatchingOptions) => read(tenantId, id, async ({ tx, pages }) => {

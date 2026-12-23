@@ -1,5 +1,5 @@
 import { WfError } from '@wrongform/kernel'
-import type { SqlExecutor, TenantContentRouter, WrongformKernel } from '@wrongform/kernel'
+import type { InstallationKeySource, SqlExecutor, TenantContentRouter, WrongformKernel } from '@wrongform/kernel'
 import { themeIdSchema } from '../../api/schemas/themes.js'
 import { jsonResponse } from '../../http/json.js'
 import type { HttpParameter, HttpRoute } from '../../http/route.js'
@@ -30,7 +30,7 @@ async function requireTheme(tx: SqlExecutor, tenantId: string, id: string, write
 export function createThemeMediaRoutes({ kernel, storage, masterKey, publicUrl, scanFiles = false, content }: {
   readonly kernel: Pick<WrongformKernel, 'requests' | 'events' | 'hooks' | 'enabledTenantPlugins'>
   readonly storage: UploadStorageSelection
-  readonly masterKey: Uint8Array
+  readonly masterKey: InstallationKeySource
   readonly publicUrl: string
   readonly scanFiles?: boolean
   readonly content?: Pick<TenantContentRouter, 'read' | 'write'>

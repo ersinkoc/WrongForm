@@ -1,12 +1,15 @@
 import { hkdfSync } from 'node:crypto'
 import {
-  createIdentityMagicLinks, createIdentitySessions, createIdentityTotp, createOllamaTransport, createPdfRendererTransport, createRateLimiter, createWrongformKernel,
-  createSafeFetch, EventDeliveries, EventProcessor, kernelVersion, Outbox, OutboxDispatcher, parseWrongformConfig, resolveInstallationPublicUrl, ResponseKeyRing, SecretKeyRing, SecretStore, startEventWorker,
-  TenantResponseKeyStore, WfError,
+  createIdentityMagicLinks, createIdentitySessions, createIdentityTotp, createOllamaTransport,
+  createPdfRendererTransport, createRateLimiter, createSafeFetch, createWrongformKernel, currentKey, EventDeliveries,
+  EventProcessor, kernelVersion, loadInstallationKeys, Outbox, OutboxDispatcher, parseWrongformConfig,
+  resolveInstallationPublicUrl, SecretStore, startEventWorker, TenantResponseKeyStore, WfError,
 } from '@wrongform/kernel'
 import type {
-  ClamAvScan, CronScheduleClock, DatabaseDriver, DatabasePool, DatabasePools, FormProofFactory, FormSubmissionGuard, HookLogger, InspectableJobQueue, McpTransport, MigrationResult, PluginJobQueue, SubscribeOutbox,
-  TenantContentRouter, TransactionalJobQueue, WorkerJobQueue, WrongformConfig, WrongformKernel, WrongformKernelOptions,
+  ClamAvScan, CronScheduleClock, DatabaseDriver, DatabasePool, DatabasePools, FormProofFactory, FormSubmissionGuard,
+  HookLogger, InspectableJobQueue, InstallationKeySource, McpTransport, MigrationResult, PluginJobQueue,
+  SubscribeOutbox, TenantContentRouter, TransactionalJobQueue, WorkerJobQueue, WrongformConfig, WrongformKernel,
+  WrongformKernelOptions,
 } from '@wrongform/kernel'
 import { createAuditRoute, createAuditVerificationRoute } from './api/audit.js'
 import { createAuditChecksRoute, startNightlyAuditWorker } from './services/audit/nightly.js'
@@ -357,11 +360,11 @@ function configuredFormSubmissionGuard(kernel: WrongformKernel, config: Wrongfor
   }
 }
 
-function configuredFormProof(kernel: WrongformKernel, config: WrongformConfig, masterKey: Uint8Array) {
+function configuredFormProof(kernel: WrongformKernel, config: WrongformConfig, masterKey: InstallationKeySource) {
   if (!formProtectionReady(kernel, config)) return
   const provider = kernel.services.use('antiabuse.proof')
   if (typeof provider !== 'function') throw new WfError('plugin.unavailable', 'The form proof provider is unavailable')
-  const key = Buffer.from(hkdfSync('sha256', masterKey, 'wrongform', 'wrongform.form-proof.v1', 32))
+  const key = Buffer.from(hkdfSync('sha256', currentKey(masterKey), 'wrongform', 'wrongform.form-proof.v1', 32))
   return (provider as FormProofFactory)(key)
 }
 
@@ -380,8 +383,8 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
     const pdfWorkerRendering = config.mode === 'api' && config.pdfWorkerRendering === true
     if (httpOptions === undefined) throw new WfError('validation.server_http', 'HTTP mode requires the admin and browser distributions')
     const tls = httpOptions && config.httpTls ? await loadHttpListenerTls(config.httpTls) : undefined
-    const masterKey = Buffer.from(config.masterKey, 'base64')
-    const secretKeys = new SecretKeyRing(1, [{ version: 1, key: masterKey }])
+    const masterKey = await loadInstallationKeys(database, Buffer.from(config.masterKey, 'base64'))
+    const secretKeys = masterKey.secrets
     const reportPreviewFailure = () => hookLogger.warn({}, 'Document preview transport failed')
     const previewBridge = pdfWorkerRendering ? { database, keys: secretKeys,
       ...(options.tenantContent && { content: options.tenantContent }),
@@ -393,7 +396,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
       transport: createGoogleSheetsDeliveryTransport(config.publicUrl, googleSheetsCredentials) }
     const reportSheetsDeliveryFailure = (stage: 'write' | 'fail') => hookLogger.error({ stage }, 'Google Sheets delivery worker operation failed')
     const { sessionTtlHours, mfaRequiredForPlatformAdmins, trustedProxies } = config.security
-    const sessions = createIdentitySessions(database, { masterKey, sessionTtlHours, mfaRequiredForPlatformAdmins })
+    const sessions = createIdentitySessions(database, { masterKey: masterKey.current, sessionTtlHours, mfaRequiredForPlatformAdmins })
     const automaticSmtp = !options.platformNotify && !options.platformNotificationChannel
     const installationSmtp = automaticSmtp && !config.smtp && config.plugins.some(plugin => plugin.id === smtpPluginId && plugin.trust === 'core')
       ? createInstallationSmtp(new SecretStore(database, secretKeys)) : undefined
@@ -411,7 +414,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
       ...(config.ollama && { ollamaTransport: createOllamaTransport(config.ollama) }),
       publicEgressFetch: createSafeFetch(['*']),
       ...(config.security.webhookPrivateTargets && { webhookPrivateTargets: config.security.webhookPrivateTargets }),
-      totp: createIdentityTotp(database, { masterKey, secretKeys, sessionTtlHours, mfaRequiredForPlatformAdmins }),
+      totp: createIdentityTotp(database, { masterKey: masterKey.current, secretKeys, sessionTtlHours, mfaRequiredForPlatformAdmins }),
       magicLinks: createIdentityMagicLinks(database, sessions, { publicUrl: config.publicUrl }),
       ...(options.logWriter && { logWriter: options.logWriter }),
       ...(options.corePackages && { corePackages: options.corePackages }),
@@ -432,7 +435,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
     const isAnalyticsRetentionStarter = (value: unknown): value is AnalyticsRetentionStarter =>
       typeof value === 'function'
     const startAnalyticsRetention = analyticsAvailable ? kernel.services.use('analytics.retention') : undefined
-    const keyRing = new ResponseKeyRing(1, [{ version: 1, key: masterKey }])
+    const keyRing = masterKey.responses
     const useLocalProvider = config.plugins.some(plugin => plugin.id === 'kms-local' && plugin.trust === 'core')
       && kernel.plugins.status('kms-local')?.state === 'ready'
     const provider = useLocalProvider ? kernel.registries.kmsProviders.get('kms-local/local') : undefined
@@ -517,7 +520,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
     await queue.start()
     signal?.throwIfAborted()
 
-    const rateLimiter = createRateLimiter(database, { secret: masterKey })
+    const rateLimiter = createRateLimiter(database, { secret: masterKey.current })
     const deliveries = new EventDeliveries(database, new EventProcessor(outbox, consumers, undefined, undefined, queue),
       queue, undefined, { kind: 'primary' })
     const scan = configuredFileScan(kernel, config)

@@ -1,4 +1,5 @@
 import { v } from '@oxog/vld'
+import type { InstallationKeySource } from '@wrongform/kernel'
 import { resolveInstallationPublicUrl, type SqlExecutor } from '@wrongform/kernel'
 import { jsonResponse } from '../../http/json.js'
 import type { HttpParameter } from '../../http/route.js'
@@ -15,7 +16,7 @@ export function signedFileParameters(required: boolean): readonly HttpParameter[
   return ['exp', 'sig'].map(name => ({ in: 'query', name, required, schema: v.string(), repetition: 'handler' }))
 }
 
-export function createPrivateFileLinks(storage: UploadStorageSelection, masterKey: Uint8Array, publicUrl: string) {
+export function createPrivateFileLinks(storage: UploadStorageSelection, masterKey: InstallationKeySource, publicUrl: string) {
   const signer = createSignedFileUrls(masterKey, publicUrl)
   const fallback = new URL(publicUrl)
   return {

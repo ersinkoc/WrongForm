@@ -1,7 +1,7 @@
 import { v } from '@oxog/vld'
 import { privacyRequestIdSchema } from '@wrongform/builder-core'
 import { newId, tenantIdSchema, WfError } from '@wrongform/kernel'
-import type { DatabasePools, SecretStore, SqlExecutor, WrongformKernel } from '@wrongform/kernel'
+import type { DatabasePools, InstallationKeySource, SecretStore, SqlExecutor, WrongformKernel } from '@wrongform/kernel'
 import type { UploadStorageSelection } from '../files/upload-records.js'
 import { withTenantJobPlacement } from '../tenancy/job-placement.js'
 import type { TenantJobAssignment } from '../tenancy/job-placement.js'
@@ -30,7 +30,7 @@ async function fail(tx: SqlExecutor, job: Job, attempt: string | null) {
 export function createPrivacyExportJob({ database, kernel, masterKey, secrets, storage, assignment }: {
   readonly database: DatabasePools
   readonly kernel: Pick<WrongformKernel, 'events' | 'registries' | 'isCurrentPlugin'>
-  readonly masterKey: Uint8Array
+  readonly masterKey: InstallationKeySource
   readonly secrets: Pick<SecretStore, 'getWithin'>
   readonly storage: UploadStorageSelection | undefined
   readonly assignment?: TenantJobAssignment

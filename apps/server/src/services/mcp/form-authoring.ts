@@ -1,6 +1,8 @@
 import { approvedAiFormSchema } from '@wrongform/builder-core'
 import { can, localeSchema, WfError } from '@wrongform/kernel'
-import type { McpFormCreationInput, McpFormPublicationInput, TenantContentRouter, WrongformKernel } from '@wrongform/kernel'
+import type {
+  InstallationKeySource, McpFormCreationInput, McpFormPublicationInput, TenantContentRouter, WrongformKernel,
+} from '@wrongform/kernel'
 import { createFormSchema, formMetadataSchema } from '../../api/schemas/forms.js'
 import { publishFormSchema } from '../../api/schemas/form-publication.js'
 import { createAiGenerationDraft } from '../ai/builder-generation.js'
@@ -16,7 +18,7 @@ type Kernel = Pick<WrongformKernel, 'requests' | 'events' | 'hooks' | 'registrie
 export interface McpAuthoringOptions {
   readonly gateway?: Parameters<typeof createBuilderAiLoop>[0]['gateway']
   readonly maximumNewRuleDays?: number
-  readonly draftReviewKey?: Uint8Array
+  readonly draftReviewKey?: InstallationKeySource
 }
 
 const visibleError = /^(?:auth\.forbidden|(?:forms|workspace|submissions|documents)\.not_found|plugin\.unavailable|workflow\.(?:task\.not_found|step_unavailable)|rate_limited|(?:validation|conflict|quota|ai)\.[a-z_]+|http\.request_timeout)$/u

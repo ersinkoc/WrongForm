@@ -43,10 +43,13 @@ deployment inventory. [Outbound connections](../operations/network-connections.m
 2. Rotate organization response keys with the documented command. Check
    progress on the active database placement. Retain the wrapped versions
    required by live data, private files and retained restore points.
-3. Keep the installation root available across reinstalls and restores.
-   The configured server initializes the bundled root at version 1. Its
-   version-aware envelopes alone provide no installation-wide procedure for
-   replacing the root and migrating every dependent ciphertext and verifier.
+3. Replace the installation master key with the documented offline command.
+   The new key protects new and re-encrypted values. The previous keys are
+   stored encrypted with it, because stored digests, mailed links and some
+   short-lived records still depend on them. Keep each replaced key for as long
+   as a backup from its period is retained.
+   [Procedure](../operations/self-hosting.md#replace-the-installation-master-key) ·
+   [Design and remaining exposure](../adr/1671-replace-installation-master-key.md)
 4. Replace signing identities, provider credentials and trust anchors through
    their respective settings or endpoint owners. When retiring old material,
    account for rollback, backup retention and validation of existing signatures.

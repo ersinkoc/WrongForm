@@ -1,7 +1,9 @@
 import { createHmac, hkdfSync } from 'node:crypto'
+import { lookupKey } from '@wrongform/kernel'
+import type { InstallationKeySource } from '@wrongform/kernel'
 
-export function createSubmissionIdentityDigest(masterKey: Uint8Array) {
-  const key = Buffer.from(hkdfSync('sha256', masterKey, 'wrongform', 'wrongform.submission-identity.v1', 32))
+export function createSubmissionIdentityDigest(masterKey: InstallationKeySource) {
+  const key = Buffer.from(hkdfSync('sha256', lookupKey(masterKey), 'wrongform', 'wrongform.submission-identity.v1', 32))
   return (tenantId: string, formId: string, channel: 'email' | 'phone', value: string) =>
     createHmac('sha256', key).update(JSON.stringify([tenantId, formId, channel, value])).digest('hex')
 }

@@ -1,5 +1,5 @@
 import { v } from '@oxog/vld'
-import type { DatabasePools, TenantContentRouter, WrongformKernel } from '@wrongform/kernel'
+import type { DatabasePools, InstallationKeySource, TenantContentRouter, WrongformKernel } from '@wrongform/kernel'
 import { respondentSessionIdSchema } from '../../api/schemas/respondent.js'
 import type { HttpRoute } from '../../http/route.js'
 import { withRespondentSession } from '../respondent/session-access.js'
@@ -18,7 +18,7 @@ export function createRespondentMediaRoute({ database, kernel, storage, masterKe
   readonly database: DatabasePools
   readonly kernel: Pick<WrongformKernel, 'requests'>
   readonly storage: UploadStorageSelection
-  readonly masterKey: Uint8Array
+  readonly masterKey: InstallationKeySource
   readonly publicUrl: string
   readonly content?: Pick<TenantContentRouter, 'write'>
 }): HttpRoute {

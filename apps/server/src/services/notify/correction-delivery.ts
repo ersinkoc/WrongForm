@@ -1,7 +1,7 @@
 import { v } from '@oxog/vld'
 import { submissionCorrectionIdSchema } from '@wrongform/builder-core/query'
 import { createOpaqueToken, digestOpaqueToken, resolveInstallationPublicUrl } from '@wrongform/kernel'
-import type { EventConsumers } from '@wrongform/kernel'
+import type { EventConsumers, InstallationKeySource } from '@wrongform/kernel'
 import { storedTenantSettings } from '../../api/schemas/tenant-settings.js'
 import type { ContactKeys } from '../respondent/verified-contact.js'
 import { submissionIdSchema } from '../../api/schemas/submissions.js'
@@ -22,7 +22,7 @@ const delivery = verifiedResponseRecipientColumns.extend({ digest: v.string(), n
 
 export function registerSubmissionCorrectionDelivery({ consumers, masterKey, send, render, publicUrl, contactKeys }: {
   readonly consumers: EventConsumers
-  readonly masterKey: Uint8Array
+  readonly masterKey: InstallationKeySource
   readonly send: FormEmailSender
   readonly render: Awaited<ReturnType<typeof createFormEmailRenderer>>
   readonly publicUrl: string

@@ -1,5 +1,5 @@
 import { v } from '@oxog/vld'
-import type { SqlExecutor } from '@wrongform/kernel'
+import type { InstallationKeySource, SqlExecutor } from '@wrongform/kernel'
 import type { HttpParameter, HttpRoute } from '../../http/route.js'
 import { imageMediaRow } from './image-upload.js'
 import { createPrivateFileLinks, fileLinkResponses, fileLinkSchema } from './private-file-links.js'
@@ -34,7 +34,7 @@ interface ImagePreview {
   readonly file: Omit<v.infer<typeof imageFile>, 'adapter' | 'protectedContent'>
 }
 
-export function createPrivateImagePreview(storage: UploadStorageSelection, masterKey: Uint8Array, publicUrl: string) {
+export function createPrivateImagePreview(storage: UploadStorageSelection, masterKey: InstallationKeySource, publicUrl: string) {
   const links = createPrivateFileLinks(storage, masterKey, publicUrl)
   return {
     select(request: Request, authority: SqlExecutor, row: unknown, scope: ImageScope, now: Date): ImagePreview | Promise<Response> {

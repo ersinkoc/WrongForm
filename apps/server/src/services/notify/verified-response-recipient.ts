@@ -1,5 +1,5 @@
 import { v } from '@oxog/vld'
-import type { SqlExecutor } from '@wrongform/kernel'
+import type { InstallationKeySource, SqlExecutor } from '@wrongform/kernel'
 import { openVerifiedContact, verifiedContactValue } from '../respondent/verified-contact.js'
 import type { ContactKeys } from '../respondent/verified-contact.js'
 import { createSubmissionIdentityDigest } from '../submissions/verified-email.js'
@@ -9,7 +9,7 @@ export const verifiedResponseRecipientColumns = v.strictObject({
   verifiedEmailHash: v.string().regex(/^[0-9a-f]{64}$/u), sessionId: v.string().nullable(), formId: v.string(), versionId: v.string(),
 })
 
-export function createVerifiedResponseRecipient(masterKey: Uint8Array, keys?: Pick<ContactKeys, 'forVersion'>) {
+export function createVerifiedResponseRecipient(masterKey: InstallationKeySource, keys?: Pick<ContactKeys, 'forVersion'>) {
   const digest = createSubmissionIdentityDigest(masterKey)
   return async (tx: SqlExecutor, tenantId: string, record: v.infer<typeof verifiedResponseRecipientColumns>) => {
     if (record.recipient !== null) return record.recipient

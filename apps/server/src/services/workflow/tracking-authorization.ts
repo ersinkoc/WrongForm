@@ -1,13 +1,14 @@
 import { createHmac, hkdfSync, timingSafeEqual } from 'node:crypto'
-import { opaqueTokenSchema } from '@wrongform/kernel'
+import type { InstallationKeySource } from '@wrongform/kernel'
+import { lookupKey, opaqueTokenSchema } from '@wrongform/kernel'
 
 const emailLifetimeMs = 10 * 60_000
 const timestamp = /^[1-9][0-9]{0,14}$/u
 
 type TrackingAccess = { readonly locator: string; readonly kind: 'legacy' | 'receipt' | 'email' }
 
-export function createTrackingAuthorization(masterKey: Uint8Array) {
-  const key = Buffer.from(hkdfSync('sha256', masterKey, 'wrongform', 'wrongform.tracking-authorization.v1', 32))
+export function createTrackingAuthorization(masterKey: InstallationKeySource) {
+  const key = Buffer.from(hkdfSync('sha256', lookupKey(masterKey), 'wrongform', 'wrongform.tracking-authorization.v1', 32))
   const sign = (payload: readonly (string | number)[]) =>
     createHmac('sha256', key).update(JSON.stringify(payload)).digest('base64url')
   const matches = (value: string, expected: string) => timingSafeEqual(Buffer.from(value), Buffer.from(expected))

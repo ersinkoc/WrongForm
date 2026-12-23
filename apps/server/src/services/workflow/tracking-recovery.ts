@@ -1,6 +1,8 @@
 import { v } from '@oxog/vld'
 import { digestOpaqueToken, opaqueTokenSchema, resolveInstallationPublicUrl, WfError } from '@wrongform/kernel'
-import type { DatabasePools, EventConsumers, SqlExecutor, TenantContentRouter, WrongformKernel } from '@wrongform/kernel'
+import type {
+  DatabasePools, EventConsumers, InstallationKeySource, SqlExecutor, TenantContentRouter, WrongformKernel,
+} from '@wrongform/kernel'
 import { storedTenantSettings } from '../../api/schemas/tenant-settings.js'
 import { jsonBodyRoute } from '../../http/json.js'
 import type { createFormEmailRenderer } from '../notify/form-email.js'
@@ -67,7 +69,7 @@ async function readRecipient(tx: SqlExecutor, authority: SqlExecutor, tenantId: 
 }
 
 interface TrackingRecoveryKeys {
-  readonly masterKey: Uint8Array
+  readonly masterKey: InstallationKeySource
   readonly contactKeys?: Pick<ContactKeys, 'forVersion'>
 }
 

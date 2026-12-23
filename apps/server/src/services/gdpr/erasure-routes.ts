@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { v } from '@oxog/vld'
 import { privacyErasureScopeSchema, privacyRequestIdSchema, privacyRequestSchema } from '@wrongform/builder-core'
 import { WfError } from '@wrongform/kernel'
-import type { SecretStore, SqlExecutor, TenantContentRouter } from '@wrongform/kernel'
+import type { InstallationKeySource, SecretStore, SqlExecutor, TenantContentRouter } from '@wrongform/kernel'
 import { jsonResponse } from '../../http/json.js'
 import type { HttpRoute } from '../../http/route.js'
 import { hasPrivacyErasureHold, recordPrivacyErasureHold } from '../legal-hold/erasure.js'
@@ -32,7 +32,7 @@ async function loadErasure(tx: SqlExecutor, tenantId: string, id: string, lock =
   return { eventId, resume, record: readPrivacyRequest(record) }
 }
 
-export function createPrivacyErasureRoutes(kernel: TenantManagementKernel, masterKey: Uint8Array,
+export function createPrivacyErasureRoutes(kernel: TenantManagementKernel, masterKey: InstallationKeySource,
   secrets: Pick<SecretStore, 'getWithin'>, content?: Pick<TenantContentRouter, 'read' | 'write'>): readonly HttpRoute[] {
   const management = tenantManagement(kernel, 'gdpr:manage', 'session', content)
   const subjectHash = createPrivacySubjectHash(masterKey)

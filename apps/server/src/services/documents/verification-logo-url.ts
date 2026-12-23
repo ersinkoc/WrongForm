@@ -1,4 +1,6 @@
 import { createHmac, createSecretKey, hkdfSync, timingSafeEqual } from 'node:crypto'
+import { currentKey } from '@wrongform/kernel'
+import type { InstallationKeySource } from '@wrongform/kernel'
 import { fileUrlSeconds } from '../files/signed-url.js'
 
 export const verificationRoutePath = '/api/public/v1/verify/{verifyCode}'
@@ -9,9 +11,9 @@ interface LogoScope {
   readonly sha256: string
 }
 
-export function createVerificationLogoUrls(masterKey: Uint8Array) {
+export function createVerificationLogoUrls(masterKey: InstallationKeySource) {
   const purpose = 'wrongform.document-verification-logo.v1'
-  const key = createSecretKey(Buffer.from(hkdfSync('sha256', masterKey, 'wrongform', purpose, 32)))
+  const key = createSecretKey(Buffer.from(hkdfSync('sha256', currentKey(masterKey), 'wrongform', purpose, 32)))
   const signature = (scope: LogoScope, expires: number) => createHmac('sha256', key)
     .update(JSON.stringify([scope.code, scope.fileId, scope.sha256, expires])).digest('base64url')
 

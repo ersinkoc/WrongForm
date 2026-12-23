@@ -1,7 +1,7 @@
 import { v } from '@oxog/vld'
 import { createPrivacyRequestSchema, privacyRequestIdSchema, privacyRequestPageSchema, privacyRequestSchema } from '@wrongform/builder-core'
 import { newId, WfError } from '@wrongform/kernel'
-import type { OutboxTransaction, SecretStore, TenantContentRouter, WrongformKernel } from '@wrongform/kernel'
+import type { InstallationKeySource, OutboxTransaction, SecretStore, TenantContentRouter, WrongformKernel } from '@wrongform/kernel'
 import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
 import type { HttpRoute } from '../../http/route.js'
 import { idempotencyKey, replayCreation } from '../tenancy/creation-requests.js'
@@ -21,7 +21,7 @@ export function readPrivacyRequest(value: unknown) {
   return privacyRequestSchema.parse({ ...record, createdAt: createdAt.toISOString(), completedAt: completedAt?.toISOString() ?? null })
 }
 
-export function createPrivacyRequestRoutes(kernel: Pick<WrongformKernel, 'events' | 'requests'>, masterKey: Uint8Array,
+export function createPrivacyRequestRoutes(kernel: Pick<WrongformKernel, 'events' | 'requests'>, masterKey: InstallationKeySource,
   secrets: Pick<SecretStore, 'putWithin' | 'getWithin'>, content?: Pick<TenantContentRouter, 'read' | 'write'>): readonly HttpRoute[] {
   const primary = tenantManagement(kernel, 'gdpr:manage')
   const management = tenantManagement(kernel, 'gdpr:manage', undefined, content)

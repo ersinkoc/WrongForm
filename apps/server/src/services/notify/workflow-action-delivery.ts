@@ -1,6 +1,6 @@
 import { v } from '@oxog/vld'
 import { createOpaqueToken, digestOpaqueToken, resolveInstallationPublicUrl, WfError } from '@wrongform/kernel'
-import type { EventConsumers } from '@wrongform/kernel'
+import type { EventConsumers, InstallationKeySource } from '@wrongform/kernel'
 import { workflowTaskIdSchema } from '@wrongform/workflow-engine'
 import { storedTenantSettings } from '../../api/schemas/tenant-settings.js'
 import { registerWorkflowActionLocation } from '../workflow/action-location.js'
@@ -15,7 +15,7 @@ const delivery = v.strictObject({
 
 export function registerWorkflowActionDelivery({ consumers, masterKey, publicUrl, render, send }: {
   readonly consumers: EventConsumers
-  readonly masterKey: Uint8Array
+  readonly masterKey: InstallationKeySource
   readonly publicUrl: string
   readonly render: Awaited<ReturnType<typeof createFormEmailRenderer>>
   readonly send: FormEmailSender

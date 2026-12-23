@@ -1,4 +1,6 @@
 import { createHmac, createSecretKey, hkdfSync, timingSafeEqual } from 'node:crypto'
+import { currentKey } from '@wrongform/kernel'
+import type { InstallationKeySource } from '@wrongform/kernel'
 
 export interface FileUrlGrant {
   readonly fileId: string
@@ -17,10 +19,10 @@ const signingDomains = { file: 'wrongform.private-file-url.v1', 'privacy-archive
   'respondent-receipt': 'wrongform.respondent-receipt-url.v1' }
 
 
-export function createSignedFileUrls(masterKey: Uint8Array, publicUrl: string, purpose: keyof typeof signingDomains = 'file') {
+export function createSignedFileUrls(masterKey: InstallationKeySource, publicUrl: string, purpose: keyof typeof signingDomains = 'file') {
   const domain = signingDomains[purpose]
   const lifetime = purpose === 'respondent-receipt' ? 3_600 : fileUrlSeconds
-  const key = createSecretKey(Buffer.from(hkdfSync('sha256', masterKey, 'wrongform', domain, 32)))
+  const key = createSecretKey(Buffer.from(hkdfSync('sha256', currentKey(masterKey), 'wrongform', domain, 32)))
   const origin = new URL(publicUrl).origin
 
   function digest({ fileId, tenantId, disposition }: FileUrlGrant, expires: number) {

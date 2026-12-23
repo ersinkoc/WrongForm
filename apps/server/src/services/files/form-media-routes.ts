@@ -1,4 +1,4 @@
-import type { TenantContentRouter, WrongformKernel } from '@wrongform/kernel'
+import type { InstallationKeySource, TenantContentRouter, WrongformKernel } from '@wrongform/kernel'
 import { formIdSchema } from '../../api/schemas/forms.js'
 import { jsonResponse } from '../../http/json.js'
 import type { HttpParameter, HttpRoute } from '../../http/route.js'
@@ -23,7 +23,7 @@ type MediaKernel = Pick<WrongformKernel, 'requests' | 'events' | 'hooks'>
 export function createFormMediaRoutes({ kernel, storage, masterKey, publicUrl, scanFiles = false, content }: {
   readonly kernel: MediaKernel
   readonly storage: UploadStorageSelection
-  readonly masterKey: Uint8Array
+  readonly masterKey: InstallationKeySource
   readonly publicUrl: string
   readonly scanFiles?: boolean
   readonly content?: Pick<TenantContentRouter, 'read' | 'write'>

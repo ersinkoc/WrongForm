@@ -72,11 +72,11 @@ function scopeParameters(scope: PaymentScope, quote: PaymentQuote) {
   return [tenantId, sessionId, canonicalJsonHash({ formId, formVersionId, quote }), scope.providerBinding] as const
 }
 
-function clientAddress({ tenantId }: PaymentScope, id: string) {
+export function clientAddress({ tenantId }: Pick<PaymentScope, 'tenantId'>, id: string) {
   return { tenantId, owner: 'core-payment-intent', name: id }
 }
 
-function checkoutDataAddress({ tenantId }: PaymentScope, id: string) {
+export function checkoutDataAddress({ tenantId }: Pick<PaymentScope, 'tenantId'>, id: string) {
   return { tenantId, owner: 'core-payment-checkout-data', name: id }
 }
 

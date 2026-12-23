@@ -40,7 +40,7 @@ interface LockedSession {
   readonly isPlatformAdmin: boolean
 }
 
-function secretAddress(userId: string) {
+export function totpSeedAddress(userId: string) {
   return { tenantId: null, owner: 'auth-totp', name: `seed:${userId}` } as const
 }
 
@@ -74,7 +74,7 @@ async function writeFactor(sql: SqlExecutor, userId: string, data: Factor): Prom
 }
 
 function decryptSeed(secretKeys: SecretKeyRing, userId: string, seed: Factor['seed']): Buffer {
-  return Buffer.from(secretKeys.decrypt(secretAddress(userId), Buffer.from(seed.ciphertext, 'base64url'), seed.keyVersion), 'base64url')
+  return Buffer.from(secretKeys.decrypt(totpSeedAddress(userId), Buffer.from(seed.ciphertext, 'base64url'), seed.keyVersion), 'base64url')
 }
 
 export async function hasRecoveryTotp(sql: SqlExecutor, userId: string): Promise<boolean> {
@@ -188,7 +188,7 @@ export function createIdentityTotp(db: Pick<DatabasePools, 'withPlatform'>, {
         } else {
           seed = randomBytes(20)
           expiresAt = Math.min(session.expiresAt, session.now + setupTtlMs)
-          const encrypted = secretKeys.encrypt(secretAddress(session.userId), seed.toString('base64url'))
+          const encrypted = secretKeys.encrypt(totpSeedAddress(session.userId), seed.toString('base64url'))
           await writeFactor(sql, session.userId, {
             state: 'pending', sessionId: session.id, expiresAt,
             seed: { ciphertext: Buffer.from(encrypted.ciphertext).toString('base64url'), keyVersion: encrypted.keyVersion },

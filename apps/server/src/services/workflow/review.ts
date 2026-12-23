@@ -1,6 +1,6 @@
 import { v } from '@oxog/vld'
 import { resolveText, WfError } from '@wrongform/kernel'
-import type { OutboxTransaction, SqlExecutor, WrongformKernel } from '@wrongform/kernel'
+import type { InstallationKeySource, OutboxTransaction, SqlExecutor, WrongformKernel } from '@wrongform/kernel'
 import type { TaskSpec } from '@wrongform/workflow-engine'
 import { correctionFields, createSubmissionCorrectionWriter } from '../submissions/corrections.js'
 import { readSubmissionCorrectionScope } from '../submissions/edit-scope.js'
@@ -13,7 +13,7 @@ const recipient = v.strictObject({ digest: v.string().regex(/^[0-9a-f]{64}$/u) }
 const note = v.string().trim().min(1).max(2000)
 type PersistReview = (taskId: string) => Promise<unknown>
 
-export function createWorkflowReviews(kernel: Pick<WrongformKernel, 'isCurrentPlugin'>, masterKey: Uint8Array, now: () => Date = () => new Date()) {
+export function createWorkflowReviews(kernel: Pick<WrongformKernel, 'isCurrentPlugin'>, masterKey: InstallationKeySource, now: () => Date = () => new Date()) {
   const writeCorrection = createSubmissionCorrectionWriter(masterKey)
   return async (tx: OutboxTransaction, tenantId: string, response: WorkflowResponse, task: TaskSpec, stepId: string,
     enteredAt: string, authority: SqlExecutor = tx): Promise<{ assignment: Assignment, persist: PersistReview } | undefined> => {

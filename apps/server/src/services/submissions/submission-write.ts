@@ -1,6 +1,6 @@
 import { v } from '@oxog/vld'
 import { digestOpaqueToken, formValuesSchema, newId, WfError } from '@wrongform/kernel'
-import type { SqlExecutor, WrongformKernel } from '@wrongform/kernel'
+import type { InstallationKeySource, SqlExecutor, WrongformKernel } from '@wrongform/kernel'
 import { canonicalJsonHash } from '../canonical-json.js'
 import { claimAccessLinkUse } from '../links/access-link.js'
 import { createProtectedReceiptContact } from '../notify/protected-receipt-contact.js'
@@ -89,7 +89,7 @@ function applyBeforeSave(original: Readonly<Record<string, unknown>>, originalMe
   throw new WfError('hook.invalid_result', 'The submission hook can change only tags and extra metadata')
 }
 
-export function createSubmissionWriter(kernel: Pick<WrongformKernel, 'events' | 'hooks' | 'requests'>, masterKey: Uint8Array,
+export function createSubmissionWriter(kernel: Pick<WrongformKernel, 'events' | 'hooks' | 'requests'>, masterKey: InstallationKeySource,
   protection?: Pick<ReturnType<typeof createProtectedResponseValues>, 'seal'>) {
   const outbox = kernel.events.outbox
   if (!outbox) throw new WfError('server.infrastructure_unavailable', 'Submission storage requires the event outbox')

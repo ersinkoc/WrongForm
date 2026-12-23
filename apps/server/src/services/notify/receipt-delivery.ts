@@ -1,7 +1,7 @@
 import { v } from '@oxog/vld'
 import { responseDocumentIdSchema } from '@wrongform/builder-core/query'
 import { digestOpaqueToken, eventEnvelopeSchema, maxEmailPdfBytes, resolveInstallationPublicUrl, WfError } from '@wrongform/kernel'
-import type { EventConsumers, SqlExecutor, TransactionalEventHandler } from '@wrongform/kernel'
+import type { EventConsumers, InstallationKeySource, SqlExecutor, TransactionalEventHandler } from '@wrongform/kernel'
 import { isDocumentPdf } from '../documents/pdf-bytes.js'
 import { verifyAttachment } from '../exports/attachments.js'
 import { respondentFileIdSchema } from '../files/tus-protocol.js'
@@ -61,8 +61,8 @@ export function registerSubmissionReceiptDelivery({ consumers, send, render, sto
   readonly send: FormEmailSender
   readonly render: Awaited<ReturnType<typeof createFormEmailRenderer>>
   readonly storage?: UploadStorageSelection
-  readonly masterKey?: Uint8Array
-  readonly tracking?: { readonly masterKey: Uint8Array; readonly publicUrl: string }
+  readonly masterKey?: InstallationKeySource
+  readonly tracking?: { readonly masterKey: InstallationKeySource; readonly publicUrl: string }
 }) {
   const receiptContact = masterKey && createProtectedReceiptContact(masterKey)
   const trackingTokenFor = tracking && createSubmissionTrackingToken(tracking.masterKey)

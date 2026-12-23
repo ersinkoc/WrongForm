@@ -284,10 +284,43 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('runs API, worker and c
       const second = await emit('second-plan')
       await vi.waitFor(async () => expect(await auditEntry(second.id)).toEqual([{ action: 'plan.created' }]), { timeout: 7_000, interval: 50 })
       expect((await stop(combined)).code).toBe(0)
+
+      const newKey = Buffer.alloc(32, 67).toString('base64')
+      const newKeyPath = join(directory, 'new-master-key')
+      await writeFile(newKeyPath, 'private-invalid-master-key')
+      const replace = (file: string, ...confirmation: readonly string[]) => runInstallationCli([
+        'encryption', 'replace-master-key', '--config-file', file, '--new-key-file', newKeyPath, ...confirmation,
+      ], undefined, environment)
+      const invalidKey = await replace(configPath, '--offline')
+      expect(invalidKey.code).toBe(1)
+      expect(invalidKey.stderr).toContain('32 random bytes in Base64')
+      expect(invalidKey.stderr).not.toContain('private-invalid-master-key')
+      await writeFile(newKeyPath, newKey + '\n')
+      expect((await replace(configPath)).stderr).toContain('--offline')
+      expect((await replace(wrongKeyPath, '--offline')).stderr).toContain('secret.master_key_mismatch')
+      const replaced = await replace(configPath, '--offline')
+      expect(replaced.code, replaced.stderr).toBe(0)
+      expect(replaced.stdout).not.toContain(newKey)
+      expect(JSON.parse(replaced.stdout)).toMatchObject({ keyVersion: 2, activated: true, complete: true,
+        shared: { responseKeys: { rewritten: 2, unreadable: 0 } } })
+      const oldKey = await run([...flags(), ...httpFlags, '--mode=api'])
+      expect(oldKey.code).toBe(1)
+      expect(oldKey.stderr).toContain('secret.master_key_mismatch')
+      const newConfigPath = join(directory, 'new-key-config')
+      await writeFile(newConfigPath, JSON.stringify({ ...config, masterKey: newKey }))
+      const repeated = await replace(newConfigPath, '--offline')
+      expect(JSON.parse(repeated.stdout)).toMatchObject({ keyVersion: 2, activated: false, complete: true,
+        shared: { responseKeys: { rewritten: 0, unreadable: 0 } } })
+      const renewed = start([...flags(installationPath, newConfigPath), ...httpFlags, '--mode=api'])
+      const renewedAddress = await waitForReady(renewed)
+      expect(await (await fetch(`http://127.0.0.1:${renewedAddress.port}/readyz`)).json()).toEqual({ status: 'ready' })
+      expect((await fetch(`http://127.0.0.1:${renewedAddress.port}/api/v1/me`, { headers: { cookie } })).status).toBe(401)
+      expect((await stop(renewed)).code).toBe(0)
+      expect((await rotate(newConfigPath, '2')).code).toBe(0)
     } finally { await pool.close() }
   } finally {
     await Promise.allSettled(children.map(child => stop(child)))
     try { if (container) await docker(['stop', '-t', '1', container]) }
     finally { await rm(directory, { recursive: true, force: true }) }
   }
-}, 60_000)
+}, 90_000)

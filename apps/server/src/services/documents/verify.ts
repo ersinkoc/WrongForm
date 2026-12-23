@@ -1,7 +1,7 @@
 import { v } from '@oxog/vld'
 import { responseDocumentIdSchema } from '@wrongform/builder-core/query'
 import { WfError } from '@wrongform/kernel'
-import type { DatabasePools, RequestContextStore, SqlExecutor, TenantContentReader } from '@wrongform/kernel'
+import type { DatabasePools, InstallationKeySource, RequestContextStore, SqlExecutor, TenantContentReader } from '@wrongform/kernel'
 import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
 import type { HttpRequest, HttpRoute } from '../../http/route.js'
 import { uploadStorageFor } from '../files/upload-records.js'
@@ -75,7 +75,7 @@ const rateLimit: NonNullable<HttpRoute['rateLimit']> = ({ clientIp }) => ({
 
 export function createDocumentVerifyRoutes(database: DatabasePools, branding?: {
   readonly storage: UploadStorageSelection
-  readonly masterKey: Uint8Array
+  readonly masterKey: InstallationKeySource
   readonly requests: RequestContextStore
 }, content?: Pick<TenantContentReader, 'read'>): readonly HttpRoute[] {
   const logos = branding && createVerificationLogoUrls(branding.masterKey)
