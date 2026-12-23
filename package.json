@@ -50,7 +50,7 @@
     "test:spikes": "vitest run tooling/spikes",
     "codeguardian": "node tooling/codeguardian-rules/run.ts",
     "migration:lint": "node tooling/migration-lint/cli.ts",
-    "verify": "pnpm typecheck && pnpm lint && pnpm codeguardian && pnpm test:engine-timing && pnpm test:renderer-timing && pnpm test",
+    "verify": "pnpm typecheck && pnpm size:engine && pnpm lint && pnpm codeguardian && pnpm test:engine-timing && pnpm test:renderer-timing && pnpm test",
     "dev:services": "docker compose -f docker-compose.dev.yml up -d --wait",
     "build:plugin-directory": "turbo run build --filter='@wrongform/plugin-*' --filter=@wrongform/plugins-site && pnpm --filter @wrongform/plugins-site write:catalog"
   },

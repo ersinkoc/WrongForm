@@ -93,7 +93,7 @@ Aynı fazın bağımlılığı olmayan görevleri ayrı ajanlara verilebilir. Ç
 ```
 pnpm install
 pnpm dev            # postgres (docker) + server + admin + runtime, hot reload
-pnpm verify         # typecheck + lint + test + codeguardian
+pnpm verify         # typecheck + boyut + lint + test + codeguardian
 pnpm test --filter @wrongform/engine
 pnpm db:migrate     # çekirdek + etkin eklenti migration'ları
 pnpm db:reset       # sadece geliştirme ortamında
