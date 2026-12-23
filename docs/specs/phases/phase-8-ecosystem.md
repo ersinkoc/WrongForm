@@ -1873,7 +1873,7 @@ CI, derlenmiş siteyi bir alt dizinde tarayıcıyla açar. Her iki dilde rehber,
 - Referans: ADR 1675, §2.3, issue #13
 - Dosyalar: `apps/server/src/services/mcp`, `apps/server/src/services/exports`, `plugins/mcp`, `packages/plugin-sdk/src/mcp.ts`, `packages/postgres/src/mcp.integration.test.ts`
 - Kabul kriterleri: Denetim kaydı aracı, anahtarı ve hedef kimliği gösterir, istemci metni içermez. Duyurulan her araç adıyla kaydolur. Dışa aktarma aracı yetkisiz anahtara görünmez, REST ile aynı işi döndürür ve hız sınırını paylaşır. İşi yalnız isteyen anahtar okuyabilir.
-- Doğrulama: Genel paketten 3.788, etkilenen veritabanı testlerinden 24 sınama geçti. Bozuk ve 64 KiB sınırını aşan gövdeler reddedildi ve kaydoldu.
+- Doğrulama: Genel paketten 3.788 sınama ile dışa aktarma, izin, sıralama ve MCP veritabanı testleri geçti. Bozuk ve 64 KiB sınırını aşan gövdeler reddedildi ve kaydoldu.
 
 ### P8-T16 — 1.0 sürüm kontrol listesi
 - [ ] Durum
