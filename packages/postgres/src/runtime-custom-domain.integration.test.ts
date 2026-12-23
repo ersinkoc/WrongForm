@@ -105,22 +105,21 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('opens a verified host 
       const locator = 'A'.repeat(43)
       const authorization = locator + '.' + 'B'.repeat(43)
       const emailTracking = locator + '.1760000000000.' + 'C'.repeat(43)
-      for (const [method, path] of [['GET', '/a/review'], ['HEAD', '/a/review'], ['GET', '/a/' + locator], ['GET', '/a/' + authorization],
+      for (const [method, path] of [['GET', '/a/review'], ['HEAD', '/a/review'],
         ['GET', '/api/public/v1/workflow-action'], ['POST', '/api/public/v1/workflow-action'],
         ['POST', '/api/public/v1/workflow-action/refresh'],
-        ['GET', '/api/public/v1/actions/' + authorization], ['POST', '/api/public/v1/actions/' + authorization],
-        ['POST', '/api/public/v1/actions/' + locator + '/refresh'], ['GET', '/s/' + authorization], ['GET', '/s/' + emailTracking],
         ['GET', '/s/status'], ['HEAD', '/s/status'], ['GET', '/api/public/v1/response-status'], ['POST', '/api/public/v1/response-status/refresh'],
-        ['GET', '/e/review'], ['POST', '/e/editor'], ['GET', '/api/public/v1/response-edit'], ['PUT', '/api/public/v1/response-edit'],
-        ['GET', '/api/public/v1/tracking/' + emailTracking], ['POST', '/api/public/v1/tracking/' + locator + '/refresh']] as const) {
+        ['GET', '/e/review'], ['POST', '/e/editor'], ['GET', '/api/public/v1/response-edit'], ['PUT', '/api/public/v1/response-edit']] as const) {
         expect(await customDomains(new Request(custom + path, { method }))).toMatchObject({ customDomain: { tenantId, origin: custom } })
       }
-      const wrongMethod = await customDomains(new Request(custom + '/api/public/v1/actions/' + locator + '/refresh'))
-      expect(wrongMethod).toMatchObject({ status: 404 })
+      for (const [method, path] of [['GET', '/a/' + authorization], ['GET', '/s/' + emailTracking], ['GET', '/e/' + locator], ['GET', '/r/' + authorization],
+        ['GET', '/api/public/v1/actions/' + authorization], ['POST', '/api/public/v1/actions/' + locator + '/refresh'],
+        ['GET', '/api/public/v1/tracking/' + emailTracking], ['POST', '/api/public/v1/tracking/' + locator + '/refresh'],
+        ['GET', '/api/public/v1/edit/' + locator], ['PUT', '/api/public/v1/edit/' + locator]] as const) {
+        expect(await customDomains(new Request(custom + path, { method })), path).toMatchObject({ status: 404 })
+      }
       expect(await customDomains(new Request(custom + '/a'))).toMatchObject({ request: { url: custom + '/f/realtime-test/a' } })
       expect(await customDomains(new Request(custom + '/api/public/v1/workflow-action/refresh'))).toMatchObject({ status: 404 })
-      const trackingRecoveryGet = await customDomains(new Request(custom + '/api/public/v1/tracking/' + locator + '/refresh'))
-      expect(trackingRecoveryGet).toMatchObject({ status: 404 })
       expect(await customDomains(new Request(custom + '/api/public/v1/response-status/refresh'))).toMatchObject({ status: 404 })
       expect(await customDomains(new Request(custom + '/s'))).toMatchObject({ request: { url: custom + '/f/realtime-test/s' } })
       const alias = await fetchPage(custom + '/realtime-form')
@@ -201,8 +200,8 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('opens a verified host 
         const response = await accepted
         expect(response.status()).toBe(200)
         const { editToken } = v.object({ editToken: v.string() }).parse(await response.json())
-        const editPath = '/e/' + editToken
-        const editApi = '/api/public/v1/edit/' + editToken
+        const editApi = '/api/public/v1/response-edit'
+        const editAuthorization = { Authorization: 'Bearer ' + editToken }
         const document = page.waitForResponse(item => item.url() === custom + '/e/editor')
         await page.getByRole('button', { name: 'Edit your response' }).click()
         const opened = await document
@@ -215,25 +214,23 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('opens a verified host 
         expect((await app.fetch(new Request(otherHost + '/e/editor', { method: 'POST',
           headers: { Origin: otherHost, 'Content-Type': 'application/x-www-form-urlencoded' }, body: editBody,
         }), '127.0.0.1')).status).toBe(404)
-        expect((await fetchPage(custom + editPath)).status).toBe(200)
-        expect((await fetchPage(otherHost + editPath)).status).toBe(404)
-        expect((await fetchPage(otherHost + editApi)).status).toBe(401)
-        const browserEdit = await fetchPage(custom + editApi)
+        expect((await fetchPage(otherHost + editApi, editAuthorization)).status).toBe(401)
+        const browserEdit = await fetchPage(custom + editApi, editAuthorization)
         expect(browserEdit.status).toBe(200)
         const revision = browserEdit.headers.get('etag') ?? expect.unreachable('Missing edit revision')
         const options = (host: string) => app.fetch(new Request(host + editApi + '/options', { method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'If-Match': revision }, body: JSON.stringify({ path: ['unknown'], q: '', values: {} }),
+          headers: { ...editAuthorization, 'Content-Type': 'application/json', 'If-Match': revision }, body: JSON.stringify({ path: ['unknown'], q: '', values: {} }),
         }), '127.0.0.1')
         expect((await options(custom)).status).toBe(404)
         expect((await options(otherHost)).status).toBe(401)
         const validate = (host: string) => app.fetch(new Request(host + editApi + '/remote-validate', { method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'If-Match': revision },
+          headers: { ...editAuthorization, 'Content-Type': 'application/json', 'If-Match': revision },
           body: JSON.stringify({ path: ['unknown'], validatorId: 'fixture/remote', values: {} }),
         }), '127.0.0.1')
         expect((await validate(custom)).status).toBe(404)
         expect((await validate(otherHost)).status).toBe(401)
         const save = await app.fetch(new Request(custom + editApi, { method: 'PUT',
-          headers: { 'Content-Type': 'application/json', 'If-Match': revision }, body: JSON.stringify({ values: {} }),
+          headers: { ...editAuthorization, 'Content-Type': 'application/json', 'If-Match': revision }, body: JSON.stringify({ values: {} }),
         }), '127.0.0.1')
         expect(save.status).toBe(200)
         expect(await pool.query('SELECT count(*)::int AS count FROM core.submissions WHERE tenant_id = $1 AND form_id = $2', [tenantId, formId]))

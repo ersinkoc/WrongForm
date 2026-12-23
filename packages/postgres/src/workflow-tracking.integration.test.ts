@@ -22,7 +22,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')(
       await pool.query("INSERT INTO core.plans (id, name, limits) VALUES ('tracking','Tracking','{}')")
       await pool.query('INSERT INTO core.installation_settings (public_url) VALUES ($1)', [origin])
 
-      async function seed(slug: string, number: number, transport: 'header' | 'path') {
+      async function seed(slug: string, number: number) {
         const [tenantId, workspaceId, formId, versionId, workflowId, responseId] =
           [newId('tnt'), newId('ws'), newId('frm'), newId('fv'), newId('wfl'), newId('sub')]
         const hostname = slug + '.example.test'
@@ -55,11 +55,11 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')(
           { stepId: 'st_internal', at: '2026-01-01T11:00:00.000Z' }] }
         await pool.query(`INSERT INTO core.workflow_runs (id,tenant_id,workflow_id,workflow_version,submission_id,trigger_key,status,state)
           VALUES ($1,$2,$3,1,$4,$4,'waiting',$5)`, [newId('wfr'), tenantId, workflowId, responseId, state])
-        return { tenantId, workspaceId, responseId, origin: 'https://' + hostname, address, number, locator, publicStep, transport, contactKeys }
+        return { tenantId, workspaceId, responseId, origin: 'https://' + hostname, address, number, locator, publicStep, contactKeys }
       }
 
-      const first = await seed('first', 17, 'path')
-      const second = await seed('second', 42, 'header')
+      const first = await seed('first', 17)
+      const second = await seed('second', 42)
       const kernel = await createWrongformKernel({ directory: process.cwd(), database, plugins: [], hookLogger: { warn() {}, error() {} } })
       try {
         const contactKeys = first.contactKeys
@@ -71,24 +71,20 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')(
           version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
           security: { requests: kernel.requests, customDomains: createCustomDomainRouter(database, new URL(origin)) },
           rateLimiter: createRateLimiter(database, { secret: masterKey }),
-          routes: (['path', 'header'] as const).flatMap(transport => [
-            createWorkflowTrackingRoute(database, masterKey, undefined, transport),
-            createWorkflowTrackingRecoveryRoute({ database, kernel, masterKey, contactKeys, transport }),
-          ]),
+          routes: [createWorkflowTrackingRoute(database, masterKey),
+            createWorkflowTrackingRecoveryRoute({ database, kernel, masterKey, contactKeys })],
         })
-        const request = (organization: typeof first, token: string, host: string, refresh = false) => {
-          const bearer = organization.transport === 'header'
-          const path = bearer ? '/response-status' : '/tracking/' + token
-          const headers = new Headers(bearer ? { Authorization: 'Bearer ' + token } : undefined)
+        const request = (token: string, host: string, refresh = false) => {
+          const headers = new Headers({ Authorization: 'Bearer ' + token })
           if (refresh) headers.set('Content-Type', 'application/json')
-          return app.fetch(new Request(host + '/api/public/v1' + path + (refresh ? '/refresh' : ''), {
+          return app.fetch(new Request(host + '/api/public/v1/response-status' + (refresh ? '/refresh' : ''), {
             method: refresh ? 'POST' : 'GET', headers, body: refresh ? '{}' : null,
           }))
         }
         const queued = (tenantId: string) => pool.query("SELECT payload FROM core.outbox WHERE tenant_id = $1 AND type = 'core.workflow.tracking_email_requested'",
           [tenantId])
         async function expectStatus(organization: typeof first, proof: string, host = organization.origin) {
-          const result = await request(organization, proof, host)
+          const result = await request(proof, host)
           expect(result.status).toBe(200)
           expect(result.headers.get('cache-control')).toBe('no-store')
           expect(result.headers.get('referrer-policy')).toBe('no-referrer')
@@ -100,17 +96,17 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')(
           const receipt = authorization.receipt(own.locator)
           await expectStatus(own, receipt, origin)
           await expectStatus(own, receipt)
-          expect((await request(own, receipt, other.origin)).status).toBe(404)
-          expect((await request(own, own.locator, own.origin)).status).toBe(404)
+          expect((await request(receipt, other.origin)).status).toBe(404)
+          expect((await request(own.locator, own.origin)).status).toBe(404)
           const expired = authorization.email(own.locator, new Date(Date.now() - 11 * 60_000))
-          expect((await request(own, expired, own.origin)).status).toBe(404)
+          expect((await request(expired, own.origin)).status).toBe(404)
           for (const [credential, host] of [[own.locator, other.origin], [expired, origin]] as const) {
-            const denied = await request(own, credential, host, true)
+            const denied = await request(credential, host, true)
             expect(denied.status).toBe(204)
             expect(await denied.text()).toBe('')
           }
           expect(await queued(own.tenantId)).toEqual([])
-          const accepted = await request(own, own.locator, own.origin, true)
+          const accepted = await request(own.locator, own.origin, true)
           expect(accepted.status).toBe(204)
           expect(await accepted.text()).toBe('')
           const pending = await queued(own.tenantId)
@@ -128,11 +124,11 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')(
           const proof = message.content?.text.match(/\/s\/status#([A-Za-z0-9_-]{43}\.[0-9]{1,15}\.[A-Za-z0-9_-]{43})/u)?.[1]
             ?? expect.unreachable('Expected an expiring tracking proof')
           await expectStatus(own, proof)
-          expect((await request(own, proof, other.origin)).status).toBe(404)
+          expect((await request(proof, other.origin)).status).toBe(404)
         }
         await pool.query('UPDATE core.workspaces SET archived_at = now() WHERE tenant_id = $1 AND id = $2', [first.tenantId, first.workspaceId])
-        expect((await request(first, authorization.receipt(first.locator), first.origin)).status).toBe(404)
-        expect((await request(first, first.locator, first.origin, true)).status).toBe(204)
+        expect((await request(authorization.receipt(first.locator), first.origin)).status).toBe(404)
+        expect((await request(first.locator, first.origin, true)).status).toBe(204)
         expect(await queued(first.tenantId)).toHaveLength(1)
         await expectStatus(second, authorization.receipt(second.locator))
       } finally { await kernel.stop() }

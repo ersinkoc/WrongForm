@@ -83,11 +83,6 @@ export function createTenantInvitationRoutes({ kernel, secretKeys, deliveryAvail
     return jsonResponse(result, 201, noStore)
   }), {
     ...acceptance,
-    path: '/api/v1/invitations/{token}/accept', operationId: 'acceptTenantInvitation', summary: 'Accept a tenant invitation',
-    parameters: [{ name: 'token', in: 'path', required: true, schema: v.string() }],
-    handler: ({ params, requestId }) => accept(params.token ?? '', requestId),
-  }, {
-    ...acceptance,
     path: '/api/v1/invitations/accept', operationId: 'acceptTenantInvitationWithProof',
     summary: 'Accept a tenant invitation with a Bearer credential',
     handler({ request, requestId }) {

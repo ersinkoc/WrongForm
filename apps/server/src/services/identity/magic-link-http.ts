@@ -1,9 +1,9 @@
 import { createHash, timingSafeEqual } from 'node:crypto'
 import { magicLinkContinuationRequestSchema, magicLinkReturnPath, opaqueTokenSchema, WfError } from '@wrongform/kernel'
 import type { RateLimitRule, WrongformKernel } from '@wrongform/kernel'
-import { invalidFormResponse, readFormPayload, readSameOriginForm, uniqueFormField } from '../../http/form-proof.js'
+import { invalidFormResponse, readSameOriginForm, uniqueFormField } from '../../http/form-proof.js'
 import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
-import type { HttpParameter, HttpRequest, HttpRoute } from '../../http/route.js'
+import type { HttpRequest, HttpRoute } from '../../http/route.js'
 import { readUniqueCookie } from '../../http/security.js'
 import { sessionCookies } from './session-http.js'
 
@@ -11,7 +11,6 @@ const basePath = '/api/v1/auth/magic-link'
 const confirmationCookie = '__Host-wf_magic_confirm'
 const cookieFlags = 'Path=/; Secure; HttpOnly; SameSite=Strict'
 const windowMs = 15 * 60_000
-const tokenParameter: HttpParameter = { name: 'token', in: 'path', required: true, schema: opaqueTokenSchema }
 const noStore = { 'Cache-Control': 'no-store' }
 const invalidConfirmation = () => new WfError('auth.csrf_invalid', 'The sign-in confirmation is missing or invalid')
 const invalidLink = () => new WfError('auth.invalid_magic_link', 'The sign-in link is invalid or expired')
@@ -70,18 +69,12 @@ function confirmationValue(proof: string, token: string): string {
   return `${proof}.${createHash('sha256').update(token).digest('base64url')}`
 }
 
-function linkToken({ params }: HttpRequest): string {
-  const token = params.token
-  if (!token) throw invalidLink()
-  return token
-}
-
 function cookieFor(proof: string, token: string): string {
   const marker = confirmationValue(encodeURIComponent(proof), token)
   return `${confirmationCookie}=${marker}; Max-Age=600; ${cookieFlags}`
 }
 
-function confirmationPage(event: HttpRequest, token?: string): Response {
+function confirmationPage(event: HttpRequest): Response {
   const { cspNonce, request } = event
   const tr = request.headers.get('accept-language')?.toLowerCase().startsWith('tr')
   const title = tr ? 'E-postayla girişi onaylayın' : 'Confirm your email sign-in'
@@ -90,7 +83,6 @@ function confirmationPage(event: HttpRequest, token?: string): Response {
   const unavailable = tr ? 'Bağlantı açılamadı. Giriş ekranından yeni bir bağlantı isteyin.' : 'This link could not be opened. Request a new link from sign-in.'
   const label = tr ? 'Giriş yap' : 'Sign in'
   const back = tr ? 'Giriş ekranına dön' : 'Back to sign-in'
-  const target = token ? `${basePath}/${token}` : `${basePath}/confirm`
   const page = `<!doctype html><html lang="${tr ? 'tr' : 'en'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${title} | WrongForm</title><style nonce="${cspNonce}">
 :root{color-scheme:light dark;font-family:system-ui,sans-serif}body{margin:0;min-block-size:100dvh;display:grid;place-items:center;background:Canvas;color:CanvasText}
@@ -98,19 +90,12 @@ main{box-sizing:border-box;inline-size:min(100%,29rem);padding:2rem}h1{font-size
 p,form{margin-block:0 1.25rem}p{line-height:1.5}button{font:inherit;font-weight:650;min-block-size:2.75rem;padding-inline:1.25rem;border:0;border-radius:.75rem;background:#2454d6;color:#fff;cursor:pointer}
 a{color:LinkText}button:focus-visible,a:focus-visible{outline:2px solid currentColor;outline-offset:3px}
 </style></head><body><main><h1>${title}</h1><p>${detail}</p>
-<form id="magic-confirmation" method="post" action="${target}"${token ? '' : ' hidden'}>
-<input type="hidden" name="proof" value="${token ? cspNonce : ''}">${token ? '' : '<input type="hidden" name="token">'}
+<form id="magic-confirmation" method="post" action="${basePath}/confirm" hidden>
+<input type="hidden" name="proof" value=""><input type="hidden" name="token">
 <button type="submit">${label}</button></form>
-${token ? '' : `<p id="magic-status" role="status" data-unavailable="${unavailable}" hidden>${loading}</p><noscript><p>${unavailable}</p></noscript>`}
-<a href="/admin/login">${back}</a></main>${token ? '' : `<script nonce="${cspNonce}">${prepareConfirmationScript}</script>`}</body></html>`
-  return new Response(page, { headers: { ...noStore, 'Content-Type': 'text/html; charset=utf-8', 'X-Robots-Tag': 'noindex, nofollow',
-    ...(token && { 'Set-Cookie': cookieFor(cspNonce, token) }) } })
-}
-
-async function legacyForm(request: Request): Promise<URLSearchParams> {
-  const type = request.headers.get('content-type')?.split(';', 1)[0]?.trim().toLowerCase()
-  if (type !== 'application/x-www-form-urlencoded') throw new WfError('http.unsupported_media_type', 'Expected a sign-in confirmation form')
-  return readFormPayload(request, 512)
+<p id="magic-status" role="status" data-unavailable="${unavailable}" hidden>${loading}</p><noscript><p>${unavailable}</p></noscript>
+<a href="/admin/login">${back}</a></main><script nonce="${cspNonce}">${prepareConfirmationScript}</script></body></html>`
+  return new Response(page, { headers: { ...noStore, 'Content-Type': 'text/html; charset=utf-8', 'X-Robots-Tag': 'noindex, nofollow' } })
 }
 
 async function confirmationForm(event: HttpRequest, resolveInstallationOrigin?: () => Promise<URL>) {
@@ -188,18 +173,6 @@ export function createMagicLinkRoutes(kernel: Pick<WrongformKernel, 'plugins' | 
     rateLimit: ipLimit, responses: redemptionResponses,
     async handler(event) {
       const { token, form } = await confirmationForm(event, resolveInstallationOrigin)
-      return redeem(event, token, uniqueFormField(form, 'proof'))
-    },
-  }, {
-    method: 'get', path: `${basePath}/{token}`, operationId: 'showMagicLinkConfirmation', summary: 'Show the legacy sign-in confirmation form',
-    parameters: [tokenParameter], responses: { 200: { description: 'Confirmation form' } },
-    handler: event => confirmationPage(event, linkToken(event)),
-  }, {
-    method: 'post', path: `${basePath}/{token}`, operationId: 'redeemMagicLink', summary: 'Confirm a legacy sign-in link',
-    parameters: [tokenParameter], rateLimit: ipLimit, responses: redemptionResponses,
-    async handler(event) {
-      const token = linkToken(event)
-      const form = await legacyForm(event.request)
       return redeem(event, token, uniqueFormField(form, 'proof'))
     },
   }]

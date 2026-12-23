@@ -12,11 +12,10 @@ const openApiContract = v.object({ paths: v.record(v.string(), v.record(v.string
 // These protocols validate their own proof before a management identity is available
 // or need an account session that has no active organization.
 const handlerAuthentication = new Set([
-  'getOpenApi', 'setupStatus', 'createFirstAdministrator', 'acceptTenantInvitation', 'acceptTenantInvitationWithProof',
+  'getOpenApi', 'setupStatus', 'createFirstAdministrator', 'acceptTenantInvitationWithProof',
   'getAuthProviders', 'loginWithPassword', 'beginPasskeySignIn', 'loginWithPasskey',
   'requestMagicLink', 'reviewMagicLink', 'prepareMagicLinkConfirmation', 'confirmMagicLink',
   'requestPasswordRecoveryEmail', 'beginPasswordRecoveryPasskey', 'beginPasswordRecoveryEmailMfa', 'completePasswordRecovery',
-  'showMagicLinkConfirmation', 'redeemMagicLink',
   'startTotpEnrollment', 'confirmTotpEnrollment', 'verifyMfa',
   'getPasskeyMfaAvailability', 'beginPasskeyMfa', 'verifyPasskeyMfa',
   'getOwnTotpStatus', 'removeOwnTotp', 'listPasskeys', 'beginPasskeyRegistration', 'registerPasskey', 'revokePasskey',

@@ -46,11 +46,9 @@ export function isCurrentReviewProof(path: string, token: string) {
   return window.location.pathname !== path || readFragment() === token
 }
 
-export function ProofLink({ pathToken, children }: {
-  readonly pathToken: string | null
+export function ProofLink({ children }: {
   readonly children: (token: string) => ReactNode
 }) {
-  const fragment = useSyncExternalStore(subscribeToFragment, readFragment)
-  const token = pathToken ?? fragment
+  const token = useSyncExternalStore(subscribeToFragment, readFragment)
   return <Fragment key={token}>{children(token)}</Fragment>
 }

@@ -51,7 +51,7 @@ try {
     step = 'open the packaged external approval page'
     const action = await browser.newPage({ locale: 'en-US' })
     try {
-      const loaded = await action.goto(new URL('/a/' + 'A'.repeat(43) + '?d=approved', origin).href)
+      const loaded = await action.goto(new URL('/a/review?d=approved#' + 'A'.repeat(43), origin).href)
       expect(loaded?.status()).toBe(200)
       expect(loaded?.headers()['referrer-policy']).toBe('no-referrer')
       await expect(action.getByRole('heading', { name: 'Review request', exact: true })).toBeVisible()

@@ -136,7 +136,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each([false, true])(
         const { submissionId, editToken } = v.object({ submissionId: v.string(), editToken: v.string() }).parse(await submitted.json())
         expect(await pool.query('SELECT respondent_email FROM core.submissions WHERE tenant_id = $1 AND id = $2', [tenantId, submissionId]))
           .toEqual([{ respondent_email: null }])
-        const editable = await app.fetch(new Request('https://forms.example.test/api/public/v1/edit/' + editToken))
+        const editable = await app.fetch(new Request('https://forms.example.test/api/public/v1/response-edit', { headers: { Authorization: 'Bearer ' + editToken } }))
         expect(editable.status, await editable.clone().text()).toBe(200)
         expect(await editable.json()).toMatchObject({ values: { contact_email: email, contact_phone: phone }, verified: { email, phone },
           lockedKeys: expect.arrayContaining(['contact_email', 'contact_phone']) })

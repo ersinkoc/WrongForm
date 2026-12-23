@@ -621,26 +621,26 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each(['ordinary', 'encr
             expect(message).toMatchObject({ to: address, data: {} })
             const token = message?.content?.text.match(/\/e\/review#([A-Za-z0-9_-]{43}\.[A-Za-z0-9_-]{43})/u)?.[1] ?? expect.unreachable('Expected the private correction link')
             const browserTracking = createTrackingAuthorization(masterKey).receipt(trackingToken)
-            const track = () => app.fetch(new Request('https://forms.example.test/api/public/v1/tracking/' + browserTracking))
+            const bearer = (credential: string) => ({ authorization: 'Bearer ' + credential })
+            const track = () => app.fetch(new Request('https://forms.example.test/api/public/v1/response-status', { headers: bearer(browserTracking) }))
             const progress = await track()
             expect(progress.status).toBe(200)
             const displayed = await progress.text()
             expect(JSON.parse(displayed)).toMatchObject({ correctionPending: true, steps: [{ name: { en: 'Review name' }, status: 'waiting' }] })
             for (const secret of [token, address, note, 'fieldKeys']) expect(displayed).not.toContain(secret)
-            const editPath = 'https://forms.example.test/api/public/v1/edit/'
-            expect((await app.fetch(new Request(editPath + token))).status).toBe(401)
-            const exchanged = await app.fetch(new Request(editPath + token + '/authorize', {
-              method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}',
+            const url = 'https://forms.example.test/api/public/v1/response-edit'
+            expect((await app.fetch(new Request(url, { headers: bearer(token) }))).status).toBe(401)
+            const exchanged = await app.fetch(new Request(url + '/authorize', {
+              method: 'POST', headers: { ...bearer(token), 'content-type': 'application/json' }, body: '{}',
             }))
             expect(exchanged.status).toBe(200)
             const { editToken } = v.object({ editToken: v.string() }).parse(await exchanged.json())
-            const url = editPath + editToken
-            const opened = await app.fetch(new Request(url))
+            const opened = await app.fetch(new Request(url, { headers: bearer(editToken) }))
             expect(opened.status).toBe(200)
             expect(await opened.json()).toMatchObject({ correction: { note, fieldKeys: ['name'] } })
             const tag = opened.headers.get('etag') ?? expect.unreachable('Expected revision')
             const save = (values: object) => app.fetch(new Request(url, { method: 'PUT',
-              headers: { 'if-match': tag, 'content-type': 'application/json' }, body: JSON.stringify({ values }) }))
+              headers: { ...bearer(editToken), 'if-match': tag, 'content-type': 'application/json' }, body: JSON.stringify({ values }) }))
             expect((await save({ code: 'blocked' })).status).toBe(422)
             expect((await save({ name: 'Corrected' })).status).toBe(200)
             expect((await save({ name: 'Replay' })).status).toBe(401)
@@ -654,8 +654,8 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each(['ordinary', 'encr
             expect(approval).toMatchObject({ to: external, data: {} })
             expect(approval?.content?.text).not.toContain('Corrected')
             const action = approval?.content?.text.match(/\/a\/review\?d=approved#([A-Za-z0-9_-]{43}\.[A-Za-z0-9_-]{43})/u)?.[1] ?? expect.unreachable('Expected an approval link')
-            const endpoint = 'https://forms.example.test/api/public/v1/actions/' + action
-            const overview = await app.fetch(new Request(endpoint))
+            const endpoint = 'https://forms.example.test/api/public/v1/workflow-action'
+            const overview = await app.fetch(new Request(endpoint, { headers: bearer(action) }))
             expect(overview.status).toBe(200)
             const { csrf } = v.object({ csrf: v.string() }).parse(await overview.json())
             expect(await pool.query("SELECT payload->'data' AS data FROM core.outbox WHERE tenant_id = $1 AND type = 'core.workflow.action_email_requested'", [tenantId]))
@@ -664,7 +664,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each(['ordinary', 'encr
               FROM core.workflow_tasks WHERE tenant_id = $1 AND kind = 'approval'`, [tenantId]))
               .toEqual([{ locator: digestOpaqueToken(action.slice(0, 43)), authorization: digestOpaqueToken(action) }])
             const approvalResult = await app.fetch(new Request(endpoint, { method: 'POST',
-              headers: { origin: 'https://forms.example.test', 'content-type': 'application/json' },
+              headers: { ...bearer(action), origin: 'https://forms.example.test', 'content-type': 'application/json' },
               body: JSON.stringify({ decision: 'approved', csrf }) }))
             expect(approvalResult.status).toBe(204)
             await vi.waitFor(async () => {

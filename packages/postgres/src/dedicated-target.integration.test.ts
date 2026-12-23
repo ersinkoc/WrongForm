@@ -921,11 +921,14 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
     expect(await source.query(usageQuery, [tenant])).toEqual(sourceUsage)
     await restorePlan()
     expect(receipt.trackingToken).toMatch(/^[A-Za-z0-9_-]{43}\.[A-Za-z0-9_-]{43}$/u)
-    const trackingPath = '/api/public/v1/tracking/' + receipt.trackingToken
-    expect((await get(trackingPath)).status).toBe(200)
-    expect(await (await get(trackingPath)).json()).toMatchObject({ number: 1, status: { en: 'New' } })
-    expect((await get(trackingPath, cookie, application(missingTarget))).status).toBe(503)
-    expect((await get(trackingPath, cookie, application(reader, shared))).status).toBe(404)
+    const withProof = (path: string, credential: string, server = app) => server.fetch(new Request(fileOrigin + path, {
+      headers: { Authorization: 'Bearer ' + credential },
+    }))
+    const track = (server = app, credential = receipt.trackingToken) => withProof('/api/public/v1/response-status', credential, server)
+    expect((await track()).status).toBe(200)
+    expect(await (await track()).json()).toMatchObject({ number: 1, status: { en: 'New' } })
+    expect((await track(application(missingTarget))).status).toBe(503)
+    expect((await track(application(reader, shared))).status).toBe(404)
     const trackingLocator = receipt.trackingToken.slice(0, 43)
     const trackingHash = createHash('sha256').update(trackingLocator).digest('hex')
     const trackingRoute = createHash('sha256').update('wrongform.response.tracking-route.v1:' + trackingLocator).digest('hex')
@@ -933,26 +936,25 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
       .toEqual([{ route_digest: trackingRoute }])
     expect(await target.query('SELECT route_digest FROM core.response_tracking_locations WHERE tenant_id = $1', [tenant])).toEqual([])
     await source.query('DELETE FROM core.response_tracking_locations WHERE tenant_id = $1 AND route_digest = $2', [tenant, trackingRoute])
-    expect((await get(trackingPath)).status).toBe(404)
+    expect((await track()).status).toBe(404)
     expect(await (await submit()).json()).toEqual(receipt)
-    expect((await get(trackingPath)).status).toBe(200)
+    expect((await track()).status).toBe(200)
     await source.query('UPDATE core.workspaces SET archived_at = now() WHERE tenant_id = $1 AND id = $2', [tenant, workspace])
-    expect((await get(trackingPath)).status).toBe(404)
+    expect((await track()).status).toBe(404)
     await source.query('UPDATE core.workspaces SET archived_at = NULL WHERE tenant_id = $1 AND id = $2', [tenant, workspace])
     await target.query("UPDATE core.submissions SET status = 'closed' WHERE tenant_id = $1 AND id = $2", [tenant, receipt.submissionId])
-    expect(await (await get(trackingPath)).json()).toMatchObject({ number: 1, status: { en: 'Closed' } })
+    expect(await (await track()).json()).toMatchObject({ number: 1, status: { en: 'Closed' } })
     await target.query('UPDATE core.submissions SET anonymized_at = now() WHERE tenant_id = $1 AND id = $2', [tenant, receipt.submissionId])
-    expect((await get(trackingPath)).status).toBe(404)
+    expect((await track()).status).toBe(404)
     await target.query("UPDATE core.submissions SET status = 'new', anonymized_at = NULL WHERE tenant_id = $1 AND id = $2", [tenant, receipt.submissionId])
     const legacyTrackingToken = randomBytes(32).toString('base64url')
     const legacyTrackingHash = createHash('sha256').update(legacyTrackingToken).digest('hex')
-    const legacyTrackingPath = '/api/public/v1/tracking/' + legacyTrackingToken
     await source.query(`INSERT INTO core.submissions (id, tenant_id, form_id, form_version_id, number, link_id, session_id, values, meta, tracking_token_hash)
       VALUES ($2,$1,$3,$4,1,$5,$6,'{}','{}',$7)`, [tenant, receipt.submissionId, form, firstVersion, 'lnk_public_' + form, legacySession, legacyTrackingHash])
-    expect((await get(legacyTrackingPath)).status).toBe(404)
+    expect((await track(app, legacyTrackingToken)).status).toBe(404)
     await target.query('UPDATE core.submissions SET tracking_token_hash = $3 WHERE tenant_id = $1 AND id = $2', [tenant, receipt.submissionId, legacyTrackingHash])
-    expect((await get(trackingPath)).status).toBe(404)
-    expect(await (await get(legacyTrackingPath)).json()).toMatchObject({ number: 1, status: { en: 'New' } })
+    expect((await track()).status).toBe(404)
+    expect(await (await track(app, legacyTrackingToken)).json()).toMatchObject({ number: 1, status: { en: 'New' } })
     await target.query('UPDATE core.submissions SET tracking_token_hash = $3 WHERE tenant_id = $1 AND id = $2', [tenant, receipt.submissionId, trackingHash])
     expect((await submit('Allowed different response')).status).toBe(409)
     expect((await submit(undefined, application(missingTarget))).status).toBe(503)
@@ -995,33 +997,37 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
     expect(await reads(target)).toEqual([])
 
     expect(receipt.editToken).toMatch(/^[A-Za-z0-9_-]{43}$/u)
-    const editPath = '/api/public/v1/edit/' + receipt.editToken
-    const editContext = await get(editPath)
+    const editPath = '/api/public/v1/response-edit'
+    const openEdit = (server = app, credential = receipt.editToken) => withProof(editPath, credential, server)
+    const editContext = await openEdit()
     expect(editContext.status).toBe(200)
     expect(await editContext.json()).toMatchObject({ form: { versionId: submissionVersion }, values: { request: 'Allowed synthetic response' } })
     const editRevision = editContext.headers.get('etag') ?? expect.unreachable('Expected an edit revision')
-    expect((await get(editPath, cookie, application(missingTarget))).status).toBe(503)
-    expect((await get(editPath, cookie, application(reader, shared))).status).toBe(401)
+    expect((await openEdit(application(missingTarget))).status).toBe(503)
+    expect((await openEdit(application(reader, shared))).status).toBe(401)
     const editDigest = createHash('sha256').update('wrongform.response.edit-route.v1:' + receipt.editToken).digest('hex')
     expect(await source.query('SELECT route_digest FROM core.response_edit_locations WHERE tenant_id = $1', [tenant]))
       .toEqual([{ route_digest: editDigest }])
     expect(await target.query('SELECT route_digest FROM core.response_edit_locations WHERE tenant_id = $1', [tenant])).toEqual([])
     await source.query('DELETE FROM core.response_edit_locations WHERE tenant_id = $1 AND route_digest = $2', [tenant, editDigest])
-    expect((await get(editPath)).status).toBe(401)
+    expect((await openEdit()).status).toBe(401)
     expect(await (await submit()).json()).toEqual(receipt)
-    const page = await visit('/e/' + receipt.editToken)
+    const page = await app.fetch(new Request(fileOrigin + '/e/editor', {
+      method: 'POST', headers: { Origin: fileOrigin }, body: new URLSearchParams({ proof: receipt.editToken }),
+    }))
     expect(page.status).toBe(200)
     expect(page.headers.get('content-security-policy')).toContain("'wasm-unsafe-eval'")
     await source.query('UPDATE core.workspaces SET archived_at = now() WHERE tenant_id = $1 AND id = $2', [tenant, workspace])
-    expect((await get(editPath)).status).toBe(401)
+    expect((await openEdit()).status).toBe(401)
     await source.query('UPDATE core.workspaces SET archived_at = NULL WHERE tenant_id = $1 AND id = $2', [tenant, workspace])
     const updateResponse = (request: string, revision = editRevision) => app.fetch(new Request(fileOrigin + editPath, {
-      method: 'PUT', headers: { 'Content-Type': 'application/json', 'If-Match': revision }, body: JSON.stringify({ values: { request } }),
+      method: 'PUT', headers: { Authorization: 'Bearer ' + receipt.editToken, 'Content-Type': 'application/json', 'If-Match': revision },
+      body: JSON.stringify({ values: { request } }),
     }))
     expect((await updateResponse('Rejected by the pinned validator')).status).toBe(422)
     expect((await updateResponse('Allowed edited synthetic response')).status).toBe(200)
     expect((await updateResponse('Allowed stale update')).status).toBe(409)
-    expect(await (await get(editPath)).json()).toMatchObject({ values: { request: 'Allowed edited synthetic response' } })
+    expect(await (await openEdit()).json()).toMatchObject({ values: { request: 'Allowed edited synthetic response' } })
     expect(await source.query(`SELECT id FROM core.submission_events WHERE tenant_id = $1 AND submission_id = $2 AND type = 'edited'`,
       [tenant, receipt.submissionId])).toEqual([])
     expect(await target.query(`SELECT id FROM core.submission_events WHERE tenant_id = $1 AND submission_id = $2 AND type = 'edited'`,
@@ -1029,15 +1035,14 @@ async function exerciseRoutedFormReads(primary: DatabasePools, source: DatabaseP
     const legacyEdit = randomBytes(32).toString('base64url')
     const legacyEditDigest = createHash('sha256').update(legacyEdit).digest('hex')
     const originalEditDigest = createHash('sha256').update(receipt.editToken).digest('hex')
-    const legacyEditPath = '/api/public/v1/edit/' + legacyEdit
     for (const pool of [source, target]) {
       await pool.query(`UPDATE core.submissions SET edit_token_hash = $3, edit_token_expires_at = now() + interval '1 hour'
         WHERE tenant_id = $1 AND id = $2`, [tenant, receipt.submissionId, legacyEditDigest])
     }
-    expect(await (await get(legacyEditPath)).json()).toMatchObject({ values: { request: 'Allowed edited synthetic response' } })
+    expect(await (await openEdit(app, legacyEdit)).json()).toMatchObject({ values: { request: 'Allowed edited synthetic response' } })
     await target.query("UPDATE core.submissions SET edit_token_expires_at = now() - interval '1 minute' WHERE tenant_id = $1 AND id = $2",
       [tenant, receipt.submissionId])
-    expect((await get(legacyEditPath)).status).toBe(401)
+    expect((await openEdit(app, legacyEdit)).status).toBe(401)
     await target.query(`UPDATE core.submissions SET edit_token_hash = $3, edit_token_expires_at = now() + interval '1 hour'
       WHERE tenant_id = $1 AND id = $2`, [tenant, receipt.submissionId, originalEditDigest])
 

@@ -31,12 +31,9 @@ import { hasPublishedTenantScripts, publishedTenantContributions, readPublishedT
 import { createSubmissionEngine } from './submission-engine.js'
 import { createSubmissionValueValidation } from './submission-validation.js'
 
-const path = '/api/public/v1/edit/{editToken}'
-const bearerPath = '/api/public/v1/response-edit'
-const tokenParameter = { in: 'path', name: 'editToken', required: true, schema: v.string() } as const
+const path = '/api/public/v1/response-edit'
 const tokenOwner = v.strictObject({ id: submissionIdSchema, correctionId: submissionCorrectionIdSchema.nullable() })
-const correctionOwner = v.strictObject({ id: submissionIdSchema, correctionId: submissionCorrectionIdSchema, recipient: v.string(),
-  authorizationDigest: v.string().nullable(), canAuthorize: v.boolean() })
+const correctionOwner = v.strictObject({ id: submissionIdSchema, correctionId: submissionCorrectionIdSchema, recipient: v.string() })
 const compoundEditToken = v.string().regex(/^[A-Za-z0-9_-]{43}\.[A-Za-z0-9_-]{43}$/u)
 const tokenResponse = v.strictObject({ ...versionedSubmissionMetadataRow.shape, formId: formIdSchema, workspaceId: v.string(), expiresAt: v.date(),
   correctionNote: v.string().nullable(), correctionFields: v.array(v.string()).nullable(),
@@ -50,8 +47,8 @@ function unavailable(): never {
   throw new WfError('auth.unauthenticated', 'The response editing link is not available')
 }
 
-function editCredential({ params, request }: HttpRequest) {
-  return params.editToken ?? /^Bearer ([^\s,]+)$/iu.exec(request.headers.get('authorization') ?? '')?.[1]
+function editCredential({ request }: HttpRequest) {
+  return /^Bearer ([^\s,]+)$/iu.exec(request.headers.get('authorization') ?? '')?.[1]
 }
 
 type EditProof = EditPlacement & { readonly digest: string } & v.infer<typeof tokenOwner>
@@ -79,11 +76,9 @@ async function resolveProof(tx: SqlExecutor, placement: EditPlacement, digest: s
   return { ...placement, ...tokenOwner.parse(candidates[0]), digest }
 }
 
-async function findCorrection(tx: SqlExecutor, tenantId: string, locatorDigest: string, lock: boolean) {
+async function findCorrection(tx: SqlExecutor, tenantId: string, locatorDigest: string) {
   const [row] = await tx.query(`
-    SELECT s.id, c.id AS "correctionId", s.verified_email_hash AS recipient,
-      c.authorization_digest AS "authorizationDigest",
-      COALESCE(c.authorization_expires_at > clock_timestamp(), false) AS "canAuthorize"
+    SELECT s.id, c.id AS "correctionId", s.verified_email_hash AS recipient
     FROM core.submission_correction_requests c
     JOIN core.submissions s ON s.tenant_id = c.tenant_id AND s.id = c.submission_id
     JOIN core.forms f ON f.tenant_id = s.tenant_id AND f.id = s.form_id AND f.deleted_at IS NULL
@@ -91,7 +86,7 @@ async function findCorrection(tx: SqlExecutor, tenantId: string, locatorDigest: 
     WHERE c.tenant_id = $1 AND c.token_digest = $2 AND c.completed_at IS NULL AND c.expires_at > clock_timestamp()
       AND s.deleted_at IS NULL AND s.anonymized_at IS NULL AND (${hasVerifiedResponseEmail})
       AND (c.workflow_task_id IS NULL OR (f.status <> 'archived' AND ${openCorrectionWorkflowReview}))
-    ${lock ? 'FOR UPDATE OF c' : ''}
+    FOR UPDATE OF c
   `, [tenantId, locatorDigest])
   if (!row) return unavailable()
   return correctionOwner.parse(row)
@@ -155,7 +150,7 @@ function editHeaders(etag: string) {
 }
 
 export function createRespondentEditRoutes(database: DatabasePools, kernel: EditKernel,
-  runtime?: Pick<RuntimeSpa, 'renderEdit' | 'renderCorrectionAccess'>, invokeWorkflow?: (input: InvokeWorkflowStep) => Promise<StepResult | undefined>,
+  runtime?: Pick<RuntimeSpa, 'renderEdit' | 'renderCorrectionReview'>, invokeWorkflow?: (input: InvokeWorkflowStep) => Promise<StepResult | undefined>,
   protection?: ReturnType<typeof createProtectedResponseValues>,
   content?: Pick<TenantContentRouter, 'read' | 'write'>): readonly HttpRoute[] {
   const outbox = kernel.events.outbox
@@ -220,15 +215,15 @@ export function createRespondentEditRoutes(database: DatabasePools, kernel: Edit
       return { ...current, scripts }
     })
   }
-  async function renderEditor(event: HttpRequest, credential?: string) {
+  async function renderEditor(event: HttpRequest, credential: string) {
     const { record, scripts } = await read(event, credential)
     if (!runtime) return renderRuntimeEditUnavailable(event, 503)
     if (hasPublishedTenantScripts(scripts)) event.allowPublishedWasm?.()
     return runtime.renderEdit(event, record.respondent, credential)
   }
-  const legacy: readonly HttpRoute[] = [{
-    path, method: 'get', operationId: 'readRespondentEdit', summary: 'Load a response using its editing link',
-    parameters: [tokenParameter], rateLimit,
+  const editingRoutes: readonly HttpRoute[] = [{
+    path, method: 'get', operationId: 'readRespondentEditWithBearer', summary: 'Load a response using its Bearer credential',
+    rateLimit,
     responses: { 200: { description: 'Original published response context', schema: respondentEditContextSchema, headers: etagHeader },
       401: { description: 'Unavailable response editing link' } },
     async handler(event) {
@@ -242,8 +237,8 @@ export function createRespondentEditRoutes(database: DatabasePools, kernel: Edit
         ...(correction && { correction: { note: correction.note, fieldKeys: [...correction.allowed] } }) }), 200, editHeaders(etag))
     },
   }, jsonBodyRoute({
-    path: '/api/public/v1/edit/{editToken}/authorize', method: 'post', operationId: 'authorizeEmailedCorrection',
-    summary: 'Exchange the emailed response correction proof', parameters: [tokenParameter], rateLimit,
+    path: `${path}/authorize`, method: 'post', operationId: 'authorizeEmailedCorrectionWithBearer',
+    summary: 'Exchange the emailed response correction proof', rateLimit,
     maxBodyBytes: 512, body: v.strictObject({}),
     responses: { 200: { description: 'Short-lived editing credential', schema: v.strictObject({ editToken: compoundEditToken }) },
       401: { description: 'Correction proof unavailable' } },
@@ -252,7 +247,7 @@ export function createRespondentEditRoutes(database: DatabasePools, kernel: Edit
     if (!compound) return unavailable()
     const editToken = locator + '.' + createOpaqueToken()
     await withLocator(locator, event.customDomain?.tenantId, async (tx, _authority, { tenantId }, locatorDigest) => {
-      const current = await findCorrection(tx, tenantId, locatorDigest, true)
+      const current = await findCorrection(tx, tenantId, locatorDigest)
       const [exchanged] = await tx.query(`
         UPDATE core.submission_correction_requests SET authorization_digest = NULL, editor_digest = $4
         WHERE tenant_id = $1 AND id = $2 AND authorization_digest = $3 AND completed_at IS NULL
@@ -263,8 +258,8 @@ export function createRespondentEditRoutes(database: DatabasePools, kernel: Edit
     })
     return jsonResponse({ editToken }, 200, { 'Cache-Control': 'no-store' })
   }), jsonBodyRoute({
-    path: '/api/public/v1/edit/{editToken}/refresh', method: 'post', operationId: 'refreshEmailedCorrection',
-    summary: 'Request another authorization for an open correction', parameters: [tokenParameter],
+    path: `${path}/refresh`, method: 'post', operationId: 'refreshEmailedCorrectionWithBearer',
+    summary: 'Request another authorization for an open correction',
     rateLimit: ({ clientIp }) => ({ namespace: 'correction-recovery-ip', subject: clientIp ?? 'unavailable', limit: 30, windowMs: 3_600_000 }),
     maxBodyBytes: 512, body: v.strictObject({}),
     responses: { 204: { description: 'Recovery request accepted' }, 429: { description: 'Too many recovery requests' } },
@@ -273,7 +268,7 @@ export function createRespondentEditRoutes(database: DatabasePools, kernel: Edit
     const locator = opaqueTokenSchema.safeParse(editCredential(event))
     if (locator.success) {
       await withLocator(locator.data, customDomain?.tenantId, async (tx, _authority, { tenantId }, locatorDigest) => {
-        const { id, correctionId, recipient } = await findCorrection(tx, tenantId, locatorDigest, true)
+        const { id, correctionId, recipient } = await findCorrection(tx, tenantId, locatorDigest)
         const windowMs = 3_600_000
         await consumeRateLimit({ namespace: 'correction-recovery-task', subject: correctionId, limit: 3, windowMs })
         await consumeRateLimit({ namespace: 'correction-recovery-recipient', subject: recipient, limit: 3, windowMs })
@@ -285,8 +280,8 @@ export function createRespondentEditRoutes(database: DatabasePools, kernel: Edit
     }
     return new Response(null, { status: 204, headers: { 'Cache-Control': 'no-store' } })
   }), jsonBodyRoute({
-    path, method: 'put', operationId: 'saveRespondentEdit', summary: 'Save a response using its editing link',
-    parameters: [tokenParameter, ifMatch], rateLimit, maxBodyBytes: maxRespondentSubmissionBytes,
+    path, method: 'put', operationId: 'saveRespondentEditWithBearer', summary: 'Save a response using its Bearer credential',
+    parameters: [ifMatch], rateLimit, maxBodyBytes: maxRespondentSubmissionBytes,
     body: v.strictObject({ values: rawRespondentValuesSchema }),
     responses: { 200: { description: 'Updated response revision', schema: respondentEditSavedSchema, headers: etagHeader },
       401: { description: 'Unavailable response editing link' }, 409: { description: 'Stale response revision' } },
@@ -324,9 +319,9 @@ export function createRespondentEditRoutes(database: DatabasePools, kernel: Edit
     }))
     return jsonResponse(respondentEditSavedSchema.parse({ updatedAt: result.updatedAt }), 200, editHeaders(submissionTag(result)))
   }), jsonBodyRoute({
-    path: '/api/public/v1/edit/{editToken}/options', method: 'post', operationId: 'readRespondentEditOptions',
-    summary: 'Load options for the published field using its editing link',
-    parameters: [tokenParameter, ifMatch], rateLimit: ({ clientIp }) => respondentContributionIpLimit(clientIp),
+    path: `${path}/options`, method: 'post', operationId: 'readRespondentEditOptionsWithBearer',
+    summary: 'Load options for the published field using its Bearer credential',
+    parameters: [ifMatch], rateLimit: ({ clientIp }) => respondentContributionIpLimit(clientIp),
     maxBodyBytes: maxRespondentSubmissionBytes, body: respondentDatasetSchema,
     responses: { 200: { description: 'Options available in the original publication', schema: respondentOptionsSchema },
       401: { description: 'Unavailable response editing link' }, 409: { description: 'Stale response revision' } },
@@ -342,9 +337,9 @@ export function createRespondentEditRoutes(database: DatabasePools, kernel: Edit
     const options = await resolveSubmissionEditOptions(kernel.requests, prepared.options, prepared.actor, signal)
     return jsonResponse(options, 200, { 'Cache-Control': 'no-store' })
   }), jsonBodyRoute({
-    path: '/api/public/v1/edit/{editToken}/remote-validate', method: 'post', operationId: 'validateRespondentEditField',
-    summary: 'Run the published field validation using its editing link',
-    parameters: [tokenParameter, ifMatch], rateLimit: ({ clientIp }) => respondentContributionIpLimit(clientIp),
+    path: `${path}/remote-validate`, method: 'post', operationId: 'validateRespondentEditFieldWithBearer',
+    summary: 'Run the published field validation using its Bearer credential',
+    parameters: [ifMatch], rateLimit: ({ clientIp }) => respondentContributionIpLimit(clientIp),
     maxBodyBytes: maxRespondentSubmissionBytes, body: respondentEditRemoteValidationSchema,
     responses: { 200: { description: 'Remote validation result', schema: completedRemoteValidationSchema },
       401: { description: 'Unavailable response editing link' }, 404: { description: 'No matching active rule in the original publication' },
@@ -376,46 +371,15 @@ export function createRespondentEditRoutes(database: DatabasePools, kernel: Edit
     const result = await kernel.requests.run({ ...kernel.requests.require(), tenantId, actor, locale },
       () => executeRemoteValidator(definition, input.data, { tenantId, locale }, request.signal))
     return jsonResponse(result, 200, { 'Cache-Control': 'no-store' })
-  }), {
-    path: '/e/{editToken}', method: 'get', operationId: 'openRespondentEditPage', summary: 'Open the published response editor',
-    scriptPolicy: 'published-form',
-    parameters: [tokenParameter], rateLimit,
-    responses: { 200: { description: 'Response editing page' }, 400: invalidFormResponse, 404: { description: 'Response editing link unavailable' },
-      503: { description: 'Respondent application unavailable' } },
-    async handler(event) {
-      try {
-        return await renderEditor(event)
-      } catch (error) {
-        if (!(error instanceof WfError) || error.code !== 'auth.unauthenticated') throw error
-        try {
-          const { token, locator, compound } = editTokenParts(event.params.editToken)
-          const canAuthorize = await withLocator(locator, event.customDomain?.tenantId,
-            async (tx, _authority, { tenantId }, digest) => {
-              const correction = await findCorrection(tx, tenantId, digest, false)
-              return compound && correction.canAuthorize && correction.authorizationDigest === digestOpaqueToken(token)
-            })
-          return runtime ? runtime.renderCorrectionAccess(event, canAuthorize) : renderRuntimeEditUnavailable(event, 503)
-        } catch (recoveryError) {
-          if (recoveryError instanceof WfError && recoveryError.code === 'auth.unauthenticated') return renderRuntimeEditUnavailable(event, 404)
-          throw recoveryError
-        }
-      }
-    },
-  }]
-  const bearerRoutes = legacy.filter(route => route.path.startsWith(path)).map((route): HttpRoute => ({
-    ...route,
-    path: `${bearerPath}${route.path.slice(path.length)}`,
-    operationId: `${route.operationId}WithBearer`,
-    parameters: route.parameters?.filter(parameter => parameter.in !== 'path') ?? [],
-  }))
+  })]
   return [{
     path: '/e/review', method: 'get', operationId: 'openCorrectionReviewPage', summary: 'Open the response correction review page',
     responses: { 200: { description: 'Response correction review page' }, 503: { description: 'Respondent application unavailable' } },
-    handler: event => runtime ? runtime.renderCorrectionAccess(event, true) : renderRuntimeEditUnavailable(event, 503),
+    handler: event => runtime ? runtime.renderCorrectionReview(event) : renderRuntimeEditUnavailable(event, 503),
   }, {
     path: '/e/editor', method: 'post', operationId: 'openRespondentEditDocument', summary: 'Open the authorized response editor document',
     scriptPolicy: 'published-form', rateLimit,
-    responses: { 200: { description: 'Response editing page' }, 404: { description: 'Response editing link unavailable' },
+    responses: { 200: { description: 'Response editing page' }, 400: invalidFormResponse, 404: { description: 'Response editing link unavailable' },
       503: { description: 'Respondent application unavailable' } },
     async handler(event) {
       const proof = await readSameOriginFormProof(event)
@@ -427,5 +391,5 @@ export function createRespondentEditRoutes(database: DatabasePools, kernel: Edit
         throw error
       }
     },
-  }, ...bearerRoutes, ...legacy]
+  }, ...editingRoutes]
 }

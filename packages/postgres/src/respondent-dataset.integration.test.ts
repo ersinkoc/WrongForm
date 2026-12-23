@@ -189,11 +189,11 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('searches and saves res
       }))
       const search = (body: object) => send('POST', '/edit-options', body)
       const input = { path: ['city'], q: 'sample', values: {} }
-      const publicEdit = 'https://forms.example.test/api/public/v1/edit/' + token
-      const publicOptions = (body: object, revision = tag, path = publicEdit) => app.fetch(new Request(path + '/options', {
-        method: 'POST', headers: { 'content-type': 'application/json', 'if-match': revision }, body: JSON.stringify(body),
+      const publicEdit = 'https://forms.example.test/api/public/v1/response-edit'
+      const publicOptions = (body: object, revision = tag, credential = token) => app.fetch(new Request(publicEdit + '/options', {
+        method: 'POST', headers: { authorization: 'Bearer ' + credential, 'content-type': 'application/json', 'if-match': revision }, body: JSON.stringify(body),
       }))
-      expect((await publicOptions(input, tag, publicEdit.replace(token, createOpaqueToken()))).status).toBe(401)
+      expect((await publicOptions(input, tag, createOpaqueToken())).status).toBe(401)
       const choices = await publicOptions(input)
       expect(choices.status).toBe(200)
       expect(await choices.json()).toEqual([{ value: '6', label: { tr: 'Ankara' } }, { value: '1e+21', label: { tr: 'Sample' } }])
@@ -209,7 +209,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('searches and saves res
       expect((await publicOptions(input)).status).toBe(409)
       const latestRevision = (await read()).headers.get('etag') ?? expect.unreachable('Missing updated revision')
       const updated = await app.fetch(new Request(publicEdit, {
-        method: 'PUT', headers: { 'content-type': 'application/json', 'if-match': latestRevision },
+        method: 'PUT', headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json', 'if-match': latestRevision },
         body: JSON.stringify({ values: { city: '6' } }),
       }))
       expect(updated.status).toBe(200)

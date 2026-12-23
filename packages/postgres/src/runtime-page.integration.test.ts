@@ -201,7 +201,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each(['single', 'wizard
       const app = createHttpApp({
         version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
         security: { requests: kernel.requests }, rateLimiter: createRateLimiter(database, { secret: Buffer.alloc(32, 128) }),
-        routes: [shared.route, observedPluginAssets, runtime.route, ...runtime.actionRoutes, ...runtime.trackingRoutes,
+        routes: [shared.route, observedPluginAssets, runtime.route, runtime.actionRoute, runtime.trackingRoute,
           ...createRuntimeLinkRoutes({ database, requests: kernel.requests, runtime }),
           ...createFileAccessRoutes({ database, kernel, storage, masterKey, publicUrl: 'http://127.0.0.1' }),
           createRespondentMediaRoute({ database, kernel, storage, masterKey, publicUrl: 'http://127.0.0.1' }),
@@ -555,17 +555,14 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each(['single', 'wizard
             expect(malformed.headers()['set-cookie']).toBeUndefined()
           }
           const sample = createOpaqueToken()
-          for (const [path, title] of [
-            ['/a/review', 'Review request'], ['/a/' + sample, 'Review request'],
-            ['/s/status', 'Track response'], ['/s/' + sample, 'Track response'],
-          ] as const) {
+          for (const path of ['/a/', '/s/', '/r/', '/e/']) expect((await page.request.get(origin + path + sample)).status()).toBe(404)
+          for (const [path, title] of [['/a/review', 'Review request'], ['/s/status', 'Track response']] as const) {
             const shell = await page.request.get(origin + path)
             expect(shell.status()).toBe(200)
             expect(shell.headers()['cache-control']).toBe('no-store')
             expect(shell.headers()['referrer-policy']).toBe('no-referrer')
             const body = await shell.text()
             expect(body).toContain(title)
-            expect(body).not.toContain(sample)
           }
           const missingResume = await page.request.get(origin + '/r')
           expect(missingResume.status()).toBe(404)
@@ -579,9 +576,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each(['single', 'wizard
           expect(head.status()).toBe(200)
           expect(head.headers()['referrer-policy']).toBe('no-referrer')
           expect(head.headers()['content-security-policy']).not.toContain("'wasm-unsafe-eval'")
-          const legacyResume = await page.request.get(origin + '/r/' + proof)
-          expect(legacyResume.status()).toBe(200)
-          expect(legacyResume.headers()['content-security-policy']).toContain("'wasm-unsafe-eval'")
+          expect((await page.request.get(origin + '/r/' + proof)).status()).toBe(404)
           const runtimeAsset = /\/_plugins\/core-fields\/[^/]+\/runtime\.js\?v=[A-Za-z0-9_-]{43}$/u
           const resumed = await browser.newPage({ locale: 'tr-TR', viewport: { width: 390, height: 844 } })
           try {
@@ -661,7 +656,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each(['single', 'wizard
           const editor = await browser.newPage({ locale: 'tr-TR', viewport: { width: 390, height: 844 } })
           try {
             editor.on('pageerror', failure => errors.push(failure.message))
-            const editDocument = await editor.request.get(origin + '/e/' + token)
+            const editDocument = await editor.request.post(origin + '/e/editor', { headers: { Origin: origin }, form: { proof: token } })
             expect(editDocument.status()).toBe(200)
             expect(editDocument.headers()['content-security-policy']).toContain("'wasm-unsafe-eval'")
             expect(await editDocument.text()).not.toContain(pinnedSource)
@@ -726,8 +721,9 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each(['single', 'wizard
               VALUES ($1,$2,$3,'Teslimat notunu güncelleyin.',ARRAY['notes'],$4,now(),now() + interval '7 days',
                 $5,$6,now() + interval '10 minutes')`,
             [correctionId, tenantId, editId, digestOpaqueToken(correctionToken), correctionNonce, digestOpaqueToken(authorization)])
-            await editor.goto(origin + '/e/' + correctionToken)
+            await editor.goto(origin + '/e/review#' + correctionToken)
             await browserExpect(editor.getByRole('button', { name: 'Yeni bağlantı gönder' })).toBeVisible()
+            await editor.goto('about:blank')
             const review = await editor.goto(origin + '/e/review#' + authorization)
             expect(review?.url()).toBe(origin + '/e/review')
             expect(review?.headers()['content-security-policy']).not.toContain("'wasm-unsafe-eval'")
@@ -786,7 +782,8 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each(['single', 'wizard
             const [completed] = await pool.query(`SELECT completed_at FROM core.submission_correction_requests WHERE tenant_id = $1 AND id = $2`,
             [tenantId, correctionId])
             expect(completed?.completed_at).toBeInstanceOf(Date)
-            expect((await editor.goto(origin + '/e/' + correctionToken))?.status()).toBe(404)
+            const consumed = await editor.request.post(origin + '/e/editor', { headers: { Origin: origin }, form: { proof: editorProof ?? '' } })
+            expect(consumed.status()).toBe(404)
           } finally { await editor.close() }
         }
         expect(errors).toEqual([])

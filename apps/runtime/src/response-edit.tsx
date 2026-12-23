@@ -12,10 +12,6 @@ import { createRuntimeTranslation } from './runtime-messages.js'
 
 const uploads: FormViewProps['uploads'] = { async upload() { throw new Error('Submitted attachments are read only') } }
 
-export function readResponseEditToken(path: string) {
-  return /^\/e\/([A-Za-z0-9_-]{43}(?:\.[A-Za-z0-9_-]{43})?)$/u.exec(path)?.[1]
-}
-
 const client = createRespondentClient()
 
 export async function beginResponseEdit(token: string) {
@@ -44,13 +40,13 @@ type Start = ReturnType<typeof beginResponseEdit>
 const shellClass = 'mx-auto box-border grid min-h-dvh w-full max-w-3xl content-start gap-5 px-4 py-8 sm:px-8 sm:py-12'
 const cardClass = 'grid min-w-0 gap-4 rounded-2xl border border-(--wf-color-border) bg-(--wf-color-surface) p-5 shadow-sm sm:p-8'
 
-export function ResponseCorrectionAccess({ token, mode }: { readonly token: string; readonly mode: string }) {
+export function ResponseCorrectionAccess({ token }: { readonly token: string }) {
   const [state, setState] = useState<'pending' | 'sent' | 'failed'>()
-  const [recover, setRecover] = useState(mode !== 'authorize' || !token.includes('.'))
+  const [recover, setRecover] = useState(!token.includes('.'))
   const navigation = useRef<HTMLFormElement>(null)
   const active = useRef<AbortController | null>(null)
   useEffect(() => () => { active.current?.abort(); active.current = null }, [token])
-  const locator = readResponseEditToken('/e/' + token)?.split('.', 1)[0]
+  const locator = /^([A-Za-z0-9_-]{43})(?:\.[A-Za-z0-9_-]{43})?$/u.exec(token)?.[1]
   const tr = document.documentElement.lang === 'tr'
   const title = tr ? 'Yanıtınızı düzeltin' : 'Correct your response'
   const action = recover ? (tr ? 'Yeni bağlantı gönder' : 'Send new link') : (tr ? 'Düzenleyiciyi aç' : 'Open editor')

@@ -1,7 +1,7 @@
 import { createRespondentClient, localeDirection, WrongformApiError } from '@wrongform/sdk/respondent'
 import type { RespondentLocator, StartRespondentInput } from '@wrongform/sdk'
 import { Button, DirectionProvider, Select } from '@wrongform/ui'
-import { Suspense, use, useLayoutEffect, useRef, useState } from 'react'
+import { use, useLayoutEffect, useRef, useState } from 'react'
 import { isCurrentReviewProof } from './link-page.js'
 import { applyPublishedLocale, applyVerifiedField, loadPublishedForm, PublishedFields } from './published-form.js'
 import type { PublishedForm } from './published-form.js'
@@ -110,8 +110,8 @@ export async function beginForm(location: URL): Promise<RuntimeState> {
   }
 }
 
-export function readResumeToken(path: string): string | undefined {
-  return /^\/r\/([A-Za-z0-9_-]{43}(?:\.[A-Za-z0-9_-]{43})?)$/u.exec(path)?.[1]
+export function isResumeProof(token: string): boolean {
+  return /^[A-Za-z0-9_-]{43}\.[A-Za-z0-9_-]{43}$/u.test(token)
 }
 
 export async function beginResumeForm(token: string): Promise<RuntimeState> {
@@ -130,8 +130,7 @@ export async function beginResumeForm(token: string): Promise<RuntimeState> {
   }
 }
 
-export function ResumeForm({ token, mode }: { readonly token: string; readonly mode: 'review' | 'legacy' | 'recover' }) {
-  const [started, setStarted] = useState<Promise<RuntimeState>>()
+export function ResumeForm({ token, mode }: { readonly token: string; readonly mode: 'review' | 'recover' }) {
   const [recovery, setRecovery] = useState<'pending' | 'sent' | 'failed'>()
   const copy = messages()
   const recover = mode === 'recover'
@@ -145,7 +144,6 @@ export function ResumeForm({ token, mode }: { readonly token: string; readonly m
       setRecovery('sent')
     } catch { setRecovery('failed') }
   }
-  if (started) return <Suspense fallback={<OpeningForm />}><SessionShell started={started} /></Suspense>
   return <main className="mx-auto grid min-h-dvh max-w-lg content-center px-4 py-8 sm:px-8">
     <div className="grid gap-4 rounded-2xl border border-(--wf-color-border) bg-(--wf-color-surface) p-5 shadow-sm sm:p-8">
       <h1 className="m-0 text-2xl font-semibold tracking-tight sm:text-3xl">{recover ? copy.recoveryTitle : copy.resumeTitle}</h1>
@@ -160,9 +158,6 @@ export function ResumeForm({ token, mode }: { readonly token: string; readonly m
         <input type="hidden" name="proof" value={token} />
         <Button type="submit">{copy.resumeAction}</Button>
       </form>}
-      {token && mode === 'legacy' && <Button className="justify-self-start" onClick={() => { setStarted(beginResumeForm(token)) }}>
-        {copy.resumeAction}
-      </Button>}
     </div>
   </main>
 }

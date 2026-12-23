@@ -149,8 +149,6 @@ async function fixture(pool: Parameters<typeof seedRealtimeForm>[0], count: numb
         guard: input => input.honeypotEnabled && input.honeypotValue ? 'reject' : 'allow',
         rejectedSpam, failureLogger: { warn: warnDiscard }, protection }),
       createWorkflowTrackingRoute(database, masterKey),
-      createWorkflowTrackingRoute(database, masterKey, undefined, 'header'),
-      createWorkflowTrackingRecoveryRoute({ database, kernel, masterKey, transport: 'header' }),
       createWorkflowTrackingRecoveryRoute({ database, kernel, masterKey }), createRespondentDraftRoute({ database, requests: kernel.requests }),
       ...(tenantValidator !== undefined ? createRespondentEditRoutes(database, activeKernel, undefined, undefined, protection) : []),
       ...(receiptStorage ? createRespondentReceiptDocumentRoutes({ database, requests: kernel.requests, masterKey, publicUrl: publicUrl.href, storage: receiptStorage }) : [])],
@@ -344,19 +342,20 @@ runInPostgres('validates submit and edit with the published organization validat
       const accepted = await send(requestBody({ answer_0: 'Allowed original' }, []))
       expect(accepted.status).toBe(200)
       const { editToken } = receipt.parse(await accepted.json())
-      const url = new URL('/api/public/v1/edit/' + (editToken ?? expect.unreachable('Expected edit token')), publicUrl)
-      const opened = await app.fetch(new Request(url))
+      const url = new URL('/api/public/v1/response-edit', publicUrl)
+      const authorization = 'Bearer ' + (editToken ?? expect.unreachable('Expected edit token'))
+      const opened = await app.fetch(new Request(url, { headers: { authorization } }))
       expect(opened.status).toBe(200)
       expect(opened.headers.get('cache-control')).toBe('no-store')
       expect(await opened.json()).toMatchObject({
         tenantValidatorScripts: [{ name: 'eligibility', source: 'export default ({ value, params }) => value.startsWith(params.prefix)' }],
       })
-      const unauthorized = await app.fetch(new Request(new URL('/api/public/v1/edit/' + 'a'.repeat(43), publicUrl)))
+      const unauthorized = await app.fetch(new Request(url, { headers: { authorization: 'Bearer ' + 'a'.repeat(43) } }))
       expect(unauthorized.status).toBe(401)
       expect(await unauthorized.text()).not.toContain('tenantValidatorScripts')
       const revision = opened.headers.get('etag') ?? expect.unreachable('Expected edit revision')
       const save = (answer: string) => app.fetch(new Request(url, {
-        method: 'PUT', headers: { 'content-type': 'application/json', 'if-match': revision },
+        method: 'PUT', headers: { authorization, 'content-type': 'application/json', 'if-match': revision },
         body: JSON.stringify({ values: { answer_0: answer } }),
       }))
       expect((await save('Private rejected edit')).status).toBe(422)
@@ -762,7 +761,7 @@ runInPostgres('sends a private receipt PDF once after rendering and sends a plai
       const trackingStatus = async (value: string) => (await app.fetch(new Request(statusUrl, { headers: bearer(value) }))).status
       expect(await trackingStatus(accepted.trackingToken)).toBe(200)
       expect(await trackingStatus(emailTrackingToken)).toBe(200)
-      expect((await app.fetch(new Request(new URL('/api/public/v1/tracking/' + emailTrackingToken, publicUrl)))).status).toBe(200)
+      expect((await app.fetch(new Request(new URL('/api/public/v1/tracking/' + emailTrackingToken, publicUrl)))).status).toBe(404)
       expect((await app.fetch(new Request(new URL('?token=' + emailTrackingToken, statusUrl)))).status).toBe(404)
       expect(await trackingStatus(locator)).toBe(404)
       const expired = createTrackingAuthorization(masterKey).email(locator, new Date(Date.now() - 11 * 60_000))
@@ -946,10 +945,11 @@ runInPostgres('issues opt-in tracking on the receipt without storing the raw pub
       const stored = await pool.query("SELECT response FROM core.tenant_creation_requests WHERE tenant_id = $1 AND response ->> 'submissionId' = $2", [tenantId, tracked.submissionId])
       expect(stored[0]?.response).toMatchObject({ tracked: true })
       expect(JSON.stringify(stored)).not.toContain(token)
-      const track = () => app.fetch(new Request(new URL('/api/public/v1/tracking/' + token, publicUrl)))
+      const track = (credential = token) => app.fetch(new Request(new URL('/api/public/v1/response-status', publicUrl),
+        { headers: { Authorization: 'Bearer ' + credential } }))
       const opened = await track()
       expect(opened.status).toBe(200)
-      expect((await app.fetch(new Request(new URL('/api/public/v1/tracking/' + locator, publicUrl)))).status).toBe(200)
+      expect((await track(locator)).status).toBe(200)
       expect(opened.headers.get('cache-control')).toBe('no-store')
       expect(await opened.json()).toEqual({ number: 2, status: expect.objectContaining({ en: 'New' }), submittedAt: expect.any(String) })
       const at = '2026-03-16T12:15:00Z'

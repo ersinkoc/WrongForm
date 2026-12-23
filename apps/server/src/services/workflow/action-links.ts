@@ -18,9 +18,7 @@ import { currentWorkflowRun, resultAlreadyQueued } from './runtime.js'
 import type { InvokeWorkflowStep } from './runtime.js'
 import { taskSettings, workflowTaskRecord } from './tasks.js'
 
-const path = '/api/public/v1/actions/{token}'
-const bearerPath = '/api/public/v1/workflow-action'
-const parameters = [{ in: 'path', name: 'token', required: true, schema: v.string() }] as const
+const path = '/api/public/v1/workflow-action'
 const headers = { 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer', 'X-Robots-Tag': 'noindex, nofollow' } as const
 const rateLimit: NonNullable<HttpRoute['rateLimit']> = ({ clientIp }) => ({
   namespace: 'workflow-action-ip', subject: clientIp ?? 'unavailable', limit: 90, windowMs: 60_000,
@@ -49,9 +47,9 @@ function requestProof(masterKey: InstallationKeySource) {
 
 type ActionOwner = v.infer<typeof owner> & { readonly digest: string }
 
-async function locate(database: Pick<DatabasePools, 'withPlatform'>, { params, request, customDomain }: HttpRequest,
+async function locate(database: Pick<DatabasePools, 'withPlatform'>, { request, customDomain }: HttpRequest,
   routed: boolean, mode: 'approve' | 'recover') {
-  const token = params.token ?? /^Bearer ([^\s,]+)$/iu.exec(request.headers.get('authorization') ?? '')?.[1]
+  const token = /^Bearer ([^\s,]+)$/iu.exec(request.headers.get('authorization') ?? '')?.[1]
   if (typeof token !== 'string') throw unavailable()
   const parts = token.split('.')
   const locator = opaqueTokenSchema.safeParse(parts[0])
@@ -134,8 +132,8 @@ export function createWorkflowActionRoutes(database: Pick<DatabasePools, 'withTe
     return content ? content[kind](tenantId, authority, run) : run(authority)
   }
   const read: HttpRoute = {
-    path, method: 'get', operationId: 'readWorkflowAction', summary: 'Load an external approval decision',
-    parameters, rateLimit, responses: { 200: { description: 'Approval context', schema: workflowActionContextSchema }, 404: { description: 'Approval link unavailable' } },
+    path, method: 'get', operationId: 'readWorkflowActionWithBearer', summary: 'Load an external approval using its Bearer authorization',
+    rateLimit, responses: { 200: { description: 'Approval context', schema: workflowActionContextSchema }, 404: { description: 'Approval link unavailable' } },
     async handler(event) {
       const placement = await locate(database, event, content !== undefined, 'approve')
       const { tenantId, digest } = placement
@@ -150,8 +148,8 @@ export function createWorkflowActionRoutes(database: Pick<DatabasePools, 'withTe
     },
   }
   const submit = jsonBodyRoute({
-    path, method: 'post', operationId: 'submitWorkflowAction', summary: 'Complete an external approval using its private link',
-    parameters, rateLimit, body: workflowActionInputSchema, maxBodyBytes: 16_384,
+    path, method: 'post', operationId: 'submitWorkflowActionWithBearer', summary: 'Complete an external approval using its Bearer authorization',
+    rateLimit, body: workflowActionInputSchema, maxBodyBytes: 16_384,
     responses: { 204: { description: 'Approval decision saved' }, 404: { description: 'Approval link unavailable' } },
   }, async (event, input) => {
     const { request } = event
@@ -211,9 +209,9 @@ export function createWorkflowActionRoutes(database: Pick<DatabasePools, 'withTe
     return new Response(null, { status: 204, headers })
   })
   const refresh = jsonBodyRoute({
-    path: '/api/public/v1/actions/{token}/refresh', method: 'post', operationId: 'refreshWorkflowAction',
-    summary: 'Request another authorization for an external approval',
-    parameters, maxBodyBytes: 512, body: v.strictObject({}),
+    path: `${path}/refresh`, method: 'post', operationId: 'refreshWorkflowActionWithBearer',
+    summary: 'Request another authorization using the approval locator as a Bearer credential',
+    maxBodyBytes: 512, body: v.strictObject({}),
     rateLimit: ({ clientIp }) => ({ namespace: 'workflow-action-recovery-ip', subject: clientIp ?? 'unavailable', limit: 30, windowMs: 3_600_000 }),
     responses: { 204: { description: 'Recovery request accepted' }, 429: { description: 'Too many recovery requests' } },
   }, async event => {
@@ -236,10 +234,5 @@ export function createWorkflowActionRoutes(database: Pick<DatabasePools, 'withTe
     }
     return new Response(null, { status: 204, headers })
   })
-  return [
-    { ...read, path: bearerPath, parameters: [], operationId: 'readWorkflowActionWithBearer', summary: 'Load an external approval using its Bearer authorization' },
-    { ...submit, path: bearerPath, parameters: [], operationId: 'submitWorkflowActionWithBearer', summary: 'Complete an external approval using its Bearer authorization' },
-    { ...refresh, path: `${bearerPath}/refresh`, parameters: [], operationId: 'refreshWorkflowActionWithBearer', summary: 'Request another authorization using the approval locator as a Bearer credential' },
-    read, submit, refresh,
-  ]
+  return [read, submit, refresh]
 }

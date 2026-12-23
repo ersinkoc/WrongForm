@@ -126,8 +126,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('confirms independent e
           const memberLink = sent.find(delivery => delivery.to.startsWith('Person'))?.link ?? expect.unreachable('Expected a member link')
           const adminLink = sent.find(delivery => delivery.to.startsWith('admin'))?.link ?? expect.unreachable('Expected an admin link')
           const otherLink = sent.find(delivery => delivery.to === otherEmail)?.link ?? expect.unreachable('Expected the other member link')
-          const legacyToken = otherLink.hash.slice(1)
-          const legacyPath = requestPath + '/' + legacyToken
+          const otherToken = otherLink.hash.slice(1)
           const token = memberLink.hash.slice(1)
           expect(memberLink.search).toBe('')
           expect(memberLink.hash).not.toContain('north')
@@ -187,12 +186,12 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('confirms independent e
             expect((await switchTo(tenantId)).status()).toBe(204)
             expect(await (await profile()).json()).toMatchObject({ user: { id: userId }, activeTenantId: tenantId, memberships: [{ tenantId }] })
           }
-          const legacyPreview = await fetch(origin + legacyPath)
-          expect(legacyPreview.status).toBe(200)
-          const legacyProof = /name="proof" value="([A-Za-z0-9+/=]+)"/u.exec(await legacyPreview.text())?.[1]
-          const legacyConfirmation = prepareConfirmation(legacyProof, legacyPreview.headers.getSetCookie())
-          expect((await confirm(legacyToken, memberConfirmation, true)).status).toBe(403)
-          expect((await confirm(token, legacyConfirmation)).status).toBe(403)
+          for (const method of ['GET', 'POST']) {
+            expect((await fetch(origin + requestPath + '/' + otherToken, { method })).status).toBe(404)
+          }
+          const otherConfirmation = await confirmationFor(otherToken)
+          expect((await confirm(otherToken, memberConfirmation)).status).toBe(403)
+          expect((await confirm(token, otherConfirmation)).status).toBe(403)
           expect(await pool.query('SELECT count(*)::int AS count FROM core.sessions WHERE user_id = ANY($1::text[])', [[regular, other]]))
             .toEqual([{ count: 0 }])
 
@@ -200,8 +199,8 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('confirms independent e
           try {
             const page = await browser.newPage({ locale: 'tr-TR' })
             const second = await browser.newPage({ locale: 'en-US' })
-            const legacy = await second.goto(origin + legacyPath)
-            expect(legacy?.status()).toBe(200)
+            const otherReview = await second.goto(origin + otherLink.pathname + otherLink.hash)
+            expect(otherReview?.status()).toBe(200)
             expect((await second.request.get(origin + '/api/v1/me')).status()).toBe(401)
             let releaseFirst!: () => void
             let releaseLatest!: () => void
@@ -253,9 +252,9 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('confirms independent e
             expect(await page.locator('body').innerText()).toContain(regular)
             await selectOrganization(page, regular, ownTenant, otherTenant)
             expect((await second.request.get(origin + '/api/v1/me')).status()).toBe(401)
-            const legacyRedeemed = second.waitForResponse(item => item.url() === origin + legacyPath && item.request().method() === 'POST')
+            const otherRedeemed = second.waitForResponse(item => item.url() === origin + requestPath + '/confirm')
             await second.getByRole('button', { name: 'Sign in', exact: true }).click()
-            expect((await legacyRedeemed).status()).toBe(303)
+            expect((await otherRedeemed).status()).toBe(303)
             await second.waitForURL(origin + '/admin/')
             await selectOrganization(second, other, otherTenant, ownTenant)
             expect(await (await page.request.get(origin + '/api/v1/me')).json()).toMatchObject({
@@ -263,17 +262,17 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('confirms independent e
             })
           } finally { await browser.close() }
 
-          function confirm(credential: string, confirmation: ReturnType<typeof prepareConfirmation>, legacy = false, source = origin) {
+          function confirm(credential: string, confirmation: ReturnType<typeof prepareConfirmation>, source = origin) {
             const body = new URLSearchParams(confirmation.body)
-            if (!legacy) body.set('token', credential)
-            return fetch(origin + requestPath + (legacy ? '/' + credential : '/confirm'), {
+            body.set('token', credential)
+            return fetch(origin + requestPath + '/confirm', {
               method: 'POST', headers: { Origin: source, cookie: confirmation.cookie }, body, redirect: 'manual',
             })
           }
           expect((await confirm(token, memberConfirmation)).status).toBe(401)
           expect((await confirm(adminToken, memberConfirmation)).status).toBe(403)
           const confirmation = await confirmationFor(adminToken)
-          expect((await confirm(adminToken, confirmation, false, 'https://other.example.test')).status).toBe(403)
+          expect((await confirm(adminToken, confirmation, 'https://other.example.test')).status).toBe(403)
           const attempts = await Promise.all([confirm(adminToken, confirmation), confirm(adminToken, confirmation)])
           expect(attempts.map(attempt => attempt.status).sort()).toEqual([303, 401])
           const admitted = attempts.find(attempt => attempt.status === 303) ?? expect.unreachable('Expected a single session')
@@ -291,21 +290,19 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('confirms independent e
             ?? expect.unreachable('Expected another member link')
           const unusedToken = unusedLink.hash.slice(1)
           const unusedHash = createHash('sha256').update(unusedToken).digest('hex')
-          const unusedPage = await fetch(origin + requestPath + '/' + unusedToken)
-          const nonce = /name="proof" value="([A-Za-z0-9+/=]+)"/u.exec(await unusedPage.text())?.[1]
-          const unusedConfirmation = prepareConfirmation(nonce, unusedPage.headers.getSetCookie())
-          const confirmLegacy = () => confirm(unusedToken, unusedConfirmation, true)
+          const unusedConfirmation = await confirmationFor(unusedToken)
+          const confirmUnused = () => confirm(unusedToken, unusedConfirmation)
           await pool.query(`ALTER TABLE core.audit_log ADD CONSTRAINT audit_fixture_failure CHECK (action <> 'auth.login.accepted') NOT VALID`)
-          expect((await confirmLegacy()).status).toBe(500)
+          expect((await confirmUnused()).status).toBe(500)
           expect(await pool.query('SELECT count(*)::int AS count FROM core.sessions WHERE user_id = $1', [regular])).toEqual([{ count: 1 }])
           expect(await pool.query('SELECT consumed_at FROM core.magic_login_tokens WHERE token_hash = $1', [unusedHash]))
             .toEqual([{ consumed_at: null }])
           await pool.query('ALTER TABLE core.audit_log DROP CONSTRAINT audit_fixture_failure')
           await pool.query(`UPDATE core.users SET status = 'disabled' WHERE id = $1`, [regular])
-          expect((await confirmLegacy()).status).toBe(401)
+          expect((await confirmUnused()).status).toBe(401)
           await pool.query(`UPDATE core.users SET status = 'active' WHERE id = $1`, [regular])
           await pool.query(`UPDATE core.magic_login_tokens SET expires_at = clock_timestamp() - interval '1 second' WHERE token_hash = $1`, [unusedHash])
-          expect((await confirmLegacy()).status).toBe(401)
+          expect((await confirmUnused()).status).toBe(401)
           expect(await pool.query('SELECT consumed_at FROM core.magic_login_tokens WHERE token_hash = $1', [unusedHash]))
             .toEqual([{ consumed_at: null }])
           const audit = await pool.query('SELECT seq::int, actor, action, data FROM core.audit_log ORDER BY seq')
@@ -331,18 +328,18 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('confirms independent e
             SET issued_at = clock_timestamp() - interval '11 minutes', expires_at = clock_timestamp() + interval '4 minutes'
             WHERE token_hash = $1
           `, [unusedHash])
-          expect((await confirmLegacy()).status).toBe(401)
+          expect((await confirmUnused()).status).toBe(401)
 
           // Pre-migration links have the original deadline and no issuance stamp.
           await pool.query('UPDATE core.magic_login_tokens SET issued_at = NULL WHERE token_hash = $1', [unusedHash])
-          expect((await confirmLegacy()).status).toBe(401)
+          expect((await confirmUnused()).status).toBe(401)
           expect(await pool.query('SELECT consumed_at FROM core.magic_login_tokens WHERE token_hash = $1', [unusedHash]))
             .toEqual([{ consumed_at: null }])
           expect(await pool.query('SELECT count(*)::int AS count FROM core.sessions WHERE user_id = $1', [regular])).toEqual([{ count: 1 }])
 
           await pool.query(`UPDATE core.magic_login_tokens SET expires_at = clock_timestamp() + interval '6 minutes' WHERE token_hash = $1`, [unusedHash])
-          expect((await confirmLegacy()).status).toBe(303)
-          expect((await confirmLegacy()).status).toBe(401)
+          expect((await confirmUnused()).status).toBe(303)
+          expect((await confirmUnused()).status).toBe(401)
         } finally { await server.stop() }
       } finally { await queue.close() }
     })

@@ -21,14 +21,14 @@ type OpenLink = Extract<AccessLinkResolution, { kind: 'open' }>
 export interface RuntimeSpa {
   readonly route: HttpRoute
   readonly verificationRoute: HttpRoute
-  readonly trackingRoutes: readonly HttpRoute[]
-  readonly actionRoutes: readonly HttpRoute[]
+  readonly trackingRoute: HttpRoute
+  readonly actionRoute: HttpRoute
   render(request: HttpRequest, link: OpenLink, embedParent?: string): Promise<Response>
-  renderResume(request: HttpRequest, respondent: PreparedRespondent, resumeProof?: string): Promise<Response>
+  renderResume(request: HttpRequest, respondent: PreparedRespondent, resumeProof: string): Promise<Response>
   renderResumeReview(request: HttpRequest): Promise<Response>
-  renderResumeRecovery(request: HttpRequest, locator?: string): Promise<Response>
-  renderCorrectionAccess(request: HttpRequest, canAuthorize: boolean): Promise<Response>
-  renderEdit(request: HttpRequest, respondent: PreparedRespondent, editorProof?: string): Promise<Response>
+  renderResumeRecovery(request: HttpRequest, locator: string): Promise<Response>
+  renderCorrectionReview(request: HttpRequest): Promise<Response>
+  renderEdit(request: HttpRequest, respondent: PreparedRespondent, editorProof: string): Promise<Response>
 }
 
 export async function loadRuntimeSpa(directory: string, plugins: Pick<PluginAssets, 'importMap'>): Promise<RuntimeSpa> {
@@ -98,8 +98,7 @@ export async function loadRuntimeSpa(directory: string, plugins: Pick<PluginAsse
       } })
     }
     const trackingRoute: HttpRoute = {
-      path: '/s/{token}', method: 'get', operationId: 'openWorkflowTracking', summary: 'Open the response tracking page',
-      parameters: [{ in: 'path', name: 'token', required: true, schema: v.string() }],
+      path: '/s/status', method: 'get', operationId: 'openResponseStatus', summary: 'Open the response tracking page',
       responses: { 200: { description: 'Response tracking application' } },
       async handler(event) {
         const response = await renderStandalone(event, { en: 'Track response', tr: 'Yanıtı takip et' })
@@ -108,8 +107,7 @@ export async function loadRuntimeSpa(directory: string, plugins: Pick<PluginAsse
       },
     }
     const actionRoute: HttpRoute = {
-      path: '/a/{token}', method: 'get', operationId: 'openWorkflowAction', summary: 'Open the external approval page',
-      parameters: [{ in: 'path', name: 'token', required: true, schema: v.string() }],
+      path: '/a/review', method: 'get', operationId: 'openWorkflowApproval', summary: 'Open the external approval page',
       responses: { 200: { description: 'External approval application' } },
       async handler(event) {
         const response = await renderStandalone(event, { en: 'Review request', tr: 'İsteği incele' })
@@ -140,8 +138,8 @@ export async function loadRuntimeSpa(directory: string, plugins: Pick<PluginAsse
           return renderStandalone(event, { en: 'Document verification', tr: 'Belge doğrulama' })
         },
       },
-      trackingRoutes: [{ ...trackingRoute, path: '/s/status', parameters: [], operationId: 'openResponseStatus' }, trackingRoute],
-      actionRoutes: [{ ...actionRoute, path: '/a/review', parameters: [], operationId: 'openWorkflowApproval' }, actionRoute],
+      trackingRoute,
+      actionRoute,
       render(event, { form, link }, embedParent) {
         const { locales, defaultLocale } = form.schema.settings
         const locale = selectRuntimeLocale({ locales, defaultLocale, requested: new URL(event.request.url).searchParams.get('lang'),
@@ -153,19 +151,18 @@ export async function loadRuntimeSpa(directory: string, plugins: Pick<PluginAsse
         const locale = selectRuntimeLocale({ locales, defaultLocale, requested: session.locale, acceptLanguage: null })
         const heading = locale.toLowerCase().split('-')[0] === 'tr' ? 'Formunuza devam edin' : 'Continue your form'
         return renderDocument(event, link.tenantId, form, locale, heading, {
-          preloadPluginModules: false, ...(resumeProof && { proof: { name: 'wrongform-resume-proof', value: resumeProof } }),
+          preloadPluginModules: false, proof: { name: 'wrongform-resume-proof', value: resumeProof },
         })
       },
       renderResumeReview: event => renderStandalone(event, { en: 'Continue your form', tr: 'Formunuza devam edin' }),
       async renderResumeRecovery(event, locator) {
-        const metadata = await html`<meta name="wrongform-resume-recovery" content="${locator ?? 'true'}">`
+        const metadata = await html`<meta name="wrongform-resume-recovery" content="${locator}">`
         const response = await renderStandalone(event, { en: 'Get a new link', tr: 'Yeni bağlantı alın' }, String(metadata))
         response.headers.set('Referrer-Policy', 'no-referrer')
         return response
       },
-      async renderCorrectionAccess(event, canAuthorize) {
-        const response = await renderStandalone(event, { en: 'Response correction', tr: 'Yanıt düzeltme' },
-          '<meta name="wrongform-correction-access" content="' + (canAuthorize ? 'authorize' : 'recover') + '">')
+      async renderCorrectionReview(event) {
+        const response = await renderStandalone(event, { en: 'Response correction', tr: 'Yanıt düzeltme' })
         response.headers.set('Referrer-Policy', 'no-referrer')
         return response
       },
@@ -173,7 +170,7 @@ export async function loadRuntimeSpa(directory: string, plugins: Pick<PluginAsse
         const { locale } = session
         const heading = locale.toLowerCase().split('-')[0] === 'tr' ? 'Yanıtınızı düzenleyin' : 'Edit your response'
         return renderDocument(event, link.tenantId, form, locale, heading, {
-          preloadPluginModules: false, ...(editorProof && { proof: { name: 'wrongform-editor-proof', value: editorProof } }),
+          preloadPluginModules: false, proof: { name: 'wrongform-editor-proof', value: editorProof },
         })
       },
     }

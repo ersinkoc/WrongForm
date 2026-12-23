@@ -226,7 +226,7 @@ test('offers recovery after an expired email proof and requests it with the loca
   document.body.append(host)
   const root = createRoot(host)
   try {
-    flushSync(() => root.render(<ResponseCorrectionAccess token={token} mode="authorize" />))
+    flushSync(() => root.render(<ResponseCorrectionAccess token={token} />))
     await expect.element(page.getByRole('heading', { name: 'Correct your response' })).toBeVisible()
     expect(attempted).toEqual([])
     await page.getByRole('button', { name: 'Open editor' }).click()

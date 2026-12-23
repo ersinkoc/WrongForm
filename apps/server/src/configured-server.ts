@@ -727,7 +727,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
         async canRunTenantScripts(request) { return await previewScripts.canRun(request) || await editScripts.canRun(request) },
       }
       const runtime = httpOptions.runtimeDirectory && await loadRuntimeSpa(httpOptions.runtimeDirectory, assets)
-      const runtimeRoutes = runtime ? [runtime.route, runtime.verificationRoute, ...runtime.trackingRoutes, ...runtime.actionRoutes, await loadEmbedScript()] : []
+      const runtimeRoutes = runtime ? [runtime.route, runtime.verificationRoute, runtime.trackingRoute, runtime.actionRoute, await loadEmbedScript()] : []
       const smtpSetup = installationSmtp && {
         toSecret: installationSmtp.toSecret,
         provider: () => kernel.plugins.status(smtpPluginId)?.state === 'ready'
@@ -770,9 +770,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
           authenticate: authenticateTenant, enforceTenantNetwork: tenantNetwork.enforce, authenticatePlatform: createPlatformAuthenticator({ sessions }) },
         routes: [shared.route, assets.route, previewScripts.route, editScripts.route, ...runtimeRoutes,
           createWorkflowTrackingRoute(database, masterKey, options.tenantContent),
-          createWorkflowTrackingRoute(database, masterKey, options.tenantContent, 'header'),
           createWorkflowTrackingRecoveryRoute(trackingRecovery),
-          createWorkflowTrackingRecoveryRoute({ ...trackingRecovery, transport: 'header' }),
           ...createWorkflowActionRoutes(database, kernel, masterKey, invokeWorkflowStep, options.tenantContent),
           ...createRuntimeLinkRoutes({ database, requests: kernel.requests, ...(runtime && { runtime }),
             ...(options.tenantContent && { content: options.tenantContent }) }),

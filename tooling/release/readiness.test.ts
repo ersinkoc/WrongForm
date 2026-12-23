@@ -71,10 +71,10 @@ const securityReports = {
     { site: 'http://wrongform-fixture:3000', key: 'insight.endpoint.method.GET', statistic: '100' },
   ] },
   authorization: { summary: { operations: 1, withEvidence: 1, withoutEvidence: 0 },
-    operations: [{ operationId: 'acceptTenantInvitation', method: 'post', path: '/api/v1/invitations/{token}/accept',
+    operations: [{ operationId: 'acceptTenantInvitationWithProof', method: 'post', path: '/api/v1/invitations/accept',
       authentication: 'none', evidence: ['tenant-invitation-contract'] }] },
-  packagedOpenApi: { openapi: '3.1.0', paths: { '/api/v1/invitations/{token}/accept': {
-    post: { operationId: 'acceptTenantInvitation', 'x-wrongform-authentication': 'none' },
+  packagedOpenApi: { openapi: '3.1.0', paths: { '/api/v1/invitations/accept': {
+    post: { operationId: 'acceptTenantInvitationWithProof', 'x-wrongform-authentication': 'none' },
   } } },
 }
 
@@ -566,8 +566,8 @@ describe('release candidate readiness', () => {
     const auditSecurity = (checks: CandidateSecurityReports) => audit([run], phase7, phase8, reports, sdkDirectory,
       qualityDirectory, pluginDirectory, padesDirectory, iosEvidence, checks)
     const fixture = prepareSecurityFixture()
-    const path = '/api/v1/invitations/{token}/accept'
-    const operation = { operationId: 'acceptTenantInvitation', 'x-wrongform-authentication': 'none' }
+    const path = '/api/v1/invitations/accept'
+    const operation = { operationId: 'acceptTenantInvitationWithProof', 'x-wrongform-authentication': 'none' }
     const additional = { get: { operationId: 'packagedButMissing', 'x-wrongform-authentication': 'required' } }
     expect(auditSecurity(fixture).securityReports.checks.authorization.state).toBe('passed')
     expect(auditSecurity({ ...fixture, packagedOpenApi: undefined }).securityReports.checks.authorization.state).toBe('missing')

@@ -569,7 +569,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('uses the compiled admi
           await vi.waitFor(() => expect(linkFrom('invite', 'owner@example.test')).not.toBe(expiredLink), { timeout: 7_000 })
           await operator.getByRole('button', { name: 'Close', exact: true }).click()
           const staleToken = new URL(expiredLink).hash.slice(1)
-          const staleInvitation = await operator.request.post(`${base}/api/v1/invitations/${staleToken}/accept`)
+          const staleInvitation = await operator.request.post(`${base}/api/v1/invitations/accept`, { headers: { authorization: `Bearer ${staleToken}` } })
           expect(staleInvitation.status()).toBe(404)
           auditProbe.recordNoChange('post', staleInvitation)
 

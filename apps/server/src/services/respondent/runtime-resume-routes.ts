@@ -1,4 +1,3 @@
-import { v } from '@oxog/vld'
 import { digestOpaqueToken, WfError } from '@wrongform/kernel'
 import type { DatabasePools, RequestContextStore, TenantContentRouter } from '@wrongform/kernel'
 import { respondentResumeTokenSchema } from '../../api/schemas/respondent.js'
@@ -16,9 +15,9 @@ export function createRuntimeResumeRoutes({ database, requests, runtime, content
   readonly runtime?: RuntimeSpa
   readonly content?: Pick<TenantContentRouter, 'write'>
 }): readonly HttpRoute[] {
-  async function prepare(event: HttpRequest, raw: unknown, fromPost = false) {
+  async function prepare(event: HttpRequest, raw: unknown) {
     const token = respondentResumeTokenSchema.safeParse(raw)
-    if (!token.success || (fromPost && !token.data.includes('.'))) return renderRuntimeResumeUnavailable(event, 404)
+    if (!token.success || !token.data.includes('.')) return renderRuntimeResumeUnavailable(event, 404)
     const now = requests.require().now
     const proof = await locateRespondentResume(database, token.data)
     if (!proof) return renderRuntimeResumeUnavailable(event, 404)
@@ -33,7 +32,7 @@ export function createRuntimeResumeRoutes({ database, requests, runtime, content
       if (!prepared) return renderRuntimeResumeUnavailable(event, 404)
       if (!runtime) return renderRuntimeResumeUnavailable(event, 503)
       if (prepared.hasScripts) event.allowPublishedWasm?.()
-      return runtime.renderResume(event, prepared.respondent, fromPost ? token.data : undefined)
+      return runtime.renderResume(event, prepared.respondent, token.data)
     } catch (error) {
       if (error instanceof WfError) {
         if (error.code === 'link.closed') return renderRuntimeResumeUnavailable(event, 410)
@@ -46,7 +45,7 @@ export function createRuntimeResumeRoutes({ database, requests, runtime, content
                 const { enabled, emailLink } = respondent.form.schema.settings.saveAndResume
                 return enabled && emailLink && await hasSavedRespondentDraft(tx, respondent, now)
               }, { includeContacts: false, ...(content && { content }) })
-            if (available) return runtime.renderResumeRecovery(event, fromPost ? locator : undefined)
+            if (available) return runtime.renderResumeRecovery(event, locator)
           } catch (recoveryError) {
             if (!(recoveryError instanceof WfError) || !['auth.unauthenticated', 'link.closed'].includes(recoveryError.code)) throw recoveryError
           }
@@ -72,13 +71,7 @@ export function createRuntimeResumeRoutes({ database, requests, runtime, content
     scriptPolicy: 'published-form',
     rateLimit: ({ clientIp }) => ({ namespace: 'respondent-resume-open-ip', subject: clientIp ?? 'unavailable', limit: 30, windowMs: 600_000 }),
     responses: { ...documentResponses, 400: invalidFormResponse, 429: { description: 'Too many requests' } },
-    handler: async event => prepare(event, await readSameOriginFormProof(event), true),
-  }, {
-    path: '/r/{token}', method: 'get', operationId: 'openRespondentResumeLink', summary: 'Show the legacy draft resume confirmation page',
-    scriptPolicy: 'published-form',
-    parameters: [{ in: 'path', name: 'token', required: true, schema: v.string() }],
-    responses: documentResponses,
-    handler: event => prepare(event, event.params.token),
+    handler: async event => prepare(event, await readSameOriginFormProof(event)),
   }, {
     path: '/r', method: 'get', operationId: 'openRespondentResumeWithoutLink', summary: 'Show the resume link unavailable page',
     responses: { 404: { description: 'Resume credential missing' } },

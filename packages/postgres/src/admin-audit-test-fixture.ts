@@ -8,7 +8,6 @@ const signatures: Readonly<Record<string, readonly string[]>> = {
   updateTenantSmtp: ['plugin.config_updated', 'plugin.config_updated+plugin.enabled',
     'plugin.config_updated+plugin.secret_updated', 'plugin.config_updated+plugin.enabled+plugin.secret_updated', 'plugin.disabled'],
   inviteTenantMember: ['member.invited'],
-  acceptTenantInvitation: [],
   acceptTenantInvitationWithProof: ['member.joined'],
   updateTenantMember: ['member.updated'],
   removeTenantMember: ['member.removed'],

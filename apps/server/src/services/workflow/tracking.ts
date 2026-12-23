@@ -40,19 +40,16 @@ async function publicSteps(tx: SqlExecutor, tenantId: string, submissionId: stri
 }
 
 export function createWorkflowTrackingRoute(database: Pick<DatabasePools, 'withPlatform' | 'withTenant'>, masterKey: InstallationKeySource,
-  content?: Pick<TenantContentReader, 'read'>, transport: 'path' | 'header' = 'path'): HttpRoute {
+  content?: Pick<TenantContentReader, 'read'>): HttpRoute {
   const authorization = createTrackingAuthorization(masterKey)
-  const legacy = transport === 'path'
   return {
-    path: legacy ? '/api/public/v1/tracking/{token}' : '/api/public/v1/response-status',
-    method: 'get', operationId: legacy ? 'readWorkflowTracking' : 'readResponseStatus',
-    summary: legacy ? 'Read the public response receipt status' : 'Read the public response status with a Bearer credential',
-    parameters: legacy ? [{ in: 'path', name: 'token', required: true, schema: v.string() }] : [],
+    path: '/api/public/v1/response-status', method: 'get', operationId: 'readResponseStatus',
+    summary: 'Read the public response status with a Bearer credential',
     rateLimit: ({ clientIp }) => ({ namespace: 'workflow-tracking-ip', subject: clientIp ?? 'unavailable', limit: 90, windowMs: 60_000 }),
     responses: { 200: { description: 'Public response status', schema: workflowTrackingResponseSchema },
       404: { description: 'Unknown tracking link' }, 503: { description: 'The assigned organization database is unavailable' } },
-    async handler({ params, request, customDomain }) {
-      const credential = legacy ? params.token : /^Bearer ([^\s,]+)$/iu.exec(request.headers.get('authorization') ?? '')?.[1]
+    async handler({ request, customDomain }) {
+      const credential = /^Bearer ([^\s,]+)$/iu.exec(request.headers.get('authorization') ?? '')?.[1]
       const access = authorization.read(credential, new Date())
       if (!access) throw notFound()
       const digest = digestOpaqueToken(access.locator)

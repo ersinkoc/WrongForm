@@ -173,24 +173,21 @@ async function exerciseCorrection(pool: DatabasePool, source: DatabasePool, prot
       return message?.content?.text.match(/\/e\/review#([A-Za-z0-9_-]{43}\.[A-Za-z0-9_-]{43})/u)?.[1]
         ?? expect.unreachable('Expected an emailed authorization proof')
     }
-    const publicEdit = 'https://forms.example.test/api/public/v1/edit/'
     const bearerEdit = 'https://forms.example.test/api/public/v1/response-edit'
     const bearer = (value: string) => ({ Authorization: 'Bearer ' + value })
     const request = (value: string, operation: string) => app.fetch(new Request(bearerEdit + '/' + operation, {
       method: 'POST', headers: { 'content-type': 'application/json', ...bearer(value) }, body: '{}',
     }))
-    const legacy = (value: string, operation: string) => app.fetch(new Request(publicEdit + value + '/' + operation, {
-      method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}',
-    }))
+    const read = (value: string) => app.fetch(new Request(bearerEdit, { headers: bearer(value) }))
     const authorize = async (emailProof: string) => {
-      const opened = await legacy(emailProof, 'authorize')
+      const opened = await request(emailProof, 'authorize')
       expect(opened.status).toBe(200)
       return v.object({ editToken: v.string() }).parse(await opened.json()).editToken
     }
     const initialProof = await delivered(receipt.id)
-    expect((await app.fetch(new Request(publicEdit + createOpaqueToken()))).status).toBe(401)
-    expect((await app.fetch(new Request(publicEdit + locatorToken))).status).toBe(401)
-    expect((await app.fetch(new Request(publicEdit + initialProof))).status).toBe(401)
+    expect((await read(createOpaqueToken())).status).toBe(401)
+    expect((await read(locatorToken)).status).toBe(401)
+    expect((await read(initialProof)).status).toBe(401)
     expect((await request(locatorToken, 'authorize')).status).toBe(401)
     const [window] = await pool.query(`SELECT extract(epoch FROM authorization_expires_at - clock_timestamp())::float8 AS remaining
       FROM core.submission_correction_requests WHERE tenant_id = $1 AND id = $2`, [tenantId, receipt.id])
@@ -199,7 +196,7 @@ async function exerciseCorrection(pool: DatabasePool, source: DatabasePool, prot
     await pool.query(`UPDATE core.submission_correction_requests SET authorization_expires_at = clock_timestamp() - interval '1 second'
       WHERE tenant_id = $1 AND id = $2`, [tenantId, receipt.id])
     expect((await request(initialProof, 'authorize')).status).toBe(401)
-    const refreshed = assigned ? await legacy(locatorToken, 'refresh') : await request(locatorToken, 'refresh')
+    const refreshed = await request(locatorToken, 'refresh')
     expect(refreshed.status).toBe(204)
     const freshProof = await delivered(receipt.id)
     expect(freshProof).not.toBe(initialProof)
@@ -231,8 +228,8 @@ async function exerciseCorrection(pool: DatabasePool, source: DatabasePool, prot
       ON c.tenant_id = s.tenant_id AND c.submission_id = s.id WHERE s.tenant_id = $1 AND s.id = $2 AND c.id = $3`,
     [tenantId, id, receipt.id])
     expect(saved).toMatchObject({ values: { original: expect.stringMatching(/^(One|Two)$/u), outside: 'Keep' }, completed_at: expect.any(Date) })
-    expect((await app.fetch(new Request(publicEdit + token))).status).toBe(401)
-    expect((await app.fetch(new Request(publicEdit + receiptToken))).status).toBe(200)
+    expect((await read(token)).status).toBe(401)
+    expect((await read(receiptToken)).status).toBe(200)
     expect(await pool.query(`SELECT type, actor->>'type' AS actor FROM core.submission_events WHERE tenant_id = $1 AND type IN ('edited','correction_completed') ORDER BY type`, [tenantId]))
       .toEqual([{ type: 'correction_completed', actor: 'respondent' }, { type: 'edited', actor: 'respondent' }])
 
@@ -246,19 +243,19 @@ async function exerciseCorrection(pool: DatabasePool, source: DatabasePool, prot
     const all = await ask(null, 'all-fields')
     const selectedEditor = await authorize(await delivered(selected))
     const allEditor = await authorize(await delivered(all))
-    const saveOutside = (editor: string) => app.fetch(new Request(publicEdit + editor, {
-      method: 'PUT', headers: { 'content-type': 'application/json', 'if-match': latest }, body: JSON.stringify({ values: { outside: 'Changed' } }),
+    const saveOutside = (editor: string) => app.fetch(new Request(bearerEdit, {
+      method: 'PUT', headers: { ...bearer(editor), 'content-type': 'application/json', 'if-match': latest }, body: JSON.stringify({ values: { outside: 'Changed' } }),
     }))
     const derived = await saveOutside(selectedEditor)
     expect(derived.status).toBe(422)
     expect(await derived.json()).toMatchObject({ code: 'validation.correction_scope', issues: [{ path: ['dependent'] }] })
-    expect((await app.fetch(new Request(publicEdit + selectedEditor))).status).toBe(200)
+    expect((await read(selectedEditor)).status).toBe(200)
     expect((await saveOutside(allEditor)).status).toBe(200)
     const [updated] = await pool.query('SELECT "values" FROM core.submissions WHERE tenant_id = $1 AND id = $2', [tenantId, id])
     expect(updated?.values).toMatchObject({ outside: 'Changed', dependent: 'Changed' })
     await pool.query(`UPDATE core.submission_correction_requests SET created_at = now() - interval '8 days', expires_at = now() - interval '1 day', authorization_expires_at = now() - interval '1 day'
       WHERE tenant_id = $1 AND id = $2`, [tenantId, selected])
-    expect((await app.fetch(new Request(publicEdit + selectedEditor))).status).toBe(401)
+    expect((await read(selectedEditor)).status).toBe(401)
     // Correction setup must not access the sealed values, even when their key is unavailable.
     await pool.query(`UPDATE core.submissions SET encrypted_values = decode('a1', 'hex'), key_version = 99
       WHERE tenant_id = $1 AND id = $2`, [tenantId, id])
@@ -318,7 +315,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('keeps renewed email co
         expect(response.status, `${method} ${code ?? ''}`).toBe(status)
         return response
       }
-      async function organization(slug: string, label: string, transport: 'legacy' | 'bearer') {
+      async function organization(slug: string, label: string) {
         const tenantId = newId('tnt')
         const workspaceId = newId('ws')
         const formId = newId('frm')
@@ -374,10 +371,10 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('keeps renewed email co
         const headers = { cookie: sessionCookies(member).map(value => value.split(';', 1)[0]).join('; '), 'X-WF-CSRF': member.csrfToken }
         const detail = `/api/v1/submissions/${id}`
         const tag = (await request(detail, 200, 'GET', headers)).headers.get('etag') ?? expect.unreachable('Expected a response revision')
-        return { tenantId, id, label, email, note, original, transport, values, headers, detail, tag }
+        return { tenantId, id, label, email, note, original, values, headers, detail, tag }
       }
-      const north = await organization('north-correction', 'North Office', 'legacy')
-      const south = await organization('south-correction', 'South Office', 'bearer')
+      const north = await organization('north-correction', 'North Office')
+      const south = await organization('south-correction', 'South Office')
       async function proofFor(tenantId: string, email: string, correctionId: string) {
         const [event] = await pool.query(`SELECT payload FROM core.outbox WHERE tenant_id = $1 AND type = 'core.notify_correction_requested'
           AND payload->'data'->>'correctionId' = $2 ORDER BY occurred_at DESC, id DESC LIMIT 1`, [tenantId, correctionId])
@@ -397,9 +394,8 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('keeps renewed email co
         const first = await proofFor(tenantId, email, correctionId)
         const locator = first.split('.')[0] ?? expect.unreachable('Expected the locator')
         const access = (proof: string, status: number, method = 'GET', suffix = '', body?: object, tag?: string) => {
-          const path = current.transport === 'legacy' ? '/api/public/v1/edit/' + proof : '/api/public/v1/response-edit'
-          return request(path + suffix, status, method, {
-            ...(current.transport === 'bearer' && { Authorization: 'Bearer ' + proof }), ...(tag && { 'If-Match': tag }),
+          return request('/api/public/v1/response-edit' + suffix, status, method, {
+            Authorization: 'Bearer ' + proof, ...(tag && { 'If-Match': tag }),
           }, body)
         }
         await access(first, 401)

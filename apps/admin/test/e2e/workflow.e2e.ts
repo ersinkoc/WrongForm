@@ -201,7 +201,7 @@ export async function exercisePurchaseWorkflow({ page, browser, origin, mailbox,
         const link = correction.match(/\/e\/review#[A-Za-z0-9_-]{43}\.[A-Za-z0-9_-]{43}/u)?.[0]
         if (!link) throw new Error('Missing purchase correction link')
         expect((await trackingInfo()).correctionPending).toBe(true)
-        await visitor.goto(new URL('/s/' + trackingToken, origin).href)
+        await visitor.goto(new URL('/s/status#' + trackingToken, origin).href)
         await expect(visitor.getByRole('region', { name: 'Changes requested', exact: true })).toBeVisible()
         markStep('open the purchase correction link for amount ' + amount)
         await visitor.goto(new URL(link, origin).href)

@@ -20,12 +20,6 @@ const addressCapabilities = new Set([
   'openDocumentVerification', 'getDocumentVerification', 'checkDocumentVerification', 'getDocumentVerificationLogo', 'openTokenFormLink',
   // Short-lived signed downloads.
   'downloadRespondentReceiptDocument', 'downloadResponseExport', 'downloadDocument', 'downloadDocumentBatch', 'downloadPrivacyExport',
-  // Links issued before proofs moved to browser fragments, headers and request bodies.
-  'acceptTenantInvitation', 'showMagicLinkConfirmation', 'redeemMagicLink', 'openRespondentResumeLink',
-  'openWorkflowTracking', 'readWorkflowTracking', 'refreshWorkflowTracking',
-  'openWorkflowAction', 'readWorkflowAction', 'submitWorkflowAction', 'refreshWorkflowAction',
-  'openRespondentEditPage', 'readRespondentEdit', 'saveRespondentEdit', 'authorizeEmailedCorrection', 'refreshEmailedCorrection',
-  'readRespondentEditOptions', 'validateRespondentEditField',
 ])
 
 function resolver(root: unknown) {

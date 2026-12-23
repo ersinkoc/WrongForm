@@ -185,7 +185,7 @@ test('joins both shards and shows operations without recorded evidence', () => {
     .toContain('respondent-contact-recovery-matrix-contract')
   expect(report.operations.find(entry => entry.operationId === 'authorizeEmailedCorrectionWithBearer')?.evidence)
     .toContain('response-correction-authority-matrix-contract')
-  expect(report.operations.find(entry => entry.operationId === 'readRespondentEditOptions')?.evidence)
+  expect(report.operations.find(entry => entry.operationId === 'readRespondentEditOptionsWithBearer')?.evidence)
     .toContain('response-correction-authority-matrix-contract')
   expect(report.operations.find(entry => entry.operationId === 'validateRespondentEditFieldWithBearer')?.evidence)
     .toContain('response-correction-authority-matrix-contract')
@@ -319,7 +319,7 @@ test('requires a matching two-account matrix for local sign-in operations', () =
       evidence: ['local-organization-sign-in-authority-matrix-contract'] },
     { method: 'post', path: '/api/v1/auth/mfa/passkey', operationId: 'verifyPasskeyMfa', authentication: 'none',
       evidence: ['browser-passkey-authority-matrix-contract'] },
-    { method: 'post', path: '/api/v1/auth/magic-link/{token}', operationId: 'redeemMagicLink', authentication: 'none',
+    { method: 'post', path: '/api/v1/auth/magic-link/confirm', operationId: 'confirmMagicLink', authentication: 'none',
       evidence: ['email-sign-in-authority-matrix-contract'] },
   ] as const
   expect(requireAuthorizationMatrixEvidence({ operations })).toBe(3)
@@ -332,7 +332,7 @@ test('requires a matching two-account matrix for local sign-in operations', () =
     'Packaged operations without a passing authorization matrix',
     'POST /api/v1/auth/login (loginWithPassword): local sign-in scope',
     'POST /api/v1/auth/mfa/passkey (verifyPasskeyMfa): local sign-in scope',
-    'POST /api/v1/auth/magic-link/{token} (redeemMagicLink): local sign-in scope',
+    'POST /api/v1/auth/magic-link/confirm (confirmMagicLink): local sign-in scope',
   ].join('\n'))
 })
 
@@ -365,23 +365,19 @@ test('requires own-account and organization-invitation evidence', () => {
       evidence: ['default-role-personal-security-contract'] },
     { method: 'post', path: '/api/v1/auth/mfa/verify', operationId: 'verifyMfa', authentication: 'none',
       evidence: ['totp-enrollment-contract'] },
-    { method: 'post', path: '/api/v1/invitations/{token}/accept', operationId: 'acceptTenantInvitation', authentication: 'none',
-      evidence: ['tenant-invitation-contract'] },
     { method: 'post', path: '/api/v1/invitations/accept', operationId: 'acceptTenantInvitationWithProof', authentication: 'none',
       evidence: ['tenant-invitation-contract'] },
   ] as const
-  expect(requireAuthorizationMatrixEvidence({ operations })).toBe(4)
-  const [password, mfa, legacyInvitation, invitation] = operations
+  expect(requireAuthorizationMatrixEvidence({ operations })).toBe(3)
+  const [password, mfa, invitation] = operations
   expect(() => requireAuthorizationMatrixEvidence({ operations: [
     { ...password, evidence: ['account-password-contract'] },
     { ...mfa, evidence: ['default-role-personal-security-contract'] },
-    { ...legacyInvitation, evidence: ['default-role-member-administration-contract'] },
     { ...invitation, evidence: ['default-role-member-administration-contract'] },
   ] })).toThrow([
     'Packaged operations without a passing authorization matrix',
     'POST /api/v1/me/password (changeAccountPassword): own account security',
     'POST /api/v1/auth/mfa/verify (verifyMfa): own account security',
-    'POST /api/v1/invitations/{token}/accept (acceptTenantInvitation): organization invitation scope',
     'POST /api/v1/invitations/accept (acceptTenantInvitationWithProof): organization invitation scope',
   ].join('\n'))
 })

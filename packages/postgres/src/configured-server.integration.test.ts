@@ -199,7 +199,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('starts the configured 
             const link = (await readNotifications())[0]?.message.data.url
             if (typeof link !== 'string') expect.unreachable('Missing delivered link')
             const token = new URL(link).hash.slice(1)
-            expect((await fetch(`${endpoint}/invitations/${token}/accept`, { method: 'POST' })).status).toBe(204)
+            expect((await fetch(`${endpoint}/invitations/accept`, { method: 'POST', headers: { authorization: `Bearer ${token}` } })).status).toBe(204)
 
             expect((await request('/api/v1/members', body({ email: 'another@example.test', roleId: viewer?.id }, tenantHeaders))).status).toBe(201)
             await vi.waitFor(async () => {

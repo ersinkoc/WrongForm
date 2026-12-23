@@ -152,11 +152,11 @@ runInPostgres('revalidates edited values against their original publication and 
       const token = createOpaqueToken()
       await pool.query(`UPDATE core.submissions SET edit_token_hash = $3, edit_token_expires_at = now() + interval '1 hour'
         WHERE tenant_id = $1 AND id = $2`, [tenantId, id, digestOpaqueToken(token)])
-      const publicEdit = 'https://forms.example.test/api/public/v1/edit/'
-      const editPath = publicEdit + token
-      expect((await app.fetch(new Request(publicEdit + createOpaqueToken()))).status).toBe(401)
-      expect((await app.fetch(new Request(publicEdit + 'invalid'))).status).toBe(401)
-      const open = await app.fetch(new Request(editPath))
+      const editUrl = 'https://forms.example.test/api/public/v1/response-edit'
+      const openEdit = (credential = token) => app.fetch(new Request(editUrl, { headers: { authorization: 'Bearer ' + credential } }))
+      expect((await openEdit(createOpaqueToken())).status).toBe(401)
+      expect((await openEdit('invalid')).status).toBe(401)
+      const open = await openEdit()
       expect(open.status).toBe(200)
       expect(open.headers.get('cache-control')).toBe('no-store')
       expect(open.headers.get('referrer-policy')).toBe('no-referrer')
@@ -165,12 +165,12 @@ runInPostgres('revalidates edited values against their original publication and 
       expect(editable).not.toHaveProperty('status')
       expect(editable).not.toHaveProperty('verified.email')
       const editTag = open.headers.get('etag') ?? expect.unreachable('Missing edit revision')
-      const validate = (body: object, revision = editTag, url = editPath) => app.fetch(new Request(url + '/remote-validate', {
-        method: 'POST', headers: { 'content-type': 'application/json', 'if-match': revision }, body: JSON.stringify(body),
+      const validate = (body: object, revision = editTag, credential = token) => app.fetch(new Request(editUrl + '/remote-validate', {
+        method: 'POST', headers: { authorization: 'Bearer ' + credential, 'content-type': 'application/json', 'if-match': revision }, body: JSON.stringify(body),
       }))
       const remote = { path: ['original'], validatorId, values: { original: '  Declined  ', locked: 'Untrusted' } }
       checked.length = 0
-      expect((await validate(remote, editTag, publicEdit + createOpaqueToken())).status).toBe(401)
+      expect((await validate(remote, editTag, createOpaqueToken())).status).toBe(401)
       expect((await validate(remote, tag)).status).toBe(409)
       expect((await validate({ ...remote, validatorId: `${plugin}/other` })).status).toBe(404)
       expect((await validate({ ...remote, path: ['disabled'] })).status).toBe(404)
@@ -185,8 +185,8 @@ runInPostgres('revalidates edited values against their original publication and 
       expect(await validation.json()).toEqual({ status: 'done', valid: false, data: null })
       const originalActor = { kind: 'respondent', id: started.session.id }
       expect(checked).toEqual([{ candidate: 'Declined', actor: originalActor }])
-      const save = (body: object, revision = editTag) => app.fetch(new Request(editPath, {
-        method: 'PUT', headers: { 'content-type': 'application/json', 'if-match': revision }, body: JSON.stringify(body),
+      const save = (body: object, revision = editTag) => app.fetch(new Request(editUrl, {
+        method: 'PUT', headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json', 'if-match': revision }, body: JSON.stringify(body),
       }))
       expect((await save({ values: { original: null } })).status).toBe(422)
       expect((await save({ values: { original: 'Before' }, tags: ['unallowed metadata'] })).status).toBe(422)
@@ -209,7 +209,7 @@ runInPostgres('revalidates edited values against their original publication and 
       } })
       await pool.query(`UPDATE core.submissions SET edit_token_expires_at = now() - interval '1 second'
         WHERE tenant_id = $1 AND id = $2`, [tenantId, id])
-      expect((await app.fetch(new Request(editPath))).status).toBe(401)
+      expect((await openEdit()).status).toBe(401)
       expect((await save({ values: { original: 'Expired' } })).status).toBe(401)
       expect((await validate(remote)).status).toBe(401)
       const persisted = () => pool.query('SELECT values, encrypted_values, key_version FROM core.submissions WHERE tenant_id = $1 AND id = $2', [tenantId, id])
@@ -268,11 +268,11 @@ runInPostgres('revalidates edited values against their original publication and 
       const sensitiveReads = () => pool.query(`SELECT actor, data FROM core.audit_log WHERE tenant_id = $1 AND subject_id = $2
         AND action = 'submission.sensitive_read' AND actor->>'type' = 'respondent' ORDER BY seq`, [tenantId, id])
       const earlierReads = await sensitiveReads()
-      expect((await app.fetch(new Request(editPath))).status).toBe(401)
+      expect((await openEdit()).status).toBe(401)
       await expect(sensitiveReads()).resolves.toEqual(earlierReads)
       await pool.query(`UPDATE core.submissions SET edit_token_expires_at = now() + interval '1 hour' WHERE tenant_id = $1 AND id = $2`, [tenantId, id])
-      expect((await app.fetch(new Request(publicEdit + createOpaqueToken()))).status).toBe(401)
-      const protectedEdit = await app.fetch(new Request(editPath))
+      expect((await openEdit(createOpaqueToken())).status).toBe(401)
+      const protectedEdit = await openEdit()
       expect(protectedEdit.status).toBe(200)
       expect(await protectedEdit.json()).toMatchObject({ values: { secret: 'sealed edit' } })
       expect((await save({ values: { secret: 'stale protected attempt' } })).status).toBe(409)
