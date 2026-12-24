@@ -10,7 +10,7 @@ import { sessionCookies, startConfiguredServer } from '@wrongform/server'
 import { PostgresJobQueue, postgresOutboxSubscriber, postgresRealtimeSubscriber } from './pg-boss.js'
 import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 
-const fields = { id: 'core-fields', package: '@wrongform/plugin-core-fields', version: '0.34.0', trust: 'core' } as const
+const fields = { id: 'core-fields', package: '@wrongform/plugin-core-fields', version: '0.35.0', trust: 'core' } as const
 const locales = { id: 'locale-en', package: '@wrongform/plugin-locale-en', version: '0.2.0', trust: 'core' } as const
 const provider = { id: 'collab-ai-fixture', package: '@wrongform/plugin-collab-ai-fixture', version: '1.0.0', trust: 'core' } as const
 const model = 'scripted'

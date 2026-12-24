@@ -1,4 +1,4 @@
-import { choiceListSchema, cropRatioSchema, paletteLabel, textSchema } from '@wrongform/builder-core'
+import { choiceListSchema, cropRatioSchema, inputRowsSchema, paletteLabel, textSchema } from '@wrongform/builder-core'
 import type { BuilderProperty, Node, NodeDefinition, Op, Option, Text } from '@wrongform/builder-core'
 import { addressMetadata, checkoutFieldMappingSchema, fileRefSchema, phoneMetadata } from '@wrongform/plugin-sdk/client'
 import type { FieldData, FileRef } from '@wrongform/plugin-sdk/client'
@@ -6,14 +6,16 @@ import type { FormViewProps } from '@wrongform/renderer'
 import { AddIcon, Button, Checkbox, CloseIcon, Combobox, Field, formattingLocale, IconButton, Input, Select, Switch, Textarea, TrashIcon } from '@wrongform/ui'
 import type { ChoiceOption } from '@wrongform/ui'
 import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { InputRowsControl, isInputRows } from './input-rows.js'
+import type { InputRow } from './input-rows.js'
 import { MediaPicker, type BuilderMediaLibrary } from './media-picker.js'
 import { WfxField } from './wfx-field.js'
 import type { WfxReferenceProps } from './wfx-field.js'
 
 type Translate = FormViewProps['t']
-type PropertyValue = string | number | boolean | string[] | Option[] | Text | FileRef | { aspect?: number | undefined }
+type PropertyValue = string | number | boolean | string[] | Option[] | Record<string, unknown>[] | Text | FileRef | { aspect?: number | undefined }
 const noField = 'unassigned'
-export type Edit = string | boolean | string[] | Option[] | Text
+export type Edit = string | boolean | string[] | Option[] | InputRow[] | Text
 
 export function optionLabel(field: BuilderProperty, t: Translate) {
   if (field.title) return t(field.title)
@@ -31,6 +33,9 @@ export function initialValue(field: BuilderProperty, props: Node['props']): Edit
   const value = stored ?? (field.required ? field.defaultValue : undefined)
   if (field.kind === 'string-list') return Array.isArray(value) ? value.filter(item => typeof item === 'string').join(', ') : ''
   if (field.kind === 'choices') return choiceListSchema.safeParse(value).data ?? []
+  if (field.kind === 'input-rows') return (inputRowsSchema.safeParse(value).data ?? []).map(({ value: key, label, ...options }) => ({
+    value: key, label, options: Object.fromEntries((field.columns ?? []).map(column => [column.name, initialValue(column, options)])),
+  }))
   if (field.kind === 'crop-ratio') {
     const crop = cropRatioSchema.safeParse(value).data
     return crop ? crop.aspect !== undefined ? String(crop.aspect) : 'original' : ''
@@ -74,6 +79,21 @@ export function readOption(field: BuilderProperty, input: Edit): PropertyValue |
   if (field.kind === 'localizedText') {
     const text = textSchema.safeParse(input).data
     return text && !field.required ? Object.fromEntries(Object.entries(text).filter(([, value]) => value !== '')) : text
+  }
+  if (field.kind === 'input-rows') {
+    if (!isInputRows(input) || input.length < (field.minItems ?? 0) || input.length > (field.maxItems ?? Infinity)) return
+    const rows = []
+    for (const { value, label, options } of input) {
+      const row: Record<string, unknown> = { value, label }
+      for (const column of field.columns ?? []) {
+        const edited = (options[column.name] ?? '') as Edit
+        const option = readOption(column, edited)
+        if (option === undefined && (edited !== '' || column.required)) return
+        if (option !== undefined) row[column.name] = option
+      }
+      rows.push(row)
+    }
+    return rows
   }
   if (field.kind === 'choices') {
     const options = choiceListSchema.safeParse(input).data
@@ -336,6 +356,10 @@ export function PropertyControl({ field, value, locale, change, countries, refer
   if (field.kind === 'choices') {
     return <ChoicesControl field={field} options={choiceListSchema.safeParse(value).data ?? []} locale={locale} change={change} t={t} />
   }
+  if (field.kind === 'input-rows') return <InputRowsControl title={optionLabel(field, t)} rows={isInputRows(value) ? value : []}
+    columns={field.columns ?? []} locale={locale} maximum={field.maxItems} change={change} t={t}
+    renderOption={(column, row, update) => <PropertyControl field={column} value={(row.options[column.name] ?? '') as Edit} locale={locale}
+      change={update} countries={countries} references={references} highlightReference={highlightReference} count={false} t={t} />} />
   if (field.kind === 'expression') return <WfxField label={optionLabel(field, t)} required={field.required} rows={2}
     allowEmpty={!field.required} description={t(count ? 'builder.repeatCountHelp' : 'builder.expressionOptionHelp')}
     locale={locale} t={t} value={String(value)} change={change} references={references} highlightReference={highlightReference} />

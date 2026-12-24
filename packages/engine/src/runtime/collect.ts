@@ -4,7 +4,7 @@ import type { FormValues } from '@wrongform/schema'
 import type { EngineRegistry } from '../analysis/analyze-form.js'
 import type { FormCells } from './cells.js'
 import type { Navigation } from './navigation.js'
-import { validateField } from './validation.js'
+import { issue, validateField } from './validation.js'
 import type { FormIssue } from './validation.js'
 
 export function collectSubmission(
@@ -15,11 +15,11 @@ export function collectSubmission(
   report: (results: ReadonlyMap<string, readonly FormIssue[]>) => void,
 ): Result<FormValues, FormIssue[]> {
   const route = navigation.replay()
-  if (route.exhausted || cells.exhausted()) return Err([{ path: [], code: 'engine.budget_exceeded', message: 'engine.budget_exceeded' }])
-  if (route.cycle) return Err([{ path: [route.cycle], code: 'core.navigation_cycle', message: 'core.navigation_cycle' }])
+  if (route.exhausted || cells.exhausted()) return Err([issue('engine.budget_exceeded', [])])
+  if (route.cycle) return Err([issue('core.navigation_cycle', [route.cycle])])
   if (!replay) {
     const missed = [...route.pages].filter(page => !navigation.hasVisited(page))
-    if (missed.length) return Err(missed.map(page => ({ path: [page], code: 'core.page_unvisited', message: 'core.page_unvisited' })))
+    if (missed.length) return Err(missed.map(page => issue('core.page_unvisited', [page])))
   }
   const projected = new Map<string, FormValues[string]>()
   const results = new Map<string, readonly FormIssue[]>()

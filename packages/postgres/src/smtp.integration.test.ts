@@ -17,7 +17,7 @@ import { withTestDatabase } from './test-database.js'
 
 const execute = promisify(execFile)
 const smtp = { id: 'notify-smtp', package: '@wrongform/plugin-notify-smtp', version: '0.7.0', trust: 'core' } as const
-const fields = { id: 'core-fields', package: '@wrongform/plugin-core-fields', version: '0.34.0', trust: 'core' } as const
+const fields = { id: 'core-fields', package: '@wrongform/plugin-core-fields', version: '0.35.0', trust: 'core' } as const
 const analytics = { id: 'analytics', package: '@wrongform/plugin-analytics', version: '0.1.0', trust: 'core' } as const
 const mailList = v.object({ messages: v.array(v.object({
   ID: v.string(), Subject: v.string(), To: v.array(v.object({ Address: v.string() })),

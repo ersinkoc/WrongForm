@@ -1,6 +1,6 @@
 import { choiceSourceSchema, forEachFormText, textSchema } from '@wrongform/schema'
 import type { FormSchema, Text } from '@wrongform/schema'
-import { choiceListSchema } from '../client/catalog-properties.js'
+import { choiceListSchema, inputRowsSchema } from '../client/catalog-properties.js'
 import type { BuilderField } from '../client/palette.js'
 
 export interface TranslationSource {
@@ -38,6 +38,8 @@ export function collectTranslationSources(schema: FormSchema, catalog: readonly 
       if (property.kind === 'localizedText') {
         const text = textSchema.safeParse(value)
         if (text.success) add(text.data, path)
+      } else if (property.kind === 'input-rows') {
+        for (const [index, row] of (inputRowsSchema.safeParse(value).data ?? []).entries()) add(row.label, [...path, index, 'label'])
       } else if (property.kind === 'choices') {
         const source = property.name === 'options' ? node.props.optionsSource : undefined
         if (source !== undefined && choiceSourceSchema.safeParse(source).data?.kind !== 'static') continue

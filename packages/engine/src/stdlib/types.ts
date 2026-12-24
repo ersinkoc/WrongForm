@@ -36,6 +36,10 @@ export function isExprRecord(value: ExprValue | undefined): value is ExprRecord 
   return typeof value === 'object' && value !== null && !isExprList(value)
 }
 
+export function readValue(values: ExprRecord, key: string): ExprValue | undefined {
+  return Object.hasOwn(values, key) ? values[key] : undefined
+}
+
 export function truthy(value: ExprValue): boolean {
   return value !== false && value !== null
 }

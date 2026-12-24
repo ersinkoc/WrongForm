@@ -6,11 +6,13 @@ import type { Expression, Literal } from '../expr/ast.js'
 import type { ExpressionIssue } from '../expr/errors.js'
 import { parseExpression } from '../expr/parser.js'
 import { orderCells } from './graph.js'
+import { propExpressions } from './prop-expressions.js'
 import { checkRegexSafety } from './regex-safety.js'
 import { expectedType, inspectExpression } from './refs.js'
 import type { ExprBinding, ExpressionScope, StaticIssue } from './refs.js'
+import { dynamicSource } from '../runtime/options.js'
 import type { ExprFunctionSignature, ExprType } from './types.js'
-import type { ExprFunctionDef } from '../stdlib/types.js'
+import type { ExprFunctionDef, ExprRecord } from '../stdlib/types.js'
 import type { ContributionIssue, EngineValidator, FieldData, FieldValidationContext, RuntimeSchema } from '../runtime/validation.js'
 
 type Path = Issue['path']
@@ -27,6 +29,8 @@ export interface EngineFieldDefinition {
   normalize?: (raw: unknown, props: Props, fieldData?: FieldData) => unknown
   valueSchema?: (props: Props) => RuntimeSchema
   isEmpty?: (value: unknown, props: Props) => boolean
+  resolveValue?: (value: unknown, props: Props, expressionProps: ExprRecord) => unknown
+  validatesEmpty?: (props: Props) => boolean
   validate?: (value: unknown, props: Props, context: FieldValidationContext) => readonly ContributionIssue[]
 }
 
@@ -291,6 +295,10 @@ export function analyzeForm(schema: FormSchema, registry: AnalysisRegistry,
     }
   }
 
+  const addTexts = <Key extends string>(owner: { readonly [Name in Key]?: Text | undefined } | undefined, path: Path, context: Bindings, ...keys: Key[]): void => {
+    for (const key of keys) addText(owner?.[key], [...path, key], context)
+  }
+
   for (const [index, variable] of schema.variables.entries()) {
     const id = `$var.${variable.name}`
     vars.set(variable.name, { get type() { return types.get(id) ?? 'unknown' }, cells: [id] })
@@ -303,8 +311,7 @@ export function analyzeForm(schema: FormSchema, registry: AnalysisRegistry,
     navRules.set(page, (page.next ?? []).map((rule, ruleIndex) => (
       addInline([...path, 'next', ruleIndex, 'when'], base, 'boolean', rule.when)
     )))
-    addText(page.title, [...path, 'title'], base)
-    addText(page.description, [...path, 'description'], base)
+    addTexts(page, path, base, 'title', 'description')
   }
 
   for (const { node, repeat, row } of locations) {
@@ -323,7 +330,7 @@ export function analyzeForm(schema: FormSchema, registry: AnalysisRegistry,
     scope.set(node.key, {
       cells: [`${node.id}.value`, `${node.id}.visible`, `${node.id}.enabled`],
       ...(node.kind === 'field' && isRecord(node.props.optionsSource)
-        && (node.props.optionsSource.kind === 'dataset' || node.props.optionsSource.kind === 'dataSource')
+        && dynamicSource(node.props.optionsSource)
         && { labelCell: `${node.id}.options.source` }),
       get type(): ExprType { return item ? { kind: 'list', item: item.type } : declared },
       ...(item ? { item } : { field: true }),
@@ -347,6 +354,10 @@ export function analyzeForm(schema: FormSchema, registry: AnalysisRegistry,
     if (typeof node.logic?.default === 'string') addNode('default', ['logic', 'default'], field, node.logic.default)
     const valueDependencies = [`${id}.visible`, `${id}.enabled`]
     if (node.logic?.default !== undefined) valueDependencies.push(`${id}.default`)
+    const definition = node.kind === 'field' ? registeredFields.get(id) : undefined
+    const properties = Object.entries(definition?.expressions ?? {}).flatMap(([pattern, type]) =>
+      propExpressions(node.props, pattern).map(property => ({ ...property, type })))
+    if (definition?.resolveValue) valueDependencies.push(...properties.map(({ name }) => `${id}.props.${name}`))
     if (node.kind === 'repeat') {
       if (typeof node.props.count === 'string') {
         addNode('count', ['props', 'count'], 'number', node.props.count)
@@ -363,24 +374,19 @@ export function analyzeForm(schema: FormSchema, registry: AnalysisRegistry,
     if (node.kind === 'field' || node.kind === 'repeat' || node.logic?.value !== undefined) {
       addNode('value', ['logic', 'value'], field, node.logic?.value, valueDependencies)
     }
-    addText(node.label, [...path, 'label'], context)
-    addText(node.description, [...path, 'description'], context)
-    addText(node.help, [...path, 'help'], context)
+    addTexts(node, path, context, 'label', 'description', 'help')
     if (typeof node.print?.hidden === 'string') {
       add(`${id}.printHidden`, [...path, 'print', 'hidden'], postSubmit(context), 'boolean', node.print.hidden)
     }
-    addText(node.print?.label, [...path, 'print', 'label'], postSubmit(context))
+    addTexts(node.print, [...path, 'print'], postSubmit(context), 'label')
     for (const key of registeredFields.get(id)?.textTemplates ?? []) {
       if (!Object.hasOwn(node.props, key)) continue
       addText(textSchema.safeParse(node.props[key]).data, [...path, 'props', key], context)
     }
     if (node.kind !== 'field') continue
 
-    addText(node.placeholder, [...path, 'placeholder'], context)
-    for (const [key, type] of Object.entries(registeredFields.get(id)?.expressions ?? {})) {
-      const source = node.props[key]
-      if (typeof source === 'string') addNode(`props.${key}`, ['props', key], type, source)
-    }
+    addTexts(node, path, context, 'placeholder')
+    for (const { name, path, type, source } of properties) addNode(`props.${name}`, ['props', ...path], type, source)
     const optionsDependencies: string[] = []
     const sourceDependencies: string[] = []
     if (typeof node.props.optionsFilter === 'string') {
@@ -402,7 +408,7 @@ export function analyzeForm(schema: FormSchema, registry: AnalysisRegistry,
         sourceDependencies.push(`${id}.options.source.${name}`)
       }
     }
-    if (isRecord(source) && (source.kind === 'dataset' || source.kind === 'dataSource')) {
+    if (isRecord(source) && dynamicSource(source)) {
       addNode('options.source', ['props', 'optionsSource'], { kind: 'list', item: 'record' }, undefined, sourceDependencies)
       optionsDependencies.push(`${id}.options.source`)
       valueDependencies.push(`${id}.options.source`)
@@ -421,15 +427,14 @@ export function analyzeForm(schema: FormSchema, registry: AnalysisRegistry,
         }
       }
       if (validation.id === 'core-validators/pattern') patternDiagnostics(validation.params, [...path, ...suffix, 'params', 'pattern'], diagnostics)
-      addText(validation.message, [...path, ...suffix, 'message'], context)
+      addTexts(validation, [...path, ...suffix], context, 'message')
     }
   }
 
   const confirmation = (value: Confirmation, path: Path): void => {
     if (value.kind === 'redirect') addInline([...path, 'url'], submission, 'string', value.url)
     else {
-      addText(value.title, [...path, 'title'], submission)
-      addText(value.body, [...path, 'body'], submission)
+      addTexts(value, path, submission, 'title', 'body')
     }
   }
   confirmation(schema.submit.confirmation, ['submit', 'confirmation'])
@@ -437,11 +442,10 @@ export function analyzeForm(schema: FormSchema, registry: AnalysisRegistry,
     addInline(['submit', 'rules', index, 'when'], submission, 'boolean', rule.when)
     confirmation(rule.confirmation, ['submit', 'rules', index, 'confirmation'])
   }
-  addText(schema.submit.buttonLabel, ['submit', 'buttonLabel'], base)
-  addText(schema.settings.limits.closedMessage, ['settings', 'limits', 'closedMessage'], base)
-  for (const [index, status] of schema.settings.statuses.entries()) addText(status.label, ['settings', 'statuses', index, 'label'], submission)
-  addText(schema.print.header, ['print', 'header'], printScope)
-  addText(schema.print.footer, ['print', 'footer'], printScope)
+  addTexts(schema.submit, ['submit'], base, 'buttonLabel')
+  addTexts(schema.settings.limits, ['settings', 'limits'], base, 'closedMessage')
+  for (const [index, status] of schema.settings.statuses.entries()) addTexts(status, ['settings', 'statuses', index], submission, 'label')
+  addTexts(schema.print, ['print'], printScope, 'header', 'footer')
 
   const functions = new Map([...registry.functions].map(([name, definition]) =>
     [name, 'signature' in definition ? definition.signature : definition],

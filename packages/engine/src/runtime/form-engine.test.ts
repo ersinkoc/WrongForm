@@ -124,6 +124,53 @@ test('exposes evaluated field properties in the current instance state without c
   expect(withoutDeadline?.expressionProps).toEqual({ max: null })
 })
 
+test('applies rules declared for each item of a list property', () => {
+  const answers = v.record(v.string(), v.number())
+  const shown = (props: Readonly<Record<string, unknown>>) => ['a', 'b'].filter((_, index) => props[`rows.${index}.visible`] !== false)
+  const fields = new Map(registry.fields).set('test/rows', {
+    exprType: { kind: 'record', fields: { a: 'number', b: 'number' } }, expressions: { 'rows.*.visible': 'boolean' },
+    valueSchema: () => answers.nullable(),
+    isEmpty: value => value === null,
+    resolveValue(value, _props, expressionProps) {
+      const kept = Object.entries(answers.parse(value)).filter(([key]) => shown(expressionProps).includes(key))
+      return kept.length ? Object.fromEntries(kept) : null
+    },
+    validatesEmpty: () => true,
+    validate: (value, _props, { expressionProps }) => shown(expressionProps).filter(key => !Object.hasOwn(value ?? {}, key))
+      .map(key => ({ code: 'test.row', message: 'Missing', path: [key] })),
+  })
+  const props = { rows: [{ value: 'a' }, { value: 'b', visible: 'extra == true' }] }
+  const schema = single([
+    { ...field('nd_01', 'extra'), type: 'core-fields/checkbox' },
+    { ...field('nd_02', 'amounts'), type: 'test/rows', props },
+    field('nd_03', 'second', { value: 'amounts.b' }),
+  ])
+  const selected = { ...registry, fields: new Map(fields).set('core-fields/number', { exprType: 'number', valueSchema: () => v.number() })
+    .set('core-fields/checkbox', { exprType: 'boolean', valueSchema: () => v.boolean() }) }
+  const input = prepare(schema, { registry: selected })
+  const engine = createFormEngine(input)
+  expect(engine.validate('all')).toMatchObject([{ code: 'test.row', path: ['amounts', 'a'] }])
+  engine.setValue(['extra'], true)
+  engine.setValue(['amounts'], { a: 1, b: 2 })
+  expect(engine.getState().nodes.get('nd_02')).toMatchObject({ value: { a: 1, b: 2 }, expressionProps: { 'rows.1.visible': true } })
+  expect(engine.getState().nodes.get('nd_03')?.value).toBe(2)
+  engine.setValue(['extra'], false)
+  expect(engine.getState().nodes.get('nd_02')?.value).toEqual({ a: 1 })
+  expect(engine.getState().nodes.get('nd_03')?.value).toBeNull()
+  engine.setValue(['amounts'], { a: 5 })
+  engine.setValue(['extra'], true)
+  expect(engine.getState().nodes.get('nd_02')?.value).toEqual({ a: 5, b: 2 })
+  const forged = createFormEngine({ ...input, initialValues: { extra: false, amounts: { a: 1, b: 2 } }, mode: 'submission' })
+  expect(forged.collectSubmission()).toMatchObject({ success: true, data: { extra: false, amounts: { a: 1 } } })
+
+  const broken = analyzeForm(single([{ ...field('nd_02', 'amounts'), type: 'test/rows',
+    props: { rows: [{ value: 'a', visible: 'missing > 1' }] } }]), selected)
+  expect(broken.error).toContainEqual(expect.objectContaining({ code: 'expr.unknown_ref', path: ['nodes', 'nd_02', 'props', 'rows', 0, 'visible'] }))
+  const cyclic = analyzeForm(single([{ ...field('nd_02', 'amounts'), type: 'test/rows',
+    props: { rows: [{ value: 'a' }, { value: 'b', visible: 'amounts.a > 1' }] } }]), selected)
+  expect(cyclic.error).toContainEqual(expect.objectContaining({ code: 'expr.cycle' }))
+})
+
 test('supplies field metadata to normalization and validation for browser and submission values', () => {
   const fields = new Map(registry.fields).set('test/catalog', {
     exprType: 'string',

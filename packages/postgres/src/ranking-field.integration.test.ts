@@ -14,7 +14,7 @@ import { withTestDatabase } from './test-database.js'
 
 const origin = 'https://ranking.example.test'
 const masterKey = Buffer.alloc(32, 41)
-const fields = { id: 'core-fields', package: '@wrongform/plugin-core-fields', version: '0.34.0', trust: 'core' } as const
+const fields = { id: 'core-fields', package: '@wrongform/plugin-core-fields', version: '0.35.0', trust: 'core' } as const
 const functions = { id: 'core-functions', package: '@wrongform/plugin-core-functions', version: '0.1.0', trust: 'core' } as const
 const exportsCore = { id: 'exports-core', package: '@wrongform/plugin-exports-core', version: '0.2.0', trust: 'core' } as const
 const directory = fileURLToPath(new URL('../../../deploy', import.meta.url))

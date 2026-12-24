@@ -354,7 +354,7 @@ interface NodeState {
 
 Sunucu gönderimini başlatan `@wrongform/engine/submission` girişi, `createSubmissionFormEngine` üzerinden aynı motoru gönderim modunda açar ve `getPendingSubmissionContribution()` işlevini ekler. `evaluateInline(path)` yayında derlenmiş gönderim kuralını veya yönlendirme ifadesini değerlendirir. Tarayıcı ana girişi ağ isteği seçimini taşımaz.
 
-Engine'in tarayıcı paketi < 25 KB gzip olmalıdır. `pnpm verify` ve CI, `pnpm size:engine` ile küçültülmüş ESM'i ölçer. Derleme, aynı dış modülden gelen `import` satırlarını birleştirir. Standart kütüphane bu pakete dahildir. Paylaşılan schema ve vld modülleri ile alan tipi eklentileri ayrı yüklenir.
+Engine'in tarayıcı paketi < 25 KB gzip olmalıdır. `pnpm verify` ve CI, `pnpm size:engine` ile küçültülmüş ESM'i ölçer. Derleme, aynı dış modülden gelen `import` satırlarını birleştirir ve sonucu bir kez daha küçültür. Standart kütüphane bu pakete dahildir. Paylaşılan schema ve vld modülleri ile alan tipi eklentileri ayrı yüklenir.
 
 ## 12. Kuruluş fonksiyonu bağdaştırıcısı (Faz 7)
 

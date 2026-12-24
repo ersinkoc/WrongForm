@@ -13,6 +13,7 @@ import { hiddenField } from './types/hidden.js'
 import { imageField } from './types/image.js'
 import { matrixField } from './types/matrix.js'
 import { moneyField } from './types/money.js'
+import { multipleNumberField, multipleTextField } from './types/multiple-input.js'
 import { multiselectField } from './types/multiselect.js'
 import { numberField } from './types/number.js'
 import { phoneField } from './types/phone.js'
@@ -33,7 +34,8 @@ import { urlField } from './types/url.js'
 
 export function registerCoreFields({ fields }: Pick<FormContributionRegistries, 'fields'>,
   { address = addressField, checkboxes = checkboxesField, computed = computedField, matrix = matrixField, date = dateField,
-    dateRange = dateRangeField, dateTime = dateTimeField, money = moneyField, ranking = rankingField }: {
+    dateRange = dateRangeField, dateTime = dateTimeField, money = moneyField,
+    multipleNumber = multipleNumberField, multipleText = multipleTextField, ranking = rankingField }: {
     address?: typeof addressField
     checkboxes?: typeof checkboxesField
     computed?: typeof computedField
@@ -42,6 +44,8 @@ export function registerCoreFields({ fields }: Pick<FormContributionRegistries, 
     dateRange?: typeof dateRangeField
     dateTime?: typeof dateTimeField
     money?: typeof moneyField
+    multipleNumber?: typeof multipleNumberField
+    multipleText?: typeof multipleTextField
     ranking?: typeof rankingField
   } = {}) {
   fields.register(sectionField)
@@ -50,6 +54,8 @@ export function registerCoreFields({ fields }: Pick<FormContributionRegistries, 
   fields.register(textareaField)
   fields.register(richTextField)
   fields.register(numberField)
+  fields.register(multipleText)
+  fields.register(multipleNumber)
   fields.register(computed)
   fields.register(hiddenField)
   fields.register(money)

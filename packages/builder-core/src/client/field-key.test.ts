@@ -26,6 +26,17 @@ function fixture(nodes: Node[], children: NodeId[]): FormSchema {
   return { ...emptySchema('en'), pages: [{ id: 'pg_01', children }], nodes: Object.fromEntries(nodes.map(node => [node.id, node])) }
 }
 
+test('renames references inside rules of list items', () => {
+  const qty = field('nd_01', 'qty')
+  const rows = field('nd_02', 'rows', { type: 'test/rows', props: { rows: [{ value: 'a' }, { value: 'b', visible: 'qty > 1' }] } })
+  const registry: EngineRegistry = { ...engine, fields: new Map(engine.fields)
+    .set('test/rows', { exprType: 'record', expressions: { 'rows.*.visible': 'boolean' } }) }
+  const result = planFieldKey(fixture([qty, rows], [qty.id, rows.id]), qty.id, 'qty', 'quantity', registry)
+  if ('error' in result) expect.unreachable(result.error)
+  expect(result.ops).toContainEqual({ kind: 'node.set', nodeId: rows.id, path: ['props'],
+    value: { rows: [{ value: 'a' }, { value: 'b', visible: 'quantity > 1' }] } })
+})
+
 test('renames a root key and its compiled expressions in one reversible group', () => {
   const qty = field('nd_01', 'qty')
   const price = field('nd_02', 'price', { props: { min: 'qty' }, logic: { visible: 'qty > 0' },

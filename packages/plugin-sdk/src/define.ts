@@ -27,6 +27,10 @@ interface FieldDefinition<Props, Value> {
   readonly textTemplates?: readonly string[]
   readonly normalize?: (raw: unknown, props: Props, fieldData?: FieldData) => Value | null
   readonly isEmpty?: (value: Value, props: Props) => boolean
+  /** Derives the effective answer from the stored one, for example by dropping members that an expression hides. */
+  readonly resolveValue?: (value: Value, props: Props, expressionProps: Readonly<Record<string, unknown>>) => Value | null
+  /** Runs `valueSchema` and `validate` for an empty optional answer too. */
+  readonly validatesEmpty?: (props: Props) => boolean
   readonly validate?: (value: Value, props: Props, context: FieldValidateContext) => readonly ContributionIssue[]
   readonly check?: (node: Node, schema: FormSchema, fieldData?: FieldData) => readonly FieldCheckIssue[]
   readonly pluginDependencies?: (props: Props, fieldData?: FieldData) => readonly string[]

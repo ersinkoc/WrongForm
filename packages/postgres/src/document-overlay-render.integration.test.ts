@@ -31,7 +31,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('renders a frozen overl
       const deploy = fileURLToPath(new URL('../../../deploy/', import.meta.url))
       const plugins = [
         { id: 'pdf-overlay', package: '@wrongform/plugin-pdf-overlay', version: '0.1.0', trust: 'core' },
-        { id: 'core-fields', package: '@wrongform/plugin-core-fields', version: '0.34.0', trust: 'core' },
+        { id: 'core-fields', package: '@wrongform/plugin-core-fields', version: '0.35.0', trust: 'core' },
       ] as const
       const realKernel = await createWrongformKernel({ directory: deploy, database, installationPool: pool, plugins,
         corePackages: new Map(plugins.map(({ id, package: name }) => [id, name])), hookLogger: { warn() {}, error() {} },
@@ -53,7 +53,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('renders a frozen overl
           nd_02: { id: 'nd_02', kind: 'field', type: 'core-fields/text', typeVersion: 1, props: {}, key: 'secret', sensitive: true, layout: { span: 12 } },
         } }
         await pool.query(`INSERT INTO core.form_versions (id, tenant_id, form_id, version, schema, schema_hash, plugin_lock, draft_rev, published_by)
-          VALUES ($1,$2,$3,1,$4,'overlay-source','{"core-fields":"0.34.0"}',0,'fixture')`, [version, tenantId, formId, schema])
+          VALUES ($1,$2,$3,1,$4,'overlay-source','{"core-fields":"0.35.0"}',0,'fixture')`, [version, tenantId, formId, schema])
         await pool.query(`INSERT INTO core.submissions (id, tenant_id, form_id, form_version_id, number, values, meta)
           VALUES ($1,$2,$3,$4,1,$5,'{"locale":"tr"}')`, [submission, tenantId, formId, version, { name: 'Gökçe Başvuru', secret: 'GİZLİ_TEST' }])
         const fileId = newId('fil')

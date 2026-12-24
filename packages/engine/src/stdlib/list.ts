@@ -1,7 +1,7 @@
 import type { ExprFunctionSignature, ExprParam, ExprType } from '../analysis/types.js'
 import { listItem } from '../analysis/types.js'
 import { sameValue } from './logic.js'
-import { boundedList, defineFunction, finiteNumber, isExprRecord } from './types.js'
+import { boundedList, defineFunction, finiteNumber, isExprRecord, readValue } from './types.js'
 import type { ExprCallContext, ExprFunctionDef, ExprValue } from './types.js'
 
 const LIST = Object.freeze({ kind: 'list' as const, item: 'unknown' as const })
@@ -65,7 +65,7 @@ export const listFunctions = Object.freeze([
   listFunction('all', 'boolean', (list, _, context) =>
     list.every((item, index) => context.evaluate(1, { item, index }) === true), predicate),
   listFunction('pluck', LIST, (list, [, key]) => (
-    typeof key === 'string' ? list.map(item => isExprRecord(item) && Object.hasOwn(item, key) ? item[key] ?? null : null) : null
+    typeof key === 'string' ? list.map(item => isExprRecord(item) ? readValue(item, key) ?? null : null) : null
   ), { params: [{ type: 'string' }] }),
   listFunction('includes', 'boolean', (list, [, needle = null], context) =>
     list.some(item => sameValue(item, needle, context.spend)), { params: [MAPPED_VALUE] }),

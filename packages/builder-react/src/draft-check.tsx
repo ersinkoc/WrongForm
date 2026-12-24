@@ -24,6 +24,7 @@ const titles: Readonly<Record<string, string>> = {
   'validator.params_invalid': 'builder.checkValidatorOptions',
   'form.media_unavailable': 'builder.checkMediaUnavailable',
   'field.check_failed': 'builder.checkFieldFailure',
+  'core-fields.repeat_key_conflict': 'builder.checkRepeatKeyConflict',
   'expr.unknown_ref': 'builder.checkUnknownField',
   'expr.syntax': 'builder.checkExpression',
   'expr.type': 'builder.checkExpressionType',

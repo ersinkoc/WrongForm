@@ -19,7 +19,7 @@ import { withTestDatabase } from './test-database.js'
 const run = promisify(execFile)
 const databaseTests = process.env.WRONGFORM_DATABASE_TESTS === '1'
 const runtimeDirectory = fileURLToPath(new URL('../../../apps/runtime/dist/', import.meta.url))
-const plugin = { id: 'core-fields', package: '@wrongform/plugin-core-fields', version: '0.34.0', trust: 'core' } as const
+const plugin = { id: 'core-fields', package: '@wrongform/plugin-core-fields', version: '0.35.0', trust: 'core' } as const
 const analyticsPlugin = { id: 'analytics', package: '@wrongform/plugin-analytics', version: '0.1.0', trust: 'core' } as const
 const fixtureUrl = '/f/realtime-test/realtime-form'
 const disableNativeImportMaps = "Object.defineProperty(HTMLScriptElement, 'supports', { value: () => false })"

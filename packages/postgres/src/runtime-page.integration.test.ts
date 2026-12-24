@@ -59,7 +59,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each(['single', 'wizard
         verification: { email: { nodeKey: contact.key, requiredBeforeSubmit: true } },
         wizard: { progress: 'steps', allowBack: true, validateOnNext: true, summaryPage: true },
       }) } }
-    const fieldPlugin = { id: 'core-fields', package: '@wrongform/plugin-core-fields', version: '0.34.0', trust: 'core' } as const
+    const fieldPlugin = { id: 'core-fields', package: '@wrongform/plugin-core-fields', version: '0.35.0', trust: 'core' } as const
     await pool.query(`
       INSERT INTO core.form_versions (id, tenant_id, form_id, version, schema, schema_hash, plugin_lock, draft_rev, published_by)
       VALUES ($1,$3,$4,1,$5::jsonb,'fixture',$6::jsonb,0,'test'), ($2,$3,$4,2,$5::jsonb,'fixture',$7::jsonb,0,'test')
@@ -521,8 +521,8 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1').each(['single', 'wizard
         }
         expect(await page.locator('html').evaluate(node => node.scrollWidth)).toBeLessThanOrEqual(390)
         expect(html).toContain('@wrongform/plugin-core-fields/runtime')
-        expect(html).toContain('/_plugins/core-fields/0.34.0/runtime.js')
-        expect(html).toContain('<link rel="modulepreload" href="/_plugins/core-fields/0.34.0/runtime.js?v=')
+        expect(html).toContain('/_plugins/core-fields/0.35.0/runtime.js')
+        expect(html).toContain('<link rel="modulepreload" href="/_plugins/core-fields/0.35.0/runtime.js?v=')
         expect(attempts).toEqual([{ version: older, cookie: undefined }])
         expect(await page.locator('iframe').count()).toBe(0)
         const sessions = () => pool.query('SELECT form_version_id FROM core.respondent_sessions WHERE tenant_id = $1 AND form_id = $2', [tenantId, formId])

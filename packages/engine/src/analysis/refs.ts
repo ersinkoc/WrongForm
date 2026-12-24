@@ -73,6 +73,10 @@ export function inspectExpression(
 ): { binding: InferredExpression; dependencies: string[] } {
   const dependencies = new Set<string>()
 
+  function typeError(message: string): void {
+    report({ code: 'expr.type', severity: 'error', message })
+  }
+
   function check(actual: ExprType, expected: ExprType): void {
     const issue = expectedType(actual, expected)
     if (issue) report(issue)
@@ -119,13 +123,13 @@ export function inspectExpression(
     if (!signature) return missing(node)
     const minimum = signature.params.filter(param => !param.optional).length
     if (args.length < minimum || (!signature.variadic && args.length > signature.params.length)) {
-      report({ code: 'expr.type', severity: 'error', message: `Unexpected argument count for ${node.name}.` })
+      typeError(`Unexpected argument count for ${node.name}.`)
     }
     for (const [index, arg] of args.entries()) {
       const param = signature.params[index] ?? (signature.variadic ? signature.params.at(-1) : undefined)
       if (param) check(arg.type, param.type)
       if (signature.fieldArgs?.includes(index) && !arg.field) {
-        report({ code: 'expr.type', severity: 'error', message: `${node.name} requires a field reference at argument ${index + 1}.` })
+        typeError(`${node.name} requires a field reference at argument ${index + 1}.`)
       }
       if (node.name === 'label' && index === 0 && arg.labelCell) dependencies.add(arg.labelCell)
     }
@@ -133,7 +137,7 @@ export function inspectExpression(
     try {
       return { type: signature.returns(args.map(arg => arg.type)) }
     } catch {
-      report({ code: 'expr.type', severity: 'error', message: `Could not determine the return type of ${node.name}.` })
+      typeError(`Could not determine the return type of ${node.name}.`)
       return { type: 'unknown' }
     }
   }
@@ -148,12 +152,8 @@ export function inspectExpression(
     switch (node.kind) {
       case 'literal':
         return { type: literalType(node.value), constant: node.value }
-      case 'ref': {
-        const binding = scope.roots.get(node.name)
-        return binding ? track(binding, whole) : missing(node)
-      }
-      case 'contextRef': {
-        const binding = context.get(node.name)
+      case 'ref': case 'contextRef': {
+        const binding = (node.kind === 'ref' ? scope.roots : context).get(node.name)
         return binding ? track(binding, whole) : missing(node)
       }
       case 'member':
@@ -168,7 +168,7 @@ export function inspectExpression(
           return item
         }
         if (compatible(object.type, 'record') === 'invalid' && !object.lookup) {
-          report({ code: 'expr.type', severity: 'error', message: 'Indexing requires a list or record.' })
+          typeError('Indexing requires a list or record.')
           return UNKNOWN
         }
         check(index.type, 'string')

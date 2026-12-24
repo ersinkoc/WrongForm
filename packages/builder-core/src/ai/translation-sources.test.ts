@@ -69,3 +69,11 @@ test('ignores inactive catalog types, different versions and dynamic options wit
   expect(sources.some(entry => entry.source === 'City')).toBe(true)
   expect(sources.some(entry => entry.source.includes('#instructions'))).toBe(true)
 })
+
+test('collects the labels of input rows', () => {
+  const rows = nodeSchema.parse({ ...field, id: 'nd_B', type: 'core-fields/multiple-number', props: { rows: [{ value: 'a', label: { en: 'Apples' }, min: 1 }] } })
+  const sources = collectTranslationSources(form([rows]), [{ id: 'core-fields/multiple-number', version: 1,
+    properties: [{ name: 'rows', kind: 'input-rows', required: true }] }])
+  expect(sources).toContainEqual({ id: '["nodes","nd_B","props","rows",0,"label"]', path: ['nodes', 'nd_B', 'props', 'rows', 0, 'label'],
+    source: 'Apples', translations: {} })
+})

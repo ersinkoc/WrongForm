@@ -70,7 +70,7 @@ export function scopedField(field: ValidationField, scope: ValidationScope): boo
   return scope.path.length <= field.path.length && scope.path.every((key, index) => key === field.path[index])
 }
 
-function issue(code: string, path: ValuePath): FormIssue {
+export function issue(code: string, path: ValuePath): FormIssue {
   return { code, path, message: code }
 }
 
@@ -97,7 +97,7 @@ export function validateField(field: ValidationField, registry: EngineRegistry):
     const empty = emptyField(field)
     if (empty && field.required) return { issues: [issue('core.required', path)] }
     let value: unknown = field.value
-    if (!empty) {
+    if (!empty || definition?.validatesEmpty?.(field.props)) {
       if (field.optionsPending) return { issues: [issue('core.options_pending', path)] }
       const schema = definition?.valueSchema?.(field.props)
       if (!schema) return { issues: [issue('core.value_schema_missing', path)] }
@@ -112,7 +112,7 @@ export function validateField(field: ValidationField, registry: EngineRegistry):
         issues.push(contributionIssue(result, path))
       }
       const remoteRules: ValidationRef[] = []
-      for (const [index, rule] of (field.node.validations ?? []).entries()) {
+      for (const [index, rule] of (empty ? [] : field.node.validations ?? []).entries()) {
         if (field.cell(`validation.${index}.when`) !== true) continue
         if (registry.remoteValidators?.has(rule.id)) {
           remoteRules.push(rule)

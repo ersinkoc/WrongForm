@@ -2,7 +2,7 @@ import type { ExprType } from '../analysis/types.js'
 import type { Binary, BinaryOperator, Call, Expression } from '../expr/ast.js'
 import { dayOrdinal } from '../stdlib/date.js'
 import { sameValue } from '../stdlib/logic.js'
-import { finiteNumber, isExprList, isExprRecord, truthy } from '../stdlib/types.js'
+import { finiteNumber, isExprList, isExprRecord, truthy, readValue } from '../stdlib/types.js'
 import type { ExprFunctionDef, ExprRecord, ExprValue } from '../stdlib/types.js'
 import { EvaluationBudget } from './budget.js'
 
@@ -70,10 +70,6 @@ function ordered(operator: BinaryOperator, comparison: number): boolean {
   if (operator === '<=') return comparison <= 0
   if (operator === '>') return comparison > 0
   return comparison >= 0
-}
-
-function own(record: ExprRecord, key: string): ExprValue {
-  return Object.hasOwn(record, key) ? record[key] ?? null : null
 }
 
 function arithmetic(operator: BinaryOperator, a: number, b: number): number {
@@ -175,13 +171,13 @@ export function evaluateExpression(expression: Expression, options: EvaluationOp
     if (!budget.spend()) return null
     switch (node.kind) {
       case 'literal': return node.value
-      case 'ref': return own(scope.values, node.name)
-      case 'contextRef': return own(scope.context, node.name)
+      case 'ref': return readValue(scope.values, node.name) ?? null
+      case 'contextRef': return readValue(scope.context, node.name) ?? null
       case 'list': return node.items.map(item => visit(item, scope))
       case 'member': {
         const object = visit(node.object, scope)
         if (object === null) return null
-        return isExprRecord(object) ? own(object, node.property) : failure('expr.type')
+        return isExprRecord(object) ? readValue(object, node.property) ?? null : failure('expr.type')
       }
       case 'index': {
         const object = visit(node.object, scope)
@@ -190,7 +186,7 @@ export function evaluateExpression(expression: Expression, options: EvaluationOp
         if (isExprList(object)) {
           return typeof index === 'number' && Number.isSafeInteger(index) && index >= 0 ? object[index] ?? null : failure('expr.type')
         }
-        if (isExprRecord(object) && typeof index === 'string') return own(object, index)
+        if (isExprRecord(object) && typeof index === 'string') return readValue(object, index) ?? null
         return failure('expr.type')
       }
       case 'unary': {

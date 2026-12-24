@@ -20,6 +20,7 @@ const arrayMetadata = v.object({
   minItems: v.number().int().min(0).optional(), maxItems: v.number().int().min(0).optional(),
 })
 export const choiceListSchema = v.array(optionSchema)
+export const inputRowsSchema = v.array(v.object({ value: v.string(), label: textSchema }).passthrough())
 const choiceMetadata = v.object({
   type: v.literal('array'),
   items: v.object({ type: v.literal('object'), required: v.array(v.string()), properties: v.strictObject({
@@ -37,6 +38,11 @@ const searchListMetadata = v.object({
 const stringListMetadata = v.object({
   type: v.literal('array'), 'x-wrongform-ui': v.literal('string-list'),
   title: v.string().optional(), description: v.string().optional(), default: v.array(v.string()).optional(),
+})
+const inputRowsMetadata = v.object({
+  type: v.literal('array'), 'x-wrongform-ui': v.literal('input-rows'), items: v.unknown(),
+  title: v.string().optional(), description: v.string().optional(), default: v.array(v.record(v.unknown())).optional(),
+  minItems: v.number().int().min(0).optional(), maxItems: v.number().int().min(0).optional(),
 })
 const localizedTextMetadata = v.object({
   type: v.literal('object'), 'x-wrongform-ui': v.literal('localized-text'),
@@ -69,12 +75,13 @@ export const cropRatioSchema = v.strictObject({ aspect: v.number().min(0.1).max(
 export interface BuilderProperty {
   readonly name: string
   readonly kind: v.infer<typeof kinds> | 'enum' | 'enumList' | 'choices' | 'localizedText'
-    | 'expression' | 'timezone' | 'decimal' | 'currency-list' | 'phone-country' | 'phone-country-list' | 'string-list' | 'crop-ratio' | 'color' | 'address-country' | 'address-country-list' | 'calendar-date' | 'validation-predicate' | 'file-reference' | 'field-mapping'
+    | 'expression' | 'timezone' | 'decimal' | 'currency-list' | 'phone-country' | 'phone-country-list' | 'string-list' | 'crop-ratio' | 'color' | 'address-country' | 'address-country-list' | 'calendar-date' | 'validation-predicate' | 'file-reference' | 'field-mapping' | 'input-rows'
   readonly required: boolean
   readonly title?: string
   readonly description?: string
-  readonly defaultValue?: v.infer<typeof scalar> | readonly string[] | readonly Option[] | Text
+  readonly defaultValue?: v.infer<typeof scalar> | readonly string[] | readonly Option[] | readonly Record<string, unknown>[] | Text
   readonly options?: readonly string[]
+  readonly columns?: readonly BuilderProperty[]
   readonly slots?: readonly { readonly key: string; readonly label: Text }[]
   readonly minimum?: number
   readonly maximum?: number
@@ -101,6 +108,16 @@ export function catalogProperties(schema: unknown): readonly BuilderProperty[] {
       return [{ name, kind: 'string-list', required: required.has(name),
         ...(title !== undefined && { title }), ...(description !== undefined && { description }),
         ...(defaultValue !== undefined && { defaultValue }),
+      }]
+    }
+    const rows = inputRowsMetadata.safeParse(value)
+    if (rows.success) {
+      const { items, title, description, default: defaultValue, minItems, maxItems } = rows.data
+      return [{ name, kind: 'input-rows', required: required.has(name),
+        columns: catalogProperties(items).filter(column => column.name !== 'value' && column.name !== 'label'),
+        ...(title !== undefined && { title }), ...(description !== undefined && { description }),
+        ...(defaultValue !== undefined && { defaultValue }), ...(minItems !== undefined && { minItems }),
+        ...(maxItems !== undefined && { maxItems }),
       }]
     }
     const list = arrayMetadata.safeParse(value)

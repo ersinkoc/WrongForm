@@ -547,9 +547,11 @@ HTTP handler Web Standard `Request`, tenant kimliği, rota parametreleri, iptal 
 
 ## 8. İstemci bağlamları
 
-Alan tanımının `expressions` haritası hangi prop'ların WFX kaynağı taşıdığını belirtir. Motor bu ifadeleri bildirilen tiple derler ve ilgili örnek için hesaplanan sonuçları doğrulama bağlamındaki `expressionProps` ile istemcideki `NodeState.expressionProps` alanına verir. Değerler alan örneğinin kapsamına bağlıdır.
+Alan tanımının `expressions` haritası hangi prop'ların WFX kaynağı taşıdığını belirtir. Motor bu ifadeleri bildirilen tiple derler ve ilgili örnek için hesaplanan sonuçları doğrulama bağlamındaki `expressionProps` ile istemcideki `NodeState.expressionProps` alanına verir. Değerler alan örneğinin kapsamına bağlıdır. `rows.*.visible` biçimindeki anahtar, `rows` listesindeki her öğenin `visible` ifadesini bildirir ve sonucu `rows.0.visible` adıyla verir. `resolveValue(value, props, expressionProps)` saklanan yanıttan ifadelerin, doğrulamanın ve gönderimin kullandığı etkin yanıtı üretir. `validatesEmpty(props)` doğruysa boş ve isteğe bağlı yanıt da `valueSchema` ve `validate` ile denetlenir. Bkz. [ADR 1680](../adr/1680-labeled-input-rows.md).
 
 Eklenti `Text` alanını `@wrongform/plugin-sdk/client` içindeki `textSchema` ile doğrulayabilir. JSON Schema'da `x-wrongform-ui: localized-text` ile işaretlenen metin haritası yerleşik inspector'da form dilinde düzenlenir. Düzenleme diğer dil kayıtlarını korur.
+
+`x-wrongform-ui: input-rows` işaretli liste, `value` ve `label` taşıyan öğeleri satır olarak düzenler. Öğenin diğer prop'ları satır ayarlarında gösterilir.
 
 `x-wrongform-ui: currency-list` işaretli metin dizisi, yerleşik inspector'da arama ve kaldırma denetimleriyle düzenlenir. `x-wrongform-ui: decimal` işaretli metin, ondalık klavye açar ve kesinliği korumak için sunucuya metin olarak gönderilir. `x-wrongform-ui: crop-ratio` işaretli, `{ aspect?: number }` nesnesi kırpma ve oran seçimini gösterir. `x-wrongform-ui: color` işaretli altı basamaklı hex metni renk seçiciyle düzenlenir. `x-wrongform-ui: calendar-date` işaretli gün değeri yerel tarih girdisiyle düzenlenir. `address-country` ve `address-country-list`, etkin adres dağılımlarından ülke seçer. `x-wrongform-ui: validation-predicate` işaretli boolean parametre, `expressions` kaydı boolean ise doğrulama düzenleyicisinde WFX alanıyla düzenlenir.
 

@@ -1,10 +1,11 @@
 import { v } from '@oxog/vld'
 import { resolveText } from '@wrongform/schema'
+import { propExpressions } from '../analysis/prop-expressions.js'
 import type { ChoiceProps, FormSchema, FormValues, Node, NodeId, PageId } from '@wrongform/schema'
 import type { AnalyzedExpression, EngineFieldDefinition, FormCell } from '../analysis/analyze-form.js'
 import type { Expression } from '../expr/ast.js'
 import { sameValue } from '../stdlib/logic.js'
-import { isExprList, isExprRecord } from '../stdlib/types.js'
+import { isExprList, isExprRecord, readValue } from '../stdlib/types.js'
 import type { ExprFunctionDef, ExprRecord, ExprValue } from '../stdlib/types.js'
 import { EvaluationBudget } from './budget.js'
 import { traceExpression } from './explain.js'
@@ -12,11 +13,10 @@ import type { CellExplanation } from './explain.js'
 import type { ChangeSet, FormContext, FormEngineInput, FormState, NodeState, ValuePath } from './form-engine.js'
 import { evaluateExpression } from './interpreter.js'
 import type { EvaluationDiagnostic, EvaluationOptions, EvaluationResult, EvaluationScope } from './interpreter.js'
-import { availableSelection, choiceLabel, choiceSettings, datasetOptions, matchesRequest, optionListSchema } from './options.js'
+import { availableSelection, choiceLabel, choiceSettings, datasetOptions, dynamicSource, matchesRequest, optionListSchema } from './options.js'
 import type { DatasetProjection, DatasetSource, OptionsRequest, OptionsSupply } from './options.js'
 import type { RemoteEntry, RemoteRequest, RemoteResult } from './remote.js'
 import { repeatCount, repeatLimits } from './repeat.js'
-import { effectiveValue, effectiveVisibility } from './visibility.js'
 import type { ValidationField } from './validation.js'
 
 type Values = Record<string, ExprValue>
@@ -107,17 +107,15 @@ function jsonValue(value: unknown): ExprValue {
 
 function copyValue(value: ExprValue): ExprValue {
   if (isExprList(value)) return value.map(copyValue)
-  if (isExprRecord(value)) return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, copyValue(item)]))
-  return value
+  return isExprRecord(value) ? copyRecord(value) : value
 }
 
-function readValue(values: ExprRecord, key: string): ExprValue | undefined {
-  return Object.hasOwn(values, key) ? values[key] : undefined
+function copyRecord(value: ExprRecord): Values {
+  return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, copyValue(item)]))
 }
 
 function equalCellValue(a: ExprValue | undefined, b: ExprValue): boolean {
-  return a === b || a !== undefined && a !== null && b !== null
-    && typeof a === 'object' && typeof b === 'object' && sameValue(a, b)
+  return a !== undefined && sameValue(a, b)
 }
 
 function today(context: FormContext): ExprValue {
@@ -426,9 +424,7 @@ export class FormCells {
     if (!field || field.plan.node.kind !== 'field' || !field.plan.choice) return null
     const { plan, row } = field
     const source = plan.choice?.optionsSource
-    const choices = source?.kind === 'dataset' || source?.kind === 'dataSource'
-      ? optionListSchema.safeParse(this.#getCell(`${plan.node.id}.options.source`, row)).data
-      : plan.choice?.options
+    const choices = dynamicSource(source) ? this.#sourceOptions(plan, row) : plan.choice?.options
     return choiceLabel(this.#getCell(`${plan.node.id}.value`, row), choices ?? [],
       this.#input.context.locale, this.#input.schema.settings.defaultLocale)
   }
@@ -466,7 +462,7 @@ export class FormCells {
     if (!target) return
     const { plan, row } = target
     const { id } = plan.node
-    if (this.#getCell(`${id}.visible`, row) !== true || this.#getCell(`${id}.enabled`, row) !== true) return
+    if (!this.#usable(id, row)) return
     const request = this.#optionRequest(plan, row)
     return request?.kind === 'dataSource' ? request : undefined
   }
@@ -477,8 +473,7 @@ export class FormCells {
     const { plan, row } = target
     const { id } = plan.node
     const source = plan.choice?.optionsSource
-    if (source?.kind !== 'dataset' || this.#getCell(`${id}.visible`, row) !== true
-      || this.#getCell(`${id}.enabled`, row) !== true) return
+    if (source?.kind !== 'dataset' || !this.#usable(id, row)) return
     const value = this.#getCell(`${id}.value`, row)
     const entries = isExprList(value) ? value : value === null ? [] : [value]
     const selected = entries.filter(item => typeof item === 'string')
@@ -518,7 +513,6 @@ export class FormCells {
     const id = plan.node.id
     const config = plan.choice
     const source = config?.optionsSource
-    const dynamic = source?.kind === 'dataset' || source?.kind === 'dataSource'
     let options = config?.options ?? []
     const test = (expressionId: string, extra: ExprRecord): boolean => {
       const expression = this.#templates.get(expressionId)?.cell
@@ -537,10 +531,10 @@ export class FormCells {
         options = [...supply.options]
       }
     } else {
-      if (dynamic) {
-        const available = optionListSchema.safeParse(this.#getCell(`${id}.options.source`, row))
-        if (!available.success) return { value: null, diagnostics }
-        options = available.data
+      if (dynamicSource(source)) {
+        const available = this.#sourceOptions(plan, row)
+        if (!available) return { value: null, diagnostics }
+        options = available
       }
       if (config?.optionsFilter !== undefined) options = options.filter(option => this.#budget.spend() && test(
         `${id}.options.filter`,
@@ -555,8 +549,7 @@ export class FormCells {
     const index = plan.node.validations?.findIndex(rule => rule.id === validatorId) ?? -1
     const rule = plan.node.validations?.[index]
     const id = plan.node.id
-    if (!rule || this.#getCell(`${id}.validation.${index}.when`, row) !== true
-      || this.#getCell(`${id}.visible`, row) !== true || this.#getCell(`${id}.enabled`, row) !== true) return
+    if (!rule || this.#getCell(`${id}.validation.${index}.when`, row) !== true || !this.#usable(id, row)) return
     return {
       validatorId, path: [...row.path, plan.node.key], value: copyValue(this.#getCell(`${id}.value`, row)),
       params: Object.fromEntries(Object.entries(rule.params ?? {}).map(([key, raw]) => [
@@ -646,9 +639,28 @@ export class FormCells {
   }
 
   #expressionProps(node: Node, field: EngineFieldDefinition | undefined, row: Row): ExprRecord {
-    return Object.fromEntries(Object.keys(field?.expressions ?? {}).map(key => [
-      key, copyValue(this.#getCell(`${node.id}.props.${key}`, row)),
-    ]))
+    return Object.fromEntries(Object.keys(field?.expressions ?? {}).flatMap(key =>
+      key.includes('*') ? propExpressions(node.props, key).map(({ name }) => name) : [key],
+    ).map(key => [key, copyValue(this.#getCell(`${node.id}.props.${key}`, row))]))
+  }
+
+  #resolve(plan: NodePlan, value: ExprValue, row: Row): ExprValue {
+    const { field, node, props } = plan
+    if (value === null || !field?.resolveValue) return value
+    try {
+      return jsonValue(field.resolveValue(copyValue(value), props, this.#expressionProps(node, field, row)))
+    } catch {
+      return null
+    }
+  }
+
+  /** Controls edit the resolved value. Keep the stored members that they could not see. */
+  #restoreHidden(plan: NodePlan, value: unknown, row: Row, key: string): unknown {
+    const stored = readValue(row.stored, key)
+    if (!plan.field?.resolveValue || !isExprRecord(stored) || typeof value !== 'object') return value
+    const hidden = { ...stored }
+    for (const shown of Object.keys(this.#resolve(plan, stored, row) ?? {})) delete hidden[shown]
+    return { ...hidden, ...value }
   }
 
   #siblingValues(id: NodeId, row: Row): readonly ExprValue[] {
@@ -658,7 +670,7 @@ export class FormCells {
     const values: ExprValue[] = []
     for (let index = 0; index < repeat.active; index++) {
       const other = repeat.rows[index]
-      if (other && other !== row && this.#getCell(`${id}.visible`, other) === true && this.#getCell(`${id}.enabled`, other) === true) {
+      if (other && other !== row && this.#usable(id, other)) {
         values.push(copyValue(this.#getCell(`${id}.value`, other)))
       }
     }
@@ -699,12 +711,20 @@ export class FormCells {
         const value = values.get(node.id + row.suffix)
         if (value !== undefined) record[node.key] = value
       }
-      if (node.kind === 'repeat' && this.#getCell(`${node.id}.visible`, row) === true && this.#getCell(`${node.id}.enabled`, row) === true) {
+      if (node.kind === 'repeat' && this.#usable(node.id, row)) {
         const repeat = row.repeats.get(node.id)
         if (repeat) record[node.key] = repeat.rows.slice(0, repeat.active).map(child => this.project(pages, values, child))
       }
     }
     return record
+  }
+
+  #usable(id: NodeId, row: Row): boolean {
+    return this.#getCell(`${id}.visible`, row) === true && this.#getCell(`${id}.enabled`, row) === true
+  }
+
+  #sourceOptions(plan: NodePlan, row: Row) {
+    return optionListSchema.safeParse(this.#getCell(`${plan.node.id}.options.source`, row)).data
   }
 
   #getCell(id: string, row: Row): ExprValue {
@@ -774,24 +794,21 @@ export class FormCells {
       if (name === 'count' && state && plan.limits && !this.#budget.exhausted) {
         value = this.#resize(row, plan, state, repeatCount(value, plan.limits))
       }
-      if (name === 'visible') {
-        const container = plan.parent
-          ? this.#getCell(`${plan.parent.node.id}.visible`, ancestor(row, plan.parent.scope) ?? row)
-          : this.#getCell(`${plan.page}.visible`, this.#root)
-        value = effectiveVisibility(value, container)
-      }
-      if (name === 'enabled' && plan.parent) {
-        value = effectiveVisibility(value, this.#getCell(`${plan.parent.node.id}.enabled`, ancestor(row, plan.parent.scope) ?? row))
+      const { parent } = plan
+      if (name === 'visible' || name === 'enabled' && parent) {
+        value = value === true && (parent
+          ? this.#getCell(`${parent.node.id}.${name}`, ancestor(row, parent.scope) ?? row) === true
+          : this.isPageVisible(plan.page))
       }
       if (name === 'value') {
         if (node.kind === 'field') {
           if (node.logic?.value !== undefined) this.#setStored(row, node.key, this.#normalize(plan, value))
-          value = readValue(row.stored, node.key) ?? null
+          value = this.#resolve(plan, readValue(row.stored, node.key) ?? null, row)
           if (value !== null && plan.choice && !plan.choice.allowOther && node.logic?.value === undefined
-            && (plan.choice?.optionsSource?.kind === 'dataset' || plan.choice?.optionsSource?.kind === 'dataSource')) {
-            const options = optionListSchema.safeParse(this.#getCell(`${node.id}.options.source`, row))
-            if (options.success) {
-              const selection = availableSelection(value, options.data)
+            && dynamicSource(plan.choice.optionsSource)) {
+            const options = this.#sourceOptions(plan, row)
+            if (options) {
+              const selection = availableSelection(value, options)
               if (!sameValue(selection, value)) {
                 this.#setStored(row, node.key, selection)
                 const path = [...row.path, node.key]
@@ -807,7 +824,7 @@ export class FormCells {
             return view
           })
         }
-        value = effectiveValue(value, this.#getCell(`${node.id}.visible`, row), this.#getCell(`${node.id}.enabled`, row))
+        if (!this.#usable(node.id, row)) value = null
         if (node.kind === 'field' || node.kind === 'repeat') row.effective[node.key] = value
       }
     }
@@ -820,15 +837,11 @@ export class FormCells {
     const { id, key } = plan.node
     const cached = row.defaults.get(id)
     if (cached) return cached
-    if (Object.hasOwn(row.stored, key)) {
-      const result = { value: null, diagnostics: [] }
-      row.defaults.set(id, result)
-      return result
-    }
-    const evaluated = this.evaluate(cell, row, undefined, this.#budget)
+    const stored = Object.hasOwn(row.stored, key)
+    const evaluated = stored ? { value: null, diagnostics: [] } : this.evaluate(cell, row, undefined, this.#budget)
     if (!this.#budget.exhausted) {
       row.defaults.set(id, evaluated)
-      this.#setStored(row, key, this.#normalize(plan, evaluated.value))
+      if (!stored) this.#setStored(row, key, this.#normalize(plan, evaluated.value))
     }
     return evaluated
   }
@@ -845,7 +858,7 @@ export class FormCells {
         this.#values.set(address, result)
         const changed = !before || !equalCellValue(before.value, result.value)
         const diagnosticChanged = before?.diagnostics.length !== result.diagnostics.length
-          || result.diagnostics.length > 0 && result.diagnostics.some((diagnostic, index) => {
+          || result.diagnostics.some((diagnostic, index) => {
             const prior = before?.diagnostics[index]
             return prior?.code !== diagnostic.code || prior.function !== diagnostic.function
           })
@@ -912,7 +925,7 @@ export class FormCells {
     const node = target.plan.node
     if (node.logic?.value !== undefined || this.#getCell(`${node.id}.readonly`, row) === true) return EMPTY_CHANGES
     this.#reset()
-    this.#setStored(row, node.key, this.#normalize(plan, value))
+    this.#setStored(row, node.key, this.#normalize(plan, this.#restoreHidden(plan, value, row, node.key)))
     if (!this.#changes.values.size) return EMPTY_CHANGES
     this.#enqueue(`${node.id}.value`, row)
     this.#run()
@@ -975,22 +988,20 @@ export class FormCells {
     for (const rows of this.#active.values()) for (const row of rows) {
       for (const entries of row.remote.values()) for (const entry of entries.values()) {
         const { request, result } = entry
-        const params = copyValue(request.params)
-        const data = copyValue(result.data)
         remote.push({
-          request: { ...request, path: [...request.path], value: copyValue(request.value), params: isExprRecord(params) ? params : {} },
-          result: { ...result, data: isExprRecord(data) ? data : null },
+          request: { ...request, path: [...request.path], value: copyValue(request.value), params: copyRecord(request.params) },
+          result: { ...result, data: result.data && copyRecord(result.data) },
         })
       }
     }
     return {
-      values: Object.fromEntries(Object.entries(this.#stored(this.#root)).map(([key, value]) => [key, copyValue(value)])),
+      values: copyRecord(this.#stored(this.#root)),
       nodes,
       cells: new Map([...this.#values].map(([id, cell]) => [id, copyValue(cell.value)])),
       pages: new Map(this.#input.schema.pages.map(page => [
-        page.id, { visible: this.#getCell(`${page.id}.visible`, this.#root) === true, visited: false },
+        page.id, { visible: this.isPageVisible(page.id), visited: false },
       ])),
-      vars: Object.fromEntries(Object.entries(this.#vars).map(([key, value]) => [key, copyValue(value)])),
+      vars: copyRecord(this.#vars),
       remote,
       diagnostics,
     }

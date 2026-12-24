@@ -2,7 +2,7 @@ import { v } from '@oxog/vld'
 import { choicePropsSchema, optionSchema, resolveText, textSchema } from '@wrongform/schema'
 import type { ChoiceProps, Option } from '@wrongform/schema'
 import { sameValue } from '../stdlib/logic.js'
-import { isExprList } from '../stdlib/types.js'
+import { isExprList, readValue } from '../stdlib/types.js'
 import type { ExprRecord, ExprValue } from '../stdlib/types.js'
 import type { EvaluationBudget } from './budget.js'
 
@@ -30,6 +30,10 @@ export function matchesRequest(request: OptionsRequest, supply: OptionsSupply): 
   return supply.kind === 'dataSource' && request.id === supply.id && sameValue(request.params, supply.params)
 }
 
+export function dynamicSource(source: { readonly kind?: unknown } | undefined): boolean {
+  return source?.kind === 'dataset' || source?.kind === 'dataSource'
+}
+
 export type DatasetSource = Extract<NonNullable<ChoiceProps['optionsSource']>, { kind: 'dataset' }>
 
 export interface DatasetProjection {
@@ -45,8 +49,8 @@ export function datasetOptions(
   const options: Option[] = []
   for (const row of rows) {
     if (!budget.spend()) break
-    const rawValue = Object.hasOwn(row, source.valueColumn) ? row[source.valueColumn] : undefined
-    const rawLabel = Object.hasOwn(row, source.labelColumn) ? row[source.labelColumn] : undefined
+    const rawValue = readValue(row, source.valueColumn)
+    const rawLabel = readValue(row, source.labelColumn)
     if ((typeof rawValue !== 'string' && typeof rawValue !== 'number') || !test(row)) continue
     const label = typeof rawLabel === 'string' ? { [locale]: rawLabel } : textSchema.safeParse(rawLabel).data
     if (label) options.push({ value: String(rawValue), label })

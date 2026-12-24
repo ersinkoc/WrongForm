@@ -62,6 +62,8 @@ const runtimeField = v.object({
   valueSchema: v.custom<NonNullable<EngineFieldDefinition['valueSchema']>>(value => typeof value === 'function').exactOptional(),
   isEmpty: v.custom<NonNullable<EngineFieldDefinition['isEmpty']>>(value => typeof value === 'function').exactOptional(),
   validate: v.custom<NonNullable<EngineFieldDefinition['validate']>>(value => typeof value === 'function').exactOptional(),
+  resolveValue: v.custom<NonNullable<EngineFieldDefinition['resolveValue']>>(value => typeof value === 'function').exactOptional(),
+  validatesEmpty: v.custom<NonNullable<EngineFieldDefinition['validatesEmpty']>>(value => typeof value === 'function').exactOptional(),
 })
 
 export function engineFields(fields: Readonly<ReturnType<typeof enabledFields>>): ReadonlyMap<string, EngineFieldDefinition> {
@@ -72,10 +74,11 @@ export function engineFields(fields: Readonly<ReturnType<typeof enabledFields>>)
       : expressionType.safeParse(declared).data ?? 'unknown'
     const expressions = expressionProps.safeParse('expressions' in entry ? entry.expressions : undefined).data
     const textTemplates = templateNames.safeParse('textTemplates' in entry ? entry.textTemplates : undefined).data
-    const { normalize, valueSchema, isEmpty, validate } = runtimeField.safeParse(entry).data ?? {}
+    const { normalize, valueSchema, isEmpty, validate, resolveValue, validatesEmpty } = runtimeField.safeParse(entry).data ?? {}
     return [entry.fullName, {
       kind, version, propsSchema, exprType, ...(normalize && { normalize }), ...(valueSchema && { valueSchema }),
-      ...(isEmpty && { isEmpty }), ...(validate && { validate }), ...(expressions && { expressions }), ...(textTemplates && { textTemplates }),
+      ...(isEmpty && { isEmpty }), ...(validate && { validate }),
+      ...(resolveValue && { resolveValue }), ...(validatesEmpty && { validatesEmpty }), ...(expressions && { expressions }), ...(textTemplates && { textTemplates }),
     }]
   }))
 }

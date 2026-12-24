@@ -6,7 +6,7 @@ import { seedRealtimeForm } from './draft-realtime-test-fixture.js'
 import { withTestDatabase } from './test-database.js'
 
 const analytics = { id: 'analytics', package: '@wrongform/plugin-analytics', version: '0.1.0', trust: 'core' } as const
-const fields = { id: 'core-fields', package: '@wrongform/plugin-core-fields', version: '0.34.0', trust: 'core' } as const
+const fields = { id: 'core-fields', package: '@wrongform/plugin-core-fields', version: '0.35.0', trust: 'core' } as const
 const directory = fileURLToPath(new URL('../../../deploy', import.meta.url))
 
 test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('stores authorized analytics metadata for the pinned publication', { timeout: 45_000 }, async () => {

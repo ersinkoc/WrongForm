@@ -220,7 +220,7 @@ export function invalidFieldExpression(schema: FormSchema, target: NodeId, props
   const node = schema.nodes[target]
   if (!node) return
   const definition = registry.fields.get(node.type)
-  const options = [...Object.keys(definition?.expressions ?? {}), ...(definition?.textTemplates ?? [])]
+  const options = [...Object.keys(definition?.expressions ?? {}).map(key => key.split('.')[0] ?? key), ...(definition?.textTemplates ?? [])]
   if (node.kind === 'repeat') options.push('count', 'itemLabel', 'addLabel')
   if (node.kind === 'field') options.push('optionsSource', 'optionsFilter')
   const changed = options.filter(key => props[key] !== node.props[key])

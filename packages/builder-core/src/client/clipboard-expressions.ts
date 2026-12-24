@@ -84,13 +84,20 @@ function rewriteSource(source: unknown, rewrite: Rewrite): unknown {
     .map(([key, value]) => [key, typeof value === 'string' ? rewrite(value) : value])) }
 }
 
+// `rows.*.visible` names one member of every item in a list property.
+function rewriteProps(props: Node['props'], pattern: string, rewrite: Rewrite): Node['props'] {
+  const [key = '', member] = pattern.split('.*.')
+  const value = props[key]
+  const edit = (source: unknown) => typeof source === 'string' ? rewrite(source) : source
+  if (member === undefined) return typeof value === 'string' ? { ...props, [key]: rewrite(value) } : props
+  if (!Array.isArray(value)) return props
+  return { ...props, [key]: value.map((item: unknown) => isRecord(item) && Object.hasOwn(item, member) ? { ...item, [member]: edit(item[member]) } : item) }
+}
+
 export function rewriteNode(node: Node, rewrite: Rewrite, rewriteRepeatText: Rewrite, textTemplates: readonly string[],
   expressionProps: readonly string[] = []): Node {
   const next = { ...node, props: { ...node.props } }
-  for (const key of expressionProps) {
-    const source = next.props[key]
-    if (typeof source === 'string') next.props[key] = rewrite(source)
-  }
+  for (const pattern of expressionProps) next.props = { ...rewriteProps(next.props, pattern, rewrite) }
   for (const key of ['label', 'description', 'help'] as const) {
     const text = node[key]
     if (text) next[key] = rewriteText(text, rewrite)

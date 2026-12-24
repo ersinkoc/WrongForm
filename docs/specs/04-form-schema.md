@@ -268,6 +268,8 @@ Statik `core-fields/ranking` seçenek anahtarlarını tercih sırasıyla saklar.
 | `core-fields/textarea` | field | `string` | `rows`, `maxLength`, `autoGrow` |
 | `core-fields/richtext` | field | `RichDoc` | `marks: ('bold'\|'italic'\|'link'\|'list')[]`, `maxLength` |
 | `core-fields/number` | field | `number` | `min`, `max`, `step`, `decimals`, `unit`, `thousandsSeparator` |
+| `core-fields/multiple-text` | field | `Record<string, string \| null>` | `rows: { value, label, required, visible?: Expr, maxLength? }[]` |
+| `core-fields/multiple-number` | field | `Record<string, number \| null>` | `rows: { value, label, required, visible?: Expr, min?, max?, decimals?, unit? }[]` |
 | `core-fields/money` | field | `Money` | `currency`, `currencies`, `min`, `max` |
 | `core-fields/email` | field | `string` | `verify: boolean`, `blockDisposable` |
 | `core-fields/phone` | field | `string` (E.164) | `defaultCountry`, `countries`, `verify: boolean` |
@@ -348,6 +350,8 @@ Telefon alanının ilk sürümü ülke kodu içeren uluslararası gösterimi kab
 `core-fields/daterange` başlangıç ve bitişi `YYYY-MM-DD` olarak taşır. Takvimde iki tarih seçilince kronolojik aralık yazılır. `minDays` ve `maxDays` bitiş eksi başlangıç UTC takvim günü farkına uygulanan dahil, negatif olmayan sınırlardır. Bkz. [ADR 0210](../adr/0210-calendar-date-range.md).
 
 `core-fields/matrix` cevaplanan satırları kararlı değerleriyle saklar. Her satır varsayılan olarak tek sütun değeri, `multiple` etkinse eşsiz sütun değerleri dizisi taşır. Zorunlu matris en az bir cevaplanan satır ister. Bkz. [ADR 0211](../adr/0211-row-choice-matrix.md).
+
+`core-fields/multiple-text` ve `core-fields/multiple-number` tek soru altında 1-100 etiketli satır gösterir. Yanıtlanan alanda görünen her satırın anahtarı bulunur, boş satır `null` taşır. Koşulu doğru olmayan satırın anahtarı değerden çıkarılır. Zorunlu satır yalnız görünürken yanıt ister. İfadede bir satır `alan["satır"]` ile okunur. Dışa aktarmada her satır ayrı kolondur, baskıda satırlar tabloda gösterilir. Bkz. [ADR 1680](../adr/1680-labeled-input-rows.md).
 
 `core-fields/url` mutlak HTTP ve HTTPS adreslerini kırpılmış metin olarak saklar. `protocols` iki protokolden en az bir benzersiz seçim içerir. Varsayılan iki protokol de açıktır. Bkz. [ADR 0181](../adr/0181-core-url-field.md).
 

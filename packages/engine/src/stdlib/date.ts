@@ -23,15 +23,13 @@ function daysInMonth(year: number, month: number): number {
 
 function parseDate(value: ExprValue | undefined): CalendarDate | undefined {
   if (typeof value !== 'string' || !DATE_SOURCE.test(value)) return
-  const year = Number(value.slice(0, 4))
-  const month = Number(value.slice(5, 7))
-  const day = Number(value.slice(8, 10))
+  const [year = 0, month = 0, day = 0] = value.split('-').map(Number)
   if (month < 1 || month > 12 || day < 1 || day > daysInMonth(year, month)) return
   return { year, month, day }
 }
 
 function formatDate(date: CalendarDate): string {
-  return `${String(date.year).padStart(4, '0')}-${String(date.month).padStart(2, '0')}-${String(date.day).padStart(2, '0')}`
+  return [date.year, date.month, date.day].map((part, index) => String(part).padStart(index ? 2 : 4, '0')).join('-')
 }
 
 function daysBeforeYear(year: number): number {
@@ -86,9 +84,8 @@ function completedMonths(a: CalendarDate, b: CalendarDate): number {
 }
 
 function weekday(date: CalendarDate): number {
-  const epoch = daysBeforeYear(1970)
-  const dayFromMonday = (ordinal(date) - epoch + 3) % 7
-  return (dayFromMonday + 7) % 7 + 1
+  // Day 0, 0000-01-01, is a Saturday.
+  return (ordinal(date) + 5) % 7 + 1
 }
 
 function add(name: string, change: (date: CalendarDate, delta: number) => CalendarDate | undefined): ExprFunctionDef {
