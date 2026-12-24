@@ -386,6 +386,41 @@ describe('changing an existing password', () => {
   })
 })
 
+describe('creating the first password', () => {
+  const newPassword = 'Fixture first password'
+
+  async function passwordlessFixture(session = row) {
+    const { sessions, query } = fixture()
+    query.mockResolvedValueOnce([{ id: userId }]).mockResolvedValueOnce([row])
+    const proof = await sessions.issue(userId, { mfaSatisfied: false })
+    query.mockClear()
+    query.mockResolvedValueOnce([{ id: userId }]).mockResolvedValueOnce([{ id: sessionId }]).mockResolvedValueOnce([session])
+    return { sessions, query, proof }
+  }
+
+  test('refuses a session with pending MFA', async () => {
+    const { sessions, proof } = await passwordlessFixture({ ...row, mfa_required: true })
+    await expect(sessions.createPassword(proof, { newPassword })).rejects.toMatchObject({ code: 'auth.unauthenticated' })
+  })
+
+  test('refuses an account that is no longer active', async () => {
+    const { sessions, query, proof } = await passwordlessFixture()
+    query.mockResolvedValueOnce([{ id: sessionId }]).mockResolvedValueOnce([])
+    await expect(sessions.createPassword(proof, { newPassword })).rejects.toMatchObject({ code: 'auth.unauthenticated' })
+  })
+
+  test('stores the password only while the account has none', async () => {
+    const { sessions, query, proof } = await passwordlessFixture()
+    query.mockResolvedValueOnce([{ id: sessionId }]).mockResolvedValueOnce([{ hasPassword: false, email: 'account-fixture@example.test' }])
+      .mockResolvedValueOnce([{ minLength: 12, requiresBreachList: false, changed: true }]).mockResolvedValueOnce([])
+    await sessions.createPassword(proof, { newPassword })
+    expect(query.mock.calls.at(-2)?.[1]?.at(-1)).toBe(false)
+    expect(query.mock.lastCall?.[1]?.slice(1)).toEqual([
+      null, null, null, { type: 'user', id: userId }, 'auth.password.created', 'user', userId, {},
+    ])
+  })
+})
+
 test('locks installation security before it checks an administrator’s session for account operations', async () => {
   const { sessions, query } = fixture()
   query.mockResolvedValueOnce([{ id: userId }]).mockResolvedValueOnce([row])

@@ -123,6 +123,14 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('keeps personal securit
               await send(proof, passwordPath, 'POST', 204, { currentPassword: current.previous, newPassword: changed })
               expect(await passwords.verify({ email, password: changed })).toBe(id)
               expect((await sessions.verify(session.token))?.userId).toBe(id)
+              await pool.query('UPDATE core.users SET password_hash = NULL WHERE id = $1', [id])
+              expect(await (await send(proof, passwordPath, 'GET', 200)).json())
+                .toEqual({ available: false, minLength: current.minLength, canCreate: true })
+              const first = `First credential for ${email}`
+              await send(proof, passwordPath, 'PUT', 403, { newPassword: first }, 'invalid')
+              await send(proof, passwordPath, 'PUT', 204, { newPassword: first })
+              expect(await passwords.verify({ email, password: first })).toBe(id)
+              await send(proof, passwordPath, 'PUT', 409, { newPassword: changed })
               await send(proof, `${passkeysPath}/${key.id}`, 'DELETE', 204)
               expect(await (await send(proof, passkeysPath, 'GET', 200)).json()).toMatchObject({ keys: [] })
               await send(proof, `${sessionsPath}/${peer.id}`, 'DELETE', 204)
@@ -150,8 +158,9 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('keeps personal securit
               expect(await sessions.verify(backup.token), role).toBeNull()
             }
           }
-          expect(await pool.query("SELECT action, count(*)::int AS count FROM core.audit_log WHERE action IN ('auth.password.changed','auth.mfa.removed') GROUP BY action ORDER BY action"))
-            .toEqual([{ action: 'auth.mfa.removed', count: 10 }, { action: 'auth.password.changed', count: 10 }])
+          expect(await pool.query("SELECT action, count(*)::int AS count FROM core.audit_log WHERE action IN ('auth.password.changed','auth.password.created','auth.mfa.removed') GROUP BY action ORDER BY action"))
+            .toEqual([{ action: 'auth.mfa.removed', count: 10 }, { action: 'auth.password.changed', count: 10 },
+              { action: 'auth.password.created', count: 10 }])
         } finally { await kernel.stop() }
       })
     } finally { await rm(directory, { recursive: true, force: true }) }

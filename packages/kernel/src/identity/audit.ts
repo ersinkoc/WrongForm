@@ -8,6 +8,7 @@ interface AuditData {
   'auth.platform_admin.created': Record<string, never>
   'auth.login.accepted': { method: LoginMethod; mfaPending: boolean }
   'auth.login.failed': { method: LoginMethod }
+  'auth.password.created': Record<string, never>
   'auth.password.changed': Record<string, never>
   'auth.password.recovered': { method: 'email' | 'passkey' }
   'auth.mfa.enrollment_started': { method: 'totp' }

@@ -64,6 +64,7 @@ function errorKey(error: unknown): Message {
     case 'conflict.owner_invitation_closed': return 'platform.ownerInvitationClosed'
     case 'validation.setup_password_mismatch': return 'setup.passwordMismatch'
     case 'validation.setup_password_too_short': return 'setup.passwordTooShort'
+    case 'conflict.password_exists': return 'auth.passwordExists'
     case 'validation.password_context': return 'auth.newPasswordContext'
     case 'validation.password_common': return 'auth.newPasswordCommon'
     case 'validation.setup_smtp_incomplete': return 'setup.smtpIncomplete'

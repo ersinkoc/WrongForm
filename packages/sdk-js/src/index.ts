@@ -522,6 +522,10 @@ function createAccountSecurityClient(send: ReturnType<typeof createWrongformRequ
         currentPassword, newPassword, ...(options?.revokeOtherSessions && { revokeOtherSessions: true }),
       })
     },
+    /** Adds the first local password. The session must come from a recent sign-in. */
+    async createAccountPassword(newPassword: string, options?: { readonly revokeOtherSessions?: boolean }) {
+      await send('/me/password', 'PUT', { newPassword, ...(options?.revokeOtherSessions && { revokeOtherSessions: true }) })
+    },
     accountSessions: (cursor?: string | null, signal?: AbortSignal) =>
       json(send(withCursor('/me/sessions', cursor), 'GET', undefined, signal), accountSessionsSchema),
     async revokeAccountSession(id: string) { await send(`/me/sessions/${encodeURIComponent(id)}`, 'DELETE') },

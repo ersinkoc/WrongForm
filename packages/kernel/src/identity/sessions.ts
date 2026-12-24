@@ -17,7 +17,7 @@ import type { FederatedLoginMethod } from './federated-session-scope.js'
 import { accountSessionId, ownSessionRow, ownSessionScope, ownSessionsPageInput, reauthenticationProofSchema, requireRecentAccountAuthentication, revokeAccountSessions,
   revokeActiveOwnSessions } from './own-sessions.js'
 import type { ReauthenticationProof } from './own-sessions.js'
-import { accountPasswordStatusSchema, changePasswordSchema, readAccountPasswordPolicy, verifyPasswordHash, writeExistingLocalPassword } from './passwords.js'
+import { accountPasswordStatusSchema, changePasswordSchema, createPasswordSchema, readAccountPasswordPolicy, verifyPasswordHash, writeLocalPassword } from './passwords.js'
 import { hasActiveTotp } from './session-policy.js'
 import { managementSessionDeadline, managementSessionExpiry, maximumManagementSessionHours } from './session-expiry.js'
 
@@ -80,6 +80,8 @@ export interface IdentitySessions {
   profile(userId: string): Promise<AccountProfile | null>
   passwordStatus(token: string): Promise<v.infer<typeof accountPasswordStatusSchema> | null>
   changePassword(proof: SessionProof, input: v.infer<typeof changePasswordSchema>): Promise<void>
+  /** Adds the first local password to an account that was created without one. */
+  createPassword(proof: SessionProof, input: v.infer<typeof createPasswordSchema>): Promise<void>
   listOwnSessions(token: string, page: v.infer<typeof ownSessionsPageInput>): Promise<readonly v.infer<typeof ownSessionRow>[]>
   revokeOwnSession(proof: SessionProof, id: string): Promise<void>
   revokeOwnSessions(proof: SessionProof): Promise<void>
@@ -211,6 +213,19 @@ export function createIdentitySessions(database: Pick<DatabasePools, 'withPlatfo
     })
   }
 
+  async function storeAccountPassword(sql: SqlExecutor, { id, userId }: AdminSession, { revokeOtherSessions, ...password }:
+    Omit<Parameters<typeof writeLocalPassword>[1], 'userId'> & { readonly revokeOtherSessions: boolean | undefined }) {
+    const subject = { type: 'user', id: userId } as const
+    await writeLocalPassword(sql, { userId, ...password })
+    await writeIdentityAudit(sql, { actorUserId: userId, subject, data: {},
+      action: password.replaces === 'existing' ? 'auth.password.changed' : 'auth.password.created' })
+    if (!revokeOtherSessions) return
+    const count = await revokeAccountSessions(sql, userId, id)
+    if (count > 0) await writeIdentityAudit(sql, {
+      actorUserId: userId, subject, action: 'auth.sessions.revoked', data: { reason: 'password-change', count },
+    })
+  }
+
   function recordLoginFailure(method: LoginMethod) {
     return database.withPlatform('identity', sql => writeIdentityAudit(sql, {
       action: 'auth.login.failed', subject: { type: 'session', id: null }, data: { method },
@@ -308,7 +323,8 @@ export function createIdentitySessions(database: Pick<DatabasePools, 'withPlatfo
         const [account] = await sql.query('SELECT password_hash IS NOT NULL AS "hasPassword" FROM core.users WHERE id = $1 AND status = \'active\'', [session.userId])
         if (!account) return null
         const { minLength, requiresBreachList } = await readAccountPasswordPolicy(sql, session.userId)
-        return { minLength, available: account.hasPassword === true && !requiresBreachList }
+        const hasPassword = account.hasPassword === true
+        return { minLength, available: hasPassword && !requiresBreachList, ...(!hasPassword && !requiresBreachList && { canCreate: true as const }) }
       })
     },
     changePassword(proof, input) {
@@ -321,16 +337,19 @@ export function createIdentitySessions(database: Pick<DatabasePools, 'withPlatfo
           throw new WfError('validation.current_password', 'The current password is incorrect')
         }
         if (typeof account?.email !== 'string') throw new WfError('auth.unauthenticated', 'Authentication is required')
-        await writeExistingLocalPassword(sql, session.userId, newPassword, account.email)
-        await writeIdentityAudit(sql, { actorUserId: session.userId, subject: { type: 'user', id: session.userId },
-          action: 'auth.password.changed', data: {} })
-        if (revokeOtherSessions) {
-          const count = await revokeAccountSessions(sql, session.userId, session.id)
-          if (count > 0) await writeIdentityAudit(sql, {
-            actorUserId: session.userId, subject: { type: 'user', id: session.userId },
-            action: 'auth.sessions.revoked', data: { reason: 'password-change', count },
-          })
-        }
+        await storeAccountPassword(sql, session, { password: newPassword, email: account.email, replaces: 'existing', revokeOtherSessions })
+      }, 'account')
+    },
+    createPassword(proof, input) {
+      const { newPassword, revokeOtherSessions } = createPasswordSchema.parse(input)
+      return withSessionProof(proof, async (sql, session) => {
+        if (session.mfaPending || isFederatedLogin(session.primaryMethod)) throw new WfError('auth.unauthenticated', 'Authentication is required')
+        await requireRecentAccountAuthentication(sql, session.id)
+        const [account] = await sql.query(`SELECT password_hash IS NOT NULL AS "hasPassword", email::text AS email
+          FROM core.users WHERE id = $1 AND status = 'active'`, [session.userId])
+        if (typeof account?.email !== 'string') throw new WfError('auth.unauthenticated', 'Authentication is required')
+        if (account.hasPassword !== false) throw new WfError('conflict.password_exists', 'This account already has a password')
+        await storeAccountPassword(sql, session, { password: newPassword, email: account.email, replaces: 'none', revokeOtherSessions })
       }, 'account')
     },
     async listOwnSessions(token, page) {

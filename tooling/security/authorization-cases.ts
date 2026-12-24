@@ -479,7 +479,7 @@ export const authorizationCases = [
     title: 'keeps personal security operations scoped to the account for every default role',
     scenario: 'Two organizations and all five default roles check personal account profile, sessions, password, stored passkeys and real TOTP enrollment and removal.',
     operations: ['getCurrentUser', 'switchSessionTenant', 'logout', 'listAccountSessions', 'revokeAccountSession', 'revokeAccountSessions',
-      'getAccountPassword', 'changeAccountPassword', 'listPasskeys', 'revokePasskey', 'getOwnTotpStatus', 'startTotpEnrollment',
+      'getAccountPassword', 'changeAccountPassword', 'createAccountPassword', 'listPasskeys', 'revokePasskey', 'getOwnTotpStatus', 'startTotpEnrollment',
       'confirmTotpEnrollment', 'removeOwnTotp'],
   },
   {
@@ -495,6 +495,13 @@ export const authorizationCases = [
     title: 'changes an existing password under the account’s strongest active policy',
     scenario: 'Current password, active organization policies and independent restrictions on account changes.',
     operations: ['getAccountPassword', 'changeAccountPassword'],
+  },
+  {
+    id: 'first-account-password-contract',
+    file: 'packages/postgres/src/account-password.integration.test.ts',
+    title: 'creates the first password only from a recent verified sign-in to an account without one',
+    scenario: 'Recent sign-in, pending MFA, provider scope, existing passwords and the strongest active organization policy.',
+    operations: ['getAccountPassword', 'createAccountPassword'],
   },
   {
     id: 'password-sign-in-contract',

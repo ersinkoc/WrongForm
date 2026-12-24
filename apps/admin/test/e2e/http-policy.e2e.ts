@@ -20,7 +20,7 @@ const handlerAuthentication = new Set([
   'getPasskeyMfaAvailability', 'beginPasskeyMfa', 'verifyPasskeyMfa',
   'getOwnTotpStatus', 'removeOwnTotp', 'listPasskeys', 'beginPasskeyRegistration', 'registerPasskey', 'revokePasskey',
   'getCurrentUser', 'listAccountSessions', 'revokeAccountSessions', 'revokeAccountSession',
-  'switchSessionTenant', 'logout', 'getAccountPassword', 'changeAccountPassword',
+  'switchSessionTenant', 'logout', 'getAccountPassword', 'changeAccountPassword', 'createAccountPassword',
   'listSignInOidcProviders', 'startOidcSignIn', 'reauthenticateOidcSession', 'finishOidcSignIn',
   'listSignInSamlProviders', 'getSamlServiceProviderMetadata', 'startSamlSignIn', 'reauthenticateSamlSession',
   'finishSamlSignIn', 'receiveSamlPortalResponse', 'openSamlPortalConfirmation', 'confirmSamlPortalSignIn',

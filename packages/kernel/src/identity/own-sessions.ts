@@ -55,7 +55,7 @@ export async function requireRecentAccountAuthentication(sql: SqlExecutor, sessi
       federated_verified_at
     ) > statement_timestamp() - interval '10 minutes'
   `, [sessionId])
-  if (!recent) throw new WfError('auth.session_reauthentication_required', 'Sign in again before ending sessions')
+  if (!recent) throw new WfError('auth.session_reauthentication_required', 'Sign in again to confirm this change')
 }
 
 export async function revokeActiveOwnSessions(sql: SqlExecutor, userId: string, sessionId: string): Promise<number> {

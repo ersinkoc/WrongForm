@@ -138,6 +138,40 @@ test('keeps entered passwords and focus when authenticator enrollment becomes av
   } finally { cleanup() }
 })
 
+test('creates the first password and asks for a new sign-in when the current one is old', async () => {
+  const requests: unknown[] = []
+  const cleanup = renderSecurity(async (_url, init) => {
+    if (init?.method === 'GET') return Response.json({ available: false, canCreate: true, minLength: 12 })
+    expect(init?.method).toBe('PUT')
+    requests.push(JSON.parse(String(init?.body)) as unknown)
+    return requests.length === 1 ? Response.json({ code: 'auth.session_reauthentication_required' }, { status: 403 })
+      : new Response(null, { status: 204 })
+  })
+  try {
+    const control = page.getByRole('button', { name: 'Create password' })
+    await control.click()
+    const dialog = page.getByRole('dialog', { name: 'Create password' })
+    await expect.element(dialog.getByLabelText(/^Current password\b/u)).not.toBeInTheDocument()
+    const save = dialog.getByRole('button', { name: 'Save password' })
+    async function fill() {
+      await dialog.getByLabelText(/^New password\b/u).fill('Synthetic first password')
+      await dialog.getByLabelText(/^Confirm new password\b/u).fill('Synthetic first password')
+      await save.click()
+    }
+    await fill()
+    await expect.element(dialog.getByRole('alert')).toHaveTextContent('Sign in again to confirm this change.')
+    await expect.element(dialog.getByRole('button', { name: 'Sign in again' })).toBeVisible()
+    await expect.element(save).not.toBeInTheDocument()
+    await dialog.getByRole('button', { name: 'Cancel' }).click()
+    await control.click()
+    await fill()
+    await expect.element(page.getByText('Password updated.', { exact: true })).toBeVisible()
+    await expect.element(dialog).not.toBeInTheDocument()
+    await expect.element(page.getByRole('button', { name: 'Change password' })).toHaveFocus()
+    expect(requests).toEqual([{ newPassword: 'Synthetic first password' }, { newPassword: 'Synthetic first password' }])
+  } finally { cleanup() }
+})
+
 test('hides password actions when local password changes are unavailable', async () => {
   const read = vi.fn<typeof fetch>(async () => Response.json({ available: false, minLength: 8 }))
   const cleanup = renderSecurity(read)

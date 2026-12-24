@@ -5,7 +5,7 @@ import { writeIdentityAudit } from './audit.js'
 import { revokeAccountSessions } from './own-sessions.js'
 import { recoveryMfaSatisfied } from './password-recovery-mfa.js'
 import type { RecoveryFactor } from './password-recovery-mfa.js'
-import { changePasswordSchema, passwordCredentialsSchema, writeExistingLocalPassword } from './passwords.js'
+import { changePasswordSchema, passwordCredentialsSchema, writeLocalPassword } from './passwords.js'
 import { createOpaqueToken, digestOpaqueToken, opaqueTokenSchema } from './session-tokens.js'
 
 const originSchema = v.string().max(2048).refine(value => {
@@ -95,7 +95,7 @@ export function createPasswordRecovery<Factors>(database: Pick<DatabasePools, 'w
           RETURNING c.user_id`, [...keys, account.userId])
         if (!claimed) invalidRecovery()
         const { userId } = account
-        await writeExistingLocalPassword(tx, userId, newPassword, account.email)
+        await writeLocalPassword(tx, { userId, password: newPassword, email: account.email, replaces: 'existing' })
         const subject = { type: 'user', id: userId } as const
         const count = await revokeAccountSessions(tx, userId, null)
         await writeIdentityAudit(tx, { actorUserId: userId, subject, action: 'auth.password.recovered', data: { method } })
