@@ -105,6 +105,8 @@ interface ManualEvidence {
 
 interface ReadinessInput {
   readonly candidate: string
+  /** Kernel version at the candidate commit. */
+  readonly version?: string
   readonly repository: string
   readonly phase7: string
   readonly phase8: string
@@ -258,7 +260,8 @@ function checkHelmUpgrade(candidate: string, repository: string, input: Readines
   return { ...run, ...report, baseline, state: baseline.state === 'passed' ? 'passed' as const : 'unbound' as const }
 }
 
-function checkOperatorEvidence(input: unknown, candidate: string, runId: number | undefined, padesDirectory: string | undefined) {
+function checkOperatorEvidence(input: unknown, candidate: string, runId: number | undefined, padesDirectory: string | undefined,
+  version: string | undefined) {
   const parsed = manualEvidence.safeParse(input === undefined ? {} : input)
   const reader = parsed.success ? parsed.data.reader : undefined
   const { reader: reviewed, ...pades } = {
@@ -276,7 +279,9 @@ function checkOperatorEvidence(input: unknown, candidate: string, runId: number 
     return reviewed?.state ?? 'unverified'
   }
   const checks = { stripe: paymentState('stripe'), iyzico: paymentState('iyzico'), reader: readerState() }
-  return { pades, manualAcceptance: { checks, passed: Object.values(checks).every(state => state === 'passed') } }
+  // ADR 1679 defers reviews that were not supplied for this release only.
+  const deferred = version === '1.0.0' ? Object.entries(checks).filter(([, state]) => state === 'missing').map(([name]) => name) : []
+  return { pades, manualAcceptance: { checks, deferred, passed: Object.values(checks).every(state => state === 'passed') } }
 }
 
 export function inspectReadiness(input: ReadinessInput) {
@@ -304,7 +309,7 @@ export function inspectReadiness(input: ReadinessInput) {
   const offlineArchive = verifyOfflineArchiveEvidence(input.offlineArchiveEvidence, candidate, runId, quality.checks.pdf.images,
     identicalSbom?.state === 'passed')
   const securityReports = verifySecurityEvidence(input.candidateSecurityReports, candidate, runId)
-  const { pades, manualAcceptance } = checkOperatorEvidence(input.manualEvidence, candidate, runId, input.padesDirectory)
+  const { pades, manualAcceptance } = checkOperatorEvidence(input.manualEvidence, candidate, runId, input.padesDirectory, input.version)
   const plugins = checkPlugins(candidate, repository, input.pluginEvidence)
   const capacity = checkCapacity(candidate, repository, input.capacityEvidence)
   const [security, sessionUpgrade, documentUpgrade] = tasks(phase7Tasks, ['P7-T16', 'P7-T14g', 'P7-T14ha'])
@@ -323,7 +328,8 @@ export function inspectReadiness(input: ReadinessInput) {
     nativeIos.state === 'passed' && pades.state === 'passed' && offlineArchive.state === 'passed' && plugins.state === 'passed' && securityReports.passed &&
     security?.state === 'passed' && phase7Exit.passed && asvs.state === 'passed' && features.every(task => task.state === 'passed')
   const automatedAcceptancePassed = sourceAndCiPassed && capacity.state === 'passed' && helmUpgrade.state === 'passed'
-  const candidateAcceptancePassed = automatedAcceptancePassed && manualAcceptance.passed
+  const candidateAcceptancePassed = automatedAcceptancePassed && Object.entries(manualAcceptance.checks)
+    .every(([name, state]) => state === 'passed' || manualAcceptance.deferred.includes(name))
   return { candidate, sourceAndCiPassed, automatedAcceptancePassed, manualAcceptance, candidateAcceptancePassed,
     ci, desktopSafari, linuxBrowsers, nativeIos, sdk, quality, capacity, helmUpgrade,
     pades, offlineArchive, plugins, security, securityReports, phase7Exit, asvs, features }
@@ -393,6 +399,7 @@ export function markdownReport(report: ReadinessReport): string {
     `- Stripe sandbox · ${report.manualAcceptance.checks.stripe}`,
     `- iyzico sandbox · ${report.manualAcceptance.checks.iyzico}`,
     `- Adobe Acrobat Reader review · ${report.manualAcceptance.checks.reader}`,
+    ...(report.manualAcceptance.deferred.length ? [`  - Deferred for this release · ${report.manualAcceptance.deferred.join(', ')}`] : []),
     `- Offline image archive rehearsal · ${report.offlineArchive.state}`,
     `- ${pluginRun} · ${plugins.state}`,
     ...(catalog?.failed ? [`  - ${catalog.count} packages · kernel ${catalog.kernel}`, ...catalog.failed.map(name => `  - ${name} · failed`)] : []),
@@ -482,8 +489,10 @@ async function main(args: readonly string[]) {
   const iosRun = requestedRun(iosRunPath)
   const archiveSbom = archiveDirectory ? loadEvidenceBytes(join(archiveDirectory, 'wrongform-runtime.cdx.json')) : undefined
   const runtimeSbom = archiveDirectory ? loadEvidenceBytes(join(archiveDirectory, 'runtime-sbom', 'wrongform-runtime.cdx.json')) : undefined
+  const metadata = v.object({ version: v.string() })
+    .parse(JSON.parse(execFileSync('git', ['show', `${candidate}:packages/kernel/package.json`], { encoding: 'utf8' })))
   const report = inspectReadiness({
-    candidate, repository, response: JSON.parse(readFileSync(runsPath, 'utf8')),
+    candidate, version: metadata.version, repository, response: JSON.parse(readFileSync(runsPath, 'utf8')),
     phase7: spec('phase-7-enterprise.md'), phase8: spec('phase-8-ecosystem.md'),
     asvs: await checkCandidateAsvs(candidate),
     ...(safariDirectory && { desktopSafariReports: loadDesktopSafari(safariDirectory) }),
