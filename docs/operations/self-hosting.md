@@ -68,7 +68,7 @@ You need a `linux/amd64` server with Docker and the Compose plugin, a hostname w
 
 4. Preserve client addresses, or all respondents share one rate limit. [Client addresses](../../apps/docs/content/deploy/custom-domains.md#preserve-client-addresses-for-rate-limits)
 5. Configure [email](#email-sms-and-webhooks), and enable the [PDF renderer](#private-file-storage-and-pdf-rendering) if you generate documents. Set `WRONGFORM_RENDERER_IMAGE=ghcr.io/ersinkoc/wrongform-renderer:1.0.0` for the published renderer, and use `--no-build` with its command.
-6. Schedule backups and rehearse a restore before you collect real responses. [Backup and restore](#backup-restore-and-audit)
+6. Schedule backups and rehearse a restore before you collect real responses. [Back up a Compose installation](#back-up-a-compose-installation)
 
 The application, PostgreSQL, the renderer and Caddy restart after a crash or a server reboot when the Docker service starts at boot. A service that you stop yourself stays stopped. To deploy the exact image that was tested, use the digest attached to the [GitHub release](https://github.com/ersinkoc/WrongForm/releases) instead of the version tag.
 
@@ -261,6 +261,28 @@ when they are below 500 ms and the full counts and candidate match. Keep the
 raw report and the command output with the release evidence.
 
 ## Backup, restore, and audit
+
+### Back up a Compose installation
+
+`deploy/backup.sh` saves the PostgreSQL database and roles, the installation keys and settings, and the files in local storage. The installation keeps running. Choose a new directory for each backup.
+
+```sh
+deploy/backup.sh "/var/backups/wrongform/$(date -u +%Y%m%dT%H%M%SZ)"
+```
+
+The backup contains the master key and password hashes, so anyone who can read it can read your data. Copy it to another machine and encrypt that copy. Keep `deploy/.env`, the renderer token and any certificate files with it, because the script does not copy them. If you store uploads in S3 or Azure, or use assigned databases, back those up separately.
+
+Run the script from a daily timer and check free disk space. Each run stores a full copy, so remove old backups according to your retention policy.
+
+To restore, clone the repository on the new server, put back `deploy/.env`, and run the restore before you start WrongForm for the first time. Use an image of the same version as the backup. The script checks the backup's checksums and stops if the project already has data.
+
+```sh
+deploy/restore.sh /var/backups/wrongform/20270101T030000Z
+```
+
+Then start WrongForm with your usual Compose command, sign in, and download a known file. To rehearse a restore on the same server, set `COMPOSE_PROJECT_NAME` to an unused name and `WRONGFORM_PORT` to a free port for both commands.
+
+### Back up other deployments
 
 Use PostgreSQL-compatible `pg_dump` and `pg_restore` on the machine that runs the CLI. Keep connection files readable by the installation operator only.
 

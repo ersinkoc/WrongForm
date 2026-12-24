@@ -476,6 +476,7 @@ jobs:
           name: wrongform-zap-passive
           path: ${{ runner.temp }}/wrongform-zap/wrongform-zap.json
           if-no-files-found: error
+      - run: deploy/smoke-backup.sh
       - run: deploy/caddy/smoke-hsts.sh
       - run: deploy/caddy/smoke-hsts.sh --upstream-tls
       - run: pnpm exec turbo run build --filter=@wrongform/sdk
