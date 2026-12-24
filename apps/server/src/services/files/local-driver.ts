@@ -1,4 +1,5 @@
 import { constants } from 'node:fs'
+import type { ReadStream } from 'node:fs'
 import { randomUUID } from 'node:crypto'
 import { lstat, mkdir, open, realpath, rename, unlink } from 'node:fs/promises'
 import type { FileHandle } from 'node:fs/promises'
@@ -61,6 +62,33 @@ async function writeStream(file: FileHandle, body: ReadableStream<Uint8Array>, o
     void reader.cancel(error).catch(() => {})
     throw error
   } finally { reader.releaseLock() }
+}
+
+// Node ends the process when an open file handle is garbage collected, so an unread stream must not hold one.
+function readFileStream(path: string, range: Parameters<StorageDriver['get']>[1]) {
+  let source: ReadStream | undefined
+  let reader: AsyncIterator<unknown> | undefined
+  let cancelled = false
+  return new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      if (!reader) {
+        const file = await open(path, constants.O_RDONLY | noFollow)
+        if (cancelled) { await file.close(); return }
+        source = file.createReadStream(range)
+        reader = source[Symbol.asyncIterator]()
+      }
+      const chunk = await reader.next()
+      if (cancelled) return
+      if (chunk.done) { controller.close(); return }
+      const value: unknown = chunk.value
+      if (!(value instanceof Uint8Array)) throw new Error('Invalid stored file stream')
+      controller.enqueue(value)
+    },
+    cancel() {
+      cancelled = true
+      source?.destroy()
+    },
+  }, { highWaterMark: 0 })
 }
 
 export function createLocalStorage(rootDirectory: string) {
@@ -134,22 +162,8 @@ export function createLocalStorage(rootDirectory: string) {
         const { size } = info
         if (range && (!Number.isSafeInteger(range.start) || !Number.isSafeInteger(range.end)
           || range.start < 0 || range.end < range.start || range.end >= size)) throw new Error('Invalid file range')
-        const source = file.createReadStream(range)
-        const reader = source[Symbol.asyncIterator]()
-        return new ReadableStream<Uint8Array>({
-          async pull(controller) {
-            const chunk = await reader.next()
-            if (chunk.done) { controller.close(); return }
-            const value: unknown = chunk.value
-            if (!(value instanceof Uint8Array)) throw new Error('Invalid stored file stream')
-            controller.enqueue(value)
-          },
-          cancel() { source.destroy() },
-        })
-      } catch (error) {
-        await file.close()
-        throw error
-      }
+      } finally { await file.close() }
+      return readFileStream(path, range)
     },
     async head(key) {
       try {

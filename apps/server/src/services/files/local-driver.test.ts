@@ -1,4 +1,4 @@
-import { lstat, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises'
+import { lstat, mkdtemp, readdir, readFile, readlink, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { expect, test } from 'vitest'
@@ -44,6 +44,32 @@ test('publishes a complete stream atomically and supports inclusive private read
   await driver.delete(key)
   await driver.delete(key)
   expect(await driver.head(key)).toBeNull()
+}))
+
+test.runIf(process.platform === 'linux')('holds no open file for a stream that is unread, cancelled or complete', async () => temporary(async root => {
+  const driver = createLocalStorage(root)
+  const size = 1024 * 1024
+  await driver.put(key, new Blob([new Uint8Array(size)]).stream(), { size, mime: 'application/octet-stream' })
+  const held = async () => (await Promise.all((await readdir('/proc/self/fd'))
+    .map(entry => readlink('/proc/self/fd/' + entry).catch(() => '')))).filter(path => path.startsWith(root)).length
+  const unread = await driver.get(key)
+  expect(await held()).toBe(0)
+  await unread.cancel()
+
+  const partial = (await driver.get(key)).getReader()
+  expect((await partial.read()).done).toBe(false)
+  expect(await held()).toBe(1)
+  await partial.cancel()
+  await expect.poll(held).toBe(0)
+
+  const opening = (await driver.get(key)).getReader()
+  const pending = opening.read()
+  await opening.cancel()
+  expect((await pending).done).toBe(true)
+  await expect.poll(held).toBe(0)
+
+  expect((await new Response(await driver.get(key)).arrayBuffer()).byteLength).toBe(size)
+  await expect.poll(held).toBe(0)
 }))
 
 test('reconciles an unacknowledged disk suffix and rolls back an interrupted append', async () => temporary(async root => {
