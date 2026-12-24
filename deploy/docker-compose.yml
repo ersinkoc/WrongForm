@@ -19,6 +19,7 @@ services:
 
   postgres:
     image: postgres:19-alpine
+    restart: unless-stopped
     environment:
       POSTGRES_USER: wrongform
       POSTGRES_DB: wrongform
@@ -48,6 +49,7 @@ services:
 
   app:
     <<: *wrongform
+    restart: unless-stopped
     environment:
       WRONGFORM_DATABASE_READ_URL:
       WRONGFORM_STORAGE_DEFAULT:
@@ -100,6 +102,7 @@ services:
       context: ..
       dockerfile: deploy/renderer.Dockerfile
     profiles: ["pdf"]
+    restart: unless-stopped
     init: true
     environment:
       WRONGFORM_RENDERER_TOKEN_FILE: /run/secrets/renderer-token
@@ -124,6 +127,7 @@ services:
   clamav:
     image: clamav/clamav:1.4.7
     profiles: ["scan"]
+    restart: unless-stopped
     environment:
       CLAMD_CONF_StreamMaxLength: 2048M
       CLAMD_CONF_MaxFileSize: 2047M

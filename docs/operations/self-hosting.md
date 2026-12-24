@@ -40,6 +40,38 @@ node tooling/wrongform-cli/dist/cli.js serve \
 
 Use `--directory <installation-directory>` with migration and serve commands when the installation has a separate plugin directory and `wrongform.plugins.lock.json`. Use `--mode=api` or `--mode=worker` to run a single process role. To enable browser setup outside Compose, supply `--setup-key-file` with a protected file containing 32 random bytes encoded as unpadded Base64URL.
 
+### Install on a server
+
+You need a `linux/amd64` server with Docker and the Compose plugin, a hostname whose DNS record points at the server, and inbound TCP ports 80 and 443. Clone the repository on the server and run the commands from its root.
+
+1. Save the deployment settings in `deploy/.env`. Compose reads this file on every start, and Git ignores it. Replace the hostname in both lines.
+
+   ```sh
+   WRONGFORM_IMAGE=ghcr.io/ersinkoc/wrongform:1.0.0
+   WRONGFORM_PUBLIC_URL=https://forms.example.org
+   WRONGFORM_CADDY_SITE=forms.example.org
+   WRONGFORM_CADDY_BIND=0.0.0.0
+   ```
+
+2. Start WrongForm with the bundled Caddy proxy, which requests the certificate.
+
+   ```sh
+   docker compose -f deploy/docker-compose.yml -f deploy/caddy/docker-compose.yml up -d --no-build --wait
+   ```
+
+3. Read the setup key and create the first administrator at `https://<hostname>/admin/`.
+
+   ```sh
+   docker compose -f deploy/docker-compose.yml -f deploy/caddy/docker-compose.yml \
+     exec -T app cat /var/lib/wrongform/setup-key
+   ```
+
+4. Preserve client addresses, or all respondents share one rate limit. [Client addresses](../../apps/docs/content/deploy/custom-domains.md#preserve-client-addresses-for-rate-limits)
+5. Configure [email](#email-sms-and-webhooks), and enable the [PDF renderer](#private-file-storage-and-pdf-rendering) if you generate documents. Set `WRONGFORM_RENDERER_IMAGE=ghcr.io/ersinkoc/wrongform-renderer:1.0.0` for the published renderer, and use `--no-build` with its command.
+6. Schedule backups and rehearse a restore before you collect real responses. [Backup and restore](#backup-restore-and-audit)
+
+The application, PostgreSQL, the renderer and Caddy restart after a crash or a server reboot when the Docker service starts at boot. A service that you stop yourself stays stopped. To deploy the exact image that was tested, use the digest attached to the [GitHub release](https://github.com/ersinkoc/WrongForm/releases) instead of the version tag.
+
 ### Serve public forms from their own hostname
 
 Use one hostname for the management pages and another for the public forms, for example `https://manage.example.org` and `https://forms.example.net`. The browser then keeps the management cookies and storage apart from the pages that respondents open. Choose a different registered domain for the forms when you can.

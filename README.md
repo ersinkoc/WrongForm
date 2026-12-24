@@ -11,10 +11,11 @@ WrongForm is a self-hosted platform for building forms, collecting responses, an
 
 ## Get started with Docker Compose
 
-Install Docker with the Compose plugin, then run these commands from the repository root.
+Install Docker with the Compose plugin, clone this repository, and run these commands from its root. They start the published 1.0.0 image for `linux/amd64`.
 
 ```sh
-docker compose -f deploy/docker-compose.yml up -d --build --wait
+echo 'WRONGFORM_IMAGE=ghcr.io/ersinkoc/wrongform:1.0.0' >> deploy/.env
+docker compose -f deploy/docker-compose.yml up -d --no-build --wait
 docker compose -f deploy/docker-compose.yml exec -T app cat /var/lib/wrongform/setup-key
 ```
 
@@ -31,7 +32,9 @@ docker compose -f deploy/docker-compose.yml exec -T app wrongform seed-demo \
 
 Select **WrongForm Demo** in the organization switcher and open **Forms**. The seed includes example workspaces and a sample form when the core field plugin is enabled. For installations with multiple active platform administrators, use `seed-demo --owner-email <email>` to select the demo owner.
 
-Compose binds the app to localhost and stores PostgreSQL data, installation settings, and uploaded files in Docker volumes. Set the public URL and configure TLS before sharing forms outside the machine. [Self-hosting guide](docs/operations/self-hosting.md)
+Compose binds the app to localhost and stores PostgreSQL data, installation settings, and uploaded files in Docker volumes. To share forms outside the machine, follow the server steps, which add a public hostname and HTTPS. [Install on a server](docs/operations/self-hosting.md#install-on-a-server)
+
+To run your own changes, leave `WRONGFORM_IMAGE` unset and start Compose with `--build` instead of `--no-build`.
 
 ## Sign in and share forms
 
