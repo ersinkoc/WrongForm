@@ -133,6 +133,12 @@ test('preserves design-only answers while leaving their repeat table column out 
     view.render('readonly')
     await expect.element(table.getByRole('columnheader', { name: 'Member name', exact: true })).not.toBeInTheDocument()
   } finally { view.dispose() }
+  const reviewer = { ...renderer, revealHidden: true }
+  const review = mount(reviewer)
+  try {
+    review.render('readonly')
+    await expect.element(page.getByRole('columnheader', { name: 'Member name', exact: true })).toBeVisible()
+  } finally { review.dispose() }
 })
 
 test('projects plugin controls, validates values and scopes edits to a repeat row', async () => {

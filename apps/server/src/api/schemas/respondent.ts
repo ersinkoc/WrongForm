@@ -95,8 +95,10 @@ export const respondentSubmissionSchema = v.strictObject({
 })
 export type RespondentSubmission = v.infer<typeof respondentSubmissionSchema>
 
+export const fieldReceiptSchema = v.strictObject({ value: v.string(), title: v.string().exactOptional(), text: v.string().exactOptional() })
 export const respondentSubmissionConfirmationSchema = v.discriminatedUnion('kind', [
-  v.strictObject({ kind: v.literal('message'), title: v.string(), body: v.string(), showEditLink: v.boolean(), showPdfDownload: v.boolean() }),
+  v.strictObject({ kind: v.literal('message'), title: v.string(), body: v.string(), showEditLink: v.boolean(), showPdfDownload: v.boolean(),
+    results: v.array(fieldReceiptSchema.extend({ label: v.string() })).exactOptional() }),
   v.strictObject({ kind: v.literal('redirect'), url: v.url() }),
 ])
 const submissionIdentity = {

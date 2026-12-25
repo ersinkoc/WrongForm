@@ -55,7 +55,7 @@ export const NodeList = memo(function NodeList({ ids, ...scope }: NodeListProps)
     const node = options.schema.nodes[id]
     const state = snapshot.nodes.get(nodeInstance(id, row))
     if (!node || (options.mode !== 'design' && !state?.visible)) return []
-    if (options.mode !== 'design' && node.kind === 'field' && options.registry.designOnly(node)) return []
+    if (options.mode !== 'design' && !options.revealHidden && node.kind === 'field' && options.registry.designOnly(node)) return []
     const input = { ...scope, node, state: state ?? designState }
     const mediaId = options.loadMedia && authoredMediaId(node)
     const body = mediaId && options.loadMedia ? <FormMediaView key={mediaId} id={mediaId} load={options.loadMedia}
@@ -153,7 +153,7 @@ function NodeView({ node, state, media, ...scope }: Scope & {
     <FieldShell label={label} {...(description && { description })} {...(help && { help })} errors={errors} required={state.required}>
       {({ ids, ...control }) => <>
         {field.render({
-          node, state, value: state.value, mode, locale, t, ids, control, uploads: availableUploads, ...(placeholder && { placeholder }),
+          node, state, value: state.value, mode, locale, defaultLocale: options.schema.settings.defaultLocale, t, ids, control, uploads: availableUploads, ...(placeholder && { placeholder }),
           ...(options.loadMedia && { loadMedia: options.loadMedia }),
           ...(writable && options.searchDatasetOptions && { searchDatasetOptions: (query: string) => options.searchDatasetOptions?.(path, query) }),
           dataSource: (id, params) => dataSource(id, params, path),

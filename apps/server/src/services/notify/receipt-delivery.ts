@@ -1,7 +1,8 @@
 import { v } from '@oxog/vld'
 import { responseDocumentIdSchema } from '@wrongform/builder-core/query'
 import { digestOpaqueToken, eventEnvelopeSchema, maxEmailPdfBytes, resolveInstallationPublicUrl, WfError } from '@wrongform/kernel'
-import type { EventConsumers, InstallationKeySource, SqlExecutor, TransactionalEventHandler } from '@wrongform/kernel'
+import type { EventConsumers, InstallationKeySource, SqlExecutor, TransactionalEventHandler, WrongformKernel } from '@wrongform/kernel'
+import { hiddenFromRespondent } from '../builder-catalog/contributions.js'
 import { isDocumentPdf } from '../documents/pdf-bytes.js'
 import { verifyAttachment } from '../exports/attachments.js'
 import { respondentFileIdSchema } from '../files/tus-protocol.js'
@@ -56,14 +57,17 @@ async function loadReceiptPdf(storage: UploadStorageSelection, { transaction, si
   }
 }
 
-export function registerSubmissionReceiptDelivery({ consumers, send, render, storage, tracking, masterKey = tracking?.masterKey }: {
+export function registerSubmissionReceiptDelivery({ consumers, send, render, storage, tracking, registries, masterKey = tracking?.masterKey }: {
   readonly consumers: EventConsumers
   readonly send: FormEmailSender
   readonly render: Awaited<ReturnType<typeof createFormEmailRenderer>>
   readonly storage?: UploadStorageSelection
+  /** Finds the fields that respondents must not see. */
+  readonly registries: WrongformKernel['registries']
   readonly masterKey?: InstallationKeySource
   readonly tracking?: { readonly masterKey: InstallationKeySource; readonly publicUrl: string }
 }) {
+  const isHidden = hiddenFromRespondent(registries)
   const receiptContact = masterKey && createProtectedReceiptContact(masterKey)
   const trackingTokenFor = tracking && createSubmissionTrackingToken(tracking.masterKey)
   const trackingAuthorization = tracking && createTrackingAuthorization(tracking.masterKey)
@@ -111,7 +115,7 @@ export function registerSubmissionReceiptDelivery({ consumers, send, render, sto
       if (pending) return
     }
     const locale = stored.locale ?? schema.settings.defaultLocale
-    const answers = recipient.settings.includeAnswers && recipient.verified ? notificationAnswers(schema, values, locale) : []
+    const answers = recipient.settings.includeAnswers && recipient.verified ? notificationAnswers(schema, values, locale, isHidden) : []
     const attachment = documentId && storage && recipient.verified && recipient.settings.includePdf
       ? await loadReceiptPdf(storage, delivery, origin, documentId, recipient.address) : undefined
     const trackingUrl = recipient.verified ? await trackingLink(transaction, tenantId, submissionId, stored.formId, authority) : undefined

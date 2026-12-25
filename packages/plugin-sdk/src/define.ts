@@ -21,6 +21,13 @@ export interface FieldPreset<Props> {
   readonly sensitive?: boolean
 }
 
+/** A result that the respondent sees after the response is received. */
+export interface FieldReceipt {
+  readonly value: string
+  readonly title?: string
+  readonly text?: string
+}
+
 interface FieldDefinition<Props, Value> {
   readonly name: string
   readonly version: number
@@ -48,6 +55,8 @@ interface FieldDefinition<Props, Value> {
   readonly migrateProps?: (fromVersion: number, props: unknown) => Props
   /** Locates the chosen options in a record answer so that response distributions can count them. */
   readonly selection?: (props: Props) => { readonly member: string; readonly multiple: boolean; readonly options: readonly Option[] }
+  /** Shows the final value of a field outside repeating groups on the page that follows submission. */
+  readonly receipt?: (value: Value, props: Props, context: Pick<FieldPrintContext, 'locale' | 'defaultLocale'>) => FieldReceipt | undefined
   readonly pii?: boolean
   readonly export?: {
     columns(node: FieldNode, props: Props): readonly { readonly suffix: string; readonly label: Text }[]

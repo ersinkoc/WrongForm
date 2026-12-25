@@ -10,6 +10,7 @@ export default defineBuilder(ctx => {
   ctx.palette.add({ type: 'core-fields/multiple-text', group: 'basic', keywords: ['multiple', 'rows', 'list', 'çoklu', 'satır', 'liste'] })
   ctx.palette.add({ type: 'core-fields/multiple-number', group: 'basic', keywords: ['multiple', 'rows', 'quantities', 'çoklu', 'satır', 'miktarlar'] })
   ctx.palette.add({ type: 'core-fields/computed', group: 'computed', keywords: ['formula', 'total', 'calculate', 'formül', 'toplam'] })
+  ctx.palette.add({ type: 'core-fields/score', group: 'computed', keywords: ['quiz', 'assessment', 'points', 'sınav', 'değerlendirme', 'puan'] })
   ctx.palette.add({ type: 'core-fields/hidden', group: 'computed', keywords: ['context', 'link', 'hidden', 'gizli', 'bağlantı'] })
   ctx.palette.add({ type: 'core-fields/language', group: 'computed', keywords: ['language', 'locale', 'dil'] })
   ctx.palette.add({ type: 'core-fields/device', group: 'computed', keywords: ['browser', 'device', 'operating system', 'tarayıcı', 'cihaz'] })

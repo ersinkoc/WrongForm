@@ -13,4 +13,6 @@ export type { PaymentIntent, PdfElementMetadata, PdfElementRenderModel, PrintMod
 export { addressMetadata, localeFieldData, phoneMetadata } from '@wrongform/schema'
 export type { LocaleFieldData, RegisteredAddressMetadata, RegisteredPhoneMetadata } from '@wrongform/schema'
 
+export { scoreQuestionSchema, scoreQuestionsSchema, scoreRangeSchema } from '@wrongform/schema'
+export type { ScoreQuestion, ScoreRange } from '@wrongform/schema'
 export { checkoutFieldMappingSchema, paymentFieldPropsSchema } from '@wrongform/schema'

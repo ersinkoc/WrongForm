@@ -303,6 +303,7 @@ Statik `core-fields/ranking` seçenek anahtarlarını tercih sırasıyla saklar.
 | `core-fields/hidden` | field | `Value` | `source: 'prefill'\|'url'\|'expr'`, `param` |
 | `core-fields/language` | field | `string` (dil kodu) | `display: 'text'\|'notice'\|'hidden'` |
 | `core-fields/device` | field | `string` | `info: 'name'\|'browser'\|'os'\|'type'`, `display` (`language` ile aynı) |
+| `core-fields/score` | field | `number` | `questions: { value, source, points?, cells?, ranges?, multiply? }[]`, `thresholds: { value, label, min, max, feedback? }[]`, `display: 'form'\|'receipt'\|'hidden'` |
 | `core-fields/computed` | field | `Value` | `display: 'text'\|'number'\|'money'\|'hidden'`; değer `logic.value`'dan |
 | `core-fields/section` | section | — | `collapsible`, `border` |
 | `core-fields/repeat` | repeat | `FormValues[]` | §6.1 |
@@ -323,6 +324,8 @@ Statik `core-fields/ranking` seçenek anahtarlarını tercih sırasıyla saklar.
 `core-fields/address` etkin locale katkısının bileşenlerine göre şekillenir. Sabit ülke verilirse ülke seçimi gizlenir. İzin listesi boş olduğunda etkin biçimlerin tümü kullanılabilir. Temel `Address` anahtarlarına ek katkı bileşenleri `extra` altında tutulur. Boş, isteğe bağlı bir adres cevap oluşturmaz. Alan taslağa hassas olarak eklenir. Bkz. [ADR 0249](../adr/0249-regional-address-field.md). `useAddressOptions` etkinse locale biçimiyle gelen sabit seçimlerin kodları adres alanına kaydedilir. Önceki sürümlerde bu ayarın yokluğu serbest metni korur. Düzenleyicide yeni adres alanlarında bu ayar açık gelir. Mevcut alanlarda Alan seçenekleri üzerinden açılabilir. İlçe kodu seçilen il koduna göre doğrulanır. Bağlı seçenek, üst seçim değişince yeni listede yoksa temizlenir. Okuma görünümünde kodun karşılığı olan etiket gösterilir. Bkz. [ADR 0422](../adr/0422-pinned-address-options.md).
 
 Sıra rastgele olabilir. `settings.shufflePages` sayfaları, `page.shuffle` ve bölümün `props.shuffle` ayarı öğeleri, alanın `props.shuffle` ayarı `options`, `choices` veya `rows` listesini her katılımcı için karıştırır. `pinned: true` olan sayfa, düğüm, seçenek ve satır yerinde kalır. Değerler, kurallar ve dışa aktarma etkilenmez. `shufflePages` sayfa geçiş kurallarıyla birlikte yayımlanamaz. Bkz. [ADR 1688](../adr/1688-respondent-specific-order.md).
+
+`core-fields/score` başka soruların yanıtlarından puan toplar. `points` seçenek anahtarına (evet/hayır için `true` ve `false`), `cells` matris satır ve sütununa, `ranges` sayı aralığına puan verir, `multiply` sayıyı çarpar. Gizli veya boş soru puan eklemez. `thresholds` aralıkları iki uçta da kapalıdır. Çakışma ve boş soru listesi yayını durdurur, boşluk ve eksik çeviri uyarır. Dışa aktarmada puan ve sonuç ayrı sütundur. Bkz. [ADR 1689](../adr/1689-score-field.md).
 
 `core-fields/hidden` form yerleşiminden çıkarılır ve değeri `logic.value` üzerinden hesaplanır. `source: 'expr'` tasarımcının WFX ifadesini kullanır. `prefill` ve `url`, `param` anahtarına göre ilgili onaylı bağlantı bağlamını okur. Tasarımdaki kaynak ayarıyla yönetilen formül tek işlem grubunda değişir. Bkz. [ADR 0251](../adr/0251-hidden-field.md).
 

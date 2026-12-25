@@ -231,7 +231,7 @@ function SnapshotAnswers({ detail }: { readonly detail: SubmissionDetail }) {
   }
   const hasValues = Object.keys(detail.values).length > 0
   const answers = ready && renderer?.engine && !renderer.hasUnavailableFields
-    ? <FormView key={String(shownOrder)} mode="readonly" schema={schema}
+    ? <FormView key={String(shownOrder)} mode="readonly" revealHidden schema={schema}
       engine={renderer.engine} registry={ready.fieldRegistry} pageIds={schema.pages.map(page => page.id)}
       uploads={readonlyUploads} dataSource={noDataSource} locale={locale} t={translate} />
     : hasValues ? <StoredValues values={detail.values} schema={schema} locale={locale} />

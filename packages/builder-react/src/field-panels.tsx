@@ -14,6 +14,7 @@ import { NodeSettings } from './node-settings.js'
 import { Outline } from './outline.js'
 import type { WfxReferenceProps } from './wfx-field.js'
 import styles from './builder.module.css'
+import type { ScoreSourceOption } from './score-questions.js'
 
 type Translate = FormViewProps['t']
 export type FieldAction = 'duplicate' | 'remove'
@@ -136,7 +137,7 @@ export function FieldActions({ enabled, act, focusAfterRemove, t }: {
   </DropdownMenu.Root>
 }
 
-export function Inspector({ node, label, locale, properties, definition, logic, validation, dataKey, fieldType, fieldData, linkedBlock, references, highlightReference, planOptions, checkPrintLabel, save, media, loadDatasets, sensitiveFieldOptions, t }: WfxReferenceProps & {
+export function Inspector({ node, label, locale, properties, definition, logic, validation, dataKey, fieldType, fieldData, linkedBlock, references, highlightReference, planOptions, checkPrintLabel, save, media, loadDatasets, sensitiveFieldOptions, scoreSources, t }: WfxReferenceProps & {
   readonly node: Node | undefined
   readonly label: string
   readonly properties: readonly BuilderProperty[] | undefined
@@ -149,6 +150,7 @@ export function Inspector({ node, label, locale, properties, definition, logic, 
   readonly linkedBlock: ReactNode
   readonly media?: BuilderMediaLibrary
   readonly sensitiveFieldOptions?: readonly { readonly value: string; readonly label: string }[] | undefined
+  readonly scoreSources?: readonly ScoreSourceOption[] | undefined
   readonly loadDatasets?: DatasetLoader
   readonly planOptions: (props: Node['props']) => { readonly ops: readonly Op[] } | { readonly error: string }
   readonly checkPrintLabel: (value: string) => boolean
@@ -192,7 +194,7 @@ export function Inspector({ node, label, locale, properties, definition, logic, 
     ? properties?.filter(property => property.kind !== 'choices' && property.name !== 'searchable') : properties
   const controls = editProperties?.length && definition
     ? <FieldOptions node={node} properties={editProperties} definition={definition} locale={locale} fieldData={fieldData}
-      references={references} highlightReference={highlightReference} sensitiveFieldOptions={sensitiveFieldOptions}
+      references={references} highlightReference={highlightReference} sensitiveFieldOptions={sensitiveFieldOptions} scoreSources={scoreSources}
       planOptions={planOptions} save={save} {...(media && { media })} t={t} />
     : null
   const options = dataset || controls ? <div className="grid min-w-0 gap-4">{dataset}{controls}</div> : null

@@ -47,6 +47,10 @@ const inputRowsMetadata = v.object({
   title: v.string().optional(), description: v.string().optional(), default: v.array(v.record(v.unknown())).optional(),
   minItems: v.number().int().min(0).optional(), maxItems: v.number().int().min(0).optional(),
 })
+const scoreQuestionsMetadata = v.object({
+  type: v.literal('array'), 'x-wrongform-ui': v.literal('score-questions'), items: v.unknown(),
+  title: v.string().optional(), description: v.string().optional(), maxItems: v.number().int().min(0).optional(),
+})
 const localizedTextMetadata = v.object({
   type: v.literal('object'), 'x-wrongform-ui': v.literal('localized-text'),
   additionalProperties: v.object({ type: v.literal('string') }),
@@ -78,7 +82,7 @@ export const cropRatioSchema = v.strictObject({ aspect: v.number().min(0.1).max(
 export interface BuilderProperty {
   readonly name: string
   readonly kind: v.infer<typeof kinds> | 'enum' | 'enumList' | 'choices' | 'localizedText'
-    | 'expression' | 'timezone' | 'decimal' | 'currency-list' | 'phone-country' | 'phone-country-list' | 'string-list' | 'crop-ratio' | 'color' | 'address-country' | 'address-country-list' | 'calendar-date' | 'validation-predicate' | 'file-reference' | 'field-mapping' | 'input-rows'
+    | 'expression' | 'timezone' | 'decimal' | 'currency-list' | 'phone-country' | 'phone-country-list' | 'string-list' | 'crop-ratio' | 'color' | 'address-country' | 'address-country-list' | 'calendar-date' | 'validation-predicate' | 'file-reference' | 'field-mapping' | 'input-rows' | 'score-questions'
   readonly required: boolean
   readonly title?: string
   readonly description?: string
@@ -124,6 +128,12 @@ export function catalogProperties(schema: unknown): readonly BuilderProperty[] {
         ...(defaultValue !== undefined && { defaultValue }), ...(minItems !== undefined && { minItems }),
         ...(maxItems !== undefined && { maxItems }),
       }]
+    }
+    const questions = scoreQuestionsMetadata.safeParse(value)
+    if (questions.success) {
+      const { title, description, maxItems } = questions.data
+      return [{ name, kind: 'score-questions', required: required.has(name), ...(title !== undefined && { title }),
+        ...(description !== undefined && { description }), ...(maxItems !== undefined && { maxItems }) }]
     }
     const list = arrayMetadata.safeParse(value)
     if (list.success) {

@@ -98,3 +98,17 @@ test('opens the receipt editor with a form body only when editing is offered', a
     expect(new FormData(form ?? expect.unreachable('Expected edit action form')).get('proof')).toBe(editToken)
   } finally { root.unmount(); host.remove() }
 })
+
+test('shows the results of the response below the confirmation message', async () => {
+  const host = document.createElement('main')
+  document.body.append(host)
+  const root = createRoot(host)
+  const results = [{ label: 'Your score', value: '22', title: 'High', text: 'Well done' }, { label: 'Second', value: '3' }]
+  try {
+    flushSync(() => root.render(<SubmissionReceipt receipt={{ ...receipt, confirmation: { ...receipt.confirmation, showPdfDownload: false, results } }} session={session} t={t} />))
+    await expect.element(page.getByRole('heading', { name: 'Your score' })).toBeVisible()
+    await expect.element(page.getByText('22 · High', { exact: true })).toBeVisible()
+    await expect.element(page.getByText('Well done', { exact: true })).toBeVisible()
+    await expect.element(page.getByText('3', { exact: true })).toBeVisible()
+  } finally { root.unmount(); host.remove() }
+})

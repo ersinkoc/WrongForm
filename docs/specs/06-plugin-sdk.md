@@ -99,6 +99,7 @@ interface FieldTypeDef<P, V> {
   defaultValueExpression?: Expr             // yeni düğümün logic.value değeri
   managedValueExpression?: (props: Props) => string | undefined // kaynak ayarından üretilen WFX ifadesi
   designOnly?: (props: P) => boolean         // true ise tasarım kartı çizilir, form yerleşiminde atlanır
+  receipt?: (value: V, props: P, ctx: { locale; defaultLocale }) => { value; title?; text? } | undefined // gönderimden sonra katılımcıya gösterilen sonuç (tekrarlı grup dışında)
   valueSchema?: (props: P) => VldSchema<V>  // kind 'field' için zorunlu
   exprType: ExprType | ((props: P) => ExprType)
   expressions?: Readonly<Record<string, ExprType>>

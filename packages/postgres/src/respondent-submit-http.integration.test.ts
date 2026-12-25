@@ -471,7 +471,7 @@ runInPostgres('seals a protected email on the public submit route and delivers t
       expect(event).toMatchObject({ payload: { data: { values: { answer_0: '[encrypted]' } } } })
       const mail = vi.fn()
       const { consumers, outbox } = kernel.events
-      const consumer = registerSubmissionReceiptDelivery({ consumers, masterKey, render: await createFormEmailRenderer(),
+      const consumer = registerSubmissionReceiptDelivery({ consumers, registries: kernel.registries, masterKey, render: await createFormEmailRenderer(),
         async send(_delivery, message) { mail(message) } })
       const processor = new EventProcessor(outbox ?? expect.unreachable('Expected an outbox'), consumers)
       await expect(processor.consume(consumer.id, event?.payload)).resolves.toBe('consumed')
@@ -711,7 +711,7 @@ runInPostgres('sends a private receipt PDF once after rendering and sends a plai
         [tenantId, first.session.id, { email: mailbox }])
       const { consumers, outbox } = kernel.events
       const deliver = vi.fn<Parameters<typeof registerSubmissionReceiptDelivery>[0]['send']>(async () => {})
-      const consumer = registerSubmissionReceiptDelivery({ consumers, send: deliver, render: await createFormEmailRenderer(), storage, tracking: { masterKey, publicUrl: publicUrl.href } })
+      const consumer = registerSubmissionReceiptDelivery({ consumers, registries: kernel.registries, send: deliver, render: await createFormEmailRenderer(), storage, tracking: { masterKey, publicUrl: publicUrl.href } })
       const processor = new EventProcessor(outbox ?? expect.unreachable('Expected an outbox'), consumers)
       const worker = createDocumentRenderJob({ database, kernel, storage, publicUrl: publicUrl.href })
       const event = async (type: 'submission.created' | 'core.notify_receipt_pdf_requested' | 'core.workflow.tracking_email_requested', submissionId: string) => {

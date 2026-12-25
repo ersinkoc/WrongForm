@@ -79,4 +79,6 @@ export type { AiFormReview, AiFormReviewRequest, AiFormReviewSuggestion, AiRuleP
 
 export { maxAiTranslationRows, maxAiTranslationSources } from '@wrongform/schema'
 
+export { scoreSources } from './client/score-sources.js'
+export type { ScoreSource } from './client/score-sources.js'
 export { sensitiveTextFields } from './client/field-mapping.js'

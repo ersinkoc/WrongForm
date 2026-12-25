@@ -27,6 +27,7 @@ import { richTextField } from './types/richtext.js'
 import { deviceField, languageField } from './types/session-info.js'
 import { sectionField } from './types/section.js'
 import { scaleField } from './types/scale.js'
+import { scoreField } from './types/score.js'
 import { selectField } from './types/select.js'
 import { signatureField } from './types/signature.js'
 import { textField } from './types/text.js'
@@ -40,7 +41,7 @@ export function registerCoreFields({ fields }: Pick<FormContributionRegistries, 
     radioComment = radioCommentField, computed = computedField, language = languageField, matrix = matrixField,
     matrixDual = matrixDualField, matrixNumber = matrixNumberField, matrixText = matrixTextField, date = dateField,
     dateRange = dateRangeField, dateTime = dateTimeField, money = moneyField,
-    multipleNumber = multipleNumberField, multipleText = multipleTextField, ranking = rankingField }: {
+    multipleNumber = multipleNumberField, multipleText = multipleTextField, ranking = rankingField, score = scoreField }: {
     address?: typeof addressField
     checkboxes?: typeof checkboxesField
     checkboxesComment?: typeof checkboxesCommentField
@@ -58,6 +59,7 @@ export function registerCoreFields({ fields }: Pick<FormContributionRegistries, 
     multipleNumber?: typeof multipleNumberField
     multipleText?: typeof multipleTextField
     ranking?: typeof rankingField
+    score?: typeof scoreField
   } = {}) {
   fields.register(sectionField)
   fields.register(repeatField)
@@ -68,6 +70,7 @@ export function registerCoreFields({ fields }: Pick<FormContributionRegistries, 
   fields.register(multipleText)
   fields.register(multipleNumber)
   fields.register(computed)
+  fields.register(score)
   fields.register(hiddenField)
   fields.register(language)
   fields.register(deviceField)

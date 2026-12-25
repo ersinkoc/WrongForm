@@ -1,7 +1,7 @@
 import { choiceListSchema, cropRatioSchema, inputRowsSchema, paletteLabel, textSchema } from '@wrongform/builder-core'
 import type { BuilderProperty, Node, NodeDefinition, Op, Option, Text } from '@wrongform/builder-core'
-import { addressMetadata, checkoutFieldMappingSchema, fileRefSchema, phoneMetadata } from '@wrongform/plugin-sdk/client'
-import type { FieldData, FileRef } from '@wrongform/plugin-sdk/client'
+import { addressMetadata, checkoutFieldMappingSchema, fileRefSchema, phoneMetadata, scoreQuestionsSchema } from '@wrongform/plugin-sdk/client'
+import type { FieldData, FileRef, ScoreQuestion } from '@wrongform/plugin-sdk/client'
 import type { FormViewProps } from '@wrongform/renderer'
 import { AddIcon, Button, Checkbox, CloseIcon, Combobox, Field, formattingLocale, IconButton, Input, Select, Switch, Textarea, TrashIcon } from '@wrongform/ui'
 import type { ChoiceOption } from '@wrongform/ui'
@@ -9,14 +9,16 @@ import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { InputRowsControl, isInputRows } from './input-rows.js'
 import type { InputRow } from './input-rows.js'
 import { MediaPicker, type BuilderMediaLibrary } from './media-picker.js'
+import { ScoreQuestionsControl } from './score-questions.js'
+import type { ScoreSourceOption } from './score-questions.js'
 import { WfxField } from './wfx-field.js'
 import type { WfxReferenceProps } from './wfx-field.js'
 
 type Translate = FormViewProps['t']
-type PropertyValue = string | number | boolean | string[] | Option[] | Record<string, unknown>[] | Text | FileRef | { aspect?: number | undefined }
+type PropertyValue = string | number | boolean | string[] | Option[] | Record<string, unknown>[] | ScoreQuestion[] | Text | FileRef | { aspect?: number | undefined }
 const noField = 'unassigned'
-const rowItems: Readonly<Record<string, 'Column' | 'Option'>> = { columns: 'Column', firstColumns: 'Column', secondColumns: 'Column', choices: 'Option' }
-export type Edit = string | boolean | string[] | Option[] | InputRow[] | Text
+const rowItems: Readonly<Record<string, 'Column' | 'Option' | 'Range'>> = { thresholds: 'Range', columns: 'Column', firstColumns: 'Column', secondColumns: 'Column', choices: 'Option' }
+export type Edit = string | boolean | string[] | Option[] | InputRow[] | ScoreQuestion[] | Text
 
 export function optionLabel(field: BuilderProperty, t: Translate) {
   if (field.title) return t(field.title)
@@ -37,6 +39,7 @@ export function initialValue(field: BuilderProperty, props: Node['props']): Edit
   if (field.kind === 'input-rows') return (inputRowsSchema.safeParse(value).data ?? []).map(({ value: key, label, ...options }) => ({
     value: key, label, options: { ...options, ...Object.fromEntries((field.columns ?? []).map(column => [column.name, initialValue(column, options)])) },
   }))
+  if (field.kind === 'score-questions') return scoreQuestionsSchema.safeParse(value).data ?? []
   if (field.kind === 'crop-ratio') {
     const crop = cropRatioSchema.safeParse(value).data
     return crop ? crop.aspect !== undefined ? String(crop.aspect) : 'original' : ''
@@ -98,6 +101,7 @@ export function readOption(field: BuilderProperty, input: Edit): PropertyValue |
     }
     return rows
   }
+  if (field.kind === 'score-questions') return scoreQuestionsSchema.safeParse(input).data
   if (field.kind === 'choices') {
     const options = choiceListSchema.safeParse(input).data
     return options && options.length >= (field.minItems ?? 0) ? options : undefined
@@ -463,13 +467,14 @@ function sameValue(previous: unknown, value: PropertyValue) {
   return typeof value === 'object' ? JSON.stringify(value) === JSON.stringify(previous) : previous === value
 }
 
-export function FieldOptions({ node, properties, definition, locale, fieldData, references, highlightReference, planOptions, save, media, sensitiveFieldOptions = [], t }: WfxReferenceProps & {
+export function FieldOptions({ node, properties, definition, locale, fieldData, references, highlightReference, planOptions, save, media, sensitiveFieldOptions = [], scoreSources = [], t }: WfxReferenceProps & {
   readonly node: Node
   readonly properties: readonly BuilderProperty[]
   readonly definition: NodeDefinition
   readonly fieldData: FieldData | undefined
   readonly media?: BuilderMediaLibrary
   readonly sensitiveFieldOptions?: readonly ChoiceOption[] | undefined
+  readonly scoreSources?: readonly ScoreSourceOption[] | undefined
   readonly planOptions: (props: Node['props']) => { readonly ops: readonly Op[] } | { readonly error: string }
   readonly save: (ops: readonly Op[], label: string) => void
 }) {
@@ -538,6 +543,8 @@ export function FieldOptions({ node, properties, definition, locale, fieldData, 
       const change = (next: Edit) => { setError(null); setValues(current => ({ ...current, [field.name]: next })) }
       if (field.kind === 'field-mapping') return <FieldMappingControl key={field.name} field={field} value={value}
         options={sensitiveFieldOptions} locale={locale} change={change} t={t} />
+      if (field.kind === 'score-questions') return <ScoreQuestionsControl key={field.name} title={optionLabel(field, t)}
+        questions={scoreQuestionsSchema.safeParse(value).data ?? []} sources={scoreSources} locale={locale} change={change} t={t} />
       const drawing = node.type === 'core-fields/drawing' && field.name === 'background' && field.kind === 'file-reference'
       const illustration = node.type === 'core-display/image' && field.name === 'fileId'
       if (media && (drawing || illustration)) {

@@ -74,7 +74,8 @@ export const recoverableRespondentPaymentIntent = respondentPaymentIntent.extend
 export type RecoverableRespondentPaymentIntent = v.infer<typeof recoverableRespondentPaymentIntent>
 
 const respondentSubmissionConfirmation = v.discriminatedUnion('kind', [
-  v.object({ kind: v.literal('message'), title: v.string(), body: v.string(), showEditLink: v.boolean(), showPdfDownload: v.boolean() }),
+  v.object({ kind: v.literal('message'), title: v.string(), body: v.string(), showEditLink: v.boolean(), showPdfDownload: v.boolean(),
+    results: v.array(v.object({ label: v.string(), value: v.string(), title: v.string().exactOptional(), text: v.string().exactOptional() })).exactOptional() }),
   v.object({ kind: v.literal('redirect'), url: privateFileLinkSchema.shape.url }),
 ])
 export const respondentSubmissionReceipt = v.object({

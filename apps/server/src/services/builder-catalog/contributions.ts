@@ -1,4 +1,5 @@
 import { v } from '@oxog/vld'
+import type { FieldNode } from '@wrongform/builder-core'
 import type { EngineFieldDefinition, ExprFunctionSignature, ExprType } from '@wrongform/engine'
 import { choicePropsSchema, localeFieldData } from '@wrongform/kernel'
 import type { Contribution, RegisteredContribution, WrongformKernel } from '@wrongform/kernel'
@@ -39,6 +40,18 @@ export function enabledFields(registries: RegistryCatalog, enabled: ReadonlySet<
     if (propsSchema) fields.push({ ...identity.data, propsSchema, entry })
   }
   return fields
+}
+
+const propsCheck = v.custom<(props: unknown) => boolean>(value => typeof value === 'function')
+
+/** Tells whether the form keeps a field from the respondent, so that messages to the respondent leave it out too. */
+export function hiddenFromRespondent(registries: RegistryCatalog) {
+  return (node: FieldNode): boolean => {
+    const entry = registries.fields.get(node.type)
+    const hidden = propsCheck.safeParse(entry && 'designOnly' in entry ? entry.designOnly : undefined).data
+    const props = contributionSchema(entry && 'propsSchema' in entry ? entry.propsSchema : undefined)?.safeParse(node.props)
+    return Boolean(hidden && props?.success && hidden(props.data))
+  }
 }
 
 export function enabledLocaleFieldData(registries: RegistryCatalog, enabled: ReadonlySet<string>) {

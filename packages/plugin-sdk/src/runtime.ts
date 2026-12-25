@@ -26,6 +26,7 @@ export interface FieldRendererProps<Props, Value> {
   readonly state: NodeState
   readonly mode: 'fill' | 'design' | 'readonly'
   readonly locale: string
+  readonly defaultLocale?: string
   readonly fieldData?: FieldData
   readonly t: (key: string, params?: Readonly<Record<string, unknown>>) => string
   readonly onChange: (value: Value | null) => void

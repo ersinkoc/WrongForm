@@ -91,7 +91,7 @@ export function RepeatView({ node, state, parent, count, title, description, opt
     { id: 'item', header: t('form.repeatRow'), rowHeader: true, cell: row => row.label },
     ...node.children.flatMap((id): TableColumn<RepeatRow>[] => {
       const child = schema.nodes[id]
-      if (child?.kind === 'field' && options.registry.designOnly(child)) return []
+      if (child?.kind === 'field' && !options.revealHidden && options.registry.designOnly(child)) return []
       const label = child?.label && engine.interpolate(child.label, parent.slice(0, -1))
       return [{ id, header: label || (child?.kind === 'field' ? child.key : t('form.group')),
         cell: (row: RepeatRow) => renderNodes(row.path, [id]) }]

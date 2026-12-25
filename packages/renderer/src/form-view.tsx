@@ -13,6 +13,8 @@ export type LoadFormMedia = (fileId: string, signal: AbortSignal) => Promise<Blo
 export interface FormViewProps extends Pick<FieldRendererProps<unknown, unknown>, 'mode' | 'locale' | 't' | 'uploads'> {
   readonly submissionIssues?: readonly FormIssue[]
   readonly loadMedia?: LoadFormMedia
+  /** Shows the fields that respondents do not see, for people who review a response. */
+  readonly revealHidden?: boolean
   readonly uploadsForField?: (path: ValuePath) => FieldRendererProps<unknown, unknown>['uploads']
   readonly searchDatasetOptions?: (path: ValuePath, query: string) => void
   readonly dataSource: (id: string, params: Record<string, unknown>, path: ValuePath) => ReturnType<FieldRendererProps<unknown, unknown>['dataSource']>

@@ -1,5 +1,5 @@
 import { v } from '@oxog/vld'
-import type { FormSchema } from '@wrongform/builder-core'
+import type { FieldNode, FormSchema } from '@wrongform/builder-core'
 import { migrateSchema, WfError } from '@wrongform/kernel'
 import type { SqlExecutor } from '@wrongform/kernel'
 import { formIdSchema } from '../../api/schemas/forms.js'
@@ -63,10 +63,11 @@ export async function loadSubmissionNotification(db: SqlExecutor, tenantId: stri
   return { ...details, tenantStatus: authoritative.tenantStatus, formId, values, schema: publication.data, brand }
 }
 
-export function notificationAnswers(schema: FormSchema, values: Readonly<Record<string, unknown>>, locale: string) {
+export function notificationAnswers(schema: FormSchema, values: Readonly<Record<string, unknown>>, locale: string,
+  isHidden: (node: FieldNode) => boolean = () => false) {
   const answers: { label: string; value: string }[] = []
   for (const { node, value } of projectedFields(schema, values)) {
-    if (node.sensitive || (typeof value !== 'string' && typeof value !== 'number' && typeof value !== 'boolean')) continue
+    if (node.sensitive || isHidden(node) || (typeof value !== 'string' && typeof value !== 'number' && typeof value !== 'boolean')) continue
     const label = node.label?.[locale] ?? node.label?.[schema.settings.defaultLocale] ?? node.key
     answers.push({ label: label.slice(0, 160), value: String(value).slice(0, 512) })
     if (answers.length === 100) break

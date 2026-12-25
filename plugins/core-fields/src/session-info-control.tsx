@@ -9,7 +9,7 @@ function Result({ field: { ids, control }, text }: { readonly field: Pick<FieldR
 
 function displayText({ mode, t, value }: Pick<FieldRendererProps<unknown, string>, 'mode' | 't' | 'value'>,
   display: LanguageProps['display'], format: (value: string) => string) {
-  if (mode !== 'design' && display === 'text') return value ? format(value) : '—'
+  if (mode !== 'design' && display !== 'notice') return value ? format(value) : '—'
   return t('form.filledAutomatically')
 }
 

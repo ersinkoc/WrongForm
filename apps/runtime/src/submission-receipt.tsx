@@ -44,6 +44,12 @@ export function SubmissionReceipt({ receipt, session, t }: {
         {confirmation.kind === 'message' && confirmation.body && <p className="m-0 max-w-prose leading-relaxed whitespace-pre-wrap wrap-anywhere text-(--wf-color-muted)">
           {confirmation.body}
         </p>}
+        {confirmation.kind === 'message' && confirmation.results?.map((result, index) => <div key={index}
+          className="grid gap-1 rounded-xl border border-(--wf-color-border)/60 bg-(--wf-color-surface) p-4 wrap-anywhere">
+          {result.label && <h3 className="m-0 text-sm font-medium text-(--wf-color-muted)">{result.label}</h3>}
+          <p className="m-0 text-xl font-semibold tabular-nums">{result.title ? `${result.value} · ${result.title}` : result.value}</p>
+          {result.text && <p className="m-0 max-w-prose leading-relaxed whitespace-pre-wrap">{result.text}</p>}
+        </div>)}
       </div>
     </div>
     <div className="flex flex-wrap items-center justify-between gap-3 border-t border-(--wf-color-border)/25 px-5 py-3.5 sm:px-8">

@@ -1,5 +1,10 @@
 import { resolveText } from '@wrongform/kernel'
 import type { WrongformKernel } from '@wrongform/kernel'
+import type { FieldNode } from '@wrongform/builder-core'
+import { v } from '@oxog/vld'
+import { nodesInScope } from '@wrongform/builder-core'
+import { fieldReceiptSchema } from '../../api/schemas/respondent.js'
+import { enabledFields } from '../builder-catalog/contributions.js'
 import type { StoredRespondent } from '../respondent/session-access.js'
 import type { PublishedTenantContributions } from '../scripts/published-functions.js'
 import type { RestoreSubmissionContributions } from './submission-contributions.js'
@@ -40,6 +45,28 @@ interface ConfirmationInput {
   readonly pinned?: PublishedTenantContributions
 }
 
+const receiptReader = v.custom<(value: unknown, props: unknown, context: { readonly locale: string; readonly defaultLocale: string }) => unknown>(
+  value => typeof value === 'function')
+
+/** Results that field types show after submission, in form order. A field that fails is left out, because the response is already stored. */
+function fieldReceipts({ respondent, registries, enabled, values }: Pick<ConfirmationInput, 'respondent' | 'registries' | 'enabled' | 'values'>,
+  label: (node: FieldNode) => string) {
+  const { schema } = respondent.form
+  const definitions = new Map(enabledFields(registries, enabled).map(definition => [definition.entry.fullName, definition]))
+  const context = { locale: respondent.session.locale, defaultLocale: schema.settings.defaultLocale }
+  return Array.from(nodesInScope(schema.nodes, schema.pages.flatMap(page => page.children))).flatMap(node => {
+    const definition = definitions.get(node.type)
+    if (node.kind !== 'field' || definition?.version !== node.typeVersion || !('receipt' in definition.entry) || !Object.hasOwn(values, node.key)) return []
+    const read = receiptReader.safeParse(definition.entry.receipt).data
+    const props = definition.propsSchema.safeParse(node.props)
+    if (!read || !props.success) return []
+    try {
+      const shown = fieldReceiptSchema.safeParse(read(values[node.key], props.data, context)).data
+      return shown ? [{ label: label(node), ...shown }] : []
+    } catch { return [] }
+  })
+}
+
 export async function resolveSubmissionConfirmation({ respondent, registries, enabled, timezone, redirectOrigins, saved, values,
   restoreContributions, pinned }: ConfirmationInput) {
   const { submit } = respondent.form.schema
@@ -60,8 +87,10 @@ export async function resolveSubmissionConfirmation({ respondent, registries, en
   }
   const message = confirmation.kind === 'message' ? confirmation : submit.confirmation
   if (message.kind !== 'message') return checked(defaultSubmissionConfirmation(respondent.session.locale))
+  const results = fieldReceipts({ respondent, registries, enabled, values }, node => node.label ? engine.interpolate(node.label) : '')
   return checked({ kind: message.kind, title: engine.interpolate(message.title), body: engine.interpolate(message.body),
-    showEditLink: message.showEditLink, showPdfDownload: message.showPdfDownload })
+    showEditLink: message.showEditLink, showPdfDownload: message.showPdfDownload,
+    ...(results.length && { results }) })
 }
 
 export function discardedSubmissionConfirmation({ form, session }: StoredRespondent) {

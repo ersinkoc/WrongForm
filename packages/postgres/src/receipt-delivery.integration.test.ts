@@ -1,4 +1,5 @@
-import { createIdentitySessions, createWrongformKernel, emptySchema, EventCatalog, EventConsumers, EventProcessor, newId, Outbox, runCoreMigrations, SecretKeyRing } from '@wrongform/kernel'
+import { v } from '@oxog/vld'
+import { createIdentitySessions, createRegistryCatalog, createWrongformKernel, emptySchema, EventCatalog, EventConsumers, EventProcessor, newId, Outbox, runCoreMigrations, SecretKeyRing } from '@wrongform/kernel'
 import type { WrongformKernelOptions } from '@wrongform/kernel'
 import {
   createFormEmailRenderer, createHttpApp, createSessionAuthenticator, createSubmissionNotificationsRoute, createSubmissionWriter,
@@ -24,6 +25,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('sends one receipt from
       { key: 'output_email', type: 'email', label: { tr: 'E-posta' }, sensitive: true },
       { key: 'note', type: 'text', label: { tr: 'Not' }, sensitive: false },
       { key: 'private_note', type: 'text', label: { tr: 'Özel not' }, sensitive: true },
+      { key: 'inner_score', type: 'score', label: { tr: 'İç puan' }, sensitive: false },
     ].map(field => ({ ...field, id: newId('nd'), kind: 'field', type: 'core-fields/' + field.type, typeVersion: 1, props: {}, layout: { span: 12 } }))
     async function publish(version: number, enabled: boolean) {
       const versionId = newId('fv')
@@ -43,6 +45,8 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('sends one receipt from
 
     const kernel = await createWrongformKernel({ directory: process.cwd(), database, plugins: [], hookLogger: { warn() {}, error() {} } })
     try {
+      const hidden = { name: 'score', version: 1, kind: 'field', propsSchema: v.strictObject({}), designOnly: () => true }
+      kernel.registries.fields.registerForReload('core-fields', hidden)
       const { consumers, outbox } = kernel.events
       const { resolvePermissions } = kernel.authorization ?? expect.unreachable('Expected authorization')
       const sessions = createIdentitySessions(database, { masterKey })
@@ -55,7 +59,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('sends one receipt from
         `https://forms.example.test/api/v1/submissions/${id}/notifications`, { headers: { cookie } },
       ))
       const notify = { send: vi.fn<NonNullable<WrongformKernelOptions['platformNotify']>['send']>(async () => ({ providerId: 'fixture' })) }
-      const consumer = registerSubmissionReceiptDelivery({ consumers, masterKey, render: await createFormEmailRenderer(),
+      const consumer = registerSubmissionReceiptDelivery({ consumers, registries: kernel.registries, masterKey, render: await createFormEmailRenderer(),
         send: async (_, message) => { await notify.send(message) } })
       const processor = new EventProcessor(outbox ?? expect.unreachable('Expected an outbox'), consumers)
       const write = createSubmissionWriter(kernel, masterKey)
@@ -72,7 +76,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('sends one receipt from
           tenantId, actor: { kind: 'respondent', id: session.session.id }, requestId: newId('req'), locale: 'tr', now,
           permissions: { tenant: new Set(), workspaces: new Map() },
         }, () => database.withTenant(tenantId, tx => write(tx, { ...session, verified }, {
-          values: { output_email: address, note: 'Teslim edilebilir not', private_note: 'Gizli yanıt' }, elapsedMs: 2000, now,
+          values: { output_email: address, note: 'Teslim edilebilir not', private_note: 'Gizli yanıt', inner_score: 7421 }, elapsedMs: 2000, now,
         })))
         const [event] = await pool.query(`
           SELECT payload FROM core.outbox WHERE tenant_id = $1 AND type = 'submission.created' AND payload->'subject'->>'id' = $2
@@ -110,6 +114,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('sends one receipt from
       expect(first?.content?.html).toContain('border-top:4px solid #3224cc')
       expect(first?.content?.text).toContain('Not: Teslim edilebilir not')
       expect(first?.content?.text).not.toContain('Gizli yanıt')
+      expect(first?.content?.text).not.toMatch(/İç puan|7421/u)
       expect(second).toMatchObject({ to: 'alternate@example.test', locale: 'tr' })
       expect(second?.content?.text).not.toContain('Teslim edilebilir not')
       await pool.query('UPDATE core.submissions SET anonymized_at = statement_timestamp() WHERE tenant_id = $1 AND id = $2', [tenantId, secondEvent.id])
@@ -149,7 +154,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('uses primary delivery 
       const outbox = new Outbox(identityDatabase(assigned), new EventCatalog())
       const consumers = new EventConsumers()
       const delivered: { to: unknown, tenantName: unknown }[] = []
-      const delivery = registerSubmissionReceiptDelivery({ consumers, masterKey, render: await createFormEmailRenderer(),
+      const delivery = registerSubmissionReceiptDelivery({ consumers, registries: createRegistryCatalog(() => new Set()), masterKey, render: await createFormEmailRenderer(),
         async send({ transaction }, message) {
           const [tenant] = await transaction.query('SELECT name FROM core.tenants WHERE id = $1', [tenantId])
           expect(message.content?.text).toContain('Current receipt brand')

@@ -9,6 +9,7 @@ import { printMatrixCells, printMatrixDual } from './print/matrix-cells.js'
 import { printMoney } from './print/money.js'
 import { printInputRows } from './print/multiple-input.js'
 import { printRanking } from './print/ranking.js'
+import { printScore } from './print/score.js'
 import { languageName } from './session-info-format.js'
 import { registerCoreFields } from './register.js'
 import { addressField } from './types/address.js'
@@ -23,6 +24,7 @@ import { matrixField } from './types/matrix.js'
 import { moneyField } from './types/money.js'
 import { multipleNumberField, multipleTextField } from './types/multiple-input.js'
 import { rankingField } from './types/ranking.js'
+import { scoreField } from './types/score.js'
 import { languageField } from './types/session-info.js'
 
 export default defineServer(ctx => registerCoreFields(ctx, {
@@ -35,6 +37,7 @@ export default defineServer(ctx => registerCoreFields(ctx, {
   date: { ...dateField, fieldPrint: (value, _props, { locale }) => printDate(value, locale) },
   dateRange: { ...dateRangeField, fieldPrint: (value, _props, { locale }) => printDateRange(value, locale) },
   dateTime: { ...dateTimeField, fieldPrint: (value, props, { locale }) => printDateTime(value, props, locale) },
+  score: { ...scoreField, fieldPrint: printScore },
   ranking: { ...rankingField, fieldPrint: printRanking },
   multipleNumber: { ...multipleNumberField, fieldPrint: printInputRows },
   multipleText: { ...multipleTextField, fieldPrint: printInputRows },
