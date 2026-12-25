@@ -21,3 +21,10 @@ test('orders multiple selections by the publication and removes unknown or inval
   expect(printMatrix({ r1: 'done', r2: ['review', 'unknown', 'done', 'review'], unknown: ['done'] }, { ...props, multiple: true }, context))
     .toEqual({ rows: [{ label: 'Güvenlik', values: ['Tamam', 'Review'] }] })
 })
+
+test('leaves a hidden row out when unanswered rows are printed', () => {
+  const conditional = { ...props, rows: props.rows.map((row, index) => index === 0 ? { ...row, visible: 'site' } : row) }
+  const print = (visible: boolean) => printMatrix({ r1: 'done' }, conditional, { ...context, showEmpty: true, expressionProps: { 'rows.0.visible': visible } })
+  expect(print(false)?.rows.map(row => row.label)).toEqual(['Access'])
+  expect(print(true)?.rows.map(row => row.label)).toEqual(['Güvenlik', 'Access'])
+})

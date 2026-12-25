@@ -1,17 +1,28 @@
 import { v } from '@oxog/vld'
-import type { FieldTypeDef, Option } from '@wrongform/plugin-sdk/client'
-import { staticChoiceList } from './choice.js'
+import { textSchema } from '@wrongform/plugin-sdk/client'
+import type { FieldTypeDef, VldSchema } from '@wrongform/plugin-sdk/client'
+import { usableChoices } from './choice.js'
 import { exportComponentLabel } from './export-label.js'
+import { checkMatrixRules } from './matrix-check.js'
+import { visibleItems, visibleRule } from './visible-items.js'
 
-const rows: Option[] = [
+const matrixItem = v.strictObject({
+  value: v.string(), label: textSchema, description: textSchema.optional(), image: v.string().optional(), visible: visibleRule,
+})
+type MatrixItem = v.infer<typeof matrixItem>
+const rows: MatrixItem[] = [
   { value: 'row-1', label: { en: 'Row 1', tr: 'Satır 1' } },
   { value: 'row-2', label: { en: 'Row 2', tr: 'Satır 2' } },
 ]
-const columns: Option[] = [
+const columns: MatrixItem[] = [
   { value: 'column-1', label: { en: 'Column 1', tr: 'Sütun 1' } },
   { value: 'column-2', label: { en: 'Column 2', tr: 'Sütun 2' } },
 ]
-const propsSchema = v.strictObject({ rows: staticChoiceList(rows), columns: staticChoiceList(columns), multiple: v.boolean().default(false) })
+function itemList(defaults: MatrixItem[]): VldSchema<MatrixItem[]> {
+  return v.array(matrixItem).min(1).refine(usableChoices, 'Use distinct option values and a label for each choice.')
+    .meta({ 'x-wrongform-ui': 'input-rows' }).default(defaults)
+}
+const propsSchema = v.strictObject({ rows: itemList(rows), columns: itemList(columns), multiple: v.boolean().default(false) })
 const cell: v.Schema<string | string[], unknown, unknown> = v.union([v.string(), v.array(v.string())])
 const rawMatrix = v.record(v.string(), cell)
 
@@ -21,7 +32,7 @@ export type MatrixValue = v.infer<typeof rawMatrix>
 export const matrixField: Extract<FieldTypeDef<MatrixProps, MatrixValue>, { readonly kind: 'field' }> = {
   name: 'matrix', version: 1, kind: 'field', category: 'choice', icon: 'grid',
   label: { en: 'Choice matrix', tr: 'Seçim matrisi' }, propsSchema, defaultProps: { rows, columns, multiple: false },
-  exprType: 'record',
+  exprType: 'record', expressions: { 'rows.*.visible': 'boolean', 'columns.*.visible': 'boolean' }, check: checkMatrixRules,
   valueSchema(props) {
     const rowKeys = new Set(props.rows.map(row => row.value))
     const columnKeys = new Set(props.columns.map(column => column.value))
@@ -33,6 +44,23 @@ export const matrixField: Extract<FieldTypeDef<MatrixProps, MatrixValue>, { read
     return v.record(row, answer)
   },
   normalize: raw => rawMatrix.safeParse(raw).data ?? null,
+  // Unknown rows and columns are kept so that valueSchema rejects them.
+  resolveValue(value, props, expressionProps) {
+    const hidden = (list: 'rows' | 'columns') => {
+      const shown = new Set(visibleItems(list, props[list], expressionProps))
+      return new Set(props[list].filter(item => !shown.has(item)).map(item => item.value))
+    }
+    const hiddenRows = hidden('rows')
+    const hiddenColumns = hidden('columns')
+    if (!hiddenRows.size && !hiddenColumns.size) return value
+    const kept = Object.entries(value).flatMap(([row, answer]): [string, string | string[]][] => {
+      if (hiddenRows.has(row)) return []
+      if (!Array.isArray(answer)) return hiddenColumns.has(answer) ? [] : [[row, answer]]
+      const columns = answer.filter(column => !hiddenColumns.has(column))
+      return answer.length && !columns.length ? [] : [[row, columns]]
+    })
+    return kept.length ? Object.fromEntries(kept) : null
+  },
   isEmpty: value => !value || !Object.keys(value).length,
   export: {
     columns: (node, props) => props.rows.map(({ value, label }) => ({
@@ -43,5 +71,5 @@ export const matrixField: Extract<FieldTypeDef<MatrixProps, MatrixValue>, { read
       return Array.isArray(answer) ? JSON.stringify(answer) : answer ?? null
     }),
   },
-  ai: { description: 'Answer several rows using the same options.', propsHint: 'Give rows and columns stable keys and distinct labels.' },
+  ai: { description: 'Answer several rows using the same options.', propsHint: 'Give rows and columns stable keys and distinct labels. visible on a row or column is an expression over other fields.' },
 }

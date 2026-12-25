@@ -12,7 +12,7 @@ const rowsSchema = {
   type: 'array', minItems: 1, maxItems: 3, 'x-wrongform-ui': 'input-rows',
   items: { type: 'object', additionalProperties: false, required: ['value', 'label'], properties: {
     value: { type: 'string' }, label: { type: 'object', additionalProperties: { type: 'string' } },
-    required: { type: 'boolean', default: false },
+    image: { type: 'string' }, required: { type: 'boolean', default: false },
     visible: { type: 'string', minLength: 1, 'x-wrongform-ui': 'expression' }, min: { type: 'number' },
   } },
 }
@@ -23,7 +23,7 @@ const propsSchema = {
   },
   toJSONSchema: () => ({ type: 'object', additionalProperties: false, required: ['rows'], properties: { rows: rowsSchema } }),
 }
-const saved = { rows: [{ value: 'a', label: { en: 'Apples', tr: 'Elma' }, required: false }, { value: 'b', label: { en: 'Pears' }, required: false }] }
+const saved = { rows: [{ value: 'a', label: { en: 'Apples', tr: 'Elma' }, required: false }, { value: 'b', label: { en: 'Pears' }, required: false, image: 'kept' }] }
 const entry = parseBuilderField({ id: 'sample/rows', version: 1, label: { en: 'Rows' }, defaultProps: saved, propsSchema: propsSchema.toJSONSchema() })
   ?? expect.unreachable('Expected field metadata')
 
@@ -60,7 +60,7 @@ test('adds, orders, translates and configures input rows without touching their 
     await second.getByRole('spinbutton').fill('4')
     await apply.click()
     expect(result()).toEqual([
-      { value: 'b', label: { en: 'Pears' }, required: false }, { value: 'a', label: { en: 'Apples', tr: 'Elma' }, required: false, min: 4 },
+      { value: 'b', label: { en: 'Pears' }, required: false, image: 'kept' }, { value: 'a', label: { en: 'Apples', tr: 'Elma' }, required: false, min: 4 },
       { value: expect.stringMatching(/^row-/u), label: { en: 'Plums' }, required: false },
     ])
     await page.getByRole('button', { name: 'Remove 1' }).click()
@@ -70,6 +70,6 @@ test('adds, orders, translates and configures input rows without touching their 
     await expect.element(page.getByRole('textbox', { name: 'Row 1' })).toHaveValue('Elma')
     await page.getByRole('textbox', { name: 'Row 2' }).fill('Armut')
     await apply.click()
-    expect(result()[1]).toEqual({ value: 'b', label: { en: 'Pears', tr: 'Armut' }, required: false })
+    expect(result()[1]).toEqual({ value: 'b', label: { en: 'Pears', tr: 'Armut' }, required: false, image: 'kept' })
   } finally { root.unmount(); host.remove() }
 })

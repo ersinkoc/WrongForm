@@ -19,6 +19,8 @@ const arrayMetadata = v.object({
   default: v.array(v.string()).optional(),
   minItems: v.number().int().min(0).optional(), maxItems: v.number().int().min(0).optional(),
 })
+// Members of a shared option. The row editor sets the label and keeps the others as they are.
+const optionMembers = new Set(['value', 'label', 'description', 'image'])
 export const choiceListSchema = v.array(optionSchema)
 export const inputRowsSchema = v.array(v.object({ value: v.string(), label: textSchema }).passthrough())
 const choiceMetadata = v.object({
@@ -114,7 +116,7 @@ export function catalogProperties(schema: unknown): readonly BuilderProperty[] {
     if (rows.success) {
       const { items, title, description, default: defaultValue, minItems, maxItems } = rows.data
       return [{ name, kind: 'input-rows', required: required.has(name),
-        columns: catalogProperties(items).filter(column => column.name !== 'value' && column.name !== 'label'),
+        columns: catalogProperties(items).filter(column => !optionMembers.has(column.name)),
         ...(title !== undefined && { title }), ...(description !== undefined && { description }),
         ...(defaultValue !== undefined && { defaultValue }), ...(minItems !== undefined && { minItems }),
         ...(maxItems !== undefined && { maxItems }),

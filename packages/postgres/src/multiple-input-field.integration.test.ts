@@ -19,7 +19,7 @@ const functions = { id: 'core-functions', package: '@wrongform/plugin-core-funct
 const exportsCore = { id: 'exports-core', package: '@wrongform/plugin-exports-core', version: '0.2.0', trust: 'core' } as const
 const directory = fileURLToPath(new URL('../../../deploy', import.meta.url))
 
-test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('validates, stores and exports the rows of multiple text and number fields', { timeout: 30_000 }, async () => {
+test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('validates, stores and exports the rows of multiple text, number and matrix fields', { timeout: 30_000 }, async () => {
   await withTestDatabase(async ({ pool }) => {
     await runCoreMigrations(pool)
     const { database, tenantId, formId, roleId, cookie, csrfToken } = await seedRealtimeForm(pool, masterKey)
@@ -36,10 +36,10 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('validates, stores and 
       }
       await pool.query("UPDATE core.roles SET permissions = '{submissions:read,submissions:export}' WHERE id = $1", [roleId])
       const base = emptySchema('en')
-      const [extra, names, amounts, versionId] = [newId('nd'), newId('nd'), newId('nd'), newId('fv')]
+      const [extra, names, amounts, care, versionId] = [newId('nd'), newId('nd'), newId('nd'), newId('nd'), newId('fv')]
       const field = { kind: 'field', typeVersion: 1, layout: { span: 12 } }
       const schema = {
-        ...base, pages: base.pages.map(page => ({ ...page, children: [extra, names, amounts] })),
+        ...base, pages: base.pages.map(page => ({ ...page, children: [extra, names, amounts, care] })),
         nodes: {
           [extra]: { ...field, id: extra, type: 'core-fields/toggle', key: 'extra', props: {} },
           [names]: { ...field, id: names, type: 'core-fields/multiple-text', key: 'names', label: { en: 'Names' }, props: { rows: [
@@ -47,6 +47,9 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('validates, stores and 
           [amounts]: { ...field, id: amounts, type: 'core-fields/multiple-number', key: 'amounts', label: { en: 'Quantities' }, props: { rows: [
             { value: 'apples', label: { en: 'Apples' }, required: true, min: 1, max: 10, decimals: 0, unit: 'kg' },
             { value: 'pears', label: { en: 'Pears' }, visible: 'extra == true' }] } },
+          [care]: { ...field, id: care, type: 'core-fields/matrix', key: 'care', label: { en: 'Care' }, props: { multiple: true,
+            rows: [{ value: 'home', label: { en: 'Home' } }, { value: 'school', label: { en: 'School' }, visible: 'extra == true' }],
+            columns: [{ value: 'good', label: { en: 'Good' } }, { value: 'poor', label: { en: 'Poor' }, visible: 'extra == true' }] } },
         },
       }
       await pool.query(`
@@ -81,12 +84,16 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('validates, stores and 
         expect(rejected.status, JSON.stringify(amounts)).toBe(422)
         expect(await rejected.text()).toContain('amounts')
       }
+      const unknownColumn = await submit({ amounts: { apples: 2 }, care: { home: ['unknown'] } })
+      expect(unknownColumn.status).toBe(422)
       expect(await pool.query('SELECT id FROM core.submissions WHERE tenant_id = $1', [tenantId])).toEqual([])
-      const kept = v.object({ submissionId: v.string() }).parse(await (await submit({ extra: true, names: { second: 'Ada' }, amounts: { apples: 3, pears: 0.5 } })).json())
-      expect((await submit({ extra: false, amounts: { apples: 4, pears: 9 } })).ok).toBe(true)
+      const kept = v.object({ submissionId: v.string() }).parse(await (await submit({ extra: true, names: { second: 'Ada' }, amounts: { apples: 3, pears: 0.5 },
+        care: { home: ['good', 'poor'], school: ['poor'] } })).json())
+      expect((await submit({ extra: false, amounts: { apples: 4, pears: 9 }, care: { home: ['good', 'poor'], school: ['good'] } })).ok).toBe(true)
       expect(await pool.query('SELECT values FROM core.submissions WHERE tenant_id = $1 ORDER BY number', [tenantId])).toEqual([
-        { values: { extra: true, names: { first: null, second: 'Ada' }, amounts: { apples: 3, pears: 0.5 } } },
-        { values: { extra: false, names: null, amounts: { apples: 4 } } },
+        { values: { extra: true, names: { first: null, second: 'Ada' }, amounts: { apples: 3, pears: 0.5 },
+          care: { home: ['good', 'poor'], school: ['poor'] } } },
+        { values: { extra: false, names: null, amounts: { apples: 4 }, care: { home: ['good'] } } },
       ])
       const model = await database.withTenant(tenantId, tx => loadDocumentPrintModel(tx, kernel, { tenantId, workspaceId, submissionId: kept.submissionId }))
       expect(model.state.nodes.get(amounts)?.value).toEqual({ apples: 3, pears: 0.5 })
@@ -104,7 +111,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('validates, stores and 
         return file.text()
       }
       const csv = await download('csv')
-      for (const column of ['Names · First child', 'Names · Second child', 'Quantities · Apples', 'Quantities · Pears']) expect(csv).toContain(column)
+      for (const column of ['Names · First child', 'Names · Second child', 'Quantities · Apples', 'Quantities · Pears', 'Care · Home', 'Care · School']) expect(csv).toContain(column)
       const json = await download('json')
       expect(json).toMatch(/"values\.names\.row\.first":\s*null/u)
       expect(json).toMatch(/"values\.names\.row\.second":\s*"Ada"/u)

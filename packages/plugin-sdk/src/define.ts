@@ -54,6 +54,8 @@ export interface FieldPrintContext {
   readonly showEmpty: boolean
   readonly showAllOptions?: boolean
   readonly options?: readonly Option[]
+  /** Results of the expressions that the field type declares, for example the visibility of a list item. */
+  readonly expressionProps?: Readonly<Record<string, unknown>>
   readonly fieldData?: FieldData
 }
 

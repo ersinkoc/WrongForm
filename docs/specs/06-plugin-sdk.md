@@ -156,7 +156,7 @@ Paylaşılan tanım yardımcıları vld şemalarının props, değer ve parametr
 
 `kind: 'display'` alanının isteğe bağlı `displayPrint(props, locale, defaultLocale)` katkısı, otomatik PDF için doğrulanmış `DisplayPrintBlock` çıktısı verir. Katkı yayın özelliklerini alır. Düz metin, sınırlı paragraf parçaları, başlık seviyesi, not tonu, ayırıcı ve yayın görseli çevrimdışı React yerleşiminde desteklenir. Görsel bloğu opak dosya kimliği, alternatif metin ve mantıksal hizalama taşır. Bkz. [ADR 0490](../adr/0490-static-display-print-blocks.md) ve [ADR 0491](../adr/0491-published-media-in-pdf.md).
 
-`kind: 'field'` için isteğe bağlı sunucu `fieldPrint(value, props, context)` katkısı otomatik PDF'ye düz metin, etiketli tablo satırları veya onay kutusu listesi sağlar. Metin React ile kaçışlanır ve boş metne `showEmpty` uygulanır. Bağlam yanıt dilini, yayının varsayılan dilini, `showEmpty` ve `showAllOptions` seçeneklerini, motorun çözdüğü seçenekleri ve özgün yayının kilitli yerel alan verisini içerir. `null` sonucu alanı gizler. `undefined` dönen ve katkısı bulunmayan alanlar mevcut `export.cells` yolunu kullanır. Bkz. [ADR 0492](../adr/0492-matrix-print-table.md) ve [ADR 0494](../adr/0494-localized-calendar-dates-in-pdf.md).
+`kind: 'field'` için isteğe bağlı sunucu `fieldPrint(value, props, context)` katkısı otomatik PDF'ye düz metin, etiketli tablo satırları veya onay kutusu listesi sağlar. Metin React ile kaçışlanır ve boş metne `showEmpty` uygulanır. Bağlam yanıt dilini, yayının varsayılan dilini, `showEmpty` ve `showAllOptions` seçeneklerini, motorun çözdüğü seçenekleri, bildirilen ifadelerin sonuçlarını (`expressionProps`) ve özgün yayının kilitli yerel alan verisini içerir. `null` sonucu alanı gizler. `undefined` dönen ve katkısı bulunmayan alanlar mevcut `export.cells` yolunu kullanır. Bkz. [ADR 0492](../adr/0492-matrix-print-table.md) ve [ADR 0494](../adr/0494-localized-calendar-dates-in-pdf.md).
 
 İstemci girişi `kind: 'repeat'` katkıları için `repeatPropsSchema` sunar. Motor satır sayısını, satır içi kapsamı ve toplama yolunu yönetir.
 
@@ -551,7 +551,7 @@ Alan tanımının `expressions` haritası hangi prop'ların WFX kaynağı taşı
 
 Eklenti `Text` alanını `@wrongform/plugin-sdk/client` içindeki `textSchema` ile doğrulayabilir. JSON Schema'da `x-wrongform-ui: localized-text` ile işaretlenen metin haritası yerleşik inspector'da form dilinde düzenlenir. Düzenleme diğer dil kayıtlarını korur.
 
-`x-wrongform-ui: input-rows` işaretli liste, `value` ve `label` taşıyan öğeleri satır olarak düzenler. Öğenin diğer prop'ları satır ayarlarında gösterilir.
+`x-wrongform-ui: input-rows` işaretli liste, `value` ve `label` taşıyan öğeleri satır olarak düzenler. Öğenin diğer prop'ları satır ayarlarında gösterilir. `description` ve `image` düzenlenmeden korunur.
 
 `x-wrongform-ui: currency-list` işaretli metin dizisi, yerleşik inspector'da arama ve kaldırma denetimleriyle düzenlenir. `x-wrongform-ui: decimal` işaretli metin, ondalık klavye açar ve kesinliği korumak için sunucuya metin olarak gönderilir. `x-wrongform-ui: crop-ratio` işaretli, `{ aspect?: number }` nesnesi kırpma ve oran seçimini gösterir. `x-wrongform-ui: color` işaretli altı basamaklı hex metni renk seçiciyle düzenlenir. `x-wrongform-ui: calendar-date` işaretli gün değeri yerel tarih girdisiyle düzenlenir. `address-country` ve `address-country-list`, etkin adres dağılımlarından ülke seçer. `x-wrongform-ui: validation-predicate` işaretli boolean parametre, `expressions` kaydı boolean ise doğrulama düzenleyicisinde WFX alanıyla düzenlenir.
 

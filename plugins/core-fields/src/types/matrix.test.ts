@@ -1,4 +1,4 @@
-import type { FieldNode } from '@wrongform/plugin-sdk/client'
+import type { FieldNode, FormSchema } from '@wrongform/plugin-sdk/client'
 import { expect, test } from 'vitest'
 import { matrixField } from './matrix.js'
 
@@ -31,4 +31,45 @@ test('exports a column per configured matrix row, including empty and multiple a
   expect(matrixField.export?.cells({ 'row-2': ['column-1', 'column-2'] }, { ...props, multiple: true }, 'tr'))
     .toEqual([null, '["column-1","column-2"]'])
   expect(matrixField.export?.cells({ unrelated: 'column-1' }, props, 'tr')).toEqual([null, null])
+})
+
+const conditional = matrixField.propsSchema.parse({
+  rows: [{ value: 'a', label: { en: 'A' } }, { value: 'b', label: { en: 'B' }, visible: 'children > 0' }],
+  columns: [{ value: 'x', label: { en: 'X' } }, { value: 'y', label: { en: 'Y' }, visible: 'product == "y"' }],
+})
+const shown = { 'rows.1.visible': true, 'columns.1.visible': true }
+
+test('drops answers of hidden rows and columns and keeps unknown keys for validation', () => {
+  const resolve = (value: Record<string, string | string[]>, expressionProps: Record<string, unknown>) =>
+    matrixField.resolveValue?.(value, conditional, expressionProps)
+  const single = { a: 'y', b: 'x' }
+  expect(resolve(single, shown)).toBe(single)
+  expect(resolve(single, { ...shown, 'rows.1.visible': false })).toEqual({ a: 'y' })
+  expect(resolve(single, { ...shown, 'columns.1.visible': null })).toEqual({ b: 'x' })
+  expect(resolve({ a: ['x', 'y'], b: ['y'] }, { ...shown, 'columns.1.visible': false })).toEqual({ a: ['x'] })
+  expect(resolve({ a: 'y', b: 'x' }, {})).toBeNull()
+  expect(resolve({ a: 'other', unknown: 'x' }, {})).toEqual({ a: 'other', unknown: 'x' })
+})
+
+test('warns about a required matrix without a fixed row or column and about rules that read a hidden row', () => {
+  const field = { kind: 'field', typeVersion: 1, layout: { span: 12 } } as const
+  const node = (props: FieldNode['props'], required?: string): FieldNode => ({ ...field, id: 'nd_01', type: 'core-fields/matrix', key: 'care', props,
+    ...(required !== undefined && { logic: { required } }) })
+  const other = (logic: NonNullable<FieldNode['logic']>, label = 'Plain'): FieldNode => ({ ...field, id: 'nd_02', type: 'core-fields/text', key: 'note', props: {},
+    label: { en: label }, logic })
+  const codes = (matrix: FieldNode, second: FieldNode) => matrixField.check?.(matrix,
+    { pages: [], variables: [], nodes: { nd_01: matrix, nd_02: second } } as unknown as FormSchema).map(({ code, path }) => [code, path.slice(2)])
+  const always = other({ visible: 'true' })
+  const onlyConditional = { ...conditional, rows: conditional.rows.slice(1) }
+  expect(codes(node(conditional, 'true'), always)).toEqual([])
+  expect(codes(node(onlyConditional), always)).toEqual([])
+  expect(codes(node(onlyConditional, 'children > 0'), always)).toEqual([['core-fields.matrix_required_hidden', ['props', 'rows']]])
+  const read = [['core-fields.matrix_hidden_row_read', ['props', 'rows', 1, 'visible']]]
+  for (const visible of ['care["b"] == "x"', "care['b'] == 'x'", 'care.b == "x"', '$item.care["b"] == "x"']) {
+    expect(codes(node(conditional), other({ visible })), visible).toEqual(read)
+  }
+  for (const visible of ['care["a"] == "x"', 'daycare["b"] == "x"', 'other.b == "x"']) {
+    expect(codes(node(conditional), other({ visible })), visible).toEqual([])
+  }
+  expect(codes(node(conditional), other({ visible: 'true' }, 'Ask care.b first'))).toEqual([])
 })

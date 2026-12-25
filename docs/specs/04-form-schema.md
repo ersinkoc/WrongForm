@@ -283,7 +283,7 @@ Statik `core-fields/ranking` seçenek anahtarlarını tercih sırasıyla saklar.
 | `core-fields/rating` | field | `number` | `max` (3-10), `icon: 'star'\|'heart'\|'number'` |
 | `core-fields/scale` | field | `number` | `min`, `max`, `minLabel`, `maxLabel` (NPS dahil) |
 | `core-fields/ranking` | field | `string[]` (ilk öğe en üst tercih) | `options`, `minRank`, `maxRank` |
-| `core-fields/matrix` | field | `Record<string, string \| string[]>` | `rows: Option[]`, `columns: Option[]`, `multiple` |
+| `core-fields/matrix` | field | `Record<string, string \| string[]>` | `rows` ve `columns`: `(Option & { visible?: Expr })[]`, `multiple` |
 | `core-fields/date` | field | `string` (`YYYY-MM-DD`) | `min`, `max` (Expr), `disableWeekends` |
 | `core-fields/time` | field | `string` (`HH:mm`) | `min`, `max`, `stepMinutes` |
 | `core-fields/datetime` | field | `string` (ISO, tz'li) | `timezone: 'respondent'\|<IANA>` |
@@ -349,7 +349,7 @@ Telefon alanının ilk sürümü ülke kodu içeren uluslararası gösterimi kab
 
 `core-fields/daterange` başlangıç ve bitişi `YYYY-MM-DD` olarak taşır. Takvimde iki tarih seçilince kronolojik aralık yazılır. `minDays` ve `maxDays` bitiş eksi başlangıç UTC takvim günü farkına uygulanan dahil, negatif olmayan sınırlardır. Bkz. [ADR 0210](../adr/0210-calendar-date-range.md).
 
-`core-fields/matrix` cevaplanan satırları kararlı değerleriyle saklar. Her satır varsayılan olarak tek sütun değeri, `multiple` etkinse eşsiz sütun değerleri dizisi taşır. Zorunlu matris en az bir cevaplanan satır ister. Bkz. [ADR 0211](../adr/0211-row-choice-matrix.md).
+`core-fields/matrix` cevaplanan satırları kararlı değerleriyle saklar. Her satır varsayılan olarak tek sütun değeri, `multiple` etkinse eşsiz sütun değerleri dizisi taşır. Zorunlu matris en az bir cevaplanan satır ister. `visible` koşulu doğru olmayan satır ve sütunun yanıtı değerden çıkarılır, koşul geri dönünce oturumdaki yanıt geri gelir. Koşullu satırın dışa aktarma kolonu kalır ve gizliyken boştur. Bkz. [ADR 0211](../adr/0211-row-choice-matrix.md) ve [ADR 1682](../adr/1682-matrix-row-and-column-rules.md).
 
 `core-fields/multiple-text` ve `core-fields/multiple-number` tek soru altında 1-100 etiketli satır gösterir. Yanıtlanan alanda görünen her satırın anahtarı bulunur, boş satır `null` taşır. Koşulu doğru olmayan satırın anahtarı değerden çıkarılır. Zorunlu satır yalnız görünürken yanıt ister. İfadede bir satır `alan["satır"]` ile okunur. Dışa aktarmada her satır ayrı kolondur, baskıda satırlar tabloda gösterilir. Bkz. [ADR 1680](../adr/1680-labeled-input-rows.md).
 

@@ -48,7 +48,7 @@ export function projectDocumentPrintScope(model: PrintModel, fieldDefinitions: F
             const parsed = printValue.safeParse(validated?.success ? validated.data : entry.value ?? null)
             if (!parsed.success) break
             const files = node.logic?.value === undefined ? entry.files : []
-            const formatted = files.length ? undefined : readFieldPrint(node, parsed.data, entry.options)
+            const formatted = files.length ? undefined : readFieldPrint(node, parsed.data, entry)
             if (formatted === null) break
             const value = formatted ?? formatPrintFieldText({ ...entry, value: parsed.data }, label, readFieldCells)
             values.set(entry.node.key, parsed.data)

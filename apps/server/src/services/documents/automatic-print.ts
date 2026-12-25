@@ -14,7 +14,8 @@ const cellFormatter = v.object({
 const scalarCells = v.array(v.union([v.string(), v.number(), v.boolean(), v.null()]))
 const designOnly = v.custom<(props: unknown) => boolean>(value => typeof value === 'function')
 const fieldFormatter = v.custom<(value: unknown, props: unknown, context: {
-  locale: string; defaultLocale: string; showEmpty: boolean; showAllOptions: boolean; options?: readonly Option[]; fieldData?: PrintModel['fieldData']
+  locale: string; defaultLocale: string; showEmpty: boolean; showAllOptions: boolean; options?: readonly Option[]
+  expressionProps?: Readonly<Record<string, unknown>>; fieldData?: PrintModel['fieldData']
 }) => unknown>(
   value => typeof value === 'function',
 )
@@ -66,7 +67,9 @@ export function createDocumentPrintFormatters(model: PrintModel, fieldDefinition
     const props = definition.propsSchema.safeParse(node.props)
     if (props.success) return scalarCells.parse(formatter.cells(value, props.data, model.form.locale))
   }
-  function readFieldPrint(node: FieldNode, value: unknown, options?: readonly Option[]) {
+  function readFieldPrint(node: FieldNode, value: unknown, { options, expressionProps }: {
+    readonly options?: readonly Option[] | undefined; readonly expressionProps?: Readonly<Record<string, unknown>> | undefined
+  }) {
     const definition = fields.get(node.type)
     if (definition?.kind !== 'field' || definition.version !== node.typeVersion || !('fieldPrint' in definition.entry)) return
     const formatter = fieldFormatter.safeParse(definition.entry.fieldPrint).data
@@ -74,7 +77,7 @@ export function createDocumentPrintFormatters(model: PrintModel, fieldDefinition
     const props = definition.propsSchema.safeParse(node.props)
     if (props.success) return fieldPrint.parse(formatter(value ?? undefined, props.data, {
       locale: model.form.locale, defaultLocale: model.schema.settings.defaultLocale, showEmpty: model.options.showEmpty,
-      showAllOptions: model.schema.print.showAllOptions ?? false, ...(options && { options }),
+      showAllOptions: model.schema.print.showAllOptions ?? false, ...(options && { options }), ...(expressionProps && { expressionProps }),
       ...(model.fieldData && { fieldData: model.fieldData }),
     }))
   }

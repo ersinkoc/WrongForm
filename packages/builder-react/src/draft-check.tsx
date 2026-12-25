@@ -25,6 +25,8 @@ const titles: Readonly<Record<string, string>> = {
   'form.media_unavailable': 'builder.checkMediaUnavailable',
   'field.check_failed': 'builder.checkFieldFailure',
   'core-fields.repeat_key_conflict': 'builder.checkRepeatKeyConflict',
+  'core-fields.matrix_required_hidden': 'builder.checkMatrixRequiredHidden',
+  'core-fields.matrix_hidden_row_read': 'builder.checkMatrixHiddenRowRead',
   'expr.unknown_ref': 'builder.checkUnknownField',
   'expr.syntax': 'builder.checkExpression',
   'expr.type': 'builder.checkExpressionType',

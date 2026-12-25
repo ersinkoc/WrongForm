@@ -1,6 +1,6 @@
 import type { FieldRendererProps, Option } from '@wrongform/plugin-sdk/client'
 import { CheckboxGroup, CloseIcon, Combobox, IconButton, Input, MultiSelect, RadioGroup, Select } from '@wrongform/ui'
-import { useRef } from 'react'
+import { useRef, useState } from 'react'
 import { hasDynamicChoices } from './types/choice.js'
 import type { OptionSearchProps } from './types/choice.js'
 import type { CheckboxesProps } from './types/checkboxes.js'
@@ -8,6 +8,7 @@ import type { MatrixProps, MatrixValue } from './types/matrix.js'
 import type { MultipleChoiceProps } from './types/multiple-choice.js'
 import type { RadioProps } from './types/radio.js'
 import type { SelectProps } from './types/select.js'
+import { visibleItems } from './types/visible-items.js'
 
 function choices(options: readonly Option[], locale: string) {
   return options.map(({ value, label }) => ({
@@ -51,11 +52,30 @@ export function CheckboxesControl(field: FieldRendererProps<CheckboxesProps, str
     }} /></>
 }
 
+function answeredCells(value: MatrixValue): string[] {
+  return Object.entries(value).flatMap(([row, answer]) => [answer].flat().map(column => JSON.stringify([row, column])))
+}
+
+/** Tells whether the latest change of the visible rows or columns took answers away. An edit or their return clears the notice. */
+function useRemovedAnswers(shown: string, value: MatrixValue): boolean {
+  const cells = answeredCells(value)
+  const answers = cells.join()
+  const [last, setLast] = useState({ shown, answers, cells, removed: false })
+  if (last.shown !== shown || last.answers !== answers) {
+    setLast({ shown, answers, cells, removed: last.shown !== shown && last.cells.some(cell => !cells.includes(cell)) })
+  }
+  return last.removed
+}
+
 export function MatrixControl(field: FieldRendererProps<MatrixProps, MatrixValue>) {
   const { ids, props, state, locale, t } = field
   const editable = field.mode === 'fill' && state.enabled && !state.readonly
-  const columns = choices(props.columns, locale).map(option => ({ ...option, disabled: !editable }))
+  const design = field.mode === 'design'
+  const visibleColumns = design ? props.columns : visibleItems('columns', props.columns, state.expressionProps)
+  const visibleRows = design ? props.rows : visibleColumns.length ? visibleItems('rows', props.rows, state.expressionProps) : []
+  const columns = choices(visibleColumns, locale).map(option => ({ ...option, disabled: !editable }))
   const value = field.value ?? {}
+  const removed = useRemovedAnswers(JSON.stringify([visibleRows, visibleColumns].map(items => items.map(item => item.value))), value)
 
   function answer(row: string, selection: string | string[]) {
     if (!editable) return
@@ -70,8 +90,8 @@ export function MatrixControl(field: FieldRendererProps<MatrixProps, MatrixValue
     onBlur={event => {
       if (editable && !event.currentTarget.contains(event.relatedTarget)) field.onBlur()
     }}>
-    {choices(props.rows, locale).map(({ value: row, label }, index) => {
-      const labelId = `${ids.input}-row-${index}`
+    {choices(visibleRows, locale).map(({ value: row, label }) => {
+      const labelId = `${ids.input}-row-${props.rows.findIndex(item => item.value === row)}`
       const selected = Object.hasOwn(value, row) ? value[row] : undefined
       return <div key={row} data-matrix-row style={{
         display: 'grid', minInlineSize: 0, gap: 'var(--wf-space-2)', padding: 'var(--wf-space-3)',
@@ -93,6 +113,7 @@ export function MatrixControl(field: FieldRendererProps<MatrixProps, MatrixValue
             value={typeof selected === 'string' ? selected : ''} disabled={!editable} onValueChange={selection => answer(row, selection)} />}
       </div>
     })}
+    {field.mode === 'fill' && <small role="status" style={{ color: 'var(--wf-color-muted)' }}>{removed && t('form.matrixAnswersRemoved')}</small>}
   </div>
 }
 

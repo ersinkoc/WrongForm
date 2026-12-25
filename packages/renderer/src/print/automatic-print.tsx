@@ -68,7 +68,8 @@ interface AutomaticPrintProps {
   readonly assetPaths?: ReadonlyMap<string, string>
   readonly publishedPaths?: ReadonlyMap<string, string>
   readonly readFieldCells?: (node: FieldNode, value: unknown) => readonly (string | number | boolean | null)[] | undefined
-  readonly readFieldPrint?: (node: FieldNode, value: unknown, options?: readonly Option[]) => FieldPrintValue | null | undefined
+  readonly readFieldPrint?: (node: FieldNode, value: unknown,
+    state: { readonly options?: readonly Option[] | undefined; readonly expressionProps?: Readonly<Record<string, unknown>> | undefined }) => FieldPrintValue | null | undefined
   readonly readDisplayBlock?: (node: DisplayNode) => DisplayPrintBlock | undefined
 }
 
@@ -182,7 +183,7 @@ function printItems(context: PrintContext, nodes: readonly PrintNode[]): PrintIt
     const field = { id, name: name || entry.node.key, style, kind: 'field' as const }
     if (files.length) return [{ ...field, content: <AttachmentList files={files} locale={model.form.locale}
       paths={entry.node.logic?.value === undefined ? context.assetPaths : undefined} /> }]
-    const formatted = context.readFieldPrint?.(entry.node, value, options)
+    const formatted = context.readFieldPrint?.(entry.node, value, { options, expressionProps: entry.expressionProps })
     if (formatted === null) return []
     if (typeof formatted === 'object' && 'items' in formatted) return [{ ...field, content: <ul className="print-checklist">
       {formatted.items.map(({ label: text, checked }, index) => <li key={index}>

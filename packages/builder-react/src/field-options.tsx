@@ -34,7 +34,7 @@ export function initialValue(field: BuilderProperty, props: Node['props']): Edit
   if (field.kind === 'string-list') return Array.isArray(value) ? value.filter(item => typeof item === 'string').join(', ') : ''
   if (field.kind === 'choices') return choiceListSchema.safeParse(value).data ?? []
   if (field.kind === 'input-rows') return (inputRowsSchema.safeParse(value).data ?? []).map(({ value: key, label, ...options }) => ({
-    value: key, label, options: Object.fromEntries((field.columns ?? []).map(column => [column.name, initialValue(column, options)])),
+    value: key, label, options: { ...options, ...Object.fromEntries((field.columns ?? []).map(column => [column.name, initialValue(column, options)])) },
   }))
   if (field.kind === 'crop-ratio') {
     const crop = cropRatioSchema.safeParse(value).data
@@ -84,8 +84,9 @@ export function readOption(field: BuilderProperty, input: Edit): PropertyValue |
     if (!isInputRows(input) || input.length < (field.minItems ?? 0) || input.length > (field.maxItems ?? Infinity)) return
     const rows = []
     for (const { value, label, options } of input) {
-      const row: Record<string, unknown> = { value, label }
+      const row: Record<string, unknown> = { value, label, ...options }
       for (const column of field.columns ?? []) {
+        delete row[column.name]
         const edited = (options[column.name] ?? '') as Edit
         const option = readOption(column, edited)
         if (option === undefined && (edited !== '' || column.required)) return
@@ -356,7 +357,7 @@ export function PropertyControl({ field, value, locale, change, countries, refer
   if (field.kind === 'choices') {
     return <ChoicesControl field={field} options={choiceListSchema.safeParse(value).data ?? []} locale={locale} change={change} t={t} />
   }
-  if (field.kind === 'input-rows') return <InputRowsControl title={optionLabel(field, t)} rows={isInputRows(value) ? value : []}
+  if (field.kind === 'input-rows') return <InputRowsControl title={optionLabel(field, t)} item={field.name === 'columns' ? 'Column' : 'Row'} rows={isInputRows(value) ? value : []}
     columns={field.columns ?? []} locale={locale} maximum={field.maxItems} change={change} t={t}
     renderOption={(column, row, update) => <PropertyControl field={column} value={(row.options[column.name] ?? '') as Edit} locale={locale}
       change={update} countries={countries} references={references} highlightReference={highlightReference} count={false} t={t} />} />

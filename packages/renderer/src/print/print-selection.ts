@@ -4,7 +4,7 @@ import { fileRefSchema } from '@wrongform/schema'
 import type { DisplayNode, FieldNode, FileRef, Node, NodeId, PageId, RepeatNode, Text } from '@wrongform/schema'
 
 export type PrintNode =
-  | { kind: 'field'; node: FieldNode; value: unknown; options: NodeState['options']; files: readonly FileRef[] }
+  | { kind: 'field'; node: FieldNode; value: unknown; options: NodeState['options']; expressionProps?: NodeState['expressionProps']; files: readonly FileRef[] }
   | { kind: 'display'; node: DisplayNode }
   | { kind: 'section'; node: Extract<Node, { kind: 'section' }>; children: PrintNode[] }
   | { kind: 'repeat'; node: RepeatNode; rows: { index: number; children: PrintNode[] }[] }
@@ -66,7 +66,7 @@ export function selectPrintContent(model: PrintModel, designOnly?: (node: FieldN
       if (node.logic?.value === undefined) {
         for (const ref of files) attachments.push({ type: node.type, ref })
       }
-      return [{ kind: 'field', node, value, options: state.options, files }]
+      return [{ kind: 'field', node, value, options: state.options, expressionProps: state.expressionProps, files }]
     })
   }
   const pages = model.schema.pages.flatMap(({ id, title, children }) => {

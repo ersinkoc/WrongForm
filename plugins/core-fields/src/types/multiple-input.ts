@@ -2,6 +2,7 @@ import { v } from '@oxog/vld'
 import { resolveText, textSchema } from '@wrongform/plugin-sdk/client'
 import type { ExprType, FieldCheckIssue, FieldNode, FieldTypeDef, FieldValidateContext, FormSchema, Text } from '@wrongform/plugin-sdk/client'
 import { exportComponentLabel } from './export-label.js'
+import { visibleItems, visibleRule } from './visible-items.js'
 import { numberField } from './number.js'
 import { characterLimit, textValue } from './text-value.js'
 
@@ -10,7 +11,7 @@ const baseRow = {
   value: v.string().regex(/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/u),
   label: textSchema.refine(label => Object.values(label).some(text => text.trim()), 'Enter a row label.'),
   required: v.boolean().default(false),
-  visible: v.string().min(1).max(2_000).meta({ 'x-wrongform-ui': 'expression' }).exactOptional(),
+  visible: visibleRule,
 }
 const textRow = v.strictObject({ ...baseRow, maxLength: characterLimit.exactOptional() })
 const numberRow = v.strictObject({
@@ -43,9 +44,8 @@ export function rowAnswer<Answer>(value: InputRows<Answer> | undefined, key: str
   return value && Object.hasOwn(value, key) ? value[key] ?? null : null
 }
 
-/** Rows without a rule are always shown. A rule that has no result hides its row, like any other visibility rule. */
 export function visibleRows<Row extends BaseRow>(rows: readonly Row[], expressionProps: Readonly<Record<string, unknown>> | undefined): Row[] {
-  return rows.filter((row, index) => row.visible === undefined || expressionProps?.[`rows.${index}.visible`] === true)
+  return visibleItems('rows', rows, expressionProps)
 }
 
 function rowText(row: BaseRow, message: Text): Text {
