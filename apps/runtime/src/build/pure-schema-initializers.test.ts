@@ -48,3 +48,18 @@ test('marks JSON and ISO date schemas through the imported VLD object', () => {
     const otherDate = other.iso.date();
     const registered = schema.iso.datetime().meta({ id: 'public' });`)
 })
+
+test('follows schemas that build on another schema of the same module', () => {
+  const source = `import { v } from '@oxog/vld';
+    var name = v.string().trim().min(1);
+    var summary = v.strictObject({ name });
+    var detail = summary.omit({ name: true }).extend({ label: name.exactOptional() });
+    var parsed = summary.parse(input);
+    var other = external.extend({ name });`
+  expect(annotateSchemaInitializers(source, modulePath)).toBe(`import { v } from '@oxog/vld';
+    var name = /* @__PURE__ */ v.string().trim().min(1);
+    var summary = /* @__PURE__ */ v.strictObject({ name });
+    var detail = /* @__PURE__ */ summary.omit({ name: true }).extend({ label: /* @__PURE__ */ name.exactOptional() });
+    var parsed = summary.parse(input);
+    var other = external.extend({ name });`)
+})

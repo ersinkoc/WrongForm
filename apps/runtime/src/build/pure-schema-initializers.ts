@@ -10,20 +10,31 @@ const schemaConstructors = new Set([
 const schemaMethods = new Set([
   'int', 'positive', 'nonnegative', 'nonempty', 'min', 'max', 'length', 'regex', 'nullable', 'exactOptional',
   'optional', 'default', 'refine', 'describe', 'extend', 'pick', 'omit', 'strict', 'safe', 'finite',
+  'trim', 'toLowerCase', 'base64',
 ])
 
-function callsSchemaConstructor(expression: ESTree.Expression, imports: ReadonlySet<string>): boolean {
+interface SchemaNames {
+  /** Local names of the vld import. */
+  readonly imports: ReadonlySet<string>
+  /** Top-level bindings of this module that start as a schema. The compiler emits constants as `var`. */
+  readonly schemas: ReadonlySet<string>
+}
+
+function callsSchemaConstructor(expression: ESTree.Expression, names: SchemaNames): boolean {
   if (expression.type !== 'CallExpression' || expression.optional) return false
   const { callee } = expression
   if (callee.type !== 'MemberExpression' || callee.computed || callee.optional || callee.property.type !== 'Identifier') return false
+  const { imports, schemas } = names
   const { object, property } = callee
-  if (object.type === 'Identifier') return imports.has(object.name) && schemaConstructors.has(property.name)
+  if (object.type === 'Identifier') {
+    return imports.has(object.name) ? schemaConstructors.has(property.name) : schemas.has(object.name) && schemaMethods.has(property.name)
+  }
   if (object.type === 'MemberExpression' && !object.computed && !object.optional &&
     object.object.type === 'Identifier' && imports.has(object.object.name) &&
     object.property.type === 'Identifier' && object.property.name === 'iso') {
     return property.name === 'date' || property.name === 'datetime'
   }
-  return schemaMethods.has(property.name) && callsSchemaConstructor(object, imports)
+  return schemaMethods.has(property.name) && callsSchemaConstructor(object, names)
 }
 
 export function annotateSchemaInitializers(code: string, id: string): string | undefined {
@@ -46,6 +57,14 @@ export function annotateSchemaInitializers(code: string, id: string): string | u
   }
   if (imports.size === 0) return
 
+  const schemas = new Set<string>()
+  const names = { imports, schemas }
+  for (const declaration of declarations) {
+    for (const { id: name, init } of declaration.declarations) {
+      if (name.type === 'Identifier' && init && callsSchemaConstructor(init, names)) schemas.add(name.name)
+    }
+  }
+
   const offsets = new Set<number>()
   const otherCalls = new Set<number>()
   let nestedScope = 0
@@ -57,7 +76,7 @@ export function annotateSchemaInitializers(code: string, id: string): string | u
     ClassExpression: enterScope, 'ClassExpression:exit': exitScope,
     CallExpression(call) {
       if (nestedScope !== 0) return
-      if (callsSchemaConstructor(call, imports)) offsets.add(call.start)
+      if (callsSchemaConstructor(call, names)) offsets.add(call.start)
       else otherCalls.add(call.start)
     },
   }).visit({ ...program, body: declarations })
