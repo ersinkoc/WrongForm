@@ -98,6 +98,10 @@ WrongForm is a TypeScript monorepo built around a small kernel that manages plug
 
 A running installation serves its OpenAPI document at [`/api/v1/openapi.json`](http://localhost:3000/api/v1/openapi.json).
 
+## Changes
+
+The [changelog](CHANGELOG.md) lists published versions and the changes waiting for the next one.
+
 ## License
 
 WrongForm is released under the [MIT License](LICENSE).
