@@ -52,7 +52,8 @@ const rawAnswer = v.object({ selected: v.unknown(), comments: v.record(v.string(
 
 function commentedChoice<Selected extends string | string[], Props extends CommentProps>(
   answer: v.Schema<Selected, unknown, unknown>, exprType: ExprType, exportSelection: (selected: Selected) => string,
-  answerSchema: (listed: (selected: string | readonly string[]) => boolean, comments: v.Schema<Record<string, string>, unknown, unknown>) => VldSchema<CommentedAnswer<Selected>>) {
+  answerSchema: (listed: (selected: string | readonly string[]) => boolean, comments: v.Schema<Record<string, string>, unknown, unknown>,
+    examples: string[]) => VldSchema<CommentedAnswer<Selected>>) {
   type Value = CommentedAnswer<Selected>
   return {
     exprType: (props: Props): ExprType => ({ kind: 'record', fields: {
@@ -65,7 +66,7 @@ function commentedChoice<Selected extends string | string[], Props extends Comme
       return answerSchema(selected => {
         const values = selectedValues(selected)
         return new Set(values).size === values.length && values.every(value => keys.has(value))
-      }, v.record(listed, v.string()))
+      }, v.record(listed, v.string()), props.choices.map(option => option.value))
     },
     // Unknown options are kept so that valueSchema rejects them.
     normalize(input: unknown, props: Props): Value | null {
@@ -113,7 +114,7 @@ const propsHint = 'Give each option a stable value and a distinct label. comment
 
 export const radioCommentField: Extract<FieldTypeDef<RadioCommentProps, CommentedAnswer<string>>, { readonly kind: 'field' }> = {
   ...commentedChoice<string, RadioCommentProps>(v.string(), 'string', selected => selected,
-    (listed, comments) => v.strictObject({ selected: v.string().refine(listed, listedError), comments })),
+    (listed, comments, examples) => v.strictObject({ selected: v.string().refine(listed, listedError).meta({ examples }), comments })),
   name: 'radio-comment', version: 1, kind: 'field', category: 'choice', icon: 'text',
   label: { en: 'Single choice with comment', tr: 'Yorumlu tek seçim' }, propsSchema: singleProps,
   defaultProps: { choices: defaultChoices, comment: 'optional', columns: 1 },
@@ -123,7 +124,8 @@ export const radioCommentField: Extract<FieldTypeDef<RadioCommentProps, Commente
 }
 
 const multiple = commentedChoice<string[], CheckboxesCommentProps>(v.array(v.string()), { kind: 'list', item: 'string' }, selected => JSON.stringify(selected),
-  (listed, comments) => v.strictObject({ selected: v.array(v.string()).refine(listed, listedError), comments }))
+  (listed, comments, examples) => v.strictObject({ selected: v.array(v.string()).refine(listed, listedError)
+    .meta({ examples: [examples.slice(0, 1)] }), comments }))
 
 export const checkboxesCommentField: Extract<FieldTypeDef<CheckboxesCommentProps, CommentedAnswer<string[]>>, { readonly kind: 'field' }> = {
   ...multiple,

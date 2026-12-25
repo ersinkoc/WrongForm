@@ -62,6 +62,8 @@ jobs:
           if-no-files-found: ${{ steps.verify-source.outcome == 'success' && 'error' || 'warn' }}
           overwrite: true
       - run: pnpm build
+      - name: Check that every bundled plugin conforms to the SDK
+        run: pnpm --workspace-concurrency=2 --filter './plugins/*' --if-present run check
       - name: Match PostgreSQL authorization cases to collected tests
         env:
           WRONGFORM_DATABASE_TESTS: '1'
