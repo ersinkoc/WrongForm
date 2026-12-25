@@ -115,6 +115,20 @@ Use the [network connections inventory](network-connections.md) to review requir
 
 Use the [data protection inventory](../security/data-protection.md) to review what the installation stores, sends and logs. Include organization-specific fields, independent infrastructure and any retained downloads in your deployment assessment.
 
+## Maps
+
+The **Location** field always accepts typed coordinates. To add a map and a place search, set `maps` or `WRONGFORM_MAPS` on the API to an OpenStreetMap-compatible service:
+
+```json
+{ "provider": "map-osm/osm", "config": {
+  "tileUrl": "https://tiles.example.com/{z}/{x}/{y}.png",
+  "searchUrl": "https://nominatim.example.com/search" } }
+```
+
+Leave out `searchUrl` to hide the search. `attribution` (`text`, `url`), `maxZoom` (default 19) and `searchIntervalMs` (default 1000) are optional. An API key can be part of an address. It stays on the server. The addresses must use HTTPS and resolve to public IP addresses. The server checks the settings at startup.
+
+WrongForm does not select a public service for you. The community servers at `tile.openstreetmap.org` and `nominatim.openstreetmap.org` have no availability guarantee and allow light use only. Read the [tile policy](https://operations.osmfoundation.org/policies/tiles/) and [search policy](https://operations.osmfoundation.org/policies/nominatim/) first, and prefer your own or a contracted service. The search interval, the search queue and the caches belong to one API process, so raise `searchIntervalMs` when you run several. The service receives the viewed map area, the search text and your installation's public URL. It does not receive the respondent's IP address. [Design](../adr/1691-location-field-and-map-providers.md)
+
 ## Email, SMS, and webhooks
 
 Configure SMTP during setup or through deployment configuration to send invitations and one-time sign-in links. Sign-in links expire ten minutes after issuance. Request a new link if the previous one expired. For local testing, add `--profile mail` to Compose, set the SMTP URL to `smtp://mailpit:1025`, and use a sender such as `wrongform@example.test`. [Mailpit inbox](http://localhost:8025/)

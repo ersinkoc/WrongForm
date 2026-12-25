@@ -44,6 +44,7 @@ const environmentFields = Object.entries({
   SMTP_URL: ['smtp.url', 'string'],
   SMTP_FROM: ['smtp.from', 'string'],
   SMS: ['sms', 'json'],
+  MAPS: ['maps', 'json'],
   GOOGLE_SHEETS_CLIENT_ID: ['googleSheets.clientId', 'string'],
   GOOGLE_SHEETS_CLIENT_SECRET: ['googleSheets.clientSecret', 'string'],
   SECURITY_SESSION_TTL_HOURS: ['security.sessionTtlHours', 'integer'],
@@ -120,5 +121,6 @@ export async function loadWrongformConfig({ directory, file, env = processEnv }:
     set(environment, 'pdfRenderer.token', token)
   }
   const merged = mergeConfigs([fromFile, environment])
-  return parseWrongformConfig({ ...merged, ...(Object.hasOwn(environment, 'sms') && { sms: environment.sms }) })
+  return parseWrongformConfig({ ...merged, ...(Object.hasOwn(environment, 'sms') && { sms: environment.sms }),
+    ...(Object.hasOwn(environment, 'maps') && { maps: environment.maps }) })
 }

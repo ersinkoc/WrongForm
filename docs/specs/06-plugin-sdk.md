@@ -199,6 +199,7 @@ Tekrar içindeki doğrulamada `FieldValidationContext.siblingValues?.()` aynı g
 | `workflowTriggers` | `register` | — | — | — |
 | `paymentProviders` | `register` | `register` | — | — |
 | `signingProviders` | `register` | — | — | — |
+| `mapProviders` | `register` | — | — | — |
 | `locales` | `registerAddressFormat`, `registerMessages`, `registerPhoneMeta` | `registerAddressFormat`, `registerMessages`, `registerPhoneMeta` | `registerAddressFormat`, `registerMessages`, `registerPhoneMeta` | — |
 | `adminPages` | `register` | — | `register` | — |
 | `inboxActions` | `register` | — | `register` | — |

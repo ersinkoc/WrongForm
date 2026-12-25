@@ -19,6 +19,31 @@ export interface UploadApi {
   discardLocalPreview?(fileId: string): void
 }
 
+export interface MapTile {
+  readonly z: number
+  readonly x: number
+  readonly y: number
+}
+
+export interface MapPlace {
+  readonly label: string
+  readonly latitude: number
+  readonly longitude: number
+}
+
+export interface MapAttribution {
+  readonly text: string
+  readonly url?: string | undefined
+}
+
+/** The map of the installation. Requests go through the server, so the map service sees neither the respondent nor a key in the page. */
+export interface MapApi {
+  readonly attribution: MapAttribution
+  readonly maxZoom: number
+  tile(tile: MapTile, signal: AbortSignal): Promise<Blob>
+  search?(text: string, signal: AbortSignal): Promise<readonly MapPlace[]>
+}
+
 export interface FieldRendererProps<Props, Value> {
   readonly node: FieldNode
   readonly props: Props
@@ -37,6 +62,8 @@ export interface FieldRendererProps<Props, Value> {
   readonly uploads: UploadApi
   /** Reads an image the form author placed in this field's options. */
   readonly loadMedia?: (fileId: string, signal: AbortSignal) => Promise<Blob>
+  /** Present while a respondent fills a form whose field type declares `usesMap` and the installation has a map provider. */
+  readonly map?: MapApi
   readonly searchDatasetOptions?: (query: string) => void
   readonly dataSource: (id: string, params: Readonly<Record<string, unknown>>) => Promise<readonly Option[]>
 }

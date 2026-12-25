@@ -3,7 +3,7 @@ import type { StepContext as WorkflowStepContext, TaskRecord as WorkflowTaskReco
 import type { McpApplyFormChangesInput, McpFormChanges, McpFormCreationInput, McpFormListInput, McpFormProposalInput,
   McpFormPublicationInput, McpFormSnapshot, McpFormSnapshotInput, McpSubmissionAggregateInput, McpSubmissionQueryInput, McpSubmissionUpdateInput,
   McpTransport } from '@wrongform/plugin-sdk'
-import type { AiChatRequest, AiChunk, AiFeature, AiToolCall, ClamAvScan, ExportColumn, ExportFile, ExportRow, ExportTable, FormProofChallenge, FormProofFactory, FormProofScope, FormProofSolution, FormSubmissionGuard, MagicLinkIdentity, NotifyFacade, OllamaTransport, PdfRendererTransport, PluginLogger, PluginNetContext, PrintModel, StorageDriver, TotpProvider } from '@wrongform/plugin-sdk'
+import type { AiChatRequest, AiChunk, AiFeature, AiToolCall, ClamAvScan, ExportColumn, ExportFile, ExportRow, ExportTable, FormProofChallenge, FormProofFactory, FormProofScope, FormProofSolution, FormSubmissionGuard, MagicLinkIdentity, MapPlace, MapProviderDef, MapTile, NotifyFacade, OllamaTransport, PdfRendererTransport, PluginLogger, PluginNetContext, PrintModel, StorageDriver, TotpProvider } from '@wrongform/plugin-sdk'
 import metadata from '../package.json' with { type: 'json' }
 import { RequestContextStore } from './context/request-context.js'
 import type { MigrationResult } from './db/migrate.js'
@@ -38,6 +38,7 @@ import { ServiceRegistry } from './services/registry.js'
 import { runsPublishedPlugin } from '@wrongform/schema'
 
 export * from './ids.js'
+export type { MapPlace, MapProviderDef, MapTile }
 export type { WorkflowStepContext, WorkflowTaskRecord }
 export type { McpApplyFormChangesInput, McpFormChanges, McpFormCreationInput, McpFormListInput, McpFormProposalInput,
   McpFormPublicationInput, McpFormSnapshot, McpFormSnapshotInput, McpSubmissionAggregateInput, McpSubmissionQueryInput, McpSubmissionUpdateInput, McpTransport }

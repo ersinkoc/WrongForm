@@ -142,6 +142,15 @@ test('replaces the full SMS selection when an environment switches providers', a
   })
 })
 
+test('replaces the full map selection from the environment', async () => {
+  const file = join(directory, 'configuration.json')
+  const next = { provider: 'map-osm/osm', config: { tileUrl: 'https://tiles.example.test/{z}/{x}/{y}.png' } }
+  await writeFile(file, JSON.stringify({ ...config, maps: { provider: 'map-fixture/main', config: { apiKey: 'fixture-key' } } }))
+  expect((await loadWrongformConfig({ directory, file, env: { WRONGFORM_MAPS: JSON.stringify(next) } })).maps).toEqual(next)
+  await expect(loadWrongformConfig({ directory, file, env: { WRONGFORM_MAPS: '{"provider":"map-osm","config":{}}' } }))
+    .rejects.toMatchObject({ code: 'validation.wrongform_config', details: { paths: expect.arrayContaining([['maps', 'provider']]) } })
+})
+
 test('requires a boolean opt-in for draft history retention', async () => {
   expect((await loadWrongformConfig({ directory, env: minimumEnv })).maintenance).toBeUndefined()
   const enable = { ...minimumEnv, WRONGFORM_MAINTENANCE_PRUNE_DRAFT_HISTORY: 'true' }

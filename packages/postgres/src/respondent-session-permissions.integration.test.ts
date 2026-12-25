@@ -1,8 +1,8 @@
 import { v } from '@oxog/vld'
 import { choicePropsSchema, createIdentitySessions, createRateLimiter, createWrongformKernel, emptySchema, newId, runCoreMigrations,
   systemRolePermissions } from '@wrongform/kernel'
-import { createHttpApp, createRespondentClockRoute, createRespondentDatasetRoute, createRespondentDataSourceRoute, createRespondentDraftRoute,
-  createRespondentLocaleRoute, createRespondentReadRoute, createRespondentRemoteValidatorRoute, createRespondentStartRoute,
+import { createHttpApp, createMapService, createRespondentClockRoute, createRespondentDatasetRoute, createRespondentDataSourceRoute, createRespondentDraftRoute,
+  createRespondentLocaleRoute, createRespondentMapRoutes, createRespondentReadRoute, createRespondentRemoteValidatorRoute, createRespondentStartRoute,
   createRespondentSubmitRoute, createSessionAuthenticator, sessionCookies } from '@wrongform/server'
 import { expect, test } from 'vitest'
 import { identityDatabase } from './identity-test-fixture.js'
@@ -26,6 +26,8 @@ function requests(sessionId: string, pageId: string, answer: string) {
     locale: { path: base + '/locale', method: 'PATCH', body: { locale: 'tr' } },
     draft: { path: base + '/draft', method: 'PUT', body: { pageId, values } },
     clock: { path: base + '/clock', method: 'POST', body: { pageId } },
+    mapTile: { path: base + '/map/tile', method: 'POST', body: { z: 0, x: 0, y: 0 } },
+    mapSearch: { path: base + '/map/search', method: 'POST', body: { text: answer } },
     validator: { path: base + '/remote-validate', method: 'POST', body: { validatorId, path: ['answer'], params: { candidate: answer } } },
     options: { path: base + `/data-sources/${plugin}/${sourceName}`, method: 'POST', body: { path: ['location'], params: {} } },
     dataset: { path: base + '/data-sources/core/dataset', method: 'POST', body: { path: ['office'], q: '', values: {} } },
@@ -43,7 +45,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('keeps form reads, vali
       await pool.query("INSERT INTO core.plans (id,name,limits) VALUES ('respondent-boundaries','Respondent roles','{}')")
       await pool.query(`INSERT INTO core.plugin_installations (plugin_id,version,trust,manifest,status)
         VALUES ($1,'1.0.0','core','{}','installed')`, [plugin])
-      const text = { name: 'text', kind: 'field', version: 1, propsSchema: v.strictObject({}), exprType: 'string', valueSchema: () => v.string() }
+      const text = { name: 'text', kind: 'field', version: 1, propsSchema: v.strictObject({}), exprType: 'string', valueSchema: () => v.string(), usesMap: () => true }
       const choice = { ...text, name: 'choice', propsSchema: choicePropsSchema }
       kernel.registries.fields.registerForReload(plugin, text)
       kernel.registries.fields.registerForReload(plugin, choice)
@@ -66,6 +68,16 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('keeps form reads, vali
       }
       kernel.registries.remoteValidators.registerForReload(plugin, validator)
       kernel.registries.dataSources.registerForReload(plugin, source)
+      const mapRequests: string[] = []
+      const maps = createMapService({ version: '1.0.0', publicUrl: publicUrl.href, config: {}, provider: {
+        name: 'fixture', configSchema: v.strictObject({}), attribution: () => ({ text: 'Fixture map' }), maxZoom: () => 2,
+        tileUrl: ({ z, x, y }) => `https://map.example.test/${z}/${x}/${y}`,
+        search: () => ({ minIntervalMs: 0, url: ({ text: query }) => 'https://map.example.test/search?q=' + encodeURIComponent(query),
+          places: () => [{ label: 'Place', latitude: 1, longitude: 2 }] }),
+      }, fetch: async url => {
+        mapRequests.push(url)
+        return url.includes('/search') ? Response.json([]) : new Response(Uint8Array.from([0x89, 0x50, 0x4e, 0x47]))
+      } })
       const active = { ...kernel, isCurrentPlugin: (id: string, candidate: string | null) =>
         (id === plugin && candidate === null) || kernel.isCurrentPlugin?.(id, candidate) === true }
       const runtime = { database, kernel: active }
@@ -76,7 +88,8 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('keeps form reads, vali
         security: { requests: kernel.requests, authenticate: createSessionAuthenticator({ sessions: identity, resolvePermissions }) },
         rateLimiter: createRateLimiter(database, { secret: masterKey }),
         routes: [createRespondentStartRoute(runtime), createRespondentReadRoute(runtime), createRespondentLocaleRoute(runtime),
-          createRespondentDraftRoute({ database, requests: kernel.requests }), createRespondentClockRoute({ database, requests: kernel.requests }), createRespondentRemoteValidatorRoute(runtime),
+          createRespondentDraftRoute({ database, requests: kernel.requests }), createRespondentClockRoute({ database, requests: kernel.requests }),
+          ...createRespondentMapRoutes({ database, kernel: active, maps }), createRespondentRemoteValidatorRoute(runtime),
           createRespondentDatasetRoute(runtime), createRespondentDataSourceRoute(runtime),
           createRespondentSubmitRoute({ ...runtime, masterKey, publicUrl, guard: () => 'allow' })],
       })
@@ -163,6 +176,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('keeps form reads, vali
             expect(await denied.json()).toMatchObject({ code: 'auth.unauthenticated' })
           }
         }
+        expect(mapRequests.filter(url => url.endsWith(encodeURIComponent(label)))).toEqual([])
         expect(await pool.query('SELECT id FROM core.submissions WHERE tenant_id = $1', [tenantId])).toEqual([])
         expect(await pool.query('SELECT session_id FROM core.respondent_drafts WHERE tenant_id = $1', [tenantId])).toEqual([])
         expect(await (await send(local.locale, 200, respondent.proof)).json()).toMatchObject({
@@ -173,6 +187,8 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('keeps form reads, vali
           session: { id: respondent.id, locale: 'tr' }, draft: { pageId, values: { answer: label } },
         })
         expect(await (await send(local.clock, 200, respondent.proof)).json()).toEqual({ formMs: null, pageMs: null })
+        expect((await send(local.mapTile, 200, respondent.proof)).headers.get('content-type')).toBe('image/png')
+        expect(await (await send(local.mapSearch, 200, respondent.proof)).json()).toEqual({ places: [{ label: 'Place', latitude: 1, longitude: 2 }] })
         const other = await send({ path: `/sessions/${sibling.id}` }, 200, sibling.proof)
         const untouched: unknown = await other.json()
         expect(untouched).toMatchObject({ session: { id: sibling.id, locale: 'en' } })

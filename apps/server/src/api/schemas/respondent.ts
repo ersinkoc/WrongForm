@@ -40,6 +40,17 @@ export const runtimePresentationSchema = v.strictObject({
   theme: v.record(v.json<unknown>()),
   messages: v.record(v.string()),
 })
+const mapCoordinates = { latitude: v.number().min(-90).max(90), longitude: v.number().min(-180).max(180) }
+export const mapPlaceSchema = v.strictObject({ label: v.string().min(1).max(500), ...mapCoordinates })
+export const respondentMapPlacesSchema = v.strictObject({ places: v.array(mapPlaceSchema).max(10) })
+export const respondentMapSearchSchema = v.strictObject({ text: v.string().trim().min(2).max(200).refine(validLinkText, 'Invalid search text.') })
+const tileIndex = v.number().int().min(0).max(4_194_303)
+export const respondentMapTileSchema = v.strictObject({ z: v.number().int().min(0).max(22), x: tileIndex, y: tileIndex })
+export const respondentMapSchema = v.strictObject({
+  attribution: v.strictObject({ text: v.string().min(1).max(500), url: v.url().exactOptional() }),
+  maxZoom: v.number().int().min(0).max(22), search: v.boolean(),
+})
+
 export const respondentBootstrapSchema = runtimePresentationSchema.extend({
   session: v.strictObject({ id: respondentSessionIdSchema, nowAnchor: date, timezone: v.string(), locale: localeSchema, expiresAt: date }),
   form: v.strictObject({ id: formIdSchema, versionId: v.string(), version: v.number().int().positive(), title: v.string(), schema: formSchema }),
@@ -48,6 +59,7 @@ export const respondentBootstrapSchema = runtimePresentationSchema.extend({
     tenantScripts: v.array(runtimeScriptSourceSchema).exactOptional(),
     tenantValidatorScripts: v.array(runtimeScriptSourceSchema).exactOptional(),
   }),
+  map: respondentMapSchema.exactOptional(),
   initialValues, linkContext: respondentLinkContextSchema, lockedKeys: v.array(dataKeySchema),
   analyticsEnabled: v.literal(true).exactOptional(), verified: respondentVerifiedSchema, draft: respondentDraftSchema.exactOptional(),
 })

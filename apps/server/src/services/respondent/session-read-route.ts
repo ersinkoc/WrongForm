@@ -4,6 +4,7 @@ import { respondentBootstrapSchema, respondentLocaleSchema, respondentSessionIdS
 import type { RespondentDraft } from '../../api/schemas/respondent.js'
 import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
 import type { HttpRoute } from '../../http/route.js'
+import type { MapService } from '../maps/map-service.js'
 import { readPublishedTenantScripts } from '../scripts/published-functions.js'
 import { createRespondentBootstrap, lockedRuntimeBundles, respondentPresentation } from './bootstrap.js'
 import { withRespondentSession } from './session-access.js'
@@ -14,6 +15,7 @@ import type { DraftKeys } from './session-draft-storage.js'
 interface RespondentReadDependencies {
   readonly database: DatabasePools
   readonly analyticsAvailable?: boolean
+  readonly maps?: MapService | undefined
   readonly kernel: Pick<WrongformKernel, 'hooks' | 'listClientBundles' | 'registries' | 'requests'>
   readonly draftKeys?: DraftKeys
   readonly content?: Pick<TenantContentRouter, 'read' | 'write'>
@@ -26,7 +28,7 @@ const responses = {
   401: { description: 'Missing, expired or invalid form session credential' }, 410: { description: 'Closed form link' },
 }
 
-async function bootstrapResponse({ database, kernel, content, analyticsAvailable = false }: RespondentReadDependencies, requestId: string, {
+async function bootstrapResponse({ database, kernel, content, maps, analyticsAvailable = false }: RespondentReadDependencies, requestId: string, {
   respondent, draft, scripts,
 }: {
   readonly respondent: StoredRespondent
@@ -39,7 +41,7 @@ async function bootstrapResponse({ database, kernel, content, analyticsAvailable
   ])
   const plugins = lockedRuntimeBundles(bundles, respondent.form.pluginLock)
   const bootstrap = await createRespondentBootstrap(respondent, { ...presentation, requestId, plugins, kernel,
-    verified: respondent.verified, scripts, analyticsAvailable, ...(draft && { draft }) })
+    verified: respondent.verified, scripts, analyticsAvailable, maps, ...(draft && { draft }) })
   return jsonResponse(bootstrap, 200, { 'Cache-Control': 'no-store' })
 }
 

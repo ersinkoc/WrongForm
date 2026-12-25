@@ -23,12 +23,15 @@ export const respondentBootstrap = v.object({
     tenantValidatorScripts: v.array(runtimeScriptSourceSchema).exactOptional(),
   }),
   theme: v.record(v.json<JsonValue>()), messages: v.record(v.string()),
+  map: v.object({ attribution: v.object({ text: v.string(), url: v.string().exactOptional() }), maxZoom: v.number(), search: v.boolean() }).exactOptional(),
   initialValues: values, lockedKeys: v.array(v.string()),
   linkContext: v.object({ prefill: values, url: v.record(v.string()), device: v.record(v.string()).exactOptional() }),
   analyticsEnabled: v.literal(true).exactOptional(),
   draft: respondentDraft.exactOptional(),
   verified,
 })
+export const respondentMapPlaces = v.object({ places: v.array(v.object({ label: v.string(), latitude: v.number(), longitude: v.number() })) })
+
 export const startedRespondent = v.object({ sessionToken: v.string(), bootstrap: respondentBootstrap })
 export type RespondentBootstrap = v.infer<typeof respondentBootstrap>
 export type RespondentDraft = v.infer<typeof respondentDraft>

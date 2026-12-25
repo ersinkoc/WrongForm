@@ -6,6 +6,7 @@ import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
 import type { HttpRoute } from '../../http/route.js'
 import { identifyAccessLink, readRuntimeContent, resolveIdentifiedAccessLink } from '../links/access-link.js'
 import type { AccessLinkResolution } from '../links/access-link.js'
+import type { MapService } from '../maps/map-service.js'
 import { readPublishedTenantScripts } from '../scripts/published-functions.js'
 import { createRespondentBootstrap, lockedRuntimeBundles, respondentPresentation } from './bootstrap.js'
 import { expectedRespondentVersion } from './pow-routes.js'
@@ -20,9 +21,10 @@ function unavailable(result: Exclude<AccessLinkResolution | RespondentStart, { k
   throw new WfError('link.not_found', 'The link was not found')
 }
 
-export function createRespondentStartRoute({ database, kernel, proof, content, analyticsAvailable = false }: {
+export function createRespondentStartRoute({ database, kernel, proof, content, maps, analyticsAvailable = false }: {
   readonly database: DatabasePools
   readonly analyticsAvailable?: boolean
+  readonly maps?: MapService | undefined
   readonly kernel: Pick<WrongformKernel, 'hooks' | 'listClientBundles' | 'registries' | 'requests'>
   readonly proof?: ReturnType<FormProofFactory>
   readonly content?: Pick<TenantContentRouter, 'read' | 'write'>
@@ -73,7 +75,7 @@ export function createRespondentStartRoute({ database, kernel, proof, content, a
       userAgent: userAgent ?? null, ...(content && { content }),
       async prepare(respondent, tx) {
         const scripts = await readPublishedTenantScripts(tx, tenantId, respondent.scriptLock)
-        bootstrap = await createRespondentBootstrap(respondent, { ...presentation, plugins, kernel, requestId: event.requestId, scripts, analyticsAvailable })
+        bootstrap = await createRespondentBootstrap(respondent, { ...presentation, plugins, kernel, requestId: event.requestId, scripts, analyticsAvailable, maps })
       },
     })
     if (started.kind !== 'started') return unavailable(started)

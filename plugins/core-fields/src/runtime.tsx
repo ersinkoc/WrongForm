@@ -13,6 +13,7 @@ import { CheckboxesControl, MultiSelectControl, RadioControl, SelectControl } fr
 import { CheckboxesCommentControl, RadioCommentControl } from './commented-choice-control.js'
 import { ConsentControl } from './consent-control.js'
 import { DateTimeControl } from './date-time-control.js'
+import { LocationControl } from './location-control.js'
 import { MatrixDualControl, MatrixNumberControl, MatrixTextControl } from './matrix-cells-control.js'
 import { MatrixControl } from './matrix-control.js'
 import { MoneyControl } from './money-control.js'
@@ -207,6 +208,7 @@ export default defineRuntime(ctx => {
   ctx.fields.registerRenderer('signature', SignatureControl)
   ctx.fields.registerRenderer('drawing', DrawingControl)
   ctx.fields.registerRenderer('address', AddressControl)
+  ctx.fields.registerRenderer('location', LocationControl)
   ctx.fields.registerRenderer('phone', PhoneInput)
   ctx.fields.registerRenderer('toggle', ToggleInput)
   ctx.fields.registerRenderer('checkbox', ConsentControl)

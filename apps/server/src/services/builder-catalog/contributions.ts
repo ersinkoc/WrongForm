@@ -54,6 +54,17 @@ export function hiddenFromRespondent(registries: RegistryCatalog) {
   }
 }
 
+/** Tells whether a published form has a field that shows the map of the installation. */
+export function formUsesMap(registries: RegistryCatalog, nodes: Readonly<Record<string, { readonly kind: string; readonly type?: string; readonly props?: unknown }>>): boolean {
+  return Object.values(nodes).some(node => {
+    if (node.kind !== 'field' || node.type === undefined) return false
+    const entry = registries.fields.get(node.type)
+    const usesMap = propsCheck.safeParse(entry && 'usesMap' in entry ? entry.usesMap : undefined).data
+    const props = contributionSchema(entry && 'propsSchema' in entry ? entry.propsSchema : undefined)?.safeParse(node.props)
+    return Boolean(usesMap && props?.success && usesMap(props.data))
+  })
+}
+
 export function enabledLocaleFieldData(registries: RegistryCatalog, enabled: ReadonlySet<string>) {
   const sources = registries.locales.list({ pluginIds: [...enabled] })
     .filter(contribution => contribution.name.startsWith('phone:') || contribution.name.startsWith('address:'))

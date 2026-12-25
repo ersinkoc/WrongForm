@@ -12,6 +12,7 @@ import { emailField } from './types/email.js'
 import { fileField } from './types/file.js'
 import { hiddenField } from './types/hidden.js'
 import { imageField } from './types/image.js'
+import { locationField } from './types/location.js'
 import { matrixDualField, matrixNumberField, matrixTextField } from './types/matrix-cells.js'
 import { matrixField } from './types/matrix.js'
 import { moneyField } from './types/money.js'
@@ -99,6 +100,7 @@ export function registerCoreFields({ fields }: Pick<FormContributionRegistries, 
   fields.register(drawingField)
   fields.register(phoneField)
   fields.register(address)
+  fields.register(locationField)
   fields.register(toggleField)
   fields.register(checkboxField)
   fields.register(urlField)

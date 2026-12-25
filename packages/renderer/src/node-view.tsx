@@ -155,6 +155,7 @@ function NodeView({ node, state, media, ...scope }: Scope & {
         {field.render({
           node, state, value: state.value, mode, locale, defaultLocale: options.schema.settings.defaultLocale, t, ids, control, uploads: availableUploads, ...(placeholder && { placeholder }),
           ...(options.loadMedia && { loadMedia: options.loadMedia }),
+          ...(writable && options.map && { map: options.map }),
           ...(writable && options.searchDatasetOptions && { searchDatasetOptions: (query: string) => options.searchDatasetOptions?.(path, query) }),
           dataSource: (id, params) => dataSource(id, params, path),
           onChange(value) { if (writable) engine.setValue(path, value) },

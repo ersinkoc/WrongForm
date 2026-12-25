@@ -197,6 +197,12 @@ export function PublishedFields({ form, title, languageControl, session, onVerif
     (fileId, signal) => respondent.previewMedia(session.id, session.token, fileId, signal), [respondent, session.id, session.token],
   )
   const { id, token } = session
+  const mapInfo = form.bootstrap.map
+  const map = useMemo<FormViewProps['map']>(() => mapInfo && {
+    attribution: mapInfo.attribution, maxZoom: mapInfo.maxZoom,
+    tile: (tile, signal) => respondent.readMapTile(id, token, tile, signal),
+    ...(mapInfo.search && { search: (text, signal) => respondent.searchMap(id, token, text, signal) }),
+  }, [mapInfo, respondent, id, token])
   const loadRemote = useCallback<LoadRemoteField>(({ validatorId, path, params }, signal) =>
     respondent.validateRemote(id, token, { validatorId, path, params }, signal), [respondent, id, token])
   const loadOptions = useCallback<LoadFieldOptions>((path, request, signal) => request.kind === 'dataset'
@@ -210,6 +216,7 @@ export function PublishedFields({ form, title, languageControl, session, onVerif
   const dataSource: FormViewProps['dataSource'] = (id, params, path) => respondent.readOptions(session.id, session.token, id, path, params)
   const view: Omit<FormViewProps, 'mode'> = {
     schema: form.schema, engine: form.engine, locale: form.locale, registry: form.fieldRegistry, t: form.t, uploads: attachments.uploads, uploadsForField: attachments.forField, dataSource, loadMedia, searchDatasetOptions,
+    ...(map && { map }),
     ...((questionTimer || (analytics && !analytics.restricted)) && { observeFieldFocus(change) {
       questionTimer?.observe(change)
       if (analytics && !analytics.restricted) analytics.observeFocus(change)

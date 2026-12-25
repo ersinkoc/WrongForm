@@ -6,6 +6,8 @@ import type { RespondentDraft, RespondentVerified } from '../../api/schemas/resp
 import { storedTenantSettings } from '../../api/schemas/tenant-settings.js'
 import { pluginBundleUrl } from '../../http/import-map.js'
 import type { PublishedTenantScriptSources } from '../scripts/published-functions.js'
+import { formUsesMap } from '../builder-catalog/contributions.js'
+import type { MapService } from '../maps/map-service.js'
 import { assignedThemeMedia } from '../themes/assigned-media.js'
 import { sanitizeThemeCss } from '../themes/css-sanitizer.js'
 import type { PreparedRespondent } from './session-start.js'
@@ -66,7 +68,7 @@ export function publishedRemoteValidators({ schema, pluginLock }: PreparedRespon
 }
 
 export async function createRespondentBootstrap({ link, form, session }: PreparedRespondent, {
-  timezone, theme, plugins, kernel, requestId, draft, verified = {}, scripts, analyticsAvailable,
+  timezone, theme, plugins, kernel, requestId, draft, verified = {}, scripts, analyticsAvailable, maps,
 }: Awaited<ReturnType<typeof respondentPresentation>> & {
   readonly plugins: ReturnType<typeof lockedRuntimeBundles>
   readonly kernel: Pick<WrongformKernel, 'hooks' | 'registries'>
@@ -75,6 +77,7 @@ export async function createRespondentBootstrap({ link, form, session }: Prepare
   readonly verified?: RespondentVerified
   readonly scripts?: PublishedTenantScriptSources
   readonly analyticsAvailable?: boolean
+  readonly maps?: MapService | undefined
 }) {
   const { id, title, versionId, version, schema } = form
   const remoteValidators = publishedRemoteValidators(form, kernel.registries)
@@ -82,6 +85,7 @@ export async function createRespondentBootstrap({ link, form, session }: Prepare
     session: { id: session.id, timezone, locale: session.locale, nowAnchor: session.nowAnchor.toISOString(), expiresAt: session.expiresAt.toISOString() },
     form: { id, versionId, version, title, schema }, registry: { plugins, ...(remoteValidators.length > 0 && { remoteValidators }) }, theme, messages: {}, verified,
     ...(analyticsAvailable && schema.settings.analytics.enabled && { analyticsEnabled: true }),
+    ...(maps && formUsesMap(kernel.registries, schema.nodes) && { map: maps.info }),
     ...(draft && { draft: { ...draft, values: { ...draft.values, ...verifiedFieldValues(schema, verified) } } }),
     initialValues: session.initialValues, linkContext: session.linkContext, lockedKeys: session.lockedKeys,
   })

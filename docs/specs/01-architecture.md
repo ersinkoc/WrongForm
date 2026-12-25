@@ -238,7 +238,7 @@ plugins/
   notify-smtp/ notify-sms-twilio/ notify-sms-netgsm/ notify-slack/ notify-teams/
   workflow-core-steps/ webhooks/ audit/ audit-stream/ analytics/ mcp/ exports-core/ sheets-google/
   antiabuse/ antivirus-clamav/
-  payment-stripe/ payment-iyzico/ signing-pades/
+  payment-stripe/ payment-iyzico/ signing-pades/ map-osm/
   locale-en/ locale-tr/ locale-ee/ locale-de/
   example-hello/ examples/*
 integrations/

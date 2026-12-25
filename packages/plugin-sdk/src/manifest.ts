@@ -8,7 +8,7 @@ export type PluginContribution =
   | 'fields' | 'validators' | 'functions' | 'dataSources' | 'remoteValidators' | 'blocks'
   | 'templates' | 'storage' | 'antivirus' | 'pdfRenderers' | 'pdfLayouts' | 'pdfOverlays' | 'pdfElements' | 'exports'
   | 'notifyChannels' | 'aiProviders' | 'aiTools' | 'authProviders' | 'kmsProviders'
-  | 'workflowSteps' | 'workflowTriggers' | 'paymentProviders' | 'signingProviders'
+  | 'workflowSteps' | 'workflowTriggers' | 'paymentProviders' | 'signingProviders' | 'mapProviders'
   | 'locales' | 'adminPages' | 'inboxActions' | 'dashboardWidgets' | 'builderPanels'
   | 'builderLints' | 'httpRoutes' | 'jobs'
 export type PluginPermission =

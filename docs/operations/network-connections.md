@@ -65,6 +65,8 @@ The kernel checks these named host permissions for plugin HTTP requests. The sha
 | `payment-iyzico` | `network:sandbox-api.iyzipay.com` | Open sandbox hosted checkout, verify the test payment, and read and submit test refunds with the organization’s sandbox credentials. |
 | `payment-stripe` | `network:api.stripe.com` | Create Checkout Sessions and read the matching payment and charge using the enabled organization's Stripe credential. |
 
+When `maps` is configured, the API also connects to the HTTPS hosts of its `tileUrl` and `searchUrl`. It sends tile numbers, the search text a respondent submits and the installation's public URL. No map host is contacted by default. [Map setup](self-hosting.md#maps)
+
 Stripe's hosted payment page opens in the participant's browser at `checkout.stripe.com`. It returns to the installation's fixed HTTPS checkout return page. Form answers and WrongForm session credentials stay with the original form tab. [Stripe checkout design](../adr/1396-keep-respondent-checkout-in-the-form-session.md)
 
 For Stripe Checkout, open the organization's **Settings → Plugins**, enable **Stripe Checkout**, and save the organization's Stripe API key. The initial setting is test mode. The installation's public URL must use HTTPS. Editors can then add a **Stripe payment** field and set its amount expression and capture mode.

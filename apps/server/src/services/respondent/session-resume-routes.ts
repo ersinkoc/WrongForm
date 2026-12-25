@@ -4,6 +4,7 @@ import type { DatabasePools, SqlExecutor, TenantContentRouter, WrongformKernel, 
 import { redeemRespondentResumeSchema, refreshRespondentResumeSchema, requestRespondentResumeSchema, respondentSessionIdSchema, startedRespondentSchema } from '../../api/schemas/respondent.js'
 import { jsonBodyRoute, jsonResponse } from '../../http/json.js'
 import type { HttpRequest, HttpRoute } from '../../http/route.js'
+import type { MapService } from '../maps/map-service.js'
 import { readPublishedTenantScripts } from '../scripts/published-functions.js'
 import { createRespondentBootstrap, lockedRuntimeBundles, readRespondentPresentation } from './bootstrap.js'
 import { clearRespondentResumeLocation, locateRespondentResume, respondentResumeRouteDigest, unavailableRespondentSession,
@@ -25,9 +26,10 @@ interface ResumeDelivery {
   ready(): Promise<boolean>
 }
 
-export function createRespondentResumeRoutes({ database, kernel, publicUrl, delivery, draftKeys, content, analyticsAvailable = false }: {
+export function createRespondentResumeRoutes({ database, kernel, publicUrl, delivery, draftKeys, content, maps, analyticsAvailable = false }: {
   readonly database: DatabasePools
   readonly analyticsAvailable?: boolean
+  readonly maps?: MapService | undefined
   readonly kernel: Pick<WrongformKernel, 'hooks' | 'listClientBundles' | 'registries' | 'requests'>
   readonly publicUrl: string
   readonly delivery?: ResumeDelivery
@@ -167,7 +169,7 @@ export function createRespondentResumeRoutes({ database, kernel, publicUrl, deli
       const plugins = lockedRuntimeBundles(bundles, respondent.form.pluginLock)
       const scripts = await readPublishedTenantScripts(tx, tenantId, respondent.scriptLock)
       const bootstrap = await createRespondentBootstrap(respondent, { ...presentation, requestId, plugins, kernel,
-        verified: respondent.verified, draft, scripts, analyticsAvailable })
+        verified: respondent.verified, draft, scripts, analyticsAvailable, maps })
       const sessionToken = id + '.' + createOpaqueToken()
       const [rotated] = await tx.query(`
         UPDATE core.respondent_sessions SET token_hash = $3, resume_token_hash = NULL, resume_expires_at = NULL,

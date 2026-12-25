@@ -3,6 +3,7 @@ import type { FieldPrintValue, FormSchema, FormValues, PrintSettings, Text } fro
 import type { PdfLayoutEditorForm } from './builder.js'
 import type { EventData } from './events.js'
 import type { NotifyMessage, NotifyResult } from './facades.js'
+import type { MapAttribution, MapPlace, MapTile } from './runtime.js'
 import type { VldSchema } from './types.js'
 
 export interface StorageDriver {
@@ -366,4 +367,27 @@ export interface SigningProviderDef<Config = unknown> {
 
 export class SigningIdentityUnavailableError extends Error {
   override readonly name = 'SigningIdentityUnavailableError'
+}
+
+export interface MapProviderDef<Config = unknown> {
+  readonly name: string
+  readonly configSchema: VldSchema<Config>
+  /** Credit that stays visible on the map. */
+  attribution(config: NoInfer<Config>): MapAttribution
+  maxZoom(config: NoInfer<Config>): number
+  /**
+   * Address of one PNG, JPEG or WebP tile. The server sends the request itself, so the provider needs no network
+   * permission. Every address of a provider must stay on the HTTPS host that its configuration selects.
+   */
+  tileUrl(tile: MapTile, config: NoInfer<Config>): string
+  /** Leaves out the place search when the configuration has no search service. */
+  search?(config: NoInfer<Config>): MapSearchDef | undefined
+}
+
+export interface MapSearchDef {
+  /** Shortest time between two requests of one server process. */
+  readonly minIntervalMs: number
+  url(query: { readonly text: string; readonly locale: string; readonly limit: number }): string
+  /** Reads the JSON answer. The server drops places outside the coordinate range. */
+  places(body: unknown): readonly MapPlace[]
 }

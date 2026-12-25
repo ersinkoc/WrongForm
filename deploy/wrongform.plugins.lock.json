@@ -157,6 +157,12 @@
       "trust": "core",
       "permissions": []
     },
+    "map-osm": {
+      "package": "@wrongform/plugin-map-osm",
+      "version": "0.1.0",
+      "trust": "core",
+      "permissions": []
+    },
     "mcp": {
       "package": "@wrongform/plugin-mcp",
       "version": "0.1.0",

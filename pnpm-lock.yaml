@@ -670,6 +670,9 @@ importers:
       '@wrongform/plugin-locale-tr':
         specifier: workspace:*
         version: link:../plugins/locale-tr
+      '@wrongform/plugin-map-osm':
+        specifier: workspace:*
+        version: link:../plugins/map-osm
       '@wrongform/plugin-mcp':
         specifier: workspace:*
         version: link:../plugins/mcp
@@ -1612,6 +1615,19 @@ importers:
       '@types/react':
         specifier: 19.3.3
         version: 19.3.3
+      '@wrongform/create-wrongform-plugin':
+        specifier: workspace:*
+        version: link:../../tooling/create-wrongform-plugin
+
+  plugins/map-osm:
+    dependencies:
+      '@oxog/vld':
+        specifier: 3.3.3
+        version: 3.3.3
+      '@wrongform/plugin-sdk':
+        specifier: workspace:*
+        version: link:../../packages/plugin-sdk
+    devDependencies:
       '@wrongform/create-wrongform-plugin':
         specifier: workspace:*
         version: link:../../tooling/create-wrongform-plugin

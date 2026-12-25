@@ -4,7 +4,7 @@ import type { RespondentAnalyticsEvent, WorkflowActionContext, WorkflowActionInp
 import type { RespondentEditContext } from '@wrongform/schema/inbox'
 import { createWrongformRequest, json, openImagePreview, revision, WrongformApiError } from './request.js'
 import type { Revision, WrongformClientOptions } from './request.js'
-import { completedRespondentValidation, recoverableRespondentPaymentIntent, respondentBootstrap, respondentOptions, respondentPaymentIntent, respondentProofChallenge, respondentSubmissionReceipt, respondentTimeLeft, respondentVerification, startedRespondent } from './respondent-schemas.js'
+import { completedRespondentValidation, recoverableRespondentPaymentIntent, respondentBootstrap, respondentMapPlaces, respondentOptions, respondentPaymentIntent, respondentProofChallenge, respondentSubmissionReceipt, respondentTimeLeft, respondentVerification, startedRespondent } from './respondent-schemas.js'
 import type { RespondentDraft, RespondentProofChallenge, RespondentSubmissionInput, RespondentTimeLeft, VerificationChannel } from './respondent-schemas.js'
 
 export { localeDirection } from '@wrongform/schema'
@@ -109,6 +109,12 @@ export function createRespondentClient(options: Pick<WrongformClientOptions, 'fe
       const path = `${session(id)}/media/${encodeURIComponent(fileId)}/url`
       return openImagePreview(send(path, 'GET', undefined, signal, bearer(token, { 'X-WF-Media-Transport': 'stream' })),
         options.fetch ?? globalThis.fetch, signal)
+    },
+    async readMapTile(id: string, token: string, tile: { readonly z: number; readonly x: number; readonly y: number }, signal?: AbortSignal) {
+      return (await send(session(id) + '/map/tile', 'POST', tile, signal, bearer(token))).blob()
+    },
+    async searchMap(id: string, token: string, text: string, signal?: AbortSignal) {
+      return respondentMapPlaces.parse(await (await send(session(id) + '/map/search', 'POST', { text }, signal, bearer(token))).json()).places
     },
     async validateRemote(id: string, token: string, input: {
       readonly validatorId: string

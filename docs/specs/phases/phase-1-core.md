@@ -87,6 +87,7 @@ interface WrongformConfig {
   antivirus?: { host: string; port: number }
   smtp?: { url: string; from: string }     // notify-smtp platform varsayılanı
   sms?: { channel: string; config: Record<string, unknown> } // onaylı eklenti/sms katkısı
+  maps?: { provider: string; config: Record<string, unknown> } // onaylı eklenti/harita katkısı
   security: { sessionTtlHours: number; mfaRequiredForPlatformAdmins: boolean; trustedProxies: string[]; tenantSmtpRelays: string[]; webhookPorts?: number[] }
   maintenance?: { pruneDraftHistory: boolean; pruneRespondentRecords: boolean }
   telemetry?: { otlpEndpoint?: string }
@@ -114,6 +115,7 @@ Ortam değişkenleri dosyadaki eşleşen alanları geçersiz kılar. Verilmeyen 
 | `ANTIVIRUS_HOST`, `ANTIVIRUS_PORT` | `antivirus.host`, `antivirus.port` | Metin, tam sayı. Varsayılan port 3310 |
 | `SMTP_URL`, `SMTP_FROM` | `smtp.url`, `smtp.from` | Metin |
 | `SMS` | `sms` | JSON nesnesi |
+| `MAPS` | `maps` | JSON nesnesi |
 | `SECURITY_SESSION_TTL_HOURS`, `SECURITY_MFA_REQUIRED_FOR_PLATFORM_ADMINS`, `SECURITY_TRUSTED_PROXIES` | `security.sessionTtlHours`, `security.mfaRequiredForPlatformAdmins`, `security.trustedProxies` | Tam sayı, boolean, JSON dizisi |
 | `SECURITY_TENANT_SMTP_RELAYS` | `security.tenantSmtpRelays` | JSON dizisi |
 | `SECURITY_WEBHOOK_PORTS` | `security.webhookPorts` | JSON dizisi, varsayılan `[443]` |
@@ -128,6 +130,8 @@ EnvGuard metin, tam sayı, boolean ve JSON girdilerini okur. Eşleşmeyen ortam 
 `antivirus.host` özel ClamAV hizmetine tarama yapılmasını etkinleştirir. Bkz. [ADR 0359](../../adr/0359-optional-clamav-installation.md).
 
 `sms.channel` kurulumdaki onaylı çekirdek kanalının tam adıdır. `sms.config` seçili kanalın şemasıyla açılışta doğrulanır. `WRONGFORM_SMS`, dosyadaki SMS seçimini sağlayıcı ayarlarıyla birlikte değiştirir. Dağıtım Twilio ve Netgsm eklentilerini içerir. Telefon doğrulaması, kurulum operatörü bir kanalı ve sağlayıcı hesabını tanımladığında etkinleşir. Bkz. [ADR 0391](../../adr/0391-sms-notification-channels.md).
+
+`maps.provider` harita sağlayıcısının tam adıdır, `maps.config` sağlayıcının şemasıyla açılışta doğrulanır. `WRONGFORM_MAPS` dosyadaki seçimin tamamını değiştirir. Tanımlı değilse harita gösterilmez. Bkz. [ADR 1691](../../adr/1691-location-field-and-map-providers.md).
 
 `telemetry.otlpEndpoint` kurulum operatörünün verdiği OTLP/HTTP taban adresidir. URL kimlik bilgisi, sorgu ve fragment içeremez. `/v1/traces` veya `/v1/metrics` ile biten tam adresler aynı tabanı paylaşır.
 

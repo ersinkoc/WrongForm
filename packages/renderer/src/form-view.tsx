@@ -10,7 +10,7 @@ import styles from './renderer.module.css'
 
 export type LoadFormMedia = (fileId: string, signal: AbortSignal) => Promise<Blob>
 
-export interface FormViewProps extends Pick<FieldRendererProps<unknown, unknown>, 'mode' | 'locale' | 't' | 'uploads'> {
+export interface FormViewProps extends Pick<FieldRendererProps<unknown, unknown>, 'mode' | 'locale' | 't' | 'uploads' | 'map'> {
   readonly submissionIssues?: readonly FormIssue[]
   readonly loadMedia?: LoadFormMedia
   /** Shows the fields that respondents do not see, for people who review a response. */

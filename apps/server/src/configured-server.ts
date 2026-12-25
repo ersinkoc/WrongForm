@@ -142,6 +142,8 @@ import { createPaymentWebhookRoute } from './services/payments/webhook-route.js'
 import { createGoogleSheetsDeliveryJob, googleSheetsDeliveryConsumer, registerGoogleSheetsDelivery, startGoogleSheetsDeliveryWorker } from './services/integrations/google-sheets-delivery.js'
 import { createGoogleSheetsDeliveryTransport, createGoogleSheetsRoutes } from './services/integrations/google-sheets.js'
 import { createPaymentRefundRefreshRoute, createPaymentRefundRoute } from './services/payments/refund-route.js'
+import { createMapService } from './services/maps/map-service.js'
+import { createRespondentMapRoutes } from './services/respondent/session-map-routes.js'
 import { createRespondentClockRoute } from './services/respondent/session-clock-route.js'
 import { createRespondentDraftRoute } from './services/respondent/session-draft-route.js'
 import { createRespondentEditRoutes } from './services/submissions/respondent-edit.js'
@@ -447,6 +449,8 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
     const { platformNotify, platformNotificationsAvailable } = kernel
     const phoneDelivery = options.respondentPhoneVerification ?? kernel.platformSms
     if (smsChannel) options.logWriter?.info({ channel: smsChannel.name }, 'Form SMS channel configured')
+    const maps = httpOptions && config.maps ? createMapService({ provider: kernel.registries.mapProviders.get(config.maps.provider),
+      config: config.maps.config, publicUrl: config.publicUrl, version: kernelVersion }) : undefined
     const { outbox, consumers, local } = kernel.events
     const secrets = kernel.secrets
     if (!outbox || !kernel.authorization || !kernel.migrations) {
@@ -777,7 +781,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
             ...(options.tenantContent && { content: options.tenantContent }) }),
           ...createRuntimeResumeRoutes({ database, requests: kernel.requests, ...(runtime && { runtime }),
             ...(options.tenantContent && { content: options.tenantContent }) }),
-          createRespondentStartRoute({ database, kernel, analyticsAvailable, ...(proof && { proof }), ...(options.tenantContent && { content: options.tenantContent }) }), ...uploadRoutes,
+          createRespondentStartRoute({ database, kernel, analyticsAvailable, maps, ...(proof && { proof }), ...(options.tenantContent && { content: options.tenantContent }) }), ...uploadRoutes,
           ...(proof ? [createRespondentProofRoute({ database, requests: kernel.requests, proof,
             ...(options.tenantContent && { content: options.tenantContent }) })] : []),
           ...(storage ? [
@@ -798,8 +802,8 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
             ...createRespondentReceiptDocumentRoutes({ database, requests: kernel.requests, storage, masterKey, publicUrl: config.publicUrl,
               ...(options.tenantContent && { content: options.tenantContent }) }),
           ] : []),
-          createRespondentReadRoute({ database, kernel, analyticsAvailable, draftKeys: responseKeys, ...(options.tenantContent && { content: options.tenantContent }) }),
-          createRespondentLocaleRoute({ database, kernel, analyticsAvailable, draftKeys: responseKeys, ...(options.tenantContent && { content: options.tenantContent }) }),
+          createRespondentReadRoute({ database, kernel, analyticsAvailable, maps, draftKeys: responseKeys, ...(options.tenantContent && { content: options.tenantContent }) }),
+          createRespondentLocaleRoute({ database, kernel, analyticsAvailable, maps, draftKeys: responseKeys, ...(options.tenantContent && { content: options.tenantContent }) }),
           createRespondentRemoteValidatorRoute({ database, kernel, contactKeys: responseKeys, ...(options.tenantContent && { content: options.tenantContent }) }),
           createRespondentDatasetRoute({ database, kernel, contactKeys: responseKeys, ...(options.tenantContent && { content: options.tenantContent }) }),
           createRespondentDataSourceRoute({ database, kernel, contactKeys: responseKeys, ...(options.tenantContent && { content: options.tenantContent }) }),
@@ -815,7 +819,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
             ...(telemetry && { rejectedSpam: telemetry.rejectSubmissionSpam }),
             ...(options.tenantContent && { content: options.tenantContent }) }),
           ...createRespondentEditRoutes(database, kernel, runtime || undefined, invokeWorkflowStep, responseValues, options.tenantContent),
-          ...createRespondentResumeRoutes({ database, kernel, analyticsAvailable, publicUrl: config.publicUrl, draftKeys: responseKeys,
+          ...createRespondentResumeRoutes({ database, kernel, analyticsAvailable, maps, publicUrl: config.publicUrl, draftKeys: responseKeys,
             ...(options.tenantContent && { content: options.tenantContent }),
             ...(platformNotify && { delivery: { notify: platformNotify, ready: platformNotificationsAvailable } }) }),
           ...createRespondentVerificationRoutes({ database, requests: kernel.requests, secretKeys, masterKey, contactKeys: responseKeys,
@@ -828,6 +832,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
             selectEvents: analytics as Parameters<typeof createRespondentAnalyticsRoute>[0]['selectEvents'],
             ...(options.tenantContent && { content: options.tenantContent }),
           })] : []),
+          ...createRespondentMapRoutes({ database, kernel, maps, ...(options.tenantContent && { content: options.tenantContent }) }),
           createRespondentClockRoute({ database, requests: kernel.requests, ...(options.tenantContent && { content: options.tenantContent }) }),
           createRespondentDraftRoute({ database, requests: kernel.requests, draftKeys: responseKeys,
             ...(options.tenantContent && { content: options.tenantContent }) }), ...setupRoutes, createPasswordLoginRoute({ kernel, sessions }), ...createTotpRoutes(kernel),

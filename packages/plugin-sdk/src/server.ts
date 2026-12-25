@@ -8,10 +8,7 @@ import type { HookHandler, HookName, HookOptions } from './hooks.js'
 import type { AuthProviderDef, MagicLinkIdentity, PasswordVerifier, PluginDbContext, PluginHttpContext, PluginLogger, PluginNetContext, PluginWebhookTransport, TotpProvider } from './host-services.js'
 import type { PluginJobContext } from './jobs.js'
 import type { PluginKvContext } from './kv.js'
-import type {
-  ClamAvScan, ExportDeflate, ExportFormatDef, KmsProviderDef, NotifyChannelDef, PaymentProviderDef, PdfElementDef, PdfLayoutDef, PdfOverlayDef,
-  PdfRendererDef, PdfRendererTransport, ScannerDef, SigningProviderDef, StorageAdapterDef, StorageDriver,
-} from './providers.js'
+import type { ClamAvScan, ExportDeflate, ExportFormatDef, KmsProviderDef, MapProviderDef, NotifyChannelDef, PaymentProviderDef, PdfElementDef, PdfLayoutDef, PdfOverlayDef, PdfRendererDef, PdfRendererTransport, ScannerDef, SigningProviderDef, StorageAdapterDef, StorageDriver } from './providers.js'
 import type { PluginSecretContext, TenantSecretValidator } from './secrets.js'
 import type { LocaleRegistry, PluginSetup } from './types.js'
 import type { WorkflowStepDef, WorkflowTriggerDef } from './workflow.js'
@@ -65,6 +62,7 @@ export interface ServerContext<Config = unknown> extends FormContributionRegistr
   readonly workflowSteps: { register<StepConfig>(definition: WorkflowStepDef<StepConfig>): void }
   readonly workflowTriggers: { register<TriggerConfig>(definition: WorkflowTriggerDef<TriggerConfig>): void }
   readonly paymentProviders: { register<ProviderConfig>(definition: PaymentProviderDef<ProviderConfig>): void }
+  readonly mapProviders: { register<ProviderConfig>(definition: MapProviderDef<ProviderConfig>): void }
   readonly signingProviders: { register<ProviderConfig>(definition: SigningProviderDef<ProviderConfig>): void }
   readonly dashboardWidgets: { register<WidgetConfig, Result>(definition: DashboardWidgetDef<WidgetConfig, Result>): void }
   withTenant<Value>(tenantId: string, run: () => Value | Promise<Value>): Promise<Value>

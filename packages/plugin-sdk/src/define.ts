@@ -58,6 +58,8 @@ interface FieldDefinition<Props, Value> {
   /** Shows the final value of a field outside repeating groups on the page that follows submission. */
   readonly receipt?: (value: Value, props: Props, context: Pick<FieldPrintContext, 'locale' | 'defaultLocale'>) => FieldReceipt | undefined
   readonly pii?: boolean
+  /** Offers the map of the installation to respondents of a form with this field. */
+  readonly usesMap?: (props: Props) => boolean
   readonly export?: {
     columns(node: FieldNode, props: Props): readonly { readonly suffix: string; readonly label: Text }[]
     cells(value: Value | undefined, props: Props, locale: string): readonly (string | number | boolean | null)[]

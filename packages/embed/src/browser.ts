@@ -73,6 +73,8 @@ class WrongformFormElement extends HTMLElement {
     const frame = document.createElement('iframe')
     frame.title = title
     frame.referrerPolicy = 'no-referrer'
+    // The browser still asks the respondent before a form can read the location.
+    frame.allow = 'geolocation'
     frame.sandbox.add('allow-scripts', 'allow-same-origin', 'allow-forms')
     let dialog: HTMLDialogElement | undefined
     if (inline) {
