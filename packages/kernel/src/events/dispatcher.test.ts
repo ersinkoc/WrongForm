@@ -138,13 +138,6 @@ test('notifies local listeners only after commit and isolates listener errors', 
   off()
   await dispatcher.runOnce()
   expect(listener).toHaveBeenCalledOnce()
-  const staleOff = local.on('tenant.created', listener)
-  staleOff()
-  const activeOff = local.on('tenant.created', listener)
-  staleOff()
-  local.publish({ id: payload.id, tenantId, type: 'tenant.created' })
-  expect(listener).toHaveBeenCalledTimes(2)
-  activeOff()
 })
 
 test('drains on startup, wakes on notices and continues on the one-second poll', async () => {

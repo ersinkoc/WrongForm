@@ -28,11 +28,7 @@ export async function verifyPasskeyAssertion(tx: SqlExecutor, provider: NonNulla
   if (!credential || (userId && credential.userId !== userId)) return null
   const { userHandle } = candidate.data.response
   if ((userHandle != null || !userId) && userHandle !== Buffer.from(credential.userId).toString('base64url')) return null
-  const normalizedResponse = userHandle === null && typeof response === 'object' && response !== null && 'response' in response
-    && typeof response.response === 'object' && response.response !== null
-    ? { ...response, response: Object.fromEntries(Object.entries(response.response).filter(([key]) => key !== 'userHandle')) }
-    : response
-  const counter = await provider.verifyAuthentication({ challenge, origin, rpId, response: normalizedResponse,
+  const counter = await provider.verifyAuthentication({ challenge, origin, rpId, response,
     credential: { id: credential.credentialId, counter: credential.counter, publicKey: credential.publicKey } })
   return counter !== null && await recordPasskeyUse(tx, credential, counter) ? credential.userId : null
 }

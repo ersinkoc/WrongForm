@@ -24,10 +24,9 @@ export function enterPage(clock: PageClock, page: PageClock['page'], now: number
 export function timeLeft(schema: FormSchema, startedAt: number, clock: PageClock, now: number) {
   const limit = schema.settings.timing?.limitSeconds
   const pageLimit = clock.page ? pageTimeLimits(schema).get(clock.page) : undefined
-  const pageSpent = clock.page ? (clock.spent?.[clock.page] ?? 0) + (clock.since === undefined ? 0 : Math.max(0, now - clock.since)) : 0
   return {
     formMs: limit === undefined ? null : Math.max(0, startedAt + limit * 1_000 - now),
-    pageMs: pageLimit === undefined || !clock.page ? null : Math.max(0, pageLimit * 1_000 - pageSpent),
+    pageMs: pageLimit === undefined || !clock.page ? null : Math.max(0, pageLimit * 1_000 - (clock.spent?.[clock.page] ?? 0)),
   }
 }
 

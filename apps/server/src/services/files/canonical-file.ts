@@ -13,14 +13,10 @@ export async function storeCanonicalFile(driver: StorageDriver, file: { readonly
       controller.enqueue(chunk)
     },
   }))
-  let content: ReadableStream<Uint8Array>
-  try { content = storage?.encode(hashed) ?? hashed } catch (error) {
-    await hashed.cancel(error).catch(() => {})
-    throw error
-  }
+  const content = storage?.encode(hashed) ?? hashed
   const { size, mime } = storage ?? file
   try { await driver.put(file.storageKey, content, { size, mime }) } catch (error) {
-    await content.cancel(error).catch(() => {})
+    void content.cancel(error).catch(() => {})
     throw error
   }
   return digest.digest('hex')

@@ -275,45 +275,6 @@ test('keeps snapshots independent and normalizes values with contribution props'
   expect(engine.getState().values.when).toBe(1)
 })
 
-test('preserves hidden nested record members on edit and clears to null when nothing is hidden', () => {
-  const matrixRegistry: FormEngineInput['registry'] = {
-    fields: new Map<string, EngineFieldDefinition>([
-      ...registry.fields,
-      ['test/matrix', {
-        exprType: 'record',
-        expressions: { 'cols.*.visible': 'boolean' },
-        valueSchema: () => v.record(v.record(v.number())),
-        resolveValue(value, _props, exprProps) {
-          if (typeof value !== 'object' || value === null || Array.isArray(value)) return value
-          const showFeb = exprProps['cols.1.visible'] !== false
-          return Object.fromEntries(Object.entries(value as Record<string, Record<string, unknown>>).map(([row, cells]) => [
-            row,
-            { ...('jan' in cells ? { jan: cells.jan } : {}), ...(showFeb && 'feb' in cells ? { feb: cells.feb } : {}) },
-          ]))
-        },
-      }],
-    ]),
-    functions: registry.functions,
-  }
-  const schema = single([
-    { ...field('nd_01', 'show_feb'), type: 'core-fields/checkbox' },
-    {
-      ...field('nd_02', 'm'), type: 'test/matrix',
-      props: { cols: [{ key: 'jan' }, { key: 'feb', visible: 'show_feb' }] },
-    },
-  ])
-  const engine = createFormEngine(prepare(schema, {
-    registry: matrixRegistry,
-    initialValues: { show_feb: true, m: { apples: { jan: 1, feb: 2 } } },
-  }))
-  engine.setValue(['show_feb'], false)
-  engine.setValue(['m'], { apples: { jan: 5 } })
-  engine.setValue(['show_feb'], true)
-  expect(engine.getState().nodes.get('nd_02')?.value).toEqual({ apples: { jan: 5, feb: 2 } })
-  engine.setValue(['m'], null)
-  expect(engine.getState().nodes.get('nd_02')?.value).toBeNull()
-})
-
 test('evaluates 500 fields and updates a dependent chain within the runtime limits', { tags: ['engine-timing'] }, ({ task }) => {
   const fieldCount = 500
   const warmupRuns = 16

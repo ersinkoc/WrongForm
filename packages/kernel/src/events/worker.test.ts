@@ -104,28 +104,3 @@ test('cleans up already-started workers if startup fails', async () => {
   await expect(start()).rejects.toBe(failure)
   expect(offWork).toHaveBeenCalledWith('evt.audit-core.first')
 })
-
-test('stops remaining deactivated consumers and keeps dispatching when one stop fails', async () => {
-  vi.useFakeTimers()
-  const { start, consumers, dispatcher, offWork, handlers, report } = fixture()
-  const other = { id: 'billing-core', trust: 'core' } as const
-  const active = { id: 'forms-core', trust: 'core' } as const
-  consumers.register(owner, '*', 'first', () => {})
-  consumers.register(other, '*', 'second', () => {})
-  consumers.register(active, '*', 'third', () => {})
-  offWork.mockImplementationOnce(async () => { throw new Error('stop failed') })
-  const stop = await start()
-  try {
-    await vi.advanceTimersByTimeAsync(0)
-    consumers.unregisterPlugin(owner.id)
-    consumers.unregisterPlugin(other.id)
-    await vi.advanceTimersByTimeAsync(1_000)
-    expect(handlers.has('evt.billing-core.second')).toBe(false)
-    expect(dispatcher.runOnce).toHaveBeenCalledTimes(2)
-    expect(report).toHaveBeenCalledExactlyOnceWith('subscriptions')
-    await vi.advanceTimersByTimeAsync(1_000)
-    expect(dispatcher.runOnce).toHaveBeenCalledTimes(3)
-  } finally {
-    await stop()
-  }
-})

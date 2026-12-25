@@ -55,7 +55,7 @@ async function loadDecision(tx: OutboxTransaction, scope: FormScope, id: string,
   if (!raw) return unavailable()
   const task = openTask.parse(raw)
   const roleId = task.assigneeType === 'role' ? task.assigneeId : undefined
-  if (task.kind === 'review' || task.assigneeType === 'email' || (task.assigneeType === 'user' && task.assigneeId !== actor.id)) return unavailable()
+  if (task.assigneeType === 'email' || (task.assigneeType === 'user' && task.assigneeId !== actor.id)) return unavailable()
   const [member] = await eligibleSubmissionMembers(authority, tenantId, response.workspaceId, {
     userIds: [actor.id], permissions: ['submissions:read'], limit: 1, ...(roleId && { roleId }),
   })

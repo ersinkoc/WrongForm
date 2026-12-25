@@ -144,10 +144,8 @@ export function createWorkflowRuntime({ outbox, registries, assign, prepareRevie
                 }))
               }
             } catch (error) {
-              if (!(error instanceof WfError) || (error.code !== 'workflow.calendar_unavailable' && error.code !== 'workflow.no_editable_fields' && error.code !== 'validation.workflow_expression')) throw error
-              return error.code === 'validation.workflow_expression'
-                ? { kind: 'stepFailed', tokenId: token.id }
-                : { kind: 'stepFailed', tokenId: token.id, reason: error.code }
+              if (!(error instanceof WfError) || (error.code !== 'workflow.calendar_unavailable' && error.code !== 'workflow.no_editable_fields')) throw error
+              return { kind: 'stepFailed', tokenId: token.id, reason: error.code }
             }
             return input
           },
@@ -204,7 +202,7 @@ export function createWorkflowRuntime({ outbox, registries, assign, prepareRevie
           return
         }
         await tx.query('ROLLBACK TO SAVEPOINT workflow_step_attempt')
-        await retryWorkflowWork(tx, work, now(), !reminder && !escalation)
+        await retryWorkflowWork(tx, work, now())
       }
       await tx.query('RELEASE SAVEPOINT workflow_step_attempt')
       await recordWorkflowAttempt(tx, work)

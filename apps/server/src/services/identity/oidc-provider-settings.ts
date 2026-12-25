@@ -139,7 +139,7 @@ export function createOidcProviderSettingsRoutes(kernel: TenantManagementKernel,
         claimMapping: input.claimMapping ?? previous.claimMapping, enabled: input.enabled ?? previous.enabled,
       }
       if (clientSecret === undefined && canonicalJsonHash(next) === canonicalJsonHash(previous)) return current
-      if (input.claimMapping !== undefined || next.enabled) await validateFederatedMapping(tx, tenantId, allowed, next.claimMapping, 'oidc')
+      if (input.claimMapping !== undefined || input.enabled === true) await validateFederatedMapping(tx, tenantId, allowed, next.claimMapping, 'oidc')
       await validateUnique(tx, tenantId, next.issuer, next.clientId, providerId)
       const [updated] = await tx.query(`
         UPDATE core.oidc_providers SET name = $3, issuer = $4, client_id = $5, scopes = $6::text[],

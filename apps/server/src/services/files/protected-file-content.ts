@@ -32,13 +32,8 @@ export function createProtectedFileContent(keys: Pick<TenantResponseKeyStore, 'c
           void body.cancel(error).catch(() => {})
           throw error
         })
-        let size: number
-        try { size = encryptedFileSize(file.size) } catch (error) {
-          await body.cancel(error).catch(() => {})
-          throw error
-        }
         const sha256 = await storeCanonicalFile(driver, file, body, {
-          size, mime: 'application/octet-stream',
+          size: encryptedFileSize(file.size), mime: 'application/octet-stream',
           encode: plain => encryptFileStream(plain, key, { tenantId, fileId: file.fileId, size: file.size, keyVersion: version }),
         })
         return { sha256, contentKeyVersion: version }
@@ -49,13 +44,7 @@ export function createProtectedFileContent(keys: Pick<TenantResponseKeyStore, 'c
       if (contentKeyVersion === null) return driver.get(storageKey)
       const { key } = await keys.forVersion(tx, tenantId, contentKeyVersion)
       try {
-        const stream = await driver.get(storageKey)
-        try {
-          return decryptFileStream(stream, key, { tenantId, fileId, size, keyVersion: contentKeyVersion })
-        } catch (error) {
-          await stream.cancel(error).catch(() => {})
-          throw error
-        }
+        return decryptFileStream(await driver.get(storageKey), key, { tenantId, fileId, size, keyVersion: contentKeyVersion })
       } finally { key.fill(0) }
     },
   }

@@ -20,6 +20,10 @@ import { repeatCount, repeatLimits } from './repeat.js'
 import type { ValidationField } from './validation.js'
 
 type Values = Record<string, ExprValue>
+const exprValue: v.Schema<ExprValue, unknown, unknown> = v.union([
+  v.null(), v.boolean(), v.number().finite(), v.string(),
+  v.array(v.lazy(() => exprValue)), v.record(v.lazy(() => exprValue)),
+])
 
 interface ScopePlan {
   owner?: NodeId
@@ -91,40 +95,14 @@ function newScope(parent?: ScopePlan): ScopePlan {
   return { parent, nodes: [], keys: new Map(), templates: [] }
 }
 
-const isPlain = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
-
 function jsonValue(value: unknown): ExprValue {
-  const seen = new Set<object>()
-  const walk = (item: unknown): ExprValue => {
-    if (typeof item === 'string' || typeof item === 'boolean' || item === null) return item
-    if (typeof item === 'number') return Number.isFinite(item) ? item : null
-    if (typeof item !== 'object' || seen.has(item)) return null
-    const proto = Object.getPrototypeOf(item) as unknown
-    if (!Array.isArray(item) && proto !== Object.prototype && proto !== null) return null
-    seen.add(item)
-    const result: ExprValue = Array.isArray(item)
-      ? item.map(walk)
-      : Object.fromEntries(Object.entries(item).flatMap(([key, entry]) => entry === undefined ? [] : [[key, walk(entry)]]))
-    seen.delete(item)
-    return result
+  if (typeof value === 'string' || typeof value === 'boolean' || value === null) return value
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null
+  try {
+    return exprValue.safeParse(value).data ?? null
+  } catch {
+    return null
   }
-  return walk(value)
-}
-
-function preserveHidden(stored: ExprRecord, resolved: ExprValue, next: unknown): unknown {
-  if (next !== null && !isPlain(next)) return next
-  const shown = isExprRecord(resolved) ? resolved : {}
-  const out: Record<string, unknown> = next ? { ...next } : {}
-  let kept = false
-  for (const [key, item] of Object.entries(stored)) {
-    if (!Object.hasOwn(shown, key)) {
-      if (!Object.hasOwn(out, key)) { out[key] = item; kept = true }
-    } else if (isExprRecord(item) && isExprRecord(shown[key])) {
-      const sub = preserveHidden(item, shown[key], Object.hasOwn(out, key) ? out[key] : null)
-      if (sub !== null) { out[key] = sub; kept = true }
-    }
-  }
-  return next === null ? (kept ? out : null) : out
 }
 
 function copyValue(value: ExprValue): ExprValue {
@@ -679,8 +657,10 @@ export class FormCells {
   /** Controls edit the resolved value. Keep the stored members that they could not see. */
   #restoreHidden(plan: NodePlan, value: unknown, row: Row, key: string): unknown {
     const stored = readValue(row.stored, key)
-    if (!plan.field?.resolveValue || !isExprRecord(stored)) return value
-    return preserveHidden(stored, this.#resolve(plan, stored, row), value)
+    if (!plan.field?.resolveValue || !isExprRecord(stored) || typeof value !== 'object') return value
+    const hidden = { ...stored }
+    for (const shown of Object.keys(this.#resolve(plan, stored, row) ?? {})) delete hidden[shown]
+    return { ...hidden, ...value }
   }
 
   #siblingValues(id: NodeId, row: Row): readonly ExprValue[] {

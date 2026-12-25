@@ -13,7 +13,7 @@ import { currentWorkflowRun, resultAlreadyQueued } from './runtime.js'
 
 const taskId = { in: 'path', name: 'id', required: true, schema: workflowTaskIdSchema } as const
 const assignment = v.strictObject({
-  tokenId: v.string(), stepId: v.string(), status: v.string(), kind: v.string(), dueAt: v.date().nullable(),
+  tokenId: v.string(), stepId: v.string(), status: v.string(), dueAt: v.date().nullable(),
   hasPublicAction: v.boolean(),
   assigneeType: v.enum(['user', 'role', 'email']), assigneeId: v.string(),
   spec: v.object({ allowDelegate: v.boolean() }),
@@ -38,12 +38,11 @@ async function taskToReassign(tx: OutboxTransaction, scope: FormScope, id: strin
   if (authority === tx) requireFormPermission(scope, 'submissions:read', workspaceId)
   else await requireFormWorkspace(authority, scope, 'submissions:read', workspaceId, true)
   const [value] = await tx.query(`
-    SELECT token_id AS "tokenId", step_id AS "stepId", status, kind, assignee_type AS "assigneeType", assignee_id AS "assigneeId", due_at AS "dueAt", action_token_hash IS NOT NULL AS "hasPublicAction", spec
+    SELECT token_id AS "tokenId", step_id AS "stepId", status, assignee_type AS "assigneeType", assignee_id AS "assigneeId", due_at AS "dueAt", action_token_hash IS NOT NULL AS "hasPublicAction", spec
     FROM core.workflow_tasks WHERE tenant_id = $1 AND run_id = $2 AND id = $3 FOR UPDATE
   `, [tenantId, runScope.runId, id])
   if (!value) return unavailable()
   const task = assignment.parse(value)
-  if (task.kind === 'review') return unavailable()
   const manager = can(scope.permissions, 'workflows:manage', { workspaceId })
   if (!manager) {
     if (!task.spec.allowDelegate || actor.kind !== 'user' || task.assigneeType === 'email') return unavailable()

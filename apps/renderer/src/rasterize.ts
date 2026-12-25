@@ -27,9 +27,6 @@ async function poppler(executable: 'pdfinfo' | 'pdftoppm', args: string[], maxBu
     if (typeof error === 'object' && error && 'code' in error && error.code === 'ENOENT') {
       throw new RendererError(503, 'renderer.poppler_unavailable')
     }
-    if (executable === 'pdftoppm' && typeof error === 'object' && error && 'code' in error && error.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER') {
-      throw new RendererError(422, 'validation.pdf_size')
-    }
     throw new RendererError(422, 'validation.pdf')
   }
 }

@@ -31,16 +31,3 @@ test('keeps the original delivery identity and schedules all three domain retry 
     { occurredAt: now.toISOString(), input: { kind: 'stepFailed', tokenId: work.tokenId } }])
   expect(emit).toHaveBeenLastCalledWith('core.workflow.advance_requested', { inputKey: 'failed:' + workflowAttemptKey(last) }, { subject })
 })
-
-test('does not emit stepFailed when auxiliary timer retries are exhausted', async () => {
-  const emit = vi.fn<OutboxTransaction['emit']>()
-  const tx = { query: vi.fn<OutboxTransaction['query']>(), emit }
-  const auxiliary = {
-    kind: 'timer' as const, tenantId: work.tenantId, runId: work.runId, eventId: newId('evt'),
-    name: 'core.workflow.task_escalation:wft_01J00000000000000000000001', at: now.toISOString(), tokenId: work.tokenId,
-    retry: { attempt: 3, originalEventId: work.eventId, at: now.toISOString() },
-  }
-  await retryWorkflowWork(tx, auxiliary, now, false)
-  expect(tx.query).not.toHaveBeenCalled()
-  expect(emit).not.toHaveBeenCalled()
-})

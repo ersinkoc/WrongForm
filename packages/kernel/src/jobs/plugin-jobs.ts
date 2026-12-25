@@ -37,9 +37,6 @@ export class PluginJobs {
   readonly #workers = new Map<string, LocalWorker>()
   readonly #execution = new AsyncLocalStorage<ExecutionScope>()
   #report: ((stage: 'execute') => void) | undefined
-  #generation = 0
-  #refreshing: Promise<void> = Promise.resolve()
-  #stopping: Promise<void> | undefined
 
   constructor(
     private readonly definitions: Registry<JobDefinition>,
@@ -84,7 +81,6 @@ export class PluginJobs {
   async startWorker(report: (stage: 'execute') => void): Promise<void> {
     if (this.#report) throw new WfError('job.worker_started', 'Plugin job worker is already running')
     this.#requireQueue()
-    this.#generation++
     this.#report = report
     try {
       await this.refreshWorker()
@@ -98,29 +94,17 @@ export class PluginJobs {
     }
   }
 
-  refreshWorker(): Promise<void> {
-    const generation = this.#generation
-    if (!this.#report) return Promise.resolve()
-    const run = this.#refreshing.then(() => this.#reconcileWorker(generation))
-    this.#refreshing = run.catch(() => {})
-    return run
-  }
-
-  async #reconcileWorker(generation: number): Promise<void> {
-    const activeRun = () => this.#report !== undefined && this.#generation === generation
-    if (!activeRun()) return
+  async refreshWorker(): Promise<void> {
+    if (!this.#report) return
     const queue = this.#requireQueue()
     const obsoleteSchedules = new Set(await queue.listCronQueues())
-    if (!activeRun()) return
     const active = new Set<string>()
     for (const definition of this.definitions.list()) {
-      if (!activeRun()) return
       const { queueName, fullName, options: { cron } } = definition
       active.add(queueName)
       let worker = this.#workers.get(queueName)
       if (!worker) {
         await this.#prepare(queueName, queue)
-        if (!activeRun()) return
         const stop = await queue.work(queueName, async job => {
           try {
             const current = this.definitions.get(fullName)
@@ -130,49 +114,29 @@ export class PluginJobs {
             throw new Error('Plugin job failed')
           }
         })
-        if (!activeRun()) {
-          await stop()
-          return
-        }
         worker = { stop, cron: undefined }
         this.#workers.set(queueName, worker)
       }
       if (cron !== undefined) {
         if (cron !== worker.cron || !obsoleteSchedules.has(queueName)) await queue.configureCron(queueName, cron)
-        if (!activeRun()) return
         obsoleteSchedules.delete(queueName)
       }
       worker.cron = cron
     }
-    for (const name of obsoleteSchedules) {
-      if (!activeRun()) return
-      await queue.configureCron(name, null)
-    }
+    for (const name of obsoleteSchedules) await queue.configureCron(name, null)
     for (const [name, worker] of this.#workers) {
-      if (!activeRun()) return
       if (active.has(name)) continue
-      this.#workers.delete(name)
       await worker.stop()
+      this.#workers.delete(name)
     }
   }
 
   async stopWorker(): Promise<void> {
-    if (this.#stopping && !this.#report) return this.#stopping
-    this.#generation++
     this.#report = undefined
-    const workers = [...this.#workers.values()]
+    const results = await Promise.allSettled([...this.#workers.values()].map(async worker => worker.stop()))
     this.#workers.clear()
-    const stop = (async () => {
-      const results = await Promise.allSettled(workers.map(async worker => worker.stop()))
-      const errors = results.flatMap(result => result.status === 'rejected' ? [result.reason] : [])
-      if (errors.length) throw new AggregateError(errors, 'Plugin job worker shutdown failed')
-    })()
-    this.#stopping = stop
-    try {
-      await stop
-    } finally {
-      if (this.#stopping === stop) this.#stopping = undefined
-    }
+    const errors = results.flatMap(result => result.status === 'rejected' ? [result.reason] : [])
+    if (errors.length) throw new AggregateError(errors, 'Plugin job worker shutdown failed')
   }
 
   async #execute(definition: RegisteredContribution<JobDefinition>, job: JobExecution, queue: PluginJobQueue): Promise<void> {

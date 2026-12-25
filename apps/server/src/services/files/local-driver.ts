@@ -137,7 +137,6 @@ export function createLocalStorage(rootDirectory: string) {
         throw new Error('Stored file is shorter than the acknowledged offset')
       }
       const file = await open(path, existing ? constants.O_WRONLY | noFollow : createExclusive, 0o600)
-      let removeNew = false
       try {
         const current = await file.stat()
         if (!current.isFile() || current.size < offset) throw new Error('Stored file is shorter than the acknowledged offset')
@@ -147,18 +146,11 @@ export function createLocalStorage(rootDirectory: string) {
           await file.sync()
           if (!existing) await syncDirectory(dirname(path))
         } catch (error) {
-          if (!existing) {
-            removeNew = true
-          } else {
-            await file.truncate(offset)
-            await file.sync()
-          }
+          await file.truncate(offset)
+          await file.sync()
           throw error
         }
-      } finally {
-        await file.close()
-        if (removeNew) await unlink(path).catch(error => { if (errorCode(error) !== 'ENOENT') throw error })
-      }
+      } finally { await file.close() }
     },
     async get(key, range?: Parameters<StorageDriver['get']>[1]) {
       const path = await filePath(key)
