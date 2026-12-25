@@ -154,12 +154,14 @@
   .radioGroup[data-columns], .checkboxGroup[data-columns] { display: grid; grid-template-columns: repeat(var(--wf-choice-columns), minmax(0, 1fr)); }
 }
 
-.radioGroup[data-appearance] { display: flex; flex-flow: row wrap; gap: var(--wf-space-2); }
-.radioGroup[data-appearance] .radioLabel {
+:is(.radioGroup, .checkboxGroup)[data-appearance] { display: flex; flex-flow: row wrap; gap: var(--wf-space-2); }
+[data-appearance] > :is(.radioLabel, .checkboxLabel) {
   position: relative;
   justify-content: center;
   min-inline-size: 2.75rem;
   min-block-size: 2.75rem;
+  max-inline-size: 100%;
+  box-sizing: border-box;
   padding-inline: var(--wf-space-2);
   border: 1px solid var(--wf-color-border);
   border-radius: var(--wf-radius);
@@ -167,10 +169,11 @@
   background: var(--wf-color-surface);
   font-variant-numeric: tabular-nums;
   font-weight: var(--wf-font-weight-medium);
+  overflow-wrap: anywhere;
   cursor: pointer;
   transition: background-color var(--wf-motion-duration), border-color var(--wf-motion-duration);
 }
-.radioGroup[data-appearance] .radio {
+[data-appearance]:not([data-appearance='images']) > * > :is(.radio, .checkbox) {
   position: absolute;
   inset: 0;
   inline-size: 100%;
@@ -180,11 +183,11 @@
 }
 .radioGroup[data-appearance='icons'] .radioLabel { padding-inline: 0; border-color: transparent; background: transparent; }
 .radioGroup[data-appearance='icons'] .radioLabel:has([data-score-filled]) { color: var(--wf-color-primary); }
-.radioGroup[data-appearance] .radioLabel:has(.radio:not(:disabled)):hover {
+[data-appearance] > :is(.radioLabel, .checkboxLabel):has(:is(.radio, .checkbox):not(:disabled, [data-state='checked'])):hover {
   background: color-mix(in srgb, var(--wf-color-primary) 10%, var(--wf-color-surface));
   border-color: color-mix(in srgb, var(--wf-color-primary) 38%, transparent);
 }
-.radioGroup[data-appearance='buttons'] .radioLabel:has(.radio[data-state='checked']) {
+[data-appearance='buttons'] > :is(.radioLabel, .checkboxLabel):has(:is(.radio, .checkbox)[data-state='checked']) {
   background: var(--wf-color-primary);
   border-color: var(--wf-color-primary);
   color: var(--wf-color-primary-contrast);
@@ -192,11 +195,37 @@
 .radioGroup[data-appearance='icons'] .radioLabel:has(.radio[data-state='checked']) {
   background: color-mix(in srgb, var(--wf-color-primary) 10%, var(--wf-color-surface));
 }
-.radioGroup[data-appearance] .radioLabel:has(.radio:focus-visible) {
+[data-appearance] > :is(.radioLabel, .checkboxLabel):has(:is(.radio, .checkbox):focus-visible) {
   outline: 2px solid var(--wf-color-focus);
   outline-offset: 3px;
 }
-.radioGroup[data-appearance] .radioLabel:has(.radio:disabled) { cursor: default; }
+[data-appearance] > :is(.radioLabel, .checkboxLabel):has(:is(.radio, .checkbox):disabled) { cursor: default; }
+[data-appearance='buttons'] > .checkboxLabel:has(.checkbox:disabled:not([data-state='checked'])) { color: var(--wf-color-muted); }
+
+:is(.radioGroup, .checkboxGroup)[data-appearance='images'] {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 9rem), 1fr));
+}
+[data-appearance='images'] > :is(.radioLabel, .checkboxLabel) {
+  display: grid;
+  grid-template: 'media media' auto 'control text' 1fr / auto minmax(0, 1fr);
+  align-items: center;
+  min-inline-size: 0;
+  padding: var(--wf-space-2);
+}
+[data-appearance='images'] canvas { display: block; inline-size: 100%; block-size: 100%; }
+[data-appearance='images'] > * > :is(.radio, .checkbox) { grid-area: control; }
+[data-appearance='images'] > * > :last-child { grid-area: text; }
+[data-appearance='images'] > :is(.radioLabel, .checkboxLabel):has(:is(.radio, .checkbox)[data-state='checked']) {
+  border-color: var(--wf-color-primary);
+  box-shadow: inset 0 0 0 1px var(--wf-color-primary);
+}
+@container (min-width: 40rem) {
+  :is(.radioGroup, .checkboxGroup)[data-appearance]:not([data-appearance='icons'])[data-columns] {
+    display: grid;
+    grid-template-columns: repeat(var(--wf-choice-columns), minmax(0, 1fr));
+  }
+}
 
 .radioIndicator {
   inline-size: 0.75rem;

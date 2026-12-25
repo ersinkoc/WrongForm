@@ -23,6 +23,8 @@ const titles: Readonly<Record<string, string>> = {
   'validator.unknown': 'builder.checkUnknownValidator',
   'validator.params_invalid': 'builder.checkValidatorOptions',
   'form.media_unavailable': 'builder.checkMediaUnavailable',
+  'form.choice_image_missing': 'builder.checkChoiceImageMissing',
+  'form.choice_alt_missing': 'builder.checkChoiceAltMissing',
   'field.check_failed': 'builder.checkFieldFailure',
   'core-fields.repeat_key_conflict': 'builder.checkRepeatKeyConflict',
   'core-fields.matrix_required_hidden': 'builder.checkMatrixRequiredHidden',

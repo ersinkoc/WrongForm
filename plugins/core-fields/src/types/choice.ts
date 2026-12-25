@@ -25,6 +25,10 @@ export const choiceSourceProps = {
   optionsFilter: v.string().meta({ 'x-wrongform-ui': 'expression' }).exactOptional(),
 }
 
+/** How the options look. Answers, rules and exports stay the same for every variant. */
+export const choiceVariant = v.enum(['default', 'buttons', 'images', 'dropdown']).default('default')
+export const selectVariant = v.enum(['default', 'buttons', 'images']).default('default')
+
 type ChoiceSource = v.infer<typeof choiceSourceSchema>
 export interface OptionSearchProps {
   readonly options: readonly Option[]

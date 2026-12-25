@@ -1,10 +1,13 @@
 import { v } from '@oxog/vld'
 import type { DraftCheckIssue } from '@wrongform/builder-core'
-import { fileRefSchema, type SqlExecutor, type formSchema } from '@wrongform/kernel'
+import { fileRefSchema, optionSchema, type SqlExecutor, type formSchema } from '@wrongform/kernel'
 import { respondentFileIdSchema } from './tus-protocol.js'
 
 const mediaMime = v.enum(['image/png', 'image/jpeg', 'image/webp'])
 const authoredFile = fileRefSchema.extend({ fileId: respondentFileIdSchema, mime: mediaMime })
+
+const pictureFields = new Set(['core-fields/radio', 'core-fields/checkboxes', 'core-fields/select'])
+const pictureProps = v.object({ variant: v.literal('images'), options: v.array(optionSchema) })
 
 export async function inspectFormMedia(tx: SqlExecutor, tenantId: string, workspaceId: string, schema: v.infer<typeof formSchema>, lock = false) {
   const issues: DraftCheckIssue[] = []
@@ -24,6 +27,22 @@ export async function inspectFormMedia(tx: SqlExecutor, tenantId: string, worksp
       const parsed = authoredFile.safeParse(node.props.background)
       if (parsed.success) references.push({ fileId: parsed.data.fileId, drawing: parsed.data, path })
       else unavailable(path)
+    }
+    const source = node.props.optionsSource as { readonly kind?: unknown } | undefined
+    const pictures = node.kind === 'field' && pictureFields.has(node.type) && (source === undefined || source.kind === 'static')
+      ? pictureProps.safeParse(node.props).data : undefined
+    for (const [index, { image, alt }] of (pictures?.options ?? []).entries()) {
+      const path = ['nodes', node.id, 'props', 'options', String(index)]
+      if (!image) {
+        issues.push({ severity: 'error', code: 'form.choice_image_missing', path: [...path, 'image'] })
+        continue
+      }
+      const parsed = respondentFileIdSchema.safeParse(image)
+      if (parsed.success) references.push({ fileId: parsed.data, path: [...path, 'image'] })
+      else unavailable([...path, 'image'])
+      if (!alt?.[schema.settings.defaultLocale]?.trim()) {
+        issues.push({ severity: 'error', code: 'form.choice_alt_missing', path: [...path, 'alt'] })
+      }
     }
   }
   if (!references.length) return { issues, fileIds: [] }

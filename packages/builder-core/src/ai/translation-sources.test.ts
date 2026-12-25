@@ -42,6 +42,13 @@ function form(nodes: readonly Node[] = [field]): FormSchema {
   }
 }
 
+test('collects the description of an option picture', () => {
+  const pictured = { ...field, props: { options: [{ value: 'sea', label: { en: 'Sea' }, image: 'fil_1', alt: { en: 'Waves', tr: 'Dalgalar' } }] } }
+  expect(collectTranslationSources(form([pictured]), catalog)).toContainEqual({
+    id: '["nodes","nd_A","props","options",0,"alt"]', path: ['nodes', 'nd_A', 'props', 'options', 0, 'alt'], source: 'Waves', translations: { tr: 'Dalgalar' },
+  })
+})
+
 test('collects only explicit localizable text with stable paths and existing translations', () => {
   const schema = form()
   const entries = collectTranslationSources(schema, catalog)

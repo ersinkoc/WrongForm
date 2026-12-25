@@ -20,7 +20,7 @@ const arrayMetadata = v.object({
   minItems: v.number().int().min(0).optional(), maxItems: v.number().int().min(0).optional(),
 })
 // Members of a shared option. The row editor sets the label and keeps the others as they are.
-const optionMembers = new Set(['value', 'label', 'description', 'image'])
+const optionMembers = new Set(['value', 'label', 'description', 'image', 'alt'])
 export const choiceListSchema = v.array(optionSchema)
 export const inputRowsSchema = v.array(v.object({ value: v.string(), label: textSchema }).passthrough())
 const choiceMetadata = v.object({
@@ -28,7 +28,7 @@ const choiceMetadata = v.object({
   items: v.object({ type: v.literal('object'), required: v.array(v.string()), properties: v.strictObject({
     value: v.object({ type: v.literal('string') }),
     label: v.object({ type: v.literal('object'), additionalProperties: v.object({ type: v.literal('string') }) }),
-    description: v.unknown().optional(), image: v.unknown().optional(),
+    description: v.unknown().optional(), image: v.unknown().optional(), alt: v.unknown().optional(),
   }) }),
   title: v.string().optional(), description: v.string().optional(),
   default: choiceListSchema.optional(), minItems: v.number().int().min(0).optional(),

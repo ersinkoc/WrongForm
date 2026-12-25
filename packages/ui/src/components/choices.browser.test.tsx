@@ -61,6 +61,29 @@ test('formats dates and selected choices for a private-use form language', async
   }
 })
 
+test.each(['light', 'dark'] as const)('keeps button and picture choices readable while hovered in %s mode', async mode => {
+  const host = document.createElement('main')
+  document.body.append(host)
+  const root = createRoot(host)
+  const renderMedia = ({ label }: { readonly label: string }) => <span role="img" aria-label={`Photo of ${label}`} />
+  try {
+    flushSync(() => root.render(<Card {...themeAttributes({ mode })}>
+      <RadioGroup aria-label="Plan" value="business" options={choices} appearance="buttons" />
+      <CheckboxGroup aria-label="Plans" value={['business']} options={choices} appearance="buttons" onValueChange={() => {}} />
+      <CheckboxGroup aria-label="Pictures" value={['business']} options={choices} appearance="images" renderMedia={renderMedia} onValueChange={() => {}} />
+    </Card>))
+    for (const option of [page.getByRole('radio', { name: 'Business' }), page.getByRole('group', { name: 'Plans' }).getByRole('checkbox', { name: 'Business' }),
+      page.getByRole('checkbox', { name: 'Photo of Business Business' })]) {
+      await option.hover()
+      await Promise.all(host.getAnimations({ subtree: true }).map(animation => animation.finished))
+      expect((await axe.run(host, { runOnly: tags })).violations).toEqual([])
+    }
+  } finally {
+    root.unmount()
+    host.remove()
+  }
+})
+
 test('places details below their option without changing its name', async () => {
   const host = document.createElement('main')
   document.body.append(host)

@@ -54,6 +54,7 @@ export function collectTranslationSources(schema: FormSchema, catalog: readonly 
         for (const [index, option] of options.data.entries()) {
           add(option.label, [...path, index, 'label'])
           if (option.description) add(option.description, [...path, index, 'description'])
+          if (option.alt) add(option.alt, [...path, index, 'alt'])
         }
       }
     }

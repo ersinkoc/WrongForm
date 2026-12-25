@@ -11,8 +11,10 @@ export type CheckboxProps = Omit<ComponentPropsWithRef<typeof RadixCheckbox.Root
 export type SwitchProps = Omit<ComponentPropsWithRef<typeof RadixSwitch.Root>, 'asChild' | 'children'>
 export type RadioGroupProps = Omit<ComponentPropsWithRef<typeof RadixRadio.Root>, 'asChild' | 'children'> & {
   readonly options: readonly ChoiceOption[]
-  readonly appearance?: 'buttons' | 'icons'
-  readonly columns?: number
+  readonly appearance?: 'buttons' | 'icons' | 'images' | undefined
+  readonly columns?: number | undefined
+  /** Picture above an option, inside its label. */
+  readonly renderMedia?: ((option: ChoiceOption) => ReactNode) | undefined
   readonly renderLabel?: (option: ChoiceOption) => ReactNode
   /** Content below an option, outside its label. */
   readonly renderDetail?: ((option: ChoiceOption) => ReactNode) | undefined
@@ -42,7 +44,7 @@ function choiceLayout(style: CSSProperties | undefined, columns: number | undefi
   return columns ? { ...style, '--wf-choice-columns': columns } : style
 }
 
-export function RadioGroup({ className, options, appearance, columns, renderLabel, renderDetail, style, ...props }: RadioGroupProps) {
+export function RadioGroup({ className, options, appearance, columns, renderLabel, renderMedia, renderDetail, style, ...props }: RadioGroupProps) {
   const id = useId()
   return (
     <RadixRadio.Root {...props} className={cx(styles.radioGroup, className)} data-appearance={appearance} data-columns={columns}
@@ -52,10 +54,11 @@ export function RadioGroup({ className, options, appearance, columns, renderLabe
         const optionId = `${id}-${index}`
         const choice = (
           <label key={value} className={styles.radioLabel} htmlFor={optionId}>
+            {renderMedia?.(option)}
             <RadixRadio.Item id={optionId} value={value} disabled={disabled ?? false} aria-label={renderLabel ? label : undefined} className={styles.radio}>
               <RadixRadio.Indicator className={styles.radioIndicator} />
             </RadixRadio.Item>
-            {renderLabel ? renderLabel(option) : label}
+            {renderLabel ? renderLabel(option) : renderMedia ? <span>{label}</span> : label}
           </label>
         )
         return renderDetail ? <div key={value} className={styles.choiceDetail}>{choice}{renderDetail(option)}</div> : choice
@@ -67,23 +70,27 @@ export function RadioGroup({ className, options, appearance, columns, renderLabe
 export interface CheckboxGroupProps extends Omit<ComponentPropsWithRef<'div'>, 'children' | 'role'> {
   readonly options: readonly ChoiceOption[]
   readonly value: readonly string[]
-  readonly columns?: number
+  readonly appearance?: 'buttons' | 'images' | undefined
+  readonly columns?: number | undefined
+  /** Picture above an option, inside its label. */
+  readonly renderMedia?: ((option: ChoiceOption) => ReactNode) | undefined
   readonly renderDetail?: ((option: ChoiceOption) => ReactNode) | undefined
   readonly onValueChange: (value: string[]) => void
 }
 
-export function CheckboxGroup({ options, value, columns, renderDetail, onValueChange, className, style, ...props }: CheckboxGroupProps) {
+export function CheckboxGroup({ options, value, appearance, columns, renderMedia, renderDetail, onValueChange, className, style, ...props }: CheckboxGroupProps) {
   const id = useId()
-  return <div {...props} role="group" className={cx(styles.checkboxGroup, className)} data-columns={columns} style={choiceLayout(style, columns)}>
+  return <div {...props} role="group" className={cx(styles.checkboxGroup, className)} data-appearance={appearance} data-columns={columns} style={choiceLayout(style, columns)}>
     {options.map((option, index) => {
       const optionId = `${id}-${index}`
       const selected = value.includes(option.value)
       const choice = <label key={option.value} className={styles.checkboxLabel} htmlFor={optionId}>
+        {renderMedia?.(option)}
         <Checkbox id={optionId} checked={selected} disabled={option.disabled ?? false} onCheckedChange={checked => {
           if (checked === true && !selected) onValueChange([...value, option.value])
           else if (checked === false && selected) onValueChange(value.filter(item => item !== option.value))
         }} />
-        {option.label}
+        {renderMedia ? <span>{option.label}</span> : option.label}
       </label>
       return renderDetail ? <div key={option.value} className={styles.choiceDetail}>{choice}{renderDetail(option)}</div> : choice
     })}

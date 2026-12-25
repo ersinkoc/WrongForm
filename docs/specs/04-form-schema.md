@@ -233,7 +233,7 @@ interface ChoiceProps {
   allowOther?: boolean
   shuffle?: boolean
 }
-interface Option { value: string; label: Text; description?: Text; image?: string }
+interface Option { value: string; label: Text; description?: Text; image?: string; alt?: Text }   // image: form görselinin dosya kimliği
 ```
 
 Yayımlanan eklenti seçenek kaynağı, alan yoluna bağlı bir sunucu katkısıdır. Yayın kilidi katkının sahibi olan eklentiyi içerir. Bkz. [ADR 0329](../adr/0329-respondent-data-source-api.md).
@@ -251,6 +251,8 @@ Statik `core-fields/select` aynı tek değer sözleşmesini kullanır. `searchab
 Statik `core-fields/checkboxes` seçilen benzersiz değerleri sırasıyla dizi olarak saklar. Dolu bir değer `minSelected` ve `maxSelected` sınırlarına uyar. İsteğe bağlı seçim boş kalabilir. Bkz. [ADR 0188](../adr/0188-static-checkbox-list.md).
 
 Statik `core-fields/multiselect` aynı değer ve sınır sözleşmesini kompakt açılır listede kullanır. Seçim sırasında liste açık kalır. Kapalı denetim seçilen etiketlerin özetini gösterir. Bkz. [ADR 0191](../adr/0191-multiple-choice-dropdown.md).
+
+`core-fields/radio`, `core-fields/checkboxes` ve `core-fields/select` alanlarında `variant` yalnız görünümü değiştirir. Değer, doğrulama, kurallar ve dışa aktarma aynı kalır. `images` görünümünde statik seçeneklerin her biri temiz bir form görseli (`image`) ve formun ana dilinde dolu bir `alt` metni ister. Eksik olan yayını `form.choice_image_missing` veya `form.choice_alt_missing` hatasıyla durdurur. Yüklenmeyen görselin yerinde `alt` metni görünür. `columns: 1` düğme ve resimlerin satırı doldurmasına izin verir. Bkz. [ADR 1685](../adr/1685-choice-field-variants.md).
 
 Statik `core-fields/ranking` seçenek anahtarlarını tercih sırasıyla saklar. Yanıt boş başlar ve yanıtlayan seçenekleri sıraya ekler. `maxRank` yalnız ilk N tercihi ister. `minRank` yoksa bütün sıralar doldurulur. Dışa aktarmada her sıra ayrı kolondur ve seçenek etiketini taşır. İlk tercih ifadede `first(alan)` ile okunur. Bkz. [ADR 1674](../adr/1674-ranking-field.md).
 
@@ -274,10 +276,10 @@ Statik `core-fields/ranking` seçenek anahtarlarını tercih sırasıyla saklar.
 | `core-fields/email` | field | `string` | `verify: boolean`, `blockDisposable` |
 | `core-fields/phone` | field | `string` (E.164) | `defaultCountry`, `countries`, `verify: boolean` |
 | `core-fields/url` | field | `string` | `protocols` |
-| `core-fields/select` | field | `string` | ChoiceProps, `searchable` |
+| `core-fields/select` | field | `string` | ChoiceProps, `searchable`, `variant: 'default'\|'buttons'\|'images'` |
 | `core-fields/multiselect` | field | `string[]` | ChoiceProps, `minSelected`, `maxSelected` |
-| `core-fields/radio` | field | `string` | ChoiceProps, `columns` |
-| `core-fields/checkboxes` | field | `string[]` | ChoiceProps, `columns`, `minSelected`, `maxSelected` |
+| `core-fields/radio` | field | `string` | ChoiceProps, `columns`, `variant: 'default'\|'buttons'\|'images'\|'dropdown'` |
+| `core-fields/checkboxes` | field | `string[]` | ChoiceProps, `columns`, `variant` (`radio` ile aynı), `minSelected`, `maxSelected` |
 | `core-fields/radio-comment` | field | `{ selected: string; comments: Record<string, string> }` | `choices: (Option & { comment?, commentLabel?: Text })[]`, `comment: 'none'\|'optional'\|'required'`, `commentMaxLength`, `columns` |
 | `core-fields/checkboxes-comment` | field | `{ selected: string[]; comments: Record<string, string> }` | `radio-comment` props, `minSelected`, `maxSelected` |
 | `core-fields/checkbox` | field | `boolean` | `text: Text` (onay metni; markdown link destekli) |

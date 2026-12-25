@@ -219,6 +219,7 @@ export const optionSchema = v.strictObject({
   label: textSchema,
   description: textSchema.optional(),
   image: v.string().optional(),
+  alt: textSchema.optional(),
 })
 export const choiceSourceSchema = v.discriminatedUnion('kind', [
   v.strictObject({ kind: v.literal('static') }),

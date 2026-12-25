@@ -151,11 +151,13 @@ function FileReferenceControl({ field, value, change, t }: {
   </fieldset>
 }
 
-function ChoicesControl({ field, options, locale, change, t }: {
+function ChoicesControl({ field, options, locale, change, media, t }: {
   readonly field: BuilderProperty
   readonly options: Option[]
   readonly locale: string
   readonly change: (options: Option[]) => void
+  /** Given when the field shows a picture for each option. */
+  readonly media: BuilderMediaLibrary | undefined
   readonly t: Translate
 }) {
   const controls = useRef<HTMLFieldSetElement>(null)
@@ -191,6 +193,20 @@ function ChoicesControl({ field, options, locale, change, t }: {
       <IconButton label={t('builder.removeChoice', { number: index + 1 })} onClick={() => remove(index)}>
         <TrashIcon width={16} height={16} />
       </IconButton>
+      {media && <div className="col-span-full grid min-w-0 gap-2">
+        <MediaPicker media={media} currentId={option.image || undefined} label={t('builder.choiceImage', { number: index + 1 })} t={t}
+          change={file => {
+            const next = { ...option }
+            if (file) next.image = file.fileId
+            else delete next.image
+            change(options.with(index, next))
+          }} />
+        {option.image && <Field label={t('builder.choiceAlt', { number: index + 1 })} description={t('builder.choiceAltHelp')} required>{control =>
+          <Input {...control} value={option.alt?.[locale] ?? paletteLabel(option.alt ?? {}, locale)} onChange={event => {
+            change(options.with(index, { ...option, alt: { ...option.alt, [locale]: event.currentTarget.value } }))
+          }} />
+        }</Field>}
+      </div>}
     </div>)}
     <Button className="justify-self-start" variant="secondary" data-add-choice onClick={add}>
       <AddIcon width={16} height={16} />{t('builder.addChoice')}
@@ -315,9 +331,10 @@ function CropRatioOption({ field, value, change, t }: {
   </div>
 }
 
-export function PropertyControl({ field, value, locale, change, countries, references, highlightReference, count, t }: WfxReferenceProps & {
+export function PropertyControl({ field, value, locale, change, countries, references, highlightReference, count, optionMedia, t }: WfxReferenceProps & {
   readonly field: BuilderProperty
   readonly value: Edit
+  readonly optionMedia?: BuilderMediaLibrary | undefined
   readonly change: (value: Edit) => void
   readonly countries: readonly ChoiceOption[]
   readonly count: boolean
@@ -357,7 +374,7 @@ export function PropertyControl({ field, value, locale, change, countries, refer
     </Field>
   }
   if (field.kind === 'choices') {
-    return <ChoicesControl field={field} options={choiceListSchema.safeParse(value).data ?? []} locale={locale} change={change} t={t} />
+    return <ChoicesControl field={field} options={choiceListSchema.safeParse(value).data ?? []} locale={locale} change={change} media={optionMedia} t={t} />
   }
   if (field.kind === 'input-rows') return <InputRowsControl title={optionLabel(field, t)} item={rowItems[field.name] ?? 'Row'} rows={isInputRows(value) ? value : []}
     columns={field.columns ?? []} scales={field.scales === true} locale={locale} maximum={field.maxItems} change={change} t={t}
@@ -521,7 +538,7 @@ export function FieldOptions({ node, properties, definition, locale, fieldData, 
       return <PropertyControl key={field.name} field={field} locale={locale}
         countries={field.kind === 'address-country' || field.kind === 'address-country-list' ? countries.address : countries.phone} t={t}
         count={node.kind === 'repeat' && field.name === 'count'} references={references} highlightReference={highlightReference}
-        value={value} change={change} />
+        optionMedia={(values.variant ?? node.props.variant) === 'images' ? media : undefined} value={value} change={change} />
     })}
     {error && <p role="alert" className="text-sm text-(--wf-color-danger)">{error}</p>}
     <Button className="justify-self-start" variant="secondary" type="submit" disabled={!Object.keys(values).length}>

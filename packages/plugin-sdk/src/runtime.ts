@@ -34,6 +34,8 @@ export interface FieldRendererProps<Props, Value> {
   readonly control?: { readonly required: boolean; readonly 'aria-describedby'?: string; readonly 'aria-invalid'?: true }
   readonly placeholder?: string
   readonly uploads: UploadApi
+  /** Reads an image the form author placed in this field's options. */
+  readonly loadMedia?: (fileId: string, signal: AbortSignal) => Promise<Blob>
   readonly searchDatasetOptions?: (query: string) => void
   readonly dataSource: (id: string, params: Readonly<Record<string, unknown>>) => Promise<readonly Option[]>
 }
