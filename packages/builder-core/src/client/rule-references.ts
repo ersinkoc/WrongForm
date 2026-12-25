@@ -9,6 +9,7 @@ export type RuleReference =
 
 const commonContexts = [
   '$form.id', '$form.title', '$form.locale', '$form.version', '$link.params',
+  '$link.device.browser', '$link.device.os', '$link.device.type',
   '$now', '$today', '$session.verified.email', '$session.verified.phone',
 ]
 

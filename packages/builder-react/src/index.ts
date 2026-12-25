@@ -4,7 +4,7 @@ export { PreviewFlow } from './preview-flow.js'
 export { createPreviewUploads } from './preview-uploads.js'
 export { MediaPicker } from './media-picker.js'
 export type { BuilderMediaLibrary } from './media-picker.js'
-export { createHttpBuilderTransport, createWebSocketBuilderTransport, parseBuilderField, parseBuilderValidator, previewScenarioScope, previewScenarios, resolveNodeVersion } from '@wrongform/builder-core'
+export { createHttpBuilderTransport, createWebSocketBuilderTransport, parseBuilderField, parseFieldPresets, parseBuilderValidator, previewScenarioScope, previewScenarios, resolveNodeVersion } from '@wrongform/builder-core'
 export type { BuilderField, BuilderValidator, PreviewScenario } from '@wrongform/builder-core'
 export { languageName } from './language-name.js'
 

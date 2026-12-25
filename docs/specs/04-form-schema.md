@@ -301,6 +301,8 @@ Statik `core-fields/ranking` seçenek anahtarlarını tercih sırasıyla saklar.
 | `core-fields/drawing` | field | `FileRef \| null` | `background: FileRef?`, `width`, `height` |
 | `core-fields/address` | field | `Address` | `country` (sabit) veya `countries`; ülke formatı locale paketinden |
 | `core-fields/hidden` | field | `Value` | `source: 'prefill'\|'url'\|'expr'`, `param` |
+| `core-fields/language` | field | `string` (dil kodu) | `display: 'text'\|'notice'\|'hidden'` |
+| `core-fields/device` | field | `string` | `info: 'name'\|'browser'\|'os'\|'type'`, `display` (`language` ile aynı) |
 | `core-fields/computed` | field | `Value` | `display: 'text'\|'number'\|'money'\|'hidden'`; değer `logic.value`'dan |
 | `core-fields/section` | section | — | `collapsible`, `border` |
 | `core-fields/repeat` | repeat | `FormValues[]` | §6.1 |
@@ -321,6 +323,8 @@ Statik `core-fields/ranking` seçenek anahtarlarını tercih sırasıyla saklar.
 `core-fields/address` etkin locale katkısının bileşenlerine göre şekillenir. Sabit ülke verilirse ülke seçimi gizlenir. İzin listesi boş olduğunda etkin biçimlerin tümü kullanılabilir. Temel `Address` anahtarlarına ek katkı bileşenleri `extra` altında tutulur. Boş, isteğe bağlı bir adres cevap oluşturmaz. Alan taslağa hassas olarak eklenir. Bkz. [ADR 0249](../adr/0249-regional-address-field.md). `useAddressOptions` etkinse locale biçimiyle gelen sabit seçimlerin kodları adres alanına kaydedilir. Önceki sürümlerde bu ayarın yokluğu serbest metni korur. Düzenleyicide yeni adres alanlarında bu ayar açık gelir. Mevcut alanlarda Alan seçenekleri üzerinden açılabilir. İlçe kodu seçilen il koduna göre doğrulanır. Bağlı seçenek, üst seçim değişince yeni listede yoksa temizlenir. Okuma görünümünde kodun karşılığı olan etiket gösterilir. Bkz. [ADR 0422](../adr/0422-pinned-address-options.md).
 
 `core-fields/hidden` form yerleşiminden çıkarılır ve değeri `logic.value` üzerinden hesaplanır. `source: 'expr'` tasarımcının WFX ifadesini kullanır. `prefill` ve `url`, `param` anahtarına göre ilgili onaylı bağlantı bağlamını okur. Tasarımdaki kaynak ayarıyla yönetilen formül tek işlem grubunda değişir. Bkz. [ADR 0251](../adr/0251-hidden-field.md).
+
+`core-fields/language` ve `core-fields/device` değerlerini sunucu üretir, istemcinin gönderdiği değer atılır. Dil alanı katılımcı form dilini değiştirince güncellenir. Cihaz alanı `sensitive` başlar. `display: 'notice'` etiketi ve yardım metnini gösterir, değeri göstermez. `hidden` alanı form yerleşiminden çıkarır. Cinsiyet sorusu `core-fields/radio` tipinin palette sunulan hazır ayarıdır. Bkz. [ADR 1687](../adr/1687-session-info-fields-and-presets.md).
 
 Hesaplanan alanın görünümü saklanan değeri değiştirmez. Gizli görünüm, formun yerleşimine eklenmez ve hesaplama diğer alanlara açık kalır. Bkz. [ADR 0237](../adr/0237-computed-field.md).
 

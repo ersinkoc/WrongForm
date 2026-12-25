@@ -19,6 +19,7 @@ import { MoneyControl } from './money-control.js'
 import { MultipleNumberControl, MultipleTextControl } from './multiple-input-control.js'
 import { RankingControl } from './ranking-control.js'
 import { RegionalPhoneControl } from './regional-phone-control.js'
+import { DeviceControl, LanguageControl } from './session-info-control.js'
 import { registerCoreFields } from './register.js'
 import { RatingControl, ScaleControl } from './score-controls.js'
 import { SignatureControl } from './signature-control.js'
@@ -177,6 +178,8 @@ export default defineRuntime(ctx => {
   ctx.fields.registerRenderer('multiple-number', MultipleNumberControl)
   ctx.fields.registerRenderer('computed', ComputedControl)
   ctx.fields.registerRenderer('hidden', HiddenControl)
+  ctx.fields.registerRenderer('language', LanguageControl)
+  ctx.fields.registerRenderer('device', DeviceControl)
   ctx.fields.registerRenderer('money', MoneyControl)
   ctx.fields.registerRenderer('rating', RatingControl)
   ctx.fields.registerRenderer('radio', RadioControl)

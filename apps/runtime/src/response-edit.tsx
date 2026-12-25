@@ -25,7 +25,7 @@ export async function beginResponseEdit(token: string) {
     const remoteValidators = new Set(value.remoteValidators)
     const view = createPublishedRendererEngine(schema, { ...runtime.engineRegistry, remoteValidators }, {
       now: nowAnchor, timezone, locale, form: { id: form.id, version: form.version, locale, title: form.title },
-      link: linkContext, session: { id: session.id, verified: { email: verified.email ?? null, phone: verified.phone ?? null } },
+      link: { ...linkContext, device: linkContext.device ?? null }, session: { id: session.id, verified: { email: verified.email ?? null, phone: verified.phone ?? null } },
     }, value.values)
     if (!view.engine || view.hasUnavailableFields) return { kind: 'unavailable' } as const
     return { kind: 'ready', view: { engine: view.engine, schema, runtime, value, etag, remoteValidators, allowed,

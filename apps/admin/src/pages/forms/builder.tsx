@@ -1,4 +1,4 @@
-import { Builder, createWebSocketBuilderTransport, parseBuilderField, parseBuilderValidator, previewScenarioScope, resolveNodeVersion } from '@wrongform/builder-react'
+import { Builder, createWebSocketBuilderTransport, parseBuilderField, parseFieldPresets, parseBuilderValidator, previewScenarioScope, resolveNodeVersion } from '@wrongform/builder-react'
 import type { BuilderField, BuilderMediaLibrary, BuilderProps } from '@wrongform/builder-react'
 import { WrongformApiError } from '@wrongform/sdk'
 import { Button } from '@wrongform/ui'
@@ -49,7 +49,8 @@ function BuilderRoute({ id, tenantId, scenarioScope }: { readonly id: string; re
       const field = parseBuilderField(entry)
       const definition = modules.fields.get(entry.id)
       if (!field || definition?.kind !== entry.kind || definition?.version !== entry.version) return []
-      return [{ ...field, ...(definition.defaultValueExpression !== undefined && { defaultValueExpression: definition.defaultValueExpression }) }]
+      return [{ ...field, ...(definition.defaultValueExpression !== undefined && { defaultValueExpression: definition.defaultValueExpression }),
+        ...(definition.presets && { presets: parseFieldPresets(definition.presets, definition.propsSchema) }) }]
     })
     const validators = (catalog.validators ?? []).flatMap(entry => {
       const validator = parseBuilderValidator(entry)

@@ -11,6 +11,16 @@ export interface FieldCheckIssue extends Pick<Issue, 'severity' | 'path'> {
   readonly message?: string
 }
 
+/** A ready-made starting point that the builder lists next to the field type. */
+export interface FieldPreset<Props> {
+  readonly name: string
+  readonly label: Text
+  readonly help?: Text
+  readonly props: Props
+  /** Marks the new field as personal data. Falls back to `pii` of the field type. */
+  readonly sensitive?: boolean
+}
+
 interface FieldDefinition<Props, Value> {
   readonly name: string
   readonly version: number
@@ -19,6 +29,7 @@ interface FieldDefinition<Props, Value> {
   readonly label: Text
   readonly propsSchema: VldSchema<Props>
   readonly defaultProps: NoInfer<Props>
+  readonly presets?: readonly FieldPreset<NoInfer<Props>>[]
   readonly defaultValueExpression?: string
   readonly managedValueExpression?: (props: Props) => string | undefined
   readonly designOnly?: (props: Props) => boolean

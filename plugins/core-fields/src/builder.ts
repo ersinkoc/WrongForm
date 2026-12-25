@@ -11,6 +11,8 @@ export default defineBuilder(ctx => {
   ctx.palette.add({ type: 'core-fields/multiple-number', group: 'basic', keywords: ['multiple', 'rows', 'quantities', 'çoklu', 'satır', 'miktarlar'] })
   ctx.palette.add({ type: 'core-fields/computed', group: 'computed', keywords: ['formula', 'total', 'calculate', 'formül', 'toplam'] })
   ctx.palette.add({ type: 'core-fields/hidden', group: 'computed', keywords: ['context', 'link', 'hidden', 'gizli', 'bağlantı'] })
+  ctx.palette.add({ type: 'core-fields/language', group: 'computed', keywords: ['language', 'locale', 'dil'] })
+  ctx.palette.add({ type: 'core-fields/device', group: 'computed', keywords: ['browser', 'device', 'operating system', 'tarayıcı', 'cihaz'] })
   ctx.palette.add({ type: 'core-fields/money', group: 'basic', keywords: ['currency', 'price', 'budget', 'para birimi', 'fiyat', 'bütçe'] })
   ctx.palette.add({ type: 'core-fields/rating', group: 'choice', keywords: ['rate', 'stars', 'derecelendirme'] })
   ctx.palette.add({ type: 'core-fields/radio', group: 'choice', keywords: ['radio', 'option', 'choice', 'tek seçim'] })

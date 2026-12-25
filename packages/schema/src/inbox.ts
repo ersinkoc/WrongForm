@@ -308,7 +308,7 @@ const submissionEditContextFields = {
   form: v.strictObject({ id: formIdSchema, versionId: versionIdSchema, version: v.number().int().positive(), title: v.string(), schema: formSchema }),
   session: v.strictObject({ id: v.string(), nowAnchor: v.iso.datetime(), locale: v.string(), timezone: v.string() }),
   values: v.record(v.json<unknown>()), lockedKeys: v.array(v.string()),
-  linkContext: v.strictObject({ prefill: v.record(v.json<EditContextValue>()), url: v.record(v.string()) }),
+  linkContext: v.strictObject({ prefill: v.record(v.json<EditContextValue>()), url: v.record(v.string()), device: v.record(v.string()).exactOptional() }),
   verified: v.strictObject({ email: v.string().exactOptional(), phone: v.string().exactOptional() }),
   plugins: v.array(submissionEditPluginSchema),
 }

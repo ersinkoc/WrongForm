@@ -27,6 +27,7 @@ import { defaultSubmissionConfirmation, discardedSubmissionConfirmation, resolve
 import { createTrackingAuthorization } from '../workflow/tracking-authorization.js'
 import { createSubmissionEditToken, createSubmissionTrackingToken } from './submission-edit-token.js'
 import { publishedValidationScope } from './submission-scope.js'
+import { deviceClass } from '../respondent/device.js'
 import { createSubmissionValidation } from './submission-validation.js'
 import { createSubmissionWriter } from './submission-write.js'
 
@@ -34,13 +35,6 @@ type SubmissionKernel = Pick<WrongformKernel, 'events' | 'hooks' | 'isCurrentPlu
   & Partial<Pick<PaymentAccountKernel, 'configurations'>>
 
 const submitOperationId = 'submitRespondentForm'
-
-function deviceClass(agent: string | null): 'desktop' | 'tablet' | 'mobile' | undefined {
-  if (!agent) return
-  const value = agent.slice(0, 512)
-  if (/(iPad|Tablet)/iu.test(value) || (/Android/iu.test(value) && !/Mobile/iu.test(value))) return 'tablet'
-  return /Mobile|iPhone|Android/iu.test(value) ? 'mobile' : 'desktop'
-}
 
 function closedLink(): never {
   throw new WfError('link.closed', 'The form is not accepting responses from this link')

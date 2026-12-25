@@ -1,5 +1,5 @@
 import { DragProvider, useDragKitContext, useDraggable, useDroppable } from '@oxog/dragkit/react'
-import { nodeDropPosition } from '@wrongform/builder-core'
+import { nodeDropPosition, paletteEntries } from '@wrongform/builder-core'
 import type { BuilderField, FormSchema, Node, NodeDropTarget, NodeId, PageId } from '@wrongform/builder-core'
 import { FormView } from '@wrongform/renderer'
 import type { FormViewProps } from '@wrongform/renderer'
@@ -73,7 +73,7 @@ export function CanvasDragProvider({ page, pages, nodes, fields, add, move, move
         : pageTarget ? { container: { page: pageTarget } } : undefined
     if (!target) return
     if (draggable.id.startsWith(palettePrefix)) {
-      const field = fields.find(item => fieldDragId(item.id) === draggable.id)
+      const field = paletteEntries(fields).find(item => fieldDragId(item.key) === draggable.id)
       if (field && !pageTarget) add(field, target)
     } else {
       const source = nodes.find(node => node.id === nodeDragId(draggable.id))

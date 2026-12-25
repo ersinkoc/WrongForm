@@ -1,5 +1,5 @@
-import { paletteLabel } from '@wrongform/builder-core'
-import type { BuilderField, BuilderProperty, FormSchema, Node, NodeDefinition, NodeId, Op, SelectionMode } from '@wrongform/builder-core'
+import { paletteEntries, paletteLabel } from '@wrongform/builder-core'
+import type { BuilderField, BuilderProperty, FormSchema, Node, NodeDefinition, NodeId, Op, PaletteEntry, SelectionMode } from '@wrongform/builder-core'
 import type { FieldData } from '@wrongform/plugin-sdk/client'
 import type { FormViewProps } from '@wrongform/renderer'
 import { Accordion, AddIcon, Button, CalendarIcon, CheckIcon, ClockIcon, DropdownMenu, Field, FileIcon, GridIcon, IconButton, Input, LayersIcon, MailIcon, MoreIcon, NumberIcon, PhoneIcon, SearchIcon, Select, StarIcon, Switch, Tabs, Textarea, TextIcon, ToggleIcon, TrashIcon } from '@wrongform/ui'
@@ -21,8 +21,8 @@ const kindIcons = { calendar: CalendarIcon, check: CheckIcon, clock: ClockIcon, 
   phone: PhoneIcon, star: StarIcon, text: TextIcon, toggle: ToggleIcon, layers: LayersIcon } as const
 const categories = ['basic', 'choice', 'date', 'media', 'structure', 'computed', 'display', 'locale', 'payment', 'other'] as const
 
-function paletteGroups(fields: readonly BuilderField[], locale: string, query: string, t: Translate) {
-  const groups = new Map<string, { heading: string; fields: BuilderField[] }>()
+function paletteGroups(fields: readonly PaletteEntry[], locale: string, query: string, t: Translate) {
+  const groups = new Map<string, { heading: string; fields: PaletteEntry[] }>()
   for (const field of fields) {
     const category = categories.find(item => item === field.category) ?? 'other'
     const heading = t(`builder.category.${category}`)
@@ -49,7 +49,7 @@ function FieldPalette({ fields, locale, add, drag, t }: {
   const [search, setSearch] = useState('')
   const headingId = useId()
   const query = search.trim().toLocaleLowerCase(locale)
-  const groups = paletteGroups(fields, locale, query, t)
+  const groups = paletteGroups(paletteEntries(fields), locale, query, t)
   return <div className="grid min-w-0 gap-4">
     <Field label={t('builder.searchFields')} className={styles.searchLabel}>{control => <span className={styles.searchBox}>
       <SearchIcon width={16} height={16} />
@@ -68,9 +68,9 @@ function FieldPalette({ fields, locale, add, drag, t }: {
             <span>{label}</span><AddIcon className={styles.trailingIcon} width={16} height={16} />
           </button>
           return drag
-            ? <DraggableField key={field.id} id={field.id} label={t('builder.dragField', { field: label })}
+            ? <DraggableField key={field.key} id={field.key} label={t('builder.dragField', { field: label })}
               instructions={t('builder.moveInstructions')}>{button}</DraggableField>
-            : <li key={field.id}>{button}</li>
+            : <li key={field.key}>{button}</li>
         })}</ul>
       </section>,
     ) : <p className={styles.hint} role="status">{t(query ? 'builder.noMatches' : 'builder.noFields')}</p>}

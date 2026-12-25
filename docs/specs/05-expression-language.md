@@ -62,6 +62,7 @@ Tanımlayıcılar ASCII harfle başlar. `true`, `false`, `null`, `and`, `or`, `n
 | `$link.params.<ad>` | Erişim linkinin prefill/URL parametreleri (sadece izinli parametreler) |
 | `$link.prefill.<ad>` | Erişim linkinin oturuma eklenen güvenilir öndoldurma verisi |
 | `$link.url.<ad>` | Erişim linki politikasının oturuma aldığı URL parametreleri |
+| `$link.device.browser`, `.os`, `.type`, `.name` | Sunucunun formu açan istekten çıkardığı tarayıcı, işletim sistemi, cihaz türü (`desktop`, `tablet`, `mobile`) ve `Chrome, Windows` biçimindeki adı. Bilinmeyen değer `null` olur |
 | `$session.verified.email` | Doğrulanmış e-posta (yoksa `null`) |
 | `$session.verified.phone` | Doğrulanmış telefon (yoksa `null`) |
 | `$remote.<validatorId>` | Uzak validator sonucu: `{ status, valid, data }` (§10) |

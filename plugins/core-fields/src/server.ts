@@ -9,6 +9,7 @@ import { printMatrixCells, printMatrixDual } from './print/matrix-cells.js'
 import { printMoney } from './print/money.js'
 import { printInputRows } from './print/multiple-input.js'
 import { printRanking } from './print/ranking.js'
+import { languageName } from './session-info-format.js'
 import { registerCoreFields } from './register.js'
 import { addressField } from './types/address.js'
 import { checkboxesField } from './types/checkboxes.js'
@@ -22,6 +23,7 @@ import { matrixField } from './types/matrix.js'
 import { moneyField } from './types/money.js'
 import { multipleNumberField, multipleTextField } from './types/multiple-input.js'
 import { rankingField } from './types/ranking.js'
+import { languageField } from './types/session-info.js'
 
 export default defineServer(ctx => registerCoreFields(ctx, {
   address: { ...addressField, fieldPrint: printAddress },
@@ -29,6 +31,7 @@ export default defineServer(ctx => registerCoreFields(ctx, {
   checkboxesComment: { ...checkboxesCommentField, fieldPrint: printCommentedChoice },
   radioComment: { ...radioCommentField, fieldPrint: printCommentedChoice },
   computed: { ...computedField, fieldPrint: (value, { display }, { locale }) => formatComputedDisplay(value, display, locale) },
+  language: { ...languageField, fieldPrint: (value, _props, { locale }) => value && languageName(value, locale) },
   date: { ...dateField, fieldPrint: (value, _props, { locale }) => printDate(value, locale) },
   dateRange: { ...dateRangeField, fieldPrint: (value, _props, { locale }) => printDateRange(value, locale) },
   dateTime: { ...dateTimeField, fieldPrint: (value, props, { locale }) => printDateTime(value, props, locale) },

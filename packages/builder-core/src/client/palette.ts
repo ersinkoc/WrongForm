@@ -1,7 +1,17 @@
+import { v } from '@oxog/vld'
 import { newId, nodeTypeSchema, resolveText } from '@wrongform/schema'
 import type { FieldNode, Node, NodeId, NodeType, Page, Text } from '@wrongform/schema'
 import { catalogProperties } from './catalog-properties.js'
 import type { BuilderProperty } from './catalog-properties.js'
+
+/** A ready-made starting point of a field type, for example a gender question. */
+export interface BuilderFieldPreset {
+  readonly name: string
+  readonly label: Text
+  readonly help?: Text
+  readonly props: FieldNode['props']
+  readonly sensitive?: boolean
+}
 
 export interface BuilderField {
   readonly id: NodeType
@@ -14,7 +24,11 @@ export interface BuilderField {
   readonly defaultProps: FieldNode['props']
   readonly defaultValueExpression?: string
   readonly properties?: readonly BuilderProperty[]
+  readonly help?: Text
+  readonly presets?: readonly BuilderFieldPreset[]
 }
+
+export interface PaletteEntry extends BuilderField { readonly key: string }
 
 export function parseBuilderField(entry: Omit<BuilderField, 'id' | 'properties' | 'pii' | 'kind'> & {
   readonly id: string
@@ -36,6 +50,26 @@ export function paletteLabel(label: Text, locale: string): string {
   return resolveText(label, locale, 'en') || Object.values(label)[0] || ''
 }
 
+const presetProps = v.json(v.record(v.unknown()))
+
+/** Drops a preset whose settings the field type does not accept. */
+export function parseFieldPresets(presets: readonly (Omit<BuilderFieldPreset, 'props'> & { readonly props: unknown })[],
+  propsSchema: { safeParse(value: unknown): { readonly success: boolean; readonly data?: unknown } }): readonly BuilderFieldPreset[] {
+  return presets.flatMap(preset => {
+    const parsed = propsSchema.safeParse(preset.props)
+    const props = parsed.success ? presetProps.safeParse(parsed.data).data : undefined
+    return props ? [{ ...preset, props }] : []
+  })
+}
+
+/** Lists every field type followed by its presets, as separate palette items. */
+export function paletteEntries(fields: readonly BuilderField[]): readonly PaletteEntry[] {
+  return fields.flatMap(({ presets = [], ...field }) => [{ ...field, key: field.id }, ...presets.map(preset => ({
+    ...field, key: `${field.id}:${preset.name}`, label: preset.label, defaultProps: preset.props,
+    ...(preset.help && { help: preset.help }), ...(preset.sensitive !== undefined && { pii: preset.sensitive }),
+  }))])
+}
+
 function nodeDefaults(field: BuilderField, locale: string) {
   return {
     id: newId('nd'), type: field.id, typeVersion: field.version,
@@ -51,7 +85,7 @@ function answerKey(type: NodeType, id: NodeId) {
 export function newBuilderField(field: BuilderField, locale: string): FieldNode {
   const defaults = nodeDefaults(field, locale)
   return {
-    ...defaults, kind: 'field',
+    ...defaults, kind: 'field', ...(field.help && { help: { [locale]: paletteLabel(field.help, locale) } }),
     key: answerKey(field.id, defaults.id),
     ...(field.defaultValueExpression !== undefined && { logic: { value: field.defaultValueExpression } }),
     ...(field.pii && { sensitive: true }),

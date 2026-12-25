@@ -87,7 +87,7 @@ function createPublishedForm(bootstrap: RespondentBootstrap, registry: Published
   const initialPage = schema.pages.find(page => page.id === bootstrap.draft?.pageId)?.id
   const { engine, hasUnavailableFields } = createPublishedRendererEngine(schema, { ...engineRegistry, remoteValidators }, {
     now: nowAnchor, timezone, locale, form: { id: bootstrap.form.id, version: bootstrap.form.version, locale, title: bootstrap.form.title },
-    link: bootstrap.linkContext, session: { id, verified: { email: bootstrap.verified.email ?? null, phone: bootstrap.verified.phone ?? null } },
+    link: { ...bootstrap.linkContext, device: bootstrap.linkContext.device ?? null }, session: { id, verified: { email: bootstrap.verified.email ?? null, phone: bootstrap.verified.phone ?? null } },
   }, bootstrap.draft?.values ?? bootstrap.initialValues, initialPage)
   if (!engine) throw new Error('The published form dependencies are unavailable')
   const t = createRuntimeTranslation(locale, messages, bootstrap.messages)

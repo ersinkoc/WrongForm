@@ -95,6 +95,7 @@ interface FieldTypeDef<P, V> {
   label: Text
   propsSchema: VldSchema<P>
   defaultProps: P
+  presets?: readonly { name: string; label: Text; help?: Text; props: P; sensitive?: boolean }[] // palette ayrı öğe olarak sunulan hazır ayarlar
   defaultValueExpression?: Expr             // yeni düğümün logic.value değeri
   managedValueExpression?: (props: Props) => string | undefined // kaynak ayarından üretilen WFX ifadesi
   designOnly?: (props: P) => boolean         // true ise tasarım kartı çizilir, form yerleşiminde atlanır

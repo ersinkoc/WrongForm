@@ -76,7 +76,7 @@ function PublishedEdit({ id, record, runtime, onSaved, onReload, review, task }:
   const { locale, timezone, nowAnchor } = context.session
   const renderer = useMemo(() => createPublishedRendererEngine(schema, runtime.engineRegistry, {
     now: nowAnchor, timezone, locale, form: { id: context.form.id, version: context.form.version, locale, title: context.form.title },
-    link: context.linkContext, session: { id: context.session.id, verified: { email: context.verified.email ?? null, phone: context.verified.phone ?? null } },
+    link: { ...context.linkContext, device: context.linkContext.device ?? null }, session: { id: context.session.id, verified: { email: context.verified.email ?? null, phone: context.verified.phone ?? null } },
   }, context.values), [context, locale, nowAnchor, runtime, schema, timezone])
   if (!renderer.engine || renderer.hasUnavailableFields) return <div className="grid justify-items-start gap-2">
     <p className="m-0 text-sm text-(--wf-color-muted)" role="status">{t('inbox.responseFieldsUnavailable')}</p>

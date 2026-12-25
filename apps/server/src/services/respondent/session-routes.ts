@@ -69,7 +69,8 @@ export function createRespondentStartRoute({ database, kernel, proof, content, a
     let bootstrap: RespondentBootstrap | undefined
     const started = await startRespondentSession({
       database, location, expectedVersionId: open.form.versionId, now, requestedLocale: input.locale ?? null,
-      acceptLanguage: event.request.headers.get('accept-language'), urlPrefill: input.prefill ?? {}, ...(content && { content }),
+      acceptLanguage: event.request.headers.get('accept-language'), urlPrefill: input.prefill ?? {},
+      userAgent: userAgent ?? null, ...(content && { content }),
       async prepare(respondent, tx) {
         const scripts = await readPublishedTenantScripts(tx, tenantId, respondent.scriptLock)
         bootstrap = await createRespondentBootstrap(respondent, { ...presentation, plugins, kernel, requestId: event.requestId, scripts, analyticsAvailable })

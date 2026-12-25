@@ -108,8 +108,9 @@ function contexts(variables: Bindings): Map<string, ExprBinding> {
     ['now', { type: 'datetime' }],
     ['today', { type: 'date' }],
     ['form', record({ id: 'string', locale: 'string', version: 'number', title: 'string' })],
-    ['link', record({ params: 'record', prefill: 'record', url: 'record' })],
-    ['session', { type: 'record', members: new Map([['verified', record({ email: 'string', phone: 'string' })]]) }],
+    ['link', record({ params: 'record', prefill: 'record', url: 'record',
+      device: record({ name: 'string', type: 'string', os: 'string', browser: 'string' }).type })],
+    ['session', record({ verified: record({ email: 'string', phone: 'string' }).type })],
     ['remote', {
       type: 'record', cells: ['$remote'],
       lookup: name => ({ ...record({ status: 'string', valid: 'boolean', data: 'record' }), cells: [`$remote.${name}`] }),
@@ -120,7 +121,7 @@ function contexts(variables: Bindings): Map<string, ExprBinding> {
 function postSubmit(base: Bindings): Map<string, ExprBinding> {
   return new Map([...base, ['submission', record({
     number: 'string', status: 'string', tags: { kind: 'list', item: 'string' }, createdAt: 'datetime',
-    ai: { kind: 'record', fields: { classification: 'string' } },
+    ai: record({ classification: 'string' }).type,
   })]])
 }
 

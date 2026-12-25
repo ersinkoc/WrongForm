@@ -1,5 +1,6 @@
+import { v } from '@oxog/vld'
 import { expect, test } from 'vitest'
-import { newBuilderField, newBuilderNode, newBuilderPage, paletteLabel, parseBuilderField } from './palette.js'
+import { newBuilderField, newBuilderNode, newBuilderPage, paletteEntries, paletteLabel, parseBuilderField, parseFieldPresets } from './palette.js'
 
 test('makes independent form nodes from tenant catalog defaults and uses the form language', () => {
   const entry = { id: 'core-fields/text', version: 1, label: { en: 'Short text', tr: 'Kısa metin' }, defaultProps: { inputMode: 'text' } }
@@ -79,4 +80,21 @@ test('describes supported catalog options and skips unsupported or unsafe proper
     expect.objectContaining({ name: 'protocols', kind: 'enumList', required: true, options: ['https', 'http'], defaultValue: ['https'] }),
     expect.objectContaining({ name: 'choices', kind: 'choices', required: false }),
   ])
+})
+
+test('lists presets as separate items that create an ordinary field', () => {
+  const radio = parseBuilderField({ id: 'core-fields/radio', kind: 'field', version: 1, label: { en: 'Single choice' }, defaultProps: { columns: 1 } })
+    ?? expect.unreachable('Expected the choice contribution')
+  const presets = parseFieldPresets([
+    { name: 'gender', label: { en: 'Gender', tr: 'Cinsiyet' }, help: { en: 'Optional', tr: 'İsteğe bağlı' }, sensitive: true, props: { columns: 2 } },
+    { name: 'broken', label: { en: 'Broken' }, props: { columns: 'two' } },
+  ], v.strictObject({ columns: v.number() }))
+  const [plain, gender, ...others] = paletteEntries([{ ...radio, presets }])
+  if (!plain || !gender) return expect.unreachable('Expected both palette items')
+  expect(others).toEqual([])
+  expect([plain.key, gender.key]).toEqual(['core-fields/radio', 'core-fields/radio:gender'])
+  expect(newBuilderNode(plain, 'tr')).not.toHaveProperty('sensitive')
+  expect(newBuilderNode(plain, 'tr')).not.toHaveProperty('help')
+  expect(newBuilderNode(gender, 'tr')).toMatchObject({ kind: 'field', type: 'core-fields/radio', key: expect.stringMatching(/^f_radio_/u),
+    label: { tr: 'Cinsiyet' }, help: { tr: 'İsteğe bağlı' }, sensitive: true, props: { columns: 2 } })
 })

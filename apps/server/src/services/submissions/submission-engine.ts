@@ -97,7 +97,7 @@ export function createSubmissionEngine({ form, session, verified, tenantScripts 
     context: {
       now: session.nowAnchor.toISOString(), timezone, locale: session.locale,
       form: { id: form.id, version: form.version, locale: session.locale, title: form.title },
-      link: session.linkContext,
+      link: { ...session.linkContext, device: session.linkContext.device ?? null },
       session: { id: session.id, verified: { email: verified.email ?? null, phone: verified.phone ?? null } },
       ...(submission && { submission }),
     },

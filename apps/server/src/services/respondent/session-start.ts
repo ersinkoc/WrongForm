@@ -35,13 +35,14 @@ export function respondentExpiration(now: Date, days = 1): Date {
   return new Date(Math.min(now.getTime() + days * dayMs, lastIsoTime))
 }
 
-export function startRespondentSession({ database, location, expectedVersionId, now, requestedLocale, acceptLanguage, urlPrefill = {}, prepare, content }: {
+export function startRespondentSession({ database, location, expectedVersionId, now, requestedLocale, acceptLanguage, userAgent, urlPrefill = {}, prepare, content }: {
   readonly database: DatabasePools
   readonly location: AccessLinkLocation
   readonly expectedVersionId: string
   readonly now: Date
   readonly requestedLocale: string | null
   readonly acceptLanguage: string | null
+  readonly userAgent?: string | null
   readonly urlPrefill?: Readonly<Record<string, string>>
   readonly prepare?: (respondent: PreparedRespondent, tx: SqlExecutor) => Promise<void>
   readonly content?: Pick<TenantContentRouter, 'write'>
@@ -56,7 +57,7 @@ export function startRespondentSession({ database, location, expectedVersionId, 
     const { saveAndResume, locales, defaultLocale } = form.schema.settings
     const locale = selectRuntimeLocale({ locales, defaultLocale, requested: requestedLocale, acceptLanguage })
     const expiresAt = respondentExpiration(now, saveAndResume.enabled ? saveAndResume.ttlDays : 1)
-    const values = prepareRespondentValues(form.schema, link.prefill, link.lockedKeys, urlPrefill)
+    const values = prepareRespondentValues(form.schema, link.prefill, link.lockedKeys, urlPrefill, userAgent)
     const id = newId('rs')
     const session = { id, locale, nowAnchor: now, expiresAt, ...values }
     const prepared = { link, form, session, ...(result.scriptLock && { scriptLock: result.scriptLock }) }
