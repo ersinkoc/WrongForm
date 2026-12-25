@@ -1,11 +1,12 @@
 import { v } from '@oxog/vld'
 import { resolveText } from '@wrongform/plugin-sdk/client'
 import type { FieldTypeDef, Text } from '@wrongform/plugin-sdk/client'
-import { defaultChoices, staticOptions } from './choice.js'
+import { defaultChoices, shuffleOptions, staticOptions } from './choice.js'
 import { exportComponentLabel } from './export-label.js'
 
 const shape = v.strictObject({
   options: staticOptions,
+  shuffle: shuffleOptions,
   minRank: v.number().int().min(1).exactOptional(),
   maxRank: v.number().int().min(1).exactOptional(),
 })

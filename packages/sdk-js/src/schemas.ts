@@ -193,6 +193,7 @@ const templateSummary = v.strictObject({
 })
 export const formTemplatesSchema = v.strictObject({ items: v.array(templateSummary), nextCursor: v.string().nullable() })
 export const formTemplateSchema = templateSummary.extend({ schema: formSchema })
+export type FormTemplate = v.infer<typeof formTemplateSchema>
 export type FormTemplateSummary = v.infer<typeof templateSummary>
 export type JsonValue = string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue }
 const formLinkDate = v.iso.datetime({ offset: true })

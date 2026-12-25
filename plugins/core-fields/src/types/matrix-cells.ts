@@ -1,6 +1,7 @@
 import { v } from '@oxog/vld'
 import { textSchema } from '@wrongform/plugin-sdk/client'
 import type { ExprType, FieldNode, FieldTypeDef, FieldValidateContext, Text } from '@wrongform/plugin-sdk/client'
+import { pinned, shuffleRows } from './choice.js'
 import { exportComponentLabel } from './export-label.js'
 import { matrixLayout } from './matrix.js'
 import { checkMatrixRules } from './matrix-check.js'
@@ -12,12 +13,12 @@ const finite = v.number().refine(Number.isFinite, 'Expected a finite number.')
 const label = textSchema.refine(text => Object.values(text).some(value => value.trim()), 'Enter a label.')
 const item = { value: v.string().regex(/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/u), label, visible: visibleRule }
 const columnItem = v.strictObject(item)
-const textRow = v.strictObject({ ...item, required: v.boolean().default(false), maxLength: characterLimit.exactOptional() })
+const textRow = v.strictObject({ ...item, pinned, required: v.boolean().default(false), maxLength: characterLimit.exactOptional() })
 const numberRow = v.strictObject({
-  ...item, required: v.boolean().default(false), min: finite.exactOptional(), max: finite.exactOptional(),
+  ...item, pinned, required: v.boolean().default(false), min: finite.exactOptional(), max: finite.exactOptional(),
   decimals: v.number().int().min(0).max(15).exactOptional(), unit: v.string().min(1).max(32).exactOptional(),
 })
-const scaleRow = v.strictObject(item)
+const scaleRow = v.strictObject({ ...item, pinned })
 const distinct = (items: readonly { readonly value: string }[]) => new Set(items.map(({ value }) => value)).size === items.length
 const distinctError = 'Use distinct keys.'
 const listMeta = { 'x-wrongform-ui': 'input-rows' }
@@ -28,13 +29,13 @@ const defaultColumns = [1, 2].map(number => ({ value: `column-${number}`, label:
 const columnList = v.array(columnItem).min(1).max(20).refine(distinct, distinctError)
 
 const textProps = v.strictObject({
-  rows: v.array(textRow).min(1).max(100).refine(distinct, distinctError).meta(listMeta).default(defaultRows),
+  rows: v.array(textRow).min(1).max(100).refine(distinct, distinctError).meta(listMeta).default(defaultRows), shuffle: shuffleRows,
   columns: columnList.meta(listMeta).default(defaultColumns), layout: matrixLayout,
 })
 const numberProps = v.strictObject({
   rows: v.array(numberRow).min(1).max(100).refine(distinct, distinctError)
     .refine(rows => rows.every(({ min, max }) => min === undefined || max === undefined || min <= max), 'Minimum must be at most maximum.')
-    .meta(listMeta).default(defaultRows),
+    .meta(listMeta).default(defaultRows), shuffle: shuffleRows,
   columns: columnList.meta(listMeta).default(defaultColumns), layout: matrixLayout,
 })
 
@@ -150,7 +151,7 @@ const title = (text: Text) => label.meta({ 'x-wrongform-ui': 'localized-text' })
 const firstTitle = { en: 'Importance', tr: 'Önem' }
 const secondTitle = { en: 'Satisfaction', tr: 'Memnuniyet' }
 const dualProps = v.strictObject({
-  rows: v.array(scaleRow).min(1).max(100).refine(distinct, distinctError).meta(listMeta).default(defaultScaleRows),
+  rows: v.array(scaleRow).min(1).max(100).refine(distinct, distinctError).meta(listMeta).default(defaultScaleRows), shuffle: shuffleRows,
   firstTitle: title(firstTitle), firstColumns: columnListOf(), secondTitle: title(secondTitle), secondColumns: columnListOf(),
 })
 export type MatrixDualProps = v.infer<typeof dualProps>

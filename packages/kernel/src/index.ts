@@ -108,7 +108,7 @@ export { submissionAnalysisPreviewRequestSchema, submissionAnalysisPreviewSchema
 export type { SubmissionAnalysisPreviewRequest } from '@wrongform/schema'
 export { aiRuleProposal, aiRuleRequest } from '@wrongform/schema'
 export type { AiRuleProposal, AiRuleRequest } from '@wrongform/schema'
-export { blockFragmentSchema, checkBlockFragment, checkStructural, choicePropsSchema, dataKeySchema, emptySchema, fileRefSchema, formSchema, formValuesSchema, layoutSchema, localeDirection, localeFieldData, localeSchema, migrateSchema, nodeIdSchema, nodeTypeSchema, optionSchema, pageIdSchema, pluginIdSchema, repeatPropsSchema, resolveText, runsPublishedPlugin, textSchema } from '@wrongform/schema'
+export { blockFragmentSchema, checkBlockFragment, checkStructural, choicePropsSchema, shufflesForm, dataKeySchema, emptySchema, fileRefSchema, formSchema, formValuesSchema, layoutSchema, localeDirection, localeFieldData, localeSchema, migrateSchema, nodeIdSchema, nodeTypeSchema, optionSchema, pageIdSchema, pluginIdSchema, repeatPropsSchema, resolveText, runsPublishedPlugin, textSchema } from '@wrongform/schema'
 export { analyticsDaySchema, analyticsDeviceSchema, analyticsVersionSchema, formAnalyticsFieldsSchema, formAnalyticsFunnelSchema, formAnalyticsResponsesSchema, formAnalyticsTotalsSchema, respondentAnalyticsBatchSchema, selectPublishedAnalyticsEvents } from '@wrongform/schema'
 export type { FormAnalyticsFunnel } from '@wrongform/schema'
 export { dashboardDefinitionSchema, dashboardIdSchema, dashboardSchema, dashboardSummarySchema, dashboardsPageSchema } from '@wrongform/schema'

@@ -29,6 +29,7 @@ const choiceMetadata = v.object({
     value: v.object({ type: v.literal('string') }),
     label: v.object({ type: v.literal('object'), additionalProperties: v.object({ type: v.literal('string') }) }),
     description: v.unknown().optional(), image: v.unknown().optional(), alt: v.unknown().optional(),
+    pinned: v.unknown().optional(),
   }) }),
   title: v.string().optional(), description: v.string().optional(),
   default: choiceListSchema.optional(), minItems: v.number().int().min(0).optional(),

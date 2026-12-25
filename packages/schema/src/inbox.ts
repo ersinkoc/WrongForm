@@ -95,6 +95,7 @@ export type SubmissionPayment = v.infer<typeof submissionPaymentSchema>
 export const submissionDetailSchema = submissionSummarySchema.extend({
   values: responseRecord, meta: responseRecord, publication, files: v.array(submissionAttachmentSchema),
   sensitiveValuesHidden: v.boolean().exactOptional(), payment: submissionPaymentSchema.exactOptional(),
+  shuffleSeed: v.string().exactOptional(),
   events: v.array(submissionEventSchema), nextEventCursor: v.string().nullable(),
 })
 

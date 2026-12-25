@@ -52,7 +52,7 @@ import { blockMetadata, blockSnapshot, builderCatalog, formMetadata, formRestore
 import { formMediaPageSchema, formMediaUploadSchema } from './schemas.js'
 import { bulkFormLinksSchema, formLinkIssuedSchema, formLinkPageSchema, formLinkSchema } from './schemas.js'
 import { aiConnectionSchema, modelPricesSchema, tenantAiSettingsSchema } from './schemas.js'
-import type { FormLink, FormRestoreInput, ModelPriceInput, TenantAiSelectionInput, TenantAiSettings } from './schemas.js'
+import type { FormLink, FormRestoreInput, FormTemplate, ModelPriceInput, TenantAiSelectionInput, TenantAiSettings } from './schemas.js'
 import type { AuditEntry, FormStatus, JsonValue, PlatformPlan, PlatformTenant } from './schemas.js'
 import { formThemeOptions, scopedThemeCss, themePage, themeRecord } from './themes.js'
 import type { ThemeInput, ThemeUpdate } from './themes.js'
@@ -108,7 +108,7 @@ export type { AiTemplateProposal, AiTemplateRequest } from '@wrongform/schema'
 export type { AiTranslationGlossary, AiTranslationProposal, AiTranslationRequest } from '@wrongform/schema'
 export type { AiConnection, ModelPrice, ModelPriceInput, ModelPrices, TenantAiSelection, TenantAiSelectionInput, TenantAiSettings } from './schemas.js'
 export { formRestoreResultSchema, formVersionDetailSchema, formVersionIdentity, formVersionSnapshot, formVersionSummary, formVersionsSchema, restoreFormSchema } from './schemas.js'
-export type { BuilderCatalogField, BuilderCatalogValidator, BulkFormLink, FormLink, FormListRecord, FormMetadata, FormRestoreInput, FormRestoreResult, FormStatus, FormTemplateSummary, FormVersionDetail, FormVersionSummary, FormWorkspaceOption } from './schemas.js'
+export type { BuilderCatalogField, BuilderCatalogValidator, BulkFormLink, FormLink, FormListRecord, FormMetadata, FormRestoreInput, FormRestoreResult, FormStatus, FormTemplate, FormTemplateSummary, FormVersionDetail, FormVersionSummary, FormWorkspaceOption } from './schemas.js'
 export { bulkLinkRecipientsSchema } from './schemas.js'
 export type { FormAnalyticsFields, FormAnalyticsFunnel, FormAnalyticsResponses, FormSchema, FormSchemaDiff, FormVersionDiff, RespondentAnalyticsEvent } from '@wrongform/schema'
 export { localeDirection } from '@wrongform/schema'
@@ -745,7 +745,7 @@ function createManagementClient(options: WrongformClientOptions, send: ReturnTyp
       const query = new URLSearchParams({ locale, ...(cursor && { cursor }) })
       return json(send(`/templates?${query}`, 'GET', undefined, signal), formTemplatesSchema)
     },
-    formTemplate: (id: string, signal?: AbortSignal) => json(send(resource('/templates', id), 'GET', undefined, signal), formTemplateSchema),
+    formTemplate: (id: string, signal?: AbortSignal): Promise<FormTemplate> => json(send(resource('/templates', id), 'GET', undefined, signal), formTemplateSchema),
     createBlankForm: (input: { readonly title: string; readonly workspaceId: string }, key: string) =>
       create('/forms', formMetadata, input, key),
     createImportedForm: ({ schema, ...input }: { readonly title: string; readonly workspaceId: string; readonly schema: FormSchema }, key: string) =>

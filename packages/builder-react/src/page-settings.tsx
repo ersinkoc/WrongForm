@@ -1,5 +1,5 @@
 import type { FormSchema, Op, PageFlowDraft, PageFlowError } from '@wrongform/builder-core'
-import { Button, CloseIcon, Dialog, Field, IconButton, Input, MoreIcon, Tabs, Textarea } from '@wrongform/ui'
+import { Button, CloseIcon, Dialog, Field, IconButton, Input, MoreIcon, Switch, Tabs, Textarea } from '@wrongform/ui'
 import { useRef, useState } from 'react'
 import styles from './builder.module.css'
 import { PageFlowSettings } from './page-flow-settings.js'
@@ -8,10 +8,12 @@ import type { WfxReferenceProps } from './wfx-field.js'
 
 const pageText = ['title', 'description'] as const
 type PageText = typeof pageText[number]
+interface PageOrder { readonly shuffle: boolean; readonly pinned: boolean; readonly shufflePages: boolean }
 
-export function PageSettings({ page, pages, save, saveFlow, fields, emptyChecks, ...references }: WfxReferenceProps & {
+export function PageSettings({ page, pages, shufflePages, save, saveFlow, fields, emptyChecks, ...references }: WfxReferenceProps & {
   readonly page: FormSchema['pages'][number]
   readonly pages: FormSchema['pages']
+  readonly shufflePages: boolean
   readonly fields: () => PageVisualConditionOptions['fields']
   readonly emptyChecks: PageVisualConditionOptions['emptyChecks']
   readonly save: (ops: readonly Op[], label: string) => void
@@ -20,6 +22,8 @@ export function PageSettings({ page, pages, save, saveFlow, fields, emptyChecks,
   const { locale, t } = references
   const [open, setOpen] = useState(false)
   const [draft, setDraft] = useState<Partial<Record<PageText, string>>>({})
+  const [order, setOrder] = useState<Partial<PageOrder>>({})
+  const currentOrder: PageOrder = { shuffle: page.shuffle === true, pinned: page.pinned === true, shufflePages }
   const titleInput = useRef<HTMLInputElement>(null)
 
   function apply() {
@@ -35,12 +39,19 @@ export function PageSettings({ page, pages, save, saveFlow, fields, emptyChecks,
         ops.push({ kind: 'page.set', pageId: page.id, path, value: '' })
       } else if (translations) ops.push({ kind: 'page.unset', pageId: page.id, path: [key] })
     }
+    for (const key of ['shuffle', 'pinned'] as const) {
+      const value = order[key]
+      if (value !== undefined && value !== currentOrder[key]) ops.push({ kind: 'page.set', pageId: page.id, path: [key], value })
+    }
+    if (order.shufflePages !== undefined && order.shufflePages !== shufflePages) {
+      ops.push({ kind: 'form.set', path: ['settings', 'shufflePages'], value: order.shufflePages })
+    }
     if (ops.length) save(ops, t('builder.pageSettings'))
     setOpen(false)
   }
 
   return <Dialog.Root open={open} onOpenChange={next => {
-    if (next) setDraft({})
+    if (next) { setDraft({}); setOrder({}) }
     setOpen(next)
   }}>
     <Dialog.Trigger asChild><IconButton label={t('builder.pageSettings')} title={t('builder.pageSettings')}>
@@ -73,6 +84,9 @@ export function PageSettings({ page, pages, save, saveFlow, fields, emptyChecks,
                 const description = event.currentTarget.value
                 setDraft(previous => ({ ...previous, description }))
               }} />}</Field>
+            {(['shuffle', ...(pages.length > 1 ? ['shufflePages', 'pinned'] as const : [])] as const).map(key =>
+              <Field key={key} label={t(`builder.pageOrder.${key}`)}>{control => <Switch {...control} checked={order[key] ?? currentOrder[key]}
+                onCheckedChange={value => setOrder(previous => ({ ...previous, [key]: value }))} />}</Field>)}
             <Button className="justify-self-start" type="submit">{t('builder.applyPageChanges')}</Button>
           </form>
         </Tabs.Content>

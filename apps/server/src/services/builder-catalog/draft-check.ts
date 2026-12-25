@@ -68,6 +68,10 @@ export function inspectDraftSchema(draft: Draft, registries: WrongformKernel['re
       stack.push(...expressionChildren(ast))
     }
   }
+  if (schema.settings.shufflePages) for (const [index, page] of schema.pages.entries()) {
+    if (page.next?.length) issues.push({ code: 'page.shuffle_flow', severity: 'error', path: ['pages', index, 'next'],
+      message: 'Remove the page flow rules or keep the pages in their original order.' })
+  }
   for (const node of Object.values(schema.nodes)) {
     const field = definitions.get(node.type)
     if (field) dependencies.add(field.entry.pluginId)

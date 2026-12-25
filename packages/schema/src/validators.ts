@@ -83,6 +83,7 @@ export const formSettingsSchema = v.strictObject({
     closedMessage: textSchema.optional(),
   }),
   antiAbuse: v.strictObject({ pow: v.enum(['off', 'low', 'high']), honeypot: v.boolean(), minFillSeconds: nonnegativeInt }),
+  shufflePages: v.boolean().exactOptional(),
   statuses: v.array(submissionStatusDefSchema),
   retention: v.strictObject({ afterDays: positiveInt.max(Number.MAX_SAFE_INTEGER), action: v.enum(['anonymize', 'delete']) }).optional(),
   themeId: v.string().optional(),
@@ -136,6 +137,8 @@ export const pageSchema = v.strictObject({
   children: v.array(nodeIdSchema),
   visible: exprSchema.optional(),
   next: v.array(navRuleSchema).optional(),
+  shuffle: v.boolean().exactOptional(),
+  pinned: v.boolean().exactOptional(),
 })
 
 export const layoutSchema = v.strictObject({
@@ -181,6 +184,7 @@ const nodeBaseShape = {
   logic: nodeLogicSchema.optional(),
   print: nodePrintSchema.optional(),
   blockRef: blockRefSchema.optional(),
+  pinned: v.boolean().exactOptional(),
 }
 export const nodeBaseSchema = v.strictObject(nodeBaseShape)
 export const fieldNodeSchema = v.strictObject({
@@ -198,6 +202,7 @@ export const sectionNodeSchema = v.strictObject({
 export const sectionPropsSchema = v.strictObject({
   collapsible: v.boolean().default(false),
   border: v.boolean().default(true),
+  shuffle: v.boolean().meta({ title: 'builder.property.shuffleSection' }).exactOptional(),
 })
 export const repeatNodeSchema = v.strictObject({
   ...nodeBaseShape, kind: v.literal('repeat'), key: v.string(), children: v.array(nodeIdSchema),
@@ -220,6 +225,7 @@ export const optionSchema = v.strictObject({
   description: textSchema.optional(),
   image: v.string().optional(),
   alt: textSchema.optional(),
+  pinned: v.boolean().exactOptional(),
 })
 export const choiceSourceSchema = v.discriminatedUnion('kind', [
   v.strictObject({ kind: v.literal('static') }),

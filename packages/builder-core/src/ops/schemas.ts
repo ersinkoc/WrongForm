@@ -10,7 +10,7 @@ const localizedPageField = v.enum(['title', 'description'])
 
 export const parentRefSchema = v.union([v.strictObject({ page: pageIdSchema }), v.strictObject({ node: nodeIdSchema })])
 export const nodePathSchema = v.union([
-  v.tuple([v.enum(['key', 'label', 'description', 'help', 'placeholder', 'logic', 'validations', 'print', 'sensitive', 'analytics', 'blockRef'])]),
+  v.tuple([v.enum(['key', 'label', 'description', 'help', 'placeholder', 'logic', 'validations', 'print', 'sensitive', 'analytics', 'blockRef', 'pinned'])]),
   v.tuple([localizedNodeField, localeSchema]),
   v.tuple([v.literal('props')], segment),
   v.tuple([v.literal('layout'), v.enum(['span', 'start', 'newRow'])]),
@@ -21,7 +21,7 @@ export const nodePathSchema = v.union([
   v.tuple([v.literal('blockRef'), v.literal('detached')]),
 ])
 export const pagePathSchema = v.union([
-  v.tuple([v.enum(['title', 'description', 'visible', 'next'])]),
+  v.tuple([v.enum(['title', 'description', 'visible', 'next', 'shuffle', 'pinned'])]),
   v.tuple([localizedPageField, localeSchema]),
 ])
 export const formPathSchema = v.tuple([v.enum(['settings', 'print', 'submit'])], segment)

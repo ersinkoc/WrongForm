@@ -29,6 +29,10 @@ export function NodeSettings(props: SettingsProps) {
     <Accordion.Item value="advanced">
       <Accordion.Header><Accordion.Trigger>{t('builder.advancedSettings')}</Accordion.Trigger></Accordion.Header>
       <Accordion.Content className="grid min-w-0 gap-4">
+        {node.kind !== 'display' && <Field label={t('builder.pinItem')} description={t('builder.pinItemDescription')}>{control => <Switch {...control}
+          checked={node.pinned === true} onCheckedChange={value => save([
+            { kind: 'node.set', nodeId: node.id, path: ['pinned'], value },
+          ], t('builder.pinItem'))} />}</Field>}
         {node.kind === 'field' && <>
           <Field label={t('builder.markSensitive')} description={t('builder.sensitiveDescription')}>{control => <Switch {...control}
             checked={node.sensitive === true} onCheckedChange={value => save([

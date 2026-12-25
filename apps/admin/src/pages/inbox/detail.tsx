@@ -1,8 +1,8 @@
-import { createPublishedRendererEngine, FormView } from '@wrongform/renderer'
+import { createPublishedRendererEngine, FormView, shuffleForm } from '@wrongform/renderer'
 import type { FormViewProps } from '@wrongform/renderer'
 import type { FormSchema, InboxActionDescriptor, SubmissionAttachment, SubmissionDetail, SubmissionListItem, SubmissionsPage } from '@wrongform/sdk'
 import { WrongformApiError } from '@wrongform/sdk'
-import { Badge, Button, Dialog, Tabs } from '@wrongform/ui'
+import { Badge, Button, Dialog, Field, Switch, Tabs } from '@wrongform/ui'
 import { useCallback, useMemo, useRef, useState } from 'react'
 import '@wrongform/renderer/styles.css'
 import { fetchAdmin } from '../../admin-session.js'
@@ -209,7 +209,10 @@ const noDataSource: FormViewProps['dataSource'] = async () => []
 function SnapshotAnswers({ detail }: { readonly detail: SubmissionDetail }) {
   const canReadForms = useWorkspacePermission('forms:read') && !detail.sensitiveValuesHidden
   const { t } = useMessages()
-  const schema = detail.publication.schema
+  const { shuffleSeed: seed } = detail
+  const [shownOrder, setShownOrder] = useState(false)
+  const original = detail.publication.schema
+  const schema = useMemo(() => seed !== undefined && shownOrder ? shuffleForm(original, seed) : original, [original, seed, shownOrder])
   const load = useCallback((signal: AbortSignal) =>
     canReadForms ? loadPublicationModules(signal, detail.formId, detail.publication.pluginLock) : Promise.resolve(null),
   [canReadForms, detail])
@@ -226,11 +229,19 @@ function SnapshotAnswers({ detail }: { readonly detail: SubmissionDetail }) {
       typeof value === 'string' || typeof value === 'number' ? [[name, value] as const] : []))
     return ready?.messages.get(locale)?.get(key) ?? messages.t(key as Message, values)
   }
-  if (ready && renderer?.engine && !renderer.hasUnavailableFields) return <FormView mode="readonly" schema={schema}
-    engine={renderer.engine} registry={ready.fieldRegistry} pageIds={schema.pages.map(page => page.id)}
-    uploads={readonlyUploads} dataSource={noDataSource} locale={locale} t={translate} />
-  if (Object.keys(detail.values).length === 0) return <p className="text-sm text-(--wf-color-muted)">{t('inbox.noValues')}</p>
-  return <StoredValues values={detail.values} schema={schema} locale={locale} />
+  const hasValues = Object.keys(detail.values).length > 0
+  const answers = ready && renderer?.engine && !renderer.hasUnavailableFields
+    ? <FormView key={String(shownOrder)} mode="readonly" schema={schema}
+      engine={renderer.engine} registry={ready.fieldRegistry} pageIds={schema.pages.map(page => page.id)}
+      uploads={readonlyUploads} dataSource={noDataSource} locale={locale} t={translate} />
+    : hasValues ? <StoredValues values={detail.values} schema={schema} locale={locale} />
+      : <p className="text-sm text-(--wf-color-muted)">{t('inbox.noValues')}</p>
+  if (seed === undefined || !hasValues) return answers
+  return <div className="grid min-w-0 gap-4">
+    <Field label={t('inbox.shownOrder')} description={t('inbox.shownOrderDescription')}>{control =>
+      <Switch {...control} checked={shownOrder} onCheckedChange={setShownOrder} />}</Field>
+    {answers}
+  </div>
 }
 
 function StoredValues({ values, schema, locale }: {

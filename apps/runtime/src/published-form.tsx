@@ -2,7 +2,7 @@ import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode
 import { createPortal } from 'react-dom'
 import { v } from '@oxog/vld'
 import type { PluginSetup, RuntimeContext } from '@wrongform/plugin-sdk/client'
-import { createPublishedRendererEngine, createRuntimeRegistry, DataSourceOptions, FormMediaView, FormView } from '@wrongform/renderer'
+import { createPublishedRendererEngine, createRuntimeRegistry, DataSourceOptions, FormMediaView, FormView, shuffleForm } from '@wrongform/renderer'
 import type { FormViewProps, LoadFieldOptions } from '@wrongform/renderer'
 import { createRespondentClient } from '@wrongform/sdk/respondent'
 import { Button, LocalImagePreview } from '@wrongform/ui'
@@ -78,7 +78,7 @@ type PublishedRegistry = Awaited<ReturnType<typeof registerPublishedRuntime>>
 function createPublishedForm(bootstrap: RespondentBootstrap, registry: PublishedRegistry) {
   const { fieldRegistry, engineRegistry, messages } = registry
   const { locale, timezone, nowAnchor, id } = bootstrap.session
-  const schema = lockedSchema(bootstrap.form.schema, bootstrap.lockedKeys)
+  const schema = shuffleForm(lockedSchema(bootstrap.form.schema, bootstrap.lockedKeys), id)
   const remoteValidators = new Set(bootstrap.registry.remoteValidators)
   const hasOptionSources = Object.values(schema.nodes).some(node => {
     const source = node.props.optionsSource

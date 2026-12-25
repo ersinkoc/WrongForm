@@ -92,6 +92,43 @@ test('reads stored values, files and history and restores keyboard focus after c
   }
 })
 
+test('switches between the original order and the order that the respondent saw', async () => {
+  const ids = Array.from({ length: 6 }, (_, index) => `nd_${String(index + 1).repeat(26)}`)
+  const labels = ids.map((_, index) => `Question ${index + 1}`)
+  const shuffled = { ...snapshot, pages: [{ id: pageId, children: ids, shuffle: true }],
+    nodes: Object.fromEntries(ids.map((key, index) => [key, { ...snapshot.nodes[nodeId], id: key, key: `q${index}`, label: { en: labels[index] } }])) }
+  const { shuffleForm } = await import('@wrongform/renderer')
+  const seed = `rs_${'1'.repeat(26)}`
+  const seen = shuffleForm(shuffled as unknown as Parameters<typeof shuffleForm>[0], seed).pages[0]?.children.map(key => labels[ids.indexOf(key)])
+  expect(seen).not.toEqual(labels)
+  vi.stubGlobal('fetch', vi.fn<typeof globalThis.fetch>(async () => Response.json({
+    ...record, meta, values: Object.fromEntries(ids.map((_, index) => [`q${index}`, `Answer ${index + 1}`])), nextEventCursor: null, shuffleSeed: seed,
+    publication: { id: versionId, version: 1, schema: shuffled, pluginLock: {} }, files: [], events: [],
+  })))
+  const host = document.createElement('main')
+  document.body.append(host)
+  const root = createRoot(host)
+  try {
+    flushSync(() => root.render(<I18nProvider i18n={createAdminI18n('en')}><TenantScope profile={profile}>
+      <TestInbox />
+    </TenantScope></I18nProvider>))
+    await page.getByRole('button', { name: 'Open response' }).click()
+    const dialog = page.getByRole('dialog', { name: 'Response 2' })
+    const order = () => dialog.element().textContent.match(/Question \d/gu)
+    await expect.element(dialog.getByText('Question 1', { exact: true })).toBeVisible()
+    expect(order()).toEqual(labels)
+    const toggle = dialog.getByRole('switch', { name: 'Show in the order the respondent saw' })
+    await toggle.click()
+    await vi.waitFor(() => expect(order()).toEqual(seen))
+    await toggle.click()
+    await vi.waitFor(() => expect(order()).toEqual(labels))
+  } finally {
+    root.unmount()
+    host.remove()
+    vi.unstubAllGlobals()
+  }
+})
+
 test('shows the recorded payment and refund history when opening a paid response', async () => {
   const fetch = vi.fn<typeof globalThis.fetch>(async () => Response.json({
     ...record, meta, values: {}, events: [], files: [], nextEventCursor: null,

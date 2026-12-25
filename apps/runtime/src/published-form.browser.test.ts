@@ -25,6 +25,19 @@ test('evaluates a pinned tenant function in the published browser engine', async
     const form = await loadPublishedForm(bootstrap)
     expect(form.engine.interpolate({ en: '{{ tenant.price(9.987, 2) }}' })).toBe('9.99')
 
+    const pages = Array.from({ length: 6 }, (_, index) => ({ id: `pg_${String(index + 1).repeat(26)}` as const, children: [] }))
+    const { schema } = bootstrap.form
+    const shuffled = { ...bootstrap, form: { ...bootstrap.form, schema: { ...schema, pages, settings: { ...schema.settings, mode: 'wizard' as const, shufflePages: true } } } }
+    const order = async (id: string, locale: string) => {
+      const { schema: shown } = await loadPublishedForm({ ...shuffled, session: { ...bootstrap.session, id, locale } })
+      return shown.pages.map(page => page.id).join()
+    }
+    const seen = await order(bootstrap.session.id, 'en')
+    // packages/schema/src/shuffle.test.ts expects the same order in Node.
+    expect(seen).toBe([3, 2, 5, 1, 6, 4].map(number => `pg_${String(number).repeat(26)}`).join())
+    expect(await order(bootstrap.session.id, 'tr')).toBe(seen)
+    expect(await order('rs_' + '2'.repeat(26), 'en')).not.toBe(seen)
+
     const ordinary = await loadPublishedForm({ ...bootstrap, registry: { plugins: [] } })
     expect(ordinary.registry.engineRegistry.functions?.has('tenant.price')).toBe(false)
   } finally { script.remove() }

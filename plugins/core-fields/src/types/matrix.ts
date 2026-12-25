@@ -1,13 +1,13 @@
 import { v } from '@oxog/vld'
 import { textSchema } from '@wrongform/plugin-sdk/client'
 import type { FieldTypeDef, VldSchema } from '@wrongform/plugin-sdk/client'
-import { usableChoices } from './choice.js'
+import { pinned, shuffleRows, usableChoices } from './choice.js'
 import { exportComponentLabel } from './export-label.js'
 import { checkMatrixRules } from './matrix-check.js'
 import { hiddenValues, visibleRule } from './visible-items.js'
 
 const matrixItem = v.strictObject({
-  value: v.string(), label: textSchema, description: textSchema.optional(), image: v.string().optional(), visible: visibleRule,
+  value: v.string(), label: textSchema, description: textSchema.optional(), image: v.string().optional(), visible: visibleRule, pinned,
 })
 type MatrixItem = v.infer<typeof matrixItem>
 const rows: MatrixItem[] = [
@@ -25,7 +25,7 @@ function itemList(defaults: MatrixItem[], scales = false): VldSchema<MatrixItem[
   return v.array(matrixItem).min(1).refine(usableChoices, 'Use distinct option values and a label for each choice.')
     .meta({ 'x-wrongform-ui': 'input-rows', ...(scales && { 'x-wrongform-scales': true }) }).default(defaults)
 }
-const propsSchema = v.strictObject({ rows: itemList(rows), columns: itemList(columns, true), multiple: v.boolean().default(false), layout: matrixLayout })
+const propsSchema = v.strictObject({ rows: itemList(rows), shuffle: shuffleRows, columns: itemList(columns, true), multiple: v.boolean().default(false), layout: matrixLayout })
 const cell: v.Schema<string | string[], unknown, unknown> = v.union([v.string(), v.array(v.string())])
 const rawMatrix = v.record(v.string(), cell)
 

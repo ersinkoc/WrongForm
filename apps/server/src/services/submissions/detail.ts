@@ -1,5 +1,5 @@
 import { v } from '@oxog/vld'
-import { appendAudit, can, formValuesSchema, migrateSchema, WfError } from '@wrongform/kernel'
+import { appendAudit, can, formValuesSchema, migrateSchema, shufflesForm, WfError } from '@wrongform/kernel'
 import type { SqlExecutor, TenantContentReader, WrongformKernel } from '@wrongform/kernel'
 import { formVersionDetailSchema } from '../../api/schemas/form-publication.js'
 import {
@@ -24,6 +24,7 @@ const stored = submissionSummaryRow.extend({
   values: formValuesSchema, storedMeta: submissionDetailSchema.shape.meta,
   formSchema: v.unknown(), revision: submissionRevisionSchema, pluginLock: formVersionDetailSchema.shape.pluginLock,
   workspaceId: workspaceIdSchema, encryptedValues: v.instanceof(Uint8Array).nullable(), keyVersion: v.number().int().positive().nullable(),
+  sessionId: v.string().nullable(),
 })
 const eventRow = submissionEventSchema.extend({ createdAt: v.date() })
 type ResponseReader = Pick<ReturnType<typeof createProtectedResponseValues>, 'open'>
@@ -56,7 +57,7 @@ export async function loadSubmissionDetail(tx: SqlExecutor, scope: FormScope, au
   const [raw] = await tx.query(`
     SELECT ${submissionSummaryColumns(includePrivate)}, s.revision::text AS revision, s."values", CASE WHEN $4::boolean THEN s.meta ELSE '{}'::jsonb END AS "storedMeta",
       fv.schema AS "formSchema", fv.plugin_lock AS "pluginLock", w.id AS "workspaceId",
-      CASE WHEN $4::boolean THEN s.encrypted_values END AS "encryptedValues", s.key_version AS "keyVersion"
+      CASE WHEN $4::boolean THEN s.encrypted_values END AS "encryptedValues", s.key_version AS "keyVersion", s.session_id AS "sessionId"
     FROM core.submissions s
     JOIN core.forms f ON f.tenant_id = s.tenant_id AND f.id = s.form_id AND f.deleted_at IS NULL
     JOIN core.workspaces w ON w.tenant_id = f.tenant_id AND w.id = f.workspace_id AND w.archived_at IS NULL
@@ -85,7 +86,7 @@ export function createSubmissionDetailRoute(kernel: Pick<WrongformKernel, 'event
       const { limit, after } = pagination(request, collection, submissionEventIdSchema)
       const response = await withScope(async (tx, scope, authority) => {
         const { row, schema } = await loadSubmissionDetail(tx, scope, authority, id)
-        const { values, encryptedValues, keyVersion, workspaceId, storedMeta, pluginLock, revision, ...summary } = row
+        const { values, encryptedValues, keyVersion, workspaceId, storedMeta, pluginLock, revision, sessionId, ...summary } = row
         const sensitiveAllowed = can(scope.permissions, 'submissions:read_sensitive', { workspaceId })
         const sensitiveFields = Object.values(schema.data.nodes).filter(node => node.kind === 'field').filter(node => node.sensitive)
         const sensitiveEmail = sensitiveFields.some(node => node.type === 'core-fields/email')
@@ -124,6 +125,7 @@ export function createSubmissionDetailRoute(kernel: Pick<WrongformKernel, 'event
           respondentEmail: sensitiveEmail && !sensitiveAllowed ? null : summary.respondentEmail,
           publication: { id: summary.versionId, version: summary.version, schema: schema.data, pluginLock },
           events: events.items, nextEventCursor: events.nextCursor, ...(payment && { payment }),
+          ...(sessionId !== null && shufflesForm(schema.data) && { shuffleSeed: sessionId }),
         }
       })
       const { revision, ...representation } = response

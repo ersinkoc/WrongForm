@@ -1,4 +1,4 @@
-import { changedResponseValues, createPublishedRendererEngine, DataSourceOptions, FormView, responseEditorSchema, useEngineSnapshot } from '@wrongform/renderer'
+import { changedResponseValues, createPublishedRendererEngine, DataSourceOptions, FormView, responseEditorSchema, shuffleForm, useEngineSnapshot } from '@wrongform/renderer'
 import type { FormViewProps, LoadFieldOptions } from '@wrongform/renderer'
 import { createRespondentClient, localeDirection, WrongformApiError } from '@wrongform/sdk/respondent'
 import { Button, DirectionProvider, formattingLocale } from '@wrongform/ui'
@@ -20,7 +20,7 @@ export async function beginResponseEdit(token: string) {
     const { form, session, lockedKeys, linkContext, verified } = value
     const runtime = await registerPublishedRuntime(value.plugins, value.tenantScripts, value.tenantValidatorScripts, true)
     const allowed = value.correction && new Set(value.correction.fieldKeys)
-    const schema = responseEditorSchema(form.schema, lockedKeys, allowed)
+    const schema = shuffleForm(responseEditorSchema(form.schema, lockedKeys, allowed), session.id)
     const { locale, timezone, nowAnchor } = session
     const remoteValidators = new Set(value.remoteValidators)
     const view = createPublishedRendererEngine(schema, { ...runtime.engineRegistry, remoteValidators }, {

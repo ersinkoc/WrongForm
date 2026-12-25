@@ -1,7 +1,7 @@
 import { v } from '@oxog/vld'
 import { textSchema } from '@wrongform/plugin-sdk/client'
 import type { ExprType, FieldNode, FieldTypeDef, Text, VldSchema } from '@wrongform/plugin-sdk/client'
-import { defaultChoices, usableChoices } from './choice.js'
+import { defaultChoices, pinned, shuffleOptions, usableChoices } from './choice.js'
 import { exportComponentLabel } from './export-label.js'
 import { choiceCountError, multipleChoiceValue } from './multiple-choice.js'
 import { characterLimit, textValue } from './text-value.js'
@@ -9,14 +9,14 @@ import { characterLimit, textValue } from './text-value.js'
 const commentRule = v.enum(['none', 'optional', 'required'])
 const choice = v.strictObject({
   value: v.string(), label: textSchema, description: textSchema.optional(), image: v.string().optional(),
-  comment: commentRule.exactOptional(),
+  pinned, comment: commentRule.exactOptional(),
   commentLabel: textSchema.meta({ 'x-wrongform-ui': 'localized-text' }).exactOptional(),
 })
 export type CommentedChoice = v.infer<typeof choice>
 const choices: VldSchema<CommentedChoice[]> = v.array(choice).min(1).refine(usableChoices, 'Use distinct option values and a label for each choice.')
   .meta({ 'x-wrongform-ui': 'input-rows' }).default(defaultChoices)
 const baseProps = {
-  choices, comment: commentRule.default('optional'), commentMaxLength: characterLimit.exactOptional(),
+  choices, shuffle: shuffleOptions, comment: commentRule.default('optional'), commentMaxLength: characterLimit.exactOptional(),
   columns: v.number().int().min(1).max(4).default(1),
 }
 const singleProps = v.strictObject(baseProps)

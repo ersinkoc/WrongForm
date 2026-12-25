@@ -20,7 +20,13 @@ export function staticChoiceList(defaultOptions: Option[]): VldSchema<Option[]> 
 
 export const staticOptions = staticChoiceList(defaultChoices)
 
+/** Each respondent sees the options or rows in another order. Pinned ones keep their position. */
+export const shuffleOptions = v.boolean().meta({ title: 'builder.property.shuffleOptions' }).exactOptional()
+export const shuffleRows = v.boolean().meta({ title: 'builder.property.shuffleRows' }).exactOptional()
+export const pinned = v.boolean().meta({ title: 'builder.property.pinned' }).exactOptional()
+
 export const choiceSourceProps = {
+  shuffle: shuffleOptions,
   optionsSource: choiceSourceSchema.exactOptional(),
   optionsFilter: v.string().meta({ 'x-wrongform-ui': 'expression' }).exactOptional(),
 }
