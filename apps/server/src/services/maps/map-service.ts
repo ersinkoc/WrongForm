@@ -99,10 +99,11 @@ export function createMapService({ provider, config, publicUrl, version, fetch, 
   // Public map services ask applications to identify themselves and the site that shows the map.
   const headers = { 'User-Agent': `WrongForm/${version} (+${origin})`, Referer: origin + '/' }
 
-  async function read(address: string, host: string, accept: string) {
-    if (httpsHost(address) !== host) return unavailable()
+  async function read(address: () => string, host: string, accept: string) {
     try {
-      const response = await send(address, { headers: { ...headers, Accept: accept }, redirect: 'error', timeoutMs: 8_000 })
+      const target = address()
+      if (httpsHost(target) !== host) return unavailable()
+      const response = await send(target, { headers: { ...headers, Accept: accept }, redirect: 'error', timeoutMs: 8_000 })
       if (response.status !== 200) {
         void response.body?.cancel().catch(() => {})
         return unavailable()
@@ -119,7 +120,7 @@ export function createMapService({ provider, config, publicUrl, version, fetch, 
     async tile({ z, x, y }) {
       if (z > info.maxZoom || x >= 2 ** z || y >= 2 ** z) throw new WfError('validation.map_tile', 'The map tile does not exist')
       return tiles(`${z}/${x}/${y}`, async () => {
-        const bytes = await read(provider.tileUrl({ z, x, y }, settings), tileHost, 'image/png,image/jpeg,image/webp')
+        const bytes = await read(() => provider.tileUrl({ z, x, y }, settings), tileHost, 'image/png,image/jpeg,image/webp')
         const mime = imageMime(bytes)
         return mime ? { bytes, mime } : unavailable()
       })
@@ -133,7 +134,7 @@ export function createMapService({ provider, config, publicUrl, version, fetch, 
           if (delay > maxSearchWaitMs) return unavailable()
           nextSearchAt = at + search.minIntervalMs
           if (delay > 0) await wait(delay)
-          const body = await read(search.url({ text: query, locale, limit: placeLimit }), searchHost, 'application/json')
+          const body = await read(() => search.url({ text: query, locale, limit: placeLimit }), searchHost, 'application/json')
           try {
             return search.places(JSON.parse(new TextDecoder().decode(body))).slice(0, placeLimit).flatMap(({ label, latitude, longitude }: MapPlace) => {
               const place = mapPlaceSchema.safeParse({ label, latitude, longitude })

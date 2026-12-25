@@ -131,7 +131,7 @@ export function createSamlProviderSettingsRoutes(kernel: TenantManagementKernel,
         throw new WfError('validation.saml_portal_origin', 'SAML portal sign-in requires a supported public installation URL')
       }
       if (input.enabled === true || input.portalLoginEnabled === true) normalizeSamlCertificates(next.certificates, scope.now)
-      if (input.claimMapping !== undefined || input.enabled === true) await validateFederatedMapping(tx, tenantId, allowed, next.claimMapping, 'saml')
+      if (input.claimMapping !== undefined || next.enabled || next.portalLoginEnabled) await validateFederatedMapping(tx, tenantId, allowed, next.claimMapping, 'saml')
       await validateUnique(tx, tenantId, next.idpEntityId, providerId)
       const [row] = await tx.query(`UPDATE core.saml_providers SET name = $3, idp_entity_id = $4, entry_point = $5,
         certificates = $6::text[], email_attribute = $7, name_attribute = $8, claim_mapping = $9::jsonb, enabled = $10, portal_login_enabled = $11,

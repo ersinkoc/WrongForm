@@ -114,3 +114,52 @@ test('reconciles managed schedules and creates a stable tenant job for a repeate
   expect(workers.size).toBe(0)
   await jobs.stopWorker()
 })
+
+test('serializes refreshes and cleans up workers started across a stop boundary', async () => {
+  const { jobs, registry, requests, enabled, configureCron, listCronQueues, ensurePluginQueue, send, writeCronJobs } = fixture('0 6 * * *')
+  let resolveWork!: () => void
+  let workStarted!: () => void
+  const started = new Promise<void>(resolve => { workStarted = resolve })
+  const gate = new Promise<void>(resolve => { resolveWork = resolve })
+  const stopStale = vi.fn(async () => {})
+  const work = vi.fn<PluginJobQueue['work']>(async () => {
+    workStarted()
+    await gate
+    return stopStale
+  })
+  const gated = new PluginJobs(registry, requests, enabled, {
+    send, ensurePluginQueue, writeCronJobs, configureCron, listCronQueues, work,
+  }, undefined, () => request.now)
+  const starting = gated.startWorker(() => {})
+  await started
+  await gated.stopWorker()
+  configureCron.mockClear()
+  resolveWork()
+  await starting
+  expect(stopStale).toHaveBeenCalledOnce()
+  expect(configureCron).not.toHaveBeenCalled()
+
+  let workCount = 0
+  let releaseConcurrent!: () => void
+  const concurrentGate = new Promise<void>(resolve => { releaseConcurrent = resolve })
+  const stopOnly = vi.fn(async () => {})
+  const serialized = new PluginJobs(registry, requests, enabled, {
+    send, ensurePluginQueue, writeCronJobs, configureCron, listCronQueues,
+    work: async () => {
+      workCount++
+      await concurrentGate
+      return stopOnly
+    },
+  }, undefined, () => request.now)
+  registry.unregisterPlugin(owner.id)
+  await serialized.startWorker(() => {})
+  registry.register(owner.id, createJobDefinition(owner, 'test', schema, vi.fn()))
+  const firstRefresh = serialized.refreshWorker()
+  const secondRefresh = serialized.refreshWorker()
+  releaseConcurrent()
+  await Promise.all([firstRefresh, secondRefresh])
+  expect(workCount).toBe(1)
+  await Promise.all([serialized.stopWorker(), serialized.stopWorker()])
+  expect(stopOnly).toHaveBeenCalledOnce()
+  await jobs.stopWorker()
+})

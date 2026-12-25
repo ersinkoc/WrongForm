@@ -4,6 +4,7 @@ import type { ClientImportMap } from './import-map.js'
 import type { StaticFile } from './static-web-files.js'
 
 const entryScript = /<script type="module" crossorigin src="(\/_runtime\/assets\/[\w-]+\.js)"><\/script>/gu
+const preloadTag = /<link rel="modulepreload" crossorigin href="(\/_runtime\/assets\/[\w-]+\.js)">/gu
 const shimAsset = /^assets\/es-module-shims-[\w-]+\.js$/u
 
 const startRuntime = `{
@@ -108,7 +109,9 @@ export function loadRuntimeModuleScripts(template: string, files: ReadonlyMap<st
   const shimIntegrity = assetIntegrity[shimUrl]
   if (!entryIntegrity || !shimIntegrity) throw new Error('Expected integrity for runtime entry and compatibility loader')
   return {
-    template: template.replace(entryTag, ''),
+    // Browsers drop a preload whose integrity differs from the import map and request the file again.
+    template: template.replace(entryTag, '').replace(preloadTag, (tag, url: string) =>
+      assetIntegrity[url] ? tag.replace('>', ` integrity="${assetIntegrity[url]}">`) : tag),
     importMap: (map: ClientImportMap, nonce: string) => renderImportMap({ ...map, integrity: { ...map.integrity, ...assetIntegrity } }, nonce),
     async start(nonce: string) {
       const tag = await html`<script nonce="${nonce}" data-entry="${entry}" data-entry-integrity="${entryIntegrity}" data-shim="${shimUrl}" data-shim-integrity="${shimIntegrity}">`

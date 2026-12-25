@@ -13,7 +13,7 @@ import type { TenantSessionPolicy } from './tenant-sso-policy.js'
 interface SessionManagementOptions {
   readonly sessions: Pick<IdentitySessions, 'verify' | 'profile' | 'switchTenant' | 'logout' | 'listOwnSessions' | 'revokeOwnSession' | 'revokeOwnSessions'>
   readonly resolvePermissions: SessionAuthenticatorOptions['resolvePermissions']
-  readonly tenantNetwork?: Pick<TenantNetworkPolicy, 'enforceWithin'>
+  readonly tenantNetwork?: Pick<TenantNetworkPolicy, 'enforceWithin'> & Partial<Pick<TenantNetworkPolicy, 'enforce'>>
   readonly tenantSso?: TenantSessionPolicy
 }
 
@@ -23,7 +23,7 @@ export function createSessionManagementRoutes({ sessions, resolvePermissions, te
   return [{
     method: 'get', path: '/api/v1/me', operationId: 'getCurrentUser', summary: 'Get the current account and tenant permissions',
     responses: { 200: { description: 'Current account', schema: meSchema } },
-    async handler({ request }) {
+    async handler({ request, clientIp }) {
       const { token } = readSessionCredentials(request)
       const session = token ? await sessions.verify(token) : null
       if (!session || session.mfaPending) throw new WfError('auth.unauthenticated', 'Authentication is required')
@@ -34,10 +34,11 @@ export function createSessionManagementRoutes({ sessions, resolvePermissions, te
       let permissions: PermissionSet | null = null
       if (tenantId && memberships.some(membership => membership.tenantId === tenantId)) {
         try {
+          await tenantNetwork?.enforce?.(tenantId, clientIp)
           await tenantSso?.enforce(tenantId, session)
           permissions = await resolvePermissions(session.userId, tenantId)
         } catch (error) {
-          if (!(error instanceof WfError) || !['tenant.suspended', 'auth.tenant_sso_required', 'auth.tenant_mfa_required', 'auth.tenant_session_expired'].includes(error.code)) throw error
+          if (!(error instanceof WfError) || !['tenant.suspended', 'auth.tenant_network_denied', 'auth.tenant_sso_required', 'auth.tenant_mfa_required', 'auth.tenant_session_expired'].includes(error.code)) throw error
           if (error.code === 'tenant.suspended') memberships = memberships.filter(membership => membership.tenantId !== tenantId)
         }
       }

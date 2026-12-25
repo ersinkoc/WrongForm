@@ -1,8 +1,14 @@
-import { RequestContextStore } from '@wrongform/kernel'
+import { v } from '@oxog/vld'
+import { RequestContextStore, WfError } from '@wrongform/kernel'
 import type { AdminSession, PermissionSet } from '@wrongform/kernel'
 import { expect, test, vi } from 'vitest'
 import { createHttpApp } from '../../http/app.js'
+import { recordTag } from '../tenancy/record-revision.js'
+import { createOidcProviderSettingsRoutes } from './oidc-provider-settings.js'
+import { verifyPasskeyAssertion } from './passkey-login.js'
+import { createSamlProviderSettingsRoutes } from './saml-provider-settings.js'
 import { createSessionAuthenticator, sessionCookies } from './session-http.js'
+import { createSessionManagementRoutes } from './session-management.js'
 
 const authenticated: AdminSession = {
   id: 'ses_fixture', userId: 'usr_fixture', locale: 'tr', tenantId: 'tnt_fixture',
@@ -59,4 +65,118 @@ test('sets secure, host-only cookies and exposes only the CSRF cookie to client 
     '__Host-wf_session=credential; Path=/; Secure; HttpOnly; SameSite=Lax',
     '__Host-wf_csrf=bound-csrf; Path=/; Secure; SameSite=Lax',
   ])
+})
+
+test('enforces delegation checks when patching already-enabled OIDC or SAML providers', async () => {
+  const tenantId = 'tnt_01J00000000000000000000001'
+  const oidcId = 'oid_01J00000000000000000000001'
+  const samlId = 'sam_01J00000000000000000000001'
+  const now = new Date('2026-12-25T00:00:00Z')
+  const claimMapping = { source: 'group' as const, attribute: 'groups', rules: [{ equals: 'admins', roleKey: 'owner' }], syncOnLogin: true }
+  const oidcRow = {
+    id: oidcId, name: 'Corp OIDC', issuer: 'https://corp-idp.example.test/', clientId: 'corp-client',
+    scopes: ['openid', 'email'], trustedOrigins: [], claimMapping, enabled: true, createdAt: now, updatedAt: now, revision: '1',
+  }
+  const samlRow = {
+    id: samlId, name: 'Corp SAML', idpEntityId: 'https://corp-saml.example.test/idp', entryPoint: 'https://corp-saml.example.test/sso',
+    certificates: ['-----BEGIN CERTIFICATE-----\nMII=\n-----END CERTIFICATE-----'], emailAttribute: 'email', nameAttribute: null,
+    claimMapping, enabled: true, portalLoginEnabled: false, createdAt: now, updatedAt: now, revision: '1',
+  }
+  const requests = new RequestContextStore()
+  const makeKernel = (row: typeof oidcRow | typeof samlRow) => {
+    const tx = {
+      query: async (sql: string) => {
+        if (sql.includes('FROM core.tenants') && sql.includes('FOR')) return [{ status: 'active' }]
+        if (sql.includes('FROM core.memberships')) return [{ permissions: ['tenant:read', 'tenant:manage'] }]
+        if (sql.includes('FROM core.oidc_providers') || sql.includes('FROM core.saml_providers')) return [row]
+        if (sql.includes('FROM core.roles')) return [{ key: 'owner', permissions: ['tenant:manage', 'members:manage', 'roles:manage'] }]
+        return []
+      },
+    }
+    return {
+      requests,
+      events: { outbox: { transaction: async (_scope: unknown, run: (sql: typeof tx) => Promise<unknown>) => run(tx) } },
+    }
+  }
+  const oidcPatch = createOidcProviderSettingsRoutes(makeKernel(oidcRow) as never, { putWithin: async () => {} }, 'https://forms.example.test')
+    .find(route => route.operationId === 'updateOidcProvider')
+  const samlPatch = createSamlProviderSettingsRoutes(makeKernel(samlRow) as never, 'https://forms.example.test')
+    .find(route => route.operationId === 'updateSamlProvider')
+  const ctx = {
+    tenantId, requestId: 'req_1', actor: { kind: 'user' as const, id: 'usr_01J00000000000000000000001' },
+    locale: 'en', now, permissions: { tenant: new Set(['tenant:read', 'tenant:manage']), workspaces: new Map() },
+  }
+  await requests.run(ctx, async () => {
+    await expect(oidcPatch?.handler({
+      request: new Request(`https://forms.example.test/api/v1/tenant/oidc-providers/${oidcId}`, {
+        method: 'PATCH', headers: { 'content-type': 'application/json', 'if-match': recordTag(['oidc-provider', oidcId, '1']) },
+        body: JSON.stringify({ issuer: 'https://evil-idp.example.test/' }),
+      }),
+      params: { id: oidcId }, requestId: 'req_1', clientIp: '127.0.0.1', consumeRateLimit: async () => {},
+    } as never)).rejects.toMatchObject({ code: 'auth.forbidden' })
+    await expect(samlPatch?.handler({
+      request: new Request(`https://forms.example.test/api/v1/tenant/saml-providers/${samlId}`, {
+        method: 'PATCH', headers: { 'content-type': 'application/json', 'if-match': recordTag(['saml-provider', samlId, '1']) },
+        body: JSON.stringify({ entryPoint: 'https://evil-saml.example.test/sso' }),
+      }),
+      params: { id: samlId }, requestId: 'req_1', clientIp: '127.0.0.1', consumeRateLimit: async () => {},
+    } as never)).rejects.toMatchObject({ code: 'auth.forbidden' })
+  })
+})
+
+test('withholds active tenant permissions and skips SSO activity refresh on GET /api/v1/me when tenantNetwork denies clientIp', async () => {
+  const tenantId = 'tnt_01J00000000000000000000001'
+  const userId = 'usr_01J00000000000000000000001'
+  const ssoEnforce = vi.fn(async () => {})
+  const routes = createSessionManagementRoutes({
+    sessions: {
+      verify: async () => ({ ...authenticated, userId, tenantId }),
+      profile: async () => ({
+        user: { id: userId, email: 'a@example.test', name: 'Alice', isPlatformAdmin: false, mfaEnrolled: false },
+        memberships: [{ tenantId, tenantSlug: 'acme', tenantName: 'Acme', roleKey: 'owner', roleName: 'Owner' }],
+      } as never),
+      switchTenant: async () => {}, logout: async () => {},
+      listOwnSessions: async () => [], revokeOwnSession: async () => {}, revokeOwnSessions: async () => {},
+    },
+    resolvePermissions: async () => ({ tenant: new Set(['tenant:manage']), workspaces: new Map() }),
+    tenantNetwork: {
+      enforce: async (_t, ip) => { if (ip !== '192.0.2.10') throw new WfError('auth.tenant_network_denied', 'Denied') },
+      enforceWithin: async () => {},
+    },
+    tenantSso: { enforce: ssoEnforce, enforceWithin: async () => {} } as never,
+  })
+  const meRoute = routes.find(route => route.operationId === 'getCurrentUser')
+  const denied = await meRoute?.handler({
+    request: new Request('https://forms.example.test/api/v1/me', { headers: { cookie: '__Host-wf_session=' + 'A'.repeat(43) } }),
+    params: {}, requestId: 'req_1', clientIp: '198.51.100.4', consumeRateLimit: async () => {},
+  } as never)
+  expect(await denied?.json()).toMatchObject({ activeTenantId: null, permissions: { tenant: [], workspaces: {} } })
+  expect(ssoEnforce).not.toHaveBeenCalled()
+})
+
+test('strips null userHandle before calling passkey provider on user-scoped assertions', async () => {
+  const userId = 'usr_01J00000000000000000000001'
+  const credentialId = 'cred_12345'
+  const base64url = v.string().min(1).regex(/^[A-Za-z0-9_-]+$/u)
+  const providerSchema = v.object({
+    id: base64url, rawId: base64url, type: v.literal('public-key'), clientExtensionResults: v.object({}),
+    response: v.object({ clientDataJSON: base64url, authenticatorData: base64url, signature: base64url, userHandle: base64url.exactOptional() }),
+  })
+  const tx = {
+    query: async (sql: string) => sql.includes('SELECT')
+      ? [{ id: 'pky_01J00000000000000000000001', userId, rpId: 'forms.example.test', credentialId, publicKey: Buffer.from([1, 2, 3]), counter: 1 }]
+      : [{ id: 'pky_01J00000000000000000000001' }],
+  }
+  const provider = {
+    registrationOptions: async () => ({}), verifyRegistration: async () => null, authenticationOptions: async () => ({}),
+    verifyAuthentication: async ({ response }: { response: unknown }) => providerSchema.safeParse(response).success ? 2 : null,
+  }
+  const result = await verifyPasskeyAssertion(tx as never, provider as never, {
+    origin: 'https://forms.example.test', rpId: 'forms.example.test', challenge: 'A'.repeat(43), userId,
+    response: {
+      id: credentialId, rawId: credentialId, type: 'public-key', clientExtensionResults: {},
+      response: { clientDataJSON: 'abc', authenticatorData: 'def', signature: 'ghi', userHandle: null },
+    },
+  })
+  expect(result).toBe(userId)
 })

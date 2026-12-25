@@ -272,3 +272,15 @@ test('requests remote validation again only when a resolved parameter or answer 
     path: ['answer'], validatorId: 'fixture/check', value: 'done', params: { region: 'west' },
   } })
 })
+
+test('rejects wrong-typed payloads on optional fields even when isEmpty treats them as empty', () => {
+  const schema = form([
+    { ...node('nd_01', 'vip'), type: 'core-fields/checkbox' },
+    { ...node('nd_02', 'bonus'), type: 'core-fields/number', logic: { value: 'if(vip, 100, 0)' } },
+  ], [{ id: 'pg_01', children: ['nd_01', 'nd_02'] }])
+  const forged = createSubmissionFormEngine(engineInput(schema, { initialValues: { vip: 'forged' } })).collectSubmission()
+  expect(forged.success).toBe(false)
+  expect(forged.error).toContainEqual({ path: ['vip'], code: 'core.value_invalid', message: 'core.value_invalid' })
+  const validFalse = createSubmissionFormEngine(engineInput(schema, { initialValues: { vip: false } })).collectSubmission()
+  expect(validFalse.data).toEqual({ vip: false, bonus: 0 })
+})

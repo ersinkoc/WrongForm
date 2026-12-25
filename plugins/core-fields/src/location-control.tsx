@@ -42,7 +42,7 @@ function PlaceSearch({ id, search, t, onChoose }: {
             event.preventDefault()
             void run()
           }} />
-        <Button variant="secondary" disabled={query.length < 2 || state.pending === true} onClick={() => void run()}>{t('form.locationSearchButton')}</Button>
+        <Button variant="secondary" style={{ flexShrink: 0 }} disabled={query.length < 2 || state.pending === true} onClick={() => void run()}>{t('form.locationSearchButton')}</Button>
       </div>}
     </Field>
     {state.places.length > 0 && <ul className="m-0 grid list-none gap-1 p-0">

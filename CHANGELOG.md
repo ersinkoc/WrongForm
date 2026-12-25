@@ -22,6 +22,7 @@ This file lists the changes that matter to people who run, use or extend WrongFo
 
 - Receipt emails to respondents no longer include fields that the form hides from them. Version 1.0.0 can include these values.
 - Compose services start again after a crash or a Docker restart.
+- The form page no longer requests two of its scripts twice.
 
 ### Upgrade notes
 

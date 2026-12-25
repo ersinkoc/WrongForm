@@ -121,6 +121,8 @@ test.runIf(databaseTests)('loads the locked form on native and shimmed browsers 
       for (const shimmed of [false, true]) {
         const page = await browser.newPage({ locale: 'en-US' })
         const shimRequests: string[] = []
+        const preloadWarnings: string[] = []
+        page.on('console', message => { if (message.text().includes('integrity mismatch')) preloadWarnings.push(message.text()) })
         page.on('request', request => { if (request.url().includes('/es-module-shims-')) shimRequests.push(request.url()) })
         if (shimmed) await page.addInitScript(disableNativeImportMaps)
         const response = await page.goto(url)
@@ -130,6 +132,7 @@ test.runIf(databaseTests)('loads the locked form on native and shimmed browsers 
         expect(policy).not.toContain('unsafe-eval')
         await browserExpect(page.getByRole('textbox', { name: 'Answer 1' })).toBeVisible()
         expect(shimRequests).toHaveLength(shimmed ? 1 : 0)
+        expect(preloadWarnings).toEqual([])
         await browserExpect(page.locator('script[data-entry]')).toHaveAttribute('data-runtime-stage', 'ready')
         await browserExpect(page.locator('script[data-entry]')).toHaveAttribute('data-runtime-path', shimmed ? 'shim' : 'native')
         await page.getByRole('textbox', { name: 'Answer 1' }).fill('iOS compatibility fixture')

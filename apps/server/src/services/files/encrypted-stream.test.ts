@@ -1,6 +1,8 @@
 import { newId } from '@wrongform/kernel'
 import { expect, test, vi } from 'vitest'
+import { storeCanonicalFile } from './canonical-file.js'
 import { decryptFileStream, encryptedFileSize, encryptFileStream } from './encrypted-stream.js'
+import { createProtectedFileContent } from './protected-file-content.js'
 
 const blockSize = 64 * 1024
 const key = Buffer.alloc(32, 7)
@@ -62,4 +64,37 @@ test('does not read ahead of the requested block and cancels the source on early
   await reader.cancel()
   expect(cancel).toHaveBeenCalledTimes(1)
   expect(input.locked).toBe(false)
+})
+
+test('cancels streams on synchronous encode, save, and decrypt setup failures', async () => {
+  const storageKey = `t/${address.tenantId}/2026/12/${address.fileId}`
+  const tx = { query: async () => [] }
+  const noopDriver = {
+    put: async () => {}, get: async () => new ReadableStream<Uint8Array>(), head: async () => null, delete: async () => {},
+  }
+  const encodeCancel = vi.fn()
+  await expect(storeCanonicalFile(noopDriver, { storageKey, size: 5, mime: 'text/plain' },
+    new ReadableStream<Uint8Array>({ cancel: encodeCancel }),
+    { size: 5, mime: 'application/octet-stream', encode: () => { throw new Error('encode failed') } })).rejects.toThrow('encode failed')
+  expect(encodeCancel).toHaveBeenCalledOnce()
+
+  const openCancel = vi.fn()
+  const badProtection = createProtectedFileContent({
+    current: async () => ({ key: new Uint8Array(16), version: 1 }),
+    forVersion: async () => ({ key: new Uint8Array(16), version: 1 }),
+  })
+  await expect(badProtection.open(tx, {
+    ...noopDriver, get: async () => new ReadableStream<Uint8Array>({ cancel: openCancel }),
+  }, address.tenantId, { storageKey, size: 10, fileId: address.fileId, contentKeyVersion: 1 })).rejects.toThrow()
+  expect(openCancel).toHaveBeenCalledOnce()
+
+  const saveCancel = vi.fn()
+  const goodProtection = createProtectedFileContent({
+    current: async () => ({ key: new Uint8Array(32).fill(1), version: 1 }),
+    forVersion: async () => ({ key: new Uint8Array(32).fill(1), version: 1 }),
+  })
+  await expect(goodProtection.save(tx, noopDriver, address.tenantId, {
+    storageKey, size: -1, fileId: address.fileId, mime: 'text/plain',
+  }, new ReadableStream<Uint8Array>({ cancel: saveCancel }))).rejects.toThrow()
+  expect(saveCancel).toHaveBeenCalledOnce()
 })

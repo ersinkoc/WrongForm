@@ -8,7 +8,14 @@ export class LocalEventNotifications {
   readonly #emitter = createEmitter<Record<string, LocalEventNotice>>({ errorHandling: 'silent', maxListeners: 0 })
 
   on(type: string, receive: (notice: LocalEventNotice) => void | Promise<void>): () => void {
-    return this.#emitter.on(eventTypeSchema.parse(type), receive)
+    const parsed = eventTypeSchema.parse(type)
+    let active = true
+    const off = this.#emitter.on(parsed, notice => receive(notice))
+    return () => {
+      if (!active) return
+      active = false
+      off()
+    }
   }
 
   publish({ id, type, tenantId }: LocalEventNotice): void {

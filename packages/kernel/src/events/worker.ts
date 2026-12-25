@@ -42,11 +42,16 @@ export async function startEventWorker(options: EventWorkerOptions): Promise<() 
       })
       workers.set(consumer, stop)
     }
+    const stopped: (() => Promise<void>)[] = []
     for (const [consumer, stop] of workers) {
       if (active.has(consumer)) continue
-      await stop()
       workers.delete(consumer)
       if (!canConsume) created.delete(`evt.${consumer}`)
+      stopped.push(stop)
+    }
+    if (stopped.length) {
+      const results = await Promise.allSettled(stopped.map(async stop => stop()))
+      if (results.some(result => result.status === 'rejected')) report('subscriptions')
     }
   }
 

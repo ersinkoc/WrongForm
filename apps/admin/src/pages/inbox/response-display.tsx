@@ -34,5 +34,6 @@ export function shortValue(value: unknown): string {
   if (typeof value === 'number' || typeof value === 'boolean') return String(value)
   if (Array.isArray(value)) return value.map(shortValue).join(', ') || '—'
   if (typeof value === 'object' && 'name' in value && typeof value.name === 'string') return value.name
+  if (typeof value === 'object' && 'latitude' in value && 'longitude' in value) return `${String(value.latitude)}, ${String(value.longitude)}`
   return JSON.stringify(value)
 }
