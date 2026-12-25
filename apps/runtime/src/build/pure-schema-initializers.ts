@@ -5,11 +5,11 @@ const packagesDirectory = normalizePath(fileURLToPath(new URL('../../../../packa
 const schemaModule = /^(?:engine|schema|sdk-js|workflow-engine)\/dist\/.+\.js$/u
 const schemaConstructors = new Set([
   'strictObject', 'object', 'string', 'number', 'enum', 'literal', 'boolean', 'record', 'array',
-  'discriminatedUnion', 'union', 'unknown', 'strict', 'tuple', 'null', 'lazy', 'json',
+  'discriminatedUnion', 'union', 'unknown', 'strict', 'tuple', 'null', 'lazy', 'json', 'email', 'date',
 ])
 const schemaMethods = new Set([
   'int', 'positive', 'nonnegative', 'nonempty', 'min', 'max', 'length', 'regex', 'nullable', 'exactOptional',
-  'optional', 'default', 'refine', 'describe', 'extend', 'pick', 'omit', 'strict', 'safe', 'finite',
+  'optional', 'default', 'pipe', 'email', 'refine', 'describe', 'extend', 'pick', 'omit', 'strict', 'safe', 'finite',
   'trim', 'toLowerCase', 'base64',
 ])
 

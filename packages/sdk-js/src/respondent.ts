@@ -1,6 +1,7 @@
 import { v } from '@oxog/vld'
 import { workflowActionContextSchema, workflowTrackingResponseSchema } from '@wrongform/schema'
 import type { RespondentAnalyticsEvent, WorkflowActionContext, WorkflowActionInput, WorkflowTrackingResponse } from '@wrongform/schema'
+import { respondentEditContextSchema, respondentEditSavedSchema, respondentReceiptDocumentSchema } from '@wrongform/schema/inbox'
 import type { RespondentEditContext } from '@wrongform/schema/inbox'
 import { createWrongformRequest, json, openImagePreview, revision, WrongformApiError } from './request.js'
 import type { Revision, WrongformClientOptions } from './request.js'
@@ -51,7 +52,6 @@ export function createRespondentClient(options: Pick<WrongformClientOptions, 'fe
       await send(editing + '/refresh', 'POST', {}, signal, bearer(locator))
     },
     async readEdit(token: string, signal?: AbortSignal): Promise<Revision<RespondentEditContext>> {
-      const { respondentEditContextSchema } = await import('@wrongform/schema/inbox')
       return revision(send(editing, 'GET', undefined, signal, bearer(token)), respondentEditContextSchema)
     },
     editOptions(token: string, input: {
@@ -69,7 +69,6 @@ export function createRespondentClient(options: Pick<WrongformClientOptions, 'fe
       return json(send(editing + '/remote-validate', 'POST', input, signal, bearer(token, { 'If-Match': etag })), completedRespondentValidation)
     },
     async saveEdit(token: string, values: Readonly<Record<string, unknown>>, etag: string, signal?: AbortSignal) {
-      const { respondentEditSavedSchema } = await import('@wrongform/schema/inbox')
       return revision(send(editing, 'PUT', { values }, signal, bearer(token, { 'If-Match': etag })), respondentEditSavedSchema)
     },
     async proofChallenge(link: RespondentLocator, formVersion?: string, signal?: AbortSignal) {
@@ -156,7 +155,6 @@ export function createRespondentClient(options: Pick<WrongformClientOptions, 'fe
       return json(send(session(id) + '/payments/intent', 'POST', { values, recoverCompleted: true }, signal, bearer(token)), recoverableRespondentPaymentIntent)
     },
     async receiptDocument(id: string, token: string, submissionId: string, signal?: AbortSignal) {
-      const { respondentReceiptDocumentSchema } = await import('@wrongform/schema/inbox')
       const headers = { ...bearer(token).headers, 'X-WF-Receipt-Transport': 'header' }
       return json(send(receiptDocumentPath(id, submissionId), 'GET', undefined, signal, { headers }), respondentReceiptDocumentSchema)
     },

@@ -31,6 +31,8 @@ export default defineConfig({
     rolldownOptions: {
       external: ['react', 'react-dom', 'react-dom/client', 'react/jsx-runtime', 'react/jsx-dev-runtime',
         '@wrongform/ui', '@wrongform/ui/icons', '@wrongform/plugin-sdk/client', '@oxog/vld'],
+      // Lets the bundler drop unused schema shapes that spread another shape.
+      treeshake: { propertyReadSideEffects: false },
       checks: { moduleLevelDirective: false },
       output: { strictExecutionOrder: true },
     },

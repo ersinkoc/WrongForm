@@ -63,3 +63,12 @@ test('follows schemas that build on another schema of the same module', () => {
     var parsed = summary.parse(input);
     var other = external.extend({ name });`)
 })
+
+test('marks schemas that pipe into another schema', () => {
+  const source = `import { v } from '@oxog/vld';
+    var email = v.string().trim().toLowerCase().pipe(v.email().max(254));
+    var custom = v.string().transform(register);`
+  expect(annotateSchemaInitializers(source, modulePath)).toBe(`import { v } from '@oxog/vld';
+    var email = /* @__PURE__ */ v.string().trim().toLowerCase().pipe(/* @__PURE__ */ v.email().max(254));
+    var custom = v.string().transform(register);`)
+})
