@@ -33,6 +33,9 @@ export const startedRespondent = v.object({ sessionToken: v.string(), bootstrap:
 export type RespondentBootstrap = v.infer<typeof respondentBootstrap>
 export type RespondentDraft = v.infer<typeof respondentDraft>
 
+export const respondentTimeLeft = v.object({ formMs: v.number().nullable(), pageMs: v.number().nullable() })
+export type RespondentTimeLeft = v.infer<typeof respondentTimeLeft>
+
 export type VerificationChannel = 'email' | 'phone'
 export const respondentVerification = v.object({ fieldKey: dataKeySchema, value: v.string(), verified })
 export type RespondentVerification = v.infer<typeof respondentVerification>
@@ -47,6 +50,7 @@ export interface RespondentSubmissionInput {
   readonly values: Readonly<Record<string, JsonValue>>
   readonly visitedPages: readonly string[]
   readonly clientDurationMs: number
+  readonly questionMs?: Readonly<Record<string, number>>
   readonly honeypot?: string
   readonly paymentIntentId?: string
 }

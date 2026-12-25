@@ -23,6 +23,7 @@ const builtIn = {
   'meta.country': { storage: 'column', kind: 'text', sql: "s.meta->>'country'" },
   'meta.device': { storage: 'column', kind: 'text', sql: "s.meta->>'device'" },
   'meta.source': { storage: 'column', kind: 'text', sql: "s.meta->>'source'" },
+  'meta.timeLimit': { storage: 'column', kind: 'text', sql: "s.meta->>'timeLimit'" },
 } as const satisfies Record<Exclude<QueryField, `values.${string}`>, SubmissionQueryField>
 
 function queryKind(type: ExprType): QueryKind {

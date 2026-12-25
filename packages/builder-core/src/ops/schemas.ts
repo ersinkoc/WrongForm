@@ -21,7 +21,7 @@ export const nodePathSchema = v.union([
   v.tuple([v.literal('blockRef'), v.literal('detached')]),
 ])
 export const pagePathSchema = v.union([
-  v.tuple([v.enum(['title', 'description', 'visible', 'next', 'shuffle', 'pinned'])]),
+  v.tuple([v.enum(['title', 'description', 'visible', 'next', 'shuffle', 'pinned', 'timeLimitSeconds'])]),
   v.tuple([localizedPageField, localeSchema]),
 ])
 export const formPathSchema = v.tuple([v.enum(['settings', 'print', 'submit'])], segment)

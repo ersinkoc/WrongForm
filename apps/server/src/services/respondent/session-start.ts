@@ -6,6 +6,7 @@ import type { AccessLinkLocation, AccessLinkResolution } from '../links/access-l
 import { encodeLinkPrefill } from '../links/link-records.js'
 import { selectRuntimeLocale } from '../links/runtime-locale.js'
 import { prepareRespondentValues } from './link-context.js'
+import type { PageClock } from './time-limits.js'
 
 const dayMs = 86_400_000
 const lastIsoTime = Date.parse('9999-12-31T23:59:59.999Z')
@@ -23,6 +24,7 @@ export interface PreparedRespondent {
     readonly initialValues: OpenLink['link']['prefill']
     readonly lockedKeys: readonly string[]
     readonly linkContext: RespondentLinkContext
+    readonly pageClock?: PageClock
   }
 }
 

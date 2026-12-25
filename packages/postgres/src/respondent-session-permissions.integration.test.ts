@@ -1,7 +1,7 @@
 import { v } from '@oxog/vld'
 import { choicePropsSchema, createIdentitySessions, createRateLimiter, createWrongformKernel, emptySchema, newId, runCoreMigrations,
   systemRolePermissions } from '@wrongform/kernel'
-import { createHttpApp, createRespondentDatasetRoute, createRespondentDataSourceRoute, createRespondentDraftRoute,
+import { createHttpApp, createRespondentClockRoute, createRespondentDatasetRoute, createRespondentDataSourceRoute, createRespondentDraftRoute,
   createRespondentLocaleRoute, createRespondentReadRoute, createRespondentRemoteValidatorRoute, createRespondentStartRoute,
   createRespondentSubmitRoute, createSessionAuthenticator, sessionCookies } from '@wrongform/server'
 import { expect, test } from 'vitest'
@@ -25,6 +25,7 @@ function requests(sessionId: string, pageId: string, answer: string) {
     read: { path: base },
     locale: { path: base + '/locale', method: 'PATCH', body: { locale: 'tr' } },
     draft: { path: base + '/draft', method: 'PUT', body: { pageId, values } },
+    clock: { path: base + '/clock', method: 'POST', body: { pageId } },
     validator: { path: base + '/remote-validate', method: 'POST', body: { validatorId, path: ['answer'], params: { candidate: answer } } },
     options: { path: base + `/data-sources/${plugin}/${sourceName}`, method: 'POST', body: { path: ['location'], params: {} } },
     dataset: { path: base + '/data-sources/core/dataset', method: 'POST', body: { path: ['office'], q: '', values: {} } },
@@ -75,7 +76,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('keeps form reads, vali
         security: { requests: kernel.requests, authenticate: createSessionAuthenticator({ sessions: identity, resolvePermissions }) },
         rateLimiter: createRateLimiter(database, { secret: masterKey }),
         routes: [createRespondentStartRoute(runtime), createRespondentReadRoute(runtime), createRespondentLocaleRoute(runtime),
-          createRespondentDraftRoute({ database, requests: kernel.requests }), createRespondentRemoteValidatorRoute(runtime),
+          createRespondentDraftRoute({ database, requests: kernel.requests }), createRespondentClockRoute({ database, requests: kernel.requests }), createRespondentRemoteValidatorRoute(runtime),
           createRespondentDatasetRoute(runtime), createRespondentDataSourceRoute(runtime),
           createRespondentSubmitRoute({ ...runtime, masterKey, publicUrl, guard: () => 'allow' })],
       })
@@ -171,6 +172,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('keeps form reads, vali
         expect(await (await send(local.read, 200, respondent.proof)).json()).toMatchObject({
           session: { id: respondent.id, locale: 'tr' }, draft: { pageId, values: { answer: label } },
         })
+        expect(await (await send(local.clock, 200, respondent.proof)).json()).toEqual({ formMs: null, pageMs: null })
         const other = await send({ path: `/sessions/${sibling.id}` }, 200, sibling.proof)
         const untouched: unknown = await other.json()
         expect(untouched).toMatchObject({ session: { id: sibling.id, locale: 'en' } })

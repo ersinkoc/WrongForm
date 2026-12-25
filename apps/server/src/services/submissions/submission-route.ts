@@ -175,7 +175,7 @@ export function createRespondentSubmitRoute({ database, kernel, masterKey, publi
       const current = await publishedValidationScope(tx, respondent, kernel, authority)
       if (current.stamp !== prepared.stamp) throw new WfError('conflict.submission_stale', 'The form session changed while validating')
       const stored = await replayCreation(tx, scope, key, replayInput, replayReceiptSchema, async () => {
-        const saved = await write(tx, respondent, { values: result.values, elapsedMs: result.elapsedMs, now: commitTime, ...(device && { device }) }, authority)
+        const saved = await write(tx, respondent, { values: result.values, elapsedMs: result.elapsedMs, now: commitTime, timing: result.timing, ...(device && { device }) }, authority)
         if (consumePayment && !(await consumePayment(tx, saved.id))) return paymentRequired()
         const confirmation = await resolveSubmissionConfirmation({ respondent, registries: kernel.registries,
           enabled: current.enabled, timezone: current.timezone, saved, redirectOrigins: () => redirectOrigins(authority), values: result.values,

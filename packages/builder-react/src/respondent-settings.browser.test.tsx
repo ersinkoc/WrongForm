@@ -95,3 +95,41 @@ test('changes analytics for the next published version through form settings', a
     expect(operations).toEqual([{ kind: 'form.set', path: ['settings', 'analytics'], value: { enabled: true } }])
   } finally { root.unmount(); host.remove() }
 })
+
+test('sets and removes the time settings of the form', async () => {
+  const host = document.createElement('main')
+  document.body.append(host)
+  const root = createRoot(host)
+  let operations: readonly Op[] | undefined
+  const render = (draft: FormSchema) => flushSync(() => root.render(<FormSettings schema={draft} latestSchema={() => draft} scope={undefined}
+    checkPrintLabel={() => true} locale="en" label={() => ''} t={key => key} save={ops => { operations = ops }} />))
+  render(schema)
+  try {
+    const settings = page.getByRole('button', { name: 'builder.formSettings' })
+    const save = page.getByRole('button', { name: 'builder.responseSave' })
+    const limit = page.getByRole('spinbutton', { name: 'builder.time.limit' })
+    const action = page.getByRole('combobox', { name: 'builder.time.onTimeout' })
+    const warnings = page.getByRole('textbox', { name: 'builder.time.warnAt' })
+    await settings.click()
+    await expect.element(action).not.toBeInTheDocument()
+    await expect.element(warnings).toHaveValue('60, 30')
+    await limit.fill('600')
+    await action.click()
+    await page.getByRole('option', { name: 'builder.time.onTimeout.block' }).click()
+    await warnings.fill('soon')
+    await expect.element(page.getByText('builder.time.warnAtInvalid')).toBeVisible()
+    await expect.element(save).toBeDisabled()
+    await warnings.fill('120, 10')
+    await page.getByRole('switch', { name: 'builder.time.track' }).click()
+    await save.click()
+    const timing = { limitSeconds: 600, onTimeout: 'block', warnAt: [120, 10], trackQuestions: true } as const
+    expect(operations).toEqual([{ kind: 'form.set', path: ['settings', 'timing'], value: timing }])
+    render({ ...schema, settings: { ...schema.settings, timing: { ...timing, warnAt: [...timing.warnAt] } } })
+    await settings.click()
+    await limit.fill('')
+    await warnings.fill('60, 30')
+    await page.getByRole('switch', { name: 'builder.time.track' }).click()
+    await save.click()
+    expect(operations).toEqual([{ kind: 'form.unset', path: ['settings', 'timing'] }])
+  } finally { root.unmount(); host.remove() }
+})

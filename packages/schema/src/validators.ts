@@ -1,4 +1,5 @@
 import { v } from '@oxog/vld'
+import { timeLimitSecondsSchema, timingSettingsSchema } from './time-limits.js'
 
 export const tenantScriptIdSchema = v.string().regex(/^tsc_[0-9A-HJKMNP-TV-Z]{26}$/u)
 
@@ -84,6 +85,7 @@ export const formSettingsSchema = v.strictObject({
   }),
   antiAbuse: v.strictObject({ pow: v.enum(['off', 'low', 'high']), honeypot: v.boolean(), minFillSeconds: nonnegativeInt }),
   shufflePages: v.boolean().exactOptional(),
+  timing: timingSettingsSchema.exactOptional(),
   statuses: v.array(submissionStatusDefSchema),
   retention: v.strictObject({ afterDays: positiveInt.max(Number.MAX_SAFE_INTEGER), action: v.enum(['anonymize', 'delete']) }).optional(),
   themeId: v.string().optional(),
@@ -138,6 +140,7 @@ export const pageSchema = v.strictObject({
   visible: exprSchema.optional(),
   next: v.array(navRuleSchema).optional(),
   shuffle: v.boolean().exactOptional(),
+  timeLimitSeconds: timeLimitSecondsSchema.exactOptional(),
   pinned: v.boolean().exactOptional(),
 })
 

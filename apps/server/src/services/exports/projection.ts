@@ -13,6 +13,7 @@ type Summary = Pick<PublicSummary, 'id' | 'number'> & { readonly [Key in keyof O
   readonly createdAt?: string | Date | undefined
   readonly updatedAt?: string | Date | undefined
   readonly meta?: Partial<PublicSummary['meta']> | undefined
+  readonly questionMs?: Readonly<Record<string, number>> | null | undefined
 }
 type Cell = ExportRow[string]
 type Definition = ReturnType<typeof enabledFields>[number]
@@ -52,6 +53,7 @@ export interface ExportRepeat {
 interface ProjectionSource {
   readonly fields: PublicationFields
   readonly repeats?: ReadonlyMap<RepeatNode['id'], ExportRepeat>
+  readonly tracksTime?: boolean
 }
 
 export interface ExportPublication extends ProjectionSource {
@@ -88,6 +90,7 @@ const metadataGroups = [
   metadata('meta.country', { en: 'Country', tr: 'Ülke' }, row => row.meta?.country),
   metadata('meta.device', { en: 'Device', tr: 'Cihaz' }, row => row.meta?.device),
   metadata('meta.source', { en: 'Source', tr: 'Kaynak' }, row => row.meta?.source),
+  metadata('meta.timeLimit', { en: 'Time limit', tr: 'Süre sınırı' }, row => row.meta?.timeLimit),
 ] as const
 export const defaultExportMetadata = ['number', 'status', 'createdAt'] as const
 
@@ -135,14 +138,23 @@ export function compileExportPublication(schema: FormSchema, definitions: readon
   }
   const main = new Map<FieldNode['id'], PublicationField>()
   scope(schema.pages.flatMap(page => page.children), [], main)
-  return { fields: main, repeats }
+  return { fields: main, repeats, ...(schema.settings.timing?.trackQuestions && { tracksTime: true }) }
 }
 
-function fieldGroup(field: PublicationField): ColumnGroup {
+function secondsLabel(label: ExportColumn['label']): ExportColumn['label'] {
+  return Object.fromEntries(Object.entries(label).map(([locale, text]) => [locale, `${text} · ${locale.split('-')[0] === 'tr' ? 'Süre (sn)' : 'Time (s)'}`]))
+}
+
+function fieldGroup(field: PublicationField, tracksTime = false): ColumnGroup {
   const suffixes = [...field.indices.keys()]
+  const timeKey = `values.${field.node.key}.$seconds`
   return {
-    columns: field.columns,
-    write(output, { values }, publication) {
+    columns: tracksTime ? [...field.columns, { key: timeKey, label: secondsLabel(field.node.label ?? { en: field.node.key }) }] : field.columns,
+    write(output, { values, summary }, publication) {
+      if (tracksTime) {
+        const ms = summary.questionMs?.[field.node.id]
+        output[timeKey] = ms === undefined ? null : Math.round(ms / 100) / 10
+      }
       const original = publication.fields.get(field.node.id)
       const compatible = original?.node.type === field.node.type ? original : undefined
       const key = compatible?.node.key
@@ -171,7 +183,7 @@ function repeatCountGroup(repeat: ExportRepeat): readonly [string, ColumnGroup] 
 }
 
 export function createExportProjection(publication: ProjectionSource, selected?: readonly QueryField[]): Projection {
-  const fields = [...publication.fields.values()].map(field => [`values.${field.node.key}`, fieldGroup(field)] as const)
+  const fields = [...publication.fields.values()].map(field => [`values.${field.node.key}`, fieldGroup(field, publication.tracksTime)] as const)
   const repeats = [...(publication.repeats?.values() ?? [])].filter(repeat => repeat.path.length === 1).map(repeatCountGroup)
   const available = new Map<string, ColumnGroup>([...metadataGroups, ...fields, ...repeats])
   const keys = selected ?? [...defaultExportMetadata, ...fields.map(([key]) => key)]

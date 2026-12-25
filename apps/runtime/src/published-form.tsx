@@ -1,13 +1,13 @@
-import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { v } from '@oxog/vld'
 import type { PluginSetup, RuntimeContext } from '@wrongform/plugin-sdk/client'
-import { createPublishedRendererEngine, createRuntimeRegistry, DataSourceOptions, FormMediaView, FormView, shuffleForm } from '@wrongform/renderer'
+import { createPublishedRendererEngine, createRuntimeRegistry, DataSourceOptions, FormMediaView, FormView, pageTimeLimits, shuffleForm } from '@wrongform/renderer'
 import type { FormViewProps, LoadFieldOptions } from '@wrongform/renderer'
 import { createRespondentClient } from '@wrongform/sdk/respondent'
 import { Button, LocalImagePreview } from '@wrongform/ui'
 import type { FormSchema, RespondentBootstrap, RespondentVerification } from '@wrongform/sdk'
-import { useRespondentAnalytics } from './analytics.js'
+import { privacyRestricted, useRespondentAnalytics } from './analytics.js'
 import { captureDraft } from './draft-snapshot.js'
 import { DraftStatusBar } from './draft-runtime.js'
 import type { DraftSession } from './draft-runtime.js'
@@ -21,11 +21,13 @@ import { PaymentCheckout } from './payment-checkout.js'
 import { SubmissionReceipt } from './submission-receipt.js'
 import { RemoteFieldValidation } from './remote-field-validation.js'
 import type { LoadRemoteField } from './remote-field-validation.js'
+import { createQuestionTimer, TimeLeft, useTimeLimits } from './time-limits.js'
 import { Wizard } from './wizard.js'
 
 const importMap = v.object({ imports: v.record(v.string()), integrity: v.record(v.string()) })
 const themeMediaSchema = v.strictObject({ logoFileId: v.string().exactOptional(), backgroundFileId: v.string().exactOptional() })
 const runtimeModule = v.object({ default: v.custom<PluginSetup<RuntimeContext>>(value => typeof value === 'function') })
+type PageId = FormSchema['pages'][number]['id']
 function lockedSchema(schema: FormSchema, keys: readonly string[]): FormSchema {
   const locked = new Set(keys)
   if (locked.size === 0) return schema
@@ -85,7 +87,11 @@ function createPublishedForm(bootstrap: RespondentBootstrap, registry: Published
     return source !== null && typeof source === 'object' && 'kind' in source && (source.kind === 'dataSource' || source.kind === 'dataset')
   })
   const initialPage = schema.pages.find(page => page.id === bootstrap.draft?.pageId)?.id
-  const { engine, hasUnavailableFields } = createPublishedRendererEngine(schema, { ...engineRegistry, remoteValidators }, {
+  const { wizard } = schema.settings
+  // The time limit must be able to leave a page with missing answers. The wizard checks the page itself on "next".
+  const engineSchema = wizard && pageTimeLimits(schema).size > 0
+    ? { ...schema, settings: { ...schema.settings, wizard: { ...wizard, validateOnNext: false } } } : schema
+  const { engine, hasUnavailableFields } = createPublishedRendererEngine(engineSchema, { ...engineRegistry, remoteValidators }, {
     now: nowAnchor, timezone, locale, form: { id: bootstrap.form.id, version: bootstrap.form.version, locale, title: bootstrap.form.title },
     link: { ...bootstrap.linkContext, device: bootstrap.linkContext.device ?? null }, session: { id, verified: { email: bootstrap.verified.email ?? null, phone: bootstrap.verified.phone ?? null } },
   }, bootstrap.draft?.values ?? bootstrap.initialValues, initialPage)
@@ -139,13 +145,34 @@ export function PublishedFields({ form, title, languageControl, session, onVerif
   readonly onVerified: (result: RespondentVerification) => void
 }) {
   const analytics = useRespondentAnalytics(form, session)
-  const submission = useFormSubmission(form, session, analytics?.submit)
+  const { timing } = form.schema.settings
+  const questionTimer = useMemo(() => timing?.trackQuestions && !privacyRestricted() ? createQuestionTimer(form.schema) : undefined, [form.schema, timing])
+  const [page, setPage] = useState<PageId>()
+  const [finished, setFinished] = useState(false)
+  const time = useTimeLimits(form, session, page, !finished)
+  const onTimeout = timing?.onTimeout ?? 'submit'
+  const submitNow = time.formExpired && onTimeout === 'submit'
+  const submission = useFormSubmission(form, session, { accepted: analytics?.submit, prepare: time.flush, questionMs: questionTimer?.read, timeUp: submitNow })
   const panel = useRef<HTMLDivElement>(null)
   const [focus, setFocus] = useState(0)
   useLayoutEffect(() => { if (focus > 0) focusFirstInvalid(panel.current) }, [focus])
   const pending = submission.state.kind === 'pending'
   const unconfirmedPayment = submission.state.kind === 'failed' && submission.state.message === 'payment.unconfirmed'
   const accepted = submission.state.kind === 'accepted' ? submission.state.receipt : undefined
+  if (accepted && !finished) setFinished(true)
+  const selectAnalyticsPage = analytics?.selectPage
+  const openPage = useCallback((opened: PageId | undefined) => {
+    setPage(opened)
+    selectAnalyticsPage?.(opened)
+    questionTimer?.openPage(opened)
+  }, [selectAnalyticsPage, questionTimer])
+  useEffect(() => {
+    if (!questionTimer) return
+    const change = () => questionTimer.visibility(document.visibilityState === 'visible')
+    document.addEventListener('visibilitychange', change)
+    return () => document.removeEventListener('visibilitychange', change)
+  }, [questionTimer])
+  const blocked = time.formExpired && onTimeout === 'block' && !pending
   useEmbeddedFormEvents(form.engine, accepted)
   const label = form.schema.submit.buttonLabel && form.engine.interpolate(form.schema.submit.buttonLabel).trim()
   const submitLabel = pending ? form.t('submit.sending') : submission.correctingPayment ? form.t('payment.send')
@@ -155,6 +182,9 @@ export function PublishedFields({ form, title, languageControl, session, onVerif
   function sendSinglePage() {
     void submission.send().then(path => { if (path) setFocus(previous => previous + 1) })
   }
+  const single = form.schema.settings.mode !== 'wizard'
+  const autoSend = useEffectEvent(() => { if (!pending && !checkout) sendSinglePage() })
+  useEffect(() => { if (submitNow && single) autoSend() }, [submitNow, single])
   const checkout = submission.checkout
   const renderCheckout = checkout && ((send: () => void) => <PaymentCheckout checkout={checkout}
     locale={form.locale} t={form.t} pending={pending} unconfirmed={unconfirmedPayment}
@@ -180,7 +210,10 @@ export function PublishedFields({ form, title, languageControl, session, onVerif
   const dataSource: FormViewProps['dataSource'] = (id, params, path) => respondent.readOptions(session.id, session.token, id, path, params)
   const view: Omit<FormViewProps, 'mode'> = {
     schema: form.schema, engine: form.engine, locale: form.locale, registry: form.fieldRegistry, t: form.t, uploads: attachments.uploads, uploadsForField: attachments.forField, dataSource, loadMedia, searchDatasetOptions,
-    ...(analytics && !analytics.restricted && { observeFieldFocus: analytics.observeFocus }),
+    ...((questionTimer || (analytics && !analytics.restricted)) && { observeFieldFocus(change) {
+      questionTimer?.observe(change)
+      if (analytics && !analytics.restricted) analytics.observeFocus(change)
+    } }),
     ...(submission.state.kind === 'issues' && { submissionIssues: submission.state.issues }),
     ...(!form.hasUnavailableFields && (form.remoteValidators.size > 0 || form.hasOptionSources || verification) && { renderFieldEnd({ node, value, path, inputId }) {
       const email = path.length === 1 && verification?.email?.nodeKey === node.key
@@ -214,7 +247,10 @@ export function PublishedFields({ form, title, languageControl, session, onVerif
       id={media.logoFileId} load={loadMedia} t={form.t} edit={false} quiet>
       {blob => <div data-wf-theme-image="logo"><LocalImagePreview blob={blob} className="h-auto max-h-16 w-auto max-w-full object-contain" /></div>}
     </FormMediaView>}
-    {accepted ? <SubmissionReceipt receipt={accepted} session={session} t={form.t} /> : <>
+    {accepted ? <SubmissionReceipt receipt={accepted} session={session} t={form.t} /> : blocked ? <p role="alert"
+      className="m-0 rounded-xl border border-(--wf-color-border) bg-(--wf-color-surface) p-4">{form.t('time.expired.block')}</p> : <>
+      <TimeLeft schema={form.schema} page={page} formLeft={time.formLeft} pageLeft={time.pageLeft} t={form.t} />
+      {time.formExpired && !pending && <p role="alert" className="m-0 text-sm font-medium text-(--wf-color-danger)">{form.t(`time.expired.${onTimeout}`)}</p>}
       {form.schema.settings.antiAbuse.honeypot && <input ref={submission.honeypot} name="website" type="text" tabIndex={-1}
         aria-hidden="true" autoComplete="off" className="pointer-events-none absolute size-px overflow-hidden opacity-0" />}
       {form.hasUnavailableFields && <p role="status" className="m-0 rounded-xl border border-(--wf-color-border) bg-(--wf-color-surface) p-4 text-sm">
@@ -231,7 +267,8 @@ export function PublishedFields({ form, title, languageControl, session, onVerif
       {form.schema.settings.saveAndResume.enabled && !form.hasUnavailableFields && !submission.checkout && <DraftStatusBar form={form} session={session} />}
       {form.schema.settings.mode === 'wizard' ? <Wizard view={view} hasUnavailableFields={form.hasUnavailableFields}
         pending={pending} submitLabel={submitLabel} onSubmit={submission.send}
-        {...(renderCheckout && { renderCheckout })} {...(analytics && { onPageChange: analytics.selectPage })} /> : <>
+        expiredPage={time.expiredPage} submitNow={submitNow}
+        {...(renderCheckout && { renderCheckout })} onPageChange={openPage} /> : <>
         <div hidden={checkout !== undefined}>
           <div aria-busy={pending} className="grid min-w-0 gap-5 rounded-[var(--wf-tenant-radius,1rem)] border border-(--wf-color-border) bg-(--wf-color-surface) p-4 shadow-sm sm:gap-6 sm:p-7">
             <div ref={panel} tabIndex={-1} inert={pending}><FormView mode="fill" {...view} /></div>

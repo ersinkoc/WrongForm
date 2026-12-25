@@ -43,12 +43,20 @@ function failureMessage(error: unknown): string {
   if (error.status === 429) return 'submit.rateLimited'
   if (error.code === 'validation.submission_identity') return 'submit.verifyContact'
   if (error.code === 'conflict.submission_identity') return 'submit.duplicate'
+  if (error.code === 'conflict.time_limit') return 'time.expired.block'
   if (error.code === 'conflict.submission_limit') return 'submit.closed'
   if (error.code === 'quota.submissions') return 'submit.monthlyLimit'
   return 'submit.failed'
 }
 
-export function useFormSubmission(form: PublishedForm, { id, token }: DraftSession, recordAccepted?: () => void) {
+export function useFormSubmission(form: PublishedForm, { id, token }: DraftSession, hooks: {
+  readonly accepted?: (() => void) | undefined
+  /** Lets the server see the last page change before it checks the time limits. */
+  readonly prepare?: (() => Promise<void>) | undefined
+  readonly questionMs?: (() => Record<string, number>) | undefined
+  /** The time is up, so pages that were never opened do not hold back the response. The server checks their required questions. */
+  readonly timeUp?: boolean
+} = {}) {
   const [state, setState] = useState<SubmissionState>({ kind: 'ready' })
   const [reservation, setReservation] = useState<{ readonly sessionId: string; readonly checkout: Checkout; readonly correcting: boolean }>()
   const currentReservation = reservation?.sessionId === id ? reservation : undefined
@@ -113,12 +121,13 @@ export function useFormSubmission(form: PublishedForm, { id, token }: DraftSessi
   async function send(): Promise<ValuePath | undefined> {
     if (controller.current || state.kind === 'accepted' || form.hasUnavailableFields) return
     const checked = engine.collectSubmission()
-    if (!checked.success) return reportIssues(checked.error)
+    if (!checked.success && !(hooks.timeUp && checked.error.every(issue => issue.code === 'core.page_unvisited'))) return reportIssues(checked.error)
 
     const active = new AbortController()
     controller.current = active
     setState({ kind: 'pending' })
     try {
+      await hooks.prepare?.()
       const current = {
         values: captureDraft(engine).values,
         visitedPages: engine.getNavigation().history,
@@ -129,13 +138,14 @@ export function useFormSubmission(form: PublishedForm, { id, token }: DraftSessi
       const attempt = previous.current?.fingerprint === fingerprint ? previous.current : {
         fingerprint, key: attemptKey(), input: {
           ...current, clientDurationMs: Math.max(0, Date.now() - Date.parse(form.bootstrap.session.nowAnchor)),
+          ...(hooks.questionMs && { questionMs: hooks.questionMs() }),
         },
       }
       previous.current = attempt
       if (pendingCheckout?.attempt === attempt) return await prepareCheckout(attempt, active)
       const receipt = await client.submit(id, token, attempt.input, attempt.key, active.signal)
       if (!active.signal.aborted) {
-        recordAccepted?.()
+        hooks.accepted?.()
         setState({ kind: 'accepted', receipt })
       }
     } catch (error) {

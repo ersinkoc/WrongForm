@@ -6,7 +6,7 @@ const maxConditions = 128
 const maxOperands = 200
 const builtInField = v.enum([
   'number', 'status', 'createdAt', 'updatedAt', 'assignee', 'tags', 'respondentEmail', 'version',
-  'meta.locale', 'meta.country', 'meta.device', 'meta.source',
+  'meta.locale', 'meta.country', 'meta.device', 'meta.source', 'meta.timeLimit',
 ])
 
 type ValueField = `values.${string}`

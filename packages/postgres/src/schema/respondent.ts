@@ -41,6 +41,7 @@ export const respondentSessions = core.table('respondent_sessions', {
   resumeExpiresAt: timestamptz('resume_expires_at'),
   resumeRecipientCiphertext: bytea('resume_recipient_ciphertext'),
   resumeKeyVersion: integer('resume_key_version'),
+  pageClock: jsonObject('page_clock').notNull().default({}),
 }, table => [
   check('respondent_sessions_id_check', sql`${table.id} ~ '^rs_[0-9A-HJKMNP-TV-Z]{26}$'`),
   check('respondent_sessions_token_hash_check', sql`${table.tokenHash} ~ '^[0-9a-f]{64}$'`),
@@ -58,6 +59,7 @@ export const respondentSessions = core.table('respondent_sessions', {
   check('respondent_sessions_link_context_check', sql`jsonb_typeof(${table.linkContext}) = 'object'
     AND jsonb_typeof(${table.linkContext}->'prefill') IS NOT DISTINCT FROM 'object'
     AND jsonb_typeof(${table.linkContext}->'url') IS NOT DISTINCT FROM 'object'`),
+  check('respondent_sessions_page_clock_check', sql`jsonb_typeof(${table.pageClock}) = 'object'`),
   check('respondent_sessions_times_check', sql`${table.lastSeenAt} >= ${table.startedAt} AND ${table.expiresAt} > ${table.startedAt}`),
   unique('respondent_sessions_token_hash_key').on(table.tokenHash),
   unique('respondent_sessions_resume_token_hash_key').on(table.resumeTokenHash),

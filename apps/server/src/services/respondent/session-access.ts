@@ -7,6 +7,7 @@ import { respondentBootstrapSchema, respondentLinkContextSchema, respondentSessi
 import type { RespondentVerified } from '../../api/schemas/respondent.js'
 import { respondentExpiration } from './session-start.js'
 import type { PreparedRespondent } from './session-start.js'
+import { pageClockSchema } from './time-limits.js'
 import { verifiedFieldValues } from './verification-fields.js'
 import { openVerifiedContacts, publicVerifiedContacts, storedVerifiedContacts, verifiedContactKeys } from './verified-contact.js'
 import type { ContactKeys } from './verified-contact.js'
@@ -18,6 +19,7 @@ const rowSchema = v.strictObject({
   linkId: v.string(), kind: accessLinkKindSchema, activeLink: v.boolean(), linkAtLimit: v.boolean(),
   locale: v.string(), nowAnchor: v.date(), expiresAt: v.date(), initialValues: respondentBootstrapSchema.shape.initialValues,
   lockedKeys: respondentBootstrapSchema.shape.lockedKeys, linkContext: respondentLinkContextSchema, verified: storedVerifiedContacts,
+  pageClock: pageClockSchema,
 })
 export type StoredRespondent = PreparedRespondent & {
   readonly verified: RespondentVerified
@@ -129,7 +131,7 @@ function withStoredRespondent<Result>(database: DatabasePools, { id, tenantId }:
       SELECT s.id, s.tenant_id AS "tenantId", s.form_id AS "formId", f.title, v.id AS "versionId", v.version, v.schema,
         v.plugin_lock AS "pluginLock", v.script_lock AS "scriptLock", s.link_id AS "linkId", l.kind,
         s.locale, s.now_anchor AS "nowAnchor", s.expires_at AS "expiresAt", s.initial_values AS "initialValues",
-        s.locked_keys AS "lockedKeys", s.link_context AS "linkContext", s.verified,
+        s.locked_keys AS "lockedKeys", s.link_context AS "linkContext", s.verified, s.page_clock AS "pageClock",
         (f.status = 'published' AND l.status = 'active' AND (l.opens_at IS NULL OR l.opens_at <= $4)
           AND (l.closes_at IS NULL OR l.closes_at > $4)) AS "activeLink",
         (l.max_submissions IS NOT NULL AND l.used_count >= l.max_submissions) AS "linkAtLimit"
@@ -165,7 +167,7 @@ function withStoredRespondent<Result>(database: DatabasePools, { id, tenantId }:
       link: { id: row.linkId, tenantId, kind: row.kind },
       form: { id: row.formId, title: row.title, versionId: row.versionId, version: row.version, schema: schema.data, pluginLock: row.pluginLock },
       session: { id, locale: row.locale, nowAnchor: row.nowAnchor, expiresAt, initialValues: { ...row.initialValues, ...verifiedValues },
-        linkContext: row.linkContext, lockedKeys: [...new Set([...row.lockedKeys, ...verifiedContactKeys(schema.data, row.verified)])] },
+        linkContext: row.linkContext, pageClock: row.pageClock, lockedKeys: [...new Set([...row.lockedKeys, ...verifiedContactKeys(schema.data, row.verified)])] },
       verified,
       ...(row.scriptLock && Object.keys(row.scriptLock).length > 0 && { scriptLock: row.scriptLock }),
     }, row.linkAtLimit, authority)

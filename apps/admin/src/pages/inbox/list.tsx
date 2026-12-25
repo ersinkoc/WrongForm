@@ -421,6 +421,7 @@ function ResponsePage({ id, query, workflow, paymentStatus, cursor, columns, sav
       case 'meta.country': return row.meta.country ?? '—'
       case 'meta.device': return row.meta.device ?? '—'
       case 'meta.source': return row.meta.source ?? '—'
+      case 'meta.timeLimit': return row.meta.timeLimit === 'exceeded' ? t('inbox.timeExceeded') : row.meta.timeLimit === 'met' ? t('inbox.timeMet') : '—'
       default: return row.truncatedColumns.includes(field)
         ? <Button variant="ghost" onClick={event => onOpen(row, event.currentTarget)}>{t('inbox.openValue')}</Button>
         : shortValue(row.cells[field])

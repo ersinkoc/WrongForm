@@ -6,6 +6,7 @@ import { claimAccessLinkUse } from '../links/access-link.js'
 import { createProtectedReceiptContact } from '../notify/protected-receipt-contact.js'
 import { receiptRecipient } from '../notify/receipt-recipient.js'
 import { verificationField } from '../respondent/verification-fields.js'
+import type { SubmissionTiming } from '../respondent/time-limits.js'
 import type { StoredRespondent } from '../respondent/session-access.js'
 import { enforceMonthlySubmissionLimit } from '../tenancy/tenant-usage.js'
 import { createSubmissionEditToken, createSubmissionTrackingToken } from './submission-edit-token.js'
@@ -98,8 +99,9 @@ export function createSubmissionWriter(kernel: Pick<WrongformKernel, 'events' | 
   const editTokenFor = createSubmissionEditToken(masterKey)
   const trackingTokenFor = createSubmissionTrackingToken(masterKey)
   const receiptContact = createProtectedReceiptContact(masterKey)
-  return async (tx: SqlExecutor, respondent: StoredRespondent, { values, elapsedMs, now, device }: {
+  return async (tx: SqlExecutor, respondent: StoredRespondent, { values, elapsedMs, now, device, timing }: {
     readonly values: Readonly<Record<string, unknown>>; readonly elapsedMs: number; readonly now: Date; readonly device?: 'desktop' | 'tablet' | 'mobile'
+    readonly timing?: SubmissionTiming
   }, keyAuthority = tx) => {
     const { link, form, session } = respondent
     const { tenantId } = link
@@ -130,7 +132,7 @@ export function createSubmissionWriter(kernel: Pick<WrongformKernel, 'events' | 
     const utm = Object.fromEntries(Object.entries(session.linkContext.url)
       .filter(([key]) => ['utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content', 'utm_id'].includes(key)))
     const draft = { ...original, meta: { source: 'web', locale: session.locale, durationMs: elapsedMs,
-      ...(device && { device }), ...(Object.keys(utm).length > 0 && { utm }) }, tags: [] }
+      ...(device && { device }), ...timing, ...(Object.keys(utm).length > 0 && { utm }) }, tags: [] }
     const editHours = form.schema.submit.editWindowHours ?? 0
     const editable = editHours > 0
     const editExpiry = editable ? new Date(Math.min(now.getTime() + editHours * 3_600_000, Date.parse('9999-12-31T23:59:59.999Z'))) : null

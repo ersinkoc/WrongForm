@@ -8,6 +8,7 @@ const fieldLabels = {
   number: 'inbox.number', status: 'inbox.status', createdAt: 'inbox.receivedAt', updatedAt: 'inbox.updatedAt',
   respondentEmail: 'inbox.email', assignee: 'inbox.assignee', tags: 'inbox.tags', version: 'inbox.version',
   'meta.locale': 'inbox.locale', 'meta.country': 'inbox.country', 'meta.device': 'inbox.device', 'meta.source': 'inbox.source',
+  'meta.timeLimit': 'inbox.timeLimit',
 } as const satisfies Record<string, Message>
 
 export function useFieldLabel() {

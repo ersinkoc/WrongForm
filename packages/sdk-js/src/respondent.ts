@@ -4,8 +4,8 @@ import type { RespondentAnalyticsEvent, WorkflowActionContext, WorkflowActionInp
 import type { RespondentEditContext } from '@wrongform/schema/inbox'
 import { createWrongformRequest, json, openImagePreview, revision, WrongformApiError } from './request.js'
 import type { Revision, WrongformClientOptions } from './request.js'
-import { completedRespondentValidation, recoverableRespondentPaymentIntent, respondentBootstrap, respondentOptions, respondentPaymentIntent, respondentProofChallenge, respondentSubmissionReceipt, respondentVerification, startedRespondent } from './respondent-schemas.js'
-import type { RespondentDraft, RespondentProofChallenge, RespondentSubmissionInput, VerificationChannel } from './respondent-schemas.js'
+import { completedRespondentValidation, recoverableRespondentPaymentIntent, respondentBootstrap, respondentOptions, respondentPaymentIntent, respondentProofChallenge, respondentSubmissionReceipt, respondentTimeLeft, respondentVerification, startedRespondent } from './respondent-schemas.js'
+import type { RespondentDraft, RespondentProofChallenge, RespondentSubmissionInput, RespondentTimeLeft, VerificationChannel } from './respondent-schemas.js'
 
 export { localeDirection } from '@wrongform/schema'
 export { WrongformApiError } from './request.js'
@@ -169,6 +169,9 @@ export function createRespondentClient(options: Pick<WrongformClientOptions, 'fe
         throw new WrongformApiError(response.status, 'http.invalid_response')
       }
       return response.blob()
+    },
+    readClock(id: string, token: string, pageId: string | null, signal?: AbortSignal): Promise<RespondentTimeLeft> {
+      return json(send(session(id) + '/clock', 'POST', { pageId }, signal, bearer(token)), respondentTimeLeft)
     },
     async saveDraft(id: string, token: string, draft: RespondentDraft, signal?: AbortSignal,
       { keepalive = false }: { readonly keepalive?: boolean } = {}) {

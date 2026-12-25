@@ -142,6 +142,7 @@ import { createPaymentWebhookRoute } from './services/payments/webhook-route.js'
 import { createGoogleSheetsDeliveryJob, googleSheetsDeliveryConsumer, registerGoogleSheetsDelivery, startGoogleSheetsDeliveryWorker } from './services/integrations/google-sheets-delivery.js'
 import { createGoogleSheetsDeliveryTransport, createGoogleSheetsRoutes } from './services/integrations/google-sheets.js'
 import { createPaymentRefundRefreshRoute, createPaymentRefundRoute } from './services/payments/refund-route.js'
+import { createRespondentClockRoute } from './services/respondent/session-clock-route.js'
 import { createRespondentDraftRoute } from './services/respondent/session-draft-route.js'
 import { createRespondentEditRoutes } from './services/submissions/respondent-edit.js'
 import { createRespondentSubmitRoute } from './services/submissions/submission-route.js'
@@ -827,6 +828,7 @@ export async function startConfiguredServer(options: ConfiguredServerOptions, si
             selectEvents: analytics as Parameters<typeof createRespondentAnalyticsRoute>[0]['selectEvents'],
             ...(options.tenantContent && { content: options.tenantContent }),
           })] : []),
+          createRespondentClockRoute({ database, requests: kernel.requests, ...(options.tenantContent && { content: options.tenantContent }) }),
           createRespondentDraftRoute({ database, requests: kernel.requests, draftKeys: responseKeys,
             ...(options.tenantContent && { content: options.tenantContent }) }), ...setupRoutes, createPasswordLoginRoute({ kernel, sessions }), ...createTotpRoutes(kernel),
           createTotpStatusRoute(kernel, sessions),

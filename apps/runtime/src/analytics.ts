@@ -115,7 +115,7 @@ export function createRespondentAnalytics(
   }
 }
 
-function privacyRestricted() {
+export function privacyRestricted() {
   return ('globalPrivacyControl' in navigator && navigator.globalPrivacyControl === true)
     || navigator.doNotTrack === '1' || ('doNotTrack' in window && window.doNotTrack === '1')
 }

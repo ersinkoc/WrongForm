@@ -82,7 +82,7 @@ interface BlockWrite {
   readonly fragment: BlockFragment
 }
 
-export type { RecoverableRespondentPaymentIntent, RespondentBootstrap, RespondentDraft, RespondentPaymentIntent, RespondentProofChallenge, RespondentSubmissionInput, RespondentSubmissionReceipt, RespondentVerification, VerificationChannel } from './respondent-schemas.js'
+export type { RecoverableRespondentPaymentIntent, RespondentBootstrap, RespondentDraft, RespondentPaymentIntent, RespondentProofChallenge, RespondentSubmissionInput, RespondentSubmissionReceipt, RespondentTimeLeft, RespondentVerification, VerificationChannel } from './respondent-schemas.js'
 import type { OidcProviderInput, SamlProviderInput } from './schemas.js'
 export type { AccountProfile, AuditEntry, JsonValue, LoginResult, OidcProviderInput, OidcProviderSettings, OidcRoleMapping, SamlProviderInput, SamlProviderSettings, PlatformPlan, PlatformTenant, TenantDetails, TenantPlugin, TotpEnrollment } from './schemas.js'
 export type { TenantSmtpSettings } from './schemas.js'

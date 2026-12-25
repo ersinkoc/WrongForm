@@ -6,7 +6,7 @@ export const submissionSummaryColumns = (includeRespondentEmail = true) => `
   s.number::float8 AS number, s.status, s.created_at AS "createdAt", s.updated_at AS "updatedAt",
   s.assignee_id AS "assigneeId", s.tags, ${includeRespondentEmail ? 's.respondent_email' : 'NULL::text'} AS "respondentEmail",
   jsonb_build_object('locale', s.meta->>'locale', 'country', s.meta->>'country',
-    'device', s.meta->>'device', 'source', s.meta->>'source') AS meta`
+    'device', s.meta->>'device', 'source', s.meta->>'source', 'timeLimit', s.meta->>'timeLimit') AS meta`
 
 export const submissionSummaryRow = submissionSummarySchema.extend({ createdAt: v.date(), updatedAt: v.date() })
 

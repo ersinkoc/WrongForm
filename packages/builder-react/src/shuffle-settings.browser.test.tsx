@@ -63,7 +63,7 @@ test('sets the order of a page and offers page order only with several pages', a
   const { render, close } = mount()
   const save = vi.fn<(ops: readonly Op[]) => void>()
   const [first, second] = [newBuilderPage(), newBuilderPage()]
-  const show = (pages: FormSchema['pages'], shufflePages: boolean) => render(<PageSettings page={first} pages={pages} shufflePages={shufflePages} locale="en" t={t}
+  const show = (pages: FormSchema['pages'], shufflePages: boolean) => render(<PageSettings page={first} pages={pages} shufflePages={shufflePages} wizard={false} locale="en" t={t}
     references={() => []} fields={() => []} emptyChecks={[]} save={save} saveFlow={() => null} />)
   const control = (name: string) => page.getByRole('switch', { name: `builder.pageOrder.${name}` })
   try {
@@ -80,5 +80,33 @@ test('sets the order of a page and offers page order only with several pages', a
       { kind: 'page.set', pageId: first.id, path: ['shuffle'], value: true }, { kind: 'page.set', pageId: first.id, path: ['pinned'], value: true },
       { kind: 'form.set', path: ['settings', 'shufflePages'], value: true },
     ])
+  } finally { close() }
+})
+
+test('sets and removes the time limit of a page only when pages are shown one by one', async () => {
+  const { render, close } = mount()
+  const save = vi.fn<(ops: readonly Op[]) => void>()
+  const first = newBuilderPage()
+  const show = (seconds: number | undefined, wizard: boolean) => {
+    const shown = { ...first, ...(seconds !== undefined && { timeLimitSeconds: seconds }) }
+    render(<PageSettings key={String(seconds)} page={shown} pages={[shown]} shufflePages={false} wizard={wizard} locale="en" t={t}
+      references={() => []} fields={() => []} emptyChecks={[]} save={save} saveFlow={() => null} />)
+  }
+  const limit = page.getByRole('spinbutton', { name: 'builder.time.page' })
+  const apply = page.getByRole('button', { name: 'builder.applyPageChanges' })
+  try {
+    show(undefined, false)
+    await page.getByRole('button', { name: 'builder.pageSettings' }).click()
+    await expect.element(apply).toBeVisible()
+    await expect.element(limit).not.toBeInTheDocument()
+    show(undefined, true)
+    await limit.fill('45')
+    await apply.click()
+    expect(save.mock.lastCall?.[0]).toEqual([{ kind: 'page.set', pageId: first.id, path: ['timeLimitSeconds'], value: 45 }])
+    show(45, false)
+    await page.getByRole('button', { name: 'builder.pageSettings' }).click()
+    await limit.fill('')
+    await apply.click()
+    expect(save.mock.lastCall?.[0]).toEqual([{ kind: 'page.unset', pageId: first.id, path: ['timeLimitSeconds'] }])
   } finally { close() }
 })

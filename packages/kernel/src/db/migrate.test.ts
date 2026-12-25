@@ -277,6 +277,7 @@ const coreFiles = [
   '0209_magic_login_return_to.sql',
   '0210_document_signing_failure_code.sql',
   '0211_document_preview_jobs.sql',
+  '0212_respondent_page_clock.sql',
 ]
 
 test('uses the installed core baseline and records exact file checksums', async () => {

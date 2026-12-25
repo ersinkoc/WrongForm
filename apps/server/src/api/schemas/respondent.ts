@@ -1,6 +1,6 @@
 import { v } from '@oxog/vld'
 import type { ExprValue } from '@wrongform/engine'
-import { dataKeySchema, formSchema, localeSchema, nodeTypeSchema, opaqueTokenSchema, optionSchema, pageIdSchema, pluginIdSchema } from '@wrongform/kernel'
+import { dataKeySchema, formSchema, localeSchema, nodeIdSchema, nodeTypeSchema, opaqueTokenSchema, optionSchema, pageIdSchema, pluginIdSchema } from '@wrongform/kernel'
 import { accessLinkLocatorSchema, validLinkText } from './access-links.js'
 import { formIdSchema } from './forms.js'
 import { runtimeScriptSourceSchema } from './tenant-scripts.js'
@@ -10,6 +10,9 @@ export const respondentSessionIdSchema = v.string().regex(/^rs_[0-9A-HJKMNP-TV-Z
 const initialValues = v.record(v.json<unknown>())
 export const respondentLocaleSchema = v.strictObject({ locale: localeSchema.max(255) })
 export const respondentDraftSchema = v.strictObject({ values: initialValues, pageId: pageIdSchema.nullable() })
+export const respondentClockSchema = v.strictObject({ pageId: pageIdSchema.nullable() })
+const remainingMs = v.number().int().nonnegative().nullable()
+export const respondentTimeLeftSchema = v.strictObject({ formMs: remainingMs, pageMs: remainingMs })
 export const respondentVerifiedSchema = v.object({ email: v.string().exactOptional(), phone: v.string().exactOptional() })
 export type RespondentDraft = v.infer<typeof respondentDraftSchema>
 export type RespondentVerified = v.infer<typeof respondentVerifiedSchema>
@@ -92,6 +95,7 @@ export const respondentSubmissionSchema = v.strictObject({
   honeypot: v.string().exactOptional(),
   paymentIntentId: respondentPaymentIntentIdSchema.exactOptional(),
   clientDurationMs: v.number().int().min(0).max(Number.MAX_SAFE_INTEGER),
+  questionMs: v.record(nodeIdSchema, v.number().int().min(0).max(Number.MAX_SAFE_INTEGER)).exactOptional(),
 })
 export type RespondentSubmission = v.infer<typeof respondentSubmissionSchema>
 

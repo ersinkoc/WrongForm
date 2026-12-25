@@ -648,7 +648,7 @@ export const authorizationCases = [
     file: 'packages/postgres/src/respondent-session-permissions.integration.test.ts',
     title: 'keeps form reads, validation and submissions inside the issuing respondent session',
     scenario: 'Two published organizations share a form slug. Bootstrap and each session proof bind the publication, locale, draft, private options, remote validation, and response. Management sessions and other respondents cannot act on it.',
-    operations: ['startRespondentSession', 'readRespondentSession', 'setRespondentLocale', 'saveRespondentDraft',
+    operations: ['startRespondentSession', 'readRespondentSession', 'setRespondentLocale', 'saveRespondentDraft', 'readRespondentClock',
       'validateRespondentField', 'readRespondentOptions', 'readRespondentDatasetOptions', 'submitRespondentForm'],
   },
   {

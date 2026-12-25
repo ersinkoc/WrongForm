@@ -7,6 +7,7 @@ import type { RespondentSubmission } from '../../api/schemas/respondent.js'
 import type { DatasetRevision } from '../datasets/respondent-options.js'
 import { unavailableContribution } from '../respondent/published-contributions.js'
 import type { StoredRespondent } from '../respondent/session-access.js'
+import { submissionTiming } from '../respondent/time-limits.js'
 import { publishedTenantContributions } from '../scripts/published-functions.js'
 import { createSubmissionContributionResolver } from './submission-contributions.js'
 import { createSubmissionEngine } from './submission-engine.js'
@@ -67,7 +68,9 @@ export function createSubmissionValidation(kernel: ValidationKernel, guard?: For
       if (decision === 'reject') return { kind: 'discarded' } as const
       if (decision !== 'allow') return unavailableContribution()
     }
-    return validate(input.values, respondent, timezone, enabled, signal, datasetRevisions, { kind: 'respondent', id: session.id })
+    const startedAt = session.nowAnchor.getTime()
+    const timing = submissionTiming(form.schema, { startedAt, pageClock: session.pageClock, initialValues: session.initialValues }, startedAt + elapsedMs, input)
+    return { ...await validate(input.values, respondent, timezone, enabled, signal, datasetRevisions, { kind: 'respondent', id: session.id }), timing }
   }
 }
 

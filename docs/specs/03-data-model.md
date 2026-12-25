@@ -382,6 +382,7 @@ core.respondent_sessions (
   link_context jsonb NOT NULL DEFAULT '{"prefill":{},"url":{}}',
   resume_token_hash text UNIQUE, -- ten-minute authorization, see migration 0187
   verified jsonb NOT NULL DEFAULT '{}',
+  page_clock jsonb NOT NULL DEFAULT '{}', -- {page, since, spent}, yalnız sayfa süresi sınırlıysa
   verification_failures int NOT NULL DEFAULT 0 CHECK (verification_failures BETWEEN 0 AND 5),
   ip_hash text, ua_hash text, locale text NOT NULL, expires_at timestamptz NOT NULL,
   started_at timestamptz NOT NULL DEFAULT now(), last_seen_at timestamptz NOT NULL DEFAULT now(),
@@ -414,7 +415,7 @@ core.submissions (
   values jsonb NOT NULL, encrypted_values bytea, key_version int,
   receipt_recipient bytea, receipt_recipient_key_version int, -- hassas makbuz adresi
   protected_email_hashes text[] NOT NULL, -- korumalı e-posta alanlarının kuruluş kapsamlı HMAC özeti
-  meta jsonb NOT NULL,                 -- {locale, durationMs, country, device, utm, source:'web'|'api'|'import'}
+  meta jsonb NOT NULL,                 -- {locale, durationMs, country, device, utm, source:'web'|'api'|'import', timeLimit?:'met'|'exceeded', questionMs?}
   respondent_email citext, tags text[] NOT NULL DEFAULT '{}', assignee_id text,
   edit_token_hash text, edit_token_expires_at timestamptz,
   created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now(),

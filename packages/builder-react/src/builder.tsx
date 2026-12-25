@@ -701,7 +701,7 @@ export function Builder({ title, backHref, draft, transport, registry, engineReg
             <section className={styles.canvas} aria-label={t('builder.canvas')} ref={canvasRef}>
               <div className={styles.canvasTop}>
                 <PageStrip {...pageStrip} sortable={edit && schema.pages.length > 1} actions={edit && <>
-                  {page && <PageSettings key={page.id} page={page} pages={schema.pages} shufflePages={schema.settings.shufflePages === true} locale={localeOfForm} save={save} t={t}
+                  {page && <PageSettings key={page.id} page={page} pages={schema.pages} shufflePages={schema.settings.shufflePages === true} wizard={schema.settings.mode === 'wizard'} locale={localeOfForm} save={save} t={t}
                     references={() => ruleReferences(store.getSnapshot().schema, undefined, engineRegistry)}
                     fields={() => ruleFields(store.getSnapshot().schema, undefined, engineRegistry) ?? []}
                     emptyChecks={emptyChecks}

@@ -188,6 +188,7 @@ export { createRespondentDatasetRoute } from './services/respondent/session-data
 export { startAnalyticsRollupWorker } from './services/respondent/analytics-rollup.js'
 export { startAnalyticsPartitionWorker } from './services/respondent/analytics-partitions.js'
 export { createRespondentAnalyticsRoute } from './services/respondent/session-analytics-route.js'
+export { createRespondentClockRoute } from './services/respondent/session-clock-route.js'
 export { createRespondentDraftRoute } from './services/respondent/session-draft-route.js'
 export type { ContactKeys, StoredVerifiedContacts, VerifiedContactScope } from './services/respondent/verified-contact.js'
 export type { RespondentVerified } from './api/schemas/respondent.js'

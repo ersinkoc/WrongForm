@@ -1,4 +1,4 @@
-import { formSettingsSchema, nodesInScope, normalizeEmbedOrigin } from '@wrongform/builder-core'
+import { defaultTimeWarnings, formSettingsSchema, nodesInScope, normalizeEmbedOrigin } from '@wrongform/builder-core'
 import type { FormSchema, Node, Op } from '@wrongform/builder-core'
 import type { FormViewProps } from '@wrongform/renderer'
 import { Button, Checkbox, Dialog, Field, Input, Select, Switch, Textarea } from '@wrongform/ui'
@@ -8,10 +8,13 @@ type Settings = FormSchema['settings']
 type Channel = 'email' | 'phone'
 type Configuration = Settings['verification']
 type Retention = Settings['retention']
+type Timing = Settings['timing']
 type RetentionAction = NonNullable<Retention>['action'] | 'keep'
 const channels = ['email', 'phone'] as const
 const retentionActions = ['keep', 'anonymize', 'delete'] as const
 const retentionSettingsSchema = formSettingsSchema.pick({ retention: true })
+const timeoutActions = ['submit', 'flag', 'block'] as const
+const timingSchema = formSettingsSchema.pick({ timing: true })
 const maxEmbedOrigins = 16
 const none = 'no-verification'
 
@@ -21,6 +24,7 @@ interface ResponseOptions {
   readonly verification: Configuration
   readonly embedOrigins: readonly string[]
   readonly retention: Retention
+  readonly timing: Timing
 }
 
 interface ResponseSettingsProps {
@@ -32,7 +36,7 @@ interface ResponseSettingsProps {
 
 function responseOptions({ settings }: FormSchema): ResponseOptions {
   return { saveAndResume: settings.saveAndResume, verification: settings.verification, analyticsEnabled: settings.analytics.enabled,
-    embedOrigins: settings.embed?.allowedOrigins ?? [], retention: settings.retention }
+    embedOrigins: settings.embed?.allowedOrigins ?? [], retention: settings.retention, timing: settings.timing }
 }
 
 function sameResume(first: ResponseOptions['saveAndResume'], second: ResponseOptions['saveAndResume']): boolean {
@@ -52,6 +56,26 @@ function sameRetention(first: Retention, second: Retention): boolean {
   return first?.action === second?.action && first?.afterDays === second?.afterDays
 }
 
+function sameTiming(first: Timing, second: Timing): boolean {
+  return first?.limitSeconds === second?.limitSeconds && first?.onTimeout === second?.onTimeout
+    && first?.trackQuestions === second?.trackQuestions && String(first?.warnAt) === String(second?.warnAt)
+}
+
+function timingInput(timing: Timing) {
+  return { limit: String(timing?.limitSeconds ?? ''), onTimeout: timing?.onTimeout ?? 'submit' as const,
+    warnings: (timing?.warnAt ?? defaultTimeWarnings).join(', '), track: timing?.trackQuestions === true }
+}
+
+/** Keeps the setting out of the form when nothing differs from the defaults. */
+function parseTiming({ limit, onTimeout, warnings, track }: ReturnType<typeof timingInput>) {
+  const warnAt = warnings.split(',').map(part => part.trim()).filter(Boolean).map(Number)
+  const timing = {
+    ...(limit.trim() && { limitSeconds: Number(limit), onTimeout }),
+    ...(String(warnAt) !== String(defaultTimeWarnings) && { warnAt }), ...(track && { trackQuestions: true }),
+  }
+  return timingSchema.safeParse(Object.keys(timing).length ? { timing } : {})
+}
+
 function parseEmbedOrigins(input: string) {
   const sources = new Set<string>()
   for (const line of input.split(/\r?\n/u)) {
@@ -68,6 +92,7 @@ function sameOptions(first: ResponseOptions, second: ResponseOptions): boolean {
   return first.analyticsEnabled === second.analyticsEnabled
     && sameResume(first.saveAndResume, second.saveAndResume) && sameVerification(first.verification, second.verification)
     && sameEmbedOrigins(first.embedOrigins, second.embedOrigins) && sameRetention(first.retention, second.retention)
+    && sameTiming(first.timing, second.timing)
 }
 
 function contactFields(schema: FormSchema, channel: Channel, previous: string | undefined) {
@@ -104,6 +129,10 @@ export function respondentSettingsOperations(schema: FormSchema, previous: Respo
   if (!sameRetention(current.retention, next.retention)) {
     ops.push(next.retention ? { kind: 'form.set', path: ['settings', 'retention'], value: { ...next.retention } } :
       { kind: 'form.unset', path: ['settings', 'retention'] })
+  }
+  if (!sameTiming(current.timing, next.timing)) {
+    ops.push(next.timing ? { kind: 'form.set', path: ['settings', 'timing'], value: { ...next.timing } } :
+      { kind: 'form.unset', path: ['settings', 'timing'] })
   }
   return ops
 }
@@ -143,6 +172,7 @@ export function RespondentSettings({ schema, label, t, save, close }: ResponseSe
   const [origins, setOrigins] = useState(original.embedOrigins.join('\n'))
   const [retentionAction, setRetentionAction] = useState<RetentionAction>(original.retention?.action ?? 'keep')
   const [retentionDays, setRetentionDays] = useState(original.retention ? String(original.retention.afterDays) : '')
+  const [timing, setTiming] = useState(() => timingInput(original.timing))
   const [stale, setStale] = useState(false)
   const conflict = stale || !sameOptions(original, responseOptions(schema))
   const parsedResume = formSettingsSchema.shape.saveAndResume.safeParse({ ...resume, ttlDays: Number(days) })
@@ -153,10 +183,13 @@ export function RespondentSettings({ schema, label, t, save, close }: ResponseSe
     : undefined
   const parsedRetention = retentionSettingsSchema.safeParse(retentionAction === 'keep' ? {} :
     { retention: { action: retentionAction, afterDays: Number(retentionDays) } })
-  const next = parsedResume.success && parsedRetention.success && !originError ? {
+  const storedTiming = timingInput(original.timing)
+  const timingTouched = Object.entries(storedTiming).some(([key, value]) => timing[key as keyof typeof timing] !== value)
+  const parsedTiming = timingTouched ? parseTiming(timing) : { success: true, data: { timing: original.timing } } as const
+  const next = parsedResume.success && parsedRetention.success && parsedTiming.success && !originError ? {
     saveAndResume: parsedResume.data, verification, analyticsEnabled,
     embedOrigins: touched && 'origins' in parsedOrigins ? parsedOrigins.origins : original.embedOrigins,
-    retention: parsedRetention.data.retention,
+    retention: parsedRetention.data.retention, timing: parsedTiming.data.timing,
   } : undefined
   const canSave = Boolean(next && !conflict && !sameOptions(original, next))
 
@@ -177,6 +210,7 @@ export function RespondentSettings({ schema, label, t, save, close }: ResponseSe
     setOrigins(latest.embedOrigins.join('\n'))
     setRetentionAction(latest.retention?.action ?? 'keep')
     setRetentionDays(latest.retention ? String(latest.retention.afterDays) : '')
+    setTiming(timingInput(latest.timing))
     setStale(false)
   }
 
@@ -223,6 +257,22 @@ export function RespondentSettings({ schema, label, t, save, close }: ResponseSe
       {retentionAction !== 'keep' && <p className="m-0 text-sm text-(--wf-color-muted)">
         {t('builder.responseRetentionHelp.' + retentionAction)}
       </p>}
+    </fieldset>
+    <fieldset className="m-0 grid min-w-0 gap-3 rounded-lg border border-(--wf-color-border) px-3 py-3">
+      <legend className="px-1 text-sm font-medium">{t('builder.time.heading')}</legend>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field label={t('builder.time.limit')}>{control => <Input {...control} type="number" min={1} max={86_400} step={1} value={timing.limit}
+          onChange={event => { setTiming({ ...timing, limit: event.currentTarget.value }) }} />}</Field>
+        {timing.limit.trim() !== '' && <Field label={t('builder.time.onTimeout')}>{control => <Select triggerProps={control} value={timing.onTimeout}
+          options={timeoutActions.map(action => ({ value: action, label: t('builder.time.onTimeout.' + action) }))}
+          onValueChange={value => { setTiming({ ...timing, onTimeout: timeoutActions.find(action => action === value) ?? 'submit' }) }} />}</Field>}
+      </div>
+      <Field label={t('builder.time.warnAt')} description={t('builder.time.warnAtHelp')}
+        error={timingTouched && !parseTiming({ ...timing, limit: '' }).success ? t('builder.time.warnAtInvalid') : undefined}>
+        {control => <Input {...control} inputMode="numeric" value={timing.warnings}
+          onChange={event => { setTiming({ ...timing, warnings: event.currentTarget.value }) }} />}</Field>
+      <Field label={t('builder.time.track')} description={t('builder.time.trackHelp')}>
+        {control => <Switch {...control} checked={timing.track} onCheckedChange={track => { setTiming({ ...timing, track }) }} />}</Field>
     </fieldset>
     <Field label={t('builder.responseAnalytics')} description={t('builder.responseAnalyticsHelp')}>
       {control => <Switch {...control} checked={analyticsEnabled} onCheckedChange={setAnalyticsEnabled} />}

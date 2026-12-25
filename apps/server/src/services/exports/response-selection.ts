@@ -38,6 +38,7 @@ const submissionRow = v.strictObject({
   createdAt: v.date().exactOptional(), updatedAt: v.date().exactOptional(), assigneeId: fields.assigneeId.exactOptional(),
   tags: fields.tags.exactOptional(), respondentEmail: fields.respondentEmail.exactOptional(), version: fields.version.exactOptional(),
   meta: v.record(v.string(), v.string().nullable()).exactOptional(), values: storedValues.exactOptional(),
+  questionMs: v.record(v.number()).nullable().exactOptional(),
 })
 const baseColumns = ['s.id', 's.form_version_id AS "versionId"', 's.number::float8 AS number']
 const optionalColumns = new Map<QueryField, string>([
@@ -45,7 +46,7 @@ const optionalColumns = new Map<QueryField, string>([
   ['assignee', 's.assignee_id AS "assigneeId"'], ['tags', 's.tags'], ['respondentEmail', 's.respondent_email AS "respondentEmail"'],
   ['version', 'fv.version'],
 ])
-const metaKeys = ['locale', 'country', 'device', 'source'] as const
+const metaKeys = ['locale', 'country', 'device', 'source', 'timeLimit'] as const
 const emptyValues: Readonly<Record<string, unknown>> = Object.freeze({})
 
 function selectedColumns(input: SelectionInput) {
@@ -56,7 +57,7 @@ function selectedColumns(input: SelectionInput) {
   if (selectedMeta.length) columns.push(`jsonb_build_object(${selectedMeta.map(key => `'${key}', s.meta->>'${key}'`).join(', ')}) AS meta`)
   const readsValues = input.query.columns === undefined || input.repeat !== undefined || input.attachmentStorage !== undefined
     || input.query.columns.some(key => key.startsWith('values.'))
-  if (readsValues) columns.push('s."values"')
+  if (readsValues) columns.push('s."values"', `s.meta->'questionMs' AS "questionMs"`)
   return { columns: columns.join(', '), readsValues }
 }
 const pageSize = 250

@@ -236,10 +236,13 @@ function SnapshotAnswers({ detail }: { readonly detail: SubmissionDetail }) {
       uploads={readonlyUploads} dataSource={noDataSource} locale={locale} t={translate} />
     : hasValues ? <StoredValues values={detail.values} schema={schema} locale={locale} />
       : <p className="text-sm text-(--wf-color-muted)">{t('inbox.noValues')}</p>
-  if (seed === undefined || !hasValues) return answers
+  const late = detail.meta.timeLimit === 'exceeded'
+  const canReorder = seed !== undefined && hasValues
+  if (!late && !canReorder) return answers
   return <div className="grid min-w-0 gap-4">
-    <Field label={t('inbox.shownOrder')} description={t('inbox.shownOrderDescription')}>{control =>
-      <Switch {...control} checked={shownOrder} onCheckedChange={setShownOrder} />}</Field>
+    {late && <p className="m-0"><Badge tone="danger">{t('inbox.timeExceeded')}</Badge></p>}
+    {canReorder && <Field label={t('inbox.shownOrder')} description={t('inbox.shownOrderDescription')}>{control =>
+      <Switch {...control} checked={shownOrder} onCheckedChange={setShownOrder} />}</Field>}
     {answers}
   </div>
 }

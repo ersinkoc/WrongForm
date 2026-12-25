@@ -72,6 +72,19 @@ export function inspectDraftSchema(draft: Draft, registries: WrongformKernel['re
     if (page.next?.length) issues.push({ code: 'page.shuffle_flow', severity: 'error', path: ['pages', index, 'next'],
       message: 'Remove the page flow rules or keep the pages in their original order.' })
   }
+  const { timing, mode, antiAbuse } = schema.settings
+  if (timing?.limitSeconds !== undefined) {
+    if (timing.limitSeconds <= antiAbuse.minFillSeconds) issues.push({ code: 'time.limit_too_short', severity: 'error',
+      path: ['settings', 'timing', 'limitSeconds'], message: 'Set a time limit longer than the minimum fill time.' })
+    if (timing.onTimeout === 'block' && Object.values(schema.nodes).some(node => node.kind === 'field' && isPaymentField(node.type))) {
+      issues.push({ code: 'time.block_payment', severity: 'error', path: ['settings', 'timing', 'onTimeout'],
+        message: 'A form with a payment cannot reject late responses, because the payment may already be taken.' })
+    }
+  }
+  if (mode === 'single') for (const [index, page] of schema.pages.entries()) {
+    if (page.timeLimitSeconds !== undefined) issues.push({ code: 'time.page_single', severity: 'warning', path: ['pages', index, 'timeLimitSeconds'],
+      message: 'Page time limits apply only when pages are shown one by one.' })
+  }
   for (const node of Object.values(schema.nodes)) {
     const field = definitions.get(node.type)
     if (field) dependencies.add(field.entry.pluginId)

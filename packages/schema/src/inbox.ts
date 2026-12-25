@@ -19,7 +19,8 @@ export const submissionSummarySchema = v.strictObject({
   version: v.number().int().positive(), number: v.number().int().positive().max(Number.MAX_SAFE_INTEGER),
   status: v.string(), createdAt: v.iso.datetime(), updatedAt: v.iso.datetime(),
   assigneeId: v.string().nullable(), tags: v.array(v.string()), respondentEmail: v.string().nullable(),
-  meta: v.strictObject({ locale: v.string().nullable(), country: v.string().nullable(), device: v.string().nullable(), source: v.string().nullable() }),
+  meta: v.strictObject({ locale: v.string().nullable(), country: v.string().nullable(), device: v.string().nullable(), source: v.string().nullable(),
+    timeLimit: v.string().nullable().exactOptional() }),
 })
 export const submissionQueryFieldSchema = v.strictObject({
   field: queryFieldSchema, kind: v.enum(queryKinds), label: textSchema.exactOptional(),

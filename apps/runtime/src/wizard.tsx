@@ -1,7 +1,7 @@
 import { FormView, useEngineSnapshot } from '@wrongform/renderer'
 import type { FormViewProps } from '@wrongform/renderer'
 import { Button } from '@wrongform/ui'
-import { memo, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { memo, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { focusFirstInvalid } from './focus-field.js'
 
 type WizardView = Omit<FormViewProps, 'mode' | 'pageId' | 'pageIds'>
@@ -44,12 +44,16 @@ function Progress({ view, current, pages }: {
   </ol>
 }
 
-export function Wizard({ view, hasUnavailableFields, pending, submitLabel, onSubmit, onPageChange, renderCheckout }: {
+export function Wizard({ view, hasUnavailableFields, pending, submitLabel, onSubmit, onPageChange, renderCheckout, expiredPage, submitNow = false }: {
   readonly view: WizardView
   readonly hasUnavailableFields: boolean
   readonly pending: boolean
   readonly submitLabel: string
   readonly onSubmit: () => Promise<IssuePath | undefined>
+  /** The page whose time is up. */
+  readonly expiredPage?: PageId | undefined
+  /** The time of the form is up and the answers must be sent as they are. */
+  readonly submitNow?: boolean
   readonly onPageChange?: (page: PageId | undefined) => void
   readonly renderCheckout?: (send: () => void) => ReactNode
 }) {
@@ -63,6 +67,7 @@ export function Wizard({ view, hasUnavailableFields, pending, submitLabel, onSub
   const [repair, setRepair] = useState<PageId>()
   const displayed = repair ?? current
   useLayoutEffect(() => onPageChange?.(summary ? undefined : displayed), [displayed, onPageChange, summary])
+  const [expired, setExpired] = useState<ReadonlySet<PageId>>(() => new Set())
   const [invalid, setInvalid] = useState(false)
   const [focus, setFocus] = useState<{ target: 'panel' | 'invalid' | 'summary' }>()
   useLayoutEffect(() => {
@@ -72,11 +77,21 @@ export function Wizard({ view, hasUnavailableFields, pending, submitLabel, onSub
   }, [focus])
   const canReview = schema.settings.wizard?.summaryPage && !hasUnavailableFields
   const showInvalid = !summary && invalid && [...snapshot.nodes.values()].some(node => node.issues.length > 0)
-  const showBack = repair === undefined && schema.settings.wizard?.allowBack !== false && (summary || previous !== null)
+  const showBack = repair === undefined && schema.settings.wizard?.allowBack !== false && (summary ? current === undefined || !expired.has(current) : previous !== null && history.slice(0, -1).some(page => !expired.has(page)))
   const showNext = !summary && displayed && (repair !== undefined || (next !== null && (next !== '$submit' || canReview)))
   const showSubmit = !hasUnavailableFields && (summary || (repair === undefined && displayed && next === '$submit' && !canReview))
 
   function advance() {
+    if (submitNow && displayed) {
+      const failed = engine.validate({ page: displayed }).length > 0
+      setInvalid(failed)
+      if (failed) setFocus({ target: 'invalid' })
+      else {
+        setRepair(undefined)
+        void send()
+      }
+      return
+    }
     if (repair) {
       if (engine.validate({ page: repair }).length) {
         setInvalid(true)
@@ -86,6 +101,11 @@ export function Wizard({ view, hasUnavailableFields, pending, submitLabel, onSub
         setInvalid(false)
         setFocus({ target: 'panel' })
       }
+      return
+    }
+    if (current && schema.settings.wizard?.validateOnNext && engine.validate({ page: current }).length) {
+      setInvalid(true)
+      setFocus({ target: 'invalid' })
       return
     }
     const target = engine.nextPage()
@@ -108,16 +128,36 @@ export function Wizard({ view, hasUnavailableFields, pending, submitLabel, onSub
     if (!path) return
     setSummary(false)
     const page = issuePage(view, path)
-    if (page && snapshot.pages.get(page)?.visible && page !== engine.getNavigation().current) {
+    if (page && (expired.has(page) || page === expiredPage)) setRepair(page)
+    else if (page && snapshot.pages.get(page)?.visible && page !== engine.getNavigation().current) {
       engine.enterPage(page)
       if (engine.getNavigation().current !== page) setRepair(page)
     }
     setFocus({ target: 'invalid' })
   }
 
+  const leavePage = useEffectEvent(() => {
+    if (!displayed) return
+    setExpired(previous => new Set(previous).add(displayed))
+    if (submitNow) return
+    if (engine.nextPage() === '$submit') {
+      if (canReview) setSummary(true)
+      else void send()
+    }
+    setInvalid(false)
+    setFocus({ target: canReview && next === '$submit' ? 'summary' : 'panel' })
+  })
+  const leaving = displayed === expiredPage && !pending && repair === undefined && !summary && renderCheckout === undefined && displayed !== undefined && !expired.has(displayed)
+  useEffect(() => { if (leaving) leavePage() }, [leaving, displayed])
+  const sendNow = useEffectEvent(() => { if (!pending && !renderCheckout && !hasUnavailableFields) void send() })
+  useEffect(() => { if (submitNow) sendNow() }, [submitNow])
+
   function goBack() {
     if (summary) setSummary(false)
-    else engine.previousPage()
+    else {
+      let page = engine.previousPage()
+      while (page && expired.has(page)) page = engine.previousPage()
+    }
     setInvalid(false)
     setFocus({ target: 'panel' })
   }

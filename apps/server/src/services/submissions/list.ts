@@ -188,6 +188,7 @@ function selectedCell(row: SubmissionListItem, field: QueryField) {
     case 'meta.country': return row.meta.country
     case 'meta.device': return row.meta.device
     case 'meta.source': return row.meta.source
+    case 'meta.timeLimit': return row.meta.timeLimit
     case 'number':
     case 'status':
     case 'createdAt':

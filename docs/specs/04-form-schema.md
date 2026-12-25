@@ -73,6 +73,7 @@ interface FormSettings {
     closedMessage?: Text
   }
   antiAbuse: { pow: 'off' | 'low' | 'high'; honeypot: boolean; minFillSeconds: number }
+  timing?: { limitSeconds?: number; onTimeout?: 'submit' | 'flag' | 'block'; warnAt?: number[]; trackQuestions?: boolean }
   statuses: SubmissionStatusDef[]        // varsayılan: new, in_review, closed
   retention?: { afterDays: number; action: 'anonymize' | 'delete' }  // Pozitif güvenli tamsayı, gönderimden itibaren tam UTC günleri. Bkz. ADR 0472.
   themeId?: string
@@ -324,6 +325,8 @@ Statik `core-fields/ranking` seçenek anahtarlarını tercih sırasıyla saklar.
 `core-fields/address` etkin locale katkısının bileşenlerine göre şekillenir. Sabit ülke verilirse ülke seçimi gizlenir. İzin listesi boş olduğunda etkin biçimlerin tümü kullanılabilir. Temel `Address` anahtarlarına ek katkı bileşenleri `extra` altında tutulur. Boş, isteğe bağlı bir adres cevap oluşturmaz. Alan taslağa hassas olarak eklenir. Bkz. [ADR 0249](../adr/0249-regional-address-field.md). `useAddressOptions` etkinse locale biçimiyle gelen sabit seçimlerin kodları adres alanına kaydedilir. Önceki sürümlerde bu ayarın yokluğu serbest metni korur. Düzenleyicide yeni adres alanlarında bu ayar açık gelir. Mevcut alanlarda Alan seçenekleri üzerinden açılabilir. İlçe kodu seçilen il koduna göre doğrulanır. Bağlı seçenek, üst seçim değişince yeni listede yoksa temizlenir. Okuma görünümünde kodun karşılığı olan etiket gösterilir. Bkz. [ADR 0422](../adr/0422-pinned-address-options.md).
 
 Sıra rastgele olabilir. `settings.shufflePages` sayfaları, `page.shuffle` ve bölümün `props.shuffle` ayarı öğeleri, alanın `props.shuffle` ayarı `options`, `choices` veya `rows` listesini her katılımcı için karıştırır. `pinned: true` olan sayfa, düğüm, seçenek ve satır yerinde kalır. Değerler, kurallar ve dışa aktarma etkilenmez. `shufflePages` sayfa geçiş kurallarıyla birlikte yayımlanamaz. Bkz. [ADR 1688](../adr/1688-respondent-specific-order.md).
+
+`settings.timing = { limitSeconds?, onTimeout?: 'submit' | 'flag' | 'block', warnAt?, trackQuestions? }` formun süresini, `page.timeLimitSeconds` sihirbaz sayfasının süresini sınırlar. Süreler 1-86400 saniyedir. `onTimeout` varsayılanı `submit`, `warnAt` varsayılanı `[60, 30]` olur. Süre sunucu saatiyle ölçülür. Sınır `minFillSeconds` değerinden uzun olmalıdır, `block` ödeme alanıyla yayımlanamaz. Tek sayfa modunda sayfa sınırı uygulanmaz ve uyarı verir. Bkz. [ADR 1690](../adr/1690-time-limits.md).
 
 `core-fields/score` başka soruların yanıtlarından puan toplar. `points` seçenek anahtarına (evet/hayır için `true` ve `false`), `cells` matris satır ve sütununa, `ranges` sayı aralığına puan verir, `multiply` sayıyı çarpar. Gizli veya boş soru puan eklemez. `thresholds` aralıkları iki uçta da kapalıdır. Çakışma ve boş soru listesi yayını durdurur, boşluk ve eksik çeviri uyarır. Dışa aktarmada puan ve sonuç ayrı sütundur. Bkz. [ADR 1689](../adr/1689-score-field.md).
 

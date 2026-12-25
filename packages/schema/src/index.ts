@@ -72,3 +72,5 @@ export type { FormChoiceDistribution } from './analytics.js'
 export { normalizeJsonSchema } from './json-schema.js'
 
 export { checkoutFieldMappingSchema, paymentFieldPropsSchema, paymentQuoteAmountSchema } from './payments.js'
+export { defaultTimeWarnings, pageTimeLimits, timingSettingsSchema } from './time-limits.js'
+export type { TimingSettings } from './time-limits.js'

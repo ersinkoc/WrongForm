@@ -10,10 +10,11 @@ const pageText = ['title', 'description'] as const
 type PageText = typeof pageText[number]
 interface PageOrder { readonly shuffle: boolean; readonly pinned: boolean; readonly shufflePages: boolean }
 
-export function PageSettings({ page, pages, shufflePages, save, saveFlow, fields, emptyChecks, ...references }: WfxReferenceProps & {
+export function PageSettings({ page, pages, shufflePages, wizard, save, saveFlow, fields, emptyChecks, ...references }: WfxReferenceProps & {
   readonly page: FormSchema['pages'][number]
   readonly pages: FormSchema['pages']
   readonly shufflePages: boolean
+  readonly wizard: boolean
   readonly fields: () => PageVisualConditionOptions['fields']
   readonly emptyChecks: PageVisualConditionOptions['emptyChecks']
   readonly save: (ops: readonly Op[], label: string) => void
@@ -24,6 +25,7 @@ export function PageSettings({ page, pages, shufflePages, save, saveFlow, fields
   const [draft, setDraft] = useState<Partial<Record<PageText, string>>>({})
   const [order, setOrder] = useState<Partial<PageOrder>>({})
   const currentOrder: PageOrder = { shuffle: page.shuffle === true, pinned: page.pinned === true, shufflePages }
+  const [timeLimit, setTimeLimit] = useState<string>()
   const titleInput = useRef<HTMLInputElement>(null)
 
   function apply() {
@@ -43,6 +45,10 @@ export function PageSettings({ page, pages, shufflePages, save, saveFlow, fields
       const value = order[key]
       if (value !== undefined && value !== currentOrder[key]) ops.push({ kind: 'page.set', pageId: page.id, path: [key], value })
     }
+    const seconds = timeLimit === undefined ? page.timeLimitSeconds : timeLimit === '' ? undefined : Number(timeLimit)
+    if (seconds !== page.timeLimitSeconds) ops.push(seconds === undefined
+      ? { kind: 'page.unset', pageId: page.id, path: ['timeLimitSeconds'] }
+      : { kind: 'page.set', pageId: page.id, path: ['timeLimitSeconds'], value: seconds })
     if (order.shufflePages !== undefined && order.shufflePages !== shufflePages) {
       ops.push({ kind: 'form.set', path: ['settings', 'shufflePages'], value: order.shufflePages })
     }
@@ -51,7 +57,7 @@ export function PageSettings({ page, pages, shufflePages, save, saveFlow, fields
   }
 
   return <Dialog.Root open={open} onOpenChange={next => {
-    if (next) { setDraft({}); setOrder({}) }
+    if (next) { setDraft({}); setOrder({}); setTimeLimit(undefined) }
     setOpen(next)
   }}>
     <Dialog.Trigger asChild><IconButton label={t('builder.pageSettings')} title={t('builder.pageSettings')}>
@@ -87,6 +93,9 @@ export function PageSettings({ page, pages, shufflePages, save, saveFlow, fields
             {(['shuffle', ...(pages.length > 1 ? ['shufflePages', 'pinned'] as const : [])] as const).map(key =>
               <Field key={key} label={t(`builder.pageOrder.${key}`)}>{control => <Switch {...control} checked={order[key] ?? currentOrder[key]}
                 onCheckedChange={value => setOrder(previous => ({ ...previous, [key]: value }))} />}</Field>)}
+            {(wizard || page.timeLimitSeconds !== undefined) && <Field label={t('builder.time.page')} description={t('builder.time.pageHelp')}>{control =>
+              <Input {...control} type="number" min={1} max={86_400} step={1} value={timeLimit ?? page.timeLimitSeconds ?? ''}
+                onChange={event => setTimeLimit(event.currentTarget.value)} />}</Field>}
             <Button className="justify-self-start" type="submit">{t('builder.applyPageChanges')}</Button>
           </form>
         </Tabs.Content>
