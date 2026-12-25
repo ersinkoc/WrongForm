@@ -1,14 +1,12 @@
 import type { FieldRendererProps, Option } from '@wrongform/plugin-sdk/client'
 import { CheckboxGroup, CloseIcon, Combobox, IconButton, Input, MultiSelect, RadioGroup, Select } from '@wrongform/ui'
-import { useRef, useState } from 'react'
+import { useRef } from 'react'
 import { hasDynamicChoices } from './types/choice.js'
 import type { OptionSearchProps } from './types/choice.js'
 import type { CheckboxesProps } from './types/checkboxes.js'
-import type { MatrixProps, MatrixValue } from './types/matrix.js'
 import type { MultipleChoiceProps } from './types/multiple-choice.js'
 import type { RadioProps } from './types/radio.js'
 import type { SelectProps } from './types/select.js'
-import { visibleItems } from './types/visible-items.js'
 
 export function choices(options: readonly Pick<Option, 'value' | 'label'>[], locale: string) {
   return options.map(({ value, label }) => ({
@@ -50,71 +48,6 @@ export function CheckboxesControl(field: FieldRendererProps<CheckboxesProps, str
     onBlur={event => {
       if (editable && !event.currentTarget.contains(event.relatedTarget)) field.onBlur()
     }} /></>
-}
-
-function answeredCells(value: MatrixValue): string[] {
-  return Object.entries(value).flatMap(([row, answer]) => [answer].flat().map(column => JSON.stringify([row, column])))
-}
-
-/** Tells whether the latest change of the visible rows or columns took answers away. An edit or their return clears the notice. */
-function useRemovedAnswers(shown: string, value: MatrixValue): boolean {
-  const cells = answeredCells(value)
-  const answers = cells.join()
-  const [last, setLast] = useState({ shown, answers, cells, removed: false })
-  if (last.shown !== shown || last.answers !== answers) {
-    setLast({ shown, answers, cells, removed: last.shown !== shown && last.cells.some(cell => !cells.includes(cell)) })
-  }
-  return last.removed
-}
-
-export function MatrixControl(field: FieldRendererProps<MatrixProps, MatrixValue>) {
-  const { ids, props, state, locale, t } = field
-  const editable = field.mode === 'fill' && state.enabled && !state.readonly
-  const design = field.mode === 'design'
-  const visibleColumns = design ? props.columns : visibleItems('columns', props.columns, state.expressionProps)
-  const visibleRows = design ? props.rows : visibleColumns.length ? visibleItems('rows', props.rows, state.expressionProps) : []
-  const columns = choices(visibleColumns, locale).map(option => ({ ...option, disabled: !editable }))
-  const value = field.value ?? {}
-  const removed = useRemovedAnswers(JSON.stringify([visibleRows, visibleColumns].map(items => items.map(item => item.value))), value)
-
-  function answer(row: string, selection: string | string[]) {
-    if (!editable) return
-    const updated = new Map(Object.entries(value))
-    if (selection.length) updated.set(row, selection)
-    else updated.delete(row)
-    field.onChange(Object.fromEntries(updated))
-  }
-
-  return <div id={ids.input} role="group" aria-labelledby={ids.label} aria-describedby={field.control?.['aria-describedby']}
-    aria-invalid={field.control?.['aria-invalid']} style={{ display: 'grid', gap: 'var(--wf-space-2)', minInlineSize: 0 }}
-    onBlur={event => {
-      if (editable && !event.currentTarget.contains(event.relatedTarget)) field.onBlur()
-    }}>
-    {choices(visibleRows, locale).map(({ value: row, label }) => {
-      const labelId = `${ids.input}-row-${props.rows.findIndex(item => item.value === row)}`
-      const selected = Object.hasOwn(value, row) ? value[row] : undefined
-      return <div key={row} data-matrix-row style={{
-        display: 'grid', minInlineSize: 0, gap: 'var(--wf-space-2)', padding: 'var(--wf-space-3)',
-        border: '1px solid var(--wf-color-border)', borderRadius: 'var(--wf-radius)',
-      }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 'var(--wf-space-2)' }}>
-          <strong id={labelId} style={{ overflowWrap: 'anywhere' }}>{label}</strong>
-          {!props.multiple && editable && typeof selected === 'string' && selected && <IconButton
-            label={t('form.clearMatrixRow', { row: label })} onClick={event => {
-              const focus = event.currentTarget.closest('[data-matrix-row]')?.querySelector<HTMLButtonElement>('button[role="radio"]')
-              focus?.focus()
-              answer(row, '')
-            }}><CloseIcon width={16} height={16} /></IconButton>}
-        </div>
-        {props.multiple
-          ? <CheckboxGroup aria-labelledby={labelId} options={columns} value={Array.isArray(selected) ? selected : []}
-            columns={Math.min(columns.length, 4)} onValueChange={selection => answer(row, selection)} />
-          : <RadioGroup orientation="horizontal" appearance="buttons" aria-labelledby={labelId} options={columns}
-            value={typeof selected === 'string' ? selected : ''} disabled={!editable} onValueChange={selection => answer(row, selection)} />}
-      </div>
-    })}
-    {field.mode === 'fill' && <small role="status" style={{ color: 'var(--wf-color-muted)' }}>{removed && t('form.matrixAnswersRemoved')}</small>}
-  </div>
 }
 
 export function multipleChoices(options: ReturnType<typeof choices>, value: string[], maximum: number | undefined, editable: boolean) {

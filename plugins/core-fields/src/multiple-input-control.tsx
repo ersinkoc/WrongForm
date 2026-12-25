@@ -7,7 +7,7 @@ import { NumberControl } from './number-control.js'
 import { rowAnswer, visibleRows } from './types/multiple-input.js'
 import type { InputRows, MultipleNumberProps, MultipleTextProps } from './types/multiple-input.js'
 
-interface RowControl<Row, Answer> {
+export interface RowControl<Row, Answer> {
   readonly row: Row
   readonly answer: Answer | null
   readonly change: (answer: Answer | null) => void
@@ -43,7 +43,7 @@ function InputRowsControl<Row extends MultipleTextProps['rows'][number], Answer>
   </div>
 }
 
-function RowText({ field, maxLength, answer, change, ids, control }: Omit<RowControl<unknown, string>, 'row'> & {
+export function RowText({ field, maxLength, answer, change, ids, control }: Omit<RowControl<unknown, string>, 'row'> & {
   readonly field: Pick<FieldRendererProps<unknown, unknown>, 'state' | 'mode'>
   readonly maxLength: number | undefined
 }) {

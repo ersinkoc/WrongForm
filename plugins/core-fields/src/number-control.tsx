@@ -30,6 +30,6 @@ export function NumberControl(field: FieldRendererProps<NumberProps, number>) {
         if (!text) field.onChange(null)
         else if (Number.isFinite(valueAsNumber)) field.onChange(valueAsNumber)
       }} />
-    {unit && <span id={unitId} style={{ maxInlineSize: '40%', overflowWrap: 'anywhere' }}>{unit}</span>}
+    {unit && <span id={unitId} style={{ flex: 'none', maxInlineSize: '40%', overflowWrap: 'anywhere' }}>{unit}</span>}
   </div>
 }

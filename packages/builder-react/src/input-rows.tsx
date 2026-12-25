@@ -4,6 +4,7 @@ import type { FormViewProps } from '@wrongform/renderer'
 import { Accordion, AddIcon, Button, ChevronDownIcon, Field, IconButton, Input, TrashIcon } from '@wrongform/ui'
 import { useLayoutEffect, useRef } from 'react'
 import type { ReactNode } from 'react'
+import { answerScales } from './answer-scales.js'
 
 export interface InputRow {
   readonly value: string
@@ -15,13 +16,14 @@ export function isInputRows(value: unknown): value is InputRow[] {
   return Array.isArray(value) && value.every(item => typeof item === 'object' && item !== null && 'options' in item)
 }
 
-export function InputRowsControl({ title, item, rows, columns, locale, maximum, change, renderOption, t }: {
+export function InputRowsControl({ title, item, rows, columns, locale, maximum, scales = false, change, renderOption, t }: {
   readonly title: string
   readonly item: 'Row' | 'Column' | 'Option'
   readonly rows: readonly InputRow[]
   readonly columns: readonly BuilderProperty[]
   readonly locale: string
   readonly maximum: number | undefined
+  readonly scales?: boolean
   readonly change: (rows: InputRow[]) => void
   readonly renderOption: (column: BuilderProperty, row: InputRow, change: (value: unknown) => void) => ReactNode
   readonly t: FormViewProps['t']
@@ -56,6 +58,11 @@ export function InputRowsControl({ title, item, rows, columns, locale, maximum, 
 
   return <fieldset className="grid min-w-0 gap-3 border-0 p-0" ref={controls}>
     <legend className="mb-1 text-sm font-medium">{title}</legend>
+    {scales && <div role="group" aria-label={t('builder.answerScales')} className="flex flex-wrap items-center gap-2">
+      <span className="text-sm text-(--wf-color-muted)" aria-hidden="true">{t('builder.answerScales')}</span>
+      {Object.entries(answerScales).map(([name, items]) => <Button key={name} variant="secondary"
+        onClick={() => change(items.map(scale => ({ ...scale, options: {} })))}>{t(`builder.answerScale.${name}`)}</Button>)}
+    </div>}
     {rows.map((row, index) => {
       const number = index + 1
       return <div key={row.value} role="group" aria-label={t(`builder.input${item}`, { number })}

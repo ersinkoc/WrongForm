@@ -15,7 +15,7 @@ import type { WfxReferenceProps } from './wfx-field.js'
 type Translate = FormViewProps['t']
 type PropertyValue = string | number | boolean | string[] | Option[] | Record<string, unknown>[] | Text | FileRef | { aspect?: number | undefined }
 const noField = 'unassigned'
-const rowItems: Readonly<Record<string, 'Column' | 'Option'>> = { columns: 'Column', choices: 'Option' }
+const rowItems: Readonly<Record<string, 'Column' | 'Option'>> = { columns: 'Column', firstColumns: 'Column', secondColumns: 'Column', choices: 'Option' }
 export type Edit = string | boolean | string[] | Option[] | InputRow[] | Text
 
 export function optionLabel(field: BuilderProperty, t: Translate) {
@@ -360,7 +360,7 @@ export function PropertyControl({ field, value, locale, change, countries, refer
     return <ChoicesControl field={field} options={choiceListSchema.safeParse(value).data ?? []} locale={locale} change={change} t={t} />
   }
   if (field.kind === 'input-rows') return <InputRowsControl title={optionLabel(field, t)} item={rowItems[field.name] ?? 'Row'} rows={isInputRows(value) ? value : []}
-    columns={field.columns ?? []} locale={locale} maximum={field.maxItems} change={change} t={t}
+    columns={field.columns ?? []} scales={field.scales === true} locale={locale} maximum={field.maxItems} change={change} t={t}
     renderOption={(column, row, update) => <PropertyControl field={column} value={(row.options[column.name] ?? '') as Edit} locale={locale}
       change={update} countries={countries} references={references} highlightReference={highlightReference} count={false} t={t} />} />
   if (field.kind === 'expression') return <WfxField label={optionLabel(field, t)} required={field.required} rows={2}

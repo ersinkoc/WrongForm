@@ -31,6 +31,8 @@ const printStyle = `
   :is(.repeat-table,.print-answer-table) > tbody > tr > td { white-space: pre-wrap }
   .print-answer-table { margin-block-start: 1mm }
   .print-answer-table thead th:first-child { inline-size: 38% }
+  .print-answer-table[data-columns] thead th:first-child { inline-size: 28% }
+  .print-answer-table tbody tr { break-inside: avoid }
   .print-answer-table tbody th { font-weight: 600; text-align: start }
   .print-checklist { margin: 0; padding: 0; list-style: none }
   .print-checklist li { display: flex; gap: 1.5mm; align-items: baseline; break-inside: avoid }
@@ -193,10 +195,11 @@ function printItems(context: PrintContext, nodes: readonly PrintNode[]): PrintIt
         <span>{text}</span>
       </li>)}
     </ul> }]
-    if (typeof formatted === 'object') return [{ ...field, content: <table className="print-answer-table" aria-label={field.name}>
+    if (typeof formatted === 'object') return [{ ...field, content: <table className="print-answer-table" aria-label={field.name} data-columns={formatted.columns?.length}>
       <thead><tr><th scope="col">{label({ en: 'Row', tr: 'Satır' }) || 'Row'}</th>
-        <th scope="col">{label({ en: 'Selection', tr: 'Seçim' }) || 'Selection'}</th></tr></thead>
-      <tbody>{formatted.rows.map((row, index) => <tr key={index}><th scope="row">{row.label}</th><td>{row.values.join('\n') || '—'}</td></tr>)}</tbody>
+        {(formatted.columns ?? [label({ en: 'Selection', tr: 'Seçim' }) || 'Selection']).map((column, index) => <th scope="col" key={index}>{column}</th>)}</tr></thead>
+      <tbody>{formatted.rows.map((row, index) => <tr key={index}><th scope="row">{row.label}</th>
+        {(formatted.columns ? row.values : [row.values.join('\n')]).map((cell, column) => <td key={column}>{cell || '—'}</td>)}</tr>)}</tbody>
     </table> }]
     const text = formatted ?? formatPrintFieldText(entry, label, readFieldCells)
     return text || model.options.showEmpty ? [{ ...field, content: text }] : []

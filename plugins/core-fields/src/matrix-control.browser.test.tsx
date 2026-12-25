@@ -6,7 +6,7 @@ import { expect, test } from 'vitest'
 import { page } from 'vitest/browser'
 import '@wrongform/ui/tokens.css'
 import '@wrongform/ui/styles.css'
-import { MatrixControl } from './choice-controls.js'
+import { MatrixControl } from './matrix-control.js'
 import { matrixField } from './types/matrix.js'
 import type { MatrixValue } from './types/matrix.js'
 

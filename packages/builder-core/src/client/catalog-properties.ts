@@ -42,7 +42,7 @@ const stringListMetadata = v.object({
   title: v.string().optional(), description: v.string().optional(), default: v.array(v.string()).optional(),
 })
 const inputRowsMetadata = v.object({
-  type: v.literal('array'), 'x-wrongform-ui': v.literal('input-rows'), items: v.unknown(),
+  type: v.literal('array'), 'x-wrongform-ui': v.literal('input-rows'), items: v.unknown(), 'x-wrongform-scales': v.boolean().optional(),
   title: v.string().optional(), description: v.string().optional(), default: v.array(v.record(v.unknown())).optional(),
   minItems: v.number().int().min(0).optional(), maxItems: v.number().int().min(0).optional(),
 })
@@ -84,6 +84,8 @@ export interface BuilderProperty {
   readonly defaultValue?: v.infer<typeof scalar> | readonly string[] | readonly Option[] | readonly Record<string, unknown>[] | Text
   readonly options?: readonly string[]
   readonly columns?: readonly BuilderProperty[]
+  /** The list can be filled with a ready-made answer scale. */
+  readonly scales?: boolean
   readonly slots?: readonly { readonly key: string; readonly label: Text }[]
   readonly minimum?: number
   readonly maximum?: number
@@ -114,9 +116,9 @@ export function catalogProperties(schema: unknown): readonly BuilderProperty[] {
     }
     const rows = inputRowsMetadata.safeParse(value)
     if (rows.success) {
-      const { items, title, description, default: defaultValue, minItems, maxItems } = rows.data
+      const { items, title, description, default: defaultValue, minItems, maxItems, 'x-wrongform-scales': scales } = rows.data
       return [{ name, kind: 'input-rows', required: required.has(name),
-        columns: catalogProperties(items).filter(column => !optionMembers.has(column.name)),
+        columns: catalogProperties(items).filter(column => !optionMembers.has(column.name)), ...(scales && { scales }),
         ...(title !== undefined && { title }), ...(description !== undefined && { description }),
         ...(defaultValue !== undefined && { defaultValue }), ...(minItems !== undefined && { minItems }),
         ...(maxItems !== undefined && { maxItems }),

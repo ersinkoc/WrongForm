@@ -36,10 +36,10 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('validates, stores and 
       }
       await pool.query("UPDATE core.roles SET permissions = '{submissions:read,submissions:export}' WHERE id = $1", [roleId])
       const base = emptySchema('en')
-      const [extra, names, amounts, care, topics, versionId] = [newId('nd'), newId('nd'), newId('nd'), newId('nd'), newId('nd'), newId('fv')]
+      const [extra, names, amounts, care, topics, sales, views, versionId] = [newId('nd'), newId('nd'), newId('nd'), newId('nd'), newId('nd'), newId('nd'), newId('nd'), newId('fv')]
       const field = { kind: 'field', typeVersion: 1, layout: { span: 12 } }
       const schema = {
-        ...base, pages: base.pages.map(page => ({ ...page, children: [extra, names, amounts, care, topics] })),
+        ...base, pages: base.pages.map(page => ({ ...page, children: [extra, names, amounts, care, topics, sales, views] })),
         nodes: {
           [extra]: { ...field, id: extra, type: 'core-fields/toggle', key: 'extra', props: {} },
           [names]: { ...field, id: names, type: 'core-fields/multiple-text', key: 'names', label: { en: 'Names' }, props: { rows: [
@@ -50,6 +50,12 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('validates, stores and 
           [care]: { ...field, id: care, type: 'core-fields/matrix', key: 'care', label: { en: 'Care' }, props: { multiple: true,
             rows: [{ value: 'home', label: { en: 'Home' } }, { value: 'school', label: { en: 'School' }, visible: 'extra == true' }],
             columns: [{ value: 'good', label: { en: 'Good' } }, { value: 'poor', label: { en: 'Poor' }, visible: 'extra == true' }] } },
+          [sales]: { ...field, id: sales, type: 'core-fields/matrix-number', key: 'sales', label: { en: 'Sales' }, props: {
+            rows: [{ value: 'apples', label: { en: 'Apples' }, max: 10, decimals: 1 }, { value: 'pears', label: { en: 'Pears' }, visible: 'extra == true' }],
+            columns: [{ value: 'jan', label: { en: 'January' } }, { value: 'feb', label: { en: 'February' } }] } },
+          [views]: { ...field, id: views, type: 'core-fields/matrix-dual', key: 'views', label: { en: 'Views' }, props: {
+            rows: [{ value: 'price', label: { en: 'Price' } }], firstColumns: [{ value: 'low', label: { en: 'Low' } }],
+            secondColumns: [{ value: 'good', label: { en: 'Good' } }] } },
           [topics]: { ...field, id: topics, type: 'core-fields/checkboxes-comment', key: 'topics', label: { en: 'Topics' }, props: { choices: [
             { value: 'price', label: { en: 'Price' }, comment: 'required' }, { value: 'speed', label: { en: 'Speed' } }] } },
         },
@@ -93,16 +99,24 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('validates, stores and 
         expect(rejected.status, JSON.stringify(topics)).toBe(422)
         expect(await rejected.text()).toContain('topics')
       }
+      for (const [key, value] of [['sales', { apples: { jan: 11 } }], ['sales', { apples: { jan: 1.25 } }], ['sales', { apples: { mar: 1 } }],
+        ['views', { price: { first: 'low' } }], ['views', { price: { first: 'good', second: 'good' } }]] as const) {
+        const rejected = await submit({ amounts: { apples: 2 }, [key]: value })
+        expect(rejected.status, JSON.stringify(value)).toBe(422)
+        expect(await rejected.text()).toContain(key)
+      }
       expect(await pool.query('SELECT id FROM core.submissions WHERE tenant_id = $1', [tenantId])).toEqual([])
       const kept = v.object({ submissionId: v.string() }).parse(await (await submit({ extra: true, names: { second: 'Ada' }, amounts: { apples: 3, pears: 0.5 },
         care: { home: ['good', 'poor'], school: ['poor'] } })).json())
       expect((await submit({ extra: false, amounts: { apples: 4, pears: 9 }, care: { home: ['good', 'poor'], school: ['good'] },
-        topics: { selected: ['price'], comments: { price: '5', speed: 'left behind' } } })).ok).toBe(true)
+        topics: { selected: ['price'], comments: { price: '5', speed: 'left behind' } },
+        sales: { apples: { jan: 2.5 }, pears: { jan: 1 } }, views: { price: { first: 'low', second: 'good' } } })).ok).toBe(true)
       expect(await pool.query('SELECT values FROM core.submissions WHERE tenant_id = $1 ORDER BY number', [tenantId])).toEqual([
         { values: { extra: true, names: { first: null, second: 'Ada' }, amounts: { apples: 3, pears: 0.5 },
-          care: { home: ['good', 'poor'], school: ['poor'] }, topics: null } },
+          care: { home: ['good', 'poor'], school: ['poor'] }, topics: null, sales: null, views: null } },
         { values: { extra: false, names: null, amounts: { apples: 4 }, care: { home: ['good'] },
-          topics: { selected: ['price'], comments: { price: '5' } } } },
+          topics: { selected: ['price'], comments: { price: '5' } },
+          sales: { apples: { jan: 2.5 } }, views: { price: { first: 'low', second: 'good' } } } },
       ])
       const model = await database.withTenant(tenantId, tx => loadDocumentPrintModel(tx, kernel, { tenantId, workspaceId, submissionId: kept.submissionId }))
       expect(model.state.nodes.get(amounts)?.value).toEqual({ apples: 3, pears: 0.5 })
@@ -120,8 +134,10 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('validates, stores and 
         return file.text()
       }
       const csv = await download('csv')
-      for (const column of ['Names · First child', 'Names · Second child', 'Quantities · Apples', 'Quantities · Pears', 'Care · Home', 'Care · School', 'Topics · Price · Comment']) expect(csv).toContain(column)
+      for (const column of ['Names · First child', 'Names · Second child', 'Quantities · Apples', 'Quantities · Pears', 'Care · Home', 'Care · School', 'Topics · Price · Comment', 'Sales · Pears · February', 'Views · Price · Satisfaction']) expect(csv).toContain(column)
       const json = await download('json')
+      expect(json).toMatch(/"values\.sales\.cell\.apples\.jan":\s*2\.5/u)
+      expect(json).toMatch(/"values\.views\.cell\.price\.second":\s*"good"/u)
       expect(json).toMatch(/"values\.topics\.comment\.price":\s*"5"/u)
       expect(json).toMatch(/"values\.names\.row\.first":\s*null/u)
       expect(json).toMatch(/"values\.names\.row\.second":\s*"Ada"/u)

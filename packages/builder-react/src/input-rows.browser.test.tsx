@@ -9,7 +9,7 @@ import '@wrongform/ui/styles.css'
 import { FieldOptions } from './field-options.js'
 
 const rowsSchema = {
-  type: 'array', minItems: 1, maxItems: 3, 'x-wrongform-ui': 'input-rows',
+  type: 'array', minItems: 1, maxItems: 3, 'x-wrongform-ui': 'input-rows', 'x-wrongform-scales': true,
   items: { type: 'object', additionalProperties: false, required: ['value', 'label'], properties: {
     value: { type: 'string' }, label: { type: 'object', additionalProperties: { type: 'string' } },
     image: { type: 'string' }, required: { type: 'boolean', default: false },
@@ -71,5 +71,9 @@ test('adds, orders, translates and configures input rows without touching their 
     await page.getByRole('textbox', { name: 'Row 2' }).fill('Armut')
     await apply.click()
     expect(result()[1]).toEqual({ value: 'b', label: { en: 'Pears', tr: 'Armut' }, required: false, image: 'kept' })
+    await page.getByRole('group', { name: 'builder.answerScales' }).getByRole('button', { name: 'builder.answerScale.yesNo' }).click()
+    await expect.element(page.getByRole('textbox', { name: 'Row 3' })).toHaveValue('Kararsızım')
+    await apply.click()
+    expect(result().map(row => row.value)).toEqual(['yes', 'no', 'uncertain'])
   } finally { root.unmount(); host.remove() }
 })

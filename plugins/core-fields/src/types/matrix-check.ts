@@ -3,7 +3,7 @@ import type { FieldCheckIssue, FormSchema } from '@wrongform/plugin-sdk/client'
 
 type Node = FormSchema['nodes'][keyof FormSchema['nodes']]
 const items = v.array(v.object({ value: v.string(), visible: v.string().optional() }))
-const propsShape = v.object({ rows: items, columns: items })
+const propsShape = v.object({ rows: items, columns: items.default([]) })
 // The accessor is matched ahead, so `$item.matrix["row"]` is read as both `item.matrix` and `matrix["row"]`.
 const memberAccess = /([A-Za-z_]\w*)(?=(?:\.([A-Za-z_]\w*)|\[\s*(?:"([^"]*)"|'([^']*)')\s*\]))/gu
 const textKeys = new Set(['label', 'description', 'help', 'placeholder', 'title', 'message'])
@@ -26,7 +26,7 @@ export function checkMatrixRules(node: Node, schema: FormSchema): readonly Field
   const issues: FieldCheckIssue[] = []
   const required = node.logic?.required
   for (const list of ['rows', 'columns'] as const) {
-    if (required !== undefined && required !== false && props[list].every(item => item.visible !== undefined)) issues.push({
+    if (required !== undefined && required !== false && props[list].length && props[list].every(item => item.visible !== undefined)) issues.push({
       code: 'core-fields.matrix_required_hidden', severity: 'warning', path: ['nodes', node.id, 'props', list],
       message: `The required matrix ${node.key} cannot be answered while all of its ${list} are hidden.`,
     })

@@ -12,6 +12,7 @@ import { emailField } from './types/email.js'
 import { fileField } from './types/file.js'
 import { hiddenField } from './types/hidden.js'
 import { imageField } from './types/image.js'
+import { matrixDualField, matrixNumberField, matrixTextField } from './types/matrix-cells.js'
 import { matrixField } from './types/matrix.js'
 import { moneyField } from './types/money.js'
 import { multipleNumberField, multipleTextField } from './types/multiple-input.js'
@@ -35,7 +36,8 @@ import { urlField } from './types/url.js'
 
 export function registerCoreFields({ fields }: Pick<FormContributionRegistries, 'fields'>,
   { address = addressField, checkboxes = checkboxesField, checkboxesComment = checkboxesCommentField,
-    radioComment = radioCommentField, computed = computedField, matrix = matrixField, date = dateField,
+    radioComment = radioCommentField, computed = computedField, matrix = matrixField,
+    matrixDual = matrixDualField, matrixNumber = matrixNumberField, matrixText = matrixTextField, date = dateField,
     dateRange = dateRangeField, dateTime = dateTimeField, money = moneyField,
     multipleNumber = multipleNumberField, multipleText = multipleTextField, ranking = rankingField }: {
     address?: typeof addressField
@@ -44,6 +46,9 @@ export function registerCoreFields({ fields }: Pick<FormContributionRegistries, 
     radioComment?: typeof radioCommentField
     computed?: typeof computedField
     matrix?: typeof matrixField
+    matrixDual?: typeof matrixDualField
+    matrixNumber?: typeof matrixNumberField
+    matrixText?: typeof matrixTextField
     date?: typeof dateField
     dateRange?: typeof dateRangeField
     dateTime?: typeof dateTimeField
@@ -71,6 +76,9 @@ export function registerCoreFields({ fields }: Pick<FormContributionRegistries, 
   fields.register(checkboxesComment)
   fields.register(multiselectField)
   fields.register(matrix)
+  fields.register(matrixText)
+  fields.register(matrixNumber)
+  fields.register(matrixDual)
   fields.register(scaleField)
   fields.register(ranking)
   fields.register(timeField)

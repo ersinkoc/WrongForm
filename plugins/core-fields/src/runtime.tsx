@@ -9,10 +9,12 @@ import { FileControl } from './file-control.js'
 import { HiddenControl } from './hidden-control.js'
 import { ImageControl } from './image-control.js'
 import { AddressControl } from './address-control.js'
-import { CheckboxesControl, MatrixControl, MultiSelectControl, RadioControl, SelectControl } from './choice-controls.js'
+import { CheckboxesControl, MultiSelectControl, RadioControl, SelectControl } from './choice-controls.js'
 import { CheckboxesCommentControl, RadioCommentControl } from './commented-choice-control.js'
 import { ConsentControl } from './consent-control.js'
 import { DateTimeControl } from './date-time-control.js'
+import { MatrixDualControl, MatrixNumberControl, MatrixTextControl } from './matrix-cells-control.js'
+import { MatrixControl } from './matrix-control.js'
 import { MoneyControl } from './money-control.js'
 import { MultipleNumberControl, MultipleTextControl } from './multiple-input-control.js'
 import { RankingControl } from './ranking-control.js'
@@ -184,6 +186,9 @@ export default defineRuntime(ctx => {
   ctx.fields.registerRenderer('checkboxes', CheckboxesControl)
   ctx.fields.registerRenderer('multiselect', MultiSelectControl)
   ctx.fields.registerRenderer('matrix', MatrixControl)
+  ctx.fields.registerRenderer('matrix-text', MatrixTextControl)
+  ctx.fields.registerRenderer('matrix-number', MatrixNumberControl)
+  ctx.fields.registerRenderer('matrix-dual', MatrixDualControl)
   ctx.fields.registerRenderer('scale', ScaleControl)
   ctx.fields.registerRenderer('ranking', RankingControl)
   ctx.fields.registerRenderer('time', TimeInput)
