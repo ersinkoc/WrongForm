@@ -48,6 +48,8 @@ Tek Docker imajı `api`, `worker` ve `all` modlarını içerir. Chromium ayrı i
 
 `deploy/docker-compose.yml` PostgreSQL ve uygulamayı çalıştırır. Başlangıç servisleri ilk açılışta kalıcı volume'lara rastgele Postgres parolası, master anahtarı ve ilk yönetici kurulum anahtarı yazıp veritabanı rol parolalarını ve dağıtım JSON'unu hazırlar. PostgreSQL yalnız Compose ağında dinler. Uygulamanın varsayılan host yayın adresi `127.0.0.1:3000` olur. `mail` profili Mailpit'i açar. İlk yönetici CLI veya `/admin/setup` sihirbazı ile oluşturulur.
 
+İmaj tek konteyner olarak da kurulur. `serve` komutu `DATABASE_URL` ile başlatıldığında giriş betiği anahtarları, migration'ları, veritabanı rollerini ve ayar dosyasını sunucudan önce hazırlar. `/var/lib/wrongform` kalıcı bir volume değilse veya kurulmuş veritabanının ana anahtarı volume'da yoksa konteyner başlamaz. Compose ve Helm `DATABASE_URL` vermez. [ADR 1686](../adr/1686-prepare-the-installation-in-one-container.md) · [NineDeploy rehberi](../operations/ninedeploy.md)
+
 Paketli Compose provası, ilk açılışta ve aynı volume'larla yeniden oluşturma sonrasında üç PostgreSQL bağlantısını sınar. Kurulum, uygulama ve platform rolleri farklı 32 baytlık parola kullanır. Prova doğru PostgreSQL rolüyle oturum açıldığını ve kurulum dosyalarının korunduğunu doğrular. Parolalar ve bağlantı URL'leri rapora yazılmaz. [ADR 1583](../adr/1583-prove-generated-compose-database-credentials.md)
 
 Compose ve yerel kurulum yazıcıları gizli dosyaları 0600 izinli geçici dosyaya yazar, dosyayı kapatır ve tamamlanan içeriği atomik olarak yerleştirir. Yazma hatasında mevcut kurulum dosyası korunur ve sistem izin veriyorsa yalnız o denemenin geçici dosyası temizlenir. [ADR 1584](../adr/1584-clean-up-interrupted-installation-secret-writes.md)

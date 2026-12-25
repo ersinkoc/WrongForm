@@ -34,6 +34,8 @@ Select **WrongForm Demo** in the organization switcher and open **Forms**. The s
 
 Compose binds the app to localhost and stores PostgreSQL data, installation settings, and uploaded files in Docker volumes. To share forms outside the machine, follow the server steps, which add a public hostname and HTTPS. [Install on a server](docs/operations/self-hosting.md#install-on-a-server)
 
+To run WrongForm as a single container on your own deployment platform, follow the NineDeploy guide. It builds the `Dockerfile` and connects a managed PostgreSQL database. [Deploy with NineDeploy](docs/operations/ninedeploy.md)
+
 To run your own changes, leave `WRONGFORM_IMAGE` unset and start Compose with `--build` instead of `--no-build`.
 
 ## Sign in and share forms
@@ -85,6 +87,7 @@ WrongForm is a TypeScript monorepo built around a small kernel that manages plug
 | Area | Where to start |
 | --- | --- |
 | Deployment, email, storage, and maintenance | [Self-hosting guide](docs/operations/self-hosting.md) |
+| NineDeploy or a single container | [NineDeploy guide](docs/operations/ninedeploy.md) |
 | Kubernetes | [Helm chart](deploy/helm/wrongform/README.md) |
 | Core architecture and tenancy | [Architecture](docs/specs/01-architecture.md) · [Data model](docs/specs/03-data-model.md) |
 | Form schema and rules | [Form schema](docs/specs/04-form-schema.md) · [Expression language](docs/specs/05-expression-language.md) |

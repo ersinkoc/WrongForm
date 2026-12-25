@@ -1,0 +1,11 @@
+# NineDeploy reads this file on every deploy. Guide: docs/operations/ninedeploy.md
+version: "1"
+run:
+  port: 3000
+  healthcheck: /readyz
+database:
+  ref: wrongform-db
+  env: DATABASE_URL
+env:
+  required:
+    - WRONGFORM_PUBLIC_URL

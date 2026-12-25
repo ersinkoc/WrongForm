@@ -432,6 +432,7 @@ jobs:
           cache-key: ${{ needs.postgres-image.outputs.cache-key }}
           archive-sha256: ${{ needs.postgres-image.outputs.archive-sha256 }}
       - run: sh deploy/helm/check-egress.sh
+      - run: deploy/smoke-container.sh
       - run: deploy/smoke.sh --browser --reuse-image
         env:
           WRONGFORM_OPENAPI_REPORT: ${{ runner.temp }}/wrongform-openapi.json

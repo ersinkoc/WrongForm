@@ -125,7 +125,7 @@ export { displayPrintBlockSchema, fieldPrintTableSchema, fieldPrintValueSchema }
 export { webhookEventSchema } from '@wrongform/schema'
 export * from './identity/passwords.js'
 export { createFirstPlatformAdmin, createFirstPlatformAdminInDatabase, firstPlatformAdminSchema, firstPlatformAdminSetupSchema, hasPlatformAdmin } from './identity/platform-admin.js'
-export { resolveInstallationPublicUrl } from './config/installation-public-url.js'
+export { installationPublicUrlSchema, resolveInstallationPublicUrl } from './config/installation-public-url.js'
 export * from './identity/magic-links.js'
 export { createOpaqueToken, digestOpaqueToken, opaqueTokenSchema } from './identity/session-tokens.js'
 export { createPasskeyChallenges } from './identity/passkey-challenges.js'
