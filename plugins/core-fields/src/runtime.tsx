@@ -10,6 +10,7 @@ import { HiddenControl } from './hidden-control.js'
 import { ImageControl } from './image-control.js'
 import { AddressControl } from './address-control.js'
 import { CheckboxesControl, MatrixControl, MultiSelectControl, RadioControl, SelectControl } from './choice-controls.js'
+import { CheckboxesCommentControl, RadioCommentControl } from './commented-choice-control.js'
 import { ConsentControl } from './consent-control.js'
 import { DateTimeControl } from './date-time-control.js'
 import { MoneyControl } from './money-control.js'
@@ -177,6 +178,8 @@ export default defineRuntime(ctx => {
   ctx.fields.registerRenderer('money', MoneyControl)
   ctx.fields.registerRenderer('rating', RatingControl)
   ctx.fields.registerRenderer('radio', RadioControl)
+  ctx.fields.registerRenderer('radio-comment', RadioCommentControl)
+  ctx.fields.registerRenderer('checkboxes-comment', CheckboxesCommentControl)
   ctx.fields.registerRenderer('select', SelectControl)
   ctx.fields.registerRenderer('checkboxes', CheckboxesControl)
   ctx.fields.registerRenderer('multiselect', MultiSelectControl)

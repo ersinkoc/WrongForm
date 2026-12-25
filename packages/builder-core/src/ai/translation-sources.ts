@@ -39,7 +39,13 @@ export function collectTranslationSources(schema: FormSchema, catalog: readonly 
         const text = textSchema.safeParse(value)
         if (text.success) add(text.data, path)
       } else if (property.kind === 'input-rows') {
-        for (const [index, row] of (inputRowsSchema.safeParse(value).data ?? []).entries()) add(row.label, [...path, index, 'label'])
+        const texts = (property.columns ?? []).filter(column => column.kind === 'localizedText').map(column => column.name)
+        for (const [index, row] of (inputRowsSchema.safeParse(value).data ?? []).entries()) {
+          for (const name of ['label', ...texts]) {
+            const text = textSchema.safeParse(name === 'label' ? row.label : (row as Readonly<Record<string, unknown>>)[name])
+            if (text.success) add(text.data, [...path, index, name])
+          }
+        }
       } else if (property.kind === 'choices') {
         const source = property.name === 'options' ? node.props.optionsSource : undefined
         if (source !== undefined && choiceSourceSchema.safeParse(source).data?.kind !== 'static') continue

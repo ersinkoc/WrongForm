@@ -20,4 +20,17 @@ export function launchInstallationCli(args: readonly string[], input?: string, e
   return { child, result, stdout, stderr }
 }
 
-export const runInstallationCli = (args: readonly string[], input?: string, env?: NodeJS.ProcessEnv) => launchInstallationCli(args, input, env).result
+/** Runs one command. A command that hangs is stopped and named, since the test timeout alone does not tell which one it was. */
+export async function runInstallationCli(args: readonly string[], input?: string, env?: NodeJS.ProcessEnv) {
+  const { child, result, stderr } = launchInstallationCli(args, input, env)
+  let expired = false
+  const timer = setTimeout(() => {
+    expired = true
+    child.kill('SIGKILL')
+  }, 90_000)
+  try {
+    const finished = await result
+    if (expired) throw new Error(`The command did not finish within 90 seconds: ${args.join(' ')}\n${stderr()}`)
+    return finished
+  } finally { clearTimeout(timer) }
+}

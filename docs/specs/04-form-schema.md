@@ -278,6 +278,8 @@ Statik `core-fields/ranking` seçenek anahtarlarını tercih sırasıyla saklar.
 | `core-fields/multiselect` | field | `string[]` | ChoiceProps, `minSelected`, `maxSelected` |
 | `core-fields/radio` | field | `string` | ChoiceProps, `columns` |
 | `core-fields/checkboxes` | field | `string[]` | ChoiceProps, `columns`, `minSelected`, `maxSelected` |
+| `core-fields/radio-comment` | field | `{ selected: string; comments: Record<string, string> }` | `choices: (Option & { comment?, commentLabel?: Text })[]`, `comment: 'none'\|'optional'\|'required'`, `commentMaxLength`, `columns` |
+| `core-fields/checkboxes-comment` | field | `{ selected: string[]; comments: Record<string, string> }` | `radio-comment` props, `minSelected`, `maxSelected` |
 | `core-fields/checkbox` | field | `boolean` | `text: Text` (onay metni; markdown link destekli) |
 | `core-fields/toggle` | field | `boolean` | `onLabel`, `offLabel` |
 | `core-fields/rating` | field | `number` | `max` (3-10), `icon: 'star'\|'heart'\|'number'` |
@@ -352,6 +354,8 @@ Telefon alanının ilk sürümü ülke kodu içeren uluslararası gösterimi kab
 `core-fields/matrix` cevaplanan satırları kararlı değerleriyle saklar. Her satır varsayılan olarak tek sütun değeri, `multiple` etkinse eşsiz sütun değerleri dizisi taşır. Zorunlu matris en az bir cevaplanan satır ister. `visible` koşulu doğru olmayan satır ve sütunun yanıtı değerden çıkarılır, koşul geri dönünce oturumdaki yanıt geri gelir. Koşullu satırın dışa aktarma kolonu kalır ve gizliyken boştur. Bkz. [ADR 0211](../adr/0211-row-choice-matrix.md) ve [ADR 1682](../adr/1682-matrix-row-and-column-rules.md).
 
 `core-fields/multiple-text` ve `core-fields/multiple-number` tek soru altında 1-100 etiketli satır gösterir. Yanıtlanan alanda görünen her satırın anahtarı bulunur, boş satır `null` taşır. Koşulu doğru olmayan satırın anahtarı değerden çıkarılır. Zorunlu satır yalnız görünürken yanıt ister. İfadede bir satır `alan["satır"]` ile okunur. Dışa aktarmada her satır ayrı kolondur, baskıda satırlar tabloda gösterilir. Bkz. [ADR 1680](../adr/1680-labeled-input-rows.md).
+
+`core-fields/radio-comment` ve `core-fields/checkboxes-comment` seçili seçeneğin yanında yorum girişi gösterir. `comment` alanda ayarlanır, seçenek kendi değeriyle bunu değiştirebilir. Seçimi kaldırılan seçeneğin yorumu ve boş yorum değerden çıkarılır. Zorunlu yorum istemcide ve sunucuda denetlenir. Dışa aktarmada seçim ana kolondadır, yorum alabilen her seçenek `comment.<değer>` kolonunu alır. Hassasiyet alanın tamamına uygulanır. Bkz. [ADR 1683](../adr/1683-choice-fields-with-comments.md).
 
 `core-fields/url` mutlak HTTP ve HTTPS adreslerini kırpılmış metin olarak saklar. `protocols` iki protokolden en az bir benzersiz seçim içerir. Varsayılan iki protokol de açıktır. Bkz. [ADR 0181](../adr/0181-core-url-field.md).
 

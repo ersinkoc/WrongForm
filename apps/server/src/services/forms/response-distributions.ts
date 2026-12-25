@@ -1,7 +1,7 @@
 import { v } from '@oxog/vld'
 import { nodesInScope } from '@wrongform/builder-core'
 import type { FormSchema, NodeId } from '@wrongform/builder-core'
-import { analyticsVersionSchema, choicePropsSchema, formAnalyticsResponsesSchema, nodeIdSchema, resolveText, WfError } from '@wrongform/kernel'
+import { analyticsVersionSchema, choicePropsSchema, formAnalyticsResponsesSchema, nodeIdSchema, optionSchema, resolveText, WfError } from '@wrongform/kernel'
 import type { SqlExecutor, TenantContentReader, WrongformKernel } from '@wrongform/kernel'
 import { formIdSchema } from '../../api/schemas/forms.js'
 import { jsonResponse } from '../../http/json.js'
@@ -21,8 +21,19 @@ interface ChoiceField {
   readonly id: NodeId
   readonly label: string
   readonly path: readonly string[]
+  /** Place of the selection inside the answer. Empty when the answer is the selection. */
+  readonly member: readonly string[]
   readonly multiple: boolean
   readonly options: readonly { readonly value: string; readonly label: string }[]
+}
+
+const selectionFunction = v.object({ selection: v.custom<(props: unknown) => unknown>(value => typeof value === 'function') })
+const selectionSchema = v.object({ member: v.string().min(1), multiple: v.boolean(), options: v.array(optionSchema) })
+
+function declaredSelection(contribution: unknown, propsSchema: { safeParse(input: unknown): { success: boolean; data?: unknown } } | undefined, props: unknown) {
+  const { selection } = selectionFunction.safeParse(contribution).data ?? {}
+  const parsed = selection && propsSchema?.safeParse(props)
+  return parsed?.success ? selectionSchema.safeParse(selection?.(parsed.data)).data : undefined
 }
 
 function choiceFields({ schema, fields }: Publication, protectedFields: Awaited<ReturnType<typeof readProtectedQueryFields>>, locale: string) {
@@ -42,16 +53,19 @@ function choiceFields({ schema, fields }: Publication, protectedFields: Awaited<
       const definition = definitions.get(node.type)
       if (!contribution || !('category' in contribution) || contribution.category !== 'choice' || !definition
         || definition.version !== node.typeVersion || ('pii' in contribution && contribution.pii === true)) continue
+      const declared = declaredSelection(contribution, definition.propsSchema, node.props)
       const exprType = typeof definition.exprType === 'function' ? definition.exprType(node.props) : definition.exprType
       const multiple = typeof exprType === 'object' && exprType.kind === 'list' && exprType.item === 'string'
-      if (exprType !== 'string' && !multiple) continue
-      const props = choicePropsSchema.safeParse({ options: node.props.options, optionsSource: node.props.optionsSource }).data
+      if (!declared && exprType !== 'string' && !multiple) continue
+      const props = choicePropsSchema.safeParse(declared ? { options: declared.options }
+        : { options: node.props.options, optionsSource: node.props.optionsSource }).data
       if (!props?.options?.length || (props.optionsSource && props.optionsSource.kind !== 'static')) continue
       const options = new Map(props.options.filter(({ value }) => value !== '').map(({ value, label }) => [
         value, { value, label: resolveText(label, locale, fallback) },
       ]))
       if (options.size) result.push({ id: node.id, label: node.label ? resolveText(node.label, locale, fallback) || node.key : node.key,
-        path: [...parents, node.key], multiple, options: [...options.values()] })
+        path: [...parents, node.key],
+        member: declared ? [declared.member] : [], multiple: declared?.multiple ?? multiple, options: [...options.values()] })
     }
   }
 
@@ -80,14 +94,14 @@ async function readChoices(tx: SqlExecutor, tenantId: string, formId: string, wo
           THEN scopes.value -> ($6::text[])[scopes.depth] ELSE '[]'::jsonb END
       ) item
     ), picked AS (
-      SELECT scopes.response_id, selected AS choice
-      FROM scopes CROSS JOIN LATERAL jsonb_array_elements(
+      SELECT answers.response_id, selected AS choice
+      FROM (
+        SELECT scopes.response_id, scopes.value -> ($6::text[])[scopes.depth] #> $9::text[] AS answer
+        FROM scopes WHERE scopes.depth = cardinality($6::text[])
+      ) answers CROSS JOIN LATERAL jsonb_array_elements(
         CASE
-          WHEN scopes.depth <> cardinality($6::text[]) THEN '[]'::jsonb
-          WHEN $7::boolean AND jsonb_typeof(scopes.value -> ($6::text[])[scopes.depth]) = 'array'
-            THEN scopes.value -> ($6::text[])[scopes.depth]
-          WHEN NOT $7::boolean AND jsonb_typeof(scopes.value -> ($6::text[])[scopes.depth]) = 'string'
-            THEN jsonb_build_array(scopes.value -> ($6::text[])[scopes.depth])
+          WHEN $7::boolean AND jsonb_typeof(answers.answer) = 'array' THEN answers.answer
+          WHEN NOT $7::boolean AND jsonb_typeof(answers.answer) = 'string' THEN jsonb_build_array(answers.answer)
           ELSE '[]'::jsonb
         END
       ) selected
@@ -96,7 +110,7 @@ async function readChoices(tx: SqlExecutor, tenantId: string, formId: string, wo
     FROM jsonb_array_elements($8::text::jsonb) WITH ORDINALITY AS declared(choice, position)
     LEFT JOIN picked ON picked.choice = declared.choice
     GROUP BY declared.position ORDER BY declared.position
-  `, [tenantId, formId, workspaceId, versionId, currentOnly, field.path, field.multiple, JSON.stringify(field.options.map(option => option.value))]))
+  `, [tenantId, formId, workspaceId, versionId, currentOnly, field.path, field.multiple, JSON.stringify(field.options.map(option => option.value)), field.member]))
   const byPosition = new Map(rows.map(({ position, count }) => [position, count]))
   const choices = field.options.map(({ label }, index) => {
     const count = byPosition.get(index + 1) ?? 0

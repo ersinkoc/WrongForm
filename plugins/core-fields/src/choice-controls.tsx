@@ -10,7 +10,7 @@ import type { RadioProps } from './types/radio.js'
 import type { SelectProps } from './types/select.js'
 import { visibleItems } from './types/visible-items.js'
 
-function choices(options: readonly Option[], locale: string) {
+export function choices(options: readonly Pick<Option, 'value' | 'label'>[], locale: string) {
   return options.map(({ value, label }) => ({
     value,
     label: (Object.hasOwn(label, locale) ? label[locale] : undefined) || label.en || Object.values(label).find(text => text.trim()) || value,
@@ -117,7 +117,7 @@ export function MatrixControl(field: FieldRendererProps<MatrixProps, MatrixValue
   </div>
 }
 
-function multipleChoices(options: ReturnType<typeof choices>, value: string[], maximum: number | undefined, editable: boolean) {
+export function multipleChoices(options: ReturnType<typeof choices>, value: string[], maximum: number | undefined, editable: boolean) {
   const capped = maximum !== undefined && value.length >= maximum
   return options.map(option => ({
     ...option, disabled: !editable || capped && !value.includes(option.value),

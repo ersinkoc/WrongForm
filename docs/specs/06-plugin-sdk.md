@@ -106,6 +106,7 @@ interface FieldTypeDef<P, V> {
   validate?: (value: V, props: P, ctx: FieldValidateContext) => Issue[]   // saf, senkron
   check?: (node: Node, schema: FormSchema) => SchemaIssue[]               // yayın öncesi
   migrateProps?: (fromVersion: number, props: unknown) => P
+  selection?: (props: P) => { member: string; multiple: boolean; options: readonly Option[] } // değeri kayıt olan seçim alanında seçimin yeri, yanıt dağılımı için
   pii?: boolean                             // true: varsayılan olarak sensitive işaretlenir
   export?: {
     columns: (node: FieldNode, props: P) => Array<{ suffix: string; label: Text }>

@@ -35,6 +35,8 @@ interface FieldDefinition<Props, Value> {
   readonly check?: (node: Node, schema: FormSchema, fieldData?: FieldData) => readonly FieldCheckIssue[]
   readonly pluginDependencies?: (props: Props, fieldData?: FieldData) => readonly string[]
   readonly migrateProps?: (fromVersion: number, props: unknown) => Props
+  /** Locates the chosen options in a record answer so that response distributions can count them. */
+  readonly selection?: (props: Props) => { readonly member: string; readonly multiple: boolean; readonly options: readonly Option[] }
   readonly pii?: boolean
   readonly export?: {
     columns(node: FieldNode, props: Props): readonly { readonly suffix: string; readonly label: Text }[]

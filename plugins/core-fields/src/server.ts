@@ -3,6 +3,7 @@ import { formatComputedDisplay } from './computed-format.js'
 import { printAddress } from './print/address.js'
 import { printDate, printDateRange, printDateTime } from './print/calendar.js'
 import { printCheckboxes } from './print/checkboxes.js'
+import { printCommentedChoice } from './print/commented-choice.js'
 import { printMatrix } from './print/matrix.js'
 import { printMoney } from './print/money.js'
 import { printInputRows } from './print/multiple-input.js'
@@ -10,6 +11,7 @@ import { printRanking } from './print/ranking.js'
 import { registerCoreFields } from './register.js'
 import { addressField } from './types/address.js'
 import { checkboxesField } from './types/checkboxes.js'
+import { checkboxesCommentField, radioCommentField } from './types/commented-choice.js'
 import { computedField } from './types/computed.js'
 import { dateField } from './types/date.js'
 import { dateRangeField } from './types/daterange.js'
@@ -22,6 +24,8 @@ import { rankingField } from './types/ranking.js'
 export default defineServer(ctx => registerCoreFields(ctx, {
   address: { ...addressField, fieldPrint: printAddress },
   checkboxes: { ...checkboxesField, fieldPrint: printCheckboxes },
+  checkboxesComment: { ...checkboxesCommentField, fieldPrint: printCommentedChoice },
+  radioComment: { ...radioCommentField, fieldPrint: printCommentedChoice },
   computed: { ...computedField, fieldPrint: (value, { display }, { locale }) => formatComputedDisplay(value, display, locale) },
   date: { ...dateField, fieldPrint: (value, _props, { locale }) => printDate(value, locale) },
   dateRange: { ...dateRangeField, fieldPrint: (value, _props, { locale }) => printDateRange(value, locale) },

@@ -17,7 +17,7 @@ export function isInputRows(value: unknown): value is InputRow[] {
 
 export function InputRowsControl({ title, item, rows, columns, locale, maximum, change, renderOption, t }: {
   readonly title: string
-  readonly item: 'Row' | 'Column'
+  readonly item: 'Row' | 'Column' | 'Option'
   readonly rows: readonly InputRow[]
   readonly columns: readonly BuilderProperty[]
   readonly locale: string

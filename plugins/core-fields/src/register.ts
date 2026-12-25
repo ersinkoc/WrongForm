@@ -2,6 +2,7 @@ import type { FormContributionRegistries } from '@wrongform/plugin-sdk/client'
 import { addressField } from './types/address.js'
 import { checkboxField } from './types/checkbox.js'
 import { checkboxesField } from './types/checkboxes.js'
+import { checkboxesCommentField, radioCommentField } from './types/commented-choice.js'
 import { computedField } from './types/computed.js'
 import { dateField } from './types/date.js'
 import { dateRangeField } from './types/daterange.js'
@@ -33,11 +34,14 @@ import { toggleField } from './types/toggle.js'
 import { urlField } from './types/url.js'
 
 export function registerCoreFields({ fields }: Pick<FormContributionRegistries, 'fields'>,
-  { address = addressField, checkboxes = checkboxesField, computed = computedField, matrix = matrixField, date = dateField,
+  { address = addressField, checkboxes = checkboxesField, checkboxesComment = checkboxesCommentField,
+    radioComment = radioCommentField, computed = computedField, matrix = matrixField, date = dateField,
     dateRange = dateRangeField, dateTime = dateTimeField, money = moneyField,
     multipleNumber = multipleNumberField, multipleText = multipleTextField, ranking = rankingField }: {
     address?: typeof addressField
     checkboxes?: typeof checkboxesField
+    checkboxesComment?: typeof checkboxesCommentField
+    radioComment?: typeof radioCommentField
     computed?: typeof computedField
     matrix?: typeof matrixField
     date?: typeof dateField
@@ -61,8 +65,10 @@ export function registerCoreFields({ fields }: Pick<FormContributionRegistries, 
   fields.register(money)
   fields.register(ratingField)
   fields.register(radioField)
+  fields.register(radioComment)
   fields.register(selectField)
   fields.register(checkboxes)
+  fields.register(checkboxesComment)
   fields.register(multiselectField)
   fields.register(matrix)
   fields.register(scaleField)

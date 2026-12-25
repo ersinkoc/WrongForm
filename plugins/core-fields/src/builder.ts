@@ -17,6 +17,8 @@ export default defineBuilder(ctx => {
   ctx.palette.add({ type: 'core-fields/select', group: 'choice', keywords: ['select', 'dropdown', 'menu', 'açılır liste'] })
   ctx.palette.add({ type: 'core-fields/checkboxes', group: 'choice', keywords: ['checkbox', 'multiple choice', 'çoklu seçim'] })
   ctx.palette.add({ type: 'core-fields/multiselect', group: 'choice', keywords: ['multiselect', 'select', 'çoklu açılır liste'] })
+  ctx.palette.add({ type: 'core-fields/radio-comment', group: 'choice', keywords: ['radio', 'comment', 'reason', 'yorum', 'neden', 'açıklama'] })
+  ctx.palette.add({ type: 'core-fields/checkboxes-comment', group: 'choice', keywords: ['checkbox', 'comment', 'reason', 'yorum', 'neden', 'açıklama'] })
   ctx.palette.add({ type: 'core-fields/matrix', group: 'choice', keywords: ['grid', 'matrix', 'rows', 'matris', 'tablo', 'satır'] })
   ctx.palette.add({ type: 'core-fields/scale', group: 'choice', keywords: ['score', 'NPS', 'puan', 'ölçek'] })
   ctx.palette.add({ type: 'core-fields/ranking', group: 'choice', keywords: ['rank', 'order', 'priority', 'preference', 'sırala', 'öncelik', 'tercih'] })

@@ -15,6 +15,7 @@ import type { WfxReferenceProps } from './wfx-field.js'
 type Translate = FormViewProps['t']
 type PropertyValue = string | number | boolean | string[] | Option[] | Record<string, unknown>[] | Text | FileRef | { aspect?: number | undefined }
 const noField = 'unassigned'
+const rowItems: Readonly<Record<string, 'Column' | 'Option'>> = { columns: 'Column', choices: 'Option' }
 export type Edit = string | boolean | string[] | Option[] | InputRow[] | Text
 
 export function optionLabel(field: BuilderProperty, t: Translate) {
@@ -90,7 +91,8 @@ export function readOption(field: BuilderProperty, input: Edit): PropertyValue |
         const edited = (options[column.name] ?? '') as Edit
         const option = readOption(column, edited)
         if (option === undefined && (edited !== '' || column.required)) return
-        if (option !== undefined) row[column.name] = option
+        if (option === undefined || column.kind === 'localizedText' && !column.required && !Object.keys(option).length) continue
+        row[column.name] = option
       }
       rows.push(row)
     }
@@ -357,7 +359,7 @@ export function PropertyControl({ field, value, locale, change, countries, refer
   if (field.kind === 'choices') {
     return <ChoicesControl field={field} options={choiceListSchema.safeParse(value).data ?? []} locale={locale} change={change} t={t} />
   }
-  if (field.kind === 'input-rows') return <InputRowsControl title={optionLabel(field, t)} item={field.name === 'columns' ? 'Column' : 'Row'} rows={isInputRows(value) ? value : []}
+  if (field.kind === 'input-rows') return <InputRowsControl title={optionLabel(field, t)} item={rowItems[field.name] ?? 'Row'} rows={isInputRows(value) ? value : []}
     columns={field.columns ?? []} locale={locale} maximum={field.maxItems} change={change} t={t}
     renderOption={(column, row, update) => <PropertyControl field={column} value={(row.options[column.name] ?? '') as Edit} locale={locale}
       change={update} countries={countries} references={references} highlightReference={highlightReference} count={false} t={t} />} />

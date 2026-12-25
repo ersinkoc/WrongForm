@@ -25,21 +25,22 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('shows only masked coun
       expect(kernel.plugins.status(analytics.id)?.state).toBe('ready')
       await pool.query('INSERT INTO core.tenant_plugins (tenant_id, plugin_id, enabled) VALUES ($1,$2,true),($1,$3,true)', [tenantId, plugin.id, analytics.id])
       const [version, previous] = [newId('fv'), newId('fv')]
-      const [single, double, repeat, multi, sensitive, excluded] = [
-        newId('nd'), newId('nd'), newId('nd'), newId('nd'), newId('nd'), newId('nd'),
+      const [single, double, repeat, multi, sensitive, excluded, commented] = [
+        newId('nd'), newId('nd'), newId('nd'), newId('nd'), newId('nd'), newId('nd'), newId('nd'),
       ] as const
       const opts = ['common', 'second', 'rare', 'empty'].map(value => ({ value, label: { en: value.toUpperCase() } }))
       const base = emptySchema('en')
       const radio = { kind: 'field', type: 'core-fields/radio', typeVersion: 1, props: { options: opts }, layout: { span: 12 } }
       const schema = {
         ...base,
-        pages: base.pages.map(page => ({ ...page, children: [single, double, repeat, sensitive, excluded] })),
+        pages: base.pages.map(page => ({ ...page, children: [single, double, repeat, sensitive, excluded, commented] })),
         settings: { ...base.settings, analytics: { enabled: true } },
         nodes: {
           [single]: { ...radio, id: single, key: 'choice', label: { en: 'Preference' } },
           [double]: { ...radio, id: double, key: 'pair', props: { options: opts.slice(0, 2) } },
           [sensitive]: { ...radio, id: sensitive, key: 'secret', sensitive: true },
           [excluded]: { ...radio, id: excluded, key: 'excluded', analytics: { exclude: true } },
+          [commented]: { ...radio, id: commented, key: 'topics', type: 'core-fields/checkboxes-comment', props: { choices: opts } },
           [repeat]: { ...radio, id: repeat, kind: 'repeat', type: 'core-display/repeat', key: 'rows', props: {}, children: [multi] },
           [multi]: { ...radio, id: multi, key: 'multi', type: 'core-fields/checkboxes' },
         },
@@ -53,14 +54,14 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('shows only masked coun
         id: newId('sub'), values: {
           choice, pair: index < 4 ? 'common' : index === 4 ? 'second' : null,
           rows: index < 5 ? [{ multi: ['common', ...(index < 3 ? ['second'] : [])] }, { multi: ['common', ...(index === 0 ? ['rare'] : [])] }] : [],
-          secret: 'common', excluded: 'common',
+          secret: 'common', excluded: 'common', topics: { selected: index < 4 ? ['common', 'second'] : ['common'], comments: { rare: 'common' } },
         },
         deleted: false, anonymized: false,
       }))
       rows.push(
-        { id: newId('sub'), values: { choice: 'common', pair: 'common', rows: [{ multi: ['common'] }], secret: 'common', excluded: 'common' },
+        { id: newId('sub'), values: { choice: 'common', pair: 'common', rows: [{ multi: ['common'] }], secret: 'common', excluded: 'common', topics: { selected: ['common'], comments: { rare: 'common' } } },
           deleted: true, anonymized: false },
-        { id: newId('sub'), values: { choice: 'common', pair: 'common', rows: [{ multi: ['common'] }], secret: 'common', excluded: 'common' },
+        { id: newId('sub'), values: { choice: 'common', pair: 'common', rows: [{ multi: ['common'] }], secret: 'common', excluded: 'common', topics: { selected: ['common'], comments: { rare: 'common' } } },
           deleted: false, anonymized: true },
       )
       await pool.query(`
@@ -86,13 +87,16 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('shows only masked coun
       expect(response.status, await response.clone().text()).toBe(200)
       expect(response.headers.get('cache-control')).toBe('no-store')
       expect(await response.json()).toEqual({
-        version: 2, fields: [{ id: single, label: 'Preference' }, { id: double, label: 'pair' }, { id: multi, label: 'multi' }],
+        version: 2, fields: [{ id: single, label: 'Preference' }, { id: double, label: 'pair' }, { id: multi, label: 'multi' }, { id: commented, label: 'topics' }],
         distribution: { fieldId: single, multiple: false, choices: [
           { label: 'COMMON', count: 4 }, { label: 'SECOND', count: 3 }, { label: 'RARE', count: null }, { label: 'EMPTY', count: null },
         ] },
       })
       expect(await (await get('?field=' + multi)).json()).toMatchObject({ distribution: { multiple: true, choices: [
         { label: 'COMMON', count: 5 }, { label: 'SECOND', count: 3 }, { label: 'RARE', count: null }, { label: 'EMPTY', count: null },
+      ] } })
+      expect(await (await get('?field=' + commented)).json()).toMatchObject({ distribution: { multiple: true, choices: [
+        { label: 'COMMON', count: 9 }, { label: 'SECOND', count: 4 }, { label: 'RARE', count: null }, { label: 'EMPTY', count: null },
       ] } })
       expect(await (await get('?field=' + double)).json()).toMatchObject({ distribution: {
         choices: [{ label: 'COMMON', count: null }, { label: 'SECOND', count: null }],

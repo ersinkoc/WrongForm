@@ -145,6 +145,7 @@
   font-family: var(--wf-font-family);
 }
 
+.choiceDetail { display: grid; align-content: start; justify-items: stretch; min-inline-size: 0; gap: var(--wf-space-1); }
 .radioGroup[data-orientation='horizontal'] { flex-flow: row wrap; }
 .radioLabel, .checkboxLabel { display: inline-flex; align-items: center; gap: var(--wf-space-2); }
 .radioGroup[data-columns] .radioLabel, .checkboxLabel { min-inline-size: 0; overflow-wrap: anywhere; }

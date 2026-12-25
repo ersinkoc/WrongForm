@@ -4,7 +4,7 @@ import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
 import { expect, test } from 'vitest'
 import { page, userEvent } from 'vitest/browser'
-import { Card, Checkbox, DatePicker, DirectionProvider, Field, MultiSelect, RadioGroup, Select, Slider, SliderThumb, Switch, themeAttributes } from '../index.js'
+import { Card, Checkbox, CheckboxGroup, DatePicker, DirectionProvider, Field, MultiSelect, RadioGroup, Select, Slider, SliderThumb, Switch, Textarea, themeAttributes } from '../index.js'
 import '../tokens.css'
 
 const choices = [
@@ -55,6 +55,32 @@ test('formats dates and selected choices for a private-use form language', async
     const dialog = page.getByRole('dialog', { name: 'Choose a date' })
     await expect.element(dialog.getByRole('button', { name: 'Monday, January 3, 2000' })).toHaveFocus()
     expect((await axe.run(dialog.element(), { runOnly: tags })).violations).toEqual([])
+  } finally {
+    root.unmount()
+    host.remove()
+  }
+})
+
+test('places details below their option without changing its name', async () => {
+  const host = document.createElement('main')
+  document.body.append(host)
+  const root = createRoot(host)
+  const renderDetail = ({ value, label }: { readonly value: string; readonly label: string }) =>
+    value === 'business' ? <Textarea aria-label={`Comment on ${label}`} /> : null
+  try {
+    flushSync(() => root.render(<>
+      <RadioGroup aria-label="Plan" value="business" options={choices} renderDetail={renderDetail} />
+      <CheckboxGroup aria-label="Plans" value={['business']} options={choices} renderDetail={renderDetail} onValueChange={() => {}} />
+    </>))
+    for (const [group, role] of [[page.getByRole('radiogroup', { name: 'Plan' }), 'radio'], [page.getByRole('group', { name: 'Plans' }), 'checkbox']] as const) {
+      await expect.element(group.getByRole(role, { name: 'Business', exact: true })).toBeChecked()
+      const detail = group.getByRole('textbox', { name: 'Comment on Business' })
+      await detail.click()
+      await userEvent.keyboard('a b{ArrowDown}')
+      await expect.element(detail).toHaveValue('a b')
+      await expect.element(detail).toHaveFocus()
+    }
+    expect((await axe.run(host, { runOnly: tags })).violations).toEqual([])
   } finally {
     root.unmount()
     host.remove()

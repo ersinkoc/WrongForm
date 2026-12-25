@@ -14,6 +14,8 @@ export type RadioGroupProps = Omit<ComponentPropsWithRef<typeof RadixRadio.Root>
   readonly appearance?: 'buttons' | 'icons'
   readonly columns?: number
   readonly renderLabel?: (option: ChoiceOption) => ReactNode
+  /** Content below an option, outside its label. */
+  readonly renderDetail?: ((option: ChoiceOption) => ReactNode) | undefined
 }
 
 export function Checkbox({ className, ...props }: CheckboxProps) {
@@ -40,7 +42,7 @@ function choiceLayout(style: CSSProperties | undefined, columns: number | undefi
   return columns ? { ...style, '--wf-choice-columns': columns } : style
 }
 
-export function RadioGroup({ className, options, appearance, columns, renderLabel, style, ...props }: RadioGroupProps) {
+export function RadioGroup({ className, options, appearance, columns, renderLabel, renderDetail, style, ...props }: RadioGroupProps) {
   const id = useId()
   return (
     <RadixRadio.Root {...props} className={cx(styles.radioGroup, className)} data-appearance={appearance} data-columns={columns}
@@ -48,7 +50,7 @@ export function RadioGroup({ className, options, appearance, columns, renderLabe
       {options.map((option, index) => {
         const { value, label, disabled } = option
         const optionId = `${id}-${index}`
-        return (
+        const choice = (
           <label key={value} className={styles.radioLabel} htmlFor={optionId}>
             <RadixRadio.Item id={optionId} value={value} disabled={disabled ?? false} aria-label={renderLabel ? label : undefined} className={styles.radio}>
               <RadixRadio.Indicator className={styles.radioIndicator} />
@@ -56,6 +58,7 @@ export function RadioGroup({ className, options, appearance, columns, renderLabe
             {renderLabel ? renderLabel(option) : label}
           </label>
         )
+        return renderDetail ? <div key={value} className={styles.choiceDetail}>{choice}{renderDetail(option)}</div> : choice
       })}
     </RadixRadio.Root>
   )
@@ -65,22 +68,24 @@ export interface CheckboxGroupProps extends Omit<ComponentPropsWithRef<'div'>, '
   readonly options: readonly ChoiceOption[]
   readonly value: readonly string[]
   readonly columns?: number
+  readonly renderDetail?: ((option: ChoiceOption) => ReactNode) | undefined
   readonly onValueChange: (value: string[]) => void
 }
 
-export function CheckboxGroup({ options, value, columns, onValueChange, className, style, ...props }: CheckboxGroupProps) {
+export function CheckboxGroup({ options, value, columns, renderDetail, onValueChange, className, style, ...props }: CheckboxGroupProps) {
   const id = useId()
   return <div {...props} role="group" className={cx(styles.checkboxGroup, className)} data-columns={columns} style={choiceLayout(style, columns)}>
     {options.map((option, index) => {
       const optionId = `${id}-${index}`
       const selected = value.includes(option.value)
-      return <label key={option.value} className={styles.checkboxLabel} htmlFor={optionId}>
+      const choice = <label key={option.value} className={styles.checkboxLabel} htmlFor={optionId}>
         <Checkbox id={optionId} checked={selected} disabled={option.disabled ?? false} onCheckedChange={checked => {
           if (checked === true && !selected) onValueChange([...value, option.value])
           else if (checked === false && selected) onValueChange(value.filter(item => item !== option.value))
         }} />
         {option.label}
       </label>
+      return renderDetail ? <div key={option.value} className={styles.choiceDetail}>{choice}{renderDetail(option)}</div> : choice
     })}
   </div>
 }
