@@ -142,7 +142,7 @@ function PriceCatalog({ initial }: { readonly initial: Revision<ModelPrices> }) 
     </div>
     {savedModel && <p role="status" className="m-0 text-sm">{t('platformPricing.saved', { model: savedModel })}</p>}
     <Card className={styles.tablePanel}>
-      <Table label={t('navigation.platformPricing')} rows={catalog.value.items} getRowKey={row => JSON.stringify([row.provider, row.model])}
+      <Table stack label={t('navigation.platformPricing')} rows={catalog.value.items} getRowKey={row => JSON.stringify([row.provider, row.model])}
         columns={[
           { id: 'model', header: t('platformPricing.model'), rowHeader: true, cell: row => <div className="grid gap-1">
             <span className="break-all font-semibold">{row.model}</span>

@@ -1,5 +1,5 @@
 import { I18nProvider } from '@oxog/i18n-react'
-import '@wrongform/ui/tokens.css'
+import '@wrongform/ui/styles.css'
 import '../../tailwind.css'
 import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
@@ -9,6 +9,7 @@ import { TenantScope } from '../../api.js'
 import styles from '../../app.module.css'
 import { createAdminI18n } from '../../i18n.js'
 import Members from './members.js'
+import { SettingsDialog } from './settings-form.js'
 
 test('lets only the owner close a member’s organization session on a phone', async () => {
   await page.viewport(390, 844)
@@ -91,4 +92,26 @@ test('lets only the owner close a member’s organization session on a phone', a
     await expect.element(page.getByRole('button', { name: 'Sessions for member@example.test' })).not.toBeInTheDocument()
     await expect.element(endOrganization).not.toBeInTheDocument()
   } finally { root.unmount(); host.remove(); vi.unstubAllGlobals() }
+})
+
+test.each([[1280, 512], [390, 358]])('keeps a settings dialog inside its own width at %i px', async (width, expected) => {
+  await page.viewport(width, 844)
+  const host = document.createElement('main')
+  host.className = styles.content ?? ''
+  document.body.append(host)
+  const root = createRoot(host)
+  try {
+    flushSync(() => root.render(<I18nProvider i18n={createAdminI18n('en')}>
+      <SettingsDialog title="Invite member" close={() => {}}><input aria-label="Email address" /></SettingsDialog>
+    </I18nProvider>))
+    const dialog = page.getByRole('dialog', { name: 'Invite member' })
+    await expect.element(dialog).toBeVisible()
+    expect(dialog.element().getBoundingClientRect().width).toBe(expected)
+    await expect.element(page.getByRole('textbox', { name: 'Email address' })).toHaveFocus()
+    const close = page.getByRole('button', { name: 'Close', exact: true }).element().getBoundingClientRect()
+    expect(close.top).toBeLessThan(page.getByRole('textbox', { name: 'Email address' }).element().getBoundingClientRect().top)
+  } finally {
+    root.unmount()
+    host.remove()
+  }
 })

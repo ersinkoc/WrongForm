@@ -2,6 +2,8 @@
 .form > button, .dialog > button { justify-self: start; }
 .fields, .permissions { border: 0; min-inline-size: 0; margin: 0; padding: 0; }
 .dialog { max-block-size: min(90vh, 46rem); overflow: auto; }
+.dialog > h2 { padding-inline-end: 2.5rem; }
+.dialog > .dialogClose { position: absolute; inset-block-start: 1rem; inset-inline-end: 1rem; }
 .permissions { display: grid; gap: .625rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr)); }
 .permissions legend { margin-block-end: .75rem; font-weight: 600; }
 .permissions label { display: flex; align-items: center; gap: .5rem; overflow-wrap: anywhere; }
@@ -11,7 +13,7 @@
 .confirm p { flex-basis: 100%; }
 .section { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; gap: 1rem; }
 .section[hidden] { display: none; }
-.section > * { inline-size: 100%; }
+.section > :where(:not([role='dialog'], [role='alertdialog'])) { inline-size: 100%; }
 .section > :is(button, p) { inline-size: auto; }
 /* Line the accordion titles up with the other cards. */
 .section > * > [data-orientation='vertical'] { margin: -.375rem calc(-1 * var(--wf-space-3)); }

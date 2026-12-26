@@ -38,7 +38,7 @@ export default function PlatformAiUsage() {
     {report ? <>
       <AiUsageSummary total={report.total} />
       <Table label={t('ai.usageByOrganization')} columns={columns} rows={report.items} getRowKey={row => row.id}
-        empty={t('ai.usageEmpty')} className="min-w-0 tabular-nums" />
+        empty={t('ai.usageEmpty')} stack className="min-w-0 tabular-nums" />
     </> : state.kind === 'error'
       ? <div className="grid justify-items-start gap-2"><RequestError error={state.error} />
         <Button variant="secondary" onClick={retry}>{t('app.retry')}</Button></div>

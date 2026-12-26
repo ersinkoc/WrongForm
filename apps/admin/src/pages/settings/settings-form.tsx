@@ -1,6 +1,6 @@
 import { useForm } from '@oxog/formkeeper/react'
 import { v } from '@oxog/vld'
-import { Button, Checkbox, Dialog, Field, Input, Select } from '@wrongform/ui'
+import { Button, Checkbox, CloseIcon, Dialog, Field, IconButton, Input, Select } from '@wrongform/ui'
 import type { InputProps } from '@wrongform/ui'
 import type { Revision } from '@wrongform/sdk'
 import { useCallback, useState } from 'react'
@@ -53,9 +53,10 @@ export function ChoiceField({ form, name, label, options }: {
   readonly form: SettingsFormState; readonly name: string; readonly label: string
   readonly options: readonly { readonly value: string; readonly label: string }[]
 }) {
+  const { t } = useMessages()
   const value = form.getValues()[name]
   return <Field label={label} required>{control => <Select defaultValue={typeof value === 'string' ? value : ''} name={name}
-    triggerProps={control} options={options} onValueChange={current => form.setValue(name, current)} />}</Field>
+    placeholder={t('settings.choose')} triggerProps={control} options={options} onValueChange={current => form.setValue(name, current)} />}</Field>
 }
 
 const strings = v.array(v.string())
@@ -82,7 +83,8 @@ export function SettingsDialog({ title, close, children }: { readonly title: str
     <Dialog.Content className={styles.dialog} aria-describedby={undefined} onPointerDownOutside={event => event.preventDefault()}>
       <Dialog.Title>{title}</Dialog.Title>
       {children}
-      <Dialog.Close asChild><Button variant="ghost">{t('settings.close')}</Button></Dialog.Close>
+      {/* Last in the document so that the first field receives focus. */}
+      <Dialog.Close asChild><IconButton className={styles.dialogClose} label={t('settings.close')}><CloseIcon /></IconButton></Dialog.Close>
     </Dialog.Content>
   </Dialog.Root>
 }

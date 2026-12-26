@@ -86,8 +86,9 @@
 .editorLink svg { flex: none; }
 
 .mobileUpdated { display: none; }
-@media (max-width: 39rem) {
-  .results th:nth-child(3), .results td:nth-child(3) { display: none; }
+/* The name cell shows the date on phones, also when the table turns into cards. */
+@media (max-width: 40rem) {
+  .results th:nth-child(3), .results td:nth-child(3) { display: none !important; }
   .identity { gap: .6rem; }
   .mobileUpdated { display: block; font-size: .75rem; font-weight: 400; color: var(--wf-color-muted); }
 }

@@ -35,7 +35,7 @@ function ActivityReport({ report }: { readonly report: AiUsageReport }) {
   return <div className="grid min-w-0 gap-4">
     <AiUsageSummary total={total} />
     <Table label={t('ai.usageBreakdown')} columns={columns} rows={rows}
-      getRowKey={row => JSON.stringify([row.key, row.model])} empty={t('ai.usageEmpty')} className="min-w-0 tabular-nums" />
+      getRowKey={row => JSON.stringify([row.key, row.model])} empty={t('ai.usageEmpty')} stack className="min-w-0 tabular-nums" />
     {truncated && <p className="m-0 text-sm text-(--wf-color-muted)">{t('ai.usageTruncated')}</p>}
   </div>
 }

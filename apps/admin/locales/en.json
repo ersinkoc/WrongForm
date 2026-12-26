@@ -1236,6 +1236,7 @@
   "settings.save": "Save changes",
   "settings.saved": "Changes saved.",
   "settings.close": "Close",
+  "settings.choose": "Choose an option",
   "settings.cancel": "Cancel",
   "settings.confirm": "Confirm",
   "settings.confirmRemoval": "Confirm this change to access.",

@@ -200,7 +200,8 @@
 .tableDescription { font-size: var(--wf-font-size-small); font-weight: 400; }
 .content { display: grid; align-content: start; justify-items: start; gap: 1.25rem; max-inline-size: 84rem; margin-inline: auto; padding: clamp(1.125rem, 2.4vw, 2rem); outline: none; }
 .content > * { max-inline-size: 100%; }
-.content > :where(section, header, div) { inline-size: 100%; }
+/* Dialogs render in place and keep their own width. */
+.content > :where(section, header, div:not([role='dialog'], [role='alertdialog'])) { inline-size: 100%; }
 .stats { inline-size: 100%; display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr)); }
 .stats dt { font-size: .8125rem; }
 .stats dd { font-size: 1.25rem; font-weight: 650; overflow-wrap: anywhere; }
