@@ -40,6 +40,7 @@ This file lists the changes that matter to people who run, use or extend WrongFo
 
 - Run the database migrations as usual. Migration `0212` adds one column to respondent sessions.
 - Update your copy of the Compose file to get the restart policy and the `WRONGFORM_MAPS` variable.
+- Back up before you update. Version 1.0.0 rejects responses to forms that were published with this version, even though `/readyz` reports ready. To go back, [restore the backup](docs/operations/self-hosting.md#update-a-compose-installation).
 
 ## 1.0.0 (2026-12-24)
 
