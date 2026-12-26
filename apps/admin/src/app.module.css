@@ -219,6 +219,18 @@
 .tablePanel tbody tr:hover { background: color-mix(in srgb, var(--admin-accent) 32%, transparent); }
 .tablePanel tbody tr:last-child :is(th, td) > div { border-block-end: 0; }
 .pageHeading { display: flex; flex-wrap: wrap; inline-size: 100%; align-items: center; justify-content: space-between; gap: 1rem; }
+/* The way back from a page of a form, with the form's title on its other pages. */
+.formCrumbs { display: flex; gap: .5rem; min-block-size: 1.25rem; min-inline-size: 0; color: var(--wf-color-muted); font-size: .8125rem; }
+.formCrumbs > * { overflow: hidden; color: inherit; text-decoration: none; text-overflow: ellipsis; white-space: nowrap; }
+.formCrumbs > :first-child, .formCrumbs > [aria-hidden] { flex: none; }
+.formCrumbs a:hover { color: var(--wf-color-primary); text-decoration: underline; }
+.formCrumbs a:focus-visible { outline-offset: -2px; }
+/* Search and filters above a list. */
+.listFilter { display: flex; flex-wrap: wrap; align-items: start; gap: .75rem; inline-size: 100%; }
+.listFilter > :first-child { flex: 1 1 14rem; max-inline-size: 24rem; }
+.listFilter > div:nth-child(2) { flex: 0 1 12rem; }
+.listFilter > p { align-self: end; margin: 0; margin-inline-start: auto; padding-block-end: .5rem; color: var(--wf-color-muted); font-size: .8125rem; }
+.emptyPanel { inline-size: 100%; }
 /* The current page of a form, shared by its details, responses, analytics and workflows. */
 .formTabs { display: flex; gap: .25rem; inline-size: 100%; overflow-x: auto; border-block-end: 1px solid var(--admin-line); }
 .formTabs a { flex: none; padding: .55rem .75rem; margin-block-end: -1px; border-block-end: 2px solid transparent;
@@ -226,8 +238,6 @@
 .formTabs a:hover { color: var(--wf-color-text); }
 .formTabs a[aria-current='page'] { color: var(--wf-color-primary); border-color: currentColor; }
 .formTabs a:focus-visible { outline-offset: -2px; }
-.backLink { inline-size: fit-content; margin-block-end: -.75rem; color: var(--wf-color-muted); font-size: .8125rem; text-decoration: none; }
-.backLink:hover { color: var(--wf-color-primary); text-decoration: underline; }
 .linkButton { display: inline-flex; align-items: center; min-block-size: var(--wf-control-size); padding-inline: .75rem; box-sizing: border-box;
   border: 1px solid var(--wf-color-control-border); border-radius: var(--wf-radius); color: var(--wf-color-text); background: var(--wf-color-surface); font-weight: 600; text-decoration: none; }
 .linkButton:hover { background: color-mix(in srgb, var(--wf-color-text) 5%, var(--wf-color-surface)); }

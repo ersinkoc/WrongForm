@@ -22,6 +22,7 @@ test('shows the automatic PDF default and saves the organization preference with
   const host = document.createElement('main')
   document.body.append(host)
   const root = createRoot(host)
+  const chosen = { locale: 'tr', timezone: 'Europe/Istanbul', branding: { primary: '#0a7d4f', primaryContrast: null }, pdfa: true }
   const request = vi.fn<typeof globalThis.fetch>(async (input, init) => {
     const path = new URL(String(input), location.origin).pathname
     if (path.endsWith('/oidc-provider-options')) return Response.json({ publicOrigin: 'https://forms.example.test', roles: [] })
@@ -31,8 +32,8 @@ test('shows the automatic PDF default and saves the organization preference with
     if (init?.method === 'GET') return Response.json(tenant, { headers: { ETag: '"initial"' } })
     expect(init?.method).toBe('PATCH')
     expect(new Headers(init?.headers).get('if-match')).toBe('"initial"')
-    expect(JSON.parse(String(init?.body))).toEqual({ name: 'Demo', settings: { ...tenant.settings, pdfa: true } })
-    return Response.json({ ...tenant, settings: { ...tenant.settings, pdfa: true } }, { headers: { ETag: '"saved"' } })
+    expect(JSON.parse(String(init?.body))).toEqual({ name: 'Demo', settings: chosen })
+    return Response.json({ ...tenant, settings: chosen }, { headers: { ETag: '"saved"' } })
   })
   vi.stubGlobal('fetch', request)
   try {
@@ -49,6 +50,14 @@ test('shows the automatic PDF default and saves the organization preference with
     const setting = page.getByRole('switch', { name: 'Archive automatic PDFs' })
     await expect.element(setting).not.toBeChecked()
     await setting.click()
+    const language = page.getByRole('combobox', { name: 'Default language' })
+    await expect.element(language).toHaveValue('English (en)')
+    await language.fill('turk')
+    await page.getByRole('option', { name: 'Turkish (tr)' }).click()
+    await page.getByRole('combobox', { name: 'Time zone' }).fill('istanbul')
+    await page.getByRole('option', { name: 'Europe/Istanbul' }).click()
+    await page.getByLabelText('Pick Primary color').fill('#0a7d4f')
+    await expect.element(page.getByRole('textbox', { name: 'Primary color' })).toHaveValue('#0a7d4f')
     await page.getByRole('button', { name: 'Save changes', exact: true }).click()
     await expect.element(page.getByRole('status').filter({ hasText: 'Changes saved.' })).toBeVisible()
     await expect.element(setting).toBeChecked()

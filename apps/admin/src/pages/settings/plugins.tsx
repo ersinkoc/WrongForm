@@ -1,11 +1,11 @@
 import { v } from '@oxog/vld'
 import { Badge, Button } from '@wrongform/ui'
 import type { Revision, TenantPlugin } from '@wrongform/sdk'
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useApi, useTenantPermissions } from '../../api.js'
 import { useMessages } from '../../i18n.js'
 import { PageHeading } from '../../page-heading.js'
-import { PagedTable } from '../paged-table.js'
+import { everyPage, ListFilter, PagedTable } from '../paged-table.js'
 import styles from '../../app.module.css'
 import settings from './settings.module.css'
 import { GoogleSheetsSettings } from './google-sheets.js'
@@ -21,11 +21,18 @@ function localText(text: Record<string, string>, locale: string, fallback: strin
   return text[locale] ?? text.en ?? fallback
 }
 
+const pluginFilters = ['all', 'enabled', 'disabled', 'unavailable'] as const
+
+function pluginState(plugin: TenantPlugin) {
+  if (plugin.status !== 'installed' || (plugin.configuredEnabled && !plugin.enabled)) return 'unavailable'
+  return plugin.enabled ? 'enabled' : 'disabled'
+}
+
 function PluginStatus({ plugin }: { readonly plugin: TenantPlugin }) {
   const { t } = useMessages()
   if (plugin.status === 'failed') return <Badge tone="danger">{t('plugins.failed')}</Badge>
-  if (plugin.status !== 'installed' || (plugin.configuredEnabled && !plugin.enabled)) return <Badge>{t('plugins.unavailable')}</Badge>
-  return <Badge tone={plugin.enabled ? 'success' : 'neutral'}>{t(plugin.enabled ? 'plugins.enabled' : 'plugins.disabled')}</Badge>
+  const state = pluginState(plugin)
+  return <Badge tone={state === 'enabled' ? 'success' : 'neutral'}>{t(`plugins.${state}`)}</Badge>
 }
 
 function PluginDetail({ record, manage, done }: { readonly record: Revision<TenantPlugin>; readonly manage: boolean; readonly done: () => void }) {
@@ -85,13 +92,24 @@ export default function Plugins() {
   const manage = useTenantPermissions().includes('plugins:manage')
   const [selected, select] = useState<{ readonly plugin: TenantPlugin } | null>(null)
   const [generation, refresh] = useState(0)
+  const [query, setQuery] = useState('')
+  const [state, setState] = useState<string>('all')
+  const load = useMemo(() => everyPage(client.plugins), [client])
+  const search = query.trim().toLocaleLowerCase(locale)
   const name = (plugin: TenantPlugin) => localText(plugin.displayName, locale, plugin.id)
   const closeSelection = () => select(current => current === selected ? null : current)
   return <>
     <div className="grid gap-4">
       <PageHeading>{t('navigation.plugins')}</PageHeading>
       <GoogleSheetsSettings />
-      <PagedTable heading={false} key={generation} title={t('navigation.plugins')} empty={t('plugins.empty')} load={client.plugins} columns={[
+      <PagedTable heading={false} key={generation} title={t('navigation.plugins')} empty={t('plugins.empty')} load={load} filter={{
+        keep: plugin => (state === 'all' || pluginState(plugin) === state)
+          && [name(plugin), localText(plugin.description, locale, ''), plugin.id].some(text => text.toLocaleLowerCase(locale).includes(search)),
+        empty: t('plugins.noMatch'), emptyHelp: t('plugins.noMatchHelp'),
+        controls: (shown, total) => <ListFilter label={t('plugins.search')} query={query} onQuery={setQuery} shown={shown} total={total}
+          choice={{ label: t('plugins.status'), value: state, onChange: setState,
+            options: pluginFilters.map(value => ({ value, label: t(value === 'all' ? 'plugins.all' : `plugins.${value}`) })) }} />,
+      }} columns={[
         { id: 'name', header: t('navigation.plugins'), rowHeader: true, cell: plugin => <div>{name(plugin)}
           <p className={styles.tableDescription}>{localText(plugin.description, locale, '')}</p></div> },
         { id: 'version', header: t('plugins.version'), cell: plugin => plugin.version },

@@ -563,7 +563,7 @@ Birincil iş görünümü platform ve kuruluş yönetimi teslimatlarını ve ort
 
 `/admin/platform/plugins` kurulum durumunu ve sabit hata kodunun açıklamasını gösterir. İzin ayrıntısında onaylı, istenen ve yeni izinler görünür. Onay eylemi yalnız izin bekleyen aday için görünür ve ayrıntıda incelenen aday özetini gönderir. Onay sonrası yeniden başlatma gereksinimi gösterilir.
 
-`/admin/platform/jobs` sağlık kontrollerini ve iki ayrı sekmede kuyruk sayaçları ile kalıcı teslim hatalarını gösterir. Ayrıntılı sağlık yanıtı `200` veya `503` durumunda okunur. Her iş görünümü kendi cursor'ıyla sayfalanır. Yeniden deneme isteği, seçilen teslim kimliğinin gösterildiği onay penceresinden yapılır. Başarılı istekten sonra teslim listesi yenilenir ve yeniden denemenin planlandığı gösterilir.
+`/admin/platform/jobs` sağlık kontrollerini ve iki ayrı sekmede kuyruk sayaçları ile kalıcı teslim hatalarını gösterir. Ayrıntılı sağlık yanıtı `200` veya `503` durumunda okunur. Kuyruk görünümü bütün sayfaları okur, önce açık işi olan veya duraklatılmış kuyrukları gösterir ve ada göre arama sunar. Teslim görünümü kendi cursor'ıyla sayfalanır. Yeniden deneme isteği, seçilen teslim kimliğinin gösterildiği onay penceresinden yapılır. Başarılı istekten sonra teslim listesi yenilenir ve yeniden denemenin planlandığı gösterilir.
 
 ### 4.4 Formlar ve builder (Faz 2)
 

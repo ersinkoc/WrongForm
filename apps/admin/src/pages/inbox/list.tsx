@@ -7,8 +7,8 @@ import { collectPages, RequestError, useAction, useActiveTenantId, useApi, useRe
 import { useMessages } from '../../i18n.js'
 import type { WorkflowInboxFilter } from '@wrongform/sdk'
 import { PageHeading } from '../../page-heading.js'
-import { formDetailsPath, formInboxPattern, formsPath, Link, matchPath, navigate, useRoute } from '../../router.js'
-import { FormTabs } from '../forms/form-tabs.js'
+import { formInboxPattern, matchPath, navigate, useRoute } from '../../router.js'
+import { FormCrumbs, FormTabs } from '../forms/form-tabs.js'
 import { AskPanel } from './ask-panel.js'
 import { BulkActions } from './bulk.js'
 import { DocumentBatchAction, DocumentBatchNotice, useDocumentBatchPermission } from './document-batch.js'
@@ -100,7 +100,6 @@ function Inbox({ id, initialView, linkedResponseId, closeLinkedResponse, selecte
   const client = useApi()
   const label = useFieldLabel()
   const canAsk = useTenantPermissions().includes('ai:use')
-  const canReadForms = useWorkspacePermission('forms:read')
   const [status, setStatus] = useState(allStatuses)
   const [paymentStatus, setPaymentStatus] = useState<InboxPaymentStatus>()
   const [workflowStatus, setWorkflowStatus] = useState<WorkflowInboxFilter['status']>()
@@ -230,13 +229,7 @@ function Inbox({ id, initialView, linkedResponseId, closeLinkedResponse, selecte
 
   return <section data-new-responses={newResponses > 0} className="grid min-w-0 content-start gap-5 data-[new-responses=true]:pb-24">
     <header className="grid min-w-0 gap-1">
-      <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-sm text-(--wf-color-muted)">
-        {canReadForms && <Link className="text-inherit no-underline hover:underline" href={formsPath}>{t('navigation.forms')}</Link>}
-        {catalog && canReadForms && <span aria-hidden="true">/</span>}
-        {catalog && (canReadForms
-          ? <Link className="truncate text-inherit no-underline hover:underline" href={formDetailsPath(id)}>{catalog.form.title}</Link>
-          : <span className="truncate">{catalog.form.title}</span>)}
-      </div>
+      <FormCrumbs formId={id} title={catalog?.form.title} />
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-3">
         <div ref={heading} tabIndex={-1} className={styles.heading}><PageHeading>{t('inbox.title')}</PageHeading></div>
         <div className="flex flex-wrap items-center gap-2">

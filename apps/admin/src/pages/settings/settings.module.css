@@ -42,3 +42,5 @@ pre.jsonEditor { margin: 0; border: 1px solid var(--wf-color-border); border-rad
 .auditFilters { inline-size: 100%; }
 .auditFields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: .875rem 1rem; }
 .auditFields legend { margin-block-end: .75rem; font-weight: 600; }
+.swatch { flex: none; box-sizing: border-box; inline-size: var(--wf-control-size); block-size: var(--wf-control-size); padding: .2rem;
+  border: 1px solid var(--wf-color-control-border); border-radius: var(--wf-radius); background: var(--wf-color-surface); cursor: pointer; }

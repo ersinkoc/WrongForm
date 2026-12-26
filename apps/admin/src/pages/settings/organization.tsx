@@ -1,7 +1,7 @@
 import { v } from '@oxog/vld'
-import { Button, Card, Field, Switch } from '@wrongform/ui'
+import { Button, Card, Combobox, Field, Input, Switch } from '@wrongform/ui'
 import type { Revision, TenantDetails } from '@wrongform/sdk'
-import { useCallback, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { RequestError, useApi, useResource, useTenantPermissions } from '../../api.js'
 import { useMessages } from '../../i18n.js'
 import { Link, organizationSectionPath, organizationSections, useRoute } from '../../router.js'
@@ -33,10 +33,43 @@ function formatStorage(bytes: string | number, locale: string) {
   return new Intl.NumberFormat(locale, { style: 'unit', unit: storageUnits[scale] ?? 'byte', maximumFractionDigits: 2 }).format(value / 1_000 ** scale)
 }
 
-function EditOrganization({ record, onSaved }: { readonly record: Revision<TenantDetails>; readonly onSaved: (updated: Revision<TenantDetails>) => void }) {
+const languages = ['en', 'tr', 'ar', 'az', 'bg', 'cs', 'da', 'de', 'el', 'es', 'et', 'fa', 'fi', 'fr', 'he', 'hi', 'hr', 'hu', 'id', 'it', 'ja', 'ka', 'kk',
+  'ko', 'lt', 'lv', 'nb', 'nl', 'pl', 'pt', 'pt-BR', 'ro', 'ru', 'sk', 'sl', 'sr', 'sv', 'th', 'uk', 'vi', 'zh-Hans', 'zh-Hant']
+
+function languageLabel(code: string, locale: string) {
+  try { return `${new Intl.DisplayNames(locale, { type: 'language' }).of(code) ?? code} (${code})` } catch { return code }
+}
+
+// A stored value stays selectable when this browser does not list it.
+function withCurrent(values: readonly string[], current: string) {
+  return values.includes(current) ? values : [current, ...values]
+}
+
+function BrandColor({ label, fallback, initial, onChange }: {
+  readonly label: string; readonly fallback: string; readonly initial: string; readonly onChange: (value: string) => void
+}) {
   const { t } = useMessages()
+  const [value, setValue] = useState(initial)
+  const hex = value.trim()
+  const swatch = /^#[0-9a-f]{6}$/iu.test(hex) ? hex : /^#[0-9a-f]{3}$/iu.test(hex) ? hex.replace(/[0-9a-f]/giu, '$&$&') : fallback
+  function change(next: string) { setValue(next); onChange(next) }
+  return <Field label={label}>{control => <div className="flex min-w-0 items-center gap-2">
+    <input type="color" aria-label={t('themes.pickColor', { label })} value={swatch.toLowerCase()} className={management.swatch}
+      onChange={event => change(event.currentTarget.value)} />
+    <Input {...control} aria-label={label} autoCapitalize="none" spellCheck={false} maxLength={7} className="min-w-0" value={value} placeholder={fallback}
+      onChange={event => change(event.currentTarget.value)} />
+  </div>}</Field>
+}
+
+function EditOrganization({ record, onSaved }: { readonly record: Revision<TenantDetails>; readonly onSaved: (updated: Revision<TenantDetails>) => void }) {
+  const { t, locale: panel } = useMessages()
   const client = useApi()
   const { value: tenant, etag } = record
+  const { locale: language, timezone: zone } = tenant.settings
+  const languageOptions = useMemo(() => withCurrent(languages, language).map(value => ({ value, label: languageLabel(value, panel) }))
+    .sort((left, right) => left.label.localeCompare(right.label, panel)), [language, panel])
+  const zoneOptions = useMemo(() => withCurrent([...new Set(['UTC', ...Intl.supportedValuesOf('timeZone')])], zone)
+    .map(value => ({ value, label: value })), [zone])
   return <Card className={management.settingsCard}>
     <SettingsForm initial={{ name: tenant.name, locale: tenant.settings.locale, timezone: tenant.settings.timezone,
       primary: tenant.settings.branding.primary ?? '', primaryContrast: tenant.settings.branding.primaryContrast ?? '', pdfa: tenant.settings.pdfa ?? false }}
@@ -46,12 +79,16 @@ function EditOrganization({ record, onSaved }: { readonly record: Revision<Tenan
       {form => <>
         <TextField form={form} name="name" label={t('settings.name')} maxLength={160} required />
         <div className="grid gap-4 sm:grid-cols-2">
-        <TextField form={form} name="locale" label={t('tenant.locale')} placeholder="tr-TR" required />
-        <TextField form={form} name="timezone" label={t('tenant.timezone')} placeholder="Europe/Istanbul" required />
+        <Field label={t('tenant.locale')} required>{control => <Combobox {...control} options={languageOptions} defaultValue={language} locale={panel}
+          listLabel={t('tenant.languages')} emptyMessage={t('tenant.noLanguage')} onValueChange={value => form.setValue('locale', value)} />}</Field>
+        <Field label={t('tenant.timezone')} required>{control => <Combobox {...control} options={zoneOptions} defaultValue={zone} locale="en"
+          listLabel={t('builder.timeZoneList')} emptyMessage={t('builder.timeZoneEmpty')} onValueChange={value => form.setValue('timezone', value)} />}</Field>
         </div>
         <div className="grid gap-4 sm:grid-cols-2">
-        <TextField form={form} name="primary" label={t('tenant.primary')} placeholder="#1e40af" />
-        <TextField form={form} name="primaryContrast" label={t('tenant.primaryContrast')} placeholder="#ffffff" />
+        <BrandColor label={t('tenant.primary')} fallback="#1e40af" initial={tenant.settings.branding.primary ?? ''}
+          onChange={value => form.setValue('primary', value)} />
+        <BrandColor label={t('tenant.primaryContrast')} fallback="#ffffff" initial={tenant.settings.branding.primaryContrast ?? ''}
+          onChange={value => form.setValue('primaryContrast', value)} />
         </div>
         <Field label={t('tenant.pdfa')} description={t('tenant.pdfaHelp')} className="grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4">
           {control => <Switch {...control} defaultChecked={tenant.settings.pdfa ?? false} onCheckedChange={pdfa => form.setValue('pdfa', pdfa)} />}
@@ -131,7 +168,7 @@ export default function Organization() {
       <Button variant="secondary" onClick={() => { setSaved(null); retry() }}>{t('settings.reload')}</Button>
     </> : <Card>
       <dl className={styles.details}>
-        <div><dt>{t('tenant.locale')}</dt><dd>{tenant.settings.locale}</dd></div>
+        <div><dt>{t('tenant.locale')}</dt><dd>{languageLabel(tenant.settings.locale, locale)}</dd></div>
         <div><dt>{t('tenant.timezone')}</dt><dd>{tenant.settings.timezone}</dd></div>
         <div><dt>{t('tenant.pdfa')}</dt><dd>{t(tenant.settings.pdfa ? 'tenant.pdfaEnabled' : 'tenant.pdfaDisabled')}</dd></div>
       </dl>

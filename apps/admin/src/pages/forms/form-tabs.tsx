@@ -1,7 +1,20 @@
 import { useWorkspacePermission } from '../../api.js'
 import styles from '../../app.module.css'
 import { useMessages } from '../../i18n.js'
-import { formAnalyticsPath, formDetailsPath, formInboxPath, formWorkflowsPath, Link } from '../../router.js'
+import { formAnalyticsPath, formDetailsPath, formInboxPath, formsPath, formWorkflowsPath, Link } from '../../router.js'
+
+/** Leads back from a page of a form. The form's own page passes no title. */
+export function FormCrumbs({ formId, title }: { readonly formId: string; readonly title?: string | undefined }) {
+  const { t } = useMessages()
+  const readable = useWorkspacePermission('forms:read')
+  return <nav className={styles.formCrumbs} aria-label={t('forms.crumbs')}>
+    {readable && <Link href={formsPath}>{t('navigation.forms')}</Link>}
+    {title !== undefined && <>
+      {readable && <span aria-hidden="true">/</span>}
+      {readable ? <Link href={formDetailsPath(formId)}>{title}</Link> : <span>{title}</span>}
+    </>}
+  </nav>
+}
 
 /** Links the pages of one form. Without a workspace, a permission in any workspace shows the link. */
 export function FormTabs({ formId, workspaceId, current, published = true }: {

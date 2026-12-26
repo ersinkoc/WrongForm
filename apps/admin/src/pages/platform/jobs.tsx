@@ -1,9 +1,9 @@
 import { Badge, Button, Card, Tabs } from '@wrongform/ui'
 import type { PlatformDelivery, PlatformQueue } from '@wrongform/sdk'
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { RequestError, useAction, useApi, useResource } from '../../api.js'
 import { useMessages } from '../../i18n.js'
-import { PagedTable } from '../paged-table.js'
+import { everyPage, ListFilter, PagedTable } from '../paged-table.js'
 import { SettingsDialog } from '../settings/settings-form.js'
 import styles from '../../app.module.css'
 import operations from './operations.module.css'
@@ -68,13 +68,25 @@ function AuditChecks() {
   </Card>
 }
 
+const openWork = ['queued', 'deferred', 'blocked', 'ready', 'active', 'failed'] as const
+
 function QueueList() {
   const client = useApi()
   const { t, formatNumber } = useMessages()
   const [generation, refresh] = useState(0)
+  const [query, setQuery] = useState('')
+  const [scope, setScope] = useState('work')
+  const load = useMemo(() => everyPage(client.platformQueues), [client])
+  const search = query.trim().toLowerCase()
   return <PagedTable heading="h2" key={generation} title={t('platformJobs.queueStatus')} empty={t('platformJobs.noQueues')}
     action={<Button variant="secondary" onClick={() => refresh(value => value + 1)}>{t('platformJobs.refreshQueues')}</Button>}
-    load={client.platformQueues} columns={[
+    load={load} filter={{
+      keep: queue => queue.id.toLowerCase().includes(search) && (scope === 'all' || queue.paused || openWork.some(counter => queue[counter] > 0)),
+      empty: t(search ? 'platformJobs.noQueueMatch' : 'platformJobs.idle'),
+      controls: (shown, total) => <ListFilter label={t('platformJobs.searchQueues')} query={query} onQuery={setQuery} shown={shown} total={total}
+        choice={{ label: t('platformJobs.show'), value: scope, onChange: setScope,
+          options: [{ value: 'work', label: t('platformJobs.withWork') }, { value: 'all', label: t('platformJobs.allQueues') }] }} />,
+    }} columns={[
       { id: 'name', header: t('settings.name'), rowHeader: true, cell: queue => <code>{queue.id}</code> },
       { id: 'status', header: t('platform.status'), cell: queue => <Badge>{t(queue.paused ? 'platformJobs.paused' : 'platformJobs.running')}</Badge> },
       ...counters.map(counter => ({ id: counter, header: t(`platformJobs.${counter}`),

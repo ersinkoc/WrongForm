@@ -5,14 +5,14 @@ import { collectPages, RequestError, useAction, useApi, useCreationKey, useResou
 import type { Resource } from '../../../api.js'
 import { useMessages } from '../../../i18n.js'
 import { PageHeading } from '../../../page-heading.js'
-import { FormTabs } from '../form-tabs.js'
+import { FormCrumbs, FormTabs } from '../form-tabs.js'
 import { WorkflowConnections } from './connections.js'
 import { WorkflowGraph } from './graph.js'
 import { WorkflowHistory } from './history.js'
 import { WorkflowSimulation } from './simulation.js'
 import { WorkflowStepSettings } from './step-settings.js'
 import { WorkflowPalette } from './palette.js'
-import { formDetailsPath, formWorkflowsPath, formWorkflowsPattern, Link, matchPath, navigate, useRoute } from '../../../router.js'
+import { formWorkflowsPath, formWorkflowsPattern, Link, matchPath, navigate, useRoute } from '../../../router.js'
 
 type Client = ReturnType<typeof useApi>
 type Entry = Awaited<ReturnType<Client['formWorkflow']>>
@@ -71,10 +71,8 @@ function Workflows({ formId, selected }: { readonly formId: string; readonly sel
 
   return <section className="grid gap-5">
     <div className="flex flex-wrap items-end justify-between gap-4">
-      <div className="grid min-w-0 gap-2">
-        <Link href={formDetailsPath(formId)} className="w-fit text-sm text-(--wf-color-muted) no-underline hover:underline">
-          ← {result.kind === 'ready' ? result.value.form.title : t('builder.back')}
-        </Link>
+      <div className="grid min-w-0 gap-1">
+        <FormCrumbs formId={formId} title={result.kind === 'ready' ? result.value.form.title : undefined} />
         <PageHeading>{t('workflows.title')}</PageHeading>
       </div>
       {result.kind === 'ready' && <CreateWorkflow formId={formId} onCreated={id => { reload(); navigate(selectedPath(formId, id)) }} />}

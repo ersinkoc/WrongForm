@@ -5,9 +5,8 @@ import { useCallback, useState } from 'react'
 import { RequestError, useApi, useResource } from '../../../api.js'
 import { useMessages } from '../../../i18n.js'
 import { PageHeading } from '../../../page-heading.js'
-import styles from '../../../app.module.css'
-import { FormTabs } from '../form-tabs.js'
-import { formAnalyticsPattern, formDetailsPath, Link, matchPath, useRoute } from '../../../router.js'
+import { FormCrumbs, FormTabs } from '../form-tabs.js'
+import { formAnalyticsPattern, matchPath, useRoute } from '../../../router.js'
 
 import { ResponseDistributions } from './distributions.js'
 import { WorkflowAnalyticsPanel } from './workflows.js'
@@ -48,11 +47,10 @@ export function FormAnalyticsReport({ formId }: { readonly formId: string }) {
   const data = result.kind === 'ready' ? result.value : undefined
   const activeTab = tab === 'responses' && !data?.funnel.responsesAvailable ? 'overview' : tab
   return <div className="grid w-full gap-5">
-    <Link href={formDetailsPath(formId)} className={styles.backLink}>{t('analytics.back')}</Link>
     <div className="flex flex-wrap items-end justify-between gap-4">
       <div className="grid min-w-0 gap-1">
+        <FormCrumbs formId={formId} title={data?.funnel.title} />
         <PageHeading>{t('analytics.title')}</PageHeading>
-        {data && <p className="m-0 break-words text-(--wf-color-muted)">{data.funnel.title}</p>}
       </div>
       {data && activeTab !== 'workflows' && <div className={activeTab === 'responses' ? 'grid gap-3' : 'grid grid-cols-2 gap-3'}>
         {activeTab !== 'responses' && <Field label={t('analytics.period')}>{control => <Select triggerProps={control} value={period} onValueChange={setPeriod}

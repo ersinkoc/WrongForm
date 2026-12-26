@@ -1,10 +1,10 @@
 import { Badge, Button } from '@wrongform/ui'
 import type { PlatformPlugin } from '@wrongform/sdk'
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { RequestError, useAction, useApi } from '../../api.js'
 import { useMessages } from '../../i18n.js'
 import type { Message } from '../../i18n.js'
-import { PagedTable } from '../paged-table.js'
+import { everyPage, ListFilter, PagedTable } from '../paged-table.js'
 import { SettingsDialog } from '../settings/settings-form.js'
 import styles from '../../app.module.css'
 import operations from './operations.module.css'
@@ -71,9 +71,16 @@ export default function PlatformPlugins() {
   const [selected, select] = useState<PlatformPlugin | null>(null)
   const [generation, refresh] = useState(0)
   const [approved, setApproved] = useState(false)
+  const [query, setQuery] = useState('')
+  const load = useMemo(() => everyPage(client.platformPlugins), [client])
+  const search = query.trim().toLowerCase()
   const reload = () => refresh(previous => previous + 1)
   return <>
-    <PagedTable key={generation} title={t('navigation.platformPlugins')} empty={t('plugins.empty')} load={client.platformPlugins}
+    <PagedTable key={generation} title={t('navigation.platformPlugins')} empty={t('plugins.empty')} load={load} filter={{
+      keep: plugin => plugin.id.includes(search) || (plugin.packageName?.toLowerCase().includes(search) ?? false),
+      empty: t('plugins.noMatch'), emptyHelp: t('plugins.noMatchHelp'),
+      controls: (shown, total) => <ListFilter label={t('plugins.search')} query={query} onQuery={setQuery} shown={shown} total={total} />,
+    }}
       action={<Button variant="secondary" onClick={() => { setApproved(false); reload() }}>{t('platformPlugins.refresh')}</Button>} columns={[
         { id: 'name', header: t('navigation.plugins'), rowHeader: true, cell: plugin => <><code>{plugin.id}</code>
           {plugin.packageName && <p className={styles.tableDescription}>{plugin.packageName}</p>}</> },

@@ -9,7 +9,7 @@ import { PageHeading } from '../../page-heading.js'
 import { formBuilderPath, formDetailsPath, formDetailsPattern, formDocumentsPath, formsPath, Link, matchPath, navigate, useRoute } from '../../router.js'
 import { CreateFormDialog } from './create-dialog.js'
 import { FormGoogleSheetsMapping } from './google-sheets-mapping.js'
-import { FormTabs } from './form-tabs.js'
+import { FormCrumbs, FormTabs } from './form-tabs.js'
 import { FormShareDialog } from './share-dialog.js'
 import { FormStatusBadge } from './status.js'
 import { FormThemePicker } from './theme-picker.js'
@@ -27,7 +27,7 @@ function FormDetailsRoute({ id }: { readonly id: string }) {
   const load = useCallback((signal: AbortSignal) => client.form(id, signal), [client, id])
   const [result, reload] = useResource(load)
   return <>
-    <Link href={formsPath} className={styles.backLink}>{t('forms.back')}</Link>
+    <FormCrumbs formId={id} />
     {result.kind === 'loading' && <p role="status">{t('app.loading')}</p>}
     {result.kind === 'error' && <><RequestError error={result.error} /><Button variant="secondary" onClick={reload}>{t('app.retry')}</Button></>}
     {result.kind === 'ready' && <FormRecord initial={result.value} reload={reload} />}
