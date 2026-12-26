@@ -2,7 +2,7 @@ import { I18nProvider } from '@oxog/i18n-react'
 import { resolveText } from '@wrongform/plugin-sdk/client'
 import { WrongformApiError } from '@wrongform/sdk'
 import type { AccountProfile } from '@wrongform/sdk'
-import { BuildingIcon, Button, CheckIcon, FileIcon, FolderIcon, GridIcon, LayersIcon, MailIcon, NumberIcon, PulseIcon, setStyleNonce, ShieldIcon, ToggleIcon, UsersIcon } from '@wrongform/ui'
+import { BuildingIcon, Button, CheckIcon, FileIcon, FolderIcon, GridIcon, LayersIcon, MailIcon, PulseIcon, setStyleNonce, ShieldIcon, Skeleton, UsersIcon } from '@wrongform/ui'
 import { lazy, StrictMode, Suspense, useCallback, useEffect, useEffectEvent, useState } from 'react'
 import type { ComponentType } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -13,6 +13,7 @@ import { watchAdminSession } from './admin-session.js'
 import { ApiProvider, hasPermission, RequestError, TenantScope, useApi, useResource } from './api.js'
 import { AppShell, FullscreenFrame, PublicFrame } from './app-shell.js'
 import type { NavigationPage } from './app-shell.js'
+import { ChartIcon, CodeIcon, CoinsIcon, DatabaseIcon, GaugeIcon, GlobeIcon, HistoryIcon, KeyIcon, LockIcon, PaletteIcon, PuzzleIcon, SparkleIcon, WebhookIcon } from './icons.js'
 import { createAdminI18n, languageOf, storedLanguage, useMessages } from './i18n.js'
 import { accountSecurityPath, afterLogin, datasetsPath, domainsPath, formAnalyticsPattern, formBuilderPattern, formBuilderPreviewPattern, formDetailsPattern, formDocumentsPattern, formInboxPattern, formResponseEditPattern, formsPath, formWorkflowsPattern, homePath, Link, localSignInDestination, loginPath, matchPath, myTasksPath, navigate, organizationSignInMode, organizationSlug, platformHomePath, scriptsPath, setupPath, themesPath, useRoute, webhooksPath, workAccountTenant } from './router.js'
 import { dashboardDetailPattern, dashboardsPath, platformSessionsPath, setupEntryPath } from './router.js'
@@ -21,6 +22,7 @@ import { EditorLoading } from './pages/forms/editor-loading.js'
 import { EditorBoundary, editorStep } from './pages/forms/editor-recovery.js'
 import { WorkspaceEntry } from './pages/auth/workspace-entry.js'
 import { Overview } from './pages/overview.js'
+import styles from './app.module.css'
 
 const InstallationHome = lazy(() => import('./pages/auth/installation-home.js'))
 const Login = lazy(() => import('./pages/auth/login.js'))
@@ -74,8 +76,8 @@ interface ProtectedPage extends NavigationPage {
 const pages: readonly ProtectedPage[] = [
   { path: homePath, label: 'navigation.home', icon: GridIcon },
   { path: myTasksPath, label: 'workflows.myTasks', icon: CheckIcon, component: MyTasks, permission: 'submissions:read', allowWorkspace: true },
-  { path: formsPath, label: 'navigation.forms', icon: FileIcon, component: FormList, permission: ['forms:read', 'forms:create'], allowWorkspace: true, activeFor: formDetailsPattern },
-  { path: dashboardsPath, label: 'dashboards.title', icon: PulseIcon, component: Dashboards, permission: 'analytics:manage', activeFor: dashboardDetailPattern },
+  { path: formsPath, label: 'navigation.forms', icon: FileIcon, component: FormList, permission: ['forms:read', 'forms:create'], allowWorkspace: true, activeFor: [formDetailsPattern, formInboxPattern, formAnalyticsPattern, formWorkflowsPattern] },
+  { path: dashboardsPath, label: 'dashboards.title', icon: ChartIcon, component: Dashboards, permission: 'analytics:manage', activeFor: dashboardDetailPattern },
   { path: dashboardDetailPattern, label: 'dashboards.title', icon: PulseIcon, component: Dashboards, permission: 'analytics:manage', navigation: false },
   { path: formDetailsPattern, label: 'navigation.forms', icon: FileIcon, component: FormDetails, permission: 'forms:read', allowWorkspace: true, navigation: false },
   { path: formResponseEditPattern, label: 'inbox.editResponseValues', icon: FileIcon, component: FormResponseEdit,
@@ -92,28 +94,28 @@ const pages: readonly ProtectedPage[] = [
   { path: formBuilderPattern, label: 'navigation.forms', icon: FileIcon, component: FormBuilder, permission: 'forms:read', allowWorkspace: true, navigation: false, fullscreen: true },
   { path: '/admin/settings/general', label: 'navigation.general', component: Organization, group: 'organization', icon: BuildingIcon, permission: 'tenant:read' },
   { path: '/admin/settings/notifications', label: 'navigation.notifications', component: Notifications, group: 'organization', icon: MailIcon, permission: 'plugins:manage' },
-  { path: themesPath, label: 'navigation.themes', component: Themes, group: 'organization', icon: LayersIcon, permission: 'themes:manage' },
-  { path: domainsPath, label: 'navigation.domains', component: Domains, group: 'organization', icon: PulseIcon, permission: 'domains:manage' },
-  { path: datasetsPath, label: 'navigation.datasets', component: Datasets, group: 'organization', icon: FolderIcon, permission: 'datasets:manage' },
-  { path: scriptsPath, label: 'navigation.scripts', component: Scripts, group: 'organization', icon: FileIcon, permission: 'tenant:manage' },
-  { path: '/admin/settings/ai', label: 'navigation.ai', component: OrganizationAi, group: 'organization', icon: PulseIcon, permission: 'tenant:read', activeFor: '/admin/settings/ai/usage' },
+  { path: themesPath, label: 'navigation.themes', component: Themes, group: 'organization', icon: PaletteIcon, permission: 'themes:manage' },
+  { path: domainsPath, label: 'navigation.domains', component: Domains, group: 'organization', icon: GlobeIcon, permission: 'domains:manage' },
+  { path: datasetsPath, label: 'navigation.datasets', component: Datasets, group: 'organization', section: 'integrations', icon: DatabaseIcon, permission: 'datasets:manage' },
+  { path: scriptsPath, label: 'navigation.scripts', component: Scripts, group: 'organization', section: 'integrations', icon: CodeIcon, permission: 'tenant:manage' },
+  { path: '/admin/settings/ai', label: 'navigation.ai', component: OrganizationAi, group: 'organization', section: 'integrations', icon: SparkleIcon, permission: 'tenant:read', activeFor: '/admin/settings/ai/usage' },
   { path: '/admin/settings/ai/usage', label: 'ai.usageTitle', component: OrganizationAiUsage, icon: PulseIcon, permission: 'tenant:read', navigation: false },
-  { path: webhooksPath, label: 'navigation.webhooks', component: Webhooks, group: 'organization', icon: ToggleIcon, permission: 'webhooks:manage' },
-  { path: '/admin/settings/members', label: 'navigation.members', component: Members, group: 'organization', icon: UsersIcon, permission: 'members:manage' },
-  { path: '/admin/settings/roles', label: 'navigation.roles', component: Roles, group: 'organization', icon: ShieldIcon, permission: 'roles:manage' },
-  { path: '/admin/settings/workspaces', label: 'navigation.workspaces', component: Workspaces, group: 'organization', icon: FolderIcon, permission: 'workspaces:manage' },
-  { path: '/admin/settings/api-keys', label: 'navigation.apiKeys', component: ApiKeys, group: 'organization', icon: NumberIcon, permission: 'apikeys:manage' },
-  { path: '/admin/settings/plugins', label: 'navigation.plugins', component: Plugins, group: 'organization', icon: LayersIcon, permission: 'plugins:read' },
-  { path: '/admin/settings/privacy', label: 'navigation.privacy', component: Privacy, group: 'organization', icon: ShieldIcon, permission: 'gdpr:manage' },
-  { path: '/admin/settings/audit', label: 'navigation.audit', component: Audit, group: 'organization', icon: FileIcon, permission: 'audit:read' },
+  { path: webhooksPath, label: 'navigation.webhooks', component: Webhooks, group: 'organization', section: 'integrations', icon: WebhookIcon, permission: 'webhooks:manage' },
+  { path: '/admin/settings/members', label: 'navigation.members', component: Members, group: 'organization', section: 'access', icon: UsersIcon, permission: 'members:manage' },
+  { path: '/admin/settings/roles', label: 'navigation.roles', component: Roles, group: 'organization', section: 'access', icon: ShieldIcon, permission: 'roles:manage' },
+  { path: '/admin/settings/workspaces', label: 'navigation.workspaces', component: Workspaces, group: 'organization', section: 'access', icon: FolderIcon, permission: 'workspaces:manage' },
+  { path: '/admin/settings/api-keys', label: 'navigation.apiKeys', component: ApiKeys, group: 'organization', section: 'integrations', icon: KeyIcon, permission: 'apikeys:manage' },
+  { path: '/admin/settings/plugins', label: 'navigation.plugins', component: Plugins, group: 'organization', section: 'integrations', icon: PuzzleIcon, permission: 'plugins:read' },
+  { path: '/admin/settings/privacy', label: 'navigation.privacy', component: Privacy, group: 'organization', section: 'compliance', icon: LockIcon, permission: 'gdpr:manage' },
+  { path: '/admin/settings/audit', label: 'navigation.audit', component: Audit, group: 'organization', section: 'compliance', icon: HistoryIcon, permission: 'audit:read' },
   { path: platformHomePath, label: 'navigation.home', group: 'platform', icon: GridIcon },
   { path: '/admin/platform/tenants', label: 'navigation.platform', component: PlatformTenants, group: 'platform', icon: BuildingIcon },
   { path: '/admin/platform/plans', label: 'navigation.platformPlans', component: PlatformPlans, group: 'platform', icon: LayersIcon },
-  { path: '/admin/platform/ai/pricing', label: 'navigation.platformPricing', component: PlatformPrices, group: 'platform', icon: NumberIcon },
-  { path: '/admin/platform/ai/usage', label: 'navigation.platformAiUsage', component: PlatformAiUsage, group: 'platform', icon: PulseIcon },
-  { path: '/admin/platform/plugins', label: 'navigation.platformPlugins', component: PlatformPlugins, group: 'platform', icon: GridIcon },
-  { path: '/admin/platform/jobs', label: 'navigation.platformJobs', component: PlatformJobs, group: 'platform', icon: PulseIcon },
-  { path: platformSessionsPath, label: 'navigation.platformSessions', component: PlatformSessions, group: 'platform', icon: ShieldIcon },
+  { path: '/admin/platform/ai/pricing', label: 'navigation.platformPricing', component: PlatformPrices, group: 'platform', icon: CoinsIcon },
+  { path: '/admin/platform/ai/usage', label: 'navigation.platformAiUsage', component: PlatformAiUsage, group: 'platform', icon: SparkleIcon },
+  { path: '/admin/platform/plugins', label: 'navigation.platformPlugins', component: PlatformPlugins, group: 'platform', icon: PuzzleIcon },
+  { path: '/admin/platform/jobs', label: 'navigation.platformJobs', component: PlatformJobs, group: 'platform', icon: GaugeIcon },
+  { path: platformSessionsPath, label: 'navigation.platformSessions', component: PlatformSessions, group: 'platform', icon: KeyIcon },
   { path: accountSecurityPath, label: 'navigation.security', component: Security, group: 'account', icon: ShieldIcon },
 ]
 
@@ -127,6 +129,11 @@ function allowed(profile: AccountProfile, page: ProtectedPage): boolean {
 function Loading() {
   const { t } = useMessages()
   return <p role="status">{t('app.loading')}</p>
+}
+
+function PageLoading() {
+  const { t } = useMessages()
+  return <div role="status" className={styles.loading}><span className={styles.visuallyHidden}>{t('app.loading')}</span><Skeleton /><Skeleton /><Skeleton /><Skeleton /></div>
 }
 
 function Redirect({ path, reloadDocument = false }: { readonly path: string; readonly reloadDocument?: boolean }) {
@@ -251,8 +258,8 @@ function Admin() {
     </TenantScope></FullscreenFrame>
   }
   return <AppShell profile={profile} pages={visible} pathname={pathname} platform={platform}>
-    <Suspense fallback={<Loading />}>
-      {extensionRoute && extensionCatalog.kind !== 'error' && tenantId && result?.pathname !== pathname ? <Loading />
+    <Suspense fallback={<PageLoading />}>
+      {extensionRoute && extensionCatalog.kind !== 'error' && tenantId && result?.pathname !== pathname ? <PageLoading />
       : extension ? <TenantScope profile={profile}><ExtensionPage key={tenantId + extension.path + extension.moduleUrl} page={extension} /></TenantScope>
       : extensionRoute && extensionCatalog.kind === 'error' ? <RequestError error={extensionCatalog.error} />
       : !current || !accessible.includes(current) ? <>

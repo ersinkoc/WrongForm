@@ -23,7 +23,7 @@ export function PrintItemFlags({ schema, language, locate, t }: {
 }) {
   const items = schema.pages.flatMap(page => printItems(schema, page.children))
   if (!items.length) return null
-  return <section className="grid gap-3 border-t border-(--wf-color-border)/25 pt-4" aria-label={t('builder.printItemFlags')}>
+  return <section className="grid gap-3 border-t border-(--wf-color-control-border)/25 pt-4" aria-label={t('builder.printItemFlags')}>
     <h3 className="m-0 text-sm font-semibold">{t('builder.printItemFlags')}</h3>
     <ul className="m-0 grid list-none gap-2 p-0">
       {items.map(node => {

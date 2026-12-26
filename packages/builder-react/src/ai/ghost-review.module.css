@@ -1,5 +1,5 @@
 .review {
-  --review-line: color-mix(in srgb, var(--wf-color-border) 35%, transparent);
+  --review-line: color-mix(in srgb, var(--wf-color-control-border) 35%, transparent);
   container-type: inline-size;
   display: grid;
   gap: 1rem;

@@ -5,6 +5,7 @@ import { collectPages, RequestError, useAction, useApi, useCreationKey, useResou
 import type { Resource } from '../../../api.js'
 import { useMessages } from '../../../i18n.js'
 import { PageHeading } from '../../../page-heading.js'
+import { FormTabs } from '../form-tabs.js'
 import { WorkflowConnections } from './connections.js'
 import { WorkflowGraph } from './graph.js'
 import { WorkflowHistory } from './history.js'
@@ -68,19 +69,20 @@ function Workflows({ formId, selected }: { readonly formId: string; readonly sel
   const [changed, setChanged] = useState<ReadonlyMap<string, Item>>(new Map())
   const items = result.kind === 'ready' ? result.value.items.map(item => changed.get(item.id) ?? item) : []
 
-  return <section className="grid gap-6">
+  return <section className="grid gap-5">
     <div className="flex flex-wrap items-end justify-between gap-4">
       <div className="grid min-w-0 gap-2">
-        <Link href={formDetailsPath(formId)} className="w-fit text-sm font-medium text-(--wf-color-muted)">
+        <Link href={formDetailsPath(formId)} className="w-fit text-sm text-(--wf-color-muted) no-underline hover:underline">
           ← {result.kind === 'ready' ? result.value.form.title : t('builder.back')}
         </Link>
         <PageHeading>{t('workflows.title')}</PageHeading>
       </div>
       {result.kind === 'ready' && <CreateWorkflow formId={formId} onCreated={id => { reload(); navigate(selectedPath(formId, id)) }} />}
     </div>
+    <FormTabs formId={formId} workspaceId={result.kind === 'ready' ? result.value.form.workspaceId : undefined} current="workflows" />
     {result.kind === 'loading' && <Skeleton className="h-36 w-full" aria-label={t('app.loading')} />}
     {result.kind === 'error' && <div className="grid gap-3"><RequestError error={result.error} /><Button variant="secondary" onClick={reload}>{t('app.retry')}</Button></div>}
-    {result.kind === 'ready' && !items.length && <EmptyState title={t('workflows.emptyTitle')} description={t('workflows.empty')} />}
+    {result.kind === 'ready' && !items.length && <Card><EmptyState title={t('workflows.emptyTitle')} description={t('workflows.empty')} /></Card>}
     {result.kind === 'ready' && items.length > 0 && <div className="grid gap-4 lg:grid-cols-[minmax(15rem,0.65fr)_minmax(0,1.35fr)]">
       <nav aria-label={t('workflows.title')} className="grid content-start gap-2">
         {items.map(item => <Link key={item.id} href={selectedPath(formId, item.id)} aria-current={selected === item.id ? 'page' : undefined}

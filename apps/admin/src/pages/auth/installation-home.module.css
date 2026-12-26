@@ -88,7 +88,7 @@
 
 .frame {
   min-inline-size: 0;
-  border: 1px solid color-mix(in srgb, var(--wf-color-border) 26%, transparent);
+  border: 1px solid color-mix(in srgb, var(--wf-color-control-border) 26%, transparent);
   border-radius: 1.05rem;
   overflow: clip;
   background: var(--wf-color-surface);
@@ -99,7 +99,7 @@
   align-items: center;
   gap: .85rem;
   padding: 1.25rem clamp(.8rem, 3vw, 1.5rem);
-  border-block-end: 1px solid color-mix(in srgb, var(--wf-color-border) 21%, transparent);
+  border-block-end: 1px solid color-mix(in srgb, var(--wf-color-control-border) 21%, transparent);
 }
 
 .previewBar h2, .previewBar p {
@@ -139,7 +139,7 @@
   gap: .15rem;
   min-inline-size: 0;
   padding: .55rem .74rem;
-  border: 1px solid color-mix(in srgb, var(--wf-color-border) 22%, transparent);
+  border: 1px solid color-mix(in srgb, var(--wf-color-control-border) 22%, transparent);
   border-radius: .65rem;
   background: color-mix(in srgb, var(--wf-color-background) 48%, var(--wf-color-surface));
 }
@@ -159,7 +159,7 @@
   flex-wrap: wrap;
   gap: .55rem .6rem;
   padding: .95rem clamp(.8rem, 3vw, 1.5rem);
-  border-block-start: 1px solid color-mix(in srgb, var(--wf-color-border) 21%, transparent);
+  border-block-start: 1px solid color-mix(in srgb, var(--wf-color-control-border) 21%, transparent);
   background: color-mix(in srgb, var(--wf-color-background) 65%, var(--wf-color-surface));
 }
 

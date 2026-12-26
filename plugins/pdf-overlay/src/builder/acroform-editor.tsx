@@ -31,7 +31,7 @@ export function OverlayAcroFormEditor({ fields, schema, locale, bindings, onChan
   }) : [], [locale, schema])
   return <details className="min-w-0 rounded-2xl border border-(--wf-color-border) bg-(--wf-color-surface)">
     <summary className="cursor-pointer rounded-2xl px-5 py-4 text-sm font-semibold">{copy.title}</summary>
-    <div className="divide-y divide-(--wf-color-border)/50 px-5 pb-2">
+    <div className="divide-y divide-(--wf-color-control-border)/50 px-5 pb-2">
       {fields.map(field => <AcroMappingRow key={field.name} field={field} copy={copy} candidates={candidates} binding={bindings.get(field.name)}
         onChange={binding => onChange(field.name, binding)} />)}
     </div>

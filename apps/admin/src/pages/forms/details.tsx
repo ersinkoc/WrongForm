@@ -6,9 +6,10 @@ import { RequestError, useAction, useApi, useResource, useWorkspacePermission } 
 import styles from '../../app.module.css'
 import { useMessages } from '../../i18n.js'
 import { PageHeading } from '../../page-heading.js'
-import { formAnalyticsPath, formBuilderPath, formDetailsPath, formDetailsPattern, formDocumentsPath, formInboxPath, formsPath, formWorkflowsPath, Link, matchPath, navigate, useRoute } from '../../router.js'
+import { formBuilderPath, formDetailsPath, formDetailsPattern, formDocumentsPath, formsPath, Link, matchPath, navigate, useRoute } from '../../router.js'
 import { CreateFormDialog } from './create-dialog.js'
 import { FormGoogleSheetsMapping } from './google-sheets-mapping.js'
+import { FormTabs } from './form-tabs.js'
 import { FormShareDialog } from './share-dialog.js'
 import { FormStatusBadge } from './status.js'
 import { FormThemePicker } from './theme-picker.js'
@@ -26,7 +27,7 @@ function FormDetailsRoute({ id }: { readonly id: string }) {
   const load = useCallback((signal: AbortSignal) => client.form(id, signal), [client, id])
   const [result, reload] = useResource(load)
   return <>
-    <Link href={formsPath}>{t('forms.back')}</Link>
+    <Link href={formsPath} className={styles.backLink}>{t('forms.back')}</Link>
     {result.kind === 'loading' && <p role="status">{t('app.loading')}</p>}
     {result.kind === 'error' && <><RequestError error={result.error} /><Button variant="secondary" onClick={reload}>{t('app.retry')}</Button></>}
     {result.kind === 'ready' && <FormRecord initial={result.value} reload={reload} />}
@@ -37,10 +38,7 @@ function FormRecord({ initial, reload }: { readonly initial: Revision<FormMetada
   const { t, locale } = useMessages()
   const [record, setRecord] = useState(initial)
   const { value: form } = record
-  const canManageWorkflows = useWorkspacePermission('workflows:manage', form.workspaceId)
   const canManageDocuments = useWorkspacePermission('documents:manage', form.workspaceId)
-  const canReadAnalytics = useWorkspacePermission('analytics:read', form.workspaceId)
-  const canReadResponses = useWorkspacePermission('submissions:read', form.workspaceId)
   const canEdit = useWorkspacePermission('forms:edit', form.workspaceId)
   const canArchive = useWorkspacePermission('forms:delete', form.workspaceId)
   const canCreate = useWorkspacePermission('forms:create')
@@ -59,33 +57,31 @@ function FormRecord({ initial, reload }: { readonly initial: Revision<FormMetada
   const updatedAt = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(form.updatedAt))
 
   return <>
-    <div className="flex w-full flex-wrap items-center gap-3">
-      <div className="min-w-0 [overflow-wrap:anywhere]"><PageHeading>{form.title}</PageHeading></div>
-      <FormStatusBadge status={form.status} />
-      <a href={formBuilderPath(form.id)} className={`${styles.primaryLink} ms-auto rounded-lg px-4 py-2 font-semibold`}>
-        {t(canEdit ? 'builder.open' : 'builder.view')}
-      </a>
-      {canReadResponses && <Link href={formInboxPath(form.id)}
-        className="rounded-lg border border-(--wf-color-border) px-3 py-2 text-sm font-semibold">{t('inbox.title')}</Link>}
-      {canReadAnalytics && form.currentVersionId && <Link href={formAnalyticsPath(form.id)}
-        className="rounded-lg border border-(--wf-color-border) px-3 py-2 text-sm font-semibold">{t('analytics.title')}</Link>}
-      {canManageWorkflows && <Link href={formWorkflowsPath(form.id)}
-        className="rounded-lg border border-(--wf-color-border) px-3 py-2 text-sm font-semibold">{t('workflows.title')}</Link>}
-      {canManageDocuments && <Link href={formDocumentsPath(form.id)}
-        className="rounded-lg border border-(--wf-color-border) px-3 py-2 text-sm font-semibold">
-        {locale.startsWith('tr') ? 'PDF tasarımcısı' : 'PDF designer'}
-      </Link>}
-      {canManageLinks && <FormShareDialog form={form} />}
-      {form.currentVersionId && <FormGoogleSheetsMapping formId={form.id} workspaceId={form.workspaceId} />}
-      {canCreate && <CreateFormDialog duplicate={form} onCreated={setCopy} />}
+    <div className={styles.pageHeading}>
+      <div className="flex min-w-0 flex-wrap items-center gap-3 [overflow-wrap:anywhere]">
+        <PageHeading>{form.title}</PageHeading>
+        <FormStatusBadge status={form.status} />
+      </div>
+      <div className={styles.actions}>
+        {canCreate && <CreateFormDialog duplicate={form} onCreated={setCopy} />}
+        {form.currentVersionId && <FormGoogleSheetsMapping formId={form.id} workspaceId={form.workspaceId} />}
+        {canManageDocuments && <Link href={formDocumentsPath(form.id)} className={styles.linkButton}>
+          {locale.startsWith('tr') ? 'PDF tasarımcısı' : 'PDF designer'}
+        </Link>}
+        {canManageLinks && <FormShareDialog form={form} />}
+        <a href={formBuilderPath(form.id)} className={`${styles.primaryLink} ${styles.linkButton}`}>
+          {t(canEdit ? 'builder.open' : 'builder.view')}
+        </a>
+      </div>
     </div>
+    <FormTabs formId={form.id} workspaceId={form.workspaceId} current="details" published={form.currentVersionId !== null} />
     {copy && <div className="flex flex-wrap items-center gap-3 text-sm">
       <p role="status">{t('forms.copyCreated', { title: copy.title })}</p>
       {canReadCopy && (canEditCopy
         ? <a href={formBuilderPath(copy.id)}>{t('forms.openCopy')}</a>
         : <Link href={formDetailsPath(copy.id)}>{t('forms.viewCopy')}</Link>)}
     </div>}
-    <Card className="grid w-full max-w-2xl gap-5">
+    <Card className="grid w-full gap-5">
       <dl className="grid gap-4 sm:grid-cols-2">
         <div><dt className="text-sm text-(--wf-color-muted)">{t('forms.slug')}</dt>
           <dd className="m-0 break-all font-medium">{form.slug}</dd></div>

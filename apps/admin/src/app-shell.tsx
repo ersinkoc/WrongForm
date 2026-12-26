@@ -3,7 +3,7 @@ import type { IconProps } from '@wrongform/ui'
 import type { AccountProfile } from '@wrongform/sdk'
 import { WrongformApiError } from '@wrongform/sdk'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import type { ComponentType, ReactNode } from 'react'
+import type { ComponentType, ReactNode, RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import { RequestError, useAction, useApi } from './api.js'
 import { languageOf, rememberLanguage, useMessages } from './i18n.js'
@@ -18,19 +18,24 @@ export interface NavigationPage {
   readonly displayLabel?: string
   readonly icon: ComponentType<IconProps>
   readonly group?: 'organization' | 'platform' | 'account'
-  readonly activeFor?: string
+  /** Splits the organization group of the menu. */
+  readonly section?: 'access' | 'integrations' | 'compliance'
+  readonly activeFor?: string | readonly string[]
 }
 
 function isActive(page: NavigationPage, pathname: string): boolean {
-  return Boolean(matchPath(page.path, pathname) || page.activeFor && matchPath(page.activeFor, pathname))
+  return Boolean([page.path, ...typeof page.activeFor === 'string' ? [page.activeFor] : page.activeFor ?? []].some(path => matchPath(path, pathname)))
 }
 
 const navigationGroups = [
   { group: undefined, label: undefined },
   { group: 'organization', label: 'navigation.organizationGroup' },
+  { group: 'organization', section: 'access', label: 'navigation.accessGroup' },
+  { group: 'organization', section: 'integrations', label: 'navigation.integrationsGroup' },
+  { group: 'organization', section: 'compliance', label: 'navigation.complianceGroup' },
   { group: 'platform', label: 'navigation.platformGroup' },
   { group: 'account', label: 'navigation.accountGroup' },
-] as const
+] as const satisfies readonly { group: NavigationPage['group'] | undefined; section?: NavigationPage['section']; label: Message | undefined }[]
 
 export function Brand({ href = homePath, documentNavigation = false }: { readonly href?: string; readonly documentNavigation?: boolean }) {
   const content = <><span><FileIcon width={19} height={19} /></span>WrongForm</>
@@ -50,20 +55,16 @@ async function revokeSession(client: ReturnType<typeof useApi>) {
   }
 }
 
-function DirectSignOut({ disabled, returnTo }: {
-  readonly disabled?: boolean
-  readonly returnTo?: string
-}) {
+function useDirectSignOut(trigger: RefObject<HTMLButtonElement | null>, returnTo?: string) {
   const { t } = useMessages()
   const client = useApi()
   const { error, run } = useAction()
   const [view, setView] = useState<'idle' | 'signingOut' | 'returning'>('idle')
-  const trigger = useRef<HTMLButtonElement>(null)
   const heading = useRef<HTMLHeadingElement>(null)
   useLayoutEffect(() => {
     if (view === 'signingOut') heading.current?.focus()
     if (view === 'returning') trigger.current?.focus()
-  }, [view])
+  }, [view, trigger])
 
   function signOut() {
     heading.current?.focus()
@@ -74,26 +75,29 @@ function DirectSignOut({ disabled, returnTo }: {
     })
   }
 
-  return <>
-    <Button ref={trigger} variant="secondary" disabled={disabled} onClick={signOut}>
-      {t('navigation.logout')}
-    </Button>
-    {view === 'signingOut' && createPortal(
-      <main className={`${styles.signOutScreen} grid min-h-dvh place-items-center`}>
-        <div className={styles.authPanel}>
-          <h1 ref={heading} tabIndex={-1}>{t('navigation.logout')}</h1>
-          {error ? <>
-            <RequestError error={error} />
-            <div className="flex flex-wrap gap-2">
-              <Button onClick={signOut}>{t('app.retry')}</Button>
-              <Button variant="secondary" onClick={() => setView('returning')}>{t('navigation.returnAfterLogoutError')}</Button>
-            </div>
-          </> : <p role="status">{t('navigation.logoutPending')}</p>}
-        </div>
-      </main>,
-      document.body,
-    )}
-  </>
+  const screen = view === 'signingOut' && createPortal(
+    <main className={`${styles.signOutScreen} grid min-h-dvh place-items-center`}>
+      <div className={styles.authPanel}>
+        <h1 ref={heading} tabIndex={-1}>{t('navigation.logout')}</h1>
+        {error ? <>
+          <RequestError error={error} />
+          <div className="flex flex-wrap gap-2">
+            <Button onClick={signOut}>{t('app.retry')}</Button>
+            <Button variant="secondary" onClick={() => setView('returning')}>{t('navigation.returnAfterLogoutError')}</Button>
+          </div>
+        </> : <p role="status">{t('navigation.logoutPending')}</p>}
+      </div>
+    </main>,
+    document.body,
+  )
+  return { signOut, screen }
+}
+
+function DirectSignOut() {
+  const { t } = useMessages()
+  const trigger = useRef<HTMLButtonElement>(null)
+  const { signOut, screen } = useDirectSignOut(trigger)
+  return <><Button ref={trigger} variant="secondary" onClick={signOut}>{t('navigation.logout')}</Button>{screen}</>
 }
 
 export function PublicFrame({ children, signedIn = false }: { readonly children: ReactNode; readonly signedIn?: boolean }) {
@@ -162,10 +166,11 @@ function Navigation({ pages, pathname, onNavigate }: {
 }) {
   const { t } = useMessages()
   return <nav className={styles.navGroups} aria-label={t('navigation.label')}>
-    {navigationGroups.map(({ group, label }) => {
-      const entries = pages.filter(page => page.group === group)
+    {navigationGroups.map(({ group, label, ...rest }) => {
+      const section = 'section' in rest ? rest.section : undefined
+      const entries = pages.filter(page => page.group === group && page.section === section)
       if (!entries.length) return null
-      return <div key={group ?? 'overview'} className={styles.navGroup}>
+      return <div key={section ?? group ?? 'overview'} className={styles.navGroup}>
         {label && <h2>{t(label)}</h2>}
         <ul className={styles.navigation}>{entries.map(entry => {
           const { path, label: link, icon: Icon } = entry
@@ -194,7 +199,13 @@ export function AppShell({ profile, pages, pathname, platform, children }: {
   const [accountOpen, setAccountOpen] = useState(false)
   const [continuation, setContinuation] = useState<ReturnType<typeof tenantSignInContinuation>>(null)
   const main = useRef<HTMLElement>(null)
-  useEffect(() => main.current?.focus(), [pathname])
+  const account = useRef<HTMLButtonElement>(null)
+  const { signOut, screen: signOutScreen } = useDirectSignOut(account, platform ? platformHomePath : homePath)
+  useEffect(() => {
+    // Focus alone would scroll a long page past the top bar.
+    main.current?.focus({ preventScroll: true })
+    if (main.current && main.current.getBoundingClientRect().top < 0) window.scrollTo(0, 0)
+  }, [pathname])
   const current = pages.find(page => isActive(page, pathname))
   const active = profile.memberships.find(member => member.tenantId === profile.activeTenantId)
   const name = platform ? t('home.platformTitle') : active?.tenantName ?? t('home.accountTitle')
@@ -249,21 +260,24 @@ export function AppShell({ profile, pages, pathname, platform, children }: {
           <Select value={profile.activeTenantId ?? ''} placeholder={t('navigation.chooseTenant')} disabled={busy} triggerProps={control}
             onValueChange={chooseTenant} options={profile.memberships.map(member => ({ value: member.tenantId, label: member.tenantName }))} />}</Field>}
         {!platform && active && pages.some(page => page.path === myTasksPath) && <NotificationBell key={active.tenantId} />}
-        <LanguagePicker />
         <Popover.Root open={accountOpen} onOpenChange={setAccountOpen}>
-          <Popover.Trigger asChild><Button className={styles.account} variant="ghost">
+          <Popover.Trigger asChild><Button ref={account} className={styles.account} variant="ghost">
             <span className={styles.initials} aria-hidden="true">{initials}</span>
             <span className={styles.accountText}><strong>{profile.user.name}</strong>{' '}<span>{profile.user.email}</span></span>
           </Button></Popover.Trigger>
           <Popover.Content aria-label={t('navigation.accountDetails')} align="end" sideOffset={8} portalContainer={document.body}>
-            <dl className={styles.profileDetails}>
-              <div><dt>{t('home.account')}</dt><dd>{profile.user.email}</dd></div>
-              <div><dt>{t('home.accountId')}</dt><dd><code>{profile.user.id}</code></dd></div>
-            </dl>
-            {!platform && otherScope}
+            <div className={styles.accountMenu}>
+              <dl className={styles.profileDetails}>
+                <div><dt>{t('home.account')}</dt><dd>{profile.user.email}</dd></div>
+                <div><dt>{t('home.accountId')}</dt><dd><code>{profile.user.id}</code></dd></div>
+              </dl>
+              <LanguagePicker />
+              {!platform && otherScope}
+              <Button variant="secondary" disabled={busy} onClick={() => { setAccountOpen(false); signOut() }}>{t('navigation.logout')}</Button>
+            </div>
           </Popover.Content>
         </Popover.Root>
-        <DirectSignOut disabled={busy} returnTo={platform ? platformHomePath : homePath} />
+        {signOutScreen}
       </header>
       <main className={styles.content} id="content" ref={main} tabIndex={-1}>
         <RequestError error={error} />

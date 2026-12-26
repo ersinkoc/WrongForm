@@ -19,6 +19,13 @@ This file lists the changes that matter to people who run, use or extend WrongFo
 - **PDF renderer on Ubuntu and similar hosts.** An optional Compose file lets Chromium start where Docker blocks its sandbox. [PDF setup](docs/operations/self-hosting.md#set-up-the-pdf-renderer)
 - **Plugin SDK:** the `mapProviders` contribution, and new optional properties for field types. [SDK reference](docs/specs/06-plugin-sdk.md)
 
+### Changed
+
+- **Management pages.** Lighter lines, smaller text on desktop, clearer status labels, and dark colors that match.
+- The menu groups organization settings by purpose. The language setting and sign-out are in the account menu at the top right.
+- Tabs connect a form's details, responses, analytics and workflows.
+- The overview shows plan usage and recently edited forms. The roles page summarizes the permissions of each role.
+
 ### Fixed
 
 - Receipt emails to respondents no longer include fields that the form hides from them. Version 1.0.0 can include these values.

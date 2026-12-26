@@ -41,7 +41,7 @@ export function ColumnBoard({ columns, identify, name, describe, move, open, cop
       {columns.map((group, column) => {
         const current = ids[column] ?? []
         const title = `${copy.column} ${column + 1}`
-        return <section aria-label={title} className="flex min-w-0 flex-col gap-2 rounded-xl border border-(--wf-color-border)/60 p-2" key={column}>
+        return <section aria-label={title} className="flex min-w-0 flex-col gap-2 rounded-xl border border-(--wf-color-control-border)/60 p-2" key={column}>
           <Button variant="ghost" className="justify-start" onClick={() => open({ column, index: 0 })}>{title}</Button>
           {group.length > 0 && <SortableContext id={`column-${column}`} items={current} strategy="vertical">
             <ul className="m-0 grid list-none gap-1 p-0">

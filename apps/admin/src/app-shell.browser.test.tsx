@@ -41,8 +41,11 @@ test.each([
     : <AppShell profile={profile} pages={[]} pathname={pathname} platform={screen === 'platform'}>{content}</AppShell>)
   try {
     const signOut = page.getByRole('button', { name: 'Sign out', exact: true })
-    await expect.element(signOut).toBeVisible()
-    const trigger = signOut.element()
+    const account = page.getByRole('button', { name: 'Editor editor@example.test' })
+    // The management pages keep sign-out in the account menu.
+    const opener = pathname === null ? signOut : account
+    await expect.element(opener).toBeVisible()
+    const trigger = opener.element()
     const bounds = trigger.getBoundingClientRect()
     expect(bounds.left).toBeGreaterThanOrEqual(0)
     expect(bounds.right).toBeLessThanOrEqual(390)
@@ -50,6 +53,7 @@ test.each([
     await note.fill('Unsubmitted note')
     const field = note.element()
     const overlay = page.getByText('Private overlay').element()
+    if (pathname !== null) await account.click()
     await signOut.click()
     await expect.element(page.getByRole('status')).toHaveTextContent('Signing out…')
     expect(field.getClientRects()).toHaveLength(0)

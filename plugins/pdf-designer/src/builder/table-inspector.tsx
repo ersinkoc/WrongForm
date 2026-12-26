@@ -31,7 +31,7 @@ export function TableInspector({ block, change, repeats, locale, defaultLocale, 
   return <div className="grid gap-3">
     <Field label={copy.repeat}>{props => <Select triggerProps={props} value={block.source.repeatKey}
       options={repeats} onValueChange={repeatKey => change({ ...block, source: { repeatKey } })} />}</Field>
-    {block.columns.map((column, index) => <fieldset className="grid min-w-0 gap-2 rounded-xl border border-(--wf-color-border)/50 p-3" key={index}>
+    {block.columns.map((column, index) => <fieldset className="grid min-w-0 gap-2 rounded-xl border border-(--wf-color-control-border)/50 p-3" key={index}>
       <legend className="px-1 text-sm font-medium">{copy.column} {index + 1}</legend>
       <TextSetting label={copy.header} value={column.header} locale={locale} defaultLocale={defaultLocale}
         change={header => reviseColumn(index, { header })} />
@@ -49,7 +49,7 @@ export function TableInspector({ block, change, repeats, locale, defaultLocale, 
       onClick={() => replaceColumns([...block.columns, { header: { [locale]: copy.column }, value: '""', widthPct: 1 }])}>
       {copy.addColumn}
     </Button>
-    {totals.map((total, index) => <fieldset key={index} className="grid min-w-0 gap-2 rounded-lg border border-(--wf-color-border)/50 p-3">
+    {totals.map((total, index) => <fieldset key={index} className="grid min-w-0 gap-2 rounded-lg border border-(--wf-color-control-border)/50 p-3">
       <legend className="px-1 text-sm font-medium">{copy.total} {index + 1}</legend>
       <TextSetting label={copy.label} value={total.label} locale={locale} defaultLocale={defaultLocale}
         change={label => reviseTotal(index, { label })} />

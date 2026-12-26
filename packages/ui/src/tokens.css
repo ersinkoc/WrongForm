@@ -32,6 +32,7 @@
   --wf-color-danger: var(--wf-tenant-light-danger, #a31d16);
   --wf-color-success: var(--wf-tenant-light-success, #146342);
   --wf-color-border: #758399;
+  --wf-color-control-border: var(--wf-color-border);
   --wf-color-focus: #1e40af;
 
   --wf-font-family: var(--wf-tenant-font-family, system-ui, sans-serif);

@@ -32,11 +32,11 @@ export function DeliverySummary({ id }: { readonly id: string }) {
     {delivery.kind === 'error' && <RequestError error={delivery.error} />}
     {delivery.kind === 'ready' && !delivery.value.receipt && !delivery.value.team.length &&
       <EmptyState title={t('inbox.noNotifications')} />}
-    {delivery.kind === 'ready' && delivery.value.receipt && <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-(--wf-color-border)/65 p-3">
+    {delivery.kind === 'ready' && delivery.value.receipt && <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-(--wf-color-control-border)/65 p-3">
       <h3 className="m-0 text-sm font-semibold">{t('inbox.notificationReceipt')}</h3>
       <DeliveryBadge status={delivery.value.receipt} />
     </div>}
-    {delivery.kind === 'ready' && delivery.value.team.length > 0 && <div className="grid gap-2 rounded-xl border border-(--wf-color-border)/65 p-3">
+    {delivery.kind === 'ready' && delivery.value.team.length > 0 && <div className="grid gap-2 rounded-xl border border-(--wf-color-control-border)/65 p-3">
       <h3 className="m-0 text-sm font-semibold">{t('inbox.notificationTeam')}</h3>
       <ul className="m-0 flex list-none flex-wrap gap-2 p-0" aria-label={t('inbox.notificationTeam')}>
         {delivery.value.team.map(({ status, count }) => <li key={status} className="flex items-center gap-2 rounded-lg bg-(--wf-color-background) px-2 py-1 text-sm">

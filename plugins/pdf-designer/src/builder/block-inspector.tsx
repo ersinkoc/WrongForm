@@ -38,7 +38,7 @@ function available(options: readonly ChoiceOption[], selected: string) {
 
 function TextStyle({ block, change, copy, styles }: Pick<InspectorProps, 'change' | 'copy' | 'styles'> & { readonly block: StyledBlock }) {
   const style = block.style ?? {}
-  return <fieldset className="grid min-w-0 grid-cols-2 gap-3 rounded-xl border border-(--wf-color-border)/50 p-3">
+  return <fieldset className="grid min-w-0 grid-cols-2 gap-3 rounded-xl border border-(--wf-color-control-border)/50 p-3">
     <legend className="px-1 text-sm font-medium">{copy.style}</legend>
     <Field label={copy.bold}>{props => <Switch {...props} checked={style.bold ?? false}
       onCheckedChange={bold => change({ ...block, style: { ...style, bold } })} />}</Field>

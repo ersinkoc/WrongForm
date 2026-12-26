@@ -369,6 +369,7 @@ dbTest('keeps browser passkeys and pending second factors scoped to their accoun
         return v.string().parse(new URL(page.url()).searchParams.get('challengeId'))
       }
       async function signOut(page: Page) {
+        await page.getByRole('banner').getByRole('button', { name: /@/ }).click()
         await Promise.all([
           page.waitForURL(url => url.pathname === '/admin/login'),
           page.getByRole('button', { name: 'Sign out', exact: true }).click(),

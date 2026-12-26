@@ -11,7 +11,7 @@ type Translator = FormViewProps['t']
 const storedAddress = '-stored-address-'
 const receiptDefaults: NonNullable<Settings['respondentReceipt']> = { enabled: false, includeAnswers: false, includePdf: false }
 const teamDefaults: NonNullable<Settings['team']> = { recipients: [], includeAnswers: false }
-const fieldset = 'm-0 grid min-w-0 gap-3 rounded-xl border border-(--wf-color-border)/55 p-3'
+const fieldset = 'm-0 grid min-w-0 gap-3 rounded-xl border border-(--wf-color-control-border)/55 p-3'
 const note = 'm-0 text-sm text-(--wf-color-muted)'
 
 export type NotificationDirectoryLoader = (signal: AbortSignal) => Promise<{

@@ -1,6 +1,6 @@
 .trigger { flex: none; gap: .38rem; white-space: nowrap; }
 .dialog {
-  --chat-line: color-mix(in srgb, var(--wf-color-border) 35%, transparent);
+  --chat-line: color-mix(in srgb, var(--wf-color-control-border) 35%, transparent);
   inline-size: min(45rem, calc(100% - 1.5rem));
   padding: clamp(1rem, 3vw, 1.5rem);
   gap: 1.15rem;

@@ -86,7 +86,7 @@ export function AiPanel({ detail, etag, onReload, onReview }: { readonly detail:
       {stale && <Button variant="secondary" onClick={onReload}>{t('inbox.analysisReload')}</Button>}
     </div>}
     {preview && <section aria-label={t('inbox.analysisPreview')} aria-live="polite"
-      className="grid min-w-0 gap-3 rounded-xl border border-(--wf-color-border)/65 bg-(--wf-color-surface) p-4">
+      className="grid min-w-0 gap-3 rounded-xl border border-(--wf-color-control-border)/65 bg-(--wf-color-surface) p-4">
       <h3 className="m-0 text-base font-semibold">{t(preview.kind === 'summary' ? 'inbox.analysisSummary' :
         preview.kind === 'classification' ? 'inbox.analysisClassification' : 'inbox.analysisExtraction')}</h3>
       {preview.kind !== 'extract' && <TextAnalysisBody result={preview} />}

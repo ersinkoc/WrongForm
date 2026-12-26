@@ -8,7 +8,7 @@ export function Typography({ styles, copy, change }: {
   readonly change: (styles: DesignedTemplate['styles']) => void
 }) {
   const families = ['sans', 'serif', 'mono'] as const
-  return <details className="border-t border-(--wf-color-border)/50 pt-3">
+  return <details className="border-t border-(--wf-color-control-border)/50 pt-3">
     <summary className="cursor-pointer text-sm font-medium">{copy.typography}</summary>
     <div className="mt-3 grid grid-cols-2 gap-3">
       <Field label={copy.font} className="col-span-2">{control => <Select triggerProps={control} value={styles.fontFamily}

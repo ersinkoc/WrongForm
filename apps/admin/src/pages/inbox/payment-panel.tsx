@@ -45,7 +45,7 @@ export function PaymentPanel({ id, payment, canRefund, onReload }: {
       part.type === 'fraction' ? fraction.format(minor % divisor) : part.value).join('')
   }
   return <section className="grid gap-5">
-    <div className="rounded-2xl border border-(--wf-color-border)/60 p-4 sm:p-5">
+    <div className="rounded-2xl border border-(--wf-color-control-border)/60 p-4 sm:p-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <PaymentStatusBadge status={payment.status} />
         <div className="flex flex-wrap gap-2">
@@ -76,7 +76,7 @@ export function PaymentPanel({ id, payment, canRefund, onReload }: {
     <div className="grid gap-2">
       <h3 className="m-0 text-sm font-semibold">{t('inbox.paymentRefundHistory')}</h3>
       {payment.refunds.length === 0 ? <p className="m-0 text-sm text-(--wf-color-muted)">{t('inbox.paymentNoRefunds')}</p> :
-        <ul className="m-0 list-none divide-y divide-(--wf-color-border)/60 rounded-xl border border-(--wf-color-border)/60 p-0">
+        <ul className="m-0 list-none divide-y divide-(--wf-color-control-border)/60 rounded-xl border border-(--wf-color-control-border)/60 p-0">
           {payment.refunds.map(refund => <li key={refund.refundId} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
             <div className="grid gap-0.5">
               <span className="text-sm font-semibold tabular-nums">{amount(refund.amountMinor)}</span>

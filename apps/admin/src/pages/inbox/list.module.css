@@ -1,16 +1,7 @@
-.heading {
-  outline: none;
-}
-
-.heading h1 {
-  margin: 0;
-  font-size: clamp(1.75rem, 3.2vw, 2.5rem);
-  letter-spacing: -.035em;
-  line-height: 1.1;
-}
+.heading { outline: none; }
 
 .surface {
-  border: 1px solid color-mix(in srgb, var(--wf-color-border) 48%, transparent);
+  border: 1px solid var(--wf-color-border);
   border-radius: var(--wf-radius-large);
   background: var(--wf-color-surface);
   box-shadow: 0 1px 3px color-mix(in srgb, var(--wf-color-text) 5%, transparent);
@@ -26,7 +17,7 @@
 }
 
 .results :is(th, td) > div {
-  border-block-end-color: color-mix(in srgb, var(--wf-color-border) 40%, transparent);
+  border-block-end-color: var(--wf-color-border);
 }
 
 .results tbody > tr:hover {

@@ -110,7 +110,7 @@ function DesignerRoute({ formId, tenantId, requestedTemplate, scope }: {
         </div>
         {state.kind === 'ready' && <>
           <p className="m-0 hidden truncate text-sm font-medium sm:block">{state.value.title}</p>
-          <a href="#pdf-preview" className="rounded-lg border border-(--wf-color-border)/50 px-3 py-2 text-sm font-medium lg:hidden">{copy.preview}</a>
+          <a href="#pdf-preview" className="rounded-lg border border-(--wf-color-control-border)/50 px-3 py-2 text-sm font-medium lg:hidden">{copy.preview}</a>
         </>}
       </div>
     </header>
@@ -275,7 +275,7 @@ function Designer({ formId, data, copy, locale, scope }: {
             onChange={event => { change({ ...template, name: event.currentTarget.value }); setPublished(false) }} />}</Field>
           <Button disabled={busy || !canPublish || !template.name.trim()} onClick={publish}>{busy ? copy.publishing : copy.publish}</Button>
         </div>
-        <div className="flex flex-wrap items-center justify-between gap-1 border-t border-(--wf-color-border)/40 pt-1.5">
+        <div className="flex flex-wrap items-center justify-between gap-1 border-t border-(--wf-color-control-border)/40 pt-1.5">
           <TemplateArchive formId={formId} locale={locale} disabled={busy} restored={restored} />
           {canManageDocuments && <TemplateSigning formId={formId} value={template.sign} disabled={busy || archived} change={sign => {
             change(previous => ({ ...previous, sign }))

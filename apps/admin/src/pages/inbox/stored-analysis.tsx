@@ -31,7 +31,7 @@ function StoredResultCard<Result>({ title, empty, results, refresh, onReload, re
   const stale = results.kind === 'error' && results.error instanceof WrongformApiError && results.error.code === 'conflict.stale'
   const content = results.kind === 'ready' ? render(results.value) : null
   return <section aria-label={title} aria-busy={results.kind === 'loading'}
-    className="grid min-w-0 gap-4 rounded-xl border border-(--wf-color-border)/65 bg-(--wf-color-surface) p-4">
+    className="grid min-w-0 gap-4 rounded-xl border border-(--wf-color-control-border)/65 bg-(--wf-color-surface) p-4">
     <div className="flex flex-wrap items-center justify-between gap-2">
       <h3 className="m-0 text-base font-semibold">{title}</h3>
       <Button variant="secondary" disabled={results.kind === 'loading'} onClick={stale ? onReload : refresh}>

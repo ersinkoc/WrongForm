@@ -25,7 +25,7 @@
 }
 
 .button[data-variant='secondary'] {
-  border-color: var(--wf-color-border);
+  border-color: var(--wf-color-control-border);
   background-color: var(--wf-color-surface);
   color: var(--wf-color-text);
 }
@@ -43,6 +43,12 @@
 .button:enabled:hover {
   box-shadow: var(--wf-shadow-small);
 }
+
+.button:is([data-variant='secondary'], [data-variant='ghost']):enabled:hover {
+  background-color: color-mix(in srgb, var(--wf-color-text) 5%, var(--wf-color-surface));
+}
+
+.button[data-variant='ghost']:enabled:hover { box-shadow: none; }
 
 .button:disabled,
 .control:disabled {
@@ -72,7 +78,7 @@
   min-inline-size: 0;
   padding-block: var(--wf-space-2);
   padding-inline: var(--wf-space-3);
-  border-color: var(--wf-color-border);
+  border-color: var(--wf-color-control-border);
   background-color: var(--wf-color-surface);
   color: var(--wf-color-text);
 }
@@ -121,15 +127,16 @@
 .badge {
   display: inline-flex;
   align-items: center;
-  padding-block: var(--wf-space-1);
-  padding-inline: var(--wf-space-2);
+  padding-block: 0.125rem;
+  padding-inline: 0.625rem;
   border-radius: var(--wf-radius-full);
-  background-color: var(--wf-color-background);
+  background-color: color-mix(in srgb, currentColor 9%, var(--wf-color-surface));
   color: var(--wf-color-text);
   font-family: var(--wf-font-family);
   font-size: var(--wf-font-size-small);
   font-weight: var(--wf-font-weight-medium);
   line-height: var(--wf-line-height);
+  white-space: nowrap;
 }
 
 .badge[data-tone='success'] {
@@ -143,7 +150,7 @@
 .card {
   padding: var(--wf-space-4);
   border: 1px solid var(--wf-color-border);
-  border-radius: var(--wf-radius);
+  border-radius: var(--wf-card-radius, var(--wf-radius));
   background-color: var(--wf-color-surface);
   color: var(--wf-color-text);
   box-shadow: var(--wf-shadow-small);
@@ -154,7 +161,7 @@
   display: block;
   min-block-size: 1rem;
   border-radius: var(--wf-radius);
-  background-color: var(--wf-color-border);
+  background-color: var(--wf-color-control-border);
   opacity: 0.22;
   animation: skeletonPulse 1.4s ease-in-out infinite alternate;
 }
@@ -169,16 +176,16 @@
 
 .emptyState {
   display: grid;
-  justify-items: start;
-  gap: var(--wf-space-3);
-  padding: var(--wf-space-4);
+  justify-items: center;
+  gap: var(--wf-space-2);
+  padding: var(--wf-space-8) var(--wf-space-4);
   color: var(--wf-color-text);
   font-family: var(--wf-font-family);
-  text-align: start;
+  text-align: center;
 }
 
 .emptyState > h2 {
   margin: 0;
-  font-size: var(--wf-font-size-heading);
+  font-size: 1.125rem;
   line-height: var(--wf-line-height);
 }

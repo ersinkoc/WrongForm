@@ -29,7 +29,7 @@ export function DocumentAnalysisSettings({ plans, update, ...shared }: SharedPro
   readonly update: (next: readonly DocumentAnalysisPlan[]) => void
 }) {
   const { t } = shared
-  return <fieldset className="m-0 grid min-w-0 gap-4 rounded-xl border border-(--wf-color-border)/65 p-4">
+  return <fieldset className="m-0 grid min-w-0 gap-4 rounded-xl border border-(--wf-color-control-border)/65 p-4">
     <legend className="px-1 text-sm font-semibold">{t('builder.responseAnalysisExtraction')}</legend>
     {!shared.sources.length && <p className="m-0 text-sm text-(--wf-color-muted)">{t('builder.responseAnalysisNoAttachments')}</p>}
     {plans.map((plan, index) => <DocumentPlan key={plan.draftId} {...shared} plan={plan} position={index + 1}

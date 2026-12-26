@@ -11,6 +11,12 @@
 .confirm p { flex-basis: 100%; }
 .settingsCard { inline-size: min(100%, 42rem); }
 .rowActions { display: flex; flex-wrap: wrap; gap: .625rem; }
+.permissionSummary summary { inline-size: fit-content; cursor: pointer; font-weight: 550; }
+.permissionSummary summary:focus-visible { outline: 2px solid var(--wf-color-focus); outline-offset: 2px; border-radius: .25rem; }
+.permissionSummary dl { display: grid; gap: .25rem 1rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); padding-block: .5rem; font-size: .8125rem; }
+.permissionSummary dl > div { display: flex; gap: .5rem; }
+.permissionSummary dt { flex: none; font-weight: 600; }
+.permissionSummary dd { margin: 0; color: var(--wf-color-muted); }
 .workspaceTree { list-style: none; margin: 0; padding-inline-start: 1.25rem; }
 .workspaceTree li { margin-block: .625rem; }
 .workspaceNode { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: .75rem; }

@@ -3,7 +3,7 @@
 .filters, .created {
   padding: clamp(.85rem, 2.2vw, 1.15rem);
   border: 1px solid var(--admin-line);
-  border-radius: .95rem;
+  border-radius: var(--wf-card-radius);
   background: var(--wf-color-surface);
 }
 .filters { align-items: end; }
@@ -15,7 +15,7 @@
   display: none;
   padding: .5rem;
   border: 1px solid var(--admin-line);
-  border-radius: .95rem;
+  border-radius: var(--wf-card-radius);
   background: var(--wf-color-surface);
 }
 .workspaceChoice {
@@ -58,17 +58,19 @@
   color: var(--wf-color-muted);
 }
 .searchInput input { padding-inline-start: 2.25rem; }
-.identity { display: flex; align-items: flex-start; gap: .8rem; min-inline-size: 0; padding-block: .4rem; text-align: start; }
+.identity { display: flex; align-items: flex-start; gap: .8rem; min-inline-size: 0; padding-block: .15rem; text-align: start; }
 .symbol {
   display: grid;
   flex: none;
   place-items: center;
-  inline-size: 2.6rem;
-  block-size: 2.6rem;
-  border-radius: .82rem;
+  inline-size: 2.25rem;
+  block-size: 2.25rem;
+  border-radius: .6rem;
   color: var(--wf-color-primary);
   background: var(--admin-accent);
 }
+.formTitle { inline-size: fit-content; color: var(--wf-color-text); font-weight: 600; overflow-wrap: anywhere; text-decoration: none; }
+.formTitle:hover { color: var(--wf-color-primary); text-decoration: underline; }
 .editorLink {
   display: inline-flex;
   align-items: center;
@@ -87,5 +89,5 @@
 @media (max-width: 39rem) {
   .results th:nth-child(3), .results td:nth-child(3) { display: none; }
   .identity { gap: .6rem; }
-  .mobileUpdated { display: block; font-size: .75rem; color: var(--wf-color-muted); }
+  .mobileUpdated { display: block; font-size: .75rem; font-weight: 400; color: var(--wf-color-muted); }
 }

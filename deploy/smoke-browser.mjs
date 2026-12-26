@@ -197,7 +197,7 @@ try {
   step = 'open the platform after MFA'
   await page.waitForURL(openingAddress.href)
   await page.getByRole('heading', { name: 'Platform tenants', exact: true }).waitFor()
-  await expect(page.getByRole('button', { name: 'Sign out', exact: true })).toBeVisible()
+  await expect(page.getByRole('banner').getByRole('button', { name: /@/ })).toBeVisible()
   await expect(page).toHaveTitle('Platform tenants | WrongForm')
   step = 'verify session rotation after the authenticator'
   const verifiedCookies = await readSignInCookies(page.context())
@@ -218,7 +218,7 @@ try {
   step = 'read the enrolled authenticator status'
   await page.getByRole('link', { name: 'Account security', exact: true }).click()
   await page.getByText('Your authenticator is active.', { exact: true }).waitFor()
-  await expect(page.getByRole('button', { name: 'Sign out', exact: true })).toBeVisible()
+  await expect(page.getByRole('banner').getByRole('button', { name: /@/ })).toBeVisible()
   await expect(page).toHaveTitle('Account security | WrongForm')
   await expect(page.getByRole('button', { name: 'Set up an authenticator', exact: true })).toHaveCount(0)
   if (mode === '--browser-passkey' && saved) {
@@ -988,6 +988,7 @@ try {
       })).authenticatorId
     }
     async function signOutAndOpen(target) {
+      await page.getByRole('banner').getByRole('button', { name: /@/ }).click()
       await Promise.all([
         page.waitForURL(url => url.pathname === '/admin/login'),
         page.getByRole('button', { name: 'Sign out', exact: true }).click(),

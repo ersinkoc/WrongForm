@@ -157,7 +157,7 @@ export function WorkflowTasks({ submissionId, linkedTask }: { readonly submissio
     reload()
   }
   return <Dialog.Root open={confirmBatch} onOpenChange={open => { if (!batch.busy) setConfirmBatch(open) }}><section ref={section} className="grid gap-4">
-    <div className="flex flex-wrap items-end justify-between gap-3">
+    <div className={`flex flex-wrap items-end gap-3 ${submissionId ? 'justify-between' : ''}`}>
       {submissionId ? <h3 className="font-semibold">{t('workflows.myTasks')}</h3> : <>
         <div className="inline-flex items-center gap-1 rounded-xl border border-(--wf-color-border) p-1" role="group" aria-label={t('workflows.taskStatus')}>
           {(['open', 'completed'] as const).map(value => <Button key={value} type="button" data-task-status={status === value || undefined} aria-pressed={status === value}

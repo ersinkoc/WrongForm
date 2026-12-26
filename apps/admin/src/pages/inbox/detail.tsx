@@ -76,7 +76,7 @@ function DrawerContent({ item, pluginActions, onActionApplied, editableStatuses,
   const linkedNote = note && /^evt_[0-9A-HJKMNP-TV-Z]{26}$/u.test(note) ? note : undefined
   const linkedTask = task && /^wft_[0-9A-HJKMNP-TV-Z]{26}$/u.test(task) ? task : undefined
   return <>
-    <header className="flex flex-wrap items-start justify-between gap-4 border-b border-(--wf-color-border)/55 px-5 py-5 sm:px-7">
+    <header className="flex flex-wrap items-start justify-between gap-4 border-b border-(--wf-color-control-border)/55 px-5 py-5 sm:px-7">
       <div className="grid min-w-0 gap-1">
         <Dialog.Title>{t('inbox.row', { number: item.number })}</Dialog.Title>
         <Dialog.Description>
@@ -255,7 +255,7 @@ function StoredValues({ values, schema, locale }: {
   const { t } = useMessages()
   const labels = submissionValueLabels(schema, values, locale)
   return <dl className="m-0 grid gap-2">
-    {[...labels].map(([key, label]) => <div key={key} className="grid gap-1 rounded-xl border border-(--wf-color-border)/60 p-3">
+    {[...labels].map(([key, label]) => <div key={key} className="grid gap-1 rounded-xl border border-(--wf-color-control-border)/60 p-3">
       <dt className="text-sm font-semibold wrap-anywhere">{label}</dt>
       <dd className="m-0 text-sm wrap-anywhere whitespace-pre-wrap">
         {displayValue(values[key], t('inbox.yes'), t('inbox.no'))}
@@ -281,7 +281,7 @@ function Attachments({ files }: { readonly files: readonly SubmissionAttachment[
   if (!files.length) return <p className="text-sm text-(--wf-color-muted)">{t('inbox.noFiles')}</p>
   return <>
     <ul className="m-0 grid list-none gap-2 p-0">
-      {files.map(file => <li key={file.fileId} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-(--wf-color-border)/65 px-3 py-2.5">
+      {files.map(file => <li key={file.fileId} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-(--wf-color-control-border)/65 px-3 py-2.5">
         <div className="min-w-0">
           <p className="m-0 font-medium wrap-anywhere">{file.name}</p>
           <p className="m-0 text-sm text-(--wf-color-muted)">{size.format(file.size / 1024)}</p>
@@ -324,7 +324,7 @@ function Timeline({ detail, linkedNote }: { readonly detail: SubmissionDetail; r
         const label = Object.hasOwn(eventLabels, event.type) ? eventLabels[event.type as keyof typeof eventLabels] : undefined
         const focused = event.type === 'note' && event.id === linkedNote
         return <li key={event.id} className={'grid gap-1 rounded-xl border px-3 py-2.5 ' +
-          (focused ? 'border-(--wf-color-primary) bg-(--wf-color-primary)/5' : 'border-(--wf-color-border)/70')}>
+          (focused ? 'border-(--wf-color-primary) bg-(--wf-color-primary)/5' : 'border-(--wf-color-control-border)/70')}>
           <span className="font-medium">{label ? t(label) : event.type}</span>
           {event.type === 'note' && typeof event.data.text === 'string' && <p className="m-0 text-sm wrap-anywhere whitespace-pre-wrap">{event.data.text}</p>}
           <time className="text-sm text-(--wf-color-muted)" dateTime={event.createdAt}>{date.format(new Date(event.createdAt))}</time>

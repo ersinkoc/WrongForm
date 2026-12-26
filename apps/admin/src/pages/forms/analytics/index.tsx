@@ -5,6 +5,8 @@ import { useCallback, useState } from 'react'
 import { RequestError, useApi, useResource } from '../../../api.js'
 import { useMessages } from '../../../i18n.js'
 import { PageHeading } from '../../../page-heading.js'
+import styles from '../../../app.module.css'
+import { FormTabs } from '../form-tabs.js'
 import { formAnalyticsPattern, formDetailsPath, Link, matchPath, useRoute } from '../../../router.js'
 
 import { ResponseDistributions } from './distributions.js'
@@ -45,8 +47,8 @@ export function FormAnalyticsReport({ formId }: { readonly formId: string }) {
   const [result, reload] = useResource(load, { keepPrevious: true })
   const data = result.kind === 'ready' ? result.value : undefined
   const activeTab = tab === 'responses' && !data?.funnel.responsesAvailable ? 'overview' : tab
-  return <div className="grid w-full max-w-6xl gap-5">
-    <Link href={formDetailsPath(formId)}>{t('analytics.back')}</Link>
+  return <div className="grid w-full gap-5">
+    <Link href={formDetailsPath(formId)} className={styles.backLink}>{t('analytics.back')}</Link>
     <div className="flex flex-wrap items-end justify-between gap-4">
       <div className="grid min-w-0 gap-1">
         <PageHeading>{t('analytics.title')}</PageHeading>
@@ -61,6 +63,7 @@ export function FormAnalyticsReport({ formId }: { readonly formId: string }) {
           }))]} />}</Field>
       </div>}
     </div>
+    <FormTabs formId={formId} current="analytics" />
     {result.kind === 'loading' && <p role="status">{t('app.loading')}</p>}
     {result.kind === 'error' && (result.error instanceof WrongformApiError && result.error.code === 'http.not_found'
       ? <Card><p className="m-0">{t('analytics.unavailable')}</p></Card>

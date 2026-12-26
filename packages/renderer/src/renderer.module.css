@@ -96,7 +96,7 @@
 .designNode {
   position: relative;
   min-inline-size: 0;
-  border: 1px solid color-mix(in srgb, var(--wf-color-border) 52%, transparent);
+  border: 1px solid color-mix(in srgb, var(--wf-color-control-border) 52%, transparent);
   border-radius: var(--wf-radius-large, .75rem);
   padding: var(--wf-space-3, .75rem);
   background: var(--wf-color-surface);

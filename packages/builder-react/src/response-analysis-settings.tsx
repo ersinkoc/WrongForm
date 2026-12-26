@@ -16,7 +16,7 @@ export type ResponseAnalysisRegistry = Pick<Parameters<typeof createDesignEngine
 
 const summaryDefault = { sources: [], maxWords: 120, autoRun: false } satisfies NonNullable<AiSettings['summarize']>
 const classificationDefault = { sources: [], labels: [], autoRun: false, applyAsTag: false } satisfies Classification
-const panel = 'm-0 grid min-w-0 gap-4 rounded-xl border border-(--wf-color-border)/65 p-4'
+const panel = 'm-0 grid min-w-0 gap-4 rounded-xl border border-(--wf-color-control-border)/65 p-4'
 const labelStyle = 'flex min-h-8 items-center gap-2 text-sm'
 
 function analysisFields(schema: FormSchema, registry: ResponseAnalysisRegistry) {
@@ -237,7 +237,7 @@ export function ResponseAnalysisSettings({ schema, registry, label, t, save, clo
       <DocumentAnalysisSettings plans={plans} update={setPlans} sources={document.files.map(option)} targets={document.targets.map(option)} t={t} />
       {!allowed && <p className="m-0 text-sm text-(--wf-color-muted)" role="status">{t('builder.responseAnalysisInvalid')}</p>}
     </div>
-    <div className="flex flex-wrap justify-end gap-2 border-t border-(--wf-color-border)/65 pt-3">
+    <div className="flex flex-wrap justify-end gap-2 border-t border-(--wf-color-control-border)/65 pt-3">
       <Dialog.Close asChild><Button variant="secondary">{t('settings.close')}</Button></Dialog.Close>
       <Button disabled={!allowed || conflict || sameConfiguration(original, next)} onClick={() => {
         if (save(original, next)) close()

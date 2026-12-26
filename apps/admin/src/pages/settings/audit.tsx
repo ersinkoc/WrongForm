@@ -7,6 +7,7 @@ import { RequestError, useAction, useActiveTenantId, useApi } from '../../api.js
 import { useMessages } from '../../i18n.js'
 import { PageHeading } from '../../page-heading.js'
 import { PagedTable } from '../paged-table.js'
+import app from '../../app.module.css'
 import styles from './settings.module.css'
 
 const actorTypes = ['all', 'user', 'respondent', 'apiKey', 'system', 'plugin'] as const
@@ -90,7 +91,7 @@ export default function Audit() {
   const title = t('navigation.audit')
   const empty = t(Object.keys(filter).length ? 'audit.noMatches' : 'audit.empty')
   return <>
-    <div className="flex flex-wrap items-center justify-between gap-3">
+    <div className={app.pageHeading}>
       <PageHeading>{title}</PageHeading>
       <AuditVerification key={tenantId} />
     </div>

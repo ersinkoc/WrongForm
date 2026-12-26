@@ -178,7 +178,7 @@ function GroupEditor({ group, depth, fields, label, onChange, onRemove }: {
   function remove(childId: string) {
     onChange({ ...group, children: group.children.filter(item => item.id !== childId) })
   }
-  return <fieldset className="m-0 grid min-w-0 gap-3 rounded-xl border border-(--wf-color-border)/55 p-3">
+  return <fieldset className="m-0 grid min-w-0 gap-3 rounded-xl border border-(--wf-color-control-border)/55 p-3">
     <legend className="px-1 text-sm font-medium">{t('inbox.conditionGroup')}</legend>
     <div className="flex flex-wrap items-end gap-3">
       <Field label={t('inbox.matchConditions')}>{control => <Select triggerProps={control} value={group.logic}

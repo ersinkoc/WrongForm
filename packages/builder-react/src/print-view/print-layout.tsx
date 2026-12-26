@@ -82,7 +82,7 @@ export function PrintLayout({ title, schema, interfaceLocale, canEdit, save, pre
 
   return <div className="grid w-full min-w-0 content-start items-start gap-5 p-3 sm:p-5 lg:grid-cols-[minmax(0,1fr)_minmax(18rem,23rem)]">
     <section aria-label={t('builder.printLayoutGuide')}
-      className="grid min-w-0 gap-4 rounded-2xl border border-(--wf-color-border)/25 bg-(--wf-color-background) px-4 py-4 sm:px-7">
+      className="grid min-w-0 gap-4 rounded-2xl border border-(--wf-color-control-border)/25 bg-(--wf-color-background) px-4 py-4 sm:px-7">
       <header className="flex flex-wrap items-baseline justify-between gap-2">
         <h2 className="m-0 text-base font-semibold">{t('builder.printLayoutGuide')}</h2>
         <span className="font-mono text-xs text-(--wf-color-muted)">{print.paper} · {format.format(width)} × {format.format(height)} mm</span>
@@ -91,7 +91,7 @@ export function PrintLayout({ title, schema, interfaceLocale, canEdit, save, pre
         language={language} {...(scenario && { scenario })} fallback={sheet} t={t} /> : sheet}
     </section>
     <aside aria-label={t('builder.printSettings')}
-      className="grid min-w-0 gap-6 rounded-2xl border border-(--wf-color-border)/25 bg-(--wf-color-surface) p-4 sm:p-5">
+      className="grid min-w-0 gap-6 rounded-2xl border border-(--wf-color-control-border)/25 bg-(--wf-color-surface) p-4 sm:p-5">
       <header className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="m-0 text-base font-semibold">{t('builder.printSettings')}</h2>
         {designerHref && <a className="text-sm font-semibold text-(--wf-color-accent) underline-offset-4 hover:underline"
@@ -145,7 +145,7 @@ export function PrintLayout({ title, schema, interfaceLocale, canEdit, save, pre
           </Field>
         })}
       </fieldset>
-      <div className="grid gap-3 border-t border-(--wf-color-border)/25 pt-4">
+      <div className="grid gap-3 border-t border-(--wf-color-control-border)/25 pt-4">
         {settings.locales.length > 1 && <Field label={t('builder.printLanguage')}>{control => <Select triggerProps={control}
           options={settings.locales.map(value => ({ value, label: languageName(value) }))}
           value={language} onValueChange={value => { setLanguage(value); setBandText({}) }} />}</Field>}
@@ -165,7 +165,7 @@ export function PrintLayout({ title, schema, interfaceLocale, canEdit, save, pre
           save([{ kind: 'form.unset', path: ['print', 'header'] }], t('builder.printRestoreHeader'))
         }>{t('builder.printRestoreHeader')}</Button>}
       </div>
-      <div className="grid gap-3 border-t border-(--wf-color-border)/25 pt-4">
+      <div className="grid gap-3 border-t border-(--wf-color-control-border)/25 pt-4">
         {toggles.map(([key, label]) => <Field key={key} label={t(label)} className="!flex items-center justify-between gap-2">
           {control => <Switch {...control} checked={print[key] === true} disabled={!canEdit}
             onCheckedChange={value => commit(['print', key], value)} />}

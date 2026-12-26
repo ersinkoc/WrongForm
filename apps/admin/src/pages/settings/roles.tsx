@@ -5,6 +5,7 @@ import { useState } from 'react'
 import { useApi, useTenantPermissions } from '../../api.js'
 import { useMessages } from '../../i18n.js'
 import { PagedTable } from '../paged-table.js'
+import styles from './settings.module.css'
 import { PermissionFields, RecordDetails, RemoveAction, SettingsDialog, SettingsForm, TextField } from './settings-form.js'
 
 const roleName = v.string().trim().min(1).max(160)
@@ -32,6 +33,21 @@ function RoleForm({ item, complete }: { readonly item?: Revision<TenantRole>; re
   </>
 }
 
+/** Groups permission names such as `forms:read` by their resource. */
+function RolePermissions({ permissions }: { readonly permissions: readonly string[] }) {
+  const { t } = useMessages()
+  if (!permissions.length) return t('app.none')
+  const groups = new Map<string, string[]>()
+  for (const permission of permissions) {
+    const [resource = permission, action = ''] = permission.split(':')
+    groups.set(resource, [...groups.get(resource) ?? [], action])
+  }
+  return <details className={styles.permissionSummary}>
+    <summary>{t('roles.permissionCount', { count: permissions.length })}</summary>
+    <dl>{[...groups].map(([resource, actions]) => <div key={resource}><dt>{resource}</dt><dd>{actions.join(', ')}</dd></div>)}</dl>
+  </details>
+}
+
 export default function Roles() {
   const client = useApi()
   const { t } = useMessages()
@@ -44,7 +60,7 @@ export default function Roles() {
       action={<Button onClick={() => select('new')}>{t('roles.new')}</Button>} columns={[
         { id: 'name', header: t('settings.name'), rowHeader: true, cell: role => role.name },
         { id: 'key', header: t('roles.key'), cell: role => <code>{role.key}</code> },
-        { id: 'permissions', header: t('settings.permissions'), cell: role => role.permissions.join(', ') || t('app.none') },
+        { id: 'permissions', header: t('settings.permissions'), cell: role => <RolePermissions permissions={role.permissions} /> },
         { id: 'actions', header: t('settings.action'), cell: role => role.isSystem ? <Badge>{t('roles.system')}</Badge>
           : role.permissions.every(permission => allowed.includes(permission)) && <Button variant="secondary"
             aria-label={`${t('settings.edit')} ${role.name}`} onClick={() => select(role)}>{t('settings.edit')}</Button> },

@@ -8,6 +8,7 @@ import { useMessages } from '../../i18n.js'
 import type { WorkflowInboxFilter } from '@wrongform/sdk'
 import { PageHeading } from '../../page-heading.js'
 import { formDetailsPath, formInboxPattern, formsPath, Link, matchPath, navigate, useRoute } from '../../router.js'
+import { FormTabs } from '../forms/form-tabs.js'
 import { AskPanel } from './ask-panel.js'
 import { BulkActions } from './bulk.js'
 import { DocumentBatchAction, DocumentBatchNotice, useDocumentBatchPermission } from './document-batch.js'
@@ -227,13 +228,13 @@ function Inbox({ id, initialView, linkedResponseId, closeLinkedResponse, selecte
     heading.current?.focus()
   }
 
-  return <section data-new-responses={newResponses > 0} className="grid min-w-0 content-start gap-6 data-[new-responses=true]:pb-24">
-    <header className="grid min-w-0 gap-2.5 px-0.5">
+  return <section data-new-responses={newResponses > 0} className="grid min-w-0 content-start gap-5 data-[new-responses=true]:pb-24">
+    <header className="grid min-w-0 gap-1">
       <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-sm text-(--wf-color-muted)">
-        {canReadForms && <Link href={formsPath}>{t('navigation.forms')}</Link>}
+        {canReadForms && <Link className="text-inherit no-underline hover:underline" href={formsPath}>{t('navigation.forms')}</Link>}
         {catalog && canReadForms && <span aria-hidden="true">/</span>}
         {catalog && (canReadForms
-          ? <Link className="truncate" href={formDetailsPath(id)}>{catalog.form.title}</Link>
+          ? <Link className="truncate text-inherit no-underline hover:underline" href={formDetailsPath(id)}>{catalog.form.title}</Link>
           : <span className="truncate">{catalog.form.title}</span>)}
       </div>
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-3">
@@ -246,6 +247,7 @@ function Inbox({ id, initialView, linkedResponseId, closeLinkedResponse, selecte
         </div>
       </div>
     </header>
+    <FormTabs formId={id} workspaceId={catalog?.form.workspaceId} current="responses" />
     {catalog && canCreateDocumentBatch && documentBatch && <DocumentBatchNotice key={documentBatch} id={documentBatch} formId={id}
       onDismiss={() => selectBatch()} />}
     <div className={`${styles.surface} grid min-w-0 gap-4 p-4 sm:p-5`}>
@@ -507,7 +509,7 @@ function ResponsePage({ id, query, workflow, paymentStatus, cursor, columns, sav
       </div>
       <ul className="m-0 grid list-none gap-2 p-0 sm:hidden" aria-label={t('inbox.title')}>
         {items.map(row => <li key={row.id} data-selected={canSelect && checked.has(row.id)}
-          className="grid gap-2 rounded-xl border border-(--wf-color-border)/70 p-3 data-[selected=true]:border-(--wf-color-primary)/30 data-[selected=true]:bg-(--wf-color-primary)/5">
+          className="grid gap-2 rounded-xl border border-(--wf-color-control-border)/70 p-3 data-[selected=true]:border-(--wf-color-primary)/30 data-[selected=true]:bg-(--wf-color-primary)/5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">{canSelect && rowCheckbox(row)}<RowLink row={row} open={onOpen} /></div>
             <ResponseStatus status={row.status} statuses={state.value.form.statuses} />
@@ -547,5 +549,5 @@ function BulkOutcome({ result }: { readonly result: SubmissionBulkResult }) {
 
 function RowLink({ row, open }: { readonly row: SubmissionListItem; readonly open: OpenRow }) {
   const { t } = useMessages()
-  return <Button variant="ghost" className="font-semibold" onClick={event => open(row, event.currentTarget)}>{t('inbox.row', { number: row.number })}</Button>
+  return <Button variant="ghost" className="-ms-3 font-semibold" onClick={event => open(row, event.currentTarget)}>{t('inbox.row', { number: row.number })}</Button>
 }

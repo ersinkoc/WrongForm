@@ -1,4 +1,4 @@
-import { Button, Card, EmptyState, Table } from '@wrongform/ui'
+import { Button, Card, EmptyState, Skeleton, Table } from '@wrongform/ui'
 import type { TableColumn } from '@wrongform/ui'
 import { useCallback, useState } from 'react'
 import type { ReactNode } from 'react'
@@ -27,7 +27,9 @@ export function PagedTable<Row extends { id: string }>({ title, empty, load, col
     {(heading || action) && <div className={styles.pageHeading}>
       {heading === 'h1' && <PageHeading>{title}</PageHeading>}{heading === 'h2' && <h2>{title}</h2>}{action}
     </div>}
-    {result.kind === 'loading' && <p role="status">{t('app.loading')}</p>}
+    {result.kind === 'loading' && <div role="status" className={styles.loadingRows}>
+      <span className={styles.visuallyHidden}>{t('app.loading')}</span><Skeleton /><Skeleton /><Skeleton /><Skeleton />
+    </div>}
     {result.kind === 'error' && <><RequestError error={result.error} /><Button variant="secondary" onClick={retry}>{t('app.retry')}</Button></>}
     {result.kind === 'ready' && <>
       {result.value.items.length ? <Card className={styles.tablePanel}>

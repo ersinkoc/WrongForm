@@ -166,7 +166,7 @@ function EditableLayout({ schema, locale, template, copy, onChange, listImages, 
           {copy.paper}<span className="font-normal text-(--wf-color-muted)"> · {template.paper} · {copy[template.orientation]}</span>
         </span>
       </summary>
-      <div className="grid gap-4 border-t border-(--wf-color-border)/50 px-5 py-4">
+      <div className="grid gap-4 border-t border-(--wf-color-control-border)/50 px-5 py-4">
         <div className="grid grid-cols-2 gap-3">
           <Field label={copy.format}>{props => <Select value={template.paper} triggerProps={props}
             options={['A4', 'A5', 'Letter', 'Legal'].map(value => ({ value, label: value }))}
@@ -245,7 +245,7 @@ function EditableLayout({ schema, locale, template, copy, onChange, listImages, 
             }}>{copy.add}</Button>
           </div>
           {limit && <p role="status" className="m-0 text-sm text-(--wf-color-muted)">{copy.limit}</p>}
-          {active && <div className="grid gap-3 border-t border-(--wf-color-border)/50 pt-4">
+          {active && <div className="grid gap-3 border-t border-(--wf-color-control-border)/50 pt-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="m-0 text-sm font-semibold">{copy.inspect}</h3>
               <div className="flex gap-1">

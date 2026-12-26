@@ -34,7 +34,7 @@ function ArchiveContents({ formId, copy, restored }: {
     {state.kind === 'loading' && <p role="status" className="text-sm text-(--wf-color-muted)">{copy.loading}</p>}
     {state.kind === 'error' && <><RequestError error={state.error} /><Button variant="secondary" onClick={retry}>{copy.retry}</Button></>}
     {state.kind === 'ready' && (state.value.length ? <ul className="m-0 grid list-none gap-2 p-0">
-      {state.value.map(item => <li key={item.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-(--wf-color-border)/50 p-3">
+      {state.value.map(item => <li key={item.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-(--wf-color-control-border)/50 p-3">
         <p className="m-0 text-sm font-medium">{item.name} <span className="text-xs text-(--wf-color-muted)">· v{item.version}</span></p>
         <Button type="button" variant="secondary" disabled={busy} onClick={() => {
           void run(async () => {

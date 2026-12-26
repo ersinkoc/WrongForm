@@ -110,8 +110,8 @@ function FormLibrary({ scope }: { readonly scope: string }) {
             { id: 'name', header: t('forms.name'), rowHeader: true, cell: form => <div className={styles.identity}>
               <span className={styles.symbol}><FileIcon width={20} height={20} /></span>
               <div className="grid min-w-0 gap-1">
-                <Link className="w-fit break-words font-semibold" href={formDetailsPath(form.id)}>{form.title}</Link>
-                <span className="text-xs text-(--wf-color-muted)">{form.slug}</span>
+                <Link className={styles.formTitle} href={formDetailsPath(form.id)}>{form.title}</Link>
+                <span className="text-xs font-normal text-(--wf-color-muted)">{form.slug}</span>
                 <time dateTime={form.updatedAt} className={styles.mobileUpdated} title={time.format(new Date(form.updatedAt))}>
                   {date.format(new Date(form.updatedAt))}
                 </time>

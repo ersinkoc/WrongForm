@@ -1,10 +1,12 @@
 import { parseNotificationNotice } from '@wrongform/sdk'
-import { Badge, Button, Field, Popover, Switch } from '@wrongform/ui'
+import { Button, Field, IconButton, Popover, Switch } from '@wrongform/ui'
 import { useCallback, useState } from 'react'
 import { RequestError, useAction, useApi, useResource } from './api.js'
 import { useMessages } from './i18n.js'
+import { BellIcon } from './icons.js'
 import { useRealtimeNotice } from './realtime-notice.js'
 import { formResponsePath, Link } from './router.js'
+import styles from './app.module.css'
 
 const labels = {
   task_assigned: 'notifications.assigned',
@@ -61,10 +63,10 @@ export function NotificationBell() {
   const unread = record.kind === 'ready' ? record.value.unread : 0
   const formatter = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' })
   return <Popover.Root open={open} onOpenChange={state => { setOpen(state); if (state) reload() }}>
-    <Popover.Trigger asChild><Button variant="ghost">
-      {t('notifications.title')}
-      {unread > 0 && <Badge>{unread}</Badge>}
-    </Button></Popover.Trigger>
+    <Popover.Trigger asChild><IconButton className={styles.bell} label={unread > 0 ? t('notifications.titleUnread', { count: unread }) : t('notifications.title')}>
+      <BellIcon />
+      {unread > 0 && <span className={styles.unread}>{unread > 99 ? '99+' : unread}</span>}
+    </IconButton></Popover.Trigger>
     <Popover.Content aria-label={t('notifications.title')} align="end" sideOffset={8} portalContainer={document.body}
       className="grid max-h-[28rem] w-[min(22rem,calc(100vw_-_2rem))] gap-3 overflow-auto p-3">
       {record.kind === 'loading' && <p role="status">{t('app.loading')}</p>}

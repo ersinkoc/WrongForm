@@ -1,44 +1,37 @@
-.overview { display: grid; align-content: start; gap: 1.15rem; inline-size: 100%; }
-.overview > h1 { margin-block-end: .15rem; }
-.hero {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 1rem;
-  min-block-size: 6rem;
-  padding: clamp(.95rem, 3vw, 1.45rem);
-  background: var(--wf-color-surface);
-  border: 1px solid var(--admin-line);
-  border-radius: 1rem;
-}
-.heroCopy { flex: 1 1 10rem; min-inline-size: 0; display: grid; gap: .4rem; }
-.leadIcon { display: grid; place-items: center; flex: none; inline-size: 3rem; block-size: 3rem;
-  color: var(--wf-color-primary); background: var(--admin-accent); border-radius: .75rem; }
-.hero h2 { font-size: clamp(1.3rem, 3.4vw, 1.75rem); line-height: 1.12; letter-spacing: -.035em; overflow-wrap: anywhere; }
-.hero p { color: var(--wf-color-muted); font-size: .94rem; }
-.heroLink { display: inline-flex; align-items: center; gap: .45rem; padding: .5rem .75rem;
-  color: var(--wf-color-primary); background: var(--admin-accent); border-radius: .55rem;
-  font-size: .875rem; font-weight: 670; text-decoration: none; }
-.heroLink:hover { filter: brightness(.96); }
-.metrics { display: grid; gap: .85rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); }
-.metrics .metric, .overview .panel { border: 1px solid var(--admin-line); border-radius: .9rem; box-shadow: 0 1px 3px #201c430c; }
-.metric { display: grid; align-content: start; justify-items: start; gap: .5rem; min-block-size: 7rem; }
-.symbol { display: grid; place-items: center; flex: none; inline-size: 2rem; block-size: 2rem;
-  color: var(--wf-color-primary); background: var(--admin-accent); border-radius: .55rem; }
-.metric dt, .muted { color: var(--wf-color-muted); font-size: .82rem; }
-.metric dd { margin: 0; color: var(--wf-color-text); font-size: 1.4rem; line-height: 1.25; font-weight: 730; overflow-wrap: anywhere; }
+.overview { display: grid; align-content: start; gap: 1.25rem; inline-size: 100%; }
+.lead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem; }
+.lead :is(h2, p) { margin-block-start: .15rem; color: var(--wf-color-muted); font-size: var(--wf-font-size-base); font-weight: 400; overflow-wrap: anywhere; }
+.metrics { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); }
+.metrics .metric, .overview .panel { min-inline-size: 0; }
+.metric { display: grid; align-content: start; gap: .5rem; }
+.metric dl { display: grid; gap: .35rem; }
+.metric dt { display: flex; align-items: center; gap: .4rem; color: var(--wf-color-muted); font-size: .8125rem; }
+.metric dt svg { flex: none; }
+.metric dd { margin: 0; font-size: 1.5rem; line-height: 1.25; font-weight: 700; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.muted { color: var(--wf-color-muted); font-size: .75rem; }
+.meter { block-size: .3rem; overflow: hidden; background: var(--admin-accent); border-radius: 1rem; }
+.meter > span { display: block; block-size: 100%; background: var(--wf-color-primary); border-radius: inherit; }
+.meter[data-high='true'] > span { background: var(--wf-color-danger); }
 .placeholder { inline-size: 100%; block-size: 4.875rem; }
-.panel { display: grid; gap: .55rem; min-inline-size: 0; }
-.panelHeading { display: flex; flex-wrap: wrap; column-gap: .85rem; justify-content: space-between; align-items: baseline; margin-block-end: .275rem; }
-.panelHeading h2 { font-size: 1.04rem; letter-spacing: -.01em; }
-.panelHeading a { font-size: .82rem; font-weight: 650; }
-.shortcuts, .workspaceGrid { list-style: none; padding: 0; margin: 0; }
-.shortcuts li + li { border-block-start: 1px solid var(--admin-line); }
-.shortcuts a { display: flex; gap: .6rem; align-items: center; padding: .7rem .25rem; color: var(--wf-color-text); text-decoration: none; font-size: .875rem; }
-.shortcuts a svg { color: var(--wf-color-primary); flex: none; }
+.columns { display: grid; gap: 1.25rem; align-items: start; }
+@media (min-width: 72rem) { .columns:has(> :nth-child(2)) { grid-template-columns: minmax(0, 1fr) 19rem; } }
+.panel { display: grid; gap: .5rem; min-inline-size: 0; }
+.panelHeading { display: flex; flex-wrap: wrap; column-gap: .85rem; justify-content: space-between; align-items: baseline; }
+.panelHeading h2 { font-size: 1rem; }
+.panelHeading a { font-size: .8125rem; font-weight: 600; text-decoration: none; }
+.panelHeading a:hover { text-decoration: underline; }
+.shortcuts, .rows { list-style: none; padding: 0; margin: 0; }
+.shortcuts li + li, .rows li + li { border-block-start: 1px solid var(--admin-line); }
+.shortcuts a { display: flex; gap: .6rem; align-items: center; padding: .6rem .25rem; color: var(--wf-color-text); text-decoration: none; font-size: .875rem; }
+.shortcuts a svg { color: var(--wf-color-muted); flex: none; }
 .shortcuts a span { flex: 1; }
-.shortcuts a:hover { color: var(--wf-color-primary); }
-.workspaceGrid { display: grid; gap: .625rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); }
-.workspaceGrid li { display: flex; align-items: center; gap: .5rem; padding: .6rem; background: var(--wf-color-background); border-radius: .5rem; font-size: .875rem; }
-.workspaceGrid svg { color: var(--wf-color-primary); flex: none; }
-.workspaceGrid span { overflow-wrap: anywhere; }
+.shortcuts a:hover, .shortcuts a:hover svg { color: var(--wf-color-primary); }
+.rows li { display: flex; align-items: center; gap: .75rem; padding-block: .6rem; }
+.symbol { display: grid; place-items: center; flex: none; inline-size: 2.1rem; block-size: 2.1rem; color: var(--wf-color-primary); background: var(--admin-accent); border-radius: .55rem; }
+.rowText { display: grid; flex: 1; min-inline-size: 0; }
+.rowText a { color: var(--wf-color-text); font-weight: 600; text-decoration: none; overflow-wrap: anywhere; }
+.rowText a:hover { color: var(--wf-color-primary); text-decoration: underline; }
+.rowText time { color: var(--wf-color-muted); font-size: .75rem; }
+.rowLink { display: inline-flex; align-items: center; gap: .2rem; font-size: .8125rem; font-weight: 600; text-decoration: none; }
+.rowLink:hover { text-decoration: underline; }
+@media (max-width: 35rem) { .rows .rowLink { display: none; } }

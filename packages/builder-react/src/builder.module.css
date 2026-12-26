@@ -1,6 +1,6 @@
 .editor {
   --editor-toolbar-height: 4.65rem;
-  --editor-line: color-mix(in srgb, var(--wf-color-border) 28%, transparent);
+  --editor-line: color-mix(in srgb, var(--wf-color-control-border) 28%, transparent);
   --editor-raised: color-mix(in srgb, var(--wf-color-surface) 94%, var(--wf-color-primary));
   --editor-accent: color-mix(in srgb, var(--wf-color-surface) 87%, var(--wf-color-primary));
   min-block-size: var(--wf-editor-available-height, 100dvh);
@@ -333,7 +333,7 @@
 .blankIcon { inline-size: 3.25rem; block-size: 3.25rem; border-radius: 1rem; }
 .blank p, .hint { color: var(--wf-color-muted); font-size: .88rem; }
 .drawer {
-  --editor-line: color-mix(in srgb, var(--wf-color-border) 28%, transparent);
+  --editor-line: color-mix(in srgb, var(--wf-color-control-border) 28%, transparent);
   --editor-raised: color-mix(in srgb, var(--wf-color-surface) 94%, var(--wf-color-primary));
   --editor-accent: color-mix(in srgb, var(--wf-color-surface) 87%, var(--wf-color-primary));
   max-inline-size: min(calc(100vw - 2rem), 32rem);

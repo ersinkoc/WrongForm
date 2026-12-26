@@ -53,7 +53,7 @@ function SignInForm({ ssoError, ...fields }: SignInFields & { readonly ssoError:
     <LocalSignIn {...fields} platform={platform} />
     {!platform && (window.location.protocol === 'https:' || window.location.hostname === 'localhost') &&
       <OrganizationSignIn key={tenant} destination={destination} tenant={tenant} failed={ssoError} />}
-    <div className="grid justify-items-start gap-3 border-t border-(--wf-color-border)/55 pt-4 text-sm">
+    <div className="grid justify-items-start gap-3 border-t border-(--wf-color-control-border)/55 pt-4 text-sm">
       {continuation === 'verify' && <Link className={styles.secondaryLink} href={accountSecurityPath}>{t('workspaceEntry.accountSecurity')}</Link>}
       <Link className={styles.secondaryLink} href={platform ? loginPath() : loginPath(platformHomePath)}>
         {t(platform ? 'installation.organizationSignIn' : 'installation.platformSignIn')}
