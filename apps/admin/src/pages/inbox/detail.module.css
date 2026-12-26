@@ -4,7 +4,7 @@
   grid-template-rows: auto 1fr;
   align-content: start;
   gap: var(--wf-space-3);
-  inline-size: min(42rem, 100%);
+  inline-size: min(46rem, 100%);
   block-size: 100dvb;
   max-block-size: none;
   margin: 0;
@@ -12,6 +12,12 @@
   border-radius: 0;
   overscroll-behavior: contain;
 }
+
+/* One row that scrolls sideways when a response has many sections. */
+.tabs.tabs { flex-wrap: nowrap; gap: 0; margin-block-end: 1rem; overflow-x: auto; overflow-y: hidden; scrollbar-width: thin; }
+.tabs > button { flex: none; padding-inline: .6rem; font-size: .8125rem; font-weight: 550; white-space: nowrap; }
+.tabs > button:focus-visible { outline-offset: -2px; }
+.footer { display: flex; justify-content: flex-end; margin-block-start: 1.5rem; padding-block-start: .75rem; border-block-start: 1px solid var(--wf-color-border); }
 
 @media (min-width: 40rem) {
   .drawer.drawer {

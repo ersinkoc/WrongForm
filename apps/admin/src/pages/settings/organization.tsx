@@ -4,6 +4,8 @@ import type { Revision, TenantDetails } from '@wrongform/sdk'
 import { useCallback, useState } from 'react'
 import { RequestError, useApi, useResource, useTenantPermissions } from '../../api.js'
 import { useMessages } from '../../i18n.js'
+import { Link, organizationSectionPath, organizationSections, useRoute } from '../../router.js'
+import type { OrganizationSection } from '../../router.js'
 import styles from '../../app.module.css'
 import { SettingsForm, TextField } from './settings-form.js'
 import management from './settings.module.css'
@@ -43,16 +45,30 @@ function EditOrganization({ record, onSaved }: { readonly record: Revision<Tenan
       }}>
       {form => <>
         <TextField form={form} name="name" label={t('settings.name')} maxLength={160} required />
+        <div className="grid gap-4 sm:grid-cols-2">
         <TextField form={form} name="locale" label={t('tenant.locale')} placeholder="tr-TR" required />
         <TextField form={form} name="timezone" label={t('tenant.timezone')} placeholder="Europe/Istanbul" required />
+        </div>
+        <div className="grid gap-4 sm:grid-cols-2">
         <TextField form={form} name="primary" label={t('tenant.primary')} placeholder="#1e40af" />
         <TextField form={form} name="primaryContrast" label={t('tenant.primaryContrast')} placeholder="#ffffff" />
-        <Field label={t('tenant.pdfa')} description={t('tenant.pdfaHelp')} className="!flex items-center justify-between gap-3">
+        </div>
+        <Field label={t('tenant.pdfa')} description={t('tenant.pdfaHelp')} className="grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4">
           {control => <Switch {...control} defaultChecked={tenant.settings.pdfa ?? false} onCheckedChange={pdfa => form.setValue('pdfa', pdfa)} />}
         </Field>
       </>}
     </SettingsForm>
   </Card>
+}
+
+const sectionLabels = { general: 'tenant.generalTab', 'sign-in': 'tenant.signInTab', security: 'tenant.securityTab', data: 'tenant.dataTab' } as const
+
+function SectionTabs({ current }: { readonly current: OrganizationSection }) {
+  const { t } = useMessages()
+  return <nav className={styles.formTabs} aria-label={t('tenant.sections')}>
+    {organizationSections.map(section => <Link key={section} href={organizationSectionPath(section)}
+      aria-current={section === current ? 'page' : undefined}>{t(sectionLabels[section])}</Link>)}
+  </nav>
 }
 
 export default function Organization() {
@@ -61,6 +77,11 @@ export default function Organization() {
   const editable = useTenantPermissions().includes('tenant:manage')
   const load = useCallback((signal: AbortSignal) => Promise.all([client.tenantRevision(signal), client.usage(signal)]), [client])
   const [data, retry] = useResource(load)
+  const requested = useRoute().searchParams.get('section')
+  const section = editable ? organizationSections.find(name => name === requested) ?? 'general' : 'general'
+  // Opened sections stay mounted, so changing tabs does not discard an unsaved edit.
+  const [opened, setOpened] = useState<readonly OrganizationSection[]>([section])
+  if (!opened.includes(section)) setOpened([...opened, section])
   const [saved, setSaved] = useState<Revision<TenantDetails> | null>(null)
   if (data.kind === 'loading') return <><PageHeading>{t('navigation.general')}</PageHeading><p role="status">{t('app.loading')}</p></>
   if (data.kind === 'error') return <><PageHeading>{t('navigation.general')}</PageHeading><RequestError error={data.error} />
@@ -74,10 +95,13 @@ export default function Organization() {
   const responseLimit = limits.submissionsPerMonth
   return <>
     <PageHeading view={t('navigation.general')}>{tenant.name}</PageHeading>
+    {editable && <SectionTabs current={section} />}
+    {opened.includes('general') && <section className={management.section} hidden={section !== 'general'} aria-label={t('tenant.generalTab')}>
     <div className={styles.stats}>
       <Card><dl><dt>{t('tenant.plan')}</dt><dd>{tenant.planId}</dd></dl></Card>
-      <Card><dl><dt>{t('tenant.members')}</dt><dd>{formatNumber(usage.members)}</dd></dl></Card>
-      <Card><dl><dt>{t('tenant.limit')}</dt><dd>{limits.members === null ? t('app.unlimited') : formatNumber(limits.members)}</dd></dl></Card>
+      <Card><dl><dt>{t('tenant.members')}</dt><dd>{limits.members === null
+        ? t('tenant.membersUnlimited', { used: formatNumber(usage.members) })
+        : t('tenant.membersOfLimit', { used: formatNumber(usage.members), limit: formatNumber(limits.members) })}</dd></dl></Card>
       {typeof formCount === 'number' && formLimit !== undefined && <Card><dl>
         <dt>{t('tenant.formsInUse')}</dt>
         <dd>{formLimit === null
@@ -105,15 +129,6 @@ export default function Organization() {
       <EditOrganization key={record.etag} record={record} onSaved={setSaved} />
       {saved && <p role="status">{t('settings.saved')}</p>}
       <Button variant="secondary" onClick={() => { setSaved(null); retry() }}>{t('settings.reload')}</Button>
-      <OidcSettings tenant={tenant.slug} />
-      <SamlSettings />
-      <SsoPolicySettings key={'sso-policy:' + tenant.id} tenant={tenant.slug} />
-      <MfaPolicySettings key={'mfa-policy:' + tenant.id} organization={{ tenantId: tenant.id, tenantSlug: tenant.slug }} />
-      <SessionPolicySettings key={'session-policy:' + tenant.id} />
-      <NetworkSettings key={'network:' + tenant.id} />
-      <ResponseEncryptionSettings key={'response-encryption:' + tenant.id} />
-      <RetentionPolicySettings key={'retention:' + tenant.id} />
-      <ScimSettings key={'scim:' + tenant.id} />
     </> : <Card>
       <dl className={styles.details}>
         <div><dt>{t('tenant.locale')}</dt><dd>{tenant.settings.locale}</dd></div>
@@ -121,5 +136,21 @@ export default function Organization() {
         <div><dt>{t('tenant.pdfa')}</dt><dd>{t(tenant.settings.pdfa ? 'tenant.pdfaEnabled' : 'tenant.pdfaDisabled')}</dd></div>
       </dl>
     </Card>}
+    </section>}
+    {opened.includes('sign-in') && <section className={management.section} hidden={section !== 'sign-in'} aria-label={t('tenant.signInTab')}>
+      <OidcSettings tenant={tenant.slug} />
+      <SamlSettings />
+      <SsoPolicySettings key={'sso-policy:' + tenant.id} tenant={tenant.slug} />
+      <ScimSettings key={'scim:' + tenant.id} />
+    </section>}
+    {opened.includes('security') && <section className={management.section} hidden={section !== 'security'} aria-label={t('tenant.securityTab')}>
+      <MfaPolicySettings key={'mfa-policy:' + tenant.id} organization={{ tenantId: tenant.id, tenantSlug: tenant.slug }} />
+      <SessionPolicySettings key={'session-policy:' + tenant.id} />
+      <NetworkSettings key={'network:' + tenant.id} />
+    </section>}
+    {opened.includes('data') && <section className={management.section} hidden={section !== 'data'} aria-label={t('tenant.dataTab')}>
+      <ResponseEncryptionSettings key={'response-encryption:' + tenant.id} />
+      <RetentionPolicySettings key={'retention:' + tenant.id} />
+    </section>}
   </>
 }

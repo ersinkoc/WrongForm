@@ -12,6 +12,12 @@ export function webhookHistoryPath(endpoint: string) {
 export function webhookDeliveryPath(endpoint: string, delivery: string) {
   return webhookHistoryPath(endpoint) + '&' + new URLSearchParams({ delivery })
 }
+export const organizationSettingsPath = '/admin/settings/general'
+export const organizationSections = ['general', 'sign-in', 'security', 'data'] as const
+export type OrganizationSection = typeof organizationSections[number]
+export function organizationSectionPath(section: OrganizationSection) {
+  return section === 'general' ? organizationSettingsPath : organizationSettingsPath + '?' + new URLSearchParams({ section })
+}
 export const myTasksPath = '/admin/tasks'
 export const formsPath = '/admin/forms'
 export const dashboardsPath = '/admin/dashboards'

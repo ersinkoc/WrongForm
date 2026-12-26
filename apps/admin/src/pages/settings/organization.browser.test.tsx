@@ -4,6 +4,7 @@ import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
 import { expect, test, vi } from 'vitest'
 import { page } from 'vitest/browser'
+import '@wrongform/ui/styles.css'
 import '@wrongform/ui/tokens.css'
 import { TenantScope } from '../../api.js'
 import { createAdminI18n } from '../../i18n.js'
@@ -64,6 +65,7 @@ test('adds a provider and activates it with the current revision and canonical c
   document.body.append(host)
   const root = createRoot(host)
   const providerId = 'oid_' + '0'.repeat(26)
+  const address = location.href
   const publicOrigin = 'https://forms.example.test'
   const saves: unknown[] = []
   const mapping = { source: 'group', attribute: 'groups', rules: [], defaultRoleKey: 'viewer', syncOnLogin: true }
@@ -97,6 +99,7 @@ test('adds a provider and activates it with the current revision and canonical c
     flushSync(() => root.render(<I18nProvider i18n={createAdminI18n('en')}><TenantScope profile={profile}>
       <Organization />
     </TenantScope></I18nProvider>))
+    await page.getByRole('link', { name: 'Sign-in', exact: true }).click()
     await page.getByRole('button', { name: 'Add provider' }).click()
     const add = page.getByRole('dialog', { name: 'Add provider' })
     await add.getByRole('textbox', { name: /Provider name/u }).fill(provider.name)
@@ -121,6 +124,7 @@ test('adds a provider and activates it with the current revision and canonical c
     ])
     expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(390)
   } finally {
+    history.replaceState(null, '', address)
     root.unmount()
     host.remove()
     vi.unstubAllGlobals()

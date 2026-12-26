@@ -4,7 +4,7 @@ import { Accordion, Badge, Button, Card, CheckboxGroup, RadioGroup, Skeleton } f
 import { useCallback, useState } from 'react'
 import { RequestError, useAction, useApi, useResource } from '../../api.js'
 import { useMessages } from '../../i18n.js'
-import { accountSecurityPath, Link, tenantSignInContinuation } from '../../router.js'
+import { accountSecurityPath, Link, organizationSectionPath, tenantSignInContinuation } from '../../router.js'
 
 interface Organization {
   readonly tenantId: string
@@ -66,7 +66,7 @@ function MfaPolicyForm({ organization, record, saved, onSaved, reload }: {
   const ready = methods.length > 0 && (!enabled || methods.every(method => availableMethods.includes(method))) &&
     (scope !== 'roles' || (roles.length > 0 && roles.length <= 200))
   const continueVerification = error instanceof WrongformApiError && error.code === 'validation.tenant_mfa_activation_signin_required'
-    ? tenantSignInContinuation('auth.tenant_mfa_required', organization, '/admin/settings/general') : null
+    ? tenantSignInContinuation('auth.tenant_mfa_required', organization, organizationSectionPath('security')) : null
   return <form className="grid min-w-0 gap-4" aria-busy={busy} onSubmit={event => {
     event.preventDefault()
     if (!changed || !ready) return

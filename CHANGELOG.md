@@ -24,6 +24,8 @@ This file lists the changes that matter to people who run, use or extend WrongFo
 - **Management pages.** Lighter lines, smaller text on desktop, clearer status labels, and dark colors that match.
 - The menu groups organization settings by purpose. The language setting and sign-out are in the account menu at the top right.
 - Tabs connect a form's details, responses, analytics and workflows.
+- Organization settings are split into General, Sign-in, Security and Response data tabs.
+- The response panel keeps its sections on one row, and the form editor needs less space for its toolbar and field list.
 - The overview shows plan usage and recently edited forms. The roles page summarizes the permissions of each role.
 
 ### Fixed

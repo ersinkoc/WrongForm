@@ -1339,7 +1339,11 @@ async function checkAiToolbarLayout(page: Page) {
     const [views, status] = await Promise.all([tabs.boundingBox(), saved.boundingBox()])
     if (!views || !status) throw new Error('Expected the editor tabs and save state')
     expect(await title.evaluate(element => element.scrollWidth - element.clientWidth), `form title at ${width}px`).toBeLessThanOrEqual(1)
-    expect(views.y).toBeGreaterThanOrEqual(status.y + status.height)
+    // The wide toolbar fits on one row. A narrower one moves the views below the save state.
+    if (width === 1440) {
+      expect(views.x + views.width).toBeLessThanOrEqual(status.x)
+      expect(Math.abs(views.y + views.height / 2 - status.y - status.height / 2)).toBeLessThanOrEqual(2)
+    } else expect(views.y).toBeGreaterThanOrEqual(status.y + status.height)
     expect(views.width).toBeLessThan(width / 2)
     await checkCanvasTools()
   }

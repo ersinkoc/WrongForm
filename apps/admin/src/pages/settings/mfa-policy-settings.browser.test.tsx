@@ -49,7 +49,7 @@ test('configures a role on mobile and preserves a usable verification link', asy
     const link = page.getByRole('link', { name: 'Verify and sign in' })
     await expect.element(link).toBeVisible()
     const destination = new URL(link.element().getAttribute('href') ?? '', location.origin)
-    expect(destination.searchParams.get('returnTo')).toBe('/admin/settings/general?organization=' + tenantId)
+    expect(destination.searchParams.get('returnTo')).toBe('/admin/settings/general?section=security&organization=' + tenantId)
     await expect.element(page.getByRole('checkbox', { name: 'Editor', exact: true })).toBeChecked()
     await page.getByRole('button', { name: 'Save changes' }).click()
     await expect.element(page.getByText('Verification policy saved.')).toBeVisible()

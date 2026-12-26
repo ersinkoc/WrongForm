@@ -86,18 +86,18 @@ function PreviewForm({ id, preview }: { readonly id: string; readonly preview: A
   const client = useApi()
   return <main className="min-h-dvh bg-(--wf-color-background)">
     <header className="border-b border-(--wf-color-border) bg-(--wf-color-surface)">
-      <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-4 px-4 py-4 sm:px-8">
+      <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-4 px-4 py-2.5 sm:px-8">
         <a className="text-sm font-semibold" href={formBuilderPath(id)}>{t('builder.backToEditor')}</a>
-        <div className="flex flex-wrap items-center gap-2">
-          {schema.settings.locales.length > 1 && <Select value={locale} onValueChange={setLocale}
+        <div className="flex items-center gap-2">
+          {schema.settings.locales.length > 1 && <div className="w-24"><Select value={locale} onValueChange={setLocale}
             triggerProps={{ 'aria-label': t('builder.previewLanguage') }}
-            options={schema.settings.locales.map(value => ({ value, label: value }))} />}
-          <Button variant="secondary" onClick={() => setRun(run + 1)}>{t('builder.resetPreview')}</Button>
+            options={schema.settings.locales.map(value => ({ value, label: value }))} /></div>}
+          <Button variant="secondary" className="flex-none" onClick={() => setRun(run + 1)}>{t('builder.resetPreview')}</Button>
         </div>
       </div>
     </header>
-    <section className="mx-auto max-w-3xl px-4 py-8 sm:px-8 sm:py-12" aria-label={t('builder.preview')}>
-      <h1 className="mb-6 text-3xl font-semibold tracking-tight [overflow-wrap:anywhere]">{title}</h1>
+    <section className="mx-auto grid max-w-3xl gap-4 px-4 py-8 sm:px-8 sm:py-12" aria-label={t('builder.preview')}>
+      <h1 className="text-2xl font-semibold tracking-tight [overflow-wrap:anywhere]">{title}</h1>
       <Card className="p-4 sm:p-8">
         {engine ? <PreviewFlow key={run} schema={schema} engine={engine} registry={modules.fieldRegistry} locale={locale}
           t={translate} uploads={uploads} dataSource={noData} loadMedia={(fileId, signal) => client.previewFormMedia(id, fileId, signal)} />

@@ -76,7 +76,7 @@ function DrawerContent({ item, pluginActions, onActionApplied, editableStatuses,
   const linkedNote = note && /^evt_[0-9A-HJKMNP-TV-Z]{26}$/u.test(note) ? note : undefined
   const linkedTask = task && /^wft_[0-9A-HJKMNP-TV-Z]{26}$/u.test(task) ? task : undefined
   return <>
-    <header className="flex flex-wrap items-start justify-between gap-4 border-b border-(--wf-color-control-border)/55 px-5 py-5 sm:px-7">
+    <header className="flex flex-wrap items-start justify-between gap-4 border-b border-(--wf-color-border) px-5 py-4 sm:px-7">
       <div className="grid min-w-0 gap-1">
         <Dialog.Title>{t('inbox.row', { number: item.number })}</Dialog.Title>
         <Dialog.Description>
@@ -154,8 +154,7 @@ function SubmissionContent({ id, linkedNote, linkedTask, editableStatuses, canCo
     if (next !== 'edit-values') setReview(undefined)
     setTab(next)
   }} className="min-w-0 px-5 pb-5 sm:px-7">
-    <div className="flex min-w-0 flex-wrap items-start justify-between gap-2">
-      <Tabs.List aria-label={t('inbox.detailTabs')}>
+      <Tabs.List className={styles.tabs} aria-label={t('inbox.detailTabs')}>
         <Tabs.Trigger value="answers">{t('inbox.answers')}</Tabs.Trigger>
         <Tabs.Trigger value="files">{t('inbox.files')}</Tabs.Trigger>
         {detail.payment && <Tabs.Trigger value="payment">{t('inbox.paymentTab')}</Tabs.Trigger>}
@@ -168,10 +167,6 @@ function SubmissionContent({ id, linkedNote, linkedTask, editableStatuses, canCo
         {editableStatuses && <Tabs.Trigger value="metadata">{t('inbox.responseMetadata')}</Tabs.Trigger>}
         {showNotifications && <Tabs.Trigger value="notifications">{t('inbox.notifications')}</Tabs.Trigger>}
       </Tabs.List>
-      {onHidden && etag && <RemovalButton label={t('inbox.hideResponse')} title={t('inbox.hideResponseTitle', { number: detail.number })}
-        description={t('inbox.hideResponseDescription')} onRemove={() => client.hideSubmission(id, etag)}
-        onRemoved={onHidden} onReload={reload} onRestoreFocus={onRestoreFocus} />}
-    </div>
     <Tabs.Content value="answers"><SnapshotAnswers detail={detail} /></Tabs.Content>
     <Tabs.Content value="files"><Attachments files={detail.files} /></Tabs.Content>
     {detail.payment && <Tabs.Content value="payment"><PaymentPanel id={id} payment={detail.payment} canRefund={canRefund}
@@ -200,6 +195,11 @@ function SubmissionContent({ id, linkedNote, linkedTask, editableStatuses, canCo
       reload()
     }} /></Tabs.Content>}
     {showNotifications && <Tabs.Content value="notifications"><DeliverySummary id={id} /></Tabs.Content>}
+    {onHidden && etag && <footer className={styles.footer}>
+      <RemovalButton label={t('inbox.hideResponse')} title={t('inbox.hideResponseTitle', { number: detail.number })}
+        description={t('inbox.hideResponseDescription')} onRemove={() => client.hideSubmission(id, etag)}
+        onRemoved={onHidden} onReload={reload} onRestoreFocus={onRestoreFocus} />
+    </footer>}
   </Tabs.Root>
 }
 

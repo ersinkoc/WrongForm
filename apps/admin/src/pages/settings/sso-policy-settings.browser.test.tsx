@@ -46,7 +46,7 @@ test('shows missing SSO prerequisites and recovers a rejected activation without
     await toggle.click()
     await page.getByRole('button', { name: 'Save changes' }).click()
     await expect.element(page.getByRole('link', { name: 'Sign in with work account' })).toHaveAttribute(
-      'href', '/admin/login?mode=work&tenant=example&returnTo=%2Fadmin%2Fsettings%2Fgeneral',
+      'href', '/admin/login?mode=work&tenant=example&returnTo=%2Fadmin%2Fsettings%2Fgeneral%3Fsection%3Dsign-in',
     )
     await expect.element(toggle).toHaveAttribute('aria-checked', 'true')
     await page.getByRole('button', { name: 'Save changes' }).click()

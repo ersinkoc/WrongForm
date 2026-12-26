@@ -1,5 +1,5 @@
 .editor {
-  --editor-toolbar-height: 4.65rem;
+  --editor-toolbar-height: 3.75rem;
   --editor-line: color-mix(in srgb, var(--wf-color-control-border) 28%, transparent);
   --editor-raised: color-mix(in srgb, var(--wf-color-surface) 94%, var(--wf-color-primary));
   --editor-accent: color-mix(in srgb, var(--wf-color-surface) 87%, var(--wf-color-primary));
@@ -15,9 +15,9 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: center;
-  gap: clamp(.6rem, 2vw, 1.65rem);
-  min-block-size: 4.65rem;
-  padding: .65rem clamp(1rem, 3vw, 1.8rem);
+  gap: clamp(.6rem, 1.5vw, 1.25rem);
+  min-block-size: 3.75rem;
+  padding: .5rem clamp(1rem, 2vw, 1.5rem);
   border-block-end: 1px solid var(--editor-line);
   background: var(--wf-color-surface);
 }
@@ -360,13 +360,17 @@
     border-radius: 1.35rem 1.35rem 0 0;
   }
 }
-@media (max-width: 95rem) {
+@media (max-width: 87.5rem) {
   .toolbar[data-ai-chat] { grid-template-columns: minmax(0, 1fr) auto; }
   .toolbar[data-ai-chat] .toolbarActions { grid-column: 2; grid-row: 1; }
   .toolbar[data-ai-chat] .modeTabs { grid-column: 1 / -1; justify-self: start; }
 }
-@media (min-width: 62.01rem) and (max-width: 95rem) {
+@media (min-width: 62.01rem) and (max-width: 87.5rem) {
   .toolbar[data-ai-chat] { row-gap: .55rem; }
+}
+/* The arrow keeps its accessible name; the form title needs the room. */
+@media (min-width: 87.51rem) and (max-width: 110rem) {
+  .toolbar[data-ai-chat] .back span { display: none; }
 }
 @media (max-width: 62rem) {
   .toolbar[data-ai-chat] .modeTabs { justify-self: stretch; }
@@ -415,6 +419,16 @@
     text-align: center;
     overflow-wrap: anywhere;
   }
+}
+/* Touch screens keep the larger targets. */
+@media (min-width: 62.01rem) and (pointer: fine) {
+  .paletteItem { min-block-size: 2.5rem; padding: .3rem .4rem .3rem .45rem; gap: .5rem; font-size: .8125rem; font-weight: 550; line-height: 1.25; }
+  .outlineItem { min-block-size: 2.25rem; padding-block: .3rem; font-size: .8125rem; }
+  .paletteItem .fieldIcon { inline-size: 1.625rem; block-size: 1.625rem; border-radius: .5rem; }
+  .paletteItem .fieldIcon svg { inline-size: .9rem; block-size: .9rem; }
+  .paletteItem, .draggableField { border-radius: .625rem; }
+  .draggableField { gap: 0; }
+  .tools .items { gap: .3rem; }
 }
 @media (prefers-reduced-motion: reduce) {
   .paper { animation: none; }

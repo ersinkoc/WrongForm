@@ -262,7 +262,7 @@ try {
     })
     await post('/api/v1/session/switch-tenant', { tenantId: tenant.id })
     step = 'check response encryption from organization settings'
-    await page.goto(new URL('/admin/settings/general', origin).href)
+    await page.goto(new URL('/admin/settings/general?section=data', origin).href)
     const encryption = page.getByRole('region', { name: 'Response encryption', exact: true })
     await encryption.getByRole('button', { name: 'Check key access', exact: true }).click()
     await expect(encryption.getByRole('status')).toHaveText('No response key has been created yet.')

@@ -4,7 +4,7 @@ import type { Revision, TenantSsoPolicy } from '@wrongform/sdk'
 import { useState } from 'react'
 import { RequestError, useAction, useApi, useResource } from '../../api.js'
 import { useMessages } from '../../i18n.js'
-import { Link, workAccountLoginPath } from '../../router.js'
+import { Link, organizationSectionPath, workAccountLoginPath } from '../../router.js'
 
 export function SsoPolicySettings({ tenant }: { readonly tenant: string }) {
   const { t } = useMessages()
@@ -61,7 +61,7 @@ function SsoPolicyForm({ tenant, record, saved, onSaved, reload }: {
       {!hasProvider && <li>{t('ssoPolicy.missingProvider')}</li>}
     </ul>}
     <RequestError error={error} />
-    {continueWithWork && <Link className="justify-self-start underline" href={workAccountLoginPath(tenant, '/admin/settings/general')}>
+    {continueWithWork && <Link className="justify-self-start underline" href={workAccountLoginPath(tenant, organizationSectionPath('sign-in'))}>
       {t('workspaceEntry.workSignIn')}
     </Link>}
     {saved && !changed && <p className="m-0 text-sm" role="status">{t('ssoPolicy.saved')}</p>}

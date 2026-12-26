@@ -9,6 +9,13 @@
 .error { color: var(--wf-color-danger); }
 .confirm { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
 .confirm p { flex-basis: 100%; }
+.section { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; gap: 1rem; }
+.section[hidden] { display: none; }
+.section > * { inline-size: 100%; }
+.section > :is(button, p) { inline-size: auto; }
+/* Line the accordion titles up with the other cards. */
+.section > * > [data-orientation='vertical'] { margin: -.375rem calc(-1 * var(--wf-space-3)); }
+.section > .settingsCard { inline-size: min(100%, 42rem); }
 .settingsCard { inline-size: min(100%, 42rem); }
 .rowActions { display: flex; flex-wrap: wrap; gap: .625rem; }
 .permissionSummary summary { inline-size: fit-content; cursor: pointer; font-weight: 550; }

@@ -112,6 +112,9 @@
   font-family: var(--wf-font-family);
 }
 
+/* A card or panel already ends below the last item. */
+.accordionItem:last-child { border-block-end: 0; }
+
 .accordionHeader { margin: 0; font-weight: var(--wf-font-weight-medium); }
 
 .accordionTrigger {
