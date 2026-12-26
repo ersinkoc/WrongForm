@@ -3,7 +3,7 @@ import { Badge, Button } from '@wrongform/ui'
 import type { Revision, TenantMember, TenantRole } from '@wrongform/sdk'
 import { useCallback, useState } from 'react'
 import { collectPages, useActiveTenantId, useActiveTenantRoleId, useApi, useCurrentUserId, useResource, useTenantPermissions } from '../../api.js'
-import { useMessages } from '../../i18n.js'
+import { roleName, useMessages } from '../../i18n.js'
 import { PagedTable } from '../paged-table.js'
 import { EndSessionControl } from '../auth/account-sessions.js'
 import { MemberSessionsDialog } from './member-sessions.js'
@@ -16,9 +16,9 @@ const membershipForm = v.strictObject({ roleId })
 type MemberFormProps = { readonly roles: readonly TenantRole[]; readonly complete: () => void }
 
 function RoleField({ form, roles }: { readonly form: Parameters<typeof ChoiceField>[0]['form']; readonly roles: readonly TenantRole[] }) {
-  const { t } = useMessages()
+  const { t, locale } = useMessages()
   return roles.length ? <ChoiceField form={form} name="roleId" label={t('members.role')}
-    options={roles.map(role => ({ value: role.id, label: role.name }))} />
+    options={roles.map(role => ({ value: role.id, label: roleName(role, locale) }))} />
     : <TextField form={form} name="roleId" label={t('members.roleId')} required />
 }
 
@@ -50,7 +50,7 @@ function MemberForm({ item, roles, complete }: MemberFormProps & { readonly item
 
 export default function Members() {
   const client = useApi()
-  const { t } = useMessages()
+  const { t, locale } = useMessages()
   const permissions = useTenantPermissions()
   const readsRoles = permissions.includes('roles:manage')
   const load = useCallback((signal: AbortSignal) => readsRoles ? collectPages(client.roles, signal) : Promise.resolve([]), [client, readsRoles])
@@ -62,7 +62,7 @@ export default function Members() {
   const userId = useCurrentUserId()
   const canManageSessions = roles.some(role => role.id === roleId && role.key === 'owner' && role.isSystem)
   const [sessionMember, showSessions] = useState<{ readonly member: TenantMember; readonly tenantId: string } | null>(null)
-  const nameByRole = new Map(roles.map(role => [role.id, role.name]))
+  const nameByRole = new Map(roles.map(role => [role.id, roleName(role, locale)]))
   const [selection, select] = useState<'invite' | { id: string; email: string } | null>(null)
   const [generation, refresh] = useState(0)
   const [sessionsClosedFor, setSessionsClosedFor] = useState<string | null>(null)
@@ -77,10 +77,11 @@ export default function Members() {
           onEnded={() => setSessionsClosedFor(tenantId)} />}
         <Button onClick={() => select('invite')}>{t('members.invite')}</Button>
       </div>} columns={[
-        { id: 'email', header: t('members.email'), rowHeader: true, cell: member => <span className="wrap-anywhere">{member.email}</span> },
+        { id: 'email', header: t('members.person'), rowHeader: true, cell: member => <>{member.name && member.name !== member.email && <div>{member.name}</div>}
+          <div className={`wrap-anywhere ${member.name && member.name !== member.email ? 'text-sm font-normal text-(--wf-color-muted)' : ''}`}>{member.email}</div></> },
         { id: 'role', header: t('members.role'), cell: member => nameByRole.get(member.roleId) ?? <code>{member.roleId}</code> },
         { id: 'status', header: t('members.status'), cell: member => <Badge tone={member.status === 'active' ? 'success' : 'neutral'}>{t(`members.${member.status}`)}</Badge> },
-        { id: 'actions', header: t('settings.action'), cell: member => <div className="flex flex-col items-start gap-2 sm:flex-row sm:flex-wrap">
+        { id: 'actions', header: t('settings.action'), cell: member => <div className="flex flex-wrap items-center gap-2">
           <Button variant="secondary" aria-label={`${t('settings.edit')} ${member.email}`}
             onClick={() => select(member)}>{t('settings.edit')}</Button>
           {canManageSessions && tenantId && member.status === 'active' && member.userId !== userId && <Button variant="ghost"

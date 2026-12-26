@@ -28,6 +28,8 @@ export interface TableProps<Row> {
   readonly getRowKey: (row: Row) => Key
   readonly virtual?: TableVirtualization
   readonly empty?: ReactNode
+  /** Shows each row as a card with labelled values on narrow screens. Virtual tables stay unchanged. */
+  readonly stack?: boolean
   readonly className?: string
 }
 
@@ -35,16 +37,19 @@ interface RowProps<Row> {
   readonly row: Row
   readonly columns: readonly TableColumn<Row>[]
   readonly rowIndex?: number
+  readonly stack?: boolean
   readonly onFocus?: () => void
   readonly onBlur?: (event: FocusEvent<HTMLTableRowElement>) => void
 }
 
-function TableRow<Row>({ row, columns, rowIndex, onFocus, onBlur }: RowProps<Row>) {
+function TableRow<Row>({ row, columns, rowIndex, stack = false, onFocus, onBlur }: RowProps<Row>) {
   return (
-    <tr aria-rowindex={rowIndex} onFocusCapture={onFocus} onBlurCapture={onBlur}>
+    <tr role={stack ? 'row' : undefined} aria-rowindex={rowIndex} onFocusCapture={onFocus} onBlurCapture={onBlur}>
       {columns.map(column => {
         const Cell = column.rowHeader ? 'th' : 'td'
-        return <Cell key={column.id} scope={column.rowHeader ? 'row' : undefined}><div className={styles.cell}>{column.cell(row)}</div></Cell>
+        return <Cell key={column.id} scope={column.rowHeader ? 'row' : undefined}
+          role={stack ? column.rowHeader ? 'rowheader' : 'cell' : undefined}
+          data-label={stack && !column.rowHeader && typeof column.header === 'string' ? column.header : undefined}><div className={styles.cell}>{column.cell(row)}</div></Cell>
       })}
     </tr>
   )
@@ -98,9 +103,12 @@ function VirtualBody<Row>({ viewport, virtual, rows, columns, getRowKey }: Virtu
 
 type ViewportStyle = CSSProperties & { readonly '--wf-table-row-height': string }
 
-export function Table<Row>({ label, rows, columns, getRowKey, virtual, empty, className }: TableProps<Row>) {
+export function Table<Row>({ label, rows, columns, getRowKey, virtual, empty, stack = false, className }: TableProps<Row>) {
   const [viewport, setViewport] = useState<HTMLDivElement | null>(null)
   const settings = virtual === undefined ? undefined : tableVirtualizationSchema.parse(virtual)
+  // Changing the display of table elements removes their implied roles, so name them.
+  const stacked = stack && !settings
+  const role = (name: string) => stacked ? name : undefined
   const viewportStyle: ViewportStyle | undefined = settings && {
     blockSize: settings.height, '--wf-table-row-height': `${settings.rowHeight}px`,
   }
@@ -109,14 +117,14 @@ export function Table<Row>({ label, rows, columns, getRowKey, virtual, empty, cl
       ref={settings ? setViewport : undefined} role="region" aria-label={label} tabIndex={0}
       style={viewportStyle} className={cx(styles.viewport, settings && styles.virtual, className)}
     >
-      <table aria-label={label} aria-rowcount={settings ? rows.length + 1 : undefined} className={styles.table}>
+      <table role={role('table')} aria-label={label} aria-rowcount={settings ? rows.length + 1 : undefined} className={cx(styles.table, stacked && styles.stacked)}>
         <colgroup>{columns.map(column => <col key={column.id} style={{ inlineSize: column.width }} />)}</colgroup>
-        <thead><tr aria-rowindex={settings ? 1 : undefined}>
-          {columns.map(column => <th key={column.id} scope="col"><div className={styles.cell}>{column.header}</div></th>)}
+        <thead role={role('rowgroup')}><tr role={role('row')} aria-rowindex={settings ? 1 : undefined}>
+          {columns.map(column => <th key={column.id} role={role('columnheader')} scope="col"><div className={styles.cell}>{column.header}</div></th>)}
         </tr></thead>
         {settings && viewport && rows.length > 0
           ? <VirtualBody viewport={viewport} virtual={settings} rows={rows} columns={columns} getRowKey={getRowKey} />
-          : <tbody>{!settings && rows.map(row => <TableRow key={getRowKey(row)} row={row} columns={columns} />)}</tbody>}
+          : <tbody role={role('rowgroup')}>{!settings && rows.map(row => <TableRow key={getRowKey(row)} row={row} columns={columns} stack={stacked} />)}</tbody>}
       </table>
       {rows.length === 0 && empty && <div className={styles.empty}>{empty}</div>}
     </div>

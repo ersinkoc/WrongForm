@@ -49,3 +49,16 @@
 
 .spacer td { padding: 0; }
 .empty { padding: var(--wf-space-4); }
+
+@media (max-width: 40rem) {
+  .stacked.stacked,
+  .stacked.stacked :is(tbody, tr, th, td) { display: block; }
+  .stacked.stacked thead { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
+  .stacked.stacked tbody tr { display: grid; gap: var(--wf-space-1); padding: var(--wf-space-3); }
+  .stacked.stacked tbody tr + tr { border-block-start: 1px solid var(--wf-color-border); }
+  .stacked.stacked tbody tr > :is(th, td) { min-inline-size: 0; border: 0; overflow-wrap: anywhere; }
+  .stacked.stacked tbody tr > :is(th, td) > div { padding: 0; border: 0; }
+  .stacked.stacked tbody tr > th { order: -1; }
+  .stacked.stacked td[data-label] { display: grid; align-items: center; gap: var(--wf-space-3); grid-template-columns: minmax(5rem, 30%) minmax(0, 1fr); }
+  .stacked.stacked td[data-label]::before { content: attr(data-label); content: attr(data-label) / ''; color: var(--wf-color-muted); font-size: .8125rem; }
+}

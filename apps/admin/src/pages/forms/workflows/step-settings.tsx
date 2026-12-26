@@ -4,7 +4,7 @@ import { useCallback } from 'react'
 import type { ComponentType } from 'react'
 import type { WorkflowInspectorProps } from '@wrongform/plugin-sdk/client'
 import { useApi, useResource } from '../../../api.js'
-import { useMessages } from '../../../i18n.js'
+import { roleName, useMessages } from '../../../i18n.js'
 import { formWorkflowsPath } from '../../../router.js'
 import { loadWorkflowInspector } from '../builder-modules.js'
 
@@ -53,7 +53,7 @@ export function WorkflowStepSettings({ formId, step, steps, fields, summaryField
       {...(webhooks && { webhooks: webhooks.map(endpoint => ({ value: endpoint.url, label: endpoint.name })) })}
       {...(slackAvailable && { slackAvailable })}
       {...(statuses && { statuses: statuses.map(status => ({ value: status.key, label: label(status.label) || status.key })) })}
-      {...(roles && { roles: roles.map(role => ({ value: role.key, label: role.name })) })}
+      {...(roles && { roles: roles.map(role => ({ value: role.key, label: roleName(role, locale) })) })}
       {...(members && { members: members.map(member => ({ value: member.id, label: member.name })) })}
       findMembers={findMembers}
       onChange={config => change({ ...step, config: { ...config } })} />}

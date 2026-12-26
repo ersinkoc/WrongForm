@@ -156,6 +156,18 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('captures core manageme
         expect(new Set([...page.items, ...next.items].map(entry => entry.id)).size).toBe(4)
         const sequence = [...page.items, ...next.items].map(entry => BigInt(entry.seq))
         expect(sequence).toEqual([...sequence].sort((a, b) => a > b ? -1 : 1))
+
+        // Two-digit sequence numbers must come before one-digit ones, and no entry may be lost between pages.
+        for (let index = 0; index < 6; index++) await emit('role.updated', { key: `role-${index}` }, { type: 'role', id: newId('rol') })
+        await vi.waitFor(async () => expect(await pool.query('SELECT count(*)::int AS count FROM core.audit_log WHERE tenant_id = $1', [firstId]))
+          .toEqual([{ count: 10 }]), { timeout: 15_000, interval: 50 })
+        const listed: number[] = []
+        for (let cursor: string | null = ''; cursor !== null;) {
+          const current = testPage.parse(await (await request(`${auditPath}?limit=5${cursor && `&cursor=${cursor}`}`)).json())
+          listed.push(...current.items.map(entry => Number(entry.seq)))
+          cursor = current.nextCursor
+        }
+        expect(listed).toEqual([10, 9, 8, 7, 6, 5, 4, 3, 2, 1])
         await expect(pool.query('UPDATE core.audit_log SET action = $1 WHERE tenant_id = $2', ['altered', firstId])).rejects.toThrow(/append-only/u)
 
         await pool.query('INSERT INTO core.tenant_plugins (tenant_id, plugin_id, enabled) VALUES ($1, $2, true)', [firstId, example.id])
@@ -167,4 +179,4 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('captures core manageme
       } finally { await server.stop() }
     })
   } finally { await rm(directory, { recursive: true, force: true }) }
-}, 30_000)
+}, 45_000)

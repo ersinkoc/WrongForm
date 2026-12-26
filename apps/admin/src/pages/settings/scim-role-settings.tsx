@@ -2,7 +2,7 @@ import { Badge, Button, Field, Input, Select, Skeleton } from '@wrongform/ui'
 import type { Revision, ScimGroupOption, ScimRoleMapping, ScimRoleOption } from '@wrongform/sdk'
 import { useCallback, useDeferredValue, useState } from 'react'
 import { collectPages, RequestError, useAction, useApi, useResource } from '../../api.js'
-import { useMessages } from '../../i18n.js'
+import { roleName, useMessages } from '../../i18n.js'
 import { PagedTable } from '../paged-table.js'
 import { SettingsDialog } from './settings-form.js'
 
@@ -65,12 +65,12 @@ function RoleMappingForm({ record, options, saved, onSaved, reload }: {
   readonly onSaved: (record: Revision<ScimRoleMapping>) => void
   readonly reload: () => void
 }) {
-  const { t } = useMessages()
+  const { t, locale } = useMessages()
   const client = useApi()
   const { busy, error, run } = useAction()
   const [rows, setRows] = useState(record.value.rules)
   const [picking, setPicking] = useState(false)
-  const roles = options.map(role => ({ value: role.key, label: role.name }))
+  const roles = options.map(role => ({ value: role.key, label: roleName(role, locale) }))
   const changed = JSON.stringify(rows) !== JSON.stringify(record.value.rules)
   const valid = rows.every(row => roles.some(role => role.value === row.roleKey))
   function adjacent(index: number, offset: -1 | 1) {

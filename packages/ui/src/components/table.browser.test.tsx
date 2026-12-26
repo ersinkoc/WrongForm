@@ -92,3 +92,33 @@ test('renders a small table without spacers and an empty state without data rows
     host.remove()
   }
 })
+
+test('shows rows as labelled cards on a phone and keeps the table roles', async () => {
+  const host = document.createElement('div')
+  document.body.append(host)
+  const root = createRoot(host)
+  const { innerWidth, innerHeight } = window
+  try {
+    await page.viewport(360, 640)
+    flushSync(() => root.render(<Table label="Members" stack rows={records.slice(0, 2)} getRowKey={getRowKey} columns={[
+      { id: 'status', header: 'Status', cell: () => 'Active' },
+      { id: 'record', header: 'Record', cell: () => 'mem_01MASEWFG1CHH3W2BB0STC7CVY_01MASEWFG1CHH3W2BB0STC7CVY' }, ...columns,
+    ]} />))
+    const region = page.getByRole('region', { name: 'Members' }).element()
+    expect(region.scrollWidth).toBeLessThanOrEqual(region.clientWidth)
+    await expect.element(page.getByRole('button', { name: 'Open form 2', exact: true })).toBeVisible()
+    expect(page.getByRole('columnheader').elements()).toHaveLength(4)
+    const title = page.getByRole('rowheader', { name: 'Form 1', exact: true }).element()
+    const status = page.getByRole('cell').elements()[0] ?? expect.unreachable('Missing status')
+    expect(title.getBoundingClientRect().bottom).toBeLessThanOrEqual(status.getBoundingClientRect().top)
+    expect(getComputedStyle(status, '::before').content).toContain('Status')
+    expect((await axe.run(region, { runOnly: tags })).violations).toEqual([])
+    await page.viewport(900, 640)
+    expect(getComputedStyle(status).display).toBe('table-cell')
+    expect(getComputedStyle(status, '::before').content).toBe('none')
+  } finally {
+    await page.viewport(innerWidth, innerHeight)
+    root.unmount()
+    host.remove()
+  }
+})

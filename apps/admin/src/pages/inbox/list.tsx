@@ -251,8 +251,8 @@ function Inbox({ id, initialView, linkedResponseId, closeLinkedResponse, selecte
     {catalog && canCreateDocumentBatch && documentBatch && <DocumentBatchNotice key={documentBatch} id={documentBatch} formId={id}
       onDismiss={() => selectBatch()} />}
     <div className={`${styles.surface} grid min-w-0 gap-4 p-4 sm:p-5`}>
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div className="w-full max-w-52">
+      <div className="flex flex-wrap items-end gap-3">
+        <div className="w-full max-w-44">
           <Field label={t('inbox.status')}>{control => <Select triggerProps={control} value={status} onValueChange={applyStatus}
             options={[{ value: allStatuses, label: t('inbox.all') }, ...(catalog?.form.statuses ?? []).map(({ key, label }) => ({
               value: key, label: label[locale] || Object.values(label)[0] || key,
@@ -263,8 +263,8 @@ function Inbox({ id, initialView, linkedResponseId, closeLinkedResponse, selecte
             ...paymentStatuses.map(value => ({ value, label: t(paymentLabels[value]) }))]}
             onValueChange={value => { setPaymentStatus(paymentStatuses.find(status => status === value)); setCursors([null]) }} />
         }</Field>}
-        {catalog && canManageWorkflows && <div className="flex flex-1 flex-wrap items-end gap-3">
-          <Field label={t('inbox.workflowStatus')} className="w-full max-w-48">{control => <Select triggerProps={control}
+        {catalog && canManageWorkflows && <div className="flex flex-wrap items-end gap-3 max-sm:w-full">
+          <Field label={t('inbox.workflowStatus')} className="w-44">{control => <Select triggerProps={control}
             value={workflowStatus ?? 'all'} options={[{ value: 'all', label: t('inbox.all') },
               ...workflowStatusKeys.map(value => ({ value, label: t(workflowStatuses[value]) }))]}
             onValueChange={value => { setWorkflowStatus(workflowStatusKeys.find(status => status === value)); setCursors([null]) }} />}</Field>
@@ -272,22 +272,22 @@ function Inbox({ id, initialView, linkedResponseId, closeLinkedResponse, selecte
             value={workflowStep?.value ?? 'all'} options={[{ value: 'all', label: t('inbox.anyWaitingStep') }, ...stepOptions]}
             onValueChange={value => { setWorkflowStep(stepOptions.find(option => option.value === value)); setCursors([null]) }} />}</Field>}
         </div>}
-        {catalog && <div className="flex flex-wrap items-center gap-2">
+        {catalog && views.kind === 'ready' && <SavedViewControls formId={id} query={query}
+          views={views.value} active={preset} modified={modified} canShare={canShare} disabled={selection.busy}
+          onRestoreFocus={() => heading.current?.focus()} onSelect={chooseView} onSaved={view => {
+            applyView(view)
+            reloadViews()
+          }} onDeleted={() => {
+            applyView(undefined)
+            reloadViews()
+            setRemovalMessage(t('inbox.viewDeleted'))
+          }} />}
+        {catalog && <div className="flex flex-wrap items-center gap-2 sm:ms-auto">
           <FilterDialog fields={catalog.fields} filter={advanced} label={label} onApply={applyFilter} />
           <SortMenu fields={catalog.fields} sort={sort} onChange={value => { setSort(value); changeQuery() }} />
           <ColumnMenu fields={catalog.fields} columns={columns} onChange={toggleColumn} />
         </div>}
       </div>
-      {catalog && views.kind === 'ready' && <SavedViewControls formId={id} query={query}
-        views={views.value} active={preset} modified={modified} canShare={canShare} disabled={selection.busy}
-        onRestoreFocus={() => heading.current?.focus()} onSelect={chooseView} onSaved={view => {
-          applyView(view)
-          reloadViews()
-        }} onDeleted={() => {
-          applyView(undefined)
-          reloadViews()
-          setRemovalMessage(t('inbox.viewDeleted'))
-        }} />}
       {views.kind === 'error' && <RequestError error={views.error} />}
       <RequestError error={selection.error} />
       {removalMessage && <p className="m-0 rounded-lg bg-(--wf-color-primary)/5 px-3 py-2 text-sm" role="status">{removalMessage}</p>}

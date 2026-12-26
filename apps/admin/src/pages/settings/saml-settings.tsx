@@ -3,7 +3,7 @@ import type { Revision, SamlProviderSettings } from '@wrongform/sdk'
 import { Accordion, Button, Card, Field, Input, Select, Switch, Textarea } from '@wrongform/ui'
 import { useCallback, useRef, useState } from 'react'
 import { collectPages, RequestError, useAction, useApi, useResource } from '../../api.js'
-import { useMessages } from '../../i18n.js'
+import { roleName, useMessages } from '../../i18n.js'
 import { RuleFields } from './oidc-settings.js'
 import type { RoleChoice, RuleRow } from './oidc-settings.js'
 import { ChoiceField, RecordDetails, SettingsDialog, SettingsForm, TextField } from './settings-form.js'
@@ -155,13 +155,13 @@ function ProviderEditor({ roles, initial, onSave }: {
 }
 
 export function SamlSettings() {
-  const { t } = useMessages()
+  const { t, locale } = useMessages()
   const client = useApi()
   const load = useCallback((signal: AbortSignal) => Promise.all([collectPages(client.samlProviders, signal), client.oidcProviderOptions(signal)]), [client])
   const [providers, retry] = useResource(load)
   const [editing, setEditing] = useState<string | null | undefined>()
   const [list, options] = providers.kind === 'ready' ? providers.value : [[], null] as const
-  const roles = options?.roles.map(role => ({ value: role.key, label: role.name })) ?? []
+  const roles = options?.roles.map(role => ({ value: role.key, label: roleName(role, locale) })) ?? []
   function saved(id: string, created: boolean) {
     setEditing(created ? id : undefined)
     retry()

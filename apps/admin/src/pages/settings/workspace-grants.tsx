@@ -3,7 +3,7 @@ import { Button } from '@wrongform/ui'
 import type { Revision, Workspace, WorkspaceGrant } from '@wrongform/sdk'
 import { useCallback, useState } from 'react'
 import { collectPages, useApi, useResource, useTenantPermissions } from '../../api.js'
-import { useMessages } from '../../i18n.js'
+import { roleName, useMessages } from '../../i18n.js'
 import { PagedTable } from '../paged-table.js'
 import { ChoiceField, PermissionFields, RecordDetails, RemoveAction, SettingsDialog, SettingsForm, TextField } from './settings-form.js'
 
@@ -37,7 +37,7 @@ function GrantForm({ workspaceId, options, item, done }: {
 }
 
 export function WorkspaceGrants({ workspace, close }: { readonly workspace: Workspace; readonly close: () => void }) {
-  const { t } = useMessages()
+  const { t, locale } = useMessages()
   const client = useApi()
   const permissions = useTenantPermissions()
   const members = permissions.includes('members:manage')
@@ -47,8 +47,8 @@ export function WorkspaceGrants({ workspace, close }: { readonly workspace: Work
       members ? collectPages(client.members, signal) : [], roles ? collectPages(client.roles, signal) : [],
     ])
     return [...people.filter(person => person.status === 'active').map(person => ({ value: person.userId, label: person.email })),
-      ...assignedRoles.map(role => ({ value: role.id, label: role.name }))]
-  }, [client, members, roles])
+      ...assignedRoles.map(role => ({ value: role.id, label: roleName(role, locale) }))]
+  }, [client, members, roles, locale])
   const [catalog] = useResource(roster)
   const options = catalog.kind === 'ready' ? catalog.value : []
   const [selected, select] = useState<'new' | WorkspaceGrant | null>(null)

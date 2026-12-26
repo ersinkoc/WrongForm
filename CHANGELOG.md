@@ -26,10 +26,13 @@ This file lists the changes that matter to people who run, use or extend WrongFo
 - Tabs connect a form's details, responses, analytics and workflows.
 - Organization settings are split into General, Sign-in, Security and Response data tabs.
 - The response panel keeps its sections on one row, and the form editor needs less space for its toolbar and field list.
+- On phones, lists such as members, roles and plugins show each row as a card with its actions in view.
+- The member list shows names. System roles appear in the language of the panel.
 - The overview shows plan usage and recently edited forms. The roles page summarizes the permissions of each role.
 
 ### Fixed
 
+- The audit history lists entries from newest to oldest. With ten or more entries, the order was wrong and later pages could leave entries out.
 - Receipt emails to respondents no longer include fields that the form hides from them. Version 1.0.0 can include these values.
 - Compose services start again after a crash or a Docker restart.
 - The form page no longer requests two of its scripts twice.

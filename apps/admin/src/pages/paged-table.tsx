@@ -9,9 +9,10 @@ import styles from '../app.module.css'
 
 interface Page<Row> { readonly items: readonly Row[]; readonly nextCursor: string | null }
 
-export function PagedTable<Row extends { id: string }>({ title, empty, load, columns, action, heading = 'h1' }: {
+export function PagedTable<Row extends { id: string }>({ title, empty, emptyHelp, load, columns, action, heading = 'h1' }: {
   readonly title: string
   readonly empty: string
+  readonly emptyHelp?: string
   readonly load: (cursor?: string | null, signal?: AbortSignal) => Promise<Page<Row>>
   readonly columns: readonly TableColumn<Row>[]
   readonly action?: ReactNode
@@ -33,8 +34,8 @@ export function PagedTable<Row extends { id: string }>({ title, empty, load, col
     {result.kind === 'error' && <><RequestError error={result.error} /><Button variant="secondary" onClick={retry}>{t('app.retry')}</Button></>}
     {result.kind === 'ready' && <>
       {result.value.items.length ? <Card className={styles.tablePanel}>
-        <Table label={title} columns={columns} rows={[...result.value.items, ...more?.items ?? []]} getRowKey={row => row.id} />
-      </Card> : <Card><EmptyState title={empty} /></Card>}
+        <Table label={title} columns={columns} rows={[...result.value.items, ...more?.items ?? []]} getRowKey={row => row.id} stack />
+      </Card> : <Card><EmptyState title={empty} description={emptyHelp} /></Card>}
       <RequestError error={error} />
       {cursor && <Button variant="secondary" disabled={busy} onClick={() => void run(async () => {
         const next = await load(cursor)

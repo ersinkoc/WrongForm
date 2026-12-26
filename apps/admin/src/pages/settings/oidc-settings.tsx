@@ -3,7 +3,7 @@ import type { OidcProviderSettings, OidcRoleMapping, Revision } from '@wrongform
 import { Accordion, Button, Card, Field, Input, Select, Switch } from '@wrongform/ui'
 import { useCallback, useState } from 'react'
 import { collectPages, RequestError, useApi, useResource } from '../../api.js'
-import { useMessages } from '../../i18n.js'
+import { roleName, useMessages } from '../../i18n.js'
 import { loginPath } from '../../router.js'
 import { ChoiceField, RecordDetails, SettingsDialog, SettingsForm, TextField } from './settings-form.js'
 
@@ -122,7 +122,7 @@ function ProviderDialog({ id, options, publicOrigin, close, saved }: {
 
 export function OidcSettings({ tenant }: { readonly tenant: string }) {
   const client = useApi()
-  const { t } = useMessages()
+  const { t, locale } = useMessages()
   const load = useCallback((signal: AbortSignal) => Promise.all([collectPages(client.oidcProviders, signal), client.oidcProviderOptions(signal)]), [client])
   const [providers, retry] = useResource(load)
   const [editing, setEditing] = useState<string | null | undefined>()
@@ -147,7 +147,7 @@ export function OidcSettings({ tenant }: { readonly tenant: string }) {
           <Button variant="secondary" onClick={() => setEditing(provider.id)}>{t('oidc.edit')}</Button></div>
       </li>)}</ul></>)}
     {editing !== undefined && options && <ProviderDialog id={editing} publicOrigin={options.publicOrigin}
-      options={options.roles.map(role => ({ value: role.key, label: role.name }))}
+      options={options.roles.map(role => ({ value: role.key, label: roleName(role, locale) }))}
       close={() => setEditing(undefined)} saved={() => { setEditing(undefined); retry() }} />}
   </Card>
 }

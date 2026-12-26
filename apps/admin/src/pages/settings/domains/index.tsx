@@ -51,7 +51,8 @@ function DomainCards({ items: initial, cursor: firstCursor, archived }: {
   const [items, setItems] = useState(initial)
   const [cursor, setCursor] = useState(firstCursor)
   const { busy, error, run } = useAction()
-  if (!items.length) return <Card><EmptyState title={t(archived ? 'domains.noArchived' : 'domains.empty')} /></Card>
+  if (!items.length) return <Card><EmptyState title={t(archived ? 'domains.noArchived' : 'domains.empty')}
+    description={!archived && t('domains.emptyHelp')} /></Card>
   return <div className="grid gap-3">
     <ul className="m-0 grid min-w-0 list-none gap-3 p-0 md:grid-cols-2 2xl:grid-cols-3">
       {items.map(item => <li key={item.id} className="min-w-0">

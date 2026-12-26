@@ -1,5 +1,5 @@
 import type { WorkflowTaskDecision, WorkflowTaskFilters, WorkflowTaskList } from '@wrongform/sdk'
-import { Badge, Button, Card, Checkbox, Dialog, Field, Select, Skeleton, Textarea } from '@wrongform/ui'
+import { Badge, Button, Card, Checkbox, Dialog, EmptyState, Field, Select, Skeleton, Textarea } from '@wrongform/ui'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { RequestError, useAction, useApi, useResource } from '../../api.js'
 import { useMessages } from '../../i18n.js'
@@ -216,8 +216,9 @@ export function WorkflowTasks({ submissionId, linkedTask }: { readonly submissio
               return next
             }),
           } })} />)
-      : <p className="text-sm text-(--wf-color-muted)">{t(submissionId ? 'workflows.noTasks' : filtered ? 'workflows.noMatchingTasks'
-        : status === 'completed' ? 'workflows.noCompletedTasks' : 'workflows.noOrganizationTasks')}</p>)}
+      : submissionId ? <p className="text-sm text-(--wf-color-muted)">{t('workflows.noTasks')}</p>
+        : <Card><EmptyState title={t(filtered ? 'workflows.noMatchingTasks'
+          : status === 'completed' ? 'workflows.noCompletedTasks' : 'workflows.noOrganizationTasks')} /></Card>)}
     <Dialog.Content className="grid gap-3" portalContainer={document.body}>
       <Dialog.Title>{t('workflows.approveSelected', { count: selectedIds.length })}</Dialog.Title>
       <Dialog.Description>{t('workflows.batchApprovalDescription')}</Dialog.Description>

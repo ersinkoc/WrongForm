@@ -3,13 +3,13 @@ import { Badge, Button } from '@wrongform/ui'
 import type { Revision, TenantRole } from '@wrongform/sdk'
 import { useState } from 'react'
 import { useApi, useTenantPermissions } from '../../api.js'
-import { useMessages } from '../../i18n.js'
+import { roleName, useMessages } from '../../i18n.js'
 import { PagedTable } from '../paged-table.js'
 import styles from './settings.module.css'
 import { PermissionFields, RecordDetails, RemoveAction, SettingsDialog, SettingsForm, TextField } from './settings-form.js'
 
-const roleName = v.string().trim().min(1).max(160)
-const roleForm = v.strictObject({ key: v.string().regex(/^[a-z0-9][a-z0-9-]{1,47}$/u), name: roleName, permissions: v.array(v.string()) })
+const nameField = v.string().trim().min(1).max(160)
+const roleForm = v.strictObject({ key: v.string().regex(/^[a-z0-9][a-z0-9-]{1,47}$/u), name: nameField, permissions: v.array(v.string()) })
 
 function RoleForm({ item, complete }: { readonly item?: Revision<TenantRole>; readonly complete: () => void }) {
   const client = useApi()
@@ -50,7 +50,7 @@ function RolePermissions({ permissions }: { readonly permissions: readonly strin
 
 export default function Roles() {
   const client = useApi()
-  const { t } = useMessages()
+  const { t, locale } = useMessages()
   const allowed = useTenantPermissions()
   const [selection, select] = useState<'new' | { id: string; name: string } | null>(null)
   const [generation, refresh] = useState(0)
@@ -58,7 +58,7 @@ export default function Roles() {
   return <>
     <PagedTable key={generation} title={t('navigation.roles')} empty={t('roles.empty')} load={client.roles}
       action={<Button onClick={() => select('new')}>{t('roles.new')}</Button>} columns={[
-        { id: 'name', header: t('settings.name'), rowHeader: true, cell: role => role.name },
+        { id: 'name', header: t('settings.name'), rowHeader: true, cell: role => roleName(role, locale) },
         { id: 'key', header: t('roles.key'), cell: role => <code>{role.key}</code> },
         { id: 'permissions', header: t('settings.permissions'), cell: role => <RolePermissions permissions={role.permissions} /> },
         { id: 'actions', header: t('settings.action'), cell: role => role.isSystem ? <Badge>{t('roles.system')}</Badge>

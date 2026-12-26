@@ -42,7 +42,7 @@ export function createAuditRoute(kernel: TenantManagementKernel): HttpRoute {
           AND ($5::text IS NULL OR action = $5)
           AND ($6::timestamptz IS NULL OR occurred_at >= $6) AND ($7::timestamptz IS NULL OR occurred_at < $7)
           AND ($8::text IS NULL OR subject_type = $8) AND ($9::text IS NULL OR subject_id = $9)
-        ORDER BY seq DESC LIMIT $10
+        ORDER BY audit_log.seq DESC LIMIT $10
       `, [tenantId, after, actor?.type ?? null, actor?.id ?? null, action ?? null, from ?? null, to ?? null, subject?.type ?? null, subject?.id ?? null, limit + 1]))
       const items = rowsSchema.parse(rows).map(entry => ({ ...entry, occurredAt: entry.occurredAt.toISOString() }))
       return jsonResponse(page(collection, items, limit, item => item.seq), 200, noStore)

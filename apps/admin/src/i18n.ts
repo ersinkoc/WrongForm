@@ -29,4 +29,13 @@ export function createAdminI18n(locale = storedLanguage() ?? languageOf(navigato
   return createI18n({ locale, fallbackLocale: 'en', messages: translations, plugins: [icuPlugin] })
 }
 
+const systemRoles = new Map<string, Message>([['owner', 'roles.owner'], ['admin', 'roles.admin'], ['editor', 'roles.editor'],
+  ['reviewer', 'roles.reviewer'], ['viewer', 'roles.viewer']])
+
+/** System roles store an English name. Show it in the reader's language and leave custom names unchanged. */
+export function roleName({ key, name }: { readonly key: string; readonly name: string }, locale: string): string {
+  const message = systemRoles.get(key)
+  return message && name === en[message] ? translations[languageOf(locale)][message] : name
+}
+
 export function useMessages() { return useTranslation<typeof en>() }

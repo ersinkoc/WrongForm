@@ -21,7 +21,7 @@ export default function ApiKeys() {
   const dates = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' })
   const finish = () => { select(null); refresh(current => current + 1) }
   return <>
-    <PagedTable key={generation} title={t('navigation.apiKeys')} empty={t('keys.empty')} load={client.apiKeys}
+    <PagedTable key={generation} title={t('navigation.apiKeys')} empty={t('keys.empty')} emptyHelp={t('keys.emptyHelp')} load={client.apiKeys}
       action={<Button onClick={() => select('new')}>{t('keys.new')}</Button>} columns={[
         { id: 'name', header: t('settings.name'), rowHeader: true, cell: key => key.name },
         { id: 'prefix', header: t('keys.prefix'), cell: key => <code>{key.prefix}</code> },

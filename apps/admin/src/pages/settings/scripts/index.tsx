@@ -61,7 +61,7 @@ function ScriptList({ first }: { readonly first: { readonly items: readonly Tena
   const { run, busy, error } = useAction()
   const [items, setItems] = useState(first.items)
   const [cursor, setCursor] = useState(first.nextCursor)
-  if (items.length === 0) return <Card><EmptyState title={t('scripts.empty')} /></Card>
+  if (items.length === 0) return <Card><EmptyState title={t('scripts.empty')} description={t('scripts.emptyHelp')} /></Card>
   return <div className="grid gap-3">
     <ul className="m-0 grid min-w-0 list-none gap-3 p-0 md:grid-cols-2 2xl:grid-cols-3">
       {items.map(item => <li key={item.id} className="min-w-0">

@@ -19,7 +19,8 @@ function DatasetCards({ firstPage, archived }: {
   const { busy, error, run } = useAction()
   const [items, setItems] = useState(firstPage.items)
   const [cursor, setCursor] = useState(firstPage.nextCursor)
-  if (!items.length) return <Card><EmptyState title={t(archived ? 'datasets.noArchived' : 'datasets.empty')} /></Card>
+  if (!items.length) return <Card><EmptyState title={t(archived ? 'datasets.noArchived' : 'datasets.empty')}
+    description={!archived && t('datasets.emptyHelp')} /></Card>
   return <div className="grid gap-3">
     <ul className="m-0 grid min-w-0 list-none gap-3 p-0 md:grid-cols-2 2xl:grid-cols-3">
       {items.map(item => <li key={item.id} className="min-w-0">

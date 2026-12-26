@@ -6,7 +6,7 @@ import { useCallback, useMemo, useState } from 'react'
 import '@wrongform/builder-react/styles.css'
 import '@wrongform/renderer/styles.css'
 import { collectPages, RequestError, useActiveTenantId, useApi, useCurrentUserId, useResource, useTenantPermissions, useWorkspacePermission } from '../../api.js'
-import { createAdminI18n, languageOf, useMessages } from '../../i18n.js'
+import { createAdminI18n, languageOf, roleName, useMessages } from '../../i18n.js'
 import type { Message } from '../../i18n.js'
 import { formBuilderPattern, formBuilderPreviewPath, formDetailsPath, formDocumentsPath, formSharePath, matchPath, useRoute } from '../../router.js'
 import { loadBuilderLints, loadBuilderModules, loadBuilderPanels } from './builder-modules.js'
@@ -87,9 +87,9 @@ function BuilderRoute({ id, tenantId, scenarioScope }: { readonly id: string; re
       members: members.filter(member => member.status === 'active').map(member => ({
         value: member.userId, label: `${member.name} · ${member.email}`,
       })),
-      roles: roles.map(role => ({ value: role.key, label: role.name })),
+      roles: roles.map(role => ({ value: role.key, label: roleName(role, locale) })),
     }
-  }, [client, canListMembers, canListRoles])
+  }, [client, canListMembers, canListRoles, locale])
   const panelPlugins = canEdit && state.kind === 'ready' ? state.value.panelPlugins : undefined
   const getPanels = useCallback((signal: AbortSignal) =>
     panelPlugins?.length ? loadBuilderPanels(signal, id, tenantId, panelPlugins) : Promise.resolve([]), [id, tenantId, panelPlugins])
