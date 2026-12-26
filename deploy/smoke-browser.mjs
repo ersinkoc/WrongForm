@@ -532,7 +532,7 @@ try {
     await page.getByRole('dialog', { name: 'Response ' + receipt.number, exact: true })
       .getByRole('button', { name: 'Close', exact: true }).click()
     step = 'receive the unread badge without refreshing the page'
-    await expect(page.getByRole('button', { name: /^Notifications\s+1$/u })).toBeVisible({ timeout: 15_000 })
+    await expect(page.getByRole('button', { name: /^Notifications, 1 unread$/u })).toBeVisible({ timeout: 15_000 })
     if (mailbox) {
       step = 'receive the opted-in member notification over SMTP'
       let emailedTask
