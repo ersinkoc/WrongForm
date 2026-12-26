@@ -40,10 +40,10 @@ export function createPrivateImagePreview(storage: UploadStorageSelection, maste
     select(request: Request, authority: SqlExecutor, row: unknown, scope: ImageScope, now: Date): ImagePreview | Promise<Response> {
       if (!row) return unavailableFile()
       const { adapter, storageKey, name, mime, size, sha256, protectedContent } = imageFile.parse(row)
+      if (protectedContent || !imageMediaRow.shape.mime.safeParse(mime).success) return unavailableFile()
       if (request.headers.get('x-wf-media-transport') !== 'stream') {
         return links.issue(authority, { adapter, storageKey, name, mime }, scope, 'inline', now)
       }
-      if (protectedContent || !imageMediaRow.shape.mime.safeParse(mime).success) return unavailableFile()
       return { adapter, scope, file: { storageKey, name, mime, size, sha256 } }
     },
     open(request: Request, selected: Response | ImagePreview) {

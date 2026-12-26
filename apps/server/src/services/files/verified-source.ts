@@ -14,13 +14,25 @@ interface PrivateSource {
 export async function readVerifiedSourceBytes(storage: UploadStorageSelection, file: PrivateSource, signal: AbortSignal,
   kind: 'PDF' | 'DOCX' | 'image' | 'text') {
   const unavailable = () => new WfError('documents.not_found', `The ${kind} source is unavailable`)
+  const storageUnavailable = (error: unknown): never => {
+    if (error instanceof WfError) throw error
+    throw new WfError('plugin.unavailable', `Private ${kind} storage is unavailable`)
+  }
   if (file.status !== 'clean') throw unavailable()
   const driver = uploadStorageFor(storage, file.adapter)?.driver
   if (!driver) throw new WfError('plugin.unavailable', `Private ${kind} storage is unavailable`)
   signal.throwIfAborted()
-  if ((await driver.head(file.storageKey))?.size !== file.size) throw unavailable()
+  const info = await driver.head(file.storageKey).catch(error => {
+    signal.throwIfAborted()
+    return storageUnavailable(error)
+  })
+  if (info?.size !== file.size) throw unavailable()
+  const source = await driver.get(file.storageKey).catch(error => {
+    signal.throwIfAborted()
+    return storageUnavailable(error)
+  })
   try {
-    const checked = verifyAttachment(await driver.get(file.storageKey), file, signal)
+    const checked = verifyAttachment(source, file, signal)
     return new Uint8Array(await new Response(checked).arrayBuffer())
   } catch {
     signal.throwIfAborted()

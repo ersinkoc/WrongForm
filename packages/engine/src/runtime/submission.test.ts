@@ -272,3 +272,34 @@ test('requests remote validation again only when a resolved parameter or answer 
     path: ['answer'], validatorId: 'fixture/check', value: 'done', params: { region: 'west' },
   } })
 })
+
+test('rejects wrong-typed payloads on optional fields even when isEmpty treats them as empty', () => {
+  const schema = form([
+    { ...node('nd_01', 'vip'), type: 'core-fields/checkbox' },
+    { ...node('nd_02', 'bonus'), type: 'core-fields/number', logic: { value: 'if(vip, 100, 0)' } },
+  ], [{ id: 'pg_01', children: ['nd_01', 'nd_02'] }])
+  for (const vip of ['forged', 1, { a: 1 }, ['a']]) {
+    const forged = createSubmissionFormEngine(engineInput(schema, { initialValues: { vip } })).collectSubmission()
+    expect(forged.error).toEqual([{ path: ['vip'], code: 'core.value_invalid', message: 'core.value_invalid' }])
+  }
+  const validFalse = createSubmissionFormEngine(engineInput(schema, { initialValues: { vip: false } })).collectSubmission()
+  expect(validFalse.data).toEqual({ vip: false, bonus: 0 })
+})
+
+test('finishes quickly for deeply nested and circular answers', () => {
+  const schema = form([node('nd_01', 'name')], [{ id: 'pg_01', children: ['nd_01'] }])
+  const circular: Record<string, unknown> = {}
+  circular.self = circular
+  const nested = (depth: number, wrap: (inner: unknown) => unknown) => {
+    let value: unknown = 'x'
+    for (let level = 0; level < depth; level += 1) value = wrap(value)
+    return value
+  }
+  const answers = [circular, ...[100, 1_000, 2_000, 3_000, 5_000, 8_000, 20_000].flatMap(depth => [
+    nested(depth, inner => [inner]), nested(depth, inner => ({ inner })),
+  ])]
+  for (const name of answers) {
+    const { data } = createSubmissionFormEngine(engineInput(schema, { initialValues: { name } })).collectSubmission()
+    expect(data?.name ?? null).toBeNull()
+  }
+}, 5_000)

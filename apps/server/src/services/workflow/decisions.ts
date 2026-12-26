@@ -55,14 +55,14 @@ async function loadDecision(tx: OutboxTransaction, scope: FormScope, id: string,
   if (!raw) return unavailable()
   const task = openTask.parse(raw)
   const roleId = task.assigneeType === 'role' ? task.assigneeId : undefined
-  if (task.assigneeType === 'email' || (task.assigneeType === 'user' && task.assigneeId !== actor.id)) return unavailable()
+  if (task.kind === 'review' || task.assigneeType === 'email' || (task.assigneeType === 'user' && task.assigneeId !== actor.id)) return unavailable()
   const [member] = await eligibleSubmissionMembers(authority, tenantId, response.workspaceId, {
     userIds: [actor.id], permissions: ['submissions:read'], limit: 1, ...(roleId && { roleId }),
   })
   if (!member) return unavailable()
   const token = run.state.tokens.find(candidate => candidate.id === task.tokenId && candidate.status === 'waiting' && !candidate.join)
   const resultKey = 'task:' + task.tokenId
-  if (task.status !== 'open' || !token || (task.dueAt && task.dueAt <= now) || await resultAlreadyQueued(tx, runScope, resultKey) || await resultAlreadyQueued(tx, runScope, 'cancel')) {
+  if (task.status !== 'open' || !token || (task.dueAt && task.dueAt <= now && task.spec.sla?.onTimeout !== 'none') || await resultAlreadyQueued(tx, runScope, resultKey) || await resultAlreadyQueued(tx, runScope, 'cancel')) {
     throw new WfError('conflict.workflow_task_closed', 'This task has already closed')
   }
   const [alreadyDecided] = await tx.query(`

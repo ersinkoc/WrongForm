@@ -53,8 +53,8 @@ export function createRespondentMediaRoute({ database, kernel, storage, masterKe
         const media = theme ?? (file && mediaFile.parse(file))
         if (!media) return unavailableFile()
         const { adapter, storageKey, name, mime, size, sha256, protectedContent } = media
-        if (!stream) return links.issue(authority, { adapter, storageKey, name, mime }, { tenantId, fileId }, 'inline', now, customDomain?.origin)
         if (protectedContent || !imageMediaRow.shape.mime.safeParse(mime).success) return unavailableFile()
+        if (!stream) return links.issue(authority, { adapter, storageKey, name, mime }, { tenantId, fileId }, 'inline', now, customDomain?.origin)
         return { adapter, tenantId, file: { storageKey, name, mime, size, sha256 } }
       }, { includeContacts: false, ...(content && { content }) })
       if (selected instanceof Response) return selected

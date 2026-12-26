@@ -72,6 +72,7 @@ export function createUploadFinalizer(kernel: Pick<WrongformKernel, 'events' | '
     let sha256: string | null = null
     let contentKeyVersion: number | null = null
     let scan: { readonly state: 'pending' } | null = null
+    let stored = false
     try {
       const source = uploadSource(storage, record)
       const path = uploadFieldPathSchema.parse(record.metadata.path)
@@ -98,27 +99,33 @@ export function createUploadFinalizer(kernel: Pick<WrongformKernel, 'events' | '
         if (policy.sensitive && protection) {
           ({ sha256, contentKeyVersion } = await protection.save(tx, storage.driver, tenantId, completed, body, routed))
         } else sha256 = await storeCanonicalFile(storage.driver, completed, body)
+        stored = true
       }
     } catch (error) {
       if (!(error instanceof UploadMediaMismatch) && !(error instanceof WfError && error.code === 'validation.upload_type')) throw error
       issue = 'validation.upload_type'
       completed = { ...record, status: 'rejected' }
     }
-    const [saved] = await tx.query(`
-      UPDATE core.files SET mime = $4, size = $5, sha256 = $6, status = $7, scan = $8::jsonb, content_key_version = $9
-      WHERE tenant_id = $1 AND id = $2 AND owner_type = 'respondent_session' AND owner_id = $3 AND status = 'uploading' RETURNING id
-    `, [tenantId, record.fileId, ownerId, completed.mime, completed.size, sha256, completed.status, scan, contentKeyVersion])
-    if (!saved) throw new WfError('conflict.upload_complete', 'The upload state has changed')
-    if (!scan && (completed.status === 'clean' || completed.status === 'quarantined')) {
-      const previous = record.metadata.replaceFileId
-      if (previous !== undefined) await removeRespondentAttachment(tx, respondent, respondentFileIdSchema.parse(previous))
+    try {
+      const [saved] = await tx.query(`
+        UPDATE core.files SET mime = $4, size = $5, sha256 = $6, status = $7, scan = $8::jsonb, content_key_version = $9
+        WHERE tenant_id = $1 AND id = $2 AND owner_type = 'respondent_session' AND owner_id = $3 AND status = 'uploading' RETURNING id
+      `, [tenantId, record.fileId, ownerId, completed.mime, completed.size, sha256, completed.status, scan, contentKeyVersion])
+      if (!saved) throw new WfError('conflict.upload_complete', 'The upload state has changed')
+      if (!scan && (completed.status === 'clean' || completed.status === 'quarantined')) {
+        const previous = record.metadata.replaceFileId
+        if (previous !== undefined) await removeRespondentAttachment(tx, respondent, respondentFileIdSchema.parse(previous))
+      }
+      const eventData = { ownerType, ownerId, mime: completed.mime, size: completed.size }
+      const eventScope = { subject: { type: 'file', id: record.fileId } }
+      await events.emit('file.uploaded', eventData, eventScope)
+      if (scan) await events.emit('file.scan_requested', eventData, eventScope)
+      if (completed.status === 'clean') await events.emit('file.accepted', eventData, eventScope)
+      if (completed.status === 'rejected') await events.emit('file.rejected', eventData, eventScope)
+    } catch (error) {
+      if (stored) await storage.driver.delete(completed.storageKey).catch(() => {})
+      throw error
     }
-    const eventData = { ownerType, ownerId, mime: completed.mime, size: completed.size }
-    const eventScope = { subject: { type: 'file', id: record.fileId } }
-    await events.emit('file.uploaded', eventData, eventScope)
-    if (scan) await events.emit('file.scan_requested', eventData, eventScope)
-    if (completed.status === 'clean') await events.emit('file.accepted', eventData, eventScope)
-    if (completed.status === 'rejected') await events.emit('file.rejected', eventData, eventScope)
     return { record: completed, ...(issue !== undefined && { issue }) }
   }
 }

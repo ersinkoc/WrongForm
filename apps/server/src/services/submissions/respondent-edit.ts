@@ -314,7 +314,7 @@ export function createRespondentEditRoutes(database: DatabasePools, kernel: Edit
       const preparedEdit = await protectSubmissionEdit(tx, id, latest, edit, protection, authority)
       const result = await writeSubmissionChanges(tx, { tenantId, actor }, formId, current, [], preparedEdit)
       await finishCorrection(tx, proof, actor.id)
-      if (review && invokeWorkflow) await completeWorkflowReview(tx, review, id, actor.id, now, request.signal, invokeWorkflow)
+      if (review && invokeWorkflow) await completeWorkflowReview(tx, review, id, actor.id, now, request.signal, invokeWorkflow, authority)
       return result
     }))
     return jsonResponse(respondentEditSavedSchema.parse({ updatedAt: result.updatedAt }), 200, editHeaders(submissionTag(result)))

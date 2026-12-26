@@ -20,10 +20,7 @@ import { repeatCount, repeatLimits } from './repeat.js'
 import type { ValidationField } from './validation.js'
 
 type Values = Record<string, ExprValue>
-const exprValue: v.Schema<ExprValue, unknown, unknown> = v.union([
-  v.null(), v.boolean(), v.number().finite(), v.string(),
-  v.array(v.lazy(() => exprValue)), v.record(v.lazy(() => exprValue)),
-])
+const exprValue = v.json()
 
 interface ScopePlan {
   owner?: NodeId
@@ -96,13 +93,21 @@ function newScope(parent?: ScopePlan): ScopePlan {
 }
 
 function jsonValue(value: unknown): ExprValue {
-  if (typeof value === 'string' || typeof value === 'boolean' || value === null) return value
-  if (typeof value === 'number') return Number.isFinite(value) ? value : null
-  try {
-    return exprValue.safeParse(value).data ?? null
-  } catch {
-    return null
+  if (typeof value === 'string') return value
+  return (exprValue.safeParse(value).data ?? null) as ExprValue
+}
+
+/** Puts back the stored members that the resolved value leaves out, at every depth. */
+function preserveHidden(stored: ExprRecord, resolved: ExprValue | undefined, next: unknown): unknown {
+  if (typeof next !== 'object' || Array.isArray(next)) return next
+  const result: Record<string, unknown> = { ...next }
+  for (const [key, item] of Object.entries(stored)) {
+    const shown = isExprRecord(resolved) ? readValue(resolved, key) : undefined
+    const value = shown === undefined ? result[key] ?? item
+      : isExprRecord(item) ? preserveHidden(item, shown, result[key] ?? null) : null
+    if (value !== null) result[key] = value
   }
+  return next || Object.keys(result).length ? result : null
 }
 
 function copyValue(value: ExprValue): ExprValue {
@@ -657,10 +662,7 @@ export class FormCells {
   /** Controls edit the resolved value. Keep the stored members that they could not see. */
   #restoreHidden(plan: NodePlan, value: unknown, row: Row, key: string): unknown {
     const stored = readValue(row.stored, key)
-    if (!plan.field?.resolveValue || !isExprRecord(stored) || typeof value !== 'object') return value
-    const hidden = { ...stored }
-    for (const shown of Object.keys(this.#resolve(plan, stored, row) ?? {})) delete hidden[shown]
-    return { ...hidden, ...value }
+    return plan.field?.resolveValue && isExprRecord(stored) ? preserveHidden(stored, this.#resolve(plan, stored, row), value) : value
   }
 
   #siblingValues(id: NodeId, row: Row): readonly ExprValue[] {

@@ -17,10 +17,11 @@ export async function recordWorkflowAttempt(tx: OutboxTransaction, work: Action)
   `, [work.tenantId, work.runId, workflowAttemptKey(work)])
 }
 
-export async function retryWorkflowWork(tx: OutboxTransaction, work: Action, now: Date) {
+export async function retryWorkflowWork(tx: OutboxTransaction, work: Action, now: Date, failStep = true) {
   const attempt = work.retry?.attempt ?? 0
   const delay = retryDelayMinutes[attempt]
   if (delay === undefined) {
+    if (!failStep) return
     await acceptWorkflowInput(tx, work, 'failed:' + workflowAttemptKey(work), {
       occurredAt: now.toISOString(), input: { kind: 'stepFailed', tokenId: work.tokenId },
     })

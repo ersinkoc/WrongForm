@@ -5,7 +5,7 @@ import { keepOwner, revokeMemberAccess } from '../tenancy/member-routes.js'
 import { requireActiveTenant } from '../tenancy/tenant-management.js'
 import { requireMemberCapacity } from '../tenancy/tenant-usage.js'
 import { ownsVerifiedEmailDomain } from './federated-account.js'
-import { scimViewerRole, synchronizeScimMembershipRoles } from './scim-role-assignment.js'
+import { scimRoleMayBeAssigned, scimViewerRole, synchronizeScimMembershipRoles } from './scim-role-assignment.js'
 import { scimPageQuery, scimTotalCount } from './scim-page-query.js'
 
 export const scimUserId = v.string().regex(/^scu_[0-9A-HJKMNP-TV-Z]{26}$/u)
@@ -25,14 +25,15 @@ const item = v.strictObject({
 })
 const managedRow = item.extend({
   userId: accountId, membershipId: v.string(), status: v.enum(['active', 'removed', 'invited']),
-  directoryManagesRole: v.boolean(), roleArchived: v.boolean(), roleId: v.string(), key: v.string(), isSystem: v.boolean(), deletedAt: v.date().nullable(),
+  directoryManagesRole: v.boolean(), roleArchived: v.boolean(), roleId: v.string(), key: v.string(), isSystem: v.boolean(),
+  permissions: v.array(v.string()), deletedAt: v.date().nullable(),
 })
 const columns = `s.id, s.user_name::text AS "userName", s.display_name AS "displayName", s.external_id AS "externalId",
   (m.status = 'active' AND r.archived_at IS NULL) AS active, s.created_at AS "createdAt", s.updated_at AS "updatedAt"`
 const membership = `FROM core.scim_users s JOIN core.memberships m ON m.tenant_id = s.tenant_id AND m.user_id = s.user_id
   JOIN core.roles r ON r.tenant_id = m.tenant_id AND r.id = m.role_id`
 const selectManaged = `SELECT ${columns}, s.user_id AS "userId", m.id AS "membershipId", m.status, m.role_id AS "roleId",
-  r.key, r.is_system AS "isSystem", s.directory_manages_role AS "directoryManagesRole",
+  r.key, r.is_system AS "isSystem", r.permissions, s.directory_manages_role AS "directoryManagesRole",
   (r.archived_at IS NOT NULL) AS "roleArchived", s.deleted_at AS "deletedAt" ${membership}`
 
 type Scope = v.infer<typeof scopeSchema>
@@ -80,10 +81,13 @@ async function changeAccess(tx: SqlExecutor, tenantId: string, row: v.infer<type
     throw new WfError('auth.forbidden', 'The directory account is unavailable')
   }
   if (active && !row.active) {
+    if (row.status === 'invited') throw new WfError('conflict.scim_membership', 'The organization membership has a pending invitation')
     await requireVerifiedDomain(tx, tenantId, row.userName)
     await requireMemberCapacity(tx, tenantId, 'reserved', row.membershipId)
-    const roleId = row.directoryManagesRole || row.roleArchived ? await scimViewerRole(tx, tenantId) : row.roleId
-    await tx.query(`UPDATE core.memberships SET status = 'active', role_id = $3
+    const restrictedReactivation = row.status === 'removed' && !scimRoleMayBeAssigned(row.key, row.permissions)
+    const roleId = row.directoryManagesRole || row.roleArchived || restrictedReactivation ? await scimViewerRole(tx, tenantId) : row.roleId
+    await tx.query(`UPDATE core.memberships SET status = 'active', role_id = $3,
+      invite_token_hash = NULL, invite_expires_at = NULL, invite_delivery = NULL
       WHERE tenant_id = $1 AND id = $2`, [tenantId, row.membershipId, roleId])
   }
   if (!active) {

@@ -24,7 +24,7 @@ export function publishedFieldAtPath({ pages, nodes }: PublishedSchema, path: Va
     if (node?.kind !== 'repeat') return
     const index = path[depth + 1]
     const parsed = repeatPropsSchema.safeParse(node.props)
-    if (typeof index !== 'number' || !parsed.success || index >= parsed.data.max) return
+    if (typeof index !== 'number' || !Number.isInteger(index) || index < 0 || !parsed.success || index >= parsed.data.max) return
     roots = node.children
   }
 }

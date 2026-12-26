@@ -372,6 +372,9 @@ export function analyzeForm(schema: FormSchema, registry: AnalysisRegistry,
         if (text.success) addText(text.data, [...path, 'props', key], scope)
       }
     }
+    const source = node.kind === 'field' && node.props.optionsSource
+    const dynamic = isRecord(source) && dynamicSource(source)
+    if (dynamic) valueDependencies.push(`${id}.options.source`)
     if (node.kind === 'field' || node.kind === 'repeat' || node.logic?.value !== undefined) {
       addNode('value', ['logic', 'value'], field, node.logic?.value, valueDependencies)
     }
@@ -396,7 +399,6 @@ export function analyzeForm(schema: FormSchema, registry: AnalysisRegistry,
         'boolean', node.props.optionsFilter)
       optionsDependencies.push(`${id}.options.filter`)
     }
-    const source = node.props.optionsSource
     if (isRecord(source) && source.kind === 'dataset' && typeof source.filter === 'string') {
       add(`${id}.options.source.filter`, [...path, 'props', 'optionsSource', 'filter'],
         new Map([...context, ['row', { type: 'record' }]]), 'boolean', source.filter)
@@ -409,10 +411,9 @@ export function analyzeForm(schema: FormSchema, registry: AnalysisRegistry,
         sourceDependencies.push(`${id}.options.source.${name}`)
       }
     }
-    if (isRecord(source) && dynamicSource(source)) {
+    if (dynamic) {
       addNode('options.source', ['props', 'optionsSource'], { kind: 'list', item: 'record' }, undefined, sourceDependencies)
       optionsDependencies.push(`${id}.options.source`)
-      valueDependencies.push(`${id}.options.source`)
     }
     if (Array.isArray(node.props.options) || isRecord(source) || optionsDependencies.length > 0) {
       addNode('options', ['props', 'options'], { kind: 'list', item: 'record' }, undefined, optionsDependencies)

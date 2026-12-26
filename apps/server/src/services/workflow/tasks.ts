@@ -32,6 +32,7 @@ const taskForm = v.object({ requireComment: v.enum(['never', 'onReject', 'always
 export const taskSettings = v.object({
   allowDelegate: v.boolean().exactOptional(), allowBulk: v.boolean().exactOptional(),
   summaryKeys: workflowActionSummaryKeysSchema.exactOptional(), title: v.record(v.string()), allowedDecisions: v.array(v.string()), form: taskForm.exactOptional(),
+  sla: v.object({ onTimeout: v.enum(['outcome', 'none']) }).exactOptional(),
 })
 
 export function canApproveInBatch(kind: string, spec: v.infer<typeof taskSettings>): boolean {
@@ -67,7 +68,7 @@ const eligibleTasks = `
   JOIN core.workspaces w ON w.tenant_id = f.tenant_id AND w.id = f.workspace_id AND w.archived_at IS NULL
   WHERE task.tenant_id = $1 AND ($3::text[] IS NULL OR w.id = ANY($3)) AND ($4::text IS NULL OR response.id = $4)
     AND (($5 = 'open' AND task.status = 'open' AND r.status IN ('running','waiting')
-      AND (task.due_at IS NULL OR task.due_at > now())
+      AND (task.due_at IS NULL OR task.due_at > now() OR task.spec->'sla'->>'onTimeout' = 'none')
       AND NOT EXISTS (
         SELECT 1 FROM core.workflow_run_inputs complete WHERE complete.tenant_id = task.tenant_id
           AND complete.run_id = task.run_id AND complete.input_key IN ('task:' || task.token_id, 'cancel')

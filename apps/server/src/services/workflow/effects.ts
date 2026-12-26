@@ -27,7 +27,7 @@ async function createTasks(tx: OutboxTransaction, scope: EffectScope,
     for (const entry of assignments) {
       const taskId = newId('wft')
       const dueAt = entry.dueAt ?? task.dueAt
-      if (dueAt) deadlines.add(dueAt)
+      if (dueAt && task.sla?.onTimeout !== 'none') deadlines.add(dueAt)
       const action = entry.type === 'email' && task.kind === 'approval' ? issueAction?.(taskId, dueAt) : undefined
       await tx.query(`
         INSERT INTO core.workflow_tasks (id, tenant_id, run_id, token_id, step_id, kind, assignee_type, assignee_id, spec, due_at, action_token_hash, action_token_expires_at)

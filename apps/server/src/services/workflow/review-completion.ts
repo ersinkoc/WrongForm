@@ -1,6 +1,6 @@
 import { v } from '@oxog/vld'
 import { WfError } from '@wrongform/kernel'
-import type { OutboxTransaction } from '@wrongform/kernel'
+import type { OutboxTransaction, SqlExecutor } from '@wrongform/kernel'
 import type { StepResult } from '@wrongform/workflow-engine'
 import { acceptWorkflowInput } from './dispatch.js'
 import { readWorkflowResponse } from './environment.js'
@@ -35,20 +35,20 @@ export async function lockWorkflowReview(tx: OutboxTransaction, tenantId: string
 type LockedReview = NonNullable<Awaited<ReturnType<typeof lockWorkflowReview>>>
 
 export async function completeWorkflowReview(tx: OutboxTransaction, review: LockedReview, submissionId: string, actorId: string, now: Date,
-  signal: AbortSignal, invoke: (input: InvokeWorkflowStep) => Promise<StepResult | undefined>): Promise<void> {
+  signal: AbortSignal, invoke: (input: InvokeWorkflowStep) => Promise<StepResult | undefined>, authority: SqlExecutor = tx): Promise<void> {
   const { runScope, taskId, token, step, state } = review
-  const response = await readWorkflowResponse(tx, runScope.tenantId, submissionId)
+  const response = await readWorkflowResponse(tx, runScope.tenantId, submissionId, false, authority)
   if (!response) return unavailable()
   const [updated] = await tx.query(`
     UPDATE core.workflow_tasks SET status = 'completed', decision = 'resubmitted', completed_by = $4, completed_at = $5
     WHERE tenant_id = $1 AND run_id = $2 AND id = $3 AND kind = 'review' AND status = 'open'
-      AND (due_at IS NULL OR due_at > statement_timestamp())
+      AND (due_at IS NULL OR due_at > statement_timestamp() OR spec->'sla'->>'onTimeout' = 'none')
     RETURNING id, run_id AS "runId", step_id AS "stepId", status, decision, comment, completed_by AS "completedBy", completed_at AS "completedAt"
   `, [runScope.tenantId, runScope.runId, taskId, actorId, now])
   if (!updated) return unavailable()
   const task = workflowTaskRecord(updated)
   const occurredAt = now.toISOString()
-  const result = await invoke({ tx, response, token, step, state, signal, work: { ...runScope, kind: 'task', occurredAt, task, all: [task] } })
+  const result = await invoke({ tx, ...(authority !== tx && { authority }), response, token, step, state, signal, work: { ...runScope, kind: 'task', occurredAt, task, all: [task] } })
   if (!result) return unavailable()
   const accepted = await acceptWorkflowInput(tx, runScope, 'task:' + token.id, {
     occurredAt, input: { kind: 'stepResult', tokenId: token.id, result, actor: { kind: 'respondent', id: actorId } },

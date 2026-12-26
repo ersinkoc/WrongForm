@@ -39,7 +39,8 @@ export async function workflowTaskDueAt(tx: SqlExecutor, tenantId: string, task:
 export async function expireWorkflowTasks(tx: OutboxTransaction, scope: RunScope, tokenId: string, at: string): Promise<boolean> {
   const expired = await tx.query(`
     UPDATE core.workflow_tasks SET status = 'expired'
-    WHERE tenant_id = $1 AND run_id = $2 AND token_id = $3 AND status = 'open' AND due_at <= $4::timestamptz
+    WHERE tenant_id = $1 AND run_id = $2 AND token_id = $3 AND status = 'open'
+      AND due_at <= $4::timestamptz AND COALESCE(spec->'sla'->>'onTimeout', 'outcome') <> 'none'
     RETURNING id, due_at AS "dueAt"
   `, [scope.tenantId, scope.runId, tokenId, at])
   const row = v.strictObject({ id: v.string(), dueAt: v.date() })

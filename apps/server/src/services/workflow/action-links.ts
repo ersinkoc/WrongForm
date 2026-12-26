@@ -75,7 +75,7 @@ async function resolveOwner(tx: SqlExecutor, tenantId: string, digest: string): 
 export async function loadAction(tx: SqlExecutor, { tenantId, runId, taskId, digest }: ActionOwner, lock: boolean, authority = tx, authorization: string | null = null) {
   const [stored] = await tx.query(`
     SELECT task.token_id AS "tokenId", task.step_id AS "stepId", s.id AS "submissionId", s.number::text AS number,
-      least(task.action_token_expires_at, task.due_at,
+      least(task.action_token_expires_at, CASE WHEN task.spec->'sla'->>'onTimeout' = 'none' THEN NULL ELSE task.due_at END,
         CASE WHEN $5::text IS NOT NULL THEN task.action_authorization_expires_at END) AS "expiresAt",
       task.spec, f.title AS "formTitle", f.workspace_id AS "workspaceId", task.assignee_id AS recipient
     FROM core.workflow_tasks task
@@ -88,7 +88,7 @@ export async function loadAction(tx: SqlExecutor, { tenantId, runId, taskId, dig
     WHERE task.tenant_id = $1 AND task.run_id = $2 AND task.id = $3 AND task.action_token_hash = $4
       AND task.kind = 'approval' AND task.assignee_type = 'email' AND task.status = 'open'
       AND task.action_token_expires_at > clock_timestamp()
-      AND (task.due_at IS NULL OR task.due_at > clock_timestamp())
+      AND (task.due_at IS NULL OR task.due_at > clock_timestamp() OR task.spec->'sla'->>'onTimeout' = 'none')
       AND ($5::text IS NULL OR (task.action_authorization_digest = $5 AND task.action_authorization_expires_at > clock_timestamp()))
       AND NOT EXISTS (
         SELECT 1 FROM core.workflow_run_inputs i WHERE i.tenant_id = r.tenant_id AND i.run_id = r.id
@@ -179,7 +179,7 @@ export function createWorkflowActionRoutes(database: Pick<DatabasePools, 'withTe
         || (action.requireComment === 'onReject' && decision === 'rejected')) && !comment)) {
         throw new WfError('validation.workflow_task_decision', 'Choose an allowed decision and provide the required comment')
       }
-      const response = await readWorkflowResponse(tx, tenantId, action.submissionId)
+      const response = await readWorkflowResponse(tx, tenantId, action.submissionId, false, authority)
       if (!response) throw unavailable()
       const fields = `id, run_id AS "runId", step_id AS "stepId", status, decision, comment, completed_by AS "completedBy", completed_at AS "completedAt"`
       const [updated] = await tx.query(`
@@ -187,7 +187,7 @@ export function createWorkflowActionRoutes(database: Pick<DatabasePools, 'withTe
           completed_at = statement_timestamp(), action_authorization_nonce = NULL,
           action_authorization_digest = NULL, action_authorization_expires_at = NULL
         WHERE tenant_id = $1 AND run_id = $2 AND id = $3 AND status = 'open' AND action_token_expires_at > clock_timestamp()
-          AND (due_at IS NULL OR due_at > clock_timestamp())
+          AND (due_at IS NULL OR due_at > clock_timestamp() OR spec->'sla'->>'onTimeout' = 'none')
           AND action_authorization_digest = $6 AND action_authorization_expires_at > clock_timestamp()
         RETURNING ${fields}
       `, [tenantId, runId, taskId, decision, comment || null, placement.authorization])
@@ -197,7 +197,7 @@ export function createWorkflowActionRoutes(database: Pick<DatabasePools, 'withTe
       `, [tenantId, runId, token.id])
       const task = workflowTaskRecord(updated)
       const occurredAt = task.completedAt ?? now.toISOString()
-      const result = await invoke({ tx, response, token, step, state: run.state, signal: request.signal, work: {
+      const result = await invoke({ tx, ...(authority !== tx && { authority }), response, token, step, state: run.state, signal: request.signal, work: {
         ...scope, kind: 'task', occurredAt, task, all: all.map(workflowTaskRecord),
       } })
       if (result && !await acceptWorkflowInput(tx, scope, 'task:' + token.id, {

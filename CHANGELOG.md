@@ -24,6 +24,14 @@ This file lists the changes that matter to people who run, use or extend WrongFo
 - Receipt emails to respondents no longer include fields that the form hides from them. Version 1.0.0 can include these values.
 - Compose services start again after a crash or a Docker restart.
 - The form page no longer requests two of its scripts twice.
+- Workflow tasks set to do nothing at their deadline stay open. A failed reminder or escalation no longer fails the step.
+- Only the respondent can complete a request for changes. Members can no longer decide or reassign it.
+- A directory (SCIM) can no longer activate a member whose invitation is pending. A removed owner or administrator returns as a viewer.
+- Changes to an enabled OIDC or SAML provider check its role mapping again.
+- Previews of encrypted files and files that are not images are refused before a link is created.
+- Editing a matrix keeps the answers in hidden rows and columns.
+- Submissions with a value of the wrong type in an optional field are rejected.
+- Very deeply nested answers no longer stall the server.
 
 ### Upgrade notes
 

@@ -237,6 +237,7 @@ Yeni satırların örneklenmesi de değerlendirme bütçesinden düşer. Bu sır
 - **Etkin değer** = node etkin görünür ve etkin `enabled` ise saklanan değer; değilse `null`. İfadeler her zaman etkin değeri görür. Böylece gizlenen bir alan, kendisine bağlı her şeyi de otomatik "boş" yapar.
 - Saklanan değer gizlenince silinmez (kullanıcı koşulu geri alırsa değeri geri gelir); gönderimde atılır.
 - Hesaplanan (`value` ifadeli) alanların saklanan değeri her değerlendirmede ifadeden yazılır; kullanıcı düzenleyemez.
+- Bir düzenleme, alanın o anda göstermediği iç üyeleri her derinlikte korur. Gizli üye kalmayan bir alan temizlenince değeri `null` olur.
 - `default` sadece alan ilk kez örneklendiğinde ve saklanan değer `undefined` iken uygulanır.
 - Alan tipi katkıları düzenleme sırasında normalizasyon sağlayabilir. Hesaplanan veya readonly alanlar `setValue` ile yazılamaz. Dinamik repeat sayısı alt ve üst sınırlar arasında bir tamsayıya indirilir. Daralan satırların verisi taslakta kalır. Etkin hücreler satır geri geldiğinde örneklenir ve bir kez uygulanmış varsayılanlar korunur.
 
@@ -270,6 +271,8 @@ Bir alan şu koşullarda doğrulanır: etkin görünür ∧ etkin enabled ∧ (g
 Doğrulayıcı bir ifade parametresinin tipini bildirirse analiz aynı kapsamda beklenen tipi denetler. Parametrenin çalıştırma anındaki değeri doğrulayıcının Vld şemasına tabidir. Bkz. [ADR 0236](../adr/0236-validation-parameters-from-answers.md).
 
 Sıra: (1) `required` → `isEmpty` ise `core.required` hatası ve diğer kontroller atlanır; (2) boş değilse tipin `valueSchema`'sı (vld); (3) tipin `validate` fonksiyonu; (4) `validations` listesi sırayla (`when` true olanlar); (5) `$remote` sonuçları (`invalid` ise hata, `pending` ise gönderimde bekletir).
+
+Sunucu gönderimi, yukarıdaki sıra geçildikten sonra tipin boş saydığı değerleri de denetler. Örneğin onay kutusuna gelen bir metin boş sayılır, ama başka ifadeler onu dolu okur. Böyle bir değer `valueSchema`'ya uymuyorsa `core.value_invalid` hatası oluşur. `null`, boşluktan oluşan metin ve yapısal tiplerin boş nesne veya listeleri geçerlidir. Bkz. [ADR 1693](../adr/1693-check-wrong-typed-empty-answers-on-the-server.md).
 
 Hata: `{ path: (string|number)[], code: string, message: Text | i18nKey, params?: Record<string, unknown> }`.
 

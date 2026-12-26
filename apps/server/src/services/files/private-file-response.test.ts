@@ -1,7 +1,8 @@
-import { WfError } from '@wrongform/kernel'
+import { newId, WfError } from '@wrongform/kernel'
 import type { StorageDriver } from '@wrongform/kernel'
 import { expect, test, vi } from 'vitest'
 import { createHttpApp } from '../../http/app.js'
+import { createPrivateImagePreview } from './private-image-preview.js'
 import { privateFileResponse } from './private-file-response.js'
 
 const file = { storageKey: 'private-storage-key', name: 'receipt.pdf', mime: 'application/pdf', size: 3, sha256: 'a'.repeat(64) }
@@ -110,4 +111,24 @@ test.each([
   expect(response.headers.get('content-type')).toBe(expected)
   expect(response.headers.get('content-disposition')).toMatch(/^attachment;/u)
   expect(await response.text()).toBe('abc')
+})
+
+test('rejects encrypted or non-image rows before issuing presigned preview links', async () => {
+  const presignGet = vi.fn(async () => 'https://s3.example.test/signed')
+  const preview = createPrivateImagePreview({
+    name: 's3',
+    driver: { put: async () => {}, append: async () => {}, get: async () => new ReadableStream(), head: async () => null, delete: async () => {}, presignGet },
+  }, Buffer.alloc(32, 7), 'https://forms.example.test')
+  const scope = { tenantId: newId('tnt'), fileId: newId('fil') }
+  const row = {
+    adapter: 's3', storageKey: `t/${scope.tenantId}/2026/12/${scope.fileId}`, name: 'photo.png',
+    mime: 'image/png', size: 12, sha256: 'a'.repeat(64), protectedContent: true,
+  }
+  const authority = { query: async () => [] }
+  const now = new Date('2026-12-25T00:00:00Z')
+  expect(() => preview.select(new Request('https://forms.example.test/media'), authority, row, scope, now))
+    .toThrow(expect.objectContaining({ code: 'file.not_found' }))
+  expect(() => preview.select(new Request('https://forms.example.test/media'), authority, { ...row, protectedContent: false, mime: 'text/html' }, scope, now))
+    .toThrow(expect.objectContaining({ code: 'file.not_found' }))
+  expect(presignGet).not.toHaveBeenCalled()
 })

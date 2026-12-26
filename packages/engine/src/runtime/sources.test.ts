@@ -193,3 +193,22 @@ test('labels resolve dynamically indexed fields and actual rows in lazy list cal
   expect(engine.interpolate({ en: '{{ label(rows[index].choice) }} {{ map(rows, label($item.choice)) }}' }))
     .toBe('Beta ["Alpha","Beta"]')
 })
+
+test('clears forged dynamic option values inside a dynamic-count repeat', () => {
+  const input = sourceInput([
+    { ...field('nd_01', 'count'), type: 'test/number' },
+    { id: 'nd_02', kind: 'repeat', key: 'rows', type: 'test/repeat', typeVersion: 1,
+      props: { count: 'count' }, layout: { span: 12 }, children: ['nd_03'] },
+    field('nd_03', 'city', { optionsSource: { kind: 'dataSource', id: 'test/cities', params: {} } }),
+  ], { initialValues: { count: 2, rows: [{ city: 'forged' }, { city: 'tll' }] } })
+  expect(input.analysis.cells.get('nd_03.value')?.dependencies).toEqual(expect.arrayContaining(['nd_03.options.source', 'nd_02.count']))
+  expect(input.analysis.order.indexOf('nd_03.options.source')).toBeLessThan(input.analysis.order.indexOf('nd_03.value'))
+  const engine = createFormEngine(input)
+  const first = engine.getOptionsRequest(['rows', 0, 'city'])
+  const second = engine.getOptionsRequest(['rows', 1, 'city'])
+  if (!first || first.kind !== 'dataSource' || !second || second.kind !== 'dataSource') throw new Error('Missing provider request')
+  const options = [{ value: 'tll', label: { en: 'Tallinn' } }]
+  expect(engine.setOptions(['rows', 0, 'city'], { ...first, options }).clearedOptions).toEqual([['rows', 0, 'city']])
+  expect(engine.setOptions(['rows', 1, 'city'], { ...second, options }).clearedOptions).toBeUndefined()
+  expect(engine.collectSubmission().data?.rows).toEqual([{ city: null }, { city: 'tll' }])
+})

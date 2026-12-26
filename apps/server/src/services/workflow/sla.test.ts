@@ -1,6 +1,7 @@
 import type { OutboxTransaction, SqlExecutor } from '@wrongform/kernel'
 import type { TaskSpec } from '@wrongform/workflow-engine'
 import { expect, test, vi } from 'vitest'
+import { persistWorkflowEffects } from './effects.js'
 import { expireWorkflowTasks, remindWorkflowTask, workflowReminderTask, workflowReminderTimers, workflowTaskDueAt } from './sla.js'
 
 const startedAt = '2026-03-20T15:00:00Z'
@@ -49,4 +50,25 @@ test('orders and deduplicates all reminder instants and issues an event for an e
   expect(tx.emit).toHaveBeenCalledExactlyOnceWith('workflow.task.reminded',
     { runId: 'run', stepId: 'st_approval', dueAt: new Date(startedAt).toISOString() }, { subject: { type: 'workflow_task', id: 'task' } })
   expect(tx.query.mock.calls[0]?.[1]).toEqual(['tenant', 'run', 'tok_1', 'task', at])
+})
+
+test('does not schedule deadline timers or expire tasks when sla.onTimeout is none', async () => {
+  const emitted: Array<{ name: string; payload: unknown }> = []
+  const tx = {
+    query: vi.fn<OutboxTransaction['query']>().mockResolvedValue([]),
+    emit: vi.fn<OutboxTransaction['emit']>(async (name, payload) => {
+      emitted.push({ name, payload })
+      return undefined as never
+    }),
+  }
+  await persistWorkflowEffects(
+    tx,
+    { tenantId: 'tenant', runId: 'run', workflowId: 'wf', submissionId: 'sub' },
+    [{ kind: 'createTasks', tokenId: 'tok_1', tasks: [{ ...task, sla: { dueIn: 'PT2H', onTimeout: 'none' } }] }],
+    () => [{ type: 'user', id: 'usr_1', stepId: 'st_1', dueAt: startedAt }],
+  )
+  expect(emitted.filter(event => (event.payload as { name?: string }).name === 'core.workflow.task_deadline')).toEqual([])
+  tx.query.mockClear()
+  await expireWorkflowTasks(tx, { tenantId: 'tenant', runId: 'run' }, 'tok_1', startedAt)
+  expect(tx.query.mock.calls[0]?.[0]).toMatch(/COALESCE\(spec->'sla'->>'onTimeout',\s*'outcome'\)\s*<>\s*'none'/u)
 })
