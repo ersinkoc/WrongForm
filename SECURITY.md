@@ -10,7 +10,7 @@ Test only against an installation you operate or have permission to test.
 
 ## Supported versions
 
-WrongForm has no published release yet. Security fixes are made on the `main` branch.
+The latest published release is supported. Security fixes are made on the `main` branch and ship with the next release. [Changelog](CHANGELOG.md)
 
 ## Security documentation
 
