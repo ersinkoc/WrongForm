@@ -27,6 +27,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('authorizes and records
       const paymentStore = createPaymentIntentStore(new SecretKeyRing(1, [{ version: 1, key: masterKey }]))
       const binding = 'refund-account-fixture'
       let currentBinding = binding
+      let servesEarlierRelease = false
       const paymentScope = { tenantId, sessionId: newId('rs'), formId, formVersionId: versionId,
         providerBinding: createHash('sha256').update(JSON.stringify([tenantId, provider, version, binding])).digest('hex') }
       const quote = { fieldId: 'nd_01', fieldPath: ['fee'], provider, amountMinor: 1200, currency: 'EUR', mode: 'capture', description: 'Fee' } as const
@@ -86,7 +87,8 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('authorizes and records
       try {
         const sessions = createIdentitySessions(database, { masterKey })
         const { resolvePermissions } = kernel.authorization ?? expect.unreachable('Expected authorization')
-        const refundKernel = { ...kernel, configurations: { forTenant: async () => ({}) }, isCurrentPlugin: (id: string) => id === plugin }
+        const refundKernel = { ...kernel, configurations: { forTenant: async () => ({}) }, isCurrentPlugin: (id: string) => id === plugin,
+          runsPublishedPlugin: (id: string, published: string) => servesEarlierRelease && id === plugin && published === version }
         const app = createHttpApp({
           version: '1.0.0', readiness: { postgres: () => true, migrations: () => true, criticalPlugins: () => true },
           security: { requests: kernel.requests, authenticate: createSessionAuthenticator({ sessions, resolvePermissions }) },
@@ -140,6 +142,11 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('authorizes and records
         expect((await refresh(refundId)).status).toBe(503)
         expect(providerReads).toEqual([])
         currentBinding = binding
+        // The built-in provider was updated after the form was published.
+        await pool.query("UPDATE core.plugin_installations SET version = '1.1.0' WHERE plugin_id = $1", [plugin])
+        expect((await refresh(refundId)).status).toBe(503)
+        expect(providerReads).toEqual([])
+        servesEarlierRelease = true
         expect(await (await refresh(refundId)).json()).toEqual({ refundId, amountMinor: 500, currency: 'EUR', status: 'succeeded' })
         expect(await (await refresh(refundId)).json()).toEqual({ refundId, amountMinor: 500, currency: 'EUR', status: 'succeeded' })
         expect(providerCalls).toHaveLength(1)

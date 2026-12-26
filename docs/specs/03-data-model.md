@@ -876,7 +876,7 @@ Birincilde dosya anahtar referansı anahtar kaydıyla aynı işlemde güncelleni
 
 `wrongform encryption inspect --database-url-file <dosya> --tenant <id>` bir kuruluşun yanıt değerlerini özgün yayın şemasına göre en fazla 200 kayıtlık grupta inceler. Rapor mühür bekleyen açık hassas yanıtı ve mührü olduğu hâlde açık hassas değer taşıyan yanıtı ayrı sayar. Değerleri ya da dosya adlarını yazmaz. `next` ile sonraki grup okunur. Bkz. [ADR 0882](../adr/0882-response-encryption-inspection.md).
 
-Atanmış yanıtta saklama çalışması güncel yayın, açık hukukî kilit ve kaldığı dosya işaretçisini içerik hedefinden alır. Kuruluş tabanı, etkin atama ve tamamlanma denetimi birincilden çözülür. Bkz. [ADR 1085](../adr/1085-enforce-retention-on-assigned-databases.md).
+Atanmış yanıtta saklama çalışması güncel yayın, açık hukukî kilit ve kaldığı dosya işaretçisini içerik hedefinden alır. Kuruluş tabanı, etkin atama ve tamamlanma denetimi birincilden çözülür. Silme veya anonimleştirme kararı oturum, form ve yanıt satırlarını `FOR UPDATE` ile kilitler. Bkz. [ADR 1085](../adr/1085-enforce-retention-on-assigned-databases.md).
 
 ## 11. Temel indeksler
 

@@ -9,17 +9,18 @@ import { canonicalJsonHash } from '../canonical-json.js'
 import { allowedFormWorkspaces, requireFormWorkspace, withFormScope } from '../forms/form-access.js'
 import type { FormScope } from '../forms/form-access.js'
 import { effectivePluginInstallations } from '../plugins/effective-installations.js'
-import { runPublishedContribution } from '../respondent/published-contributions.js'
+import { runPublishedContribution, servesPublication } from '../respondent/published-contributions.js'
 import { paymentCreateIdempotency, paymentProviderBinding } from './provider-account.js'
 import { completeRefund, providerRefund, readRefund, readRefundById, refundKeySchema, refundReceipt, reserveRefund, toRefundReceipt } from './refund-store.js'
 import type { RefundBalance, RefundScope } from './refund-store.js'
 
 const payment = paymentQuoteAmountSchema.extend({
   id: v.string(), provider: v.string(), providerIntentId: v.string(), binding: v.string(), workspaceId: v.string(),
+  pluginLock: v.record(v.string()).nullable(),
 })
 const balance = paymentQuoteAmountSchema.extend({ refundedMinor: v.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER) })
 const input = v.strictObject({ amountMinor: paymentQuoteAmountSchema.shape.amountMinor.nullable() })
-type RefundKernel = Pick<WrongformKernel, 'events' | 'isCurrentPlugin' | 'registries' | 'requests'> & {
+type RefundKernel = Pick<WrongformKernel, 'events' | 'isCurrentPlugin' | 'runsPublishedPlugin' | 'registries' | 'requests'> & {
   readonly configurations: Pick<WrongformKernel['configurations'], 'forTenant'>
 }
 type RefundContent = Pick<TenantContentRouter, 'write'>
@@ -32,8 +33,9 @@ async function loadRefundPayment(tx: SqlExecutor, scope: FormScope, authority: S
   const workspaces = allowedFormWorkspaces(scope, 'submissions:read')
   const [row] = await tx.query(`
     SELECT p.id, p.provider, p.provider_intent_id AS "providerIntentId", p.provider_binding AS binding,
-      p.amount_minor::float8 AS "amountMinor", p.currency, f.workspace_id AS "workspaceId"
+      p.amount_minor::float8 AS "amountMinor", p.currency, f.workspace_id AS "workspaceId", v.plugin_lock AS "pluginLock"
     FROM core.payment_intents p
+    LEFT JOIN core.form_versions v ON v.tenant_id = p.tenant_id AND v.form_id = p.form_id AND v.id = p.form_version_id
     JOIN core.submissions s ON s.tenant_id = p.tenant_id AND s.id = p.consumed_by AND s.form_id = p.form_id AND s.deleted_at IS NULL
     JOIN core.forms f ON f.tenant_id = s.tenant_id AND f.id = s.form_id AND f.deleted_at IS NULL
     JOIN core.workspaces w ON w.tenant_id = f.tenant_id AND w.id = f.workspace_id AND w.archived_at IS NULL
@@ -67,7 +69,12 @@ async function openRefunds(kernel: RefundKernel, request: Request, tenantId: str
   const run = providerRunner(request.signal)
   const account = await run(async signal => provider.checkoutAccount(
     provider.configSchema.parse(await kernel.configurations.forTenant(provider.pluginId, tenantId)), signal))
-  if (!account.refunds || paymentProviderBinding(tenantId, current.provider, selected.version, account.binding) !== current.binding) {
+  const lockedVersion = current.pluginLock?.[provider.pluginId]
+  const expected = paymentProviderBinding(tenantId, current.provider, selected.version, account.binding)
+  const compatible = lockedVersion !== undefined && servesPublication(kernel, selected, lockedVersion)
+    ? paymentProviderBinding(tenantId, current.provider, lockedVersion, account.binding)
+    : undefined
+  if (!account.refunds || (current.binding !== expected && current.binding !== compatible)) {
     return providerUnavailable()
   }
   return { run, refunds: account.refunds }

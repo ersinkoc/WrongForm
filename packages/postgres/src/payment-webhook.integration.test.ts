@@ -25,13 +25,14 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('records matching signe
       await pool.query('INSERT INTO core.tenant_plugins (tenant_id,plugin_id,enabled) VALUES ($1,$3,true),($2,$3,true)',
         [tenantId, otherTenant, providerId])
       const database = identityDatabase(pool, ['plugins'])
+      let servesEarlierRelease = false
       const kernel = await createWrongformKernel({ directory: process.cwd(), database, plugins: [], hookLogger: { warn() {}, error() {} } })
       const store = createPaymentIntentStore(new SecretKeyRing(1, [{ version: 1, key: new Uint8Array(32).fill(13) }]))
       const quote = { fieldId: 'nd_01', fieldPath: ['fee'], provider, amountMinor: 1250, currency: 'EUR', mode: 'capture',
         description: 'Application fee' } as const
-      async function seed(owner: string, providerIntentId: string) {
+      async function seed(owner: string, providerIntentId: string, publication = { formId: newId('frm'), formVersionId: newId('fv') }) {
         const scope = {
-          tenantId: owner, sessionId: newId('rs'), formId: newId('frm'), formVersionId: newId('fv'),
+          tenantId: owner, sessionId: newId('rs'), ...publication,
           providerBinding: createHash('sha256').update(JSON.stringify([owner, provider, version, binding])).digest('hex'),
         }
         return database.withTenant(owner, async tx => {
@@ -71,6 +72,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('records matching signe
           rateLimiter: createRateLimiter(database, { secret: new Uint8Array(32).fill(15) }),
           routes: [createPaymentWebhookRoute({ database, kernel: {
             ...kernel, configurations: { forTenant: async () => ({}) }, isCurrentPlugin: id => id === providerId,
+            runsPublishedPlugin: (id, published) => servesEarlierRelease && id === providerId && published === version,
           } })],
         })
         const notice = { deliveryId: 'evt_first', paymentId, providerIntentId: 'checkout-first', status: 'captured',
@@ -116,6 +118,22 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('records matching signe
         expect((await send(failed)).status).toBe(204)
         expect(await pool.query("SELECT payload->'data' AS data FROM core.outbox WHERE tenant_id = $1 AND type = 'payment-fixture.payment.failed'", [tenantId]))
           .toEqual([{ data: { paymentId: failedPayment, submissionId: null, amountMinor: 1250, currency: 'EUR' } }])
+        const workspaceId = newId('ws')
+        const publication = { formId: newId('frm'), formVersionId: newId('fv') }
+        await pool.query("INSERT INTO core.workspaces (id,tenant_id,name) VALUES ($1,$2,'Payments')", [workspaceId, tenantId])
+        await pool.query(`INSERT INTO core.forms (id,tenant_id,workspace_id,title,slug,status,draft_schema,created_by)
+          VALUES ($1,$2,$3,'Payments','payments','draft','{}','fixture')`, [publication.formId, tenantId, workspaceId])
+        await pool.query(`INSERT INTO core.form_versions (id,tenant_id,form_id,version,schema,schema_hash,plugin_lock,draft_rev,published_by)
+          VALUES ($1,$2,$3,1,'{}','fixture',$4,0,'fixture')`, [publication.formVersionId, tenantId, publication.formId, { [providerId]: version }])
+        const earlier = await seed(tenantId, 'checkout-earlier', publication)
+        await pool.query("UPDATE core.plugin_installations SET version = '1.1.0' WHERE plugin_id = $1", [providerId])
+        const earlierNotice = { ...notice, paymentId: earlier, providerIntentId: 'checkout-earlier', deliveryId: 'evt_earlier' }
+        const recorded = () => pool.query('SELECT delivery_id FROM core.payment_provider_events WHERE payment_id = $1', [earlier])
+        expect((await send(earlierNotice)).status).toBe(204)
+        expect(await recorded()).toEqual([])
+        servesEarlierRelease = true
+        expect((await send(earlierNotice)).status).toBe(204)
+        expect(await recorded()).toEqual([{ delivery_id: 'evt_earlier' }])
         await pool.query('UPDATE core.tenant_plugins SET enabled = false WHERE tenant_id = $1 AND plugin_id = $2', [tenantId, providerId])
         expect((await send(notice)).status).toBe(401)
       } finally { await kernel.stop() }

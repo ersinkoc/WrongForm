@@ -184,7 +184,27 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('confirms, anonymizes, 
       expect((await approve(previousTag)).status).toBe(409)
       expect(await pool.query('SELECT submission_id FROM core.gdpr_erase_targets WHERE tenant_id = $1', [tenantId])).toEqual([])
       const currentTag = await preview(2)
-      const job = createPrivacyErasureJob({ database, kernel, storage })
+      // Another connection must wait for the removal decision before it can record a hold.
+      const expectHoldToWait = async (form: string, response: string) => {
+        for (const [type, subject] of [['form', form], ['submission', response]] as const) {
+          await expect(pool.transaction(async tx => {
+            await tx.query("SET LOCAL lock_timeout = '250ms'")
+            await tx.query(`INSERT INTO core.legal_holds (id,tenant_id,subject_type,subject_id,created_by,reason)
+              VALUES ($1,$2,$3,$4,$5,'Late case review')`, [newId('lhd'), tenantId, type, subject, holdActor])
+          })).rejects.toMatchObject({ code: '55P03' })
+        }
+        lateHolds += 1
+      }
+      let lateHolds = 0
+      let probeHolds = false
+      const job = createPrivacyErasureJob({ database, storage, kernel: { events: Object.assign(Object.create(kernel.events), {
+        outbox: Object.assign(Object.create(outbox), {
+          transaction: ((origin, run) => outbox.transaction(origin, tx => run({ ...tx, async query(statement, parameters) {
+            if (probeHolds && !lateHolds && statement.includes('FROM core.gdpr_erase_targets e JOIN')) await expectHoldToWait(formId, selected)
+            return tx.query(statement, parameters)
+          } }))) satisfies typeof outbox.transaction,
+        }),
+      }) } })
       async function currentJob() {
         const [row] = await pool.query('SELECT erase_event_id FROM core.gdpr_requests WHERE tenant_id = $1 AND id = $2', [tenantId, id])
         return { tenantId, requestId: id, eventId: row?.erase_event_id }
@@ -229,7 +249,9 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('confirms, anonymizes, 
       } finally { await placeTenant('shared') }
       expect(await database.withTenant(newId('tnt'), tx => tx.query('SELECT core.apply_privacy_erasure($1,$2,$3) AS applied',
         [tenantId, id, typeof active.eventId === 'string' ? active.eventId : expect.unreachable('Expected the erasure event')]))).toEqual([{ applied: false }])
+      probeHolds = true
       await expect(job.handle(active, signal)).rejects.toThrow('Temporary object store failure')
+      expect(lateHolds).toBe(1)
       expect(await pool.query('SELECT submission_id FROM core.submission_insights WHERE tenant_id = $1', [tenantId]))
         .toEqual([{ submission_id: retained }])
       expect(await local.head(removedFirst.storageKey)).toBeNull()
@@ -413,6 +435,13 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('anonymizes only the au
         expect(await values(target, selected)).toEqual([{ values: { contact: null } }])
         expect(await local.head(storageKey)).not.toBeNull()
         expect(await secrets.get(address)).toBeNull()
+        // A suspended organization can still see that its request stopped.
+        for (const pool of [source, target]) await pool.query("UPDATE core.tenants SET status = 'suspended' WHERE id = $1", [tenantId])
+        await job.markExhausted({ tenantId, requestId, eventId })
+        expect(await target.query('SELECT status FROM core.gdpr_requests WHERE tenant_id = $1 AND id = $2', [tenantId, requestId]))
+          .toEqual([{ status: 'failed' }])
+        for (const pool of [source, target]) await pool.query("UPDATE core.tenants SET status = 'active' WHERE id = $1", [tenantId])
+        await target.query("UPDATE core.gdpr_requests SET status = 'processing', completed_at = NULL WHERE tenant_id = $1 AND id = $2", [tenantId, requestId])
         await handle()
         await handle()
         expect(remove).toHaveBeenCalledTimes(2)

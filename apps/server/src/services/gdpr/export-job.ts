@@ -90,25 +90,30 @@ export function createPrivacyExportJob({ database, kernel, masterKey, secrets, s
             signal.throwIfAborted()
             await requireStorageCapacity(tx, authority, tenantId, archive.size)
             const result = await storePrivacyArchive(storage, storageKey, archive, signal)
-            const completedAt = new Date()
-            const expiresAt = new Date(completedAt.getTime() + expiryMs)
-            await tx.query(`INSERT INTO core.files (id,tenant_id,adapter,storage_key,name,mime,size,sha256,status,owner_type,owner_id,created_at,expires_at)
-              VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'clean','gdpr',$9,$10,$11)`,
-            [fileId, tenantId, storage.name, storageKey, `privacy-${requestId}.zip`, result.mime, result.size, result.sha256, requestId, completedAt, expiresAt])
-            await tx.query(`UPDATE core.gdpr_requests SET status = 'completed', result_file_id = $3, attempt_id = NULL, completed_at = $4, protected_workspaces = $5::text[]
-              WHERE tenant_id = $1 AND id = $2`, [tenantId, requestId, fileId, completedAt, archive.protectedWorkspaces])
-            await outbox.bind(tx, system).emit('gdpr.request.completed', { kind: 'export' }, { subject: { type: 'gdpr_request', id: requestId } })
-            signal.throwIfAborted()
+            try {
+              const completedAt = new Date()
+              const expiresAt = new Date(completedAt.getTime() + expiryMs)
+              await tx.query(`INSERT INTO core.files (id,tenant_id,adapter,storage_key,name,mime,size,sha256,status,owner_type,owner_id,created_at,expires_at)
+                VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'clean','gdpr',$9,$10,$11)`,
+              [fileId, tenantId, storage.name, storageKey, `privacy-${requestId}.zip`, result.mime, result.size, result.sha256, requestId, completedAt, expiresAt])
+              await tx.query(`UPDATE core.gdpr_requests SET status = 'completed', result_file_id = $3, attempt_id = NULL, completed_at = $4, protected_workspaces = $5::text[]
+                WHERE tenant_id = $1 AND id = $2`, [tenantId, requestId, fileId, completedAt, archive.protectedWorkspaces])
+              await outbox.bind(tx, system).emit('gdpr.request.completed', { kind: 'export' }, { subject: { type: 'gdpr_request', id: requestId } })
+              signal.throwIfAborted()
+            } catch (error) {
+              await storage.driver.delete(storageKey).catch(() => {})
+              throw error
+            }
           })
         })
       } catch (error) {
         if (signal.aborted || !(error instanceof WfError) || !terminal.has(error.code)) throw error
-        await withTenantJobPlacement(database, assignment, tenantId, tx => fail(tx, job, fileId))
+        await withTenantJobPlacement(database, assignment, tenantId, tx => fail(tx, job, fileId), true)
       }
     },
     markExhausted(input: unknown) {
       const job = privacyExportPayload.parse(input)
-      return withTenantJobPlacement(database, assignment, job.tenantId, tx => fail(tx, job, null))
+      return withTenantJobPlacement(database, assignment, job.tenantId, tx => fail(tx, job, null), true)
     },
   }
 }

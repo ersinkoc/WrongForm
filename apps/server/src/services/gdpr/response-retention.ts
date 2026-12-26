@@ -7,6 +7,7 @@ import { respondentFileIdSchema } from '../files/tus-protocol.js'
 import { uploadIdSchema, uploadStagingKey, uploadStorageFor } from '../files/upload-records.js'
 import type { UploadStorageSelection } from '../files/upload-records.js'
 import { blocksLegalHoldRemoval } from '../legal-hold/removal.js'
+import { lockHoldSubjects } from '../legal-hold/subject-lock.js'
 import type { TenantJobAssignment } from '../tenancy/job-placement.js'
 
 const name = 'core.retention.responses'
@@ -63,12 +64,8 @@ async function hasDocuments(tx: SqlExecutor) {
 }
 
 async function startRun(tx: SqlExecutor, authority: SqlExecutor, { tenantId, id }: Target, cutoff: Date, minimum: string | null) {
-  await tx.query('SELECT core.lock_submissions_for_redaction($1, ARRAY[$2::text])', [tenantId, id])
-  // Read the active publication in a fresh snapshot after any in-flight publication commits.
-  await tx.query(`
-    SELECT f.id FROM core.forms f JOIN core.submissions s ON s.tenant_id = f.tenant_id AND s.form_id = f.id
-    WHERE s.tenant_id = $1 AND s.id = $2 FOR NO KEY UPDATE OF f
-  `, [tenantId, id])
+  // The form lock also gives the next query a fresh snapshot after any in-flight publication commits.
+  await lockHoldSubjects(tx, tenantId, [id])
   const [stored] = await tx.query(`
     SELECT f.id AS "formId", p.id AS "publicationId", rule.action, ${effectiveDays}::float8 AS "afterDays" ${eligible}
     WHERE s.tenant_id = $2 AND s.id = $3 AND ${expired}

@@ -6,6 +6,7 @@ import { respondentFileIdSchema } from '../files/tus-protocol.js'
 import { uploadIdSchema, uploadStagingKey, uploadStorageFor } from '../files/upload-records.js'
 import type { UploadStorageSelection } from '../files/upload-records.js'
 import { hasPrivacyErasureHold, recordPrivacyErasureHold } from '../legal-hold/erasure.js'
+import { lockHoldSubjects } from '../legal-hold/subject-lock.js'
 import type { TenantJobAssignment } from '../tenancy/job-placement.js'
 import { requireTenantJobIdentity } from '../tenancy/job-identity.js'
 import { currentTenantPermissions, requireActiveTenant } from '../tenancy/tenant-management.js'
@@ -94,7 +95,8 @@ export function createPrivacyErasureJob({ database, kernel, storage, assignment 
 
   const transaction = <Result>(job: Job, write: boolean,
     run: (tx: OutboxTransaction, authority: SqlExecutor) => Promise<Result>,
-    afterTargetCommit?: (authority: SqlExecutor, result: Result) => Promise<void>) => {
+    afterTargetCommit?: (authority: SqlExecutor, result: Result) => Promise<void>,
+    activeOnly = true) => {
     const { tenantId, requestId } = job
     const origin = { tenantId, requestId, actor: { kind: 'system' } as const, now: new Date() }
     if (!assignment) return outbox.transaction(origin, async tx => {
@@ -102,13 +104,15 @@ export function createPrivacyErasureJob({ database, kernel, storage, assignment 
     })
     if (tenantId !== assignment.tenantId) return Promise.resolve(undefined)
     const lock = write ? 'NO KEY UPDATE' : 'SHARE'
+    const statusFilter = activeOnly ? " AND status = 'active'" : ''
+    const joinStatus = activeOnly ? " AND t.status = 'active'" : ''
     return primary.withTenant(tenantId, async authority => {
       const [tenant] = await authority.query(`SELECT id FROM core.tenants
-        WHERE id = $1 AND db_target = $2 AND status = 'active' FOR ${lock}`, [tenantId, 'dedicated:' + assignment.reference])
+        WHERE id = $1 AND db_target = $2${statusFilter} FOR ${lock}`, [tenantId, 'dedicated:' + assignment.reference])
       if (!tenant) return
       const result = await database.withPlatform('jobs', async tx => {
         const [owner] = await tx.query(`SELECT owner.tenant_id FROM core.dedicated_database_owner owner
-          JOIN core.tenants t ON t.id = owner.tenant_id AND t.status = 'active'
+          JOIN core.tenants t ON t.id = owner.tenant_id${joinStatus}
           WHERE owner.tenant_id = $1 AND owner.target_ref = $2 FOR SHARE OF owner, t`, [tenantId, assignment.reference])
         if (!owner) return
         await tx.query("SELECT set_config('app.tenant_id', $1, true)", [tenantId])
@@ -120,7 +124,7 @@ export function createPrivacyErasureJob({ database, kernel, storage, assignment 
   }
 
   function failCurrent(job: Job) {
-    return transaction(job, false, tx => fail(tx, job))
+    return transaction(job, false, tx => fail(tx, job), undefined, false)
   }
 
   return {
@@ -134,6 +138,11 @@ export function createPrivacyErasureJob({ database, kernel, storage, assignment 
           const current = await lockedRequest(tx, job)
           if (!current) return false
           await requireAccess(authority, job, current.userId)
+          if (!current.applied) {
+            const targets = await tx.query('SELECT submission_id AS id FROM core.gdpr_erase_targets WHERE tenant_id = $1 AND request_id = $2',
+              [tenantId, requestId])
+            await lockHoldSubjects(tx, tenantId, targets.map(row => String(row.id)))
+          }
           if (await stopForHold(tx, authority, job, current.userId)) return false
           if (current.applied) return true
           signal.throwIfAborted()

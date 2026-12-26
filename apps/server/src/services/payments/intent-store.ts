@@ -129,6 +129,11 @@ export function createPaymentIntentStore(keys: SecretKeyRing) {
             AND claim_until <= statement_timestamp() AND created_at > statement_timestamp() - interval '15 minutes'
           RETURNING id`, [...parameters, state.id, token])
         if (reclaimed) return { kind: 'claimed', ...intentId.parse(reclaimed), token }
+        const [raced] = await tx.query(`
+          SELECT coalesce(claim_until > statement_timestamp(), false) AS pending
+          FROM core.payment_intents WHERE ${boundFilter} AND id = $5
+        `, [...parameters, state.id])
+        if (raced?.pending === true) return { kind: 'pending' }
       }
       if (!state.ready || state.expiresAt === null || state.ciphertext === null || state.keyVersion === null) return { kind: 'unavailable' }
       const cleartext = keys.decrypt(clientAddress(scope, state.id), state.ciphertext, state.keyVersion)

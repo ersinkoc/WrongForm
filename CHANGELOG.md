@@ -32,6 +32,9 @@ This file lists the changes that matter to people who run, use or extend WrongFo
 - Editing a matrix keeps the answers in hidden rows and columns.
 - Submissions with a value of the wrong type in an optional field are rejected.
 - Very deeply nested answers no longer stall the server.
+- A legal hold created while a response is being erased no longer slips past the check.
+- Refunds and payment notifications keep working after an update of the built-in payment provider.
+- A failed privacy request of a suspended organization is marked as failed instead of staying in progress.
 
 ### Upgrade notes
 

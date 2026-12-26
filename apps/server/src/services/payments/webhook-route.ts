@@ -5,7 +5,8 @@ import { respondentPaymentIntentIdSchema } from '../../api/schemas/respondent.js
 import { readLimitedText } from '../../http/json.js'
 import type { HttpRoute } from '../../http/route.js'
 import { effectivePluginInstallations } from '../plugins/effective-installations.js'
-import { runPublishedContribution } from '../respondent/published-contributions.js'
+import { runPublishedContribution, servesPublication } from '../respondent/published-contributions.js'
+import type { PublicationPluginKernel } from '../respondent/published-contributions.js'
 import { paymentProviderBinding } from './provider-account.js'
 
 const providerEvent = paymentQuoteAmountSchema.extend({
@@ -20,16 +21,26 @@ const providerEvent = paymentQuoteAmountSchema.extend({
 
 type ProviderEvent = v.infer<typeof providerEvent>
 
-async function saveProviderEvent(tx: SqlExecutor, tenantId: string, provider: string, version: string, event: ProviderEvent) {
+async function saveProviderEvent(tx: SqlExecutor, tenantId: string, provider: string, pluginId: string,
+  installed: { readonly id: string; readonly version: string; readonly candidate: string | null },
+  kernel: PublicationPluginKernel, event: ProviderEvent) {
   const [payment] = await tx.query(`
-    SELECT consumed_by AS "submissionId" FROM core.payment_intents
-    WHERE tenant_id = $1 AND id = $2 AND provider = $3 AND provider_binding = $4
-      AND provider_intent_id = $5 AND currency = $6 AND amount_minor = $8
-      AND (($7::text = 'refunded' AND $9::bigint <= amount_minor) OR ($7 <> 'refunded' AND $9 = amount_minor))
-    FOR UPDATE
-  `, [tenantId, event.paymentId, provider, paymentProviderBinding(tenantId, provider, version, event.binding),
-    event.providerIntentId, event.currency, event.status, event.originalAmountMinor, event.amountMinor])
+    SELECT p.consumed_by AS "submissionId", p.provider_binding AS binding, v.plugin_lock ->> $9 AS "lockedVersion"
+    FROM core.payment_intents p
+    LEFT JOIN core.form_versions v ON v.tenant_id = p.tenant_id AND v.form_id = p.form_id AND v.id = p.form_version_id
+    WHERE p.tenant_id = $1 AND p.id = $2 AND p.provider = $3
+      AND p.provider_intent_id = $4 AND p.currency = $5 AND p.amount_minor = $7
+      AND (($6::text = 'refunded' AND $8::bigint <= p.amount_minor) OR ($6 <> 'refunded' AND $8 = p.amount_minor))
+    FOR UPDATE OF p
+  `, [tenantId, event.paymentId, provider, event.providerIntentId, event.currency, event.status,
+    event.originalAmountMinor, event.amountMinor, pluginId])
   if (!payment) return
+  const expected = paymentProviderBinding(tenantId, provider, installed.version, event.binding)
+  const lockedVersion = typeof payment.lockedVersion === 'string' ? payment.lockedVersion : undefined
+  const compatible = lockedVersion !== undefined && servesPublication(kernel, installed, lockedVersion)
+    ? paymentProviderBinding(tenantId, provider, lockedVersion, event.binding)
+    : undefined
+  if (payment.binding !== expected && payment.binding !== compatible) return
   const [saved] = await tx.query(`
     INSERT INTO core.payment_provider_events (tenant_id, provider, delivery_id, payment_id, status, amount_minor, currency)
     SELECT $1, $2, $3, $4, $5, $6, $7
@@ -52,7 +63,7 @@ function unauthorized(): never {
 
 export function createPaymentWebhookRoute({ database, kernel, content }: {
   readonly database: DatabasePools
-  readonly kernel: Pick<WrongformKernel, 'events' | 'isCurrentPlugin' | 'registries' | 'requests'> & {
+  readonly kernel: Pick<WrongformKernel, 'events' | 'isCurrentPlugin' | 'runsPublishedPlugin' | 'registries' | 'requests'> & {
     readonly configurations: Pick<WrongformKernel['configurations'], 'forTenant'>
   }
   readonly content?: Pick<TenantContentRouter, 'write'>
@@ -105,7 +116,7 @@ export function createPaymentWebhookRoute({ database, kernel, content }: {
             throw new WfError('plugin.unavailable', 'The payment provider changed while verifying the notification')
           }
           const record = async (tx: SqlExecutor) => {
-            const payment = await saveProviderEvent(tx, tenantId, provider.fullName, selected.version, event)
+            const payment = await saveProviderEvent(tx, tenantId, provider.fullName, pluginId, selected, kernel, event)
             if (!payment) return
             await outbox.bind(tx, context).emit(`${pluginId}.payment.${event.status}`, {
               paymentId: event.paymentId, submissionId: payment.submissionId, amountMinor: event.amountMinor, currency: event.currency,

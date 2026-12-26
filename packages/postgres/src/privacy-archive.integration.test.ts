@@ -330,6 +330,34 @@ async function exercisePrivacyArchive(pool: DatabasePool, source: DatabasePool) 
       await superseded.handle(race, new AbortController().signal)
       expect((await read(`/api/v1/gdpr-requests/${racingErasure}/url`)).status).toBe(200)
 
+      const interrupted = newId('gdr')
+      await pool.query(`INSERT INTO core.gdpr_requests (id,tenant_id,kind,subject_email_hash,requested_by,requested_by_kind)
+        VALUES ($1,$2,'export',$3,'test','user')`, [interrupted, tenantId, hash])
+      await secrets.put({ tenantId, owner: 'core-gdpr', name: interrupted }, email)
+      expect((await prepare(interrupted)).status).toBe(202)
+      const written: string[] = []
+      const failing = createPrivacyExportJob({ kernel, masterKey, secrets, ...(assignment && { assignment }),
+        database: { ...database, withTenant: (id, run, options) => database.withTenant(id, tx => run({
+          async query(statement, parameters) {
+            if (statement.includes('INSERT INTO core.files')) throw new Error('Synthetic database interruption')
+            return tx.query(statement, parameters)
+          },
+        }), options) },
+        storage: { ...storage, driver: { ...storage.driver, async put(key, ...rest) {
+          written.push(key)
+          return storage.driver.put(key, ...rest)
+        } } } })
+      const interruptedJob = { tenantId, requestId: interrupted }
+      const interruptedState = () => pool.query('SELECT status, result_file_id FROM core.gdpr_requests WHERE tenant_id = $1 AND id = $2', [tenantId, interrupted])
+      await expect(failing.handle(interruptedJob, new AbortController().signal)).rejects.toThrow('Synthetic database interruption')
+      expect(written.length).toBeGreaterThan(0)
+      for (const key of written) expect(await storage.driver.head(key)).toBeNull()
+      expect(await interruptedState()).toEqual([{ status: 'processing', result_file_id: null }])
+      await source.query("UPDATE core.tenants SET status = 'suspended' WHERE id = $1", [tenantId])
+      await failing.markExhausted(interruptedJob)
+      expect(await interruptedState()).toEqual([{ status: 'failed', result_file_id: null }])
+      await source.query("UPDATE core.tenants SET status = 'active' WHERE id = $1", [tenantId])
+
       const privateVersion = newId('fv')
       const privateResponse = newId('sub')
       const privateAddress = 'sealed@example.test'

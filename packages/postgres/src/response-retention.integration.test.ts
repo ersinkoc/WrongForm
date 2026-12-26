@@ -178,11 +178,25 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('applies the published 
         await local.delete(object)
       } } }
 
+      // Another connection must wait for the removal decision before it can record a hold.
+      const expectHoldToWait = async (form: string, response: string) => {
+        for (const [type, subject] of [['form', form], ['submission', response]] as const) {
+          await expect(pool.transaction(async tx => {
+            await tx.query("SET LOCAL lock_timeout = '250ms'")
+            await tx.query(`INSERT INTO core.legal_holds (id,tenant_id,subject_type,subject_id,created_by,reason)
+              VALUES ($1,$2,$3,$4,$5,'Late case review')`, [newId('lhd'), tenantId, type, subject, holdActor])
+          })).rejects.toMatchObject({ code: '55P03' })
+        }
+        lateHolds += 1
+      }
+      let lateHolds = 0
+
       // Publish a replacement after discovery and before the worker can acquire its write locks.
       let replaced = false
       const racingDatabase: Pick<DatabasePools, 'withPlatform'> = {
         withPlatform: (operation, run) => database.withPlatform(operation, tx => run({
           async query(statement, parameters) {
+            if (!lateHolds && statement.includes('FROM core.legal_holds') && parameters?.includes(due)) await expectHoldToWait(formId, due)
             const result = await tx.query(statement, parameters)
             if (!replaced && statement.includes('SELECT candidate.id')) {
               await publish(changing, replacement)
@@ -210,6 +224,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('applies the published 
       stop = undefined
 
       expect(replaced).toBe(true)
+      expect(lateHolds).toBe(1)
       expect(report).toHaveBeenCalledTimes(1)
       expect(await pool.query("SELECT action, completed_at FROM core.submission_retention_runs WHERE tenant_id = $1 AND submission_id = $2",
         [tenantId, due])).toEqual([{ action: 'delete', completed_at: null }])
