@@ -19,6 +19,11 @@ The creation response contains the `webhook`, its signing `secret`, and an `ETag
 
 Verify the signature against the raw request body before decoding JSON. Record the signed event ID in durable storage so retries cannot start the same work twice. Return a 2xx response for an event you have already accepted. WrongForm waits up to 10 seconds for the receiver.
 
+The example uses `@wrongform/sdk`, which is [not on npm yet](./sdk.md). Without it, verify the two headers yourself:
+
+- `WF-Timestamp` is the Unix time in seconds. Reject a request that is more than five minutes away from your clock.
+- `WF-Signature` is `v1=` followed by the hexadecimal HMAC-SHA256 of `<WF-Timestamp>.<raw body>`, with the signing secret as the key. Compare it in constant time.
+
 ```ts
 import { v } from '@oxog/vld'
 import { verifyWebhook } from '@wrongform/sdk'

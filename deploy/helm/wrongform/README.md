@@ -17,7 +17,7 @@ Set `image` to the WrongForm image you want to run. This example installs the re
 ```sh
 helm upgrade --install wrongform deploy/helm/wrongform \
   --namespace forms --create-namespace \
-  --set image=registry.example.com/wrongform:version \
+  --set image=ghcr.io/ersinkoc/wrongform:1.0.0 \
   --set installation.existingSecret=wrongform-installation \
   --wait
 ```

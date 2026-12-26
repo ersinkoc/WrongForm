@@ -8,6 +8,7 @@ test-results/
 playwright-report/
 .env
 .env.*
+/deploy/renderer-token
 !.env.example
 *.tsbuildinfo
 .temp_files/

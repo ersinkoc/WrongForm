@@ -1,0 +1,6 @@
+# Docker's default seccomp profile can block the user namespaces that Chromium's sandbox needs.
+services:
+  renderer:
+    security_opt:
+      - no-new-privileges:true
+      - seccomp:./helm/wrongform/files/renderer-seccomp.json

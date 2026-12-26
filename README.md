@@ -11,30 +11,49 @@ WrongForm is a self-hosted platform for building forms, collecting responses, an
 
 ## Get started with Docker Compose
 
-Install Docker with the Compose plugin, clone this repository, and run these commands from its root. They start the published 1.0.0 image for `linux/amd64`.
+You need Git and Docker with the Compose plugin on a `linux/amd64` machine. The app and its database used about 350 MB of memory when idle in our test. The optional PDF renderer can use up to 1 GB more.
 
-```sh
-echo 'WRONGFORM_IMAGE=ghcr.io/ersinkoc/wrongform:1.0.0' >> deploy/.env
-docker compose -f deploy/docker-compose.yml up -d --no-build --wait
-docker compose -f deploy/docker-compose.yml exec -T app cat /var/lib/wrongform/setup-key
-```
+1. Clone the repository, select the published image and start WrongForm.
 
-Open the admin console and enter the setup key to create the first platform administrator. When the authenticator enrollment screen appears, scan its QR code and enter the six-digit code from your authenticator app. Keep the setup key and recovery codes private. [Admin console](http://localhost:3000/admin/)
+   ```sh
+   git clone https://github.com/ersinkoc/WrongForm.git
+   cd WrongForm
+   echo 'WRONGFORM_IMAGE=ghcr.io/ersinkoc/wrongform:1.0.0' >> deploy/.env
+   docker compose -f deploy/docker-compose.yml up -d --no-build --wait
+   ```
 
-A password and an authenticator are sufficient for the default platform sign-in. Configure SMTP if you want to send invitations or sign-in links by email. [Email configuration](docs/operations/self-hosting.md#email-sms-and-webhooks)
+2. Read the setup key.
 
-To explore the editor with sample data, run this command after creating the administrator.
+   ```sh
+   docker compose -f deploy/docker-compose.yml exec -T app cat /var/lib/wrongform/setup-key
+   ```
 
-```sh
-docker compose -f deploy/docker-compose.yml exec -T app wrongform seed-demo \
-  --database-url-file /var/lib/wrongform/installation-url
-```
+3. Open the [admin console](http://localhost:3000/admin/), enter the setup key and create the first platform administrator. You can leave the email settings empty for now.
+4. Scan the QR code with an authenticator app and enter the six-digit code. Keep the recovery codes in a safe place.
+5. Add a demo organization with a sample form.
 
-Select **WrongForm Demo** in the organization switcher and open **Forms**. The seed includes example workspaces and a sample form when the core field plugin is enabled. For installations with multiple active platform administrators, use `seed-demo --owner-email <email>` to select the demo owner.
+   ```sh
+   docker compose -f deploy/docker-compose.yml exec -T app wrongform seed-demo \
+     --database-url-file /var/lib/wrongform/installation-url
+   ```
 
-Compose binds the app to localhost and stores PostgreSQL data, installation settings, and uploaded files in Docker volumes. To share forms outside the machine, follow the server steps, which add a public hostname and HTTPS. [Install on a server](docs/operations/self-hosting.md#install-on-a-server)
+   Select **WrongForm Demo** in the organization switcher and open **Forms**. If the installation has several platform administrators, add `--owner-email <email>` to choose the owner of the demo.
 
-To run WrongForm as a single container on your own deployment platform, follow the NineDeploy guide. It builds the `Dockerfile` and connects a managed PostgreSQL database. [Deploy with NineDeploy](docs/operations/ninedeploy.md)
+If port 3000 is in use, add `WRONGFORM_PORT=<port>` to `deploy/.env` before you start.
+
+`docker compose -f deploy/docker-compose.yml down` stops WrongForm and keeps your data. The database, keys and uploaded files are stored in Docker volumes.
+
+### Next steps
+
+| You want to | Read |
+| --- | --- |
+| Share forms outside this machine, with a hostname and HTTPS | [Install on a server](docs/operations/self-hosting.md#install-on-a-server) |
+| Send invitations and sign-in links | [Email](docs/operations/self-hosting.md#email-sms-and-webhooks) |
+| Generate PDF documents | [Set up the PDF renderer](docs/operations/self-hosting.md#set-up-the-pdf-renderer) |
+| Move to a newer version | [Update](docs/operations/self-hosting.md#update-a-compose-installation) |
+| Protect your data | [Back up and restore](docs/operations/self-hosting.md#back-up-a-compose-installation) |
+| Use a deployment platform or one container | [NineDeploy guide](docs/operations/ninedeploy.md) |
+| Use Kubernetes | [Helm chart](deploy/helm/wrongform/README.md) |
 
 To run your own changes, leave `WRONGFORM_IMAGE` unset and start Compose with `--build` instead of `--no-build`.
 
@@ -46,61 +65,27 @@ The installation home page links to both sign-in screens. [Installation home](ht
 - **Platform administrators** choose **Platform administration** on the installation home page to manage the installation. To work on forms, open an organization where the account has a membership. The demo seed makes the chosen administrator an owner of the demo organization.
 - **Respondents** open the public link copied from a published form. The form can request verification or a password if its access settings require it.
 
-## Local development
+## Documentation
 
-Use the Node.js version in [`.nvmrc`](.nvmrc) and the pnpm version pinned in [`package.json`](package.json). With Node.js, pnpm, and Docker available, run the following.
+The user guide covers forms, links, responses, documents, workflows and administration in English and Turkish. It is part of the documentation site, which you can open from a checkout with Node.js and pnpm:
 
 ```sh
 pnpm install --frozen-lockfile
-pnpm dev
+pnpm exec turbo run build --filter=@wrongform/docs
+pnpm --filter @wrongform/docs preview
 ```
 
-The Vite admin console listens on port 5173. The development API and worker use port 3000, and the development PostgreSQL instance uses port 5433. The local setup key is stored at `~/.local/state/wrongform/workspace/setup-key`. [Development admin console](http://127.0.0.1:5173/admin/)
+The [documentation index](docs/README.md) lists every guide by topic. A running installation serves its OpenAPI document at [`/api/v1/openapi.json`](http://localhost:3000/api/v1/openapi.json).
 
-Run the verification suite and build the workspace.
+## Development
 
-```sh
-pnpm exec playwright install chromium
-pnpm verify
-pnpm build
-```
+[CONTRIBUTING.md](CONTRIBUTING.md) describes the local setup, the checks and how to propose a change. To add a country or another capability, start with the plugin template. [Write a plugin](CONTRIBUTING.md#write-a-plugin)
 
-Use `pnpm dev:services` for the PostgreSQL and Mailpit fixtures used by integration tests. Run `pnpm test:db` with that PostgreSQL service available. [Repository working rules](AGENTS.md)
+WrongForm is a TypeScript monorepo built around a small kernel that manages plugins, permissions, and persistence. Field types, storage adapters, and AI providers are delivered as plugins. The shared form engine evaluates rules on the server and in the browser. The administration and respondent apps use React. PostgreSQL stores tenant data and the job queue. [Architecture](docs/specs/01-architecture.md)
 
-## Write a country plugin
+## Changes and security
 
-Generate a locale starter from the workspace root. Replace `xx` with the lowercase country code.
-
-```sh
-pnpm plugin:new locale-xx --template locale
-pnpm install
-pnpm --filter wrongform-plugin-locale-xx build
-pnpm --filter wrongform-plugin-locale-xx check
-```
-
-Add your identifier rule in `src/field.ts`, verified address and phone formats in `src/locales.ts`, and translations in `src/messages.ts`. Customize the consent block in `src/consent.ts` before using it. Run the generated conformance test with `pnpm --filter wrongform-plugin-locale-xx test`. The built-in German and Estonian packages show complete examples. [Plugin SDK](docs/specs/06-plugin-sdk.md)
-
-## Architecture and documentation
-
-WrongForm is a TypeScript monorepo built around a small kernel that manages plugins, permissions, and persistence. Field types, storage adapters, and AI providers are delivered as plugins. The shared form engine evaluates rules on the server and in the browser. The React administration and respondent apps use Tailwind CSS, and the administration UI uses Radix primitives. PostgreSQL stores tenant data and the job queue.
-
-| Area | Where to start |
-| --- | --- |
-| Deployment, email, storage, and maintenance | [Self-hosting guide](docs/operations/self-hosting.md) |
-| NineDeploy or a single container | [NineDeploy guide](docs/operations/ninedeploy.md) |
-| Kubernetes | [Helm chart](deploy/helm/wrongform/README.md) |
-| Core architecture and tenancy | [Architecture](docs/specs/01-architecture.md) · [Data model](docs/specs/03-data-model.md) |
-| Form schema and rules | [Form schema](docs/specs/04-form-schema.md) · [Expression language](docs/specs/05-expression-language.md) |
-| Publishing and sharing | [Embed a form](apps/docs/content/form-embedding.md) · [Custom domains](apps/docs/content/deploy/custom-domains.md) |
-| Integrations | [TypeScript SDK](apps/docs/content/api/sdk.md) · [OpenAPI type generation](apps/docs/content/api/openapi.md) · [Webhooks](apps/docs/content/api/webhooks.md) |
-| Plugin development and API reference | [Plugin SDK](docs/specs/06-plugin-sdk.md) · [HTTP API](docs/specs/07-api.md) |
-| Implementation status | [Project overview](docs/specs/00-overview.md) · [Phase plans](docs/specs/phases/) |
-
-A running installation serves its OpenAPI document at [`/api/v1/openapi.json`](http://localhost:3000/api/v1/openapi.json).
-
-## Changes
-
-The [changelog](CHANGELOG.md) lists published versions and the changes waiting for the next one.
+The [changelog](CHANGELOG.md) lists published versions and the changes waiting for the next one. Report vulnerabilities privately as described in the [security policy](SECURITY.md).
 
 ## License
 

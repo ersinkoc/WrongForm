@@ -1,10 +1,23 @@
 # Self-hosting WrongForm
 
-This guide covers the Docker Compose installation and the day-to-day operations of a self-hosted deployment. The [project README](../../README.md#get-started-with-docker-compose) walks through the first installation. For Kubernetes, use the [Helm chart guide](../../deploy/helm/wrongform/README.md).
+This guide covers the Docker Compose installation and the day-to-day operations of a self-hosted deployment. The [project README](../../README.md#get-started-with-docker-compose) walks through the first installation on your own machine. Other ways to deploy have their own guides: [NineDeploy or a single container](ninedeploy.md) and [Kubernetes](../../deploy/helm/wrongform/README.md).
+
+| Task | Section |
+| --- | --- |
+| Go live | [Install on a server](#install-on-a-server) · [Separate form hostname](#serve-public-forms-from-their-own-hostname) · [Email](#email-sms-and-webhooks) · [PDF documents](#set-up-the-pdf-renderer) |
+| Keep it running | [Update](#update-a-compose-installation) · [Back up and restore](#backup-restore-and-audit) · [Logs](#logging-and-telemetry) · [Cleanup settings](#maintenance-and-data-placement) |
+| Add services | [Maps](#maps) · [SMS and webhooks](#email-sms-and-webhooks) · [File storage and virus scanning](#private-file-storage-and-pdf-rendering) · [AI providers](#ai-providers) · [MCP](mcp.md) |
+| Protect it | [Encrypted connections](#protect-connections-between-machines) · [Passwords](#local-password-requirements) · [Audit copies](#send-audit-records-to-another-system) · [Master key](#replace-the-installation-master-key) |
+
+## Settings
+
+Save Compose settings in `deploy/.env`, one `NAME=value` per line. Compose reads the file on every start, and Git ignores it. Run your usual `up` command after a change. Compose passes only the variables that its files name, so a variable that is missing from them has no effect.
+
+Always use the same set of `-f` files and `--profile` options for an installation. A command that leaves one out also leaves out the services and settings in it. The commands below use the published images when `deploy/.env` names them, and build from the checkout otherwise.
 
 ## Installation and access
 
-Run Compose commands from the repository root. Set `WRONGFORM_PORT` to change the local host port and `WRONGFORM_PUBLIC_URL` to set the initial external address. The setup wizard can save the public URL used by sign-in, invitation, and form links. Configure HTTPS on the reverse proxy before publishing forms.
+Run Compose commands from the repository root. Set `WRONGFORM_PORT` in `deploy/.env` to change the local host port and `WRONGFORM_PUBLIC_URL` to set the initial external address. The setup wizard can save the public URL used by sign-in, invitation, and form links. Configure HTTPS on the reverse proxy before publishing forms.
 
 The setup key and database credentials are generated into Docker volumes. Uploaded files use private storage, and PostgreSQL stays on the Compose network. Keep the volumes when upgrading or restarting the installation.
 
@@ -67,10 +80,25 @@ You need a `linux/amd64` server with Docker and the Compose plugin, a hostname w
    ```
 
 4. Preserve client addresses, or all respondents share one rate limit. [Client addresses](../../apps/docs/content/deploy/custom-domains.md#preserve-client-addresses-for-rate-limits)
-5. Configure [email](#email-sms-and-webhooks), and enable the [PDF renderer](#private-file-storage-and-pdf-rendering) if you generate documents. Set `WRONGFORM_RENDERER_IMAGE=ghcr.io/ersinkoc/wrongform-renderer:1.0.0` for the published renderer, and use `--no-build` with its command.
+5. Configure [email](#email-sms-and-webhooks), and [set up the PDF renderer](#set-up-the-pdf-renderer) if you generate documents.
 6. Schedule backups and rehearse a restore before you collect real responses. [Back up a Compose installation](#back-up-a-compose-installation)
 
 The application, PostgreSQL, the renderer and Caddy restart after a crash or a server reboot when the Docker service starts at boot. A service that you stop yourself stays stopped. To deploy the exact image that was tested, use the digest attached to the [GitHub release](https://github.com/ersinkoc/WrongForm/releases) instead of the version tag.
+
+### Update a Compose installation
+
+1. Read the upgrade notes in the [changelog](../../CHANGELOG.md).
+2. [Back up the installation](#back-up-a-compose-installation).
+3. Update the checkout with `git pull`, which also updates the Compose files.
+4. Change the version of `WRONGFORM_IMAGE` in `deploy/.env`, and of `WRONGFORM_RENDERER_IMAGE` if you use the renderer.
+5. Run your usual `up` command. It downloads the images, applies the database migrations and replaces the containers. Forms are unavailable for a short time.
+6. Check that `https://<hostname>/readyz` answers `{"status":"ready"}`, then submit a test response.
+
+An older image may not work with a migrated database. To go back, restore the backup with the image version it was made with.
+
+### Stop or remove an installation
+
+`docker compose -f deploy/docker-compose.yml down` stops the installation and keeps its data. Starting it again continues where it stopped. Adding `--volumes` permanently deletes the database, the keys and the uploaded files.
 
 ### Serve public forms from their own hostname
 
@@ -117,6 +145,8 @@ Use the [data protection inventory](../security/data-protection.md) to review wh
 
 ## Maps
 
+The location field and maps arrive with the version after 1.0.0. [Unreleased changes](../../CHANGELOG.md#unreleased)
+
 The **Location** field always accepts typed coordinates. To add a map and a place search, set `maps` or `WRONGFORM_MAPS` on the API to an OpenStreetMap-compatible service:
 
 ```json
@@ -131,7 +161,14 @@ WrongForm does not select a public service for you. The community servers at `ti
 
 ## Email, SMS, and webhooks
 
-Configure SMTP during setup or through deployment configuration to send invitations and one-time sign-in links. Sign-in links expire ten minutes after issuance. Request a new link if the previous one expired. For local testing, add `--profile mail` to Compose, set the SMTP URL to `smtp://mailpit:1025`, and use a sender such as `wrongform@example.test`. [Mailpit inbox](http://localhost:8025/)
+Configure SMTP in the setup wizard or in `deploy/.env` to send invitations and one-time sign-in links.
+
+```sh
+WRONGFORM_SMTP_URL=smtps://user:password@smtp.example.org:465
+WRONGFORM_SMTP_FROM=forms@example.org
+```
+
+Percent-encode special characters in the user name and password. Sign-in links expire ten minutes after issuance. Request a new link if the previous one expired. To try email on your own machine, add `--profile mail` to Compose, set the SMTP URL to `smtp://mailpit:1025`, and use a sender such as `wrongform@example.test`. [Mailpit inbox](http://localhost:8025/)
 
 For form phone verification, configure the `sms` object or `WRONGFORM_SMS`. Supported channel identifiers include `notify-sms-twilio/sms` and `notify-sms-netgsm/sms`. Set provider credentials through a protected configuration file or secret injection. [SMS configuration](../../docs/specs/phases/phase-1-core.md#22-konfigürasyon)
 
@@ -144,26 +181,6 @@ Webhooks can use port 443 by default. To allow other ports, set `security.webhoo
 In the organization's **Settings → Plugins**, enable **Slack notifications** and save the incoming webhook URL as the plugin's **Slack incoming webhook URL** secret. Set **New response notices**, **Task assignment notices**, or both to true. The corresponding configuration keys are `submissionNotices` and `taskNotices`. The webhook determines the destination channel. Notices contain record references and, for new responses, the response number. [Slack webhook setup](https://docs.slack.dev/messaging/sending-messages-using-incoming-webhooks/) · [Network connections](network-connections.md)
 
 Workflow authors with plugin management and workspace response read access can also select **Slack** in the **Send notification** step. The workflow can branch on whether Slack accepted the notice.
-
-### MCP form discovery
-
-Enable **MCP integration** under the organization's **Settings → Plugins**. Create a tenant API key with the `forms:read` scope and configure the MCP client's Streamable HTTP URL as `https://<your-installation>/api/v1/plugins/mcp/mcp`. Set `Authorization: Bearer <tenant-api-key>` through the client's secret configuration. Use `list_forms` to read form metadata in pages. The organization audit log records each authenticated request as `mcp.request` with the tool name and the form, response, task or workspace ID it addresses. It does not record other text sent by the client. [Transport decision](../adr/1383-mcp-transport.md)
-
-Use `get_form` with a form ID to read its draft. Include a version number to read the matching publication. Clients can discover current drafts and publications as resources, and open historical publications through the version URI template. Sensitive form definitions are excluded from both the description and schema snapshot. [Form resource decision](../adr/1384-mcp-form-resources.md)
-
-With the `forms:create` scope, use `list_form_workspaces` to choose a destination and `create_form` to save a draft from a schema. A description requires `ai:use` and an organization Builder AI provider. A key with `forms:publish` can publish the reviewed draft revision through `publish_form`. Reuse the same idempotency key and input when retrying a create or publish call. [Authoring decision](../adr/1385-mcp-form-creation-and-publication.md)
-
-With the `forms:edit` scope, call `propose_form_changes` with the saved draft revision and the proposed operations. Review the returned diff, then call `apply_form_changes` with the same operations and label, the returned confirmation, and an idempotency key. A confirmation lasts 30 minutes. Create another preview if the draft changes. [Edit confirmation decision](../adr/1386-confirm-mcp-form-edits.md)
-
-With the `submissions:read` scope, use `query_submissions` to filter, sort, and page through responses, `get_submission` to read visible answers, and `aggregate_submissions` for counts and other measures. These tools omit respondent identity and protected answers. Aggregates suppress small groups.
-
-Use `update_submission` with `submissions:edit` to change the status, tags, or assignee. Set `action` to `metadata` and include the revision tag from `get_submission`. To add a team note, use `action: "note"`, include an idempotency key, and grant the API key `submissions:comment` as well.
-
-Use `generate_document` with `submissions:read`, `documents:read`, and `documents:generate` to queue a private PDF. Pass a submission ID, an idempotency key, and an optional template ID. Check the returned job ID at `GET /api/v1/document-jobs/<id>` using the same API key. [Document generation decision](../adr/1389-mcp-response-pdf-jobs.md)
-
-Use `export_submissions` with `submissions:read` and `submissions:export` to queue a private export of every response to a form. Pass the form ID, a format and an idempotency key. Check the job at `GET /api/v1/exports/<id>` and download the file from `/content` below that address with the same API key. The file leaves out fields marked as sensitive. [Export decision](../adr/1675-name-mcp-calls-and-queue-exports.md)
-
-Use `list_my_tasks` and `complete_task` with an API key that has `submissions:read` and an active session belonging to its creator in the same organization. A client using the member session must include its session cookies and CSRF header. A task decision is recorded under the member identity.
 
 ### Form confirmation redirects
 
@@ -181,21 +198,45 @@ Filesystem storage is enabled by default in Compose. For a separate deployment, 
 
 S3 authentication uses the AWS SDK credential chain. Retain the storage configuration used by existing files and in-flight uploads when changing the default backend.
 
-For ClamAV scanning, enable the `scan` profile and configure the scanner address. Uploaded files stay in quarantine until the scan result is available.
+### Scan uploads for viruses
+
+For ClamAV scanning, enable the `scan` profile and configure the scanner address. `WRONGFORM_ANTIVIRUS_PORT` defaults to 3310. Uploaded files stay in quarantine until the scan result is available.
 
 ```sh
 WRONGFORM_ANTIVIRUS_HOST=clamav \
-  docker compose -f deploy/docker-compose.yml --profile scan up -d --build --wait
+  docker compose -f deploy/docker-compose.yml --profile scan up -d --wait
 ```
 
-For PDF rendering, create a protected token file and set `WRONGFORM_RENDERER_TOKEN_PATH` to its path. Run the renderer on a private network with Chromium sandbox support.
+### Set up the PDF renderer
 
-See the [resource limits](../security/resource-budgets.md) for renderer concurrency, worker jobs and client timeouts.
+The renderer is a separate container that turns responses into PDF documents with Chromium. It has no access to the internet or the database.
 
-```sh
-docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.pdf.yml \
-  --profile pdf up -d --build --wait
-```
+1. Create the token that the app and the renderer share.
+
+   ```sh
+   (umask 077 && openssl rand -hex 32 > deploy/renderer-token)
+   ```
+
+   Both containers read the file as UID 1000. If you created it as another user, such as `root`, run `chown 1000 deploy/renderer-token`. To keep it elsewhere, set `WRONGFORM_RENDERER_TOKEN_PATH`.
+2. To use the published renderer, add its image to `deploy/.env`.
+
+   ```sh
+   WRONGFORM_RENDERER_IMAGE=ghcr.io/ersinkoc/wrongform-renderer:1.0.0
+   ```
+
+3. Start WrongForm with the renderer files.
+
+   ```sh
+   docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.pdf.yml \
+     -f deploy/docker-compose.pdf-sandbox.yml --profile pdf up -d --wait
+   ```
+
+   On a server that uses the bundled Caddy proxy, add `-f deploy/caddy/docker-compose.yml` as well.
+4. In an organization that existed before, enable the Chromium PDF plugin under **Settings → Plugins**. Then generate a PDF from a test response.
+
+Chromium's own sandbox needs user namespaces, which Docker's default seccomp profile blocks. `docker-compose.pdf-sandbox.yml` gives the renderer container a profile that allows them. This exposes more of the kernel to that container and keeps Chromium's sandbox on. If your container runtime already allows user namespaces, leave the file out. The log message `Chromium found no usable sandbox` means that the file is needed. [Profile decision](../adr/1692-offer-the-renderer-seccomp-profile-in-compose.md)
+
+For a renderer that you run elsewhere, supply `WRONGFORM_PDF_RENDERER_ORIGIN` and `WRONGFORM_PDF_RENDERER_TOKEN_FILE` to the app. The [resource limits](../security/resource-budgets.md) list renderer concurrency, worker jobs and client timeouts.
 
 ### Authenticate the PDF renderer over HTTPS
 
@@ -206,73 +247,17 @@ export WRONGFORM_RENDERER_TLS_CA_PATH=/path/to/renderer-ca.pem
 export WRONGFORM_RENDERER_TLS_CERT_PATH=/path/to/renderer-chain.pem
 export WRONGFORM_RENDERER_TLS_KEY_PATH=/path/to/renderer.key
 docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.pdf.yml \
-  -f deploy/docker-compose.pdf-tls.yml --profile pdf up -d --build --wait
+  -f deploy/docker-compose.pdf-sandbox.yml -f deploy/docker-compose.pdf-tls.yml \
+  --profile pdf up -d --wait
 ```
 
 Keep the renderer token configured. The worker uses the CA only for the configured renderer origin and checks the certificate hostname. For a separately configured private HTTPS renderer, set `pdfRenderer.caFile` or `WRONGFORM_PDF_RENDERER_CA_FILE` to an absolute PEM bundle path. Replace the mounted files and recreate the affected services when rotating them.
 
 Helm can use a serving Secret and a separate CA Secret for the bundled renderer. [Helm renderer HTTPS](../../deploy/helm/wrongform/README.md#enable-verified-renderer-https)
 
-Run `deploy/smoke-renderer-tls.sh` with `WRONGFORM_IMAGE` and `WRONGFORM_RENDERER_IMAGE` set to the built images to verify PDF and PNG production over HTTPS. On a Docker host that requires an additional Chromium sandbox profile for the isolated fixture, the existing `WRONGFORM_RENDERER_SMOKE_SECCOMP_PROFILE` setting applies only to its temporary renderer. [Renderer sandbox fixture policy](../adr/0476-renderer-user-namespace-policy.md)
-
-For a separate renderer, supply `WRONGFORM_PDF_RENDERER_ORIGIN` and `WRONGFORM_PDF_RENDERER_TOKEN_FILE`. Existing organizations can enable the Chromium PDF plugin from their plugin settings.
-
-To measure five-page A4 PDF production, build the SDK with `pnpm exec turbo run build --filter=@wrongform/sdk`, set `WRONGFORM_IMAGE` and `WRONGFORM_RENDERER_IMAGE` to built production images, and run:
-
-```sh
-node apps/admin/test/e2e/automatic-pdf-latency.e2e.ts automatic-pdf-latency.json
-```
-
-The disposable Compose installation warms Chromium once, then measures 20 document requests through the final private download. Every file must contain five A4 pages and the P95 must stay below 3,000 ms. CI publishes the raw samples and image IDs as the `wrongform-automatic-pdf-latency` artifact. The fixture accepts the same local `WRONGFORM_RENDERER_SMOKE_SECCOMP_PROFILE` setting as the TLS rehearsal.
-
 ## AI providers
 
 For a local Ollama installation, start Ollama with `OLLAMA_NO_CLOUD=1` and set `WRONGFORM_OLLAMA_CLOUD_DISABLED=true`. Configure `WRONGFORM_OLLAMA_ORIGIN` and `WRONGFORM_OLLAMA_ADDRESS`. Use loopback when both processes share the same network namespace, or a private HTTPS endpoint with a certificate for that origin. Enable Ollama in the organization and select the model in AI settings. For response data, configure masking or blocking for sensitive fields in the organization's AI privacy settings. [AI provider and privacy settings](../../docs/specs/phases/phase-5-ai.md)
-
-## Rehearse shared PostgreSQL capacity
-
-Run the rehearsal from the PostgreSQL test host. With the default development setup, start PostgreSQL and run `pnpm test:db:prepare`. For a separate instance, use the same test database, role, and password (`wrongform`) and set `WRONGFORM_CAPACITY_DATABASE_PORT` to its loopback port. The rehearsal applies the core migrations to its own temporary database.
-
-Set `WRONGFORM_CAPACITY_STORAGE_PATH` to an accessible path on the PostgreSQL data filesystem if it differs from the workspace filesystem. The full rehearsal seeds 1,000 organizations, 100,000 published form versions, and 50 million synthetic responses. It reports projected additional database space after the first 500,000 responses and refreshes the projection at each million from two million onward. By then the sample includes the smaller organizations as well as the measured form. It stops if the forecast would cross the disk reserve or if free space falls below it before a batch. A reserve stop reports the number of inserted responses, the target, available bytes and the reserve, including a stop before seeding. The reserve defaults to 8 GiB. Set `WRONGFORM_CAPACITY_RESERVE_GIB` to a higher whole number of GiB on a shared test host. Allow additional room for WAL and other processes. The test allows up to four hours.
-
-```sh
-WRONGFORM_DATABASE_TESTS=1 WRONGFORM_INSTALL_CAPACITY=full \
-  WRONGFORM_CAPACITY_REPORT=/tmp/wrongform-capacity.json \
-  pnpm exec vitest run --project node --maxWorkers=1 \
-    packages/postgres/src/submission-inbox.integration.test.ts -t 'shared installation capacity'
-```
-
-The report records actual database counts and size, the PostgreSQL version, and twenty samples each for the first and continuation pages of the filtered inbox. Set the mode to `smoke` to check the rehearsal with a smaller data set. The `regression` mode keeps the 1,000 organizations, the 100,000 versions and the measured form, and seeds 10 million responses in total. A release candidate needs it together with the [recorded full rehearsal](evidence/shared-installation-capacity-932a6a53.json). [Acceptance rule](../adr/1672-accept-recorded-full-scale-with-regression.md)
-
-The **Installation capacity** workflow on `main` accepts a candidate SHA from
-main history. The smoke and regression modes use a GitHub-hosted runner. Full mode uses a
-Linux self-hosted runner labelled `wrongform-capacity` with local Docker and
-capacity for the full data set. The run starts a new loopback PostgreSQL
-container and volume and uploads the raw and verified reports. The script
-removes its container and volume before writing the verification report.
-If cleanup fails, the run fails, logs the resource that could not be removed
-and retains any raw measurements for diagnosis. The rehearsal
-reads free space from the mounted volume inside the container before seeding
-and before each batch. Set `WRONGFORM_CAPACITY_STORAGE_PATH` only when you
-want to measure a specific accessible path on the PostgreSQL data filesystem.
-
-```sh
-gh workflow run installation-capacity.yml --ref main \
-  -f mode=regression -f candidate="$(git rev-parse HEAD)"
-```
-
-For candidate evidence, prepare the build and run the full rehearsal from a
-clean checkout of the candidate. Keep the report outside the checkout. The
-report records the starting commit and whether the same checkout was clean
-at both ends of the run. Verify the raw report without reloading the database.
-
-```sh
-node tooling/release/capacity-evidence.ts /tmp/wrongform-capacity.json "$(git rev-parse HEAD)"
-```
-
-The checker recomputes both nearest-rank P95 values and exits successfully
-when they are below 500 ms and the full counts and candidate match. Keep the
-raw report and the command output with the release evidence.
 
 ## Backup, restore, and audit
 
@@ -469,6 +454,8 @@ deploy/verify-signed-images.sh --candidate "$candidate" /path/to/trusted/cosign.
 | --- | --- |
 | `WRONGFORM_MAINTENANCE_PRUNE_ORPHAN_UPLOADS=1` | Enables the scheduled cleanup of unclaimed uploads after both the upload and respondent session have expired for at least 24 hours. |
 | `WRONGFORM_MAINTENANCE_PRUNE_EXPIRED_EXPORTS=1` | Enables scheduled removal of expired export file bytes from the current database placement while retaining job and file metadata. |
+| `WRONGFORM_MAINTENANCE_PRUNE_DRAFT_HISTORY=1` | Enables the daily cleanup of old form editing history that a publication already covers. |
+| `WRONGFORM_MAINTENANCE_PRUNE_RESPONDENT_RECORDS=1` | Enables the daily cleanup of unfinished respondent drafts and verification records that expired at least 30 days ago. |
 | `WRONGFORM_MAINTENANCE_RESPONSE_RETENTION_MAX_DAYS` | Sets an optional upper bound for response retention rules in newly published forms. |
 
 WrongForm uses the bundled local key provider to protect organization response keys. Back up the installation master key with the database and keep both backups in protected storage. Organization managers can open **Settings → General → Response encryption** to check whether their active key can be opened. The check leaves the key and response data untouched. If the check reports that no key exists, select **Prepare response key** before collecting sensitive responses in an assigned organization.

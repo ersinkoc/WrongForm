@@ -29,10 +29,10 @@ export const guides: readonly Guide[] = [
       {
         id: 'install', title: text('Start the installation', 'Kurulumu başlatın'),
         paragraphs: text(
-          ['Install Docker with the Compose plugin. Run the following commands from the repository root, then open http://localhost:3000/admin/ to enter the setup key.'],
-          ['Docker ve Compose eklentisini kurun. Aşağıdaki komutları depo kökünde çalıştırın. Ardından http://localhost:3000/admin/ adresinde kurulum anahtarını girin.'],
+          ['Install Git and Docker with the Compose plugin. Run the following commands, then open http://localhost:3000/admin/ and enter the setup key that the last command shows.'],
+          ['Git’i, Docker’ı ve Compose eklentisini kurun. Aşağıdaki komutları çalıştırın. Ardından http://localhost:3000/admin/ adresini açıp son komutun gösterdiği kurulum anahtarını girin.'],
         ),
-        code: 'docker compose -f deploy/docker-compose.yml up -d --build --wait\ndocker compose -f deploy/docker-compose.yml exec -T app cat /var/lib/wrongform/setup-key',
+        code: 'git clone https://github.com/ersinkoc/WrongForm.git\ncd WrongForm\necho "WRONGFORM_IMAGE=ghcr.io/ersinkoc/wrongform:1.0.0" >> deploy/.env\ndocker compose -f deploy/docker-compose.yml up -d --no-build --wait\ndocker compose -f deploy/docker-compose.yml exec -T app cat /var/lib/wrongform/setup-key',
         links: [link('#deployment', 'Deployment guide', 'Dağıtım rehberi')],
       },
       {
@@ -240,8 +240,8 @@ export const guides: readonly Guide[] = [
       {
         id: 'backup', title: text('Verify a backup before relying on it', 'Yedeğe güvenmeden önce doğrulayın'),
         paragraphs: text(
-          ['Create a database archive and private-object inventory with the WrongForm backup command. Store the object bytes, installation keys and database role definitions separately.', 'Run backup verification against a maintenance PostgreSQL connection. Use a separate, empty database with the required roles for a restore rehearsal. Confirm database rows, migrations, audit chains and access to the recovered objects before attaching the app.'],
-          ['WrongForm yedekleme komutuyla bir veritabanı arşivi ve özel nesne envanteri oluşturun. Nesne dosyalarını, kurulum anahtarlarını ve veritabanı rol tanımlarını ayrı saklayın.', 'Bakımı yapmaya ayrılmış bir PostgreSQL bağlantısıyla yedeği doğrulayın. Geri yükleme provasında gerekli rollere sahip ayrı ve boş bir veritabanı kullanın. Uygulamayı bağlamadan önce satırları, migration kayıtlarını, denetim zincirlerini ve kurtarılan dosyalara erişimi doğrulayın.'],
+          ['On a Compose installation, run deploy/backup.sh with a new directory. It saves the database, keys, settings and local files together. For other deployments, create a database archive and private-object inventory with the WrongForm backup command. Store the object bytes, installation keys and database role definitions separately.', 'Run backup verification against a maintenance PostgreSQL connection. Use a separate, empty database with the required roles for a restore rehearsal. Confirm database rows, migrations, audit chains and access to the recovered objects before attaching the app.'],
+          ['Compose kurulumunda deploy/backup.sh betiğini yeni bir dizinle çalıştırın. Betik veritabanını, anahtarları, ayarları ve yerel dosyaları birlikte saklar. Diğer dağıtımlarda WrongForm yedekleme komutuyla bir veritabanı arşivi ve özel nesne envanteri oluşturun. Nesne dosyalarını, kurulum anahtarlarını ve veritabanı rol tanımlarını ayrı saklayın.', 'Bakımı yapmaya ayrılmış bir PostgreSQL bağlantısıyla yedeği doğrulayın. Geri yükleme provasında gerekli rollere sahip ayrı ve boş bir veritabanı kullanın. Uygulamayı bağlamadan önce satırları, migration kayıtlarını, denetim zincirlerini ve kurtarılan dosyalara erişimi doğrulayın.'],
         ),
         links: [link('repo:docs/operations/self-hosting.md', 'Backup, restore and verification commands', 'Yedekleme, geri yükleme ve doğrulama komutları')],
       },

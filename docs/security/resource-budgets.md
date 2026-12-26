@@ -18,4 +18,4 @@ the same creation request. [HTTP contract](../specs/07-api.md)
 Capacity and workload isolation depend on the deployment's database, storage,
 provider and worker configuration. The bundled tests exercise specific limits.
 Deployment throughput under sustained load requires separate measurement.
-[Installation capacity rehearsal](../operations/self-hosting.md#rehearse-shared-postgresql-capacity) · [OWASP ASVS 5.0.0 availability requirements](https://github.com/OWASP/ASVS/blob/c0930bfdda1bfca01b3a4b248667e6a95a8a25ae/5.0/en/0x24-V15-Secure-Coding-and-Architecture.md)
+[Installation capacity rehearsal](../release/verification.md#rehearse-shared-postgresql-capacity) · [OWASP ASVS 5.0.0 availability requirements](https://github.com/OWASP/ASVS/blob/c0930bfdda1bfca01b3a4b248667e6a95a8a25ae/5.0/en/0x24-V15-Secure-Coding-and-Architecture.md)

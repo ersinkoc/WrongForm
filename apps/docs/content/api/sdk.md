@@ -1,5 +1,7 @@
 # Use the WrongForm TypeScript SDK
 
+`@wrongform/sdk` is not on npm yet. You can use it in packages inside the WrongForm workspace. In another project, [generate types from the OpenAPI document](./openapi.md) and call the HTTP API directly.
+
 Create an organization API key and store it in the server environment as `WRONGFORM_API_KEY`. The example lists forms, reads new responses, and updates a response status. Grant the key `forms:read`, `submissions:read`, and `submissions:edit` for the relevant workspace.
 
 ```ts

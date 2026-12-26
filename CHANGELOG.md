@@ -16,6 +16,7 @@ This file lists the changes that matter to people who run, use or extend WrongFo
 - **First password.** Members who joined through an email link can create a password.
 - **Installation from one container**, with a NineDeploy guide.
 - **Backup and restore** for Compose installations.
+- **PDF renderer on Ubuntu and similar hosts.** An optional Compose file lets Chromium start where Docker blocks its sandbox. [PDF setup](docs/operations/self-hosting.md#set-up-the-pdf-renderer)
 - **Plugin SDK:** the `mapProviders` contribution, and new optional properties for field types. [SDK reference](docs/specs/06-plugin-sdk.md)
 
 ### Fixed
