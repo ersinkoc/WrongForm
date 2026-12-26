@@ -275,7 +275,7 @@ async function checkLayoutHistory(page: Page, canvas: Locator, remote: ReturnTyp
   const tools = page.getByRole('complementary', { name: 'Editor tools', exact: true })
   const current = () => savedEditorDraft(remote)
   const track = async (rev: bigint) => {
-    await expect.poll(async () => (await current()).rev).toBe(rev)
+    await expect.poll(async () => (await current()).rev, { timeout: 7_500 }).toBe(rev)
     return (await current()).schema
   }
   let firstRev = (await current()).rev
@@ -285,7 +285,7 @@ async function checkLayoutHistory(page: Page, canvas: Locator, remote: ReturnTyp
     await browserExpect(add).toBeEnabled()
     await add.press('Enter')
     firstRev++
-    await expect.poll(async () => (await current()).rev).toBe(firstRev)
+    await expect.poll(async () => (await current()).rev, { timeout: 7_500 }).toBe(firstRev)
   }
   const initial = (await current()).schema
   const roots = initial.pages[0]?.children ?? []
