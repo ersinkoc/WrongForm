@@ -86,3 +86,19 @@ test('rejects foreign OTP numbers before requesting a token and refreshes a reje
   expect(find(tokenPath)).toHaveLength(2)
   expect(find(otpPath)[1]?.authorization).toBe('Bearer updated-token')
 }))
+
+test('keeps one token for each account when organizations take turns', () => fixture(async ({ channel, find }) => {
+  const other = { ...config, username: 'second-user' }
+  for (const account of [config, other, config, other]) await channel.send(notification, account, context)
+  expect(find(tokenPath).map(item => item.json)).toMatchObject([{ username: config.username }, { username: other.username }])
+}))
+
+test('stops waiting for a token when the job is cancelled', async () => {
+  const fetch = vi.fn<PluginNetContext['fetch']>(() => new Promise(() => {}))
+  const channel = createNetgsmSms({ fetch }, { warn() {} })
+  const controller = new AbortController()
+  const sending = channel.send(notification, config, { tenantId: null, signal: controller.signal })
+  await vi.waitFor(() => expect(fetch).toHaveBeenCalled())
+  controller.abort(new Error('worker is stopping'))
+  await expect(sending).rejects.toThrow('worker is stopping')
+})

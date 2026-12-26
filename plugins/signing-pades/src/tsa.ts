@@ -83,8 +83,27 @@ export function createHttpTimestampAuthority(config: { url: URL; certificate: Ui
         void response.body?.cancel().catch(() => {})
         throw new Error('The timestamp authority reply exceeds the size limit')
       }
-      const reply = new Uint8Array(await response.arrayBuffer())
-      if (reply.byteLength > maximumReplyBytes) throw new Error('The timestamp authority reply exceeds the size limit')
+      const reader = response.body?.getReader()
+      if (!reader) return new Uint8Array(0)
+      const chunks: Uint8Array[] = []
+      let total = 0
+      try {
+        for (;;) {
+          const { done, value } = await reader.read()
+          if (done) break
+          total += value.byteLength
+          if (total > maximumReplyBytes) {
+            await reader.cancel().catch(() => {})
+            throw new Error('The timestamp authority reply exceeds the size limit')
+          }
+          chunks.push(value)
+        }
+      } finally {
+        reader.releaseLock()
+      }
+      const reply = new Uint8Array(total)
+      let offset = 0
+      for (const chunk of chunks) { reply.set(chunk, offset); offset += chunk.byteLength }
       return reply
     },
   }

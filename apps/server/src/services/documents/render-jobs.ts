@@ -112,7 +112,7 @@ async function workerScope(primary: DatabasePools, tx: SqlExecutor, authority: S
     }
     const source = await requireReceiptDocumentSource(tx, tenantId, id, record.submissionId, origin.now, {
       publicDownload: record.receiptPublic, ...(record.receiptEmailEventId !== null && { emailEventId: record.receiptEmailEventId }),
-    })
+    }, authority)
     requireRequestedRevision(record, source)
     return { ...origin, actor: { kind, id }, permissions: { tenant: new Set<string>(), workspaces: new Map<string, ReadonlySet<string>>() } }
   }

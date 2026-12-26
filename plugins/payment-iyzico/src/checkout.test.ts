@@ -190,3 +190,15 @@ test.each([
   const { checkout } = checkoutFixture({ status: 'success', payments: [{ ...ledgerPayment, ...payment }] })
   await expect(checkout.refundLedger(ledgerInput, signal)).rejects.toThrow('iyzico Checkout could not be verified')
 })
+
+test('closes a rejected response and reports a cancelled request as cancelled', async () => {
+  let cancelled = 0
+  const controller = new AbortController()
+  const fetch = vi.fn<PluginNetContext['fetch']>()
+    .mockResolvedValueOnce(new Response(new ReadableStream({ cancel() { cancelled++ } }), { status: 503 }))
+    .mockImplementationOnce(async () => { controller.abort(new Error('request was closed')); throw new Error('private network detail') })
+  const checkout = createIyzicoCheckout({ fetch }, 'sandbox', credentials)
+  await expect(checkout.initialize(initializeInput, signal)).rejects.toThrow()
+  expect(cancelled).toBe(1)
+  await expect(checkout.initialize(initializeInput, controller.signal)).rejects.toThrow('request was closed')
+})

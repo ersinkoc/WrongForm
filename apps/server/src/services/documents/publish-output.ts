@@ -33,7 +33,7 @@ export async function publishDocumentOutput(tx: OutboxTransaction, storage: { re
   target: DocumentTarget, bytes: Uint8Array, signal: AbortSignal, authority: SqlExecutor = tx) {
   const { tenantId, workspaceId, submissionId, documentId, fileId, templateId, templateVersion, revision, requestedAt } = target
   signal.throwIfAborted()
-  await requireActiveTenant(tx, tenantId, false)
+  await requireActiveTenant(authority, tenantId, false)
   const [source] = await tx.query(`
     SELECT s.form_id AS "formId", s.revision::text AS revision, s.number::text AS number, f.slug
     FROM core.submissions s
@@ -69,8 +69,8 @@ export async function publishDocumentOutput(tx: OutboxTransaction, storage: { re
   const storageKey = `t/${tenantId}/${requestedAt.toISOString().slice(0, 7).replace('-', '/')}/${fileId}`
   const filename = `${v.string().parse(source.slug)}-${v.string().parse(source.number)}.pdf`
   const sha256 = createHash('sha256').update(bytes).digest('hex')
-  const verifyCode = target.verifyCode ?? await reserveDocumentVerificationCode(tx, tenantId, documentId)
-  if (target.verifyCode !== undefined && !await claimDocumentVerificationCode(tx, tenantId, documentId, verifyCode)) {
+  const verifyCode = target.verifyCode ?? await reserveDocumentVerificationCode(authority, tenantId, documentId)
+  if (target.verifyCode !== undefined && !await claimDocumentVerificationCode(authority, tenantId, documentId, verifyCode)) {
     throw new WfError('document.verify_code_collision', 'Document verification requires a new code')
   }
   await requireStorageCapacity(tx, authority, tenantId, bytes.length)
@@ -86,13 +86,18 @@ export async function publishDocumentOutput(tx: OutboxTransaction, storage: { re
   `, [documentId, tenantId, submissionId, templateId, templateVersion, fileId, sha256, verifyCode,
     target.signatureRecordedAt ? { recordedAt: target.signatureRecordedAt } : null])
   signal.throwIfAborted()
-  const storedHash = await storeCanonicalFile(storage.driver, { storageKey, size: bytes.length, mime: pdfMime },
-    new ReadableStream({ start(controller) { controller.enqueue(bytes); controller.close() } }))
-  if (storedHash !== sha256 || (await storage.driver.head(storageKey))?.size !== bytes.length) {
-    throw new WfError('document.storage_incomplete', 'The private PDF could not be verified')
+  try {
+    const storedHash = await storeCanonicalFile(storage.driver, { storageKey, size: bytes.length, mime: pdfMime },
+      new ReadableStream({ start(controller) { controller.enqueue(bytes); controller.close() } }))
+    if (storedHash !== sha256 || (await storage.driver.head(storageKey))?.size !== bytes.length) {
+      throw new WfError('document.storage_incomplete', 'The private PDF could not be verified')
+    }
+    signal.throwIfAborted()
+    await tx.emit('document.generated', { submissionId, templateId, fileId, sha256 }, { subject: { type: 'document', id: documentId } })
+    signal.throwIfAborted()
+  } catch (error) {
+    await storage.driver.delete(storageKey).catch(() => {})
+    throw error
   }
-  signal.throwIfAborted()
-  await tx.emit('document.generated', { submissionId, templateId, fileId, sha256 }, { subject: { type: 'document', id: documentId } })
-  signal.throwIfAborted()
   return { id: documentId, fileId, sha256, verifyCode }
 }

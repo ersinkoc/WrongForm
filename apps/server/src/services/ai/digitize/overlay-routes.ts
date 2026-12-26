@@ -82,7 +82,7 @@ export function createDigitizedOverlayRoutes({ kernel, storage, scanFiles, conte
       `, [tenantId, formId, draft.workspaceId, actor.id, actor.kind])
       if (!record) throw new WfError('ai.not_found', 'The digitization job was not found')
       const { id, fileId, overlayFileId, result } = storedJob.parse(record)
-      const originalSource = await requireCleanDigitizeSource(tx, scope, draft.workspaceId, fileId)
+      const originalSource = await requireCleanDigitizeSource(tx, scope, draft.workspaceId, fileId, authority)
       const bytes = await readDigitizeSourceBytes(storage, originalSource, request.signal)
       const provider = await resolvePdfOverlay(authority, kernel, tenantId)
       const inspection = await inspectPdfSource(provider, bytes, [], request.signal)

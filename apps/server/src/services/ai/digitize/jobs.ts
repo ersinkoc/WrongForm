@@ -114,7 +114,7 @@ export async function writeDigitizeProgress(tx: SqlExecutor, { tenantId, id }: D
 const applicableJob = v.strictObject({ ...sourceFields, status: digitizeJobProgress.shape.status,
   result: digitizeJobResult.nullable(), appliedFormId: formIdSchema.nullable() })
 
-export async function readDigitizeProposalForCreation(tx: SqlExecutor, scope: FormScope, workspaceId: string, id: string) {
+export async function readDigitizeProposalForCreation(tx: SqlExecutor, scope: FormScope, workspaceId: string, id: string, authority: SqlExecutor = tx) {
   const { tenantId, actor } = scope
   const [record] = await tx.query(`
     SELECT file_id AS "fileId", source_kind AS "sourceKind", status, result, applied_form_id AS "appliedFormId" FROM core.ai_digitize_jobs
@@ -124,7 +124,7 @@ export async function readDigitizeProposalForCreation(tx: SqlExecutor, scope: Fo
   const { fileId, sourceKind, status, result, appliedFormId } = applicableJob.parse(record)
   if (status !== 'ready' || !result) throw new WfError('conflict.digitize_pending', 'The digitization proposal is not ready')
   if (appliedFormId) return { appliedFormId }
-  await requireDigitizeJobSources(tx, scope, workspaceId, id, { fileId, sourceKind })
+  await requireDigitizeJobSources(tx, scope, workspaceId, id, { fileId, sourceKind }, authority)
   const { base, transaction } = result.proposal
   return { proposal: approvedAiFormSchema.parse({ base, transaction }) }
 }

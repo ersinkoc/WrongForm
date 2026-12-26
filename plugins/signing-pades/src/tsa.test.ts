@@ -102,3 +102,20 @@ test('a declared oversized reply is refused before buffering', async () => {
   await expect(createHttpTimestampAuthority(authority, oversized).reply(request, signal)).rejects.toThrow(/size limit/u)
   expect(cancelled).toBe(1)
 })
+
+test('stops reading an undeclared oversized reply at the limit', async () => {
+  let sent = 0
+  let cancelled = 0
+  const body = new ReadableStream<Uint8Array>({
+    pull(controller) {
+      if (++sent > 8) controller.close()
+      else controller.enqueue(new Uint8Array(16 * 1024))
+    },
+    cancel() { cancelled++ },
+  }, { highWaterMark: 0 })
+  const endless: Pick<PluginNetContext, 'fetch'> = { async fetch() {
+    return new Response(body, { status: 200, headers: { 'Content-Type': 'application/timestamp-reply' } })
+  } }
+  await expect(createHttpTimestampAuthority(authority, endless).reply(request, signal)).rejects.toThrow(/size limit/u)
+  expect({ sent, cancelled }).toEqual({ sent: 2, cancelled: 1 })
+})

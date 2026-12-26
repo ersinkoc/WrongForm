@@ -24,9 +24,9 @@ export function createFormWriter(kernel: CreationKernel, router?: Pick<TenantCon
       key, identity ?? [input.title, input.workspaceId, JSON.stringify(input.from ?? null)], formMetadataSchema, async () => {
         let created
         if (from && ('aiProposal' in from || 'digitizeJobId' in from)) {
-          const job = 'digitizeJobId' in from ? await readDigitizeProposalForCreation(tx, scope, input.workspaceId, from.digitizeJobId) : undefined
+          const job = 'digitizeJobId' in from ? await readDigitizeProposalForCreation(tx, scope, input.workspaceId, from.digitizeJobId, authority) : undefined
           if (job?.appliedFormId) {
-            const existing = await loadForm(tx, scope, job.appliedFormId, 'forms:create')
+            const existing = await loadForm(tx, scope, job.appliedFormId, 'forms:create', false, authority)
             if (existing.workspaceId !== input.workspaceId) throw new WfError('conflict.stale', 'The digitized form workspace has changed')
             return existing
           }
@@ -37,7 +37,7 @@ export function createFormWriter(kernel: CreationKernel, router?: Pick<TenantCon
           const form = await insertNamedDraft(tx, scope, input, schema, authority)
           await initializeAiDraft(kernel, tx, scope, form.id, { schema, rev: 0, workspaceId: form.workspaceId, title: form.title }, transaction, authority)
           if ('digitizeJobId' in from) await linkDigitizedForm(tx, scope, { id: from.digitizeJobId, formId: form.id })
-          created = await loadForm(tx, scope, form.id, 'forms:create')
+          created = await loadForm(tx, scope, form.id, 'forms:create', false, authority)
         } else created = await insertForm(tx, scope, input, from, authority)
         await tx.emit('form.created', { title: created.title, workspaceId: created.workspaceId }, { subject: { type: 'form', id: created.id } })
         return created

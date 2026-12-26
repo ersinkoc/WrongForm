@@ -4,6 +4,8 @@ import type { AiReviewProposal } from './ghost-review.js'
 const messages = new Map([
   ['ai.provider_unavailable', 'forms.aiProviderMissing'],
   ['validation.ai_configuration', 'builder.aiCommand.providerConfiguration'],
+  ['validation.ai_model_local_required', 'builder.aiCommand.localModelRequired'],
+  ['validation.ai_pii_blocked', 'builder.aiCommand.sensitiveBlocked'],
   ['quota.ai_tokens', 'forms.aiQuota'],
   ['ai.busy', 'forms.aiBusy'],
   ['ai.timed_out', 'builder.aiCommand.timeout'],
@@ -20,7 +22,7 @@ export function aiErrorMessage(code: string) {
 }
 
 export function aiErrorHasSettings(code: string) {
-  return code === 'ai.provider_unavailable' || code === 'validation.ai_configuration'
+  return code === 'ai.provider_unavailable' || code === 'validation.ai_configuration' || code === 'validation.ai_model_local_required'
 }
 
 export function aiRequestErrorCode(error: unknown) {

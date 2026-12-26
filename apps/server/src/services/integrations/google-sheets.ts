@@ -133,7 +133,9 @@ export function createGoogleSheetsRoutes({ kernel, secrets, secretKeys, publicOr
     const grant = await runGoogle(request, signal => oauth.refresh(connection.refreshToken, signal))
     await manager.mutate(async (tx, scope) => {
       const address = googleSheetsConnectionAddress(scope.tenantId)
-      const current = await readGoogleSheetsConnection(await secrets.getWithin(tx, address), binding)
+      await tx.query('SELECT name FROM core.secrets WHERE tenant_id = $1 AND owner = $2 AND name = $3 FOR UPDATE',
+        [address.tenantId, address.owner, address.name])
+      const current = readGoogleSheetsConnection(await secrets.getWithin(tx, address), binding)
       if (!current || current.revision !== connection.revision) return changedConnection()
       if (current.refreshToken === grant.refreshToken) return
       if (current.refreshToken !== connection.refreshToken) return changedConnection()

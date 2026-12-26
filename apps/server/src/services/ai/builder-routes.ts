@@ -44,6 +44,7 @@ const streamCodes = new Set([
   'ai.provider_unavailable', 'validation.ai_configuration', 'validation.ai_request', 'validation.ai_tokens',
   'quota.ai_tokens', 'rate_limited', 'ai.busy', 'ai.timed_out', 'ai.proposal_invalid', 'ai.provider_failed',
   'ai.tool_failed', 'conflict.stale', 'auth.forbidden', 'forms.not_found', 'validation.ai_thread_limit', 'validation.ai_thread_reply',
+  'validation.ai_model_local_required', 'validation.ai_pii_blocked',
 ])
 
 type BuilderAiKernel = Pick<WrongformKernel, 'requests' | 'events' | 'registries' | 'enabledTenantPlugins' | 'isCurrentPlugin'>

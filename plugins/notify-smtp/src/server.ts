@@ -159,14 +159,20 @@ export const smtpChannel: NotifyChannelDef<v.infer<typeof configSchema>, string>
         ...(endpoint.username && { auth: { user: decodeURIComponent(endpoint.username), pass: decodeURIComponent(endpoint.password) } }),
         connectionTimeout: 5_000, socketTimeout: 10_000,
       })
+      const abort = new Promise<never>((_, reject) => {
+        const onAbort = () => reject(signal.reason ?? new Error('SMTP delivery aborted'))
+        if (signal.aborted) onAbort()
+        else signal.addEventListener('abort', onAbort, { once: true })
+      })
       const failure = new Promise<never>((_, reject) => {
         mailer.on('error', () => reject(new Error('SMTP delivery failed')))
       })
       try {
-        const result = await Promise.race([mailer.send({ from: config.from, to: message.to, ...content, ...(attachments && { attachments }) }), failure])
+        const result = await Promise.race([mailer.send({ from: config.from, to: message.to, ...content, ...(attachments && { attachments }) }), failure, abort])
         return { providerId: result.messageId }
-      } finally { await Promise.race([mailer.close(), failure]).catch(() => {}) }
+      } finally { await Promise.race([mailer.close(), failure, abort]).catch(() => {}) }
     } catch {
+      signal.throwIfAborted()
       throw new Error('SMTP notification could not be delivered')
     }
   },

@@ -64,7 +64,7 @@ export async function countComments(tx: SqlExecutor, tenantId: string, formId: s
 
 export async function listComments(tx: SqlExecutor, tenantId: string, formId: string, schema: FormSchema,
   parentId: string | null, after: string | null, limit: number, authority = tx) {
-  if (parentId) await getComment(tx, tenantId, formId, parentId, schema, true)
+  if (parentId) await getComment(tx, tenantId, formId, parentId, schema, true, authority)
   const rows = await tx.query(`
     ${selectComments(tx === authority)}
     WHERE ${scopeFilter} AND c.parent_id IS NOT DISTINCT FROM $3::text AND ($4::text IS NULL OR c.id > $4)
@@ -84,7 +84,7 @@ export async function createComment(tx: OutboxTransaction, scope: FormScope, for
   input: v.infer<typeof createFormCommentSchema>, authority: SqlExecutor = tx) {
   const parentId = 'parentId' in input ? input.parentId : null
   const anchor = 'parentId' in input
-    ? (await getComment(tx, scope.tenantId, formId, input.parentId, schema, true)).anchor : input.anchor ?? null
+    ? (await getComment(tx, scope.tenantId, formId, input.parentId, schema, true, authority)).anchor : input.anchor ?? null
   if (!parentId && !anchorExists(schema, anchor)) throw new WfError('validation.comment_anchor', 'The comment anchor was not found in the draft')
   const id = newId('cmt')
   await tx.query(`

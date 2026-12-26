@@ -150,14 +150,16 @@ export function createDraftService(kernel: DraftKernel, router?: Pick<TenantCont
       })
     },
     getDraft(formId: string) {
-      return read(async (tx, scope) => {
-        const { schema, rev } = await loadDraft(tx, scope, formId)
+      return read(async (tx, scope, authority) => {
+        const { schema, rev, workspaceId } = await loadDraft(tx, scope, formId)
+        if (tx !== authority) await requireFormWorkspace(authority, scope, 'forms:read', workspaceId)
         return { schema, rev }
       })
     },
     getOps(formId: string, sinceRev: number) {
-      return read(async (tx, scope) => {
-        const { rev } = await loadDraft(tx, scope, formId)
+      return read(async (tx, scope, authority) => {
+        const { rev, workspaceId } = await loadDraft(tx, scope, formId)
+        if (tx !== authority) await requireFormWorkspace(authority, scope, 'forms:read', workspaceId)
         const history = await readDraftHistory(tx, scope.tenantId, formId, sinceRev, rev)
         return { rev, items: publicHistory(history) }
       })

@@ -2531,6 +2531,8 @@
   "builder.aiCommand.scopeForm": "Tüm form",
   "builder.aiCommand.instruction": "Neyi değiştirmek istersiniz?",
   "builder.aiCommand.example": "İletişim bilgilerinin altına kısa bir açıklama ekle.",
+  "builder.aiCommand.localModelRequired": "Kuruluş bu istek için yalnız yerel AI modeli kabul ediyor. AI ayarlarından bir yerel model seçin.",
+  "builder.aiCommand.sensitiveBlocked": "Kuruluş AI isteklerinde hassas veriye ve görsellere izin vermiyor.",
   "builder.aiCommand.providerConfiguration": "Bu kuruluşun AI sağlayıcısı ayarlarını tamamlayın.",
   "builder.aiCommand.timeout": "Öneriyi hazırlamak çok uzun sürdü. Tekrar deneyin.",
   "builder.aiCommand.failed": "Öneri yüklenemedi. Tekrar deneyin.",

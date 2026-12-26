@@ -139,11 +139,15 @@ export function createIyzicoCheckout(net: PluginNetContext, mode: keyof typeof e
         method: read ? 'GET' : 'POST', signal, redirect: 'error', ...(read ? {} : { body }), headers: {
         Authorization: 'IYZWSv2 ' + authorization, 'X-Iyzi-Rnd': nonce, 'Content-Type': 'application/json',
       } })
-      if (!response.ok) return providerFailure()
+      if (!response.ok) {
+        await response.body?.cancel().catch(() => {})
+        return providerFailure()
+      }
       // Preserve exact decimal amounts and numeric identifiers from the original JSON.
       return JSON.parse(await response.text(), (key, value: unknown, context?: { readonly source?: string }): unknown =>
         typeof value === 'number' && exactFields.has(key) ? context?.source : value)
     } catch {
+      signal.throwIfAborted()
       return providerFailure()
     }
   }

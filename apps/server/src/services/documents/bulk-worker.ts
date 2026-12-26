@@ -46,12 +46,12 @@ export function createDocumentBatchJob({ database, kernel, storage, render, assi
   readonly assignment?: TenantJobAssignment
 }) {
   const primary = assignment?.primary ?? database
-  const transaction = <Result>(tenantId: string, run: (tx: SqlExecutor, authority: SqlExecutor) => Promise<Result>) =>
-    withTenantJobPlacement(database, assignment, tenantId, run)
+  const transaction = <Result>(tenantId: string, run: (tx: SqlExecutor, authority: SqlExecutor) => Promise<Result>, allowSuspended = false) =>
+    withTenantJobPlacement(database, assignment, tenantId, run, allowSuspended)
   const fail = ({ tenantId, batchId }: DocumentBatchJob) => transaction(tenantId, async tx => {
     await tx.query(`UPDATE core.document_bulk_jobs SET status = 'failed', completed_at = clock_timestamp()
       WHERE tenant_id = $1 AND id = $2 AND status = 'queued'`, [tenantId, batchId])
-  })
+  }, true)
   const terminal = new Set(['auth.forbidden', 'forms.not_found', 'workspace.not_found', 'tenant.not_found', 'tenant.suspended', 'conflict.stale', 'validation.document_bulk', 'quota.storage'])
 
   async function renderMembers({ tenantId, batchId }: DocumentBatchJob, total: number, signal: AbortSignal) {
@@ -149,7 +149,7 @@ export function createDocumentBatchJob({ database, kernel, storage, render, assi
           } catch (error) {
             if (attempted) await transaction(tenantId, async tx => {
               if ((await readDocumentBatch(tx, job, true))?.status !== 'ready') await storage.driver.delete(storageKey)
-            }).catch(() => undefined)
+            }, true).catch(() => undefined)
             throw error
           }
         })

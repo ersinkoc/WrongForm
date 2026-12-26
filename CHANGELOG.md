@@ -49,6 +49,10 @@ This file lists the changes that matter to people who run, use or extend WrongFo
 - A legal hold created while a response is being erased no longer slips past the check.
 - Refunds and payment notifications keep working after an update of the built-in payment provider.
 - A failed privacy request of a suspended organization is marked as failed instead of staying in progress.
+- Installations with several Netgsm accounts no longer request a new SMS token each time the account changes.
+- Stopping the server no longer waits for an unresponsive mail or SMS provider.
+- The editor's AI chat says when the organization requires a local model or blocks sensitive data.
+- A PDF that could not be recorded no longer stays in file storage.
 
 ### Upgrade notes
 

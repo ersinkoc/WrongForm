@@ -50,8 +50,8 @@ export function createFormVersionRoutes(kernel: Pick<WrongformKernel, 'requests'
       const id = formIdSchema.parse(params.id)
       const collection = `form-versions/${id}`
       const { limit, after } = pagination(request, collection, cursorVersion)
-      const versions = await read(async (tx, scope) => {
-        const form = await loadForm(tx, scope, id, 'forms:read')
+      const versions = await read(async (tx, scope, authority) => {
+        const form = await loadForm(tx, scope, id, 'forms:read', false, authority)
         return tx.query(`
           SELECT ${summaryColumns} ${versionScope}
             AND ($4::integer IS NULL OR v.version < $4)
@@ -68,8 +68,8 @@ export function createFormVersionRoutes(kernel: Pick<WrongformKernel, 'requests'
     async handler({ params }) {
       const id = formIdSchema.parse(params.id)
       const version = versionId.parse(params.versionId)
-      const stored = await read(async (tx, scope) => {
-        const form = await loadForm(tx, scope, id, 'forms:read')
+      const stored = await read(async (tx, scope, authority) => {
+        const form = await loadForm(tx, scope, id, 'forms:read', false, authority)
         const [row] = await tx.query(`
           SELECT ${summaryColumns}, v.schema, v.schema_hash AS "schemaHash", v.plugin_lock AS "pluginLock"
           ${versionScope} AND v.id = $4
@@ -90,8 +90,8 @@ export function createFormVersionRoutes(kernel: Pick<WrongformKernel, 'requests'
       const id = formIdSchema.parse(params.id)
       const beforeId = versionId.parse(params.before)
       const afterId = versionId.parse(params.after)
-      const rows = await read(async (tx, scope) => {
-        const form = await loadForm(tx, scope, id, 'forms:read')
+      const rows = await read(async (tx, scope, authority) => {
+        const form = await loadForm(tx, scope, id, 'forms:read', false, authority)
         return tx.query(`
           SELECT v.id, v.version, v.schema ${versionScope} AND v.id = ANY($4::text[])
         `, [scope.tenantId, id, form.workspaceId, [beforeId, afterId]])

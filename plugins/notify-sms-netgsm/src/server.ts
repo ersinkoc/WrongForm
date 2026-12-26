@@ -42,7 +42,8 @@ function prepare({ template, locale, data, to }: NotifyMessage<string>, { sender
 }
 
 export function createNetgsmSms(net: PluginNetContext, log: Pick<PluginLogger, 'warn'>): NotifyChannelDef<Configuration, string> {
-  let latest: Account | undefined
+  const accounts = new Map<string, Account>()
+  const maxAccounts = 16
   function failure(phase: 'token' | 'send', reason: 'network' | 'provider_rejected' | 'invalid_response', status?: number): Error {
     const message = 'Netgsm SMS could not be accepted'
     log.warn({ phase, reason, ...(status !== undefined && { status }) }, message)
@@ -88,11 +89,22 @@ export function createNetgsmSms(net: PluginNetContext, log: Pick<PluginLogger, '
       signal.throwIfAborted()
       const request = prepare(message, config)
       if (!request) throw new Error('Invalid SMS request')
-      if (!latest || latest.username !== config.username || latest.password !== config.password) {
-        latest = { username: config.username, password: config.password }
+      const key = `${config.username}\0${config.password}`
+      let account = accounts.get(key)
+      if (!account) {
+        account = { username: config.username, password: config.password }
+        if (accounts.size >= maxAccounts) {
+          const oldest = accounts.keys().next().value
+          if (oldest !== undefined) accounts.delete(oldest)
+        }
+        accounts.set(key, account)
       }
-      const account = latest
-      const token = await accessToken(account)
+      const token = await new Promise<Token>((resolve, reject) => {
+        const onAbort = () => reject(signal.reason ?? new Error('SMS request aborted'))
+        if (signal.aborted) { onAbort(); return }
+        signal.addEventListener('abort', onAbort, { once: true })
+        accessToken(account).then(resolve, reject).finally(() => signal.removeEventListener('abort', onAbort))
+      })
       signal.throwIfAborted()
       const response = await post('send', request.path, request.body, {
         Authorization: 'Bearer ' + token.value, ...(request.otp && config.enterpriseOtp && { 'x-client': 'enterprise' }),

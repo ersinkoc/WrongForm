@@ -176,3 +176,16 @@ test('accepts one bounded prepared PDF for a dashboard report and rejects it on 
       contentType: 'application/pdf', contentDisposition: 'attachment' }],
   })
 })
+
+test('stops waiting for an unresponsive mail server when the job is cancelled', async () => {
+  vi.clearAllMocks()
+  failure.send.mockImplementationOnce(() => new Promise<never>(() => {}))
+  failure.close.mockImplementationOnce(() => new Promise<never>(() => {}))
+  const controller = new AbortController()
+  const sending = smtpChannel.send({ template: 'magic-link', locale: 'en', data: { url: 'https://forms.example.test/sign-in' }, to: 'recipient@example.test' },
+    { url: 'smtp://mail.example.test', from: 'sender@example.test' }, { tenantId: null, signal: controller.signal })
+  await vi.waitFor(() => expect(failure.send).toHaveBeenCalled())
+  controller.abort(new Error('worker is stopping'))
+  await expect(sending).rejects.toThrow('worker is stopping')
+  expect(failure.close).toHaveBeenCalledTimes(1)
+})
