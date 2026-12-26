@@ -5,6 +5,7 @@ import { useCallback, useState } from 'react'
 import { collectPages, useApi, useResource, useTenantPermissions } from '../../api.js'
 import { roleName, useMessages } from '../../i18n.js'
 import { PagedTable } from '../paged-table.js'
+import { PermissionSummary } from './permissions.js'
 import { ChoiceField, PermissionFields, RecordDetails, RemoveAction, SettingsDialog, SettingsForm, TextField } from './settings-form.js'
 
 const grantForm = v.strictObject({ principalId: v.string().regex(/^(usr|rol)_[0-9A-HJKMNP-TV-Z]{26}$/u), permissions: v.array(v.string()).min(1) })
@@ -66,7 +67,7 @@ export function WorkspaceGrants({ workspace, close }: { readonly workspace: Work
           { id: 'principal', header: t('workspace.principal'), rowHeader: true,
             cell: grant => options.find(option => option.value === grant.principalId)?.label ?? grant.principalId },
           { id: 'type', header: t('workspace.principalType'), cell: grant => t(`workspace.${grant.principalType}`) },
-          { id: 'permissions', header: t('settings.permissions'), cell: grant => grant.permissions.join(', ') },
+          { id: 'permissions', header: t('settings.permissions'), cell: grant => <PermissionSummary permissions={grant.permissions} /> },
           { id: 'action', header: t('settings.action'), cell: grant => <Button variant="secondary" onClick={() => select(grant)}>{t('settings.edit')}</Button> },
         ]} />}
     {selected && <Button variant="secondary" onClick={() => select(null)}>{t('settings.cancel')}</Button>}

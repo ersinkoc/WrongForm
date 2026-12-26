@@ -1,12 +1,13 @@
 import { useForm } from '@oxog/formkeeper/react'
 import { v } from '@oxog/vld'
-import { Button, Checkbox, CloseIcon, Dialog, Field, IconButton, Input, Select } from '@wrongform/ui'
+import { Button, CloseIcon, Dialog, Field, IconButton, Input, Select } from '@wrongform/ui'
 import type { InputProps } from '@wrongform/ui'
 import type { Revision } from '@wrongform/sdk'
 import { useCallback, useState } from 'react'
 import type { ReactNode } from 'react'
 import { RequestError, useAction, useCreationKey, useResource } from '../../api.js'
 import { useMessages } from '../../i18n.js'
+import { PermissionChoices } from './permissions.js'
 import styles from './settings.module.css'
 
 type Draft = Record<string, unknown>
@@ -65,16 +66,12 @@ export function PermissionFields({ form, label, options, name = 'permissions' }:
   readonly form: SettingsFormState; readonly label: string; readonly options: readonly string[]; readonly name?: string
 }) {
   const initial = strings.catch([]).parse(form.getValues()[name])
-  return <fieldset className={styles.permissions}><legend>{label}</legend>
-    {options.map(permission => <label key={permission}>
-      <Checkbox defaultChecked={initial.includes(permission)} onCheckedChange={checked => {
-        const current = new Set(strings.catch([]).parse(form.getValues()[name]))
-        if (checked === true) current.add(permission)
-        else current.delete(permission)
-        form.setValue(name, [...current].sort())
-      }} /><code>{permission}</code>
-    </label>)}
-  </fieldset>
+  return <PermissionChoices label={label} options={options} initial={initial} onChange={(permission, checked) => {
+    const current = new Set(strings.catch([]).parse(form.getValues()[name]))
+    if (checked) current.add(permission)
+    else current.delete(permission)
+    form.setValue(name, [...current].sort())
+  }} />
 }
 
 export function SettingsDialog({ title, close, children }: { readonly title: string; readonly close: () => void; readonly children: ReactNode }) {

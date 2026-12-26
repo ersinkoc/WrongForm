@@ -4,9 +4,13 @@
 .dialog { max-block-size: min(90vh, 46rem); overflow: auto; }
 .dialog > h2 { padding-inline-end: 2.5rem; }
 .dialog > .dialogClose { position: absolute; inset-block-start: 1rem; inset-inline-end: 1rem; }
-.permissions { display: grid; gap: .625rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr)); }
+.permissions { display: grid; gap: 1rem; }
+.permissionGroup { display: grid; align-items: start; gap: .5rem 1rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); }
+.permissionGroup > p { grid-column: 1 / -1; margin: 0; font-size: .8125rem; font-weight: 600; color: var(--wf-color-muted); }
 .permissions legend { margin-block-end: .75rem; font-weight: 600; }
-.permissions label { display: flex; align-items: center; gap: .5rem; overflow-wrap: anywhere; }
+.permissions label { display: flex; align-items: flex-start; gap: .5rem; overflow-wrap: anywhere; }
+
+.permissions code { display: block; }
 .permissions code, .secondary { color: var(--wf-color-muted); font-size: var(--wf-font-size-small); }
 .error { color: var(--wf-color-danger); }
 .confirm { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }

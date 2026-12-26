@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url'
 import { v } from '@oxog/vld'
 import { chromium, expect as browserExpect } from '@playwright/test'
 import type { Page } from '@playwright/test'
-import { createWrongformKernel, emptySchema, hashPassword, newId } from '@wrongform/kernel'
+import { createWrongformKernel, emptySchema, hashPassword, newId, permissionCatalog } from '@wrongform/kernel'
 import type { DatabasePool, DatabasePools } from '@wrongform/kernel'
 import { startConfiguredServer } from '@wrongform/server'
 import { expect, test, vi } from 'vitest'
@@ -245,7 +245,9 @@ async function exerciseAccessManagement(page: Page) {
   await page.getByRole('button', { name: 'Create role' }).click()
   await dialog.getByLabel('Role key').fill('coordinator')
   await dialog.getByRole('textbox', { name: 'Name', exact: true }).fill('Coordinator')
-  await dialog.getByRole('checkbox', { name: 'forms:read', exact: true }).check()
+  await browserExpect(dialog.getByRole('checkbox')).toHaveCount(permissionCatalog.length)
+  await browserExpect(dialog.getByRole('group', { name: 'Other', exact: true })).toHaveCount(0)
+  await dialog.getByRole('checkbox', { name: 'forms:read' }).check()
   await submit()
   await browserExpect(page.getByRole('rowheader', { name: 'Coordinator', exact: true })).toBeVisible()
   await page.getByRole('button', { name: 'Edit Coordinator' }).click()
@@ -265,13 +267,14 @@ async function exerciseAccessManagement(page: Page) {
   await browserExpect(page).toHaveTitle('Workspaces | WrongForm')
   await dialog.getByRole('button', { name: 'Add access grant' }).click()
   await choose(page, 'Principal ID', 'Project coordinator')
-  await dialog.getByRole('checkbox', { name: 'forms:read', exact: true }).check()
+  await dialog.getByRole('checkbox', { name: 'forms:read' }).check()
   await submit()
   await browserExpect(dialog.getByRole('rowheader', { name: 'Project coordinator' })).toBeVisible()
   await dialog.getByRole('button', { name: 'Edit', exact: true }).click()
-  await dialog.getByRole('checkbox', { name: 'forms:edit', exact: true }).check()
+  await dialog.getByRole('checkbox', { name: 'forms:edit' }).check()
   await submit()
-  await browserExpect(dialog.getByRole('cell', { name: 'forms:edit, forms:read' })).toBeVisible()
+  await dialog.getByText('2 permissions', { exact: true }).click()
+  await browserExpect(dialog.getByText('View forms, Edit forms', { exact: true })).toBeVisible()
   await dialog.getByRole('button', { name: 'Edit', exact: true }).click()
   await dialog.getByRole('button', { name: 'Revoke' }).click()
   await dialog.getByRole('button', { name: 'Confirm', exact: true }).click()
@@ -285,7 +288,7 @@ async function exerciseAccessManagement(page: Page) {
   await page.getByRole('link', { name: 'API keys' }).click()
   await page.getByRole('button', { name: 'Create API key' }).click()
   await dialog.getByRole('textbox', { name: 'Name', exact: true }).fill('Browser integration')
-  await dialog.getByRole('checkbox', { name: 'tenant:read', exact: true }).check()
+  await dialog.getByRole('checkbox', { name: 'tenant:read' }).check()
   await dialog.getByRole('button', { name: 'Create', exact: true }).click()
   const token = await dialog.getByRole('textbox', { name: 'New API key' }).inputValue()
   expect(token).toMatch(/^wf_live_/u)

@@ -6,6 +6,7 @@ import { useApi, useTenantPermissions } from '../../api.js'
 import { useMessages } from '../../i18n.js'
 import { PagedTable } from '../paged-table.js'
 import { ApiKeyAgeSettings } from './api-key-age-settings.js'
+import { PermissionSummary } from './permissions.js'
 import { PermissionFields, RemoveAction, SettingsDialog, SettingsForm, TextField } from './settings-form.js'
 
 const keyForm = v.strictObject({ name: v.string().trim().min(1).max(160), scopes: v.array(v.string()).min(1),
@@ -25,7 +26,7 @@ export default function ApiKeys() {
       action={<Button onClick={() => select('new')}>{t('keys.new')}</Button>} columns={[
         { id: 'name', header: t('settings.name'), rowHeader: true, cell: key => key.name },
         { id: 'prefix', header: t('keys.prefix'), cell: key => <code>{key.prefix}</code> },
-        { id: 'scopes', header: t('keys.scopes'), cell: key => key.scopes.join(', ') },
+        { id: 'scopes', header: t('keys.scopes'), cell: key => <PermissionSummary permissions={key.scopes} /> },
         { id: 'expires', header: t('keys.expires'), cell: key => key.expiresAt ? dates.format(new Date(key.expiresAt)) : t('keys.never') },
         { id: 'status', header: t('members.status'), cell: key => key.revokedAt ? <Badge>{t('keys.revoked')}</Badge>
           : key.expiresAt && Date.parse(key.expiresAt) <= Date.now() ? <Badge>{t('keys.expired')}</Badge> : <Badge tone="success">{t('keys.active')}</Badge> },
