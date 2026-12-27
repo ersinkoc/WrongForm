@@ -3,12 +3,13 @@ import type { PreviewScenario } from '@wrongform/builder-react'
 import type { PdfLayoutEditorProps, PdfLayoutElementEditor } from '@wrongform/plugin-sdk/client'
 import { WrongformApiError } from '@wrongform/sdk'
 import type { DocumentSigningPolicy } from '@wrongform/sdk'
-import { AlertDialog, Button, Field, FileIcon, Input, LocalImagePreview, Select, Skeleton } from '@wrongform/ui'
+import { AlertDialog, Button, Field, Input, LocalImagePreview, Select, Skeleton } from '@wrongform/ui'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { ComponentType, ReactNode } from 'react'
 import { collectPages, RequestError, useAction, useActiveTenantId, useApi, useCreationKey, useCurrentUserId, useResource, useTenantPermissions, useWorkspacePermission } from '../../../api.js'
 import { useMessages } from '../../../i18n.js'
-import { formDetailsPath, formDocumentsPath, formDocumentsPattern, Link, matchPath, navigate, useRoute } from '../../../router.js'
+import { formDocumentsPath, formDocumentsPattern, matchPath, navigate, useRoute } from '../../../router.js'
+import { FormCrumbs } from '../form-tabs.js'
 import { loadPdfDesigner } from '../builder-modules.js'
 import { AiTemplateDialog } from './ai-template.js'
 import { ResponsePreviewPicker } from './response-preview.js'
@@ -41,7 +42,7 @@ interface DesignerData {
 }
 const labels = {
   en: {
-    title: 'PDF designer', back: 'Back to form', template: 'Template', name: 'Template name', new: 'New template', existing: 'Existing PDF',
+    title: 'PDF designer', template: 'Template', name: 'Template name', new: 'New template', existing: 'Existing PDF',
     publish: 'Publish template', publishing: 'Publishing…', published: 'Version published', choose: 'Choose a template',
     download: 'Download PDF preview', downloadName: 'document-preview.pdf',
     archive: 'Archive template', restore: 'Restore template', archived: 'Archived',
@@ -50,7 +51,7 @@ const labels = {
     loadError: 'The PDF designer could not be opened.', retry: 'Try again', reload: 'Reload published version', discard: 'Discard changes', keep: 'Keep editing', unsaved: 'Unpublished changes will be lost when you switch templates.',
   },
   tr: {
-    title: 'PDF tasarımcısı', back: 'Forma dön', template: 'Şablon', name: 'Şablon adı', new: 'Yeni şablon', existing: 'Mevcut PDF',
+    title: 'PDF tasarımcısı', template: 'Şablon', name: 'Şablon adı', new: 'Yeni şablon', existing: 'Mevcut PDF',
     publish: 'Şablonu yayımla', publishing: 'Yayımlanıyor…', published: 'Sürüm yayımlandı', choose: 'Şablon seç',
     download: 'PDF provasını indir', downloadName: 'belge-provasi.pdf',
     archive: 'Şablonu arşivle', restore: 'Şablonu geri al', archived: 'Arşivde',
@@ -99,19 +100,12 @@ function DesignerRoute({ formId, tenantId, requestedTemplate, scope }: {
   return <main className="min-h-dvh bg-(--wf-color-background)">
     <header className="sticky top-0 z-10 border-b border-(--wf-color-border) bg-(--wf-color-surface)">
       <div className="mx-auto flex max-w-[108rem] flex-wrap items-center justify-between gap-4 px-4 py-4 sm:px-7">
-        <div className="flex min-w-0 items-center gap-3">
-          <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-indigo-50 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300">
-            <FileIcon aria-hidden="true" className="size-5" />
-          </span>
-          <div className="min-w-0">
-            <Link className="text-sm text-(--wf-color-muted)" href={formDetailsPath(formId)}>← {copy.back}</Link>
-            <h1 className="m-0 text-xl font-bold tracking-tight sm:text-2xl">{copy.title}</h1>
-          </div>
+        <div className="min-w-0">
+          <FormCrumbs formId={formId} title={state.kind === 'ready' ? state.value.title : undefined} />
+          <h1 className="m-0 text-xl font-bold tracking-tight sm:text-2xl">{copy.title}</h1>
         </div>
-        {state.kind === 'ready' && <>
-          <p className="m-0 hidden truncate text-sm font-medium sm:block">{state.value.title}</p>
-          <a href="#pdf-preview" className="rounded-lg border border-(--wf-color-control-border)/50 px-3 py-2 text-sm font-medium lg:hidden">{copy.preview}</a>
-        </>}
+        {state.kind === 'ready' &&
+          <a href="#pdf-preview" className="rounded-lg border border-(--wf-color-control-border)/50 px-3 py-2 text-sm font-medium lg:hidden">{copy.preview}</a>}
       </div>
     </header>
     {state.kind === 'loading' && <div className="mx-auto grid max-w-6xl gap-5 p-7 sm:grid-cols-2" aria-label={copy.working}>

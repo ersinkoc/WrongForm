@@ -30,9 +30,11 @@ This file lists the changes that matter to people who run, use or extend WrongFo
 - Settings dialogs no longer stretch across the whole page, and their close button is at the top right.
 - Permissions for roles, API keys and workspace access are grouped and described in plain words.
 - The member list shows names. System roles appear in the language of the panel.
-- Every page of a form shows the same path back to the form and the form list.
+- Every page of a form, including the PDF designer, shows the same path back to the form and the form list.
 - Plugin lists have a search box, and the organization's list can be filtered by status. The queue list starts with queues that have open work.
 - The organization's language and time zone are chosen from searchable lists, and its colors with a color picker.
+- The panel shows plans by name. Plugin details list settings by name instead of raw JSON, and the platform menu uses shorter names.
+- On phones, the audit history starts with its filters closed.
 - The overview shows plan usage and recently edited forms. The roles page summarizes the permissions of each role.
 
 ### Fixed

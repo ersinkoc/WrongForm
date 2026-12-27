@@ -196,9 +196,9 @@ try {
 
   step = 'open the platform after MFA'
   await page.waitForURL(openingAddress.href)
-  await page.getByRole('heading', { name: 'Platform tenants', exact: true }).waitFor()
+  await page.getByRole('heading', { name: 'Organizations', exact: true }).waitFor()
   await expect(page.getByRole('banner').getByRole('button', { name: /@/ })).toBeVisible()
-  await expect(page).toHaveTitle('Platform tenants | WrongForm')
+  await expect(page).toHaveTitle('Organizations | WrongForm')
   step = 'verify session rotation after the authenticator'
   const verifiedCookies = await readSignInCookies(page.context())
   expect(verifiedCookies.session !== pendingCookies.session && verifiedCookies.csrf !== pendingCookies.csrf).toBe(true)
@@ -244,7 +244,7 @@ try {
     process.stdout.write('Account password change and previous password rejection passed.\n')
   }
   await page.goBack()
-  await expect(page).toHaveTitle('Platform tenants | WrongForm')
+  await expect(page).toHaveTitle('Organizations | WrongForm')
   if (!saved) {
     step = 'prepare the organization fixture'
     const csrf = (await page.context().cookies(origin)).find(cookie => cookie.name === '__Host-wf_csrf')?.value
@@ -967,7 +967,7 @@ try {
     }
     if (originalViewport) await page.setViewportSize(originalViewport)
     await page.goto(new URL(platformPath, origin).href)
-    await page.getByRole('heading', { name: 'Platform tenants', exact: true }).waitFor()
+    await page.getByRole('heading', { name: 'Organizations', exact: true }).waitFor()
   }
   if (mode === '--browser-passkey' && saved) {
     step = 'reject registration from another origin'
@@ -1051,7 +1051,7 @@ try {
     if (!saved.recoveryCode) throw new Error('Missing fixture recovery code')
     await page.getByLabel('Verification code').fill(saved.recoveryCode)
     await page.getByRole('button', { name: 'Verify', exact: true }).click()
-    await expect(page.getByRole('heading', { name: 'Platform tenants', exact: true })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Organizations', exact: true })).toBeVisible()
 
     step = 'open a fresh password session for passkey MFA'
     await signOutAndOpen(signInPage)
@@ -1073,7 +1073,7 @@ try {
     const verified = await verification
     step = `verify that the second factor response succeeded (received ${verified.status()})`
     expect(verified.status()).toBe(200)
-    await expect(page.getByRole('heading', { name: 'Platform tenants', exact: true })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Organizations', exact: true })).toBeVisible()
     const verifiedCookie = (await page.context().cookies(origin)).find(cookie => cookie.name === '__Host-wf_session')?.value
     expect(verifiedCookie).toBeTruthy()
     expect(verifiedCookie).not.toBe(pendingCookie)
@@ -1099,7 +1099,7 @@ try {
       await secondPage.getByRole('button', { name: 'Sign in', exact: true }).click()
       await expect(secondPage.getByRole('heading', { name: 'Verify your identity' })).toBeVisible()
       await secondPage.getByRole('button', { name: 'Verify with a passkey' }).click()
-      await expect(secondPage.getByRole('heading', { name: 'Platform tenants', exact: true })).toBeVisible()
+      await expect(secondPage.getByRole('heading', { name: 'Organizations', exact: true })).toBeVisible()
       const profile = new URL('/api/v1/me', origin).href
       expect((await secondPage.request.get(profile)).status()).toBe(200)
       step = 'close the second browser session from account security'
@@ -1121,7 +1121,7 @@ try {
       await secondPage.getByLabel(/^Password\b/u).fill(password)
       await secondPage.getByRole('button', { name: 'Sign in', exact: true }).click()
       await secondPage.getByRole('button', { name: 'Verify with a passkey' }).click()
-      await expect(secondPage.getByRole('heading', { name: 'Platform tenants', exact: true })).toBeVisible()
+      await expect(secondPage.getByRole('heading', { name: 'Organizations', exact: true })).toBeVisible()
       expect((await secondPage.request.get(profile)).status()).toBe(200)
       await page.reload()
       const endAll = devices.getByRole('button', { name: 'Sign out everywhere' })

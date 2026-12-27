@@ -112,7 +112,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('serves tenant settings
       }
       const usageResult = await request(usage, { bearer: apiKey.token })
       expect(usageResult.headers.get('cache-control')).toBe('no-store')
-      expect(await usageResult.json()).toEqual({ planId: 'starter',
+      expect(await usageResult.json()).toEqual({ planId: 'starter', planName: expect.any(String),
         limits: { forms: 12, members: 5, submissionsPerMonth: null, storageBytes: null, aiTokensPerMonth: null, customDomains: null },
         usage: { forms: 0, members: 4, submissionsPerMonth: 0, storageBytes: 0, aiTokensPerMonth: null, customDomains: null },
         storage: { retainedBytes: '0', reservedBytes: '0' } })

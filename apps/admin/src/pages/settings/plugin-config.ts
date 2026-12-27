@@ -40,6 +40,19 @@ export function pluginFields(schema: Record<string, unknown>, config: Record<str
   })
 }
 
+/** Every configurable property, followed by stored ones that the schema does not name. */
+export function pluginValues(schema: Record<string, unknown>, config: Record<string, JsonValue>) {
+  const fields = pluginFields(schema, config)
+  const known = new Set(fields.map(field => field.name))
+  return [
+    ...fields.map(({ name, metadata }) => {
+      const inherited = !Object.hasOwn(config, name)
+      return { name, label: metadata.title ?? name, value: inherited ? metadata.default : config[name], inherited }
+    }),
+    ...Object.entries(config).filter(([name]) => !known.has(name)).map(([name, value]) => ({ name, label: name, value, inherited: false })),
+  ]
+}
+
 export function initialPluginField(field: PluginFieldDefinition, value: JsonValue | undefined): string {
   if (value === undefined) return ''
   if (field.kind === 'enum') return String(field.metadata.enum?.indexOf(value) ?? -1)

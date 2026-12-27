@@ -2,7 +2,7 @@ import { FormProvider, useWatch } from '@oxog/formkeeper/react'
 import { v } from '@oxog/vld'
 import { Badge, Button } from '@wrongform/ui'
 import type { PlatformTenant, Revision } from '@wrongform/sdk'
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import { collectPages, RequestError, useAction, useApi, useResource } from '../../api.js'
 import { useMessages } from '../../i18n.js'
 import { Link } from '../../router.js'
@@ -95,13 +95,18 @@ export default function Tenants() {
   const { t } = useMessages()
   const [selection, select] = useState<'new' | PlatformTenant | null>(null)
   const [generation, refresh] = useState(0)
+  const load = useMemo(() => async (cursor?: string | null, signal = new AbortController().signal) => {
+    const [page, plans] = await Promise.all([client.platformTenants(cursor, signal), collectPages(client.platformPlans, signal)])
+    const names = new Map(plans.map(plan => [plan.id, plan.name]))
+    return { ...page, items: page.items.map(tenant => ({ ...tenant, planName: names.get(tenant.planId) ?? tenant.planId })) }
+  }, [client])
   const complete = () => { select(null); refresh(previous => previous + 1) }
   return <>
-    <PagedTable key={generation} title={t('navigation.platform')} empty={t('platform.empty')} load={client.platformTenants}
+    <PagedTable key={generation} title={t('navigation.platform')} empty={t('platform.empty')} load={load}
       action={<Button onClick={() => select('new')}>{t('platform.newTenant')}</Button>} columns={[
         { id: 'name', header: t('platform.name'), rowHeader: true, cell: tenant => tenant.name },
         { id: 'slug', header: t('platform.slug'), cell: tenant => tenant.slug },
-        { id: 'plan', header: t('tenant.plan'), cell: tenant => tenant.planId },
+        { id: 'plan', header: t('tenant.plan'), cell: tenant => tenant.planName },
         { id: 'status', header: t('platform.status'), cell: tenant => <Badge tone={tenant.status === 'active' ? 'success' : 'neutral'}>
           {t(`platform.${tenant.status}`)}</Badge> },
         { id: 'action', header: t('settings.action'), cell: tenant => tenant.status !== 'deleted' && <Button variant="secondary"

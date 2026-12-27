@@ -108,6 +108,7 @@ export const tenantSchema = v.object({ id: v.string(), slug: v.string(), name: v
 const optionalUsageCount = v.number().int().min(0).max(Number.MAX_SAFE_INTEGER).nullable().exactOptional()
 const decimalBytes = v.string().regex(/^(0|[1-9]\d*)$/u)
 export const usageSchema = v.object({
+  planName: v.string().exactOptional(),
   usage: v.object({ forms: optionalUsageCount, members: v.number(), submissionsPerMonth: optionalUsageCount, storageBytes: optionalUsageCount }),
   limits: v.object({ forms: optionalUsageCount, members: v.number().nullable(), submissionsPerMonth: optionalUsageCount, storageBytes: optionalUsageCount }),
   storage: v.object({ retainedBytes: decimalBytes, reservedBytes: decimalBytes }).exactOptional(),

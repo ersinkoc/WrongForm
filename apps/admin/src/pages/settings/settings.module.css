@@ -38,9 +38,15 @@
 .pluginField { border: 1px solid var(--wf-color-border); border-radius: var(--wf-radius); padding: .75rem; margin: 0; }
 .pluginField legend { padding-inline: .25rem; font-weight: 600; }
 .jsonEditor { font-family: var(--wf-font-family-mono); white-space: pre-wrap; overflow-wrap: anywhere; }
-pre.jsonEditor { margin: 0; border: 1px solid var(--wf-color-border); border-radius: var(--wf-radius); padding: .75rem; max-block-size: 16rem; overflow: auto; }
+.pluginValues { display: grid; margin: 0; }
+.pluginValues > div { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: .25rem 1rem; padding-block: .625rem; }
+.pluginValues > div + div { border-block-start: 1px solid var(--wf-color-border); }
+.pluginValues dt { color: var(--wf-color-muted); overflow-wrap: anywhere; }
+.pluginValues dd { display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem .75rem; min-inline-size: 0; margin: 0; overflow-wrap: anywhere; }
 .auditFilters { inline-size: 100%; }
 .auditFields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: .875rem 1rem; }
-.auditFields legend { margin-block-end: .75rem; font-weight: 600; }
+.auditFilters summary { inline-size: fit-content; cursor: pointer; font-weight: 600; }
+.auditFilters summary:focus-visible { outline: 2px solid var(--wf-color-focus); outline-offset: 2px; border-radius: .25rem; }
+.auditFilters details[open] > summary { margin-block-end: .75rem; }
 .swatch { flex: none; box-sizing: border-box; inline-size: var(--wf-control-size); block-size: var(--wf-control-size); padding: .2rem;
   border: 1px solid var(--wf-color-control-border); border-radius: var(--wf-radius); background: var(--wf-color-surface); cursor: pointer; }

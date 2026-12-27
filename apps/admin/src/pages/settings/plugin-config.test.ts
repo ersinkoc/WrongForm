@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { buildPluginConfig, initialPluginField, parsePluginJson, pluginFields } from './plugin-config.js'
+import { buildPluginConfig, initialPluginField, parsePluginJson, pluginFields, pluginValues } from './plugin-config.js'
 
 test('keeps explicit overrides and untouched properties separate from inherited values', () => {
   const original = { active: true, limit: 7, label: 'first', mode: 'auto', extra: { keep: true } }
@@ -27,4 +27,16 @@ test('edits composite and existing incompatible values as JSON', () => {
   expect(parsePluginJson('{"nested":{"value":[null,2,false]}}')).toEqual({ nested: { value: [null, 2, false] } })
   expect(parsePluginJson('{"bad":1e400}')).toBeNull()
   expect(parsePluginJson('[1]')).toBeNull()
+})
+
+test('lists stored, default and unnamed values for reading', () => {
+  expect(pluginValues({ type: 'object', properties: {
+    limit: { type: 'integer', title: 'Limit', default: 4 }, active: { type: 'boolean', default: true }, open: { type: 'string' },
+  } }, { limit: 0, extra: null })).toEqual([
+    { name: 'limit', label: 'Limit', value: 0, inherited: false },
+    { name: 'active', label: 'active', value: true, inherited: true },
+    { name: 'open', label: 'open', value: undefined, inherited: true },
+    { name: 'extra', label: 'extra', value: null, inherited: false },
+  ])
+  expect(pluginValues({}, {})).toEqual([])
 })

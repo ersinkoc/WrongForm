@@ -5,6 +5,7 @@ import { useState } from 'react'
 import { RequestError, useApi, useResource } from '../../api.js'
 import { useMessages } from '../../i18n.js'
 import { SettingsForm, TextField } from './settings-form.js'
+import styles from './settings.module.css'
 
 const fields = v.strictObject({
   maxDays: v.string().trim().refine(value => !value || (/^[1-9][0-9]{0,4}$/u.test(value) && Number(value) <= 36_500)),
@@ -16,7 +17,7 @@ export function ApiKeyAgeSettings({ onSaved }: { readonly onSaved: () => void })
   const [resource, reload] = useResource(client.tenantApiKeyPolicy)
   const [saved, setSaved] = useState<Revision<TenantApiKeyPolicy> | null>(null)
   const record = resource.kind === 'ready' ? saved ?? resource.value : null
-  return <Card className="grid min-w-0 gap-4">
+  return <Card className={`${styles.settingsCard} grid min-w-0 gap-4`}>
     <div><h2 className="m-0 text-lg font-semibold">{t('keys.ageTitle')}</h2>
       <p className="mt-1 mb-0 text-sm text-(--wf-color-muted)">{t('keys.ageHint')}</p>
     </div>

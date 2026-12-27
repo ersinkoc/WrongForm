@@ -1,6 +1,6 @@
 import { v } from '@oxog/vld'
 import { Badge, Button } from '@wrongform/ui'
-import type { Revision, TenantPlugin } from '@wrongform/sdk'
+import type { JsonValue, Revision, TenantPlugin } from '@wrongform/sdk'
 import { useMemo, useState } from 'react'
 import { useApi, useTenantPermissions } from '../../api.js'
 import { useMessages } from '../../i18n.js'
@@ -9,7 +9,7 @@ import { everyPage, ListFilter, PagedTable } from '../paged-table.js'
 import styles from '../../app.module.css'
 import settings from './settings.module.css'
 import { GoogleSheetsSettings } from './google-sheets.js'
-import { pluginFields } from './plugin-config.js'
+import { pluginFields, pluginValues } from './plugin-config.js'
 import { PluginConfigEditor } from './plugin-config-editor.js'
 import type { PluginEditorMode } from './plugin-config-editor.js'
 import { RecordDetails, SettingsDialog, SettingsForm, TextField } from './settings-form.js'
@@ -33,6 +33,20 @@ function PluginStatus({ plugin }: { readonly plugin: TenantPlugin }) {
   if (plugin.status === 'failed') return <Badge tone="danger">{t('plugins.failed')}</Badge>
   const state = pluginState(plugin)
   return <Badge tone={state === 'enabled' ? 'success' : 'neutral'}>{t(`plugins.${state}`)}</Badge>
+}
+
+function PluginValues({ plugin }: { readonly plugin: TenantPlugin }) {
+  const { t } = useMessages()
+  const values = pluginValues(plugin.configSchema ?? {}, plugin.config)
+  const text = (value: JsonValue) => value === null ? t('plugins.null') : typeof value === 'boolean' ? t(value ? 'plugins.true' : 'plugins.false')
+    : typeof value === 'object' ? <code className={settings.jsonEditor}>{JSON.stringify(value, null, 2)}</code>
+      : value === '' ? t('app.none') : String(value)
+  if (!values.length) return <p className={settings.secondary}>{t('plugins.noSettings')}</p>
+  return <dl className={settings.pluginValues}>{values.map(({ name, label, value, inherited }) => <div key={name}>
+    <dt>{label}</dt>
+    <dd>{value === undefined ? t('plugins.inherited') : text(value)}
+      {inherited && value !== undefined && <span className={settings.secondary}>{t('plugins.defaultValue')}</span>}</dd>
+  </div>)}</dl>
 }
 
 function PluginDetail({ record, manage, done }: { readonly record: Revision<TenantPlugin>; readonly manage: boolean; readonly done: () => void }) {
@@ -70,7 +84,7 @@ function PluginDetail({ record, manage, done }: { readonly record: Revision<Tena
     </div>}
     {!localSigning && plugin.configSchema && <section className={settings.pluginSection}>
       <h2>{t('plugins.config')}</h2>
-      <pre className={settings.jsonEditor}>{JSON.stringify(plugin.config, null, 2)}</pre>
+      <PluginValues plugin={plugin} />
     </section>}
     {plugin.secrets.length > 0 && <section className={settings.pluginSection}>
       <h2>{t('plugins.secrets')}</h2>

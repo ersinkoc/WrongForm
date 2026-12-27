@@ -123,7 +123,7 @@ export default function Organization() {
   if (data.kind === 'loading') return <><PageHeading>{t('navigation.general')}</PageHeading><p role="status">{t('app.loading')}</p></>
   if (data.kind === 'error') return <><PageHeading>{t('navigation.general')}</PageHeading><RequestError error={data.error} />
     <Button variant="secondary" onClick={retry}>{t('app.retry')}</Button></>
-  const [current, { usage, limits, storage }] = data.value
+  const [current, { planName, usage, limits, storage }] = data.value
   const record = saved ?? current
   const tenant = record.value
   const formCount = usage.forms
@@ -135,7 +135,7 @@ export default function Organization() {
     {editable && <SectionTabs current={section} />}
     {opened.includes('general') && <section className={management.section} hidden={section !== 'general'} aria-label={t('tenant.generalTab')}>
     <div className={styles.stats}>
-      <Card><dl><dt>{t('tenant.plan')}</dt><dd>{tenant.planId}</dd></dl></Card>
+      <Card><dl><dt>{t('tenant.plan')}</dt><dd>{planName ?? tenant.planId}</dd></dl></Card>
       <Card><dl><dt>{t('tenant.members')}</dt><dd>{limits.members === null
         ? t('tenant.membersUnlimited', { used: formatNumber(usage.members) })
         : t('tenant.membersOfLimit', { used: formatNumber(usage.members), limit: formatNumber(limits.members) })}</dd></dl></Card>

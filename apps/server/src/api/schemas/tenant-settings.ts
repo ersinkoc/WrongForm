@@ -1,6 +1,6 @@
 import { v } from '@oxog/vld'
 import { localeSchema } from '@wrongform/kernel'
-import { planIdSchema, planLimitsSchema, tenantSchema } from './platform-tenancy.js'
+import { planIdSchema, planLimitsSchema, planSchema, tenantSchema } from './platform-tenancy.js'
 
 const timezone = v.string().max(128).regex(/^[a-z][a-z0-9_+./-]*$/iu).refine(zone => {
   try {
@@ -29,7 +29,7 @@ export const storedTenantSettings = v.object({
 const usageCount = v.number().int().min(0).max(Number.MAX_SAFE_INTEGER)
 const decimalBytes = v.string().regex(/^(0|[1-9]\d*)$/u)
 export const tenantUsageSchema = v.strictObject({
-  planId: planIdSchema, limits: planLimitsSchema,
+  planId: planIdSchema, planName: planSchema.shape.name, limits: planLimitsSchema,
   usage: planLimitsSchema.extend({ forms: usageCount, members: usageCount, submissionsPerMonth: usageCount }),
   storage: v.strictObject({ retainedBytes: decimalBytes, reservedBytes: decimalBytes }),
 })

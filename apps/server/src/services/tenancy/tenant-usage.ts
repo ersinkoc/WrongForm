@@ -5,7 +5,7 @@ import { planIdSchema } from '../../api/schemas/platform-tenancy.js'
 import { storedLimits } from './platform-records.js'
 
 const memberQuotaRow = v.strictObject({
-  planId: planIdSchema, limits: storedLimits, used: v.string().regex(/^\d+$/u).transform(value => BigInt(value)),
+  planId: planIdSchema, planName: v.string(), limits: storedLimits, used: v.string().regex(/^\d+$/u).transform(value => BigInt(value)),
 })
 type MemberSeats = 'active' | 'reserved'
 const acceptedCountSchema = v.number().int().positive().max(Number.MAX_SAFE_INTEGER)
@@ -15,7 +15,7 @@ const storageUsageRow = v.strictObject({ retained: storageBytes, reserved: stora
 
 export async function readMemberQuota(sql: SqlExecutor, tenantId: string, seats: MemberSeats, excluding?: string) {
   const [row] = await sql.query(`
-    SELECT p.id AS "planId", p.limits, (
+    SELECT p.id AS "planId", p.name AS "planName", p.limits, (
       SELECT count(*)::text FROM core.memberships
       WHERE tenant_id = $1 AND (status = 'active' OR ($2::boolean AND status = 'invited'
         AND id IS DISTINCT FROM $3::text AND invite_expires_at > statement_timestamp()))

@@ -72,11 +72,11 @@ export function createTenantSettingsRoutes({ kernel, content }: {
     authentication: 'required', responses: { 200: { description: 'Tenant usage', schema: tenantUsageSchema } },
     async handler() {
       const usage = await readUsage(async (tx, { tenantId, now }, _allowed, authority) => {
-        const { planId, limits, used } = await readMemberQuota(authority, tenantId, 'reserved')
+        const { planId, planName, limits, used } = await readMemberQuota(authority, tenantId, 'reserved')
         const forms = await readFormUsage(tx, tenantId)
         const submissionsPerMonth = await readMonthlySubmissionUsage(tx, tenantId, now) ?? 0
         const { retained, reserved } = await readStorageUsage(tx, tenantId)
-        return { planId, limits, storage: { retainedBytes: String(retained), reservedBytes: String(reserved) }, usage: {
+        return { planId, planName, limits, storage: { retainedBytes: String(retained), reservedBytes: String(reserved) }, usage: {
           forms, members: Number(used), submissionsPerMonth, storageBytes: retained <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(retained) : null,
           aiTokensPerMonth: null, customDomains: null,
         } }

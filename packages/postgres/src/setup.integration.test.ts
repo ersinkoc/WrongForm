@@ -218,7 +218,7 @@ dbTest('sets up the first administrator in Chromium and reaches the platform thr
       await page.getByRole('button', { name: 'Confirm setup' }).click()
       await browserExpect(page.getByRole('heading', { name: 'Recovery codes' })).toBeVisible()
       await page.getByRole('button', { name: 'Continue' }).click()
-      await browserExpect(page.getByRole('heading', { name: 'Platform tenants' })).toBeVisible()
+      await browserExpect(page.getByRole('heading', { name: 'Organizations' })).toBeVisible()
       expect(errors).toEqual([])
     } finally { await browser.close() }
   })

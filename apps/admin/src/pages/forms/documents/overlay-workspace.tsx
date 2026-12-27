@@ -1,5 +1,5 @@
 import { createHttpBuilderTransport } from '@wrongform/builder-react'
-import { AlertDialog, Button, Field, FileIcon, LocalImagePreview, Select, Skeleton } from '@wrongform/ui'
+import { AlertDialog, Button, Field, LocalImagePreview, Select, Skeleton } from '@wrongform/ui'
 import type {
   PdfOverlayAcroBinding, PdfOverlayAcroFormEditorProps, PdfOverlayBinding, PdfOverlayDraft,
   PdfOverlayCanvasProps, PdfOverlayPlacementFrame, PdfOverlayPlacementInspectorProps, PdfOverlayTemplateDeserializer, PdfOverlayTemplateSerializer,
@@ -228,14 +228,9 @@ function OverlayHeader({ back, copy, title, onBack }: {
 }) {
   return <header className="border-b border-(--wf-color-border) bg-(--wf-color-surface)">
     <div className="mx-auto flex max-w-[108rem] flex-wrap items-center justify-between gap-4 px-4 py-4 sm:px-7">
-      <div className="flex min-w-0 items-center gap-3">
-        <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-indigo-50 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300">
-          <FileIcon aria-hidden="true" className="size-5" />
-        </span>
-        <div className="min-w-0">
-          <Link href={back} onClick={onBack} className="text-sm text-(--wf-color-muted)">← {copy.designer}</Link>
-          <h1 className="m-0 text-xl font-bold tracking-tight sm:text-2xl">{copy.title}</h1>
-        </div>
+      <div className="min-w-0">
+        <Link href={back} onClick={onBack} className="text-sm text-(--wf-color-muted)">← {copy.designer}</Link>
+        <h1 className="m-0 text-xl font-bold tracking-tight sm:text-2xl">{copy.title}</h1>
       </div>
       {title && <p className="m-0 truncate text-sm font-medium">{title}</p>}
     </div>

@@ -66,7 +66,7 @@ function OrganizationMetrics() {
   const [data, retry] = useResource(load)
   if (data.kind === 'loading') return <LoadingMetrics />
   if (data.kind === 'error') return <MetricsError error={data.error} retry={retry} />
-  const [tenant, { usage, limits }] = data.value
+  const [tenant, { planName, usage, limits }] = data.value
   const measure = (label: Message, icon: ComponentType<IconProps>, used: number | null | undefined, limit: number | null | undefined) =>
     typeof used === 'number' && limit !== undefined && <Metric label={t(label)} value={formatNumber(used)} icon={icon}
       detail={t('home.usageLimit', { limit: limit === null ? t('app.unlimited') : formatNumber(limit) })}
@@ -75,7 +75,7 @@ function OrganizationMetrics() {
     {measure('tenant.monthlyResponses', MailIcon, usage.submissionsPerMonth, limits.submissionsPerMonth)}
     {measure('tenant.formsInUse', FileIcon, usage.forms, limits.forms)}
     {measure('tenant.members', UsersIcon, usage.members, limits.members)}
-    <Metric label={t('tenant.plan')} value={tenant.planId} icon={LayersIcon} />
+    <Metric label={t('tenant.plan')} value={planName ?? tenant.planId} icon={LayersIcon} />
   </div>
 }
 

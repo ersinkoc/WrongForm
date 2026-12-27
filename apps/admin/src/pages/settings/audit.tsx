@@ -25,6 +25,8 @@ function AuditFilters({ onApply }: { readonly onApply: (filter: AuditFilter) => 
   const { t } = useMessages()
   const [actorType, setActorType] = useState('all')
   const [invalid, setInvalid] = useState(false)
+  // On phones the filters would push the history off the first screen.
+  const [wide] = useState(() => window.matchMedia('(min-width: 40rem)').matches)
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -41,27 +43,29 @@ function AuditFilters({ onApply }: { readonly onApply: (filter: AuditFilter) => 
   }
 
   return <Card className={styles.auditFilters}>
-    <form className={styles.form} onSubmit={submit}
-      onReset={() => { setActorType('all'); setInvalid(false); onApply({}) }}>
-      <fieldset className={`${styles.fields} ${styles.auditFields}`}>
-        <legend>{t('audit.filters')}</legend>
-        <Field label={t('audit.action')}>{control => <Input {...control} name="action" maxLength={128} />}</Field>
-        <Field label={t('audit.actorType')}>{control =>
-          <Select name="actorType" triggerProps={control} value={actorType} onValueChange={setActorType}
-            options={actorTypes.map(value => ({ value, label: t(`audit.actor.${value}`) }))} />}
-        </Field>
-        <Field label={t('audit.actorId')}>{control => <Input {...control} name="actorId" maxLength={160} />}</Field>
-        <Field label={t('audit.subjectType')}>{control => <Input {...control} name="subjectType" maxLength={160} />}</Field>
-        <Field label={t('audit.subjectId')}>{control => <Input {...control} name="subjectId" maxLength={160} />}</Field>
-        <Field label={t('audit.from')}>{control => <Input {...control} name="from" type="datetime-local" />}</Field>
-        <Field label={t('audit.to')}>{control => <Input {...control} name="to" type="datetime-local" />}</Field>
-      </fieldset>
-      {invalid && <p className={styles.error} role="alert">{t('audit.invalidFilters')}</p>}
-      <div className={styles.rowActions}>
-        <Button type="submit">{t('audit.apply')}</Button>
-        <Button type="reset" variant="secondary">{t('audit.clear')}</Button>
-      </div>
-    </form>
+    <details open={wide}>
+      <summary>{t('audit.filters')}</summary>
+      <form className={styles.form} onSubmit={submit}
+        onReset={() => { setActorType('all'); setInvalid(false); onApply({}) }}>
+        <fieldset className={`${styles.fields} ${styles.auditFields}`} aria-label={t('audit.filters')}>
+          <Field label={t('audit.action')}>{control => <Input {...control} name="action" maxLength={128} />}</Field>
+          <Field label={t('audit.actorType')}>{control =>
+            <Select name="actorType" triggerProps={control} value={actorType} onValueChange={setActorType}
+              options={actorTypes.map(value => ({ value, label: t(`audit.actor.${value}`) }))} />}
+          </Field>
+          <Field label={t('audit.actorId')}>{control => <Input {...control} name="actorId" maxLength={160} />}</Field>
+          <Field label={t('audit.subjectType')}>{control => <Input {...control} name="subjectType" maxLength={160} />}</Field>
+          <Field label={t('audit.subjectId')}>{control => <Input {...control} name="subjectId" maxLength={160} />}</Field>
+          <Field label={t('audit.from')}>{control => <Input {...control} name="from" type="datetime-local" />}</Field>
+          <Field label={t('audit.to')}>{control => <Input {...control} name="to" type="datetime-local" />}</Field>
+        </fieldset>
+        {invalid && <p className={styles.error} role="alert">{t('audit.invalidFilters')}</p>}
+        <div className={styles.rowActions}>
+          <Button type="submit">{t('audit.apply')}</Button>
+          <Button type="reset" variant="secondary">{t('audit.clear')}</Button>
+        </div>
+      </form>
+    </details>
   </Card>
 }
 
@@ -99,7 +103,7 @@ export default function Audit() {
     <PagedTable key={revision} heading={false} title={title} empty={empty} load={load} columns={[
       { id: 'time', header: t('audit.time'), cell: entry => <time dateTime={entry.occurredAt}>{dates.format(new Date(entry.occurredAt))}</time> },
       { id: 'action', header: t('audit.action'), rowHeader: true, cell: entry => entry.action },
-      { id: 'actor', header: t('audit.actor'), cell: entry => entry.actor.id ?? entry.actor.type },
+      { id: 'actor', header: t('audit.actor'), cell: entry => entry.actor.id ?? t(`audit.actor.${entry.actor.type}`) },
       { id: 'subject', header: t('audit.subject'), cell: entry => entry.subject.id ?? entry.subject.type },
     ]} />
   </>
