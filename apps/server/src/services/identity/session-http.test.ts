@@ -205,7 +205,7 @@ test('blocks SCIM activation of invited memberships and resets removed owner rol
         if (sql.includes('core.tenant_domains')) return [{ id: 'dom_1' }]
         if (sql.includes('core.roles') && sql.includes("key = 'viewer'")) return [{ id: 'rol_viewer' }]
         if (sql.includes('FROM core.plans')) {
-          return [{ planId: 'starter', limits: { members: 100, forms: 100, submissionsPerMonth: 1000, storageBytes: 1000000 }, used: '1' }]
+          return [{ planId: 'starter', planName: 'Fixture', limits: { members: 100, forms: 100, submissionsPerMonth: 1000, storageBytes: 1000000 }, used: '1' }]
         }
         if (sql.includes('UPDATE core.memberships SET status')) { updatedSql = sql; updatedRole = params?.[2] ?? null; return [{ id: 'mem_1' }] }
         if (sql.includes('SELECT s.id, s.user_name')) {
