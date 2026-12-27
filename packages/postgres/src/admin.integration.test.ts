@@ -69,7 +69,7 @@ async function exercisePlatformTenancy(page: Page, pool: DatabasePool) {
   const get = (path: string) => page.request.get(new URL(path, page.url()).href)
   const planPath = '/api/platform/v1/plans/fixture'
 
-  await page.getByRole('link', { name: 'Plans' }).click()
+  await page.getByRole('link', { name: 'Plans', exact: true }).click()
   await open('Create plan')
   await dialog.getByRole('textbox', { name: 'Plan ID', exact: true }).fill('fixture')
   await nameField.fill('Fixture')
@@ -105,7 +105,7 @@ async function exercisePlatformTenancy(page: Page, pool: DatabasePool) {
   await nameField.fill('Advanced')
   await save()
   await browserExpect(page.getByRole('rowheader', { name: 'Advanced' })).toBeVisible()
-  await page.getByRole('link', { name: 'Organizations' }).click()
+  await page.getByRole('link', { name: 'Organizations', exact: true }).click()
 
   for (const [slug, name] of [['primary', 'Primary team'], ['other', 'Other team']] as const) {
     await open('Create organization')
@@ -159,7 +159,7 @@ async function exercisePlatformTenancy(page: Page, pool: DatabasePool) {
 async function exercisePlatformOperations(page: Page, pool: DatabasePool, tenantId: string, setMigrationsReady: (ready: boolean) => void) {
   const dialog = page.getByRole('dialog')
   const button = (name: string) => page.getByRole('button', { name, exact: true })
-  await page.getByRole('link', { name: 'Plugins' }).click()
+  await page.getByRole('link', { name: 'Plugins', exact: true }).click()
   const row = page.getByRole('row', { name: /fixture-permissions/u })
   await browserExpect(row).toContainText('Permission approval required')
   const review = () => button(`Details · ${approvalPluginId}`).click()
@@ -196,7 +196,7 @@ async function exercisePlatformOperations(page: Page, pool: DatabasePool, tenant
     url.searchParams.set('limit', '1')
     return route.continue({ url: url.href })
   })
-  await page.getByRole('link', { name: 'Jobs' }).click()
+  await page.getByRole('link', { name: 'Jobs', exact: true }).click()
   const health = page.getByRole('region', { name: 'System health' })
   await browserExpect(health.getByText('Ready', { exact: true })).toHaveCount(4)
   setMigrationsReady(false)
@@ -779,7 +779,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('uses the compiled admi
           expect(new URL(passwordEditor.url()).searchParams.get('returnTo')).toBe('/admin/forms')
           await signIn(passwordEditor, 'editor@example.test')
           await browserExpect(heading(passwordEditor, 'Forms')).toBeVisible()
-          await browserExpect(passwordEditor.getByRole('link', { name: 'Plans' })).toHaveCount(0)
+          await browserExpect(passwordEditor.getByRole('link', { name: 'Plans', exact: true })).toHaveCount(0)
           expect(await (await passwordEditor.request.get(base + '/api/v1/me')).json()).toMatchObject({ activeTenantId: tenantId })
           await passwordEditor.close()
 
@@ -793,17 +793,17 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('uses the compiled admi
           await editor.getByRole('button', { name: 'Sign in', exact: true }).click()
           await browserExpect(heading(editor, 'Overview')).toBeVisible()
           await browserExpect(heading(editor, 'Primary team')).toBeVisible()
-          await browserExpect(editor.getByRole('link', { name: 'Plans' })).toHaveCount(0)
+          await browserExpect(editor.getByRole('link', { name: 'Plans', exact: true })).toHaveCount(0)
           await editor.goto(`${base}/admin/platform/plans`)
           await browserExpect(heading(editor, 'You don’t have access to this page')).toBeVisible()
           await editor.goto(`${base}/admin/platform/tenants`)
           await browserExpect(heading(editor, 'You don’t have access to this page')).toBeVisible()
           for (const [path, label] of [['plugins', 'Plugins'], ['jobs', 'Jobs']] as const) {
-            await browserExpect(editor.getByRole('link', { name: label })).toHaveCount(0)
+            await browserExpect(editor.getByRole('link', { name: label, exact: true })).toHaveCount(0)
             await editor.goto(`${base}/admin/platform/${path}`)
             await browserExpect(heading(editor, 'You don’t have access to this page')).toBeVisible()
           }
-          await browserExpect(editor.getByRole('link', { name: 'Plugins' })).toHaveCount(0)
+          await browserExpect(editor.getByRole('link', { name: 'Plugins', exact: true })).toHaveCount(0)
           await editor.goto(`${base}/admin/settings/plugins`)
           await browserExpect(heading(editor, 'You don’t have access to this page')).toBeVisible()
           const viewerRole = newId('rol')
@@ -898,7 +898,7 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('uses the compiled admi
           await operator.getByRole('button', { name: 'Verify', exact: true }).click()
           await operator.getByRole('button', { name: 'Open this organization', exact: true }).click()
           await browserExpect(heading(operator, 'Other team')).toBeVisible()
-          await browserExpect(operator.getByRole('link', { name: 'Plans' })).toHaveCount(0)
+          await browserExpect(operator.getByRole('link', { name: 'Plans', exact: true })).toHaveCount(0)
           await accountDetails.click()
           await operator.getByRole('dialog').getByRole('link', { name: 'Platform administration' }).click()
           await browserExpect(heading(operator, 'Platform administration')).toBeVisible()

@@ -88,7 +88,7 @@ async function checkPlatformUsage(origin: string, cookie: string) {
     const failures: Error[] = []
     page.on('pageerror', failure => failures.push(failure))
     await page.goto(origin + '/admin/platform/ai/usage')
-    await browserExpect(page.getByRole('heading', { name: 'AI usage' })).toBeVisible()
+    await browserExpect(page.getByRole('heading', { name: 'AI usage', exact: true })).toBeVisible()
     await page.getByLabel('Month (UTC)').fill('2026-01')
     const table = page.getByRole('table', { name: 'Usage by organization' })
     await browserExpect(table.getByRole('rowheader', { name: 'Primary team' })).toBeVisible()
