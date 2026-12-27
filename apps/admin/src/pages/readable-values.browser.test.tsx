@@ -16,10 +16,10 @@ import Plugins from './settings/plugins.js'
 let clean: (() => void) | undefined
 afterEach(() => { clean?.(); vi.unstubAllGlobals() })
 
-function show(content: ReactNode) {
+function show(content: ReactNode, tenant: string[] = ['plugins:read', 'audit:read']) {
   const profile: AccountProfile = {
     user: { id: 'manager', email: 'manager@example.test', name: 'Manager', locale: 'en', isPlatformAdmin: true },
-    activeTenantId: 'tenant', memberships: [], permissions: { tenant: ['plugins:read', 'audit:read'], workspaces: {} },
+    activeTenantId: 'tenant', memberships: [], permissions: { tenant, workspaces: {} },
   }
   const host = document.createElement('main')
   document.body.append(host)
@@ -73,4 +73,23 @@ test('keeps the audit filters closed on a phone and names the actor type', async
     await page.getByText('Audit filters').click()
     await expect.element(page.getByRole('group', { name: 'Audit filters' }).getByLabelText('Actor ID')).toBeVisible()
   } finally { await page.viewport(size.width, size.height) }
+})
+
+test('names audit records from the lists that the member may open', async () => {
+  const fetch = vi.fn<typeof globalThis.fetch>(async input => {
+    const { pathname } = new URL(String(input), location.origin)
+    if (pathname.endsWith('/audit')) return Response.json({ items: [{ id: 'aud_1', seq: '1', occurredAt: '2026-01-01T00:00:00Z',
+      action: 'member.joined', actor: { type: 'user', id: 'usr_1' }, subject: { type: 'membership', id: 'mem_1' } }], nextCursor: null })
+    return pathname.endsWith('/members') ? Response.json({ items: [{ id: 'mem_1', userId: 'usr_1', email: 'ada@example.test', name: 'Ada', roleId: 'rol_1',
+      status: 'active', createdAt: '2026-01-01T00:00:00Z' }], nextCursor: null }) : new Response(null, { status: 500 })
+  })
+  vi.stubGlobal('fetch', fetch)
+  show(<Audit />)
+  await expect.element(page.getByRole('rowheader', { name: /Member joined.*member\.joined/u })).toBeVisible()
+  await expect.element(page.getByRole('cell', { name: /User.*usr_1/u })).toBeVisible()
+  expect(fetch.mock.calls.every(([input]) => String(input).includes('/audit'))).toBe(true)
+  clean?.()
+  show(<Audit />, ['audit:read', 'members:manage', 'roles:manage'])
+  await expect.element(page.getByRole('cell', { name: /Ada.*usr_1/u })).toBeVisible()
+  await expect.element(page.getByRole('cell', { name: /Member · Ada.*mem_1/u })).toBeVisible()
 })
