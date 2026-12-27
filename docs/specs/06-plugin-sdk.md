@@ -69,6 +69,15 @@ Kernel manifest'i vld ile doğrular. `contributes` ve `permissions` dışındaki
 
 Konfigürasyon kapsamı bildiren eklentinin sunucu bundle'ı, çalışma zamanı vld şemasını `configSchema` adlı export olarak sunar. Paketleme aracı bunu kaynak manifestteki `config` değerinden sağlar.
 
+Ayarın yönetim panelindeki metni vld `meta` bilgisinde durur. `x-wrongform-label` ve `x-wrongform-help` yerelleştirilmiş ad ve açıklamadır. `x-wrongform-options`, enum değerinin metnini yerelleştirilmiş ada eşler. Üçü de isteğe bağlıdır; panel önce kendi dilini, sonra `en` metnini, sonra `title` ve `description` değerini, en son özellik adını kullanır. Bu anahtarlar doğrulamayı etkilemez.
+
+```ts
+mode: v.enum(['test', 'live']).meta({
+  title: 'Account mode', 'x-wrongform-label': { en: 'Account mode', tr: 'Hesap modu' },
+  'x-wrongform-options': { test: { en: 'Test', tr: 'Test' }, live: { en: 'Live', tr: 'Canlı' } },
+}).default('test')
+```
+
 `dependsOn`, `permissions`, `contributes` ve `secrets` belirtilmediğinde boş kabul edilir. `configScope` veya sır tanımları yoksa ilgili konfigürasyon kapsamı veya sır erişimi açılmaz. Manifestteki güven seviyesi kurulum kaydıyla eşleştirilir. Eklenti manifesti tek başına yetki veya çekirdek statüsü vermez.
 
 `engine` ve `dependsOn` değerleri npm SemVer aralıklarıdır. Karşılaştırıcılar, tireli aralıklar, `^`, `~`, eksik bileşenler, jokerler ve `||` kullanılabilir. Birleşimin her kolu dolu olmalıdır. Ön sürümler ancak aynı major/minor/patch üçlüsüne ait bir ön sürüm karşılaştırıcısı bulunduğunda eşleşir. Paket sürümü tam SemVer 2.0.0 biçimindedir.

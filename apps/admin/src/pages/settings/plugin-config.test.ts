@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { buildPluginConfig, initialPluginField, parsePluginJson, pluginFields, pluginValues } from './plugin-config.js'
+import { buildPluginConfig, initialPluginField, parsePluginJson, pluginFields, pluginValues, settingText } from './plugin-config.js'
 
 test('keeps explicit overrides and untouched properties separate from inherited values', () => {
   const original = { active: true, limit: 7, label: 'first', mode: 'auto', extra: { keep: true } }
@@ -32,11 +32,28 @@ test('edits composite and existing incompatible values as JSON', () => {
 test('lists stored, default and unnamed values for reading', () => {
   expect(pluginValues({ type: 'object', properties: {
     limit: { type: 'integer', title: 'Limit', default: 4 }, active: { type: 'boolean', default: true }, open: { type: 'string' },
-  } }, { limit: 0, extra: null })).toEqual([
+  } }, { limit: 0, extra: null }, 'en')).toEqual([
     { name: 'limit', label: 'Limit', value: 0, inherited: false },
     { name: 'active', label: 'active', value: true, inherited: true },
     { name: 'open', label: 'open', value: undefined, inherited: true },
     { name: 'extra', label: 'extra', value: null, inherited: false },
   ])
-  expect(pluginValues({}, {})).toEqual([])
+  expect(pluginValues({}, {}, 'en')).toEqual([])
+})
+
+test('names settings and their choices in the language of the panel', () => {
+  const schema = { type: 'object', properties: {
+    mode: { enum: ['test', 'live'], default: 'test', title: 'Mode', 'x-wrongform-label': { en: 'Account mode', tr: 'Hesap modu' },
+      'x-wrongform-help': { en: 'Help' }, 'x-wrongform-options': { test: { en: 'Test', tr: 'Deneme' } } },
+    broken: { type: 'string', title: 'Fallback', 'x-wrongform-label': 7, 'x-wrongform-options': [] },
+  } }
+  expect(pluginValues(schema, { broken: 'constructor' }, 'tr')).toEqual([
+    { name: 'mode', label: 'Hesap modu', value: 'Deneme', inherited: true },
+    { name: 'broken', label: 'Fallback', value: 'constructor', inherited: false },
+  ])
+  const [mode] = pluginFields(schema, {})
+  if (!mode) return expect.unreachable('Missing setting')
+  const text = settingText(mode, 'de')
+  expect([text.label, text.help, text.option('test'), text.option('live'), text.option('constructor')])
+    .toEqual(['Account mode', 'Help', 'Test', 'live', 'constructor'])
 })

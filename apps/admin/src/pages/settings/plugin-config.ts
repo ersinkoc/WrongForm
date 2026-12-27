@@ -2,14 +2,32 @@ import { v } from '@oxog/vld'
 import type { JsonValue } from '@wrongform/sdk'
 
 const jsonObject = v.record(v.json<JsonValue>())
+const localized = v.record(v.string()).optional().catch(undefined)
 const fieldMetadata = v.object({
   title: v.string().optional(), description: v.string().optional(), type: v.string().optional().catch(undefined),
   enum: v.array(v.json<JsonValue>()).optional(), default: v.json<JsonValue>().optional(),
   minimum: v.number().optional(), maximum: v.number().optional(),
+  'x-wrongform-label': localized, 'x-wrongform-help': localized,
+  'x-wrongform-options': v.record(v.record(v.string())).optional().catch(undefined),
 })
 const schemaProperties = v.object({ properties: v.record(v.unknown()).optional(), type: v.string().optional() })
 type Metadata = v.infer<typeof fieldMetadata>
 type EditorKind = 'string' | 'boolean' | 'number' | 'integer' | 'enum' | 'json'
+
+export function localText(text: Record<string, string>, locale: string, fallback: string) {
+  return text[locale] ?? text.en ?? fallback
+}
+
+/** The name, help and choices of a setting in the language of the panel. */
+export function settingText({ name, metadata }: Pick<PluginFieldDefinition, 'name' | 'metadata'>, locale: string) {
+  const options = metadata['x-wrongform-options']
+  return {
+    label: localText(metadata['x-wrongform-label'] ?? {}, locale, metadata.title ?? name),
+    help: localText(metadata['x-wrongform-help'] ?? {}, locale, metadata.description ?? ''),
+    option: (value: string | number | boolean) => localText(options && Object.hasOwn(options, String(value)) ? options[String(value)] ?? {} : {}, locale, String(value)),
+  }
+}
+
 export interface PluginFieldDefinition {
   readonly name: string
   readonly key: string
@@ -41,13 +59,16 @@ export function pluginFields(schema: Record<string, unknown>, config: Record<str
 }
 
 /** Every configurable property, followed by stored ones that the schema does not name. */
-export function pluginValues(schema: Record<string, unknown>, config: Record<string, JsonValue>) {
+export function pluginValues(schema: Record<string, unknown>, config: Record<string, JsonValue>, locale: string) {
   const fields = pluginFields(schema, config)
   const known = new Set(fields.map(field => field.name))
   return [
-    ...fields.map(({ name, metadata }) => {
+    ...fields.map(field => {
+      const { name, metadata } = field
+      const { label, option } = settingText(field, locale)
       const inherited = !Object.hasOwn(config, name)
-      return { name, label: metadata.title ?? name, value: inherited ? metadata.default : config[name], inherited }
+      const value = inherited ? metadata.default : config[name]
+      return { name, label, value: metadata.enum && (typeof value === 'string' || typeof value === 'number') ? option(value) : value, inherited }
     }),
     ...Object.entries(config).filter(([name]) => !known.has(name)).map(([name, value]) => ({ name, label: name, value, inherited: false })),
   ]

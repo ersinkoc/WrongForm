@@ -4,7 +4,7 @@ import type { JsonValue, Revision, TenantPlugin, TenantPluginPatch } from '@wron
 import { useState } from 'react'
 import { useApi } from '../../api.js'
 import { useMessages } from '../../i18n.js'
-import { buildPluginConfig, initialPluginField, parsePluginJson, pluginFields } from './plugin-config.js'
+import { buildPluginConfig, initialPluginField, parsePluginJson, pluginFields, settingText } from './plugin-config.js'
 import type { PluginFieldDefinition } from './plugin-config.js'
 import { ChoiceField, SettingsForm, TextField } from './settings-form.js'
 import styles from './settings.module.css'
@@ -19,17 +19,17 @@ function JsonField({ form, name, label }: { readonly form: Form; readonly name: 
 }
 
 function PluginField({ field, form }: { readonly field: PluginFieldDefinition; readonly form: Form }) {
-  const { t } = useMessages()
+  const { t, locale } = useMessages()
   const overrideKey = `${field.key}-override`
   const [active, setActive] = useState(form.getValues()[overrideKey] === true)
-  const label = field.metadata.title ?? field.name
+  const { label, help, option } = settingText(field, locale)
   const options = field.kind === 'boolean' ? [{ value: 'true', label: t('plugins.true') }, { value: 'false', label: t('plugins.false') }]
-    : field.metadata.enum?.map((value, index) => ({ value: String(index), label: value === null ? t('plugins.null') : String(value) })) ?? []
+    : field.metadata.enum?.map((value, index) => ({ value: String(index), label: value === null ? t('plugins.null') : typeof value === 'object' ? JSON.stringify(value) : option(value) })) ?? []
   const numeric = field.kind === 'number' || field.kind === 'integer'
 
   return <fieldset className={styles.pluginField}>
     <legend>{label}</legend>
-    {field.metadata.description && <p className={styles.secondary}>{field.metadata.description}</p>}
+    {help && <p className={styles.secondary}>{help}</p>}
     <label className={styles.inlineControl}>
       <Checkbox checked={active} aria-label={`${t('plugins.override')} · ${label}`} onCheckedChange={checked => {
         const enabled = checked === true

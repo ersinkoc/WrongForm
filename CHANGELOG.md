@@ -17,7 +17,7 @@ This file lists the changes that matter to people who run, use or extend WrongFo
 - **Installation from one container**, with a NineDeploy guide.
 - **Backup and restore** for Compose installations.
 - **PDF renderer on Ubuntu and similar hosts.** An optional Compose file lets Chromium start where Docker blocks its sandbox. [PDF setup](docs/operations/self-hosting.md#set-up-the-pdf-renderer)
-- **Plugin SDK:** the `mapProviders` contribution, and new optional properties for field types. [SDK reference](docs/specs/06-plugin-sdk.md)
+- **Plugin SDK:** the `mapProviders` contribution, new optional properties for field types, and localized names for plugin settings. [SDK reference](docs/specs/06-plugin-sdk.md)
 
 ### Changed
 
@@ -33,7 +33,7 @@ This file lists the changes that matter to people who run, use or extend WrongFo
 - Every page of a form, including the PDF designer, shows the same path back to the form and the form list.
 - Plugin lists have a search box, and the organization's list can be filtered by status. The queue list starts with queues that have open work.
 - The organization's language and time zone are chosen from searchable lists, and its colors with a color picker.
-- The panel shows plans by name. Plugin details list settings by name instead of raw JSON, and the platform menu uses shorter names.
+- The panel shows plans by name. Plugin details list settings by name instead of raw JSON, with names and help in English and Turkish, and the platform menu uses shorter names.
 - On phones, the audit history starts with its filters closed.
 - The overview shows plan usage and recently edited forms. The roles page summarizes the permissions of each role.
 

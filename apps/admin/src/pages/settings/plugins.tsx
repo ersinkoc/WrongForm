@@ -9,17 +9,13 @@ import { everyPage, ListFilter, PagedTable } from '../paged-table.js'
 import styles from '../../app.module.css'
 import settings from './settings.module.css'
 import { GoogleSheetsSettings } from './google-sheets.js'
-import { pluginFields, pluginValues } from './plugin-config.js'
+import { localText, pluginFields, pluginValues } from './plugin-config.js'
 import { PluginConfigEditor } from './plugin-config-editor.js'
 import type { PluginEditorMode } from './plugin-config-editor.js'
 import { RecordDetails, SettingsDialog, SettingsForm, TextField } from './settings-form.js'
 import { pdfSigningIdentityLabel, PdfSigningIdentity } from './pdf-signing-identity.js'
 
 const writeSecretSchema = v.strictObject({ value: v.string().min(1) })
-
-function localText(text: Record<string, string>, locale: string, fallback: string) {
-  return text[locale] ?? text.en ?? fallback
-}
 
 const pluginFilters = ['all', 'enabled', 'disabled', 'unavailable'] as const
 
@@ -36,8 +32,8 @@ function PluginStatus({ plugin }: { readonly plugin: TenantPlugin }) {
 }
 
 function PluginValues({ plugin }: { readonly plugin: TenantPlugin }) {
-  const { t } = useMessages()
-  const values = pluginValues(plugin.configSchema ?? {}, plugin.config)
+  const { t, locale } = useMessages()
+  const values = pluginValues(plugin.configSchema ?? {}, plugin.config, locale)
   const text = (value: JsonValue) => value === null ? t('plugins.null') : typeof value === 'boolean' ? t(value ? 'plugins.true' : 'plugins.false')
     : typeof value === 'object' ? <code className={settings.jsonEditor}>{JSON.stringify(value, null, 2)}</code>
       : value === '' ? t('app.none') : String(value)
