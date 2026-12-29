@@ -167,7 +167,8 @@ export class PluginInstallations {
     return this.db.withPlatform('plugins', tx => tx.query(`
       SELECT plugin_id AS id, package_name AS "packageName", version, trust, status, error,
         candidate_digest AS candidate, approved_permissions AS "approvedPermissions",
-        COALESCE(manifest->'permissions', '[]'::jsonb) AS "requestedPermissions"
+        COALESCE(manifest->'permissions', '[]'::jsonb) AS "requestedPermissions",
+        COALESCE(manifest->'displayName', '{}'::jsonb) AS "displayName", COALESCE(manifest->'description', '{}'::jsonb) AS description
       FROM core.plugin_installations WHERE ($1::text IS NULL OR plugin_id > $1) ORDER BY plugin_id LIMIT $2
     `, [after, limit ?? null]))
   }

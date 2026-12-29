@@ -34,6 +34,7 @@ This file lists the changes that matter to people who run, use or extend WrongFo
 - Plugin lists have a search box, and the organization's list can be filtered by status. The queue list starts with queues that have open work.
 - The organization's language and time zone are chosen from searchable lists, and its colors with a color picker.
 - The panel shows plans by name. Plugin details list settings by name instead of raw JSON, with names and help in English and Turkish, and the platform menu uses shorter names.
+- Plugin settings are edited directly: an empty setting uses its default. The platform's plugin list shows names instead of IDs.
 - The audit history describes events in plain words and shows names of people, forms, roles and workspaces that you can open. On phones it starts with its filters closed.
 - The overview shows plan usage and recently edited forms. The roles page summarizes the permissions of each role.
 

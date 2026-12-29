@@ -306,6 +306,7 @@ export type AiConnection = v.infer<typeof aiConnectionSchema>
 const platformPlugin = v.object({
   id: v.string(), packageName: v.string().nullable(), version: v.string(), trust: v.enum(['core', 'platform']),
   status: v.enum(['installed', 'disabled', 'failed']), error: v.string().nullable(), candidate: v.string().regex(/^[0-9a-f]{64}$/u).nullable(),
+  displayName: v.record(v.string()).optional(), description: v.record(v.string()).optional(),
   requestedPermissions: strings, approvedPermissions: strings,
 })
 export const platformPluginsSchema = v.object({ items: v.array(platformPlugin), nextCursor: v.string().nullable() })

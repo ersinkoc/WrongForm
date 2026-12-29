@@ -69,6 +69,7 @@ function PluginDetail({ record, manage, done }: { readonly record: Revision<Tena
 
   return <>
     <dl className={styles.details}>
+      <div><dt>{t('plugins.version')}</dt><dd>{plugin.version}</dd></div>
       <div><dt>{t('plugins.effective')}</dt><dd><PluginStatus plugin={plugin} /></dd></div>
       <div><dt>{t('plugins.requirements')}</dt><dd>{plugin.dependsOn.join(', ') || t('app.none')}</dd></div>
     </dl>
@@ -84,14 +85,14 @@ function PluginDetail({ record, manage, done }: { readonly record: Revision<Tena
     </section>}
     {plugin.secrets.length > 0 && <section className={settings.pluginSection}>
       <h2>{t('plugins.secrets')}</h2>
-      {plugin.secrets.map(entry => <div key={entry.name} className={settings.workspaceNode}>
+      <div className={settings.secretRows}>{plugin.secrets.map(entry => <div key={entry.name}>
         <span>{localSigning && entry.name === 'identity' ? signingCopy.file : localText(entry.label, locale, entry.name)}</span>
         <Badge>{t(entry.configured ? 'plugins.secretPresent' : 'plugins.secretMissing')}</Badge>
         {manage && installed && (localSigning && entry.name === 'identity'
           ? <Button variant="secondary" onClick={() => selectSecret(entry.name)}>{entry.configured ? signingCopy.replace : signingCopy.upload}</Button>
           : <Button variant="secondary" onClick={() => selectSecret(entry.name)}
             aria-label={`${t('plugins.writeSecret')} · ${localText(entry.label, locale, entry.name)}`}>{t('plugins.writeSecret')}</Button>)}
-      </div>)}
+      </div>)}</div>
     </section>}
   </>
 }
@@ -122,7 +123,6 @@ export default function Plugins() {
       }} columns={[
         { id: 'name', header: t('navigation.plugins'), rowHeader: true, cell: plugin => <div>{name(plugin)}
           <p className={styles.tableDescription}>{localText(plugin.description, locale, '')}</p></div> },
-        { id: 'version', header: t('plugins.version'), cell: plugin => plugin.version },
         { id: 'status', header: t('plugins.status'), cell: plugin => <PluginStatus plugin={plugin} /> },
         { id: 'action', header: t('settings.action'), cell: plugin => <Button variant="secondary" onClick={() => select({ plugin })}
           aria-label={`${t('plugins.details')} · ${name(plugin)}`}>{t('plugins.details')}</Button> },

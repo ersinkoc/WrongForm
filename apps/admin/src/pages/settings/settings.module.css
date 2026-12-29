@@ -34,9 +34,10 @@
 .workspaceTree li { margin-block: .625rem; }
 .workspaceNode { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: .75rem; }
 .inlineControl { display: flex; align-items: center; gap: .625rem; }
-.pluginField, .pluginSection { display: grid; gap: .75rem; min-inline-size: 0; }
-.pluginField { border: 1px solid var(--wf-color-border); border-radius: var(--wf-radius); padding: .75rem; margin: 0; }
-.pluginField legend { padding-inline: .25rem; font-weight: 600; }
+.pluginSection { display: grid; gap: .75rem; min-inline-size: 0; }
+.secretRows { display: grid; grid-template-columns: minmax(0, 1fr) max-content max-content; gap: .75rem; }
+.secretRows > div { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; align-items: center; justify-items: start; }
+.secretRows > div > span { overflow-wrap: anywhere; }
 .jsonEditor { font-family: var(--wf-font-family-mono); white-space: pre-wrap; overflow-wrap: anywhere; }
 .pluginValues { display: grid; margin: 0; }
 .pluginValues > div { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: .25rem 1rem; padding-block: .625rem; }
@@ -45,6 +46,8 @@
 .pluginValues dd { display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem .75rem; min-inline-size: 0; margin: 0; overflow-wrap: anywhere; }
 .auditFilters { inline-size: 100%; }
 .auditCode { margin: 0; overflow-wrap: anywhere; }
+/* One line for a record ID on a phone. */
+@media (max-width: 40rem) { .auditCode { font-size: .6875rem; letter-spacing: -.025em; } }
 .auditFields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: .875rem 1rem; }
 .auditFilters summary { inline-size: fit-content; cursor: pointer; font-weight: 600; }
 .auditFilters summary:focus-visible { outline: 2px solid var(--wf-color-focus); outline-offset: 2px; border-radius: .25rem; }

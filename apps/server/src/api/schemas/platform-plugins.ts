@@ -6,6 +6,7 @@ const candidate = v.string().regex(/^[0-9a-f]{64}$/u)
 const installation = v.strictObject({
   id: pluginId, packageName: v.string().nullable(), version: v.string(), trust: v.enum(['core', 'platform']),
   status: v.enum(['installed', 'disabled', 'failed']), error: v.string().nullable(), candidate: candidate.nullable(),
+  displayName: v.record(v.string()), description: v.record(v.string()),
   requestedPermissions: v.array(v.string()), approvedPermissions: v.array(v.string()),
 })
 

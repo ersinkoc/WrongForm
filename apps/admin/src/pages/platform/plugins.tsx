@@ -5,6 +5,7 @@ import { RequestError, useAction, useApi } from '../../api.js'
 import { useMessages } from '../../i18n.js'
 import type { Message } from '../../i18n.js'
 import { everyPage, ListFilter, PagedTable } from '../paged-table.js'
+import { localText } from '../settings/plugin-config.js'
 import { SettingsDialog } from '../settings/settings-form.js'
 import styles from '../../app.module.css'
 import operations from './operations.module.css'
@@ -41,12 +42,16 @@ function PermissionList({ title, permissions }: { readonly title: string; readon
 
 function ReviewPermissions({ plugin, complete }: { readonly plugin: PlatformPlugin; readonly complete: () => void }) {
   const client = useApi()
-  const { t } = useMessages()
+  const { t, locale } = useMessages()
   const { busy, error, run } = useAction()
   const approved = new Set(plugin.approvedPermissions)
   const candidate = plugin.status === 'disabled' && plugin.error === 'plugin.permissions_pending' ? plugin.candidate : null
+  const description = localText(plugin.description ?? {}, locale, '')
   return <>
+    {description && <p>{description}</p>}
     <dl className={styles.details}>
+      <div><dt>{t('platformPlugins.id')}</dt><dd><code>{plugin.id}</code></dd></div>
+      {plugin.packageName && <div><dt>{t('platformPlugins.package')}</dt><dd><code>{plugin.packageName}</code></dd></div>}
       <div><dt>{t('plugins.version')}</dt><dd>{plugin.version}</dd></div>
       <div><dt>{t('platformPlugins.trust')}</dt><dd>{t(`platformPlugins.${plugin.trust}`)}</dd></div>
       <div><dt>{t('plugins.status')}</dt><dd><InstallationState plugin={plugin} /></dd></div>
@@ -67,30 +72,32 @@ function ReviewPermissions({ plugin, complete }: { readonly plugin: PlatformPlug
 
 export default function PlatformPlugins() {
   const client = useApi()
-  const { t } = useMessages()
+  const { t, locale } = useMessages()
   const [selected, select] = useState<PlatformPlugin | null>(null)
   const [generation, refresh] = useState(0)
   const [approved, setApproved] = useState(false)
   const [query, setQuery] = useState('')
   const load = useMemo(() => everyPage(client.platformPlugins), [client])
-  const search = query.trim().toLowerCase()
+  const search = query.trim().toLocaleLowerCase(locale)
+  const name = (plugin: PlatformPlugin) => localText(plugin.displayName ?? {}, locale, plugin.id)
   const reload = () => refresh(previous => previous + 1)
   return <>
     <PagedTable key={generation} title={t('navigation.platformPlugins')} empty={t('plugins.empty')} load={load} filter={{
-      keep: plugin => plugin.id.includes(search) || (plugin.packageName?.toLowerCase().includes(search) ?? false),
+      keep: plugin => [name(plugin), localText(plugin.description ?? {}, locale, ''), plugin.id, plugin.packageName ?? '']
+        .some(text => text.toLocaleLowerCase(locale).includes(search)),
       empty: t('plugins.noMatch'), emptyHelp: t('plugins.noMatchHelp'),
       controls: (shown, total) => <ListFilter label={t('plugins.search')} query={query} onQuery={setQuery} shown={shown} total={total} />,
     }}
       action={<Button variant="secondary" onClick={() => { setApproved(false); reload() }}>{t('platformPlugins.refresh')}</Button>} columns={[
-        { id: 'name', header: t('navigation.plugins'), rowHeader: true, cell: plugin => <><code>{plugin.id}</code>
-          {plugin.packageName && <p className={styles.tableDescription}>{plugin.packageName}</p>}</> },
+        { id: 'name', header: t('navigation.plugins'), rowHeader: true, cell: plugin => <div>{name(plugin)}
+          <p className={styles.tableDescription}><code>{plugin.id}</code></p></div> },
         { id: 'version', header: t('plugins.version'), cell: plugin => plugin.version },
         { id: 'status', header: t('plugins.status'), cell: plugin => <InstallationState plugin={plugin} /> },
         { id: 'action', header: t('settings.action'), cell: plugin => <Button variant="secondary" onClick={() => select(plugin)}
-          aria-label={`${t('plugins.details')} · ${plugin.id}`}>{t('plugins.details')}</Button> },
+          aria-label={`${t('plugins.details')} · ${name(plugin)}`}>{t('plugins.details')}</Button> },
       ]} />
     {approved && <p role="status">{t('platformPlugins.approvalSaved')}</p>}
-    {selected && <SettingsDialog title={selected.id} close={() => select(null)}>
+    {selected && <SettingsDialog title={name(selected)} close={() => select(null)}>
       <ReviewPermissions plugin={selected} complete={() => { select(null); setApproved(true); reload() }} />
     </SettingsDialog>}
   </>

@@ -51,7 +51,8 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('blocks upgraded plugin
         expect(listed.headers.get('cache-control')).toBe('no-store')
         expect(await listed.json()).toMatchObject({ items: [
           { id: dependent, status: 'disabled', error: 'plugin.dependency_disabled' },
-          { id: pluginId, status: 'disabled', error: 'plugin.permissions_pending', requestedPermissions: ['storage:own'], approvedPermissions: [] },
+          { id: pluginId, status: 'disabled', error: 'plugin.permissions_pending', requestedPermissions: ['storage:own'], approvedPermissions: [],
+            displayName: { en: 'Fixture' }, description: { en: 'Fixture' } },
         ], nextCursor: null })
         const [candidate] = await pool.query('SELECT candidate_digest FROM core.plugin_installations WHERE plugin_id = $1', [pluginId])
         if (typeof candidate?.candidate_digest !== 'string' || typeof previous?.candidate_digest !== 'string') expect.unreachable('Missing release digests')
