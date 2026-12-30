@@ -1,6 +1,7 @@
 import { WrongformApiError } from '@wrongform/sdk'
 import { Button, Dialog, Field, Textarea } from '@wrongform/ui'
 import { useEffect, useRef, useState } from 'react'
+import type { RefObject } from 'react'
 import { RequestError, useApi } from '../../../api.js'
 
 const labels = {
@@ -27,22 +28,19 @@ interface AiTemplateProps {
   readonly locale: string
   readonly open: boolean
   readonly onOpenChange: (open: boolean) => void
-  readonly beforeOpen: () => boolean
-  readonly disabled: boolean
+  /** Receives focus when the dialog closes. */
+  readonly opener: RefObject<HTMLButtonElement | null>
   readonly apply: (definition: Record<string, unknown>) => void
 }
 
 export function AiTemplateDialog(props: AiTemplateProps) {
   const copy = props.locale.startsWith('tr') ? labels.tr : labels.en
   return <Dialog.Root open={props.open} onOpenChange={props.onOpenChange}>
-    <Dialog.Trigger asChild><Button variant="secondary" disabled={props.disabled} onClick={event => {
-      if (!props.beforeOpen()) event.preventDefault()
-    }}>{copy.title}</Button></Dialog.Trigger>
     {props.open && <AiTemplateContent {...props} copy={copy} />}
   </Dialog.Root>
 }
 
-function AiTemplateContent({ formId, rev, documentLocale, apply, copy }: AiTemplateProps & { readonly copy: typeof labels.en }) {
+function AiTemplateContent({ formId, rev, documentLocale, opener, apply, copy }: AiTemplateProps & { readonly copy: typeof labels.en }) {
   const client = useApi()
   const [instruction, setInstruction] = useState('')
   const [definition, setDefinition] = useState<Record<string, unknown>>()
@@ -75,7 +73,10 @@ function AiTemplateContent({ formId, rev, documentLocale, apply, copy }: AiTempl
     }
   }
 
-  return <Dialog.Content className="grid gap-5">
+  return <Dialog.Content className="grid gap-5" onCloseAutoFocus={event => {
+    event.preventDefault()
+    opener.current?.focus()
+  }}>
     <div className="grid gap-1">
       <Dialog.Title>{copy.title}</Dialog.Title>
       <Dialog.Description>{copy.description}</Dialog.Description>

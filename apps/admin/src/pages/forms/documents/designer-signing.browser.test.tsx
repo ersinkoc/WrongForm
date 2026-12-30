@@ -5,7 +5,7 @@ import type { AccountProfile, FormSchema } from '@wrongform/sdk'
 import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
 import { expect, test, vi } from 'vitest'
-import { page } from 'vitest/browser'
+import { page, userEvent } from 'vitest/browser'
 import { TenantScope } from '../../../api.js'
 import { createAdminI18n } from '../../../i18n.js'
 import { formDocumentsPath } from '../../../router.js'
@@ -23,7 +23,7 @@ test('publishes a designer template when only the signature settings changed', a
   const provider = 'signing-pades/pades-local'
   const profile: AccountProfile = {
     user: { id: 'editor', email: 'editor@example.test', name: 'Editor', locale: 'en', isPlatformAdmin: false },
-    activeTenantId: 'tenant', memberships: [], permissions: { tenant: [], workspaces: { workspace: ['documents:manage'] } },
+    activeTenantId: 'tenant', memberships: [], permissions: { tenant: ['ai:use'], workspaces: { workspace: ['documents:manage'] } },
   }
   const form = {
     id: formId, workspaceId: 'workspace', title: 'Application form', slug: 'application', status: 'draft',
@@ -54,6 +54,8 @@ test('publishes a designer template when only the signature settings changed', a
     if (path === formPath) return Response.json(form, { headers: { ETag: '"draft-4"' } })
     if (path === formPath + '/draft/pdf-elements') return Response.json({ items: [] })
     if (path === formPath + '/draft/signing-providers') return Response.json({ items: [provider] })
+    if (path === formPath + '/draft/print-preview') return Response.json({ type: 'https://wrongform.dev/errors/plugin.unavailable', status: 503,
+      title: 'Service Unavailable', detail: 'Service Unavailable', code: 'plugin.unavailable', requestId: 'request' }, { status: 503 })
     if (path === templatePath) return Response.json({ items: [summary], nextCursor: null })
     if (path === templatePath + '/' + templateId) {
       if (init?.method !== 'PATCH') return Response.json(original, { headers: { ETag: '"version-1"' } })
@@ -80,10 +82,22 @@ test('publishes a designer template when only the signature settings changed', a
     await page.getByRole('option', { name: 'Organization certificate' }).click()
     await dialog.getByRole('textbox', { name: 'Reason for signing' }).fill(sign.reason)
     await dialog.getByRole('button', { name: 'Apply signature settings' }).click()
+    const start = page.getByRole('button', { name: 'New template' })
+    const withAi = page.getByRole('menuitem', { name: 'Design with AI' })
+    await start.click()
+    await expect.element(page.getByRole('menuitem', { name: 'From an existing PDF' })).toBeVisible()
+    await withAi.click()
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Keep editing' }).click()
     await publish.click()
     await expect.element(page.getByText('Version published · v2')).toBeVisible()
     expect(writes).toEqual([{ name: original.name, definition: original.definition, sign }])
     await expect.element(publish).toBeDisabled()
+    await expect.element(page.getByText(/The preview needs the PDF renderer/u)).toBeVisible()
+    await start.click()
+    await withAi.click()
+    await expect.element(page.getByRole('dialog', { name: 'Design with AI' })).toBeVisible()
+    await userEvent.keyboard('{Escape}')
+    await expect.element(start).toHaveFocus()
   } finally {
     root.unmount()
     host.remove()

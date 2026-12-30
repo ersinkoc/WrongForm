@@ -1,6 +1,7 @@
 import { I18nProvider } from '@oxog/i18n-react'
 import type { AccountProfile } from '@wrongform/sdk'
-import { useState } from 'react'
+import { Button } from '@wrongform/ui'
+import { useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
 import { expect, test, vi } from 'vitest'
@@ -18,9 +19,12 @@ const definition = { paper: 'A4', body: [{ type: 'heading', level: 1, content: {
 
 function Fixture({ apply }: { readonly apply: (definition: Record<string, unknown>) => void }) {
   const [open, setOpen] = useState(false)
-  return <AiTemplateDialog formId={formId} rev={9} documentLocale="tr" locale="en" open={open}
-    onOpenChange={setOpen} disabled={false} beforeOpen={() => true}
-    apply={next => { apply(next); setOpen(false) }} />
+  const opener = useRef<HTMLButtonElement>(null)
+  return <>
+    <Button ref={opener} onClick={() => setOpen(true)}>New template</Button>
+    <AiTemplateDialog formId={formId} rev={9} documentLocale="tr" locale="en" open={open}
+      onOpenChange={setOpen} opener={opener} apply={next => { apply(next); setOpen(false) }} />
+  </>
 }
 
 test('cancels the request when closed and only opens a proposed layout on explicit approval', async () => {
@@ -45,7 +49,7 @@ test('cancels the request when closed and only opens a proposed layout on explic
     flushSync(() => root.render(<I18nProvider i18n={createAdminI18n('en')}><TenantScope profile={profile}>
       <Fixture apply={apply} />
     </TenantScope></I18nProvider>))
-    const entry = page.getByRole('button', { name: 'Design with AI', exact: true })
+    const entry = page.getByRole('button', { name: 'New template', exact: true })
     await entry.click()
     const dialog = page.getByRole('dialog', { name: 'Design with AI', exact: true })
     const prompt = dialog.getByRole('textbox', { name: 'Layout instructions', exact: true })

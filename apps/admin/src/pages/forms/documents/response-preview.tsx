@@ -48,7 +48,7 @@ function ResponseList({ formId, locale, copy, choose }: {
     {state.kind === 'error' && <><RequestError error={state.error} /><Button variant="secondary" onClick={retry}>{copy.retry}</Button></>}
     {page && (page.items.length ? <ul className="m-0 grid list-none gap-1 p-0">
       {page.items.map(({ id, number, createdAt }) => <li key={id}>
-        <button type="button" className="flex w-full flex-wrap items-center justify-between gap-2 rounded-xl border border-(--wf-color-border)
+        <button type="button" className="flex w-full flex-wrap items-center justify-between gap-2 rounded-xl border border-(--wf-color-border) [font-family:inherit]
           px-3 py-2 text-start hover:bg-(--wf-color-background) focus-visible:outline-2 focus-visible:outline-(--wf-color-primary)"
           onClick={() => choose({ id, number })}>
           <span className="text-sm font-semibold">{copy.response} #{number}</span>

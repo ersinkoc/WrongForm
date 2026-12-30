@@ -158,7 +158,7 @@ function EditableLayout({ schema, locale, template, copy, onChange, listImages, 
     return ''
   }
 
-  return <div className="grid gap-6">
+  return <div className="grid gap-4">
     <details className="rounded-2xl border border-(--wf-color-border) bg-(--wf-color-surface)">
       <summary className="cursor-pointer rounded-2xl px-5 py-3.5 text-sm font-semibold
         focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--wf-color-primary)">
@@ -166,7 +166,7 @@ function EditableLayout({ schema, locale, template, copy, onChange, listImages, 
           {copy.paper}<span className="font-normal text-(--wf-color-muted)"> · {template.paper} · {copy[template.orientation]}</span>
         </span>
       </summary>
-      <div className="grid gap-4 border-t border-(--wf-color-control-border)/50 px-5 py-4">
+      <div className="grid gap-4 border-t border-(--wf-color-border) px-5 py-4">
         <div className="grid grid-cols-2 gap-3">
           <Field label={copy.format}>{props => <Select value={template.paper} triggerProps={props}
             options={['A4', 'A5', 'Letter', 'Legal'].map(value => ({ value, label: value }))}
@@ -197,8 +197,8 @@ function EditableLayout({ schema, locale, template, copy, onChange, listImages, 
         if (selected) { setRegion(selected); navigate([]) }
       }}>
         <Tabs.List aria-label={copy.blocks} className="flex flex-wrap">{regions.map(value =>
-          <Tabs.Trigger value={value} key={value}>{copy[value]}</Tabs.Trigger>)}</Tabs.List>
-        <Tabs.Content value={region} className="grid gap-3 pt-3">
+          <Tabs.Trigger value={value} key={value} className="px-2! sm:px-3!">{copy[value]}</Tabs.Trigger>)}</Tabs.List>
+        <Tabs.Content value={region} className="grid gap-3 px-0! pb-0!">
           {currentPath.length > 0 && <nav aria-label={copy.blocks} className="flex flex-wrap items-center gap-1">
             <Button variant="ghost" onClick={() => navigate([])}>{copy[region]}</Button>
             {currentPath.map((step, index) => <Button variant="ghost" key={index} onClick={() => navigate(currentPath.slice(0, index + 1))}>
@@ -245,7 +245,7 @@ function EditableLayout({ schema, locale, template, copy, onChange, listImages, 
             }}>{copy.add}</Button>
           </div>
           {limit && <p role="status" className="m-0 text-sm text-(--wf-color-muted)">{copy.limit}</p>}
-          {active && <div className="grid gap-3 border-t border-(--wf-color-control-border)/50 pt-4">
+          {active && <div className="grid gap-3 border-t border-(--wf-color-border) pt-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="m-0 text-sm font-semibold">{copy.inspect}</h3>
               <div className="flex gap-1">

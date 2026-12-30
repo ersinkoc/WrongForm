@@ -3,8 +3,8 @@ import type { PreviewScenario } from '@wrongform/builder-react'
 import type { PdfLayoutEditorProps, PdfLayoutElementEditor } from '@wrongform/plugin-sdk/client'
 import { WrongformApiError } from '@wrongform/sdk'
 import type { DocumentSigningPolicy } from '@wrongform/sdk'
-import { AlertDialog, Button, Field, Input, LocalImagePreview, Select, Skeleton } from '@wrongform/ui'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { AlertDialog, Button, ChevronDownIcon, DropdownMenu, Field, Input, LocalImagePreview, Select, Skeleton } from '@wrongform/ui'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ComponentType, ReactNode } from 'react'
 import { collectPages, RequestError, useAction, useActiveTenantId, useApi, useCreationKey, useCurrentUserId, useResource, useTenantPermissions, useWorkspacePermission } from '../../../api.js'
 import { useMessages } from '../../../i18n.js'
@@ -42,21 +42,27 @@ interface DesignerData {
 }
 const labels = {
   en: {
-    title: 'PDF designer', template: 'Template', name: 'Template name', new: 'New template', existing: 'Existing PDF',
+    title: 'PDF designer', template: 'Template', name: 'Template name', new: 'New template', none: 'No templates',
+    blank: 'Blank template', ai: 'Design with AI', existing: 'From an existing PDF',
     publish: 'Publish template', publishing: 'Publishing…', published: 'Version published', choose: 'Choose a template',
     download: 'Download PDF preview', downloadName: 'document-preview.pdf',
     archive: 'Archive template', restore: 'Restore template', archived: 'Archived',
     language: 'Document language', sample: 'Sample response', defaults: 'Form defaults',
-    preview: 'Print preview', working: 'Updating preview…', noPreview: 'Preview unavailable', page: 'Page', previous: 'Previous page', next: 'Next page',
+    preview: 'Print preview', working: 'Updating preview…', noPreview: 'Preview unavailable',
+    noRenderer: 'The preview needs the PDF renderer. Check that the installation runs it and that its plugin is on. You can still edit and publish the template.',
+    page: 'Page', previous: 'Previous page', next: 'Next page',
     loadError: 'The PDF designer could not be opened.', retry: 'Try again', reload: 'Reload published version', discard: 'Discard changes', keep: 'Keep editing', unsaved: 'Unpublished changes will be lost when you switch templates.',
   },
   tr: {
-    title: 'PDF tasarımcısı', template: 'Şablon', name: 'Şablon adı', new: 'Yeni şablon', existing: 'Mevcut PDF',
+    title: 'PDF tasarımcısı', template: 'Şablon', name: 'Şablon adı', new: 'Yeni şablon', none: 'Şablon yok',
+    blank: 'Boş şablon', ai: 'AI ile tasarla', existing: 'Mevcut PDF’den',
     publish: 'Şablonu yayımla', publishing: 'Yayımlanıyor…', published: 'Sürüm yayımlandı', choose: 'Şablon seç',
     download: 'PDF provasını indir', downloadName: 'belge-provasi.pdf',
     archive: 'Şablonu arşivle', restore: 'Şablonu geri al', archived: 'Arşivde',
     language: 'Belge dili', sample: 'Örnek yanıt', defaults: 'Form varsayılanları',
-    preview: 'Baskı önizlemesi', working: 'Önizleme hazırlanıyor…', noPreview: 'Önizleme kullanılamıyor', page: 'Sayfa', previous: 'Önceki sayfa', next: 'Sonraki sayfa',
+    preview: 'Baskı önizlemesi', working: 'Önizleme hazırlanıyor…', noPreview: 'Önizleme kullanılamıyor',
+    noRenderer: 'Önizleme için PDF oluşturucu gerekir. Kurulumda çalıştığını ve eklentisinin açık olduğunu kontrol edin. Şablonu yine de düzenleyip yayımlayabilirsiniz.',
+    page: 'Sayfa', previous: 'Önceki sayfa', next: 'Sonraki sayfa',
     loadError: 'PDF tasarımcısı açılamadı.', retry: 'Tekrar dene', reload: 'Yayımlanmış sürümü yükle', discard: 'Değişiklikleri bırak', keep: 'Düzenlemeye devam et', unsaved: 'Şablon değiştirirseniz yayımlanmamış düzenlemeler kaybolur.',
   },
 } as const
@@ -163,6 +169,7 @@ function Designer({ formId, data, copy, locale, scope }: {
   const creationKey = useCreationKey()
   const [switchTo, setSwitchTo] = useState<{ readonly id: string | null } | { readonly layout: 'overlay' | 'ai' } | null>(null)
   const [aiOpen, setAiOpen] = useState(false)
+  const newTemplate = useRef<HTMLButtonElement>(null)
   const signatureChanged = signingPolicyChanged(template.sign, template.original.sign)
   const changed = template.name !== template.original.name || template.definition !== template.original.definition || signatureChanged
   const archived = template.previous?.value.archivedAt !== undefined
@@ -187,6 +194,12 @@ function Designer({ formId, data, copy, locale, scope }: {
     const id = template.previous?.value.id
     if (id) query.set('template', id)
     navigate(formDocumentsPath(formId) + '?' + query)
+  }
+
+  function openLayout(layout: 'overlay' | 'ai') {
+    if (changed) setSwitchTo({ layout })
+    else if (layout === 'ai') setAiOpen(true)
+    else openOverlay()
   }
 
   function publish() {
@@ -261,31 +274,33 @@ function Designer({ formId, data, copy, locale, scope }: {
           <Field label={copy.template}>{props => <Select value={template.previous?.value.id ?? ''} triggerProps={props}
             options={[...templates.map(item => ({ value: item.id, label: item.name })),
               ...(archived && template.previous ? [{ value: template.previous.value.id, label: template.previous.value.name, disabled: true }] : [])]}
-            placeholder={copy.choose} disabled={busy || (!templates.length && !archived)} onValueChange={open} />}</Field>
-          <Button variant="secondary" disabled={busy} onClick={() => open(null)}>{copy.new}</Button>
+            placeholder={templates.length ? copy.choose : copy.none} disabled={busy || (!templates.length && !archived)} onValueChange={open} />}</Field>
+          <DropdownMenu.Root>
+            <DropdownMenu.Trigger asChild><Button ref={newTemplate} variant="secondary" disabled={busy}>
+              {copy.new}<ChevronDownIcon aria-hidden="true" width={14} height={14} />
+            </Button></DropdownMenu.Trigger>
+            <DropdownMenu.Content align="end">
+              <DropdownMenu.Item onSelect={() => open(null)}>{copy.blank}</DropdownMenu.Item>
+              {canDesignWithAi && <DropdownMenu.Item onSelect={() => openLayout('ai')}>{copy.ai}</DropdownMenu.Item>}
+              {canManageDocuments && <DropdownMenu.Item onSelect={() => openLayout('overlay')}>{copy.existing}</DropdownMenu.Item>}
+            </DropdownMenu.Content>
+          </DropdownMenu.Root>
         </div>
         <div className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-3">
           <Field label={copy.name}>{props => <Input {...props} value={template.name} maxLength={160} disabled={busy}
             onChange={event => { change({ ...template, name: event.currentTarget.value }); setPublished(false) }} />}</Field>
           <Button disabled={busy || !canPublish || !template.name.trim()} onClick={publish}>{busy ? copy.publishing : copy.publish}</Button>
         </div>
-        <div className="flex flex-wrap items-center justify-between gap-1 border-t border-(--wf-color-control-border)/40 pt-1.5">
-          <TemplateArchive formId={formId} locale={locale} disabled={busy} restored={restored} />
+        <div className="flex flex-wrap items-center gap-2 border-t border-(--wf-color-border) pt-3">
           {canManageDocuments && <TemplateSigning formId={formId} value={template.sign} disabled={busy || archived} change={sign => {
             change(previous => ({ ...previous, sign }))
             setPublished(false)
           }} />}
-          {canManageDocuments && <Button variant="secondary" disabled={busy} onClick={() => {
-            if (changed) setSwitchTo({ layout: 'overlay' })
-            else openOverlay()
-          }}>{copy.existing}</Button>}
-          {canDesignWithAi && <AiTemplateDialog formId={formId} rev={data.draft.rev} documentLocale={language} locale={locale}
-            open={aiOpen} onOpenChange={setAiOpen} disabled={busy} beforeOpen={() => {
-              if (changed) setSwitchTo({ layout: 'ai' })
-              return !changed
-            }} apply={applyAiTemplate} />}
           {template.previous && <Button variant="ghost" disabled={busy} onClick={changeArchive}>{archived ? copy.restore : copy.archive}</Button>}
+          <TemplateArchive formId={formId} locale={locale} disabled={busy} restored={restored} />
         </div>
+        {canDesignWithAi && <AiTemplateDialog formId={formId} rev={data.draft.rev} documentLocale={language} locale={locale}
+          open={aiOpen} onOpenChange={setAiOpen} opener={newTemplate} apply={applyAiTemplate} />}
         {archived && <p role="status" className="m-0 text-sm text-(--wf-color-muted)">{copy.archived}</p>}
         {published && template.previous && <p role="status" className="m-0 text-sm">{copy.published} · v{template.previous.value.version}</p>}
         {error != null && <RequestError error={error} />}
@@ -341,7 +356,7 @@ function DesignPreview({ formId, rev, definition, copy, language, values, respon
 }) {
   const client = useApi()
   const [latest, setPreview] = useState<{ readonly responseId: string | undefined; readonly result: Preview }>()
-  const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading')
+  const [status, setStatus] = useState<'loading' | 'ready' | 'error' | 'unavailable'>('loading')
   const [page, setPage] = useState(0)
   const [attempt, retry] = useState(0)
   useEffect(() => {
@@ -354,17 +369,20 @@ function DesignPreview({ formId, rev, definition, copy, language, values, respon
         setPreview({ responseId, result })
         setPage(previous => Math.min(previous, result.pages.length - 1))
         setStatus('ready')
-      }, () => { if (!controller.signal.aborted) setStatus('error') })
+      }, failure => {
+        if (!controller.signal.aborted) setStatus(failure instanceof WrongformApiError && failure.code === 'plugin.unavailable' ? 'unavailable' : 'error')
+      })
     }, 250)
     return () => { clearTimeout(timer); controller.abort() }
   }, [attempt, client, definition, formId, language, responseId, rev, values])
 
   const preview = latest?.responseId === responseId ? latest?.result : undefined
   const pending = status === 'loading' || (status === 'ready' && !preview)
+  const failed = status === 'error' || status === 'unavailable'
   const image = preview?.pages[page]
   const count = preview?.pages.length ?? 0
   const blob = useMemo(() => image ? new Blob([Uint8Array.from(atob(image.png), value => value.charCodeAt(0))], { type: 'image/png' }) : undefined, [image])
-  return <section id="pdf-preview" aria-label={copy.preview} className="grid min-w-0 lg:sticky lg:top-28 content-start self-start overflow-hidden rounded-2xl border border-(--wf-color-border) bg-(--wf-color-surface)">
+  return <section id="pdf-preview" aria-label={copy.preview} className="grid min-w-0 lg:sticky lg:top-[6.25rem] content-start self-start overflow-hidden rounded-2xl border border-(--wf-color-border) bg-(--wf-color-surface)">
     <div className="flex flex-wrap items-center justify-between gap-2 border-b border-(--wf-color-border) px-5 py-4">
       <h2 className="m-0 text-base font-semibold">{copy.preview}</h2>
       <div className="flex flex-wrap items-center gap-2">
@@ -377,9 +395,9 @@ function DesignPreview({ formId, rev, definition, copy, language, values, respon
     {settings}
     {downloadError != null && <div className="p-4"><RequestError error={downloadError} /></div>}
     <div className="grid min-h-64 justify-items-center gap-3 bg-slate-100 p-4 sm:p-6 dark:bg-slate-950">
-      {(pending || status === 'error') && <div role="status" className="flex items-center gap-3 text-sm text-(--wf-color-muted)">
-        {pending ? copy.working : copy.noPreview}
-        {status === 'error' && <Button variant="secondary" onClick={() => retry(value => value + 1)}>{copy.retry}</Button>}
+      {(pending || failed) && <div role="status" className="grid max-w-md content-center justify-items-center gap-3 text-center text-sm text-(--wf-color-muted)">
+        {pending ? copy.working : status === 'unavailable' ? copy.noRenderer : copy.noPreview}
+        {failed && <Button variant="secondary" onClick={() => retry(value => value + 1)}>{copy.retry}</Button>}
       </div>}
       {image && blob ? <div className="overflow-hidden rounded-sm border border-slate-200 bg-white shadow-xl shadow-slate-900/10"
         style={{ aspectRatio: image.widthPt + ' / ' + image.heightPt,

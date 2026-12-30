@@ -35,6 +35,7 @@ This file lists the changes that matter to people who run, use or extend WrongFo
 - The organization's language and time zone are chosen from searchable lists, and its colors with a color picker.
 - The panel shows plans by name. Plugin details list settings by name instead of raw JSON, with names and help in English and Turkish, and the platform menu uses shorter names.
 - Plugin settings are edited directly: an empty setting uses its default. The platform's plugin list shows names instead of IDs.
+- The PDF designer starts new templates from one menu: blank, with AI or from an existing PDF. When the PDF renderer is missing, the preview says so.
 - The audit history describes events in plain words and shows names of people, forms, roles and workspaces that you can open. On phones it starts with its filters closed.
 - The overview shows plan usage and recently edited forms. The roles page summarizes the permissions of each role.
 
