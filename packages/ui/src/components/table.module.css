@@ -54,11 +54,16 @@
   .stacked.stacked,
   .stacked.stacked :is(tbody, tr, th, td) { display: block; }
   .stacked.stacked thead { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
-  .stacked.stacked tbody tr { display: grid; gap: var(--wf-space-1); padding: var(--wf-space-3); }
+  .stacked.stacked tbody tr { display: grid; grid-template-columns: minmax(0, 1fr) fit-content(50%); gap: var(--wf-space-1) 0; padding: var(--wf-space-3); }
   .stacked.stacked tbody tr + tr { border-block-start: 1px solid var(--wf-color-border); }
-  .stacked.stacked tbody tr > :is(th, td) { min-inline-size: 0; border: 0; overflow-wrap: anywhere; }
+  .stacked.stacked tbody tr > :is(th, td) { grid-column: 1 / -1; min-inline-size: 0; border: 0; overflow-wrap: anywhere; }
   .stacked.stacked tbody tr > :is(th, td) > div { padding: 0; border: 0; }
-  .stacked.stacked tbody tr > th { order: -1; }
-  .stacked.stacked td[data-label] { display: grid; align-items: center; gap: var(--wf-space-3); grid-template-columns: minmax(5rem, 30%) minmax(0, 1fr); }
+  .stacked.stacked tbody tr > :is(th, [data-stack='end']) { order: -1; }
+  .stacked.stacked tbody tr:has(> [data-stack='end']) > th { grid-area: 1 / 1; }
+  /* The second cell at the end sits beside the first labelled value, or beside the row header without one. */
+  .stacked.stacked tbody tr:has(> [data-stack='end'] ~ [data-stack='end']):not(:has(> [data-label])) > th { grid-row: 1 / span 2; }
+  .stacked.stacked tbody tr:has(> [data-stack='end'] ~ [data-stack='end']) > :nth-child(1 of [data-label]) { grid-area: 2 / 1; }
+  .stacked.stacked tbody tr > [data-stack='end'] { grid-column: 2; justify-self: end; padding-inline-start: var(--wf-space-3); text-align: end; }
+  .stacked.stacked td[data-label] { display: grid; align-items: center; gap: var(--wf-space-3); grid-template-columns: 5.5rem minmax(0, 1fr); }
   .stacked.stacked td[data-label]::before { content: attr(data-label); content: attr(data-label) / ''; color: var(--wf-color-muted); font-size: .8125rem; }
 }

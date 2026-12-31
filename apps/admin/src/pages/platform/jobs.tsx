@@ -88,7 +88,7 @@ function QueueList() {
           options: [{ value: 'work', label: t('platformJobs.withWork') }, { value: 'all', label: t('platformJobs.allQueues') }] }} />,
     }} columns={[
       { id: 'name', header: t('settings.name'), rowHeader: true, cell: queue => <code>{queue.id}</code> },
-      { id: 'status', header: t('platform.status'), cell: queue => <Badge>{t(queue.paused ? 'platformJobs.paused' : 'platformJobs.running')}</Badge> },
+      { id: 'status', header: t('platform.status'), stack: 'end', cell: queue => <Badge>{t(queue.paused ? 'platformJobs.paused' : 'platformJobs.running')}</Badge> },
       ...counters.map(counter => ({ id: counter, header: t(`platformJobs.${counter}`),
         cell: (queue: PlatformQueue) => formatNumber(queue[counter]) })),
     ]} />
@@ -127,7 +127,7 @@ function DeliveryList() {
         { id: 'scope', header: t('platform.name'), cell: delivery => delivery.tenantId ? <code>{delivery.tenantId}</code> : t('platformPlugins.platform') },
         { id: 'consumer', header: t('platformJobs.consumer'), cell: delivery => <code>{delivery.consumer}</code> },
         { id: 'attempt', header: t('platformJobs.attempt'), cell: delivery => formatNumber(delivery.attempt) },
-        { id: 'action', header: t('settings.action'), cell: delivery => <Button variant="secondary" onClick={() => select(delivery)}
+        { id: 'action', header: t('settings.action'), stack: 'plain', cell: delivery => <Button variant="secondary" onClick={() => select(delivery)}
           aria-label={`${t('platformJobs.retry')} · ${delivery.id}`}>{t('platformJobs.retry')}</Button> },
       ]} />
     {scheduled && <p role="status">{t('platformJobs.scheduled')}</p>}

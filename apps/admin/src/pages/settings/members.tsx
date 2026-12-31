@@ -80,8 +80,8 @@ export default function Members() {
         { id: 'email', header: t('members.person'), rowHeader: true, cell: member => <>{member.name && member.name !== member.email && <div>{member.name}</div>}
           <div className={`wrap-anywhere ${member.name && member.name !== member.email ? 'text-sm font-normal text-(--wf-color-muted)' : ''}`}>{member.email}</div></> },
         { id: 'role', header: t('members.role'), cell: member => nameByRole.get(member.roleId) ?? <code>{member.roleId}</code> },
-        { id: 'status', header: t('members.status'), cell: member => <Badge tone={member.status === 'active' ? 'success' : 'neutral'}>{t(`members.${member.status}`)}</Badge> },
-        { id: 'actions', header: t('settings.action'), cell: member => <div className="flex flex-wrap items-center gap-2">
+        { id: 'status', header: t('members.status'), stack: 'end', cell: member => <Badge tone={member.status === 'active' ? 'success' : 'neutral'}>{t(`members.${member.status}`)}</Badge> },
+        { id: 'actions', header: t('settings.action'), stack: 'plain', cell: member => <div className="flex flex-wrap items-center gap-2">
           <Button variant="secondary" aria-label={`${t('settings.edit')} ${member.email}`}
             onClick={() => select(member)}>{t('settings.edit')}</Button>
           {canManageSessions && tenantId && member.status === 'active' && member.userId !== userId && <Button variant="ghost"

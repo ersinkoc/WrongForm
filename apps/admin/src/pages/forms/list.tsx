@@ -118,7 +118,7 @@ function FormLibrary({ scope }: { readonly scope: string }) {
                 <EditorLink form={form} />
               </div>
             </div> },
-            { id: 'status', header: t('forms.status'), cell: form => <div className="grid justify-items-start gap-1">
+            { id: 'status', header: t('forms.status'), stack: 'end', cell: form => <div className="grid justify-items-end gap-1 sm:justify-items-start">
               <FormStatusBadge status={form.status} />
               {form.currentVersion != null && <span className="text-xs text-(--wf-color-muted)">
                 {t('forms.versionNumber', { version: form.currentVersion })}

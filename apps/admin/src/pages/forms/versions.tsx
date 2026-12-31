@@ -25,7 +25,7 @@ export function FormVersions({ formId, canRestore }: { readonly formId: string; 
       { id: 'notes', header: t('forms.versionNotes'), cell: row => row.notes
         ? <p className="m-0 max-w-lg whitespace-pre-wrap [overflow-wrap:anywhere]">{row.notes}</p>
         : <span className="text-(--wf-color-muted)">{t('forms.noVersionNotes')}</span> },
-      ...(canRestore ? [{ id: 'restore', header: t('forms.versionActions'), cell: (row: FormVersionSummary) =>
+      ...(canRestore ? [{ id: 'restore', header: t('forms.versionActions'), stack: 'plain' as const, cell: (row: FormVersionSummary) =>
         <VersionRestore formId={formId} version={row} /> }] : []),
     ]} />
   </section>

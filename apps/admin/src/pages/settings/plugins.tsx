@@ -123,8 +123,8 @@ export default function Plugins() {
       }} columns={[
         { id: 'name', header: t('navigation.plugins'), rowHeader: true, cell: plugin => <div>{name(plugin)}
           <p className={styles.tableDescription}>{localText(plugin.description, locale, '')}</p></div> },
-        { id: 'status', header: t('plugins.status'), cell: plugin => <PluginStatus plugin={plugin} /> },
-        { id: 'action', header: t('settings.action'), cell: plugin => <Button variant="secondary" onClick={() => select({ plugin })}
+        { id: 'status', header: t('plugins.status'), stack: 'end', cell: plugin => <PluginStatus plugin={plugin} /> },
+        { id: 'action', header: t('settings.action'), stack: 'end', cell: plugin => <Button variant="secondary" onClick={() => select({ plugin })}
           aria-label={`${t('plugins.details')} · ${name(plugin)}`}>{t('plugins.details')}</Button> },
       ]} />
     </div>

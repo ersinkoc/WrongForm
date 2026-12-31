@@ -149,7 +149,7 @@ export default function Audit() {
     </div>
     <AuditFilters onApply={filter => setApplied(current => ({ filter, revision: current.revision + 1 }))} />
     <PagedTable key={revision} heading={false} title={title} empty={empty} load={load} columns={[
-      { id: 'time', header: t('audit.time'), cell: entry => <time dateTime={entry.occurredAt}>{dates.format(new Date(entry.occurredAt))}</time> },
+      { id: 'time', header: t('audit.time'), stack: 'end', cell: entry => <time className="max-sm:text-xs max-sm:text-(--wf-color-muted)" dateTime={entry.occurredAt}>{dates.format(new Date(entry.occurredAt))}</time> },
       { id: 'action', header: t('audit.action'), rowHeader: true, cell: entry => <Entry name={auditActionName(entry.action, locale)} code={entry.action} /> },
       { id: 'actor', header: t('audit.actor'), cell: entry =>
         <Entry name={names.get(entry.actor.id ?? '') ?? t(`audit.actor.${entry.actor.type}`)} code={entry.actor.id} /> },

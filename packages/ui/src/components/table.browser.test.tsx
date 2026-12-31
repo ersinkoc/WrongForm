@@ -122,3 +122,41 @@ test('shows rows as labelled cards on a phone and keeps the table roles', async 
     host.remove()
   }
 })
+
+test('places status and actions at the end of a card on a phone', async () => {
+  const host = document.createElement('div')
+  document.body.append(host)
+  const root = createRoot(host)
+  const { innerWidth, innerHeight } = window
+  const box = (name: string | RegExp, role: 'cell' | 'rowheader' = 'cell') => page.getByRole(role, { name }).element().getBoundingClientRect()
+  const status: TableColumn<RecordRow> = { id: 'status', header: 'Status', stack: 'end', cell: () => 'Active' }
+  const action: TableColumn<RecordRow> = { id: 'action', header: 'Action', stack: 'end', cell: () => <Button variant="secondary">Open</Button> }
+  const title: TableColumn<RecordRow> = { id: 'title', header: 'Title', rowHeader: true, cell: row => row.title }
+  const owner: TableColumn<RecordRow> = { id: 'owner', header: 'Owner', cell: () => 'Ada' }
+  const note: TableColumn<RecordRow> = { id: 'note', header: 'Note', stack: 'plain', cell: () => 'Later' }
+  const show = (shown: readonly TableColumn<RecordRow>[]) => flushSync(() => root.render(
+    <Table label="Members" stack rows={records.slice(0, 1)} getRowKey={getRowKey} columns={shown} />))
+  try {
+    await page.viewport(360, 640)
+    // The status comes first in the table and still shares the first line with the row header.
+    show([status, title, owner, action, note])
+    expect(box('Active').top).toBeCloseTo(box('Form 1', 'rowheader').top, 0)
+    expect(box('Active').left).toBeGreaterThanOrEqual(box('Form 1', 'rowheader').right)
+    expect(box('Open').top).toBeCloseTo(box(/Ada/).top, 0)
+    expect(box('Open').right).toBeCloseTo(box('Active').right, 0)
+    expect(box('Later').top).toBeGreaterThanOrEqual(box('Open').bottom)
+    expect(page.getByRole('cell').elements().map(cell => cell.getAttribute('data-label'))).toEqual([null, 'Owner', null, null])
+    expect(page.getByRole('columnheader').elements()).toHaveLength(5)
+    const region = page.getByRole('region', { name: 'Members' }).element()
+    expect((await axe.run(region, { runOnly: tags })).violations).toEqual([])
+
+    show([title, status, action])
+    expect(box('Form 1', 'rowheader').bottom).toBeCloseTo(box('Open').bottom, 0)
+    await page.viewport(900, 640)
+    expect(getComputedStyle(page.getByRole('cell', { name: 'Active' }).element()).display).toBe('table-cell')
+  } finally {
+    await page.viewport(innerWidth, innerHeight)
+    root.unmount()
+    host.remove()
+  }
+})

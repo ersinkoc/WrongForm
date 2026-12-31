@@ -26,7 +26,7 @@ This file lists the changes that matter to people who run, use or extend WrongFo
 - Tabs connect a form's details, responses, analytics and workflows.
 - Organization settings are split into General, Sign-in, Security and Response data tabs.
 - The response panel keeps its sections on one row, and the form editor needs less space for its toolbar and field list.
-- On phones, lists such as members, roles and plugins show each row as a card with its actions in view.
+- On phones, lists such as members, roles and plugins show each row as a compact card with its status and actions in view.
 - Settings dialogs no longer stretch across the whole page, and their close button is at the top right.
 - Permissions for roles, API keys and workspace access are grouped and described in plain words.
 - The member list shows names. System roles appear in the language of the panel.

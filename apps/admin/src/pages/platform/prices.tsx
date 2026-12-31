@@ -151,7 +151,7 @@ function PriceCatalog({ initial }: { readonly initial: Revision<ModelPrices> }) 
           { id: 'input', header: t('platformPricing.input'), cell: row => format(row.inputMicrosPerMillion) },
           { id: 'output', header: t('platformPricing.output'), cell: row => format(row.outputMicrosPerMillion) },
           { id: 'source', header: t('platformPricing.source'), cell: row => t(row.source === 'platform' ? 'platformPricing.platform' : 'platformPricing.reference') },
-          { id: 'action', header: t('settings.action'), cell: row => <PriceDialog price={row} catalog={catalog} refresh={refresh} saved={saved} /> },
+          { id: 'action', header: t('settings.action'), stack: 'end', cell: row => <PriceDialog price={row} catalog={catalog} refresh={refresh} saved={saved} /> },
         ]} />
     </Card>
   </>

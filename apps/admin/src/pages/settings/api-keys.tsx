@@ -28,9 +28,9 @@ export default function ApiKeys() {
         { id: 'prefix', header: t('keys.prefix'), cell: key => <code>{key.prefix}</code> },
         { id: 'scopes', header: t('keys.scopes'), cell: key => <PermissionSummary permissions={key.scopes} /> },
         { id: 'expires', header: t('keys.expires'), cell: key => key.expiresAt ? dates.format(new Date(key.expiresAt)) : t('keys.never') },
-        { id: 'status', header: t('members.status'), cell: key => key.revokedAt ? <Badge>{t('keys.revoked')}</Badge>
+        { id: 'status', header: t('members.status'), stack: 'end', cell: key => key.revokedAt ? <Badge>{t('keys.revoked')}</Badge>
           : key.expiresAt && Date.parse(key.expiresAt) <= Date.now() ? <Badge>{t('keys.expired')}</Badge> : <Badge tone="success">{t('keys.active')}</Badge> },
-        { id: 'actions', header: t('settings.action'), cell: key => !key.revokedAt && <Button variant="secondary"
+        { id: 'actions', header: t('settings.action'), stack: 'end', cell: key => !key.revokedAt && <Button variant="secondary"
           aria-label={`${t('settings.revoke')} ${key.name}`} onClick={() => select(key)}>{t('settings.revoke')}</Button> },
       ]} />
     {permittedScopes.includes('tenant:manage') && <ApiKeyAgeSettings onSaved={() => refresh(current => current + 1)} />}

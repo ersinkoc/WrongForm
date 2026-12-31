@@ -230,6 +230,8 @@
 .listFilter > :first-child { flex: 1 1 14rem; max-inline-size: 24rem; }
 .listFilter > div:nth-child(2) { flex: 0 1 12rem; }
 .listFilter > p { align-self: end; margin: 0; margin-inline-start: auto; padding-block-end: .5rem; color: var(--wf-color-muted); font-size: .8125rem; }
+/* The choice and the count share a line on a phone. */
+@media (max-width: 40rem) { .listFilter > p { flex: 1 1 5rem; text-align: end; } }
 .emptyPanel { inline-size: 100%; }
 /* The current page of a form, shared by its details, responses, analytics and workflows. */
 .formTabs { display: flex; gap: .25rem; inline-size: 100%; overflow-x: auto; border-block-end: 1px solid var(--admin-line); }

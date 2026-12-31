@@ -19,6 +19,8 @@ export interface TableColumn<Row> {
   readonly cell: (row: Row) => ReactNode
   readonly rowHeader?: boolean
   readonly width?: CSSProperties['inlineSize']
+  /** Place in the card of a `stack` table. The header text is not shown: `end` goes beside the row header, `plain` below it. */
+  readonly stack?: 'end' | 'plain'
 }
 
 export interface TableProps<Row> {
@@ -49,7 +51,8 @@ function TableRow<Row>({ row, columns, rowIndex, stack = false, onFocus, onBlur 
         const Cell = column.rowHeader ? 'th' : 'td'
         return <Cell key={column.id} scope={column.rowHeader ? 'row' : undefined}
           role={stack ? column.rowHeader ? 'rowheader' : 'cell' : undefined}
-          data-label={stack && !column.rowHeader && typeof column.header === 'string' ? column.header : undefined}><div className={styles.cell}>{column.cell(row)}</div></Cell>
+          data-stack={stack ? column.stack : undefined}
+          data-label={stack && !column.stack && !column.rowHeader && typeof column.header === 'string' ? column.header : undefined}><div className={styles.cell}>{column.cell(row)}</div></Cell>
       })}
     </tr>
   )

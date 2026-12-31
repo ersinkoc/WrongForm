@@ -92,8 +92,8 @@ export default function PlatformPlugins() {
         { id: 'name', header: t('navigation.plugins'), rowHeader: true, cell: plugin => <div>{name(plugin)}
           <p className={styles.tableDescription}><code>{plugin.id}</code></p></div> },
         { id: 'version', header: t('plugins.version'), cell: plugin => plugin.version },
-        { id: 'status', header: t('plugins.status'), cell: plugin => <InstallationState plugin={plugin} /> },
-        { id: 'action', header: t('settings.action'), cell: plugin => <Button variant="secondary" onClick={() => select(plugin)}
+        { id: 'status', header: t('plugins.status'), stack: 'end', cell: plugin => <InstallationState plugin={plugin} /> },
+        { id: 'action', header: t('settings.action'), stack: 'end', cell: plugin => <Button variant="secondary" onClick={() => select(plugin)}
           aria-label={`${t('plugins.details')} · ${name(plugin)}`}>{t('plugins.details')}</Button> },
       ]} />
     {approved && <p role="status">{t('platformPlugins.approvalSaved')}</p>}

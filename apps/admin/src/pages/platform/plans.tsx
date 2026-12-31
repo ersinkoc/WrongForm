@@ -70,7 +70,7 @@ export default function Plans() {
         { id: 'id', header: t('platform.planId'), cell: plan => <code>{plan.id}</code> },
         { id: 'members', header: t('platform.members'), cell: plan => formatLimit(plan.limits.members) },
         { id: 'forms', header: t('platform.forms'), cell: plan => formatLimit(plan.limits.forms) },
-        { id: 'action', header: t('settings.action'), cell: plan => <Button variant="secondary"
+        { id: 'action', header: t('settings.action'), stack: 'end', cell: plan => <Button variant="secondary"
           aria-label={`${t('settings.edit')} ${plan.name}`} onClick={() => select(plan)}>{t('settings.edit')}</Button> },
       ]} />
     {selection && <SettingsDialog title={selection === 'new' ? t('platform.newPlan') : selection.name} close={() => select(null)}>

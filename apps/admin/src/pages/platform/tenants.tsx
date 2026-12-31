@@ -107,9 +107,9 @@ export default function Tenants() {
         { id: 'name', header: t('platform.name'), rowHeader: true, cell: tenant => tenant.name },
         { id: 'slug', header: t('platform.slug'), cell: tenant => tenant.slug },
         { id: 'plan', header: t('tenant.plan'), cell: tenant => tenant.planName },
-        { id: 'status', header: t('platform.status'), cell: tenant => <Badge tone={tenant.status === 'active' ? 'success' : 'neutral'}>
+        { id: 'status', header: t('platform.status'), stack: 'end', cell: tenant => <Badge tone={tenant.status === 'active' ? 'success' : 'neutral'}>
           {t(`platform.${tenant.status}`)}</Badge> },
-        { id: 'action', header: t('settings.action'), cell: tenant => tenant.status !== 'deleted' && <Button variant="secondary"
+        { id: 'action', header: t('settings.action'), stack: 'end', cell: tenant => tenant.status !== 'deleted' && <Button variant="secondary"
           aria-label={`${t('settings.edit')} ${tenant.name}`} onClick={() => select(tenant)}>{t('settings.edit')}</Button> },
       ]} />
     {selection && <SettingsDialog title={selection === 'new' ? t('platform.newTenant') : selection.name} close={() => select(null)}>

@@ -46,7 +46,7 @@ export default function Roles() {
         { id: 'name', header: t('settings.name'), rowHeader: true, cell: role => roleName(role, locale) },
         { id: 'key', header: t('roles.key'), cell: role => <code>{role.key}</code> },
         { id: 'permissions', header: t('settings.permissions'), cell: role => <PermissionSummary permissions={role.permissions} /> },
-        { id: 'actions', header: t('settings.action'), cell: role => role.isSystem ? <Badge>{t('roles.system')}</Badge>
+        { id: 'actions', header: t('settings.action'), stack: 'end', cell: role => role.isSystem ? <Badge>{t('roles.system')}</Badge>
           : role.permissions.every(permission => allowed.includes(permission)) && <Button variant="secondary"
             aria-label={`${t('settings.edit')} ${role.name}`} onClick={() => select(role)}>{t('settings.edit')}</Button> },
       ]} />

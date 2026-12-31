@@ -68,7 +68,7 @@ export function WorkspaceGrants({ workspace, close }: { readonly workspace: Work
             cell: grant => options.find(option => option.value === grant.principalId)?.label ?? grant.principalId },
           { id: 'type', header: t('workspace.principalType'), cell: grant => t(`workspace.${grant.principalType}`) },
           { id: 'permissions', header: t('settings.permissions'), cell: grant => <PermissionSummary permissions={grant.permissions} /> },
-          { id: 'action', header: t('settings.action'), cell: grant => <Button variant="secondary" onClick={() => select(grant)}>{t('settings.edit')}</Button> },
+          { id: 'action', header: t('settings.action'), stack: 'end', cell: grant => <Button variant="secondary" onClick={() => select(grant)}>{t('settings.edit')}</Button> },
         ]} />}
     {selected && <Button variant="secondary" onClick={() => select(null)}>{t('settings.cancel')}</Button>}
   </SettingsDialog>
