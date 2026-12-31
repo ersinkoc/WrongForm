@@ -41,6 +41,7 @@ This file lists the changes that matter to people who run, use or extend WrongFo
 
 ### Fixed
 
+- **Security:** the live update connection uses `ws` 8.23.4, which fixes four ways to overload or crash the server. Version 1.0.0 contains the affected package.
 - The audit history lists entries from newest to oldest. With ten or more entries, the order was wrong and later pages could leave entries out.
 - Receipt emails to respondents no longer include fields that the form hides from them. Version 1.0.0 can include these values.
 - Compose services start again after a crash or a Docker restart.
