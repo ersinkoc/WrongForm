@@ -932,6 +932,8 @@
   "auth.code": "Verification code",
   "auth.changeAccount": "Use another account",
   "auth.setup": "Set up an authenticator",
+  "auth.totp": "Authenticator app",
+  "auth.totpHelp": "After your password, signing in also asks for a code from the app.",
   "auth.totpEnrolled": "Your authenticator is active.",
   "auth.passkeys": "Passkeys",
   "auth.passkeyHelp": "Manage the passkeys saved to your account.",

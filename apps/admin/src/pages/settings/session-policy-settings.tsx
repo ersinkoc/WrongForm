@@ -1,7 +1,7 @@
 import type { Revision, TenantPasswordPolicy, TenantSessionIdlePolicy, TenantSessionPolicy } from '@wrongform/sdk'
 import { Accordion, Button, Card, Field, Input, Skeleton, Switch } from '@wrongform/ui'
 import { useState } from 'react'
-import { RequestError, useAction, useApi, useResource } from '../../api.js'
+import { isStale, RequestError, useAction, useApi, useResource } from '../../api.js'
 import { useMessages } from '../../i18n.js'
 
 export function SessionPolicySettings() {
@@ -70,7 +70,7 @@ function PasswordPolicyForm({ record, saved, onSaved, reload }: {
     {saved && !changed && <p className="m-0 text-sm" role="status">{t('passwordPolicy.saved')}</p>}
     <div className="flex flex-wrap gap-2">
       <Button type="submit" disabled={!valid || !changed || busy}>{t('settings.save')}</Button>
-      <Button variant="secondary" disabled={busy} onClick={reload}>{t('settings.reload')}</Button>
+      {isStale(error) && <Button variant="secondary" disabled={busy} onClick={reload}>{t('settings.reload')}</Button>}
     </div>
   </form>
 }
@@ -121,7 +121,7 @@ function SessionIdleForm({ record, saved, onSaved, reload }: {
     {saved && !changed && <p className="m-0 text-sm" role="status">{t('sessionPolicy.idleSaved')}</p>}
     <div className="flex flex-wrap gap-2">
       <Button type="submit" disabled={!valid || !changed || busy}>{t('settings.save')}</Button>
-      <Button variant="secondary" disabled={busy} onClick={reload}>{t('settings.reload')}</Button>
+      {isStale(error) && <Button variant="secondary" disabled={busy} onClick={reload}>{t('settings.reload')}</Button>}
     </div>
   </form>
 }
@@ -173,7 +173,7 @@ function SessionPolicyForm({ record, saved, onSaved, reload }: {
     {saved && !changed && <p className="m-0 text-sm" role="status">{t('sessionPolicy.saved')}</p>}
     <div className="flex flex-wrap gap-2">
       <Button type="submit" disabled={!valid || !changed || busy}>{t('settings.save')}</Button>
-      <Button variant="secondary" disabled={busy} onClick={reload}>{t('settings.reload')}</Button>
+      {isStale(error) && <Button variant="secondary" disabled={busy} onClick={reload}>{t('settings.reload')}</Button>}
     </div>
   </form>
 }

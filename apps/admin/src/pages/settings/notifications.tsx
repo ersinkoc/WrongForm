@@ -77,7 +77,7 @@ function SmtpSettings({ initial }: { readonly initial: Revision<TenantSmtpSettin
     <Card className="grid min-w-0 gap-4">
       <form className="grid min-w-0 gap-4" aria-busy={busy} onSubmit={save}>
         <fieldset disabled={busy} className="m-0 grid min-w-0 gap-4 border-0 p-0">
-          <RadioGroup aria-label={t('notifications.mode')} value={mode} disabled={busy} columns={2} orientation="horizontal"
+          <RadioGroup aria-label={t('notifications.mode')} value={mode} disabled={busy} orientation="horizontal" className="gap-x-6!"
             onValueChange={value => { change({ mode: value as Mode, password: '' }) }}
             options={[{ value: 'platform', label: t(modeLabel.platform) }, { value: 'tenant', label: t(modeLabel.tenant) }]} />
           {tenantMode && <div className="grid min-w-0 gap-3">

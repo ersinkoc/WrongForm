@@ -164,6 +164,9 @@ export function RequestError({ error }: { readonly error: unknown }) {
   return error ? <p className={styles.error} role="alert">{t(errorKey(error))}</p> : null
 }
 
+/** Another person or tab saved this record first, so it has to be read again. */
+export function isStale(error: unknown) { return error instanceof WrongformApiError && error.code === 'conflict.stale' }
+
 export function useAction() {
   const pending = useRef(false)
   const [busy, setBusy] = useState(false)

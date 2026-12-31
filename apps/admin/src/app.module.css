@@ -203,6 +203,7 @@
 /* Dialogs render in place and keep their own width. */
 .content > :where(section, header, div:not([role='dialog'], [role='alertdialog'])) { inline-size: 100%; }
 .stats { inline-size: 100%; display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr)); }
+@media (max-width: 40rem) { .stats > :last-child:nth-child(odd) { grid-column: 1 / -1; } }
 .stats dt { font-size: .8125rem; }
 .stats dd { font-size: 1.25rem; font-weight: 650; overflow-wrap: anywhere; }
 .stats dd, .details dd { margin: 0; }

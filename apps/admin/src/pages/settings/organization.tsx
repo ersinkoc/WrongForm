@@ -30,7 +30,8 @@ const storageUnits = ['byte', 'kilobyte', 'megabyte', 'gigabyte', 'terabyte', 'p
 function formatStorage(bytes: string | number, locale: string) {
   const value = Number(bytes)
   const scale = Math.min(storageUnits.length - 1, Math.floor(Math.log10(Math.max(1, value)) / 3))
-  return new Intl.NumberFormat(locale, { style: 'unit', unit: storageUnits[scale] ?? 'byte', maximumFractionDigits: 2 }).format(value / 1_000 ** scale)
+  return new Intl.NumberFormat(locale, { style: 'unit', unit: storageUnits[scale] ?? 'byte', maximumFractionDigits: 1 }).format(value / 1_000 ** scale)
+    .replaceAll(' ', '\u00a0')
 }
 
 const languages = ['en', 'tr', 'ar', 'az', 'bg', 'cs', 'da', 'de', 'el', 'es', 'et', 'fa', 'fi', 'fr', 'he', 'hi', 'hr', 'hu', 'id', 'it', 'ja', 'ka', 'kk',
@@ -61,7 +62,11 @@ function BrandColor({ label, fallback, initial, onChange }: {
   </div>}</Field>
 }
 
-function EditOrganization({ record, onSaved }: { readonly record: Revision<TenantDetails>; readonly onSaved: (updated: Revision<TenantDetails>) => void }) {
+function EditOrganization({ record, onSaved, reload }: {
+  readonly record: Revision<TenantDetails>
+  readonly onSaved: (updated: Revision<TenantDetails>) => void
+  readonly reload: () => void
+}) {
   const { t, locale: panel } = useMessages()
   const client = useApi()
   const { value: tenant, etag } = record
@@ -71,7 +76,7 @@ function EditOrganization({ record, onSaved }: { readonly record: Revision<Tenan
   const zoneOptions = useMemo(() => withCurrent([...new Set(['UTC', ...Intl.supportedValuesOf('timeZone')])], zone)
     .map(value => ({ value, label: value })), [zone])
   return <Card className={management.settingsCard}>
-    <SettingsForm initial={{ name: tenant.name, locale: tenant.settings.locale, timezone: tenant.settings.timezone,
+    <SettingsForm reload={reload} initial={{ name: tenant.name, locale: tenant.settings.locale, timezone: tenant.settings.timezone,
       primary: tenant.settings.branding.primary ?? '', primaryContrast: tenant.settings.branding.primaryContrast ?? '', pdfa: tenant.settings.pdfa ?? false }}
       schema={settings} save={async ({ name, locale, timezone, primary, primaryContrast, pdfa }) => {
         onSaved(await client.updateTenant({ name, settings: { locale, timezone, pdfa, branding: { primary, primaryContrast } } }, etag))
@@ -158,14 +163,13 @@ export default function Organization() {
         <dd>{limits.storageBytes === null
           ? t('tenant.storageUnlimited', { retained: formatStorage(storage.retainedBytes, locale) })
           : t('tenant.storageOfLimit', { retained: formatStorage(storage.retainedBytes, locale), limit: formatStorage(limits.storageBytes, locale) })}
-          <small className="block text-xs font-medium text-(--wf-color-muted)">{t('tenant.storageReserved', { reserved: formatStorage(storage.reservedBytes, locale) })}</small>
+          {Number(storage.reservedBytes) > 0 && <small className="block text-xs font-medium text-(--wf-color-muted)">{t('tenant.storageReserved', { reserved: formatStorage(storage.reservedBytes, locale) })}</small>}
         </dd>
       </dl></Card>}
     </div>
     {editable ? <>
-      <EditOrganization key={record.etag} record={record} onSaved={setSaved} />
+      <EditOrganization key={record.etag} record={record} onSaved={setSaved} reload={() => { setSaved(null); retry() }} />
       {saved && <p role="status">{t('settings.saved')}</p>}
-      <Button variant="secondary" onClick={() => { setSaved(null); retry() }}>{t('settings.reload')}</Button>
     </> : <Card>
       <dl className={styles.details}>
         <div><dt>{t('tenant.locale')}</dt><dd>{languageLabel(tenant.settings.locale, locale)}</dd></div>

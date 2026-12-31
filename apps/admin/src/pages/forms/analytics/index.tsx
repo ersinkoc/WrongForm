@@ -71,7 +71,8 @@ export function FormAnalyticsReport({ formId }: { readonly formId: string }) {
         from: formatDay(locale, data.funnel.from), to: formatDay(locale, data.funnel.to),
       })}</p>}
       <Tabs.Root value={activeTab} onValueChange={setTab} className="grid min-w-0 gap-4">
-        <Tabs.List aria-label={t('analytics.title')}>
+        <Tabs.List aria-label={t('analytics.title')}
+          className="flex-nowrap! overflow-x-auto [&>button]:flex-none [&>button]:whitespace-nowrap [&>button]:-outline-offset-2!">
           <Tabs.Trigger value="overview">{t('analytics.overview')}</Tabs.Trigger>
           <Tabs.Trigger value="fields">{t('analytics.pageAndFields')}</Tabs.Trigger>
           {data.funnel.responsesAvailable && <Tabs.Trigger value="responses">{t('analytics.responses')}</Tabs.Trigger>}
@@ -100,10 +101,10 @@ function Overview({ report }: { readonly report: FormAnalyticsFunnel }) {
   })
   const activity = report.days.some(day => day.views || day.starts || day.submissions)
   return <>
-    <dl className="m-0 grid gap-3 sm:grid-cols-3">
-      {stages.map(stage => <Card key={stage} className="grid gap-1 px-4 py-4">
-        <dt className="text-sm font-medium text-(--wf-color-muted)">{t(`analytics.${stage}`)}</dt>
-        <dd className="m-0 text-3xl font-semibold tabular-nums">{format.format(report.totals[stage])}</dd>
+    <dl className="m-0 grid grid-cols-3 gap-2 sm:gap-3">
+      {stages.map(stage => <Card key={stage} className="grid min-w-0 content-start gap-1 px-3! py-4 sm:px-4!">
+        <dt className="text-xs font-medium sm:text-sm text-(--wf-color-muted)">{t(`analytics.${stage}`)}</dt>
+        <dd className="m-0 text-xl font-semibold tabular-nums wrap-anywhere sm:text-3xl">{format.format(report.totals[stage])}</dd>
       </Card>)}
     </dl>
     {activity ? <Card className="grid min-w-0 gap-3">

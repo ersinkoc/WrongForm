@@ -2,7 +2,7 @@ import { Accordion, Badge, Button, Card, Field, Skeleton, Switch } from '@wrongf
 import { WrongformApiError } from '@wrongform/sdk'
 import type { Revision, TenantSsoPolicy } from '@wrongform/sdk'
 import { useState } from 'react'
-import { RequestError, useAction, useApi, useResource } from '../../api.js'
+import { isStale, RequestError, useAction, useApi, useResource } from '../../api.js'
 import { useMessages } from '../../i18n.js'
 import { Link, organizationSectionPath, workAccountLoginPath } from '../../router.js'
 
@@ -67,7 +67,7 @@ function SsoPolicyForm({ tenant, record, saved, onSaved, reload }: {
     {saved && !changed && <p className="m-0 text-sm" role="status">{t('ssoPolicy.saved')}</p>}
     <div className="flex flex-wrap gap-2">
       <Button type="submit" disabled={busy || !changed || (required && !ready)}>{t('settings.save')}</Button>
-      <Button type="button" variant="secondary" disabled={busy} onClick={reload}>{t('settings.reload')}</Button>
+      {(!ready || isStale(error)) && <Button type="button" variant="secondary" disabled={busy} onClick={reload}>{t('settings.reload')}</Button>}
     </div>
   </form>
 }

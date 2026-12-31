@@ -346,7 +346,8 @@ function AiSettingsForm({ initial }: { readonly initial: Revision<TenantAiSettin
               setConnection(undefined)
               setSaved(false)
             }} />}</Field>
-          <Field label={t('ai.localResponses')} description={t('ai.localResponsesHelp')}>
+          <Field label={t('ai.localResponses')} description={t('ai.localResponsesHelp')}
+            className="grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 [&>div]:col-span-2">
             {control => <Switch {...control} checked={requireLocal} disabled={!canEdit || busy} onCheckedChange={value => {
               setRequireLocal(value)
               setConnection(undefined)

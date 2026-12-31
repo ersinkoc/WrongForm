@@ -2,7 +2,7 @@ import { tenantMfaMethods, WrongformApiError } from '@wrongform/sdk'
 import type { Revision, TenantMfaMethod, TenantMfaPolicy, TenantMfaRoleOption } from '@wrongform/sdk'
 import { Accordion, Badge, Button, Card, CheckboxGroup, RadioGroup, Skeleton } from '@wrongform/ui'
 import { useCallback, useState } from 'react'
-import { RequestError, useAction, useApi, useResource } from '../../api.js'
+import { isStale, RequestError, useAction, useApi, useResource } from '../../api.js'
 import { useMessages } from '../../i18n.js'
 import { accountSecurityPath, Link, organizationSectionPath, tenantSignInContinuation } from '../../router.js'
 
@@ -106,7 +106,7 @@ function MfaPolicyForm({ organization, record, saved, onSaved, reload }: {
     {saved && !changed && <p className="m-0 text-sm" role="status">{t('mfaPolicy.saved')}</p>}
     <div className="flex flex-wrap gap-2">
       <Button type="submit" disabled={busy || !changed || !ready}>{t('settings.save')}</Button>
-      <Button type="button" variant="secondary" disabled={busy} onClick={reload}>{t('settings.reload')}</Button>
+      {(!ready || isStale(error)) && <Button type="button" variant="secondary" disabled={busy} onClick={reload}>{t('settings.reload')}</Button>}
     </div>
   </form>
 }

@@ -35,3 +35,9 @@
 .rowLink { display: inline-flex; align-items: center; gap: .2rem; font-size: .8125rem; font-weight: 600; text-decoration: none; }
 .rowLink:hover { text-decoration: underline; }
 @media (max-width: 35rem) { .rows .rowLink { display: none; } }
+/* Two cards on each line of a phone. A card left over takes the whole line. */
+@media (max-width: 40rem) {
+  .metrics { gap: .75rem; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .metrics > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+  .metric dd { font-size: 1.25rem; }
+}

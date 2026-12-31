@@ -1,7 +1,7 @@
 import { Accordion, Badge, Button, Card, Field, Skeleton, Textarea } from '@wrongform/ui'
 import type { Revision, TenantNetworkPolicy } from '@wrongform/sdk'
 import { useState } from 'react'
-import { RequestError, useAction, useApi, useResource } from '../../api.js'
+import { isStale, RequestError, useAction, useApi, useResource } from '../../api.js'
 import { useMessages } from '../../i18n.js'
 
 export function NetworkSettings() {
@@ -58,7 +58,7 @@ function NetworkPolicyForm({ record, saved, onSaved, reload }: {
     {saved && !changed && <p role="status" className="m-0 text-sm">{t('network.saved')}</p>}
     <div className="flex flex-wrap gap-2">
       <Button type="submit" disabled={!changed || busy}>{t('settings.save')}</Button>
-      <Button type="button" variant="secondary" disabled={busy} onClick={reload}>{t('settings.reload')}</Button>
+      {isStale(error) && <Button type="button" variant="secondary" disabled={busy} onClick={reload}>{t('settings.reload')}</Button>}
     </div>
   </form>
 }

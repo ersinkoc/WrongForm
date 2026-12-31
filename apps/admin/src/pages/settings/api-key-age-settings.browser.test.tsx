@@ -20,6 +20,7 @@ test('sets and clears the API key age limit while refreshing the key list', asyn
   vi.stubGlobal('fetch', vi.fn<typeof fetch>(async (url, init) => {
     if (url !== path) return Response.json({}, { status: 404 })
     if (init?.method === 'PUT') {
+      if (new Headers(init.headers).get('if-match') !== '"limit-' + version + '"') return Response.json({ code: 'conflict.stale' }, { status: 409 })
       revisions.push(new Headers(init.headers).get('if-match'))
       const body: unknown = JSON.parse(String(init.body))
       if (typeof body !== 'object' || body === null || !('maxDays' in body)) throw new Error('Expected the key limit')
@@ -47,6 +48,18 @@ test('sets and clears the API key age limit while refreshing the key list', asyn
     await expect.poll(() => saved.mock.calls.length).toBe(2)
     expect(limits).toEqual([30, null])
     expect(revisions).toEqual(['"limit-1"', '"limit-2"'])
+
+    const reload = page.getByRole('button', { name: 'Reload settings' })
+    await expect.element(reload).not.toBeInTheDocument()
+    current = 60
+    version++
+    await days.fill('10')
+    await page.getByRole('button', { name: 'Save changes' }).click()
+    await expect.element(page.getByText(/^This record changed\./u)).toBeVisible()
+    await reload.click()
+    await expect.element(days).toHaveValue(60)
+    await expect.element(reload).not.toBeInTheDocument()
+    expect(limits).toEqual([30, null])
     expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(390)
   } finally { root.unmount(); host.remove(); vi.unstubAllGlobals() }
 })

@@ -27,6 +27,7 @@ export function ApiKeyAgeSettings({ onSaved }: { readonly onSaved: () => void })
       <Button variant="secondary" onClick={reload}>{t('app.retry')}</Button>
     </div>}
     {record && <SettingsForm key={record.etag} initial={{ maxDays: record.value.maxDays?.toString() ?? '' }} schema={fields}
+      reload={() => { setSaved(null); reload() }}
       save={async ({ maxDays }) => {
         setSaved(await client.updateTenantApiKeyPolicy(maxDays ? Number(maxDays) : null, record.etag))
         onSaved()
@@ -34,8 +35,5 @@ export function ApiKeyAgeSettings({ onSaved }: { readonly onSaved: () => void })
       {form => <TextField form={form} name="maxDays" label={t('keys.ageDays')} type="number" min={1} max={36_500} step={1} />}
     </SettingsForm>}
     {saved && <p className="m-0 text-sm" role="status">{t('keys.ageSaved')}</p>}
-    {record && <Button variant="secondary" className="justify-self-start" onClick={() => { setSaved(null); reload() }}>
-      {t('settings.reload')}
-    </Button>}
   </Card>
 }
