@@ -81,11 +81,11 @@ function Workflows({ formId, selected }: { readonly formId: string; readonly sel
     {result.kind === 'loading' && <Skeleton className="h-36 w-full" aria-label={t('app.loading')} />}
     {result.kind === 'error' && <div className="grid gap-3"><RequestError error={result.error} /><Button variant="secondary" onClick={reload}>{t('app.retry')}</Button></div>}
     {result.kind === 'ready' && !items.length && <Card><EmptyState title={t('workflows.emptyTitle')} description={t('workflows.empty')} /></Card>}
-    {result.kind === 'ready' && items.length > 0 && <div className="grid gap-4 lg:grid-cols-[minmax(15rem,0.65fr)_minmax(0,1.35fr)]">
+    {result.kind === 'ready' && items.length > 0 && <div className="grid gap-4 lg:grid-cols-[15rem_minmax(0,1fr)]">
       <nav aria-label={t('workflows.title')} className="grid content-start gap-2">
         {items.map(item => <Link key={item.id} href={selectedPath(formId, item.id)} aria-current={selected === item.id ? 'page' : undefined}
           aria-label={item.name + ', ' + t(`workflows.${item.status}`)}
-          className={`flex min-w-0 items-center justify-between gap-3 rounded-xl border px-4 py-3 focus-visible:outline-2 focus-visible:outline-offset-2 ${selected === item.id
+          className={`flex min-w-0 items-center justify-between gap-3 rounded-xl border px-4 py-3 text-inherit no-underline focus-visible:outline-2 focus-visible:outline-offset-2 ${selected === item.id
             ? 'border-(--wf-color-primary) bg-(--wf-color-surface)' : 'border-(--wf-color-border) bg-(--wf-color-surface) hover:border-(--wf-color-muted)'}`}>
           <span className="min-w-0 break-words font-medium">{item.name}</span><Badge>{t(`workflows.${item.status}`)}</Badge>
         </Link>)}
@@ -202,13 +202,13 @@ function DraftSettings({ initial, catalogue, retryCatalogue, formId, workflowId,
           setDraft(current => ({ ...current, trigger: { kind } }))
         }} />}
       </Field>
-      <Field label={t('workflows.allowCancel')} className="flex items-center justify-between gap-3">{control =>
+      <Field label={t('workflows.allowCancel')} className="grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4">{control =>
         <Switch {...control} checked={settings.allowCancel} disabled={!editable || busy} onCheckedChange={allowCancel => {
           setNotice(undefined)
           setDraft(current => ({ ...current, settings: { ...current.settings, allowCancel } }))
         }} />
       }</Field>
-      <Field label={t('workflows.tracking')} className="flex items-center justify-between gap-3">{control =>
+      <Field label={t('workflows.tracking')} className="grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4">{control =>
         <Switch {...control} checked={settings.tracking.enabled} disabled={!editable || busy} onCheckedChange={enabled => {
           setNotice(undefined)
           setDraft(current => ({ ...current, settings: { ...current.settings, tracking: { ...current.settings.tracking, enabled } } }))
@@ -238,7 +238,7 @@ function DraftSettings({ initial, catalogue, retryCatalogue, formId, workflowId,
             })}
           </div>
         </details>}
-      {settings.tracking.enabled && <Field label={t('workflows.trackingStatusEmail')} className="flex items-center justify-between gap-3">{control =>
+      {settings.tracking.enabled && <Field label={t('workflows.trackingStatusEmail')} className="grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4">{control =>
         <Switch {...control} checked={settings.tracking.notifyStatus === true} disabled={!editable || busy} onCheckedChange={notifyStatus => {
           setNotice(undefined)
           setDraft(current => ({ ...current, settings: { ...current.settings, tracking: { ...current.settings.tracking, notifyStatus } } }))

@@ -28,11 +28,13 @@ export function ResponseStatus({ status, statuses }: { readonly status: string; 
   </Badge>
 }
 
-export function shortValue(value: unknown): string {
+export function shortValue(value: unknown, locale: string): string {
   if (value === undefined || value === null || value === '') return '—'
   if (typeof value === 'string') return value
-  if (typeof value === 'number' || typeof value === 'boolean') return String(value)
-  if (Array.isArray(value)) return value.map(shortValue).join(', ') || '—'
+  // Without grouping, years and record numbers keep their usual look.
+  if (typeof value === 'number') return new Intl.NumberFormat(locale, { useGrouping: false, maximumFractionDigits: 20 }).format(value)
+  if (typeof value === 'boolean') return String(value)
+  if (Array.isArray(value)) return value.map(item => shortValue(item, locale)).join(', ') || '—'
   if (typeof value === 'object' && 'name' in value && typeof value.name === 'string') return value.name
   if (typeof value === 'object' && 'latitude' in value && 'longitude' in value) return `${String(value.latitude)}, ${String(value.longitude)}`
   return JSON.stringify(value)

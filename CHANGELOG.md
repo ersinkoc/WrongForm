@@ -28,6 +28,8 @@ This file lists the changes that matter to people who run, use or extend WrongFo
 - The response panel keeps its sections on one row, and the form editor needs less space for its toolbar and field list.
 - On phones, lists such as members, roles and plugins show each row as a compact card with its status and actions in view.
 - The overview and analytics show their numbers side by side on phones. The authenticator has its own card on the account security page, and settings offer to reload only after someone else changed them.
+- Approval tasks are shorter, response filters stay on one line where they fit, and the workflow editor has a wider canvas with readable result names. Decimal answers follow the panel language in response lists.
+- Dashboards show counters side by side on phones and say why a component could not be added.
 - Settings dialogs no longer stretch across the whole page, and their close button is at the top right.
 - Permissions for roles, API keys and workspace access are grouped and described in plain words.
 - The member list shows names. System roles appear in the language of the panel.

@@ -35,7 +35,7 @@ function CompletedTask({ task }: { readonly task: Task }) {
   const date = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(completion.at))
   return <Card className="flex flex-wrap items-start justify-between gap-3">
     <div className="grid gap-1">
-      <h3 className="font-semibold">{taskTitle(task, locale)}</h3>
+      <h3 className="m-0 font-semibold">{taskTitle(task, locale)}</h3>
       <TaskResponseLink task={task} />
     </div>
     <div className="flex flex-wrap items-center gap-2">
@@ -70,13 +70,13 @@ function TaskDecisionForm({ task, showResponse, onDecision, onTransferred, selec
     await client.completeWorkflowTask(task.id, { decision, ...(comment.trim() && { comment: comment.trim() }),
       ...(values && Object.keys(values).length && { values }) }, undefined, etag)
   }
-  const controls = (busy: boolean) => <>
+  const controls = (busy: boolean) => <div className="grid items-start gap-3 md:grid-cols-[14rem_minmax(0,1fr)]">
     <Field data-task-decision label={t('workflows.taskDecision')}>{control => <Select triggerProps={control} disabled={busy} value={decision ?? ''}
       placeholder={t('workflows.chooseDecision')} options={task.allowedDecisions.map(value => ({ value, label: t(decisionLabels[value]) }))}
       onValueChange={value => choose(task.allowedDecisions.find(option => option === value))} />}</Field>
     <Field label={t('workflows.taskComment')} required={requiresComment}>{control => <Textarea {...control} rows={2} maxLength={4000}
       value={comment} readOnly={busy} onChange={event => setComment(event.currentTarget.value)} />}</Field>
-  </>
+  </div>
   return <Card className={'grid gap-3' + (highlighted ? ' border-(--wf-color-primary)' : '')} data-task-id={task.id} onKeyDown={event => {
     if (!showResponse || event.defaultPrevented || event.repeat || event.nativeEvent.isComposing
       || event.key !== 'Enter' || !(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) return
@@ -91,7 +91,7 @@ function TaskDecisionForm({ task, showResponse, onDecision, onTransferred, selec
       <div className="flex items-center gap-2">
         {selection && <Checkbox aria-label={t('workflows.selectApproval', { title })}
           checked={selection.checked} onCheckedChange={checked => selection.onChange(checked === true)} />}
-        <h3 className="font-semibold">{title}</h3>
+        <h3 className="m-0 font-semibold">{title}</h3>
       </div>
       {task.name !== title && <p className="m-0 text-sm text-(--wf-color-muted)">{task.name}</p>}
       {showResponse && <TaskResponseLink task={task} />}
@@ -158,7 +158,7 @@ export function WorkflowTasks({ submissionId, linkedTask }: { readonly submissio
   }
   return <Dialog.Root open={confirmBatch} onOpenChange={open => { if (!batch.busy) setConfirmBatch(open) }}><section ref={section} className="grid gap-4">
     <div className={`flex flex-wrap items-end gap-3 ${submissionId ? 'justify-between' : ''}`}>
-      {submissionId ? <h3 className="font-semibold">{t('workflows.myTasks')}</h3> : <>
+      {submissionId ? <h3 className="m-0 font-semibold">{t('workflows.myTasks')}</h3> : <>
         <div className="inline-flex items-center gap-1 rounded-xl border border-(--wf-color-border) p-1" role="group" aria-label={t('workflows.taskStatus')}>
           {(['open', 'completed'] as const).map(value => <Button key={value} type="button" data-task-status={status === value || undefined} aria-pressed={status === value}
             variant={status === value ? 'secondary' : 'ghost'} onClick={() => {
@@ -191,7 +191,7 @@ export function WorkflowTasks({ submissionId, linkedTask }: { readonly submissio
       </div>
     </div>
     {!submissionId && status === 'open' && record.kind === 'ready' && record.value.items.length > 0
-      && <p className="m-0 text-sm text-(--wf-color-muted)">{t('workflows.taskKeyboardShortcut')}</p>}
+      && <p className="m-0 text-sm text-(--wf-color-muted) max-sm:hidden">{t('workflows.taskKeyboardShortcut')}</p>}
     {notice && <p role="status" className="text-sm text-(--wf-color-muted)">
       {t(notice === 'decision' ? 'workflows.decisionSaved' : notice === 'batch' ? 'workflows.batchApprovalSaved' : 'workflows.delegated')}
     </p>}

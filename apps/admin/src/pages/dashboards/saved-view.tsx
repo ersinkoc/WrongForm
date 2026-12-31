@@ -17,7 +17,7 @@ export function SavedViewWidget({ data }: { readonly data: DashboardSavedView })
     if ((field === 'createdAt' || field === 'updatedAt') && typeof value === 'string') {
       return <time dateTime={value}>{date.format(new Date(value))}</time>
     }
-    return shortValue(value)
+    return shortValue(value, locale)
   }
   return <section className="grid min-w-0 gap-4">
     <header className="flex flex-wrap items-start justify-between gap-3">

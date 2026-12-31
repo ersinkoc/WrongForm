@@ -20,6 +20,11 @@ interface Props {
 }
 
 const end = '$end'
+const results = {
+  approved: 'workflows.result.approved', rejected: 'workflows.result.rejected', changes_requested: 'workflows.result.changesRequested',
+  resubmitted: 'workflows.result.resubmitted', done: 'workflows.result.done', true: 'workflows.result.true', false: 'workflows.result.false',
+  sent: 'workflows.result.sent', ok: 'workflows.result.ok', failed: 'workflows.result.failed',
+} as const
 const point = (x: number, y: number): Point => ({ x: Math.max(12, Math.min(20_000, x)), y: Math.max(12, Math.min(20_000, y)) })
 const arrows = new Map<string, Point>([['ArrowLeft', { x: -18, y: 0 }], ['ArrowRight', { x: 18, y: 0 }],
   ['ArrowDown', { x: 0, y: 18 }], ['ArrowUp', { x: 0, y: -18 }]])
@@ -29,9 +34,13 @@ export function WorkflowGraph({ steps, start, selected, editable, select, place,
   const instructions = useId()
   const initial = useRef<Move | undefined>(undefined)
   const [preview, setPreview] = useState<Move>()
-  const edges = useMemo<GraphLine[]>(() => steps.flatMap(step => step.transitions.map((edge, order) => ({
-    from: step.id, to: edge.to, kind: 'transition' as const, order, condition: edge.on,
-  }))), [steps])
+  const edges = useMemo<GraphLine[]>(() => {
+    const result = (on: string, only: boolean) => on === '*' ? t(only ? 'workflows.result.any' : 'workflows.result.other')
+      : Object.hasOwn(results, on) ? t(results[on as keyof typeof results]) : on
+    return steps.flatMap(step => step.transitions.map((edge, order) => ({
+      from: step.id, to: edge.to, kind: 'transition' as const, order, condition: result(edge.on, step.transitions.length === 1),
+    })))
+  }, [steps, t])
   const ids = steps.map(step => step.id)
   if (edges.some(edge => edge.to === end)) ids.push(end)
   const automatic = layoutLogicGraph(ids, edges)
@@ -92,7 +101,7 @@ export function WorkflowGraph({ steps, start, selected, editable, select, place,
           if (!position) return null
           const name = step.name[locale] ?? step.name[locale.split('-')[0] ?? 'en'] ?? step.name.en ?? Object.values(step.name)[0]
           return <button key={step.id} type="button" aria-pressed={selected === step.id} aria-describedby={editable ? instructions : undefined}
-            className={`absolute flex touch-none items-center justify-between gap-2 rounded-xl border bg-(--wf-color-surface) px-3 text-left text-sm font-semibold shadow-xs ${selected === step.id
+            className={`absolute flex touch-none [font-family:inherit] items-center justify-between gap-2 rounded-xl border bg-(--wf-color-surface) px-3 text-left text-sm font-semibold shadow-xs ${selected === step.id
               ? 'border-(--wf-color-primary) ring-1 ring-(--wf-color-primary)' : 'border-(--wf-color-border)'}`}
             style={{ left: position.x, top: position.y, width: graphNodeWidth, height: graphNodeHeight }}
             onClick={() => select(step.id)} onKeyDown={event => setPosition(event, step.id, position)}

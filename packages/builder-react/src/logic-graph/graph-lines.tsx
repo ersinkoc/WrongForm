@@ -57,8 +57,8 @@ export function GraphLines({ layout, edges, active }: {
       const key = `${edge.from}/${edge.to}`
       const index = offsets.get(key) ?? 0
       offsets.set(key, index + 1)
-      const offset = (index - ((groups.get(key) ?? 1) - 1) / 2) * 9
-      const { path, labelX, labelY } = curve(from, to, Math.max(-20, Math.min(20, offset)))
+      const offset = (index - ((groups.get(key) ?? 1) - 1) / 2) * 14
+      const { path, labelX, labelY } = curve(from, to, Math.max(-28, Math.min(28, offset)))
       const cyclic = edge.kind === 'dependency' && edge.cyclic
       const related = edge.from === active || edge.to === active
       return <g key={graphEdgeKey(edge)} className={styles.edge} data-transition={edge.kind === 'transition' || undefined}

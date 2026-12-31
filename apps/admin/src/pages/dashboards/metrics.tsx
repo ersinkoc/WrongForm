@@ -54,24 +54,26 @@ function WidgetValue({ data, locale }: { readonly data: Exclude<DashboardWidgetR
   }
 }
 
-function WidgetCard({ dashboardId, cell, widget, config }: {
+function WidgetCard({ dashboardId, cell, widget, config, narrow }: {
   readonly dashboardId: string
   readonly cell: DashboardCell
   readonly widget: DashboardPluginWidget | undefined
   readonly config: unknown
+  /** Shares its row with the next or previous card on phones. */
+  readonly narrow: boolean
 }) {
   const { t, locale } = useMessages()
   const client = useApi()
   const load = useCallback((signal: AbortSignal) => client.dashboardWidget(dashboardId, cell.widgetId, signal), [client, dashboardId, cell.widgetId])
   const [result, reload] = useResource(load)
   const position: GridPosition = { '--dashboard-column': `${cell.x + 1} / span ${cell.w}`, '--dashboard-row': `${cell.y + 1} / span ${cell.h}` }
-  return <Card className="@container min-w-0 content-start xl:col-(--dashboard-column) xl:row-(--dashboard-row)" style={position}>
+  return <Card className={`@container min-w-0 content-start md:col-span-1 xl:col-(--dashboard-column) xl:row-(--dashboard-row) ${narrow ? '' : 'col-span-2'}`} style={position}>
     {result.kind === 'loading' && <div role="status" aria-label={t('app.loading')} className="grid gap-3">
       <Skeleton className="h-4 w-24" /><Skeleton className="h-9 w-20" />
     </div>}
     {result.kind === 'error' && <div className="grid justify-items-start gap-2">
       <p className="m-0 text-sm text-(--wf-color-muted)">{t('dashboards.widgetUnavailable')}</p>
-      <Button variant="ghost" onClick={reload}>{t('app.retry')}</Button>
+      <Button variant="ghost" className="px-0!" onClick={reload}>{t('app.retry')}</Button>
     </div>}
     {result.kind === 'ready' && (result.value.kind === 'extension'
       ? <PluginWidgetView widget={widget} config={config} result={result.value} />
@@ -83,7 +85,7 @@ function MetricValue({ metric, locale }: { readonly metric: DashboardMetric; rea
   const { t } = useMessages()
   const date = new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric', timeZone: 'UTC' })
   return <div className="grid content-start gap-2">
-    <h2 className="m-0 text-sm font-medium text-(--wf-color-muted)">{t(metricLabels[metric.metric])}</h2>
+    <h2 className="m-0 text-sm! font-medium text-(--wf-color-muted)">{t(metricLabels[metric.metric])}</h2>
     <p className="m-0 text-3xl font-semibold tabular-nums tracking-tight">{new Intl.NumberFormat(locale).format(metric.value)}</p>
     <p className="m-0 wrap-anywhere text-sm font-medium">{metric.title}</p>
     <p className="m-0 text-xs text-(--wf-color-muted)">{date.formatRange(new Date(metric.from), new Date(metric.to))}</p>
@@ -261,6 +263,21 @@ export function AddWidget(props: Settings) {
   </Dialog.Root>
 }
 
+/** Neighbouring counters share a phone row; one without a partner keeps the full width. */
+function pairedCards(cells: readonly DashboardCell[], isCount: (id: string) => boolean) {
+  const paired = new Set<string>()
+  let waiting: string | undefined
+  for (const { widgetId } of cells) {
+    if (!isCount(widgetId)) waiting = undefined
+    else if (waiting === undefined) waiting = widgetId
+    else {
+      paired.add(waiting).add(widgetId)
+      waiting = undefined
+    }
+  }
+  return paired
+}
+
 export function DashboardMetrics({ dashboard, plugins }: {
   readonly dashboard: Dashboard
   readonly plugins: readonly DashboardPluginWidget[]
@@ -268,10 +285,12 @@ export function DashboardMetrics({ dashboard, plugins }: {
   const { t } = useMessages()
   const cells: readonly DashboardCell[] = dashboard.definition.layout
   if (!cells.length) return <Card><EmptyState title={t('dashboards.noWidgets')} /></Card>
-  return <div className="grid auto-rows-[minmax(4.5rem,auto)] gap-3 md:grid-cols-2 xl:grid-cols-12">
-    {[...cells].sort((a, b) => a.y - b.y || a.x - b.x).map(cell => {
+  const sorted = [...cells].sort((a, b) => a.y - b.y || a.x - b.x)
+  const narrow = pairedCards(sorted, id => dashboard.definition.widgets.find(widget => widget.id === id)?.type === 'analytics/count')
+  return <div className="grid grid-cols-2 auto-rows-[minmax(4.5rem,auto)] gap-3 xl:grid-cols-12">
+    {sorted.map(cell => {
       const definition = dashboard.definition.widgets.find(widget => widget.id === cell.widgetId)
-      return <WidgetCard key={cell.widgetId} dashboardId={dashboard.id} cell={cell}
+      return <WidgetCard key={cell.widgetId} dashboardId={dashboard.id} cell={cell} narrow={narrow.has(cell.widgetId)}
         widget={plugins.find(widget => widget.type === definition?.type)} config={definition?.config} />
     })}
   </div>

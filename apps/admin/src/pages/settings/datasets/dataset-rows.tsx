@@ -124,7 +124,7 @@ function ActiveRows({ dataset }: { readonly dataset: DatasetRecord }) {
 }
 
 export function DatasetRows({ record, onChange }: { readonly record: Revision<DatasetRecord>; readonly onChange: (record: Revision<DatasetRecord>) => void }) {
-  return <div className="grid max-w-5xl min-w-0 items-start gap-4 lg:grid-cols-[minmax(17rem,24rem)_minmax(0,1fr)]">
+  return <div className="grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(17rem,24rem)_minmax(0,1fr)]">
     <UploadRows record={record} onChange={onChange} />
     <ActiveRows key={record.value.activeVersion} dataset={record.value} />
   </div>

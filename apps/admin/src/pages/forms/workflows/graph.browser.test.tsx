@@ -8,6 +8,21 @@ import '@wrongform/ui/tokens.css'
 import { createAdminI18n } from '../../../i18n.js'
 import { WorkflowGraph } from './graph.js'
 
+test.for([['en', 'Approved', 'Other results'], ['tr', 'Onaylandı', 'Diğer sonuçlar']] as const)(
+  'names known results on the connections in %s', ([locale, approved, other]) => {
+    const step: WorkflowStep = { id: 'st_review', type: 'workflow-core-steps/approval', name: { en: 'Review' }, config: {},
+      transitions: [{ on: 'approved', to: '$end' }, { on: 'custom_result', to: '$end' }, { on: '*', to: '$end' }] }
+    const host = document.createElement('main')
+    document.body.append(host)
+    const root = createRoot(host)
+    flushSync(() => root.render(<I18nProvider i18n={createAdminI18n(locale)}>
+      <WorkflowGraph steps={[step]} start={step.id} selected={undefined} editable={false} select={() => {}} />
+    </I18nProvider>))
+    try {
+      expect([...host.querySelectorAll('svg text')].map(label => label.textContent)).toEqual([approved, 'custom_result', other])
+    } finally { root.unmount(); host.remove() }
+  })
+
 test('places a step where the pointer lifts, before the last move renders', async () => {
   const step: WorkflowStep = { id: 'st_review', type: 'workflow-core-steps/set-status', name: { en: 'Review' },
     config: {}, transitions: [], position: { x: 40, y: 40 } }

@@ -26,7 +26,7 @@ export function SavedViewControls({ formId, query, views, active, modified, canS
   const trigger = useRef<HTMLButtonElement>(null)
   const editable = active && (active.value.visibility === 'personal' || canShare) ? active : undefined
 
-  return <div className="flex flex-wrap items-end gap-2">
+  return <div className="flex flex-wrap items-end gap-2 max-sm:col-span-2">
     <div className="min-w-36 flex-1 sm:flex-none">
       <Field label={t('inbox.view')}>{control => <Select triggerProps={control} value={active?.value.id ?? manual} disabled={disabled}
         onValueChange={value => onSelect(value === manual ? undefined : value)}

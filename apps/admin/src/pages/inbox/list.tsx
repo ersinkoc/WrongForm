@@ -244,27 +244,27 @@ function Inbox({ id, initialView, linkedResponseId, closeLinkedResponse, selecte
     {catalog && canCreateDocumentBatch && documentBatch && <DocumentBatchNotice key={documentBatch} id={documentBatch} formId={id}
       onDismiss={() => selectBatch()} />}
     <div className={`${styles.surface} grid min-w-0 gap-4 p-4 sm:p-5`}>
-      <div className="flex flex-wrap items-end gap-3">
-        <div className="w-full max-w-44">
+      <div className="grid grid-cols-2 items-end gap-3 sm:flex sm:flex-wrap max-sm:[&_[role=combobox]]:px-2! max-sm:[&_[role=combobox]]:gap-1!">
+        <div className="min-w-0 sm:w-44">
           <Field label={t('inbox.status')}>{control => <Select triggerProps={control} value={status} onValueChange={applyStatus}
             options={[{ value: allStatuses, label: t('inbox.all') }, ...(catalog?.form.statuses ?? []).map(({ key, label }) => ({
               value: key, label: label[locale] || Object.values(label)[0] || key,
             }))]} />}</Field>
         </div>
-        {(catalog?.hasPayments || paymentStatus) && <Field label={t('inbox.paymentStatus')} className="w-full max-w-48">{control =>
+        {(catalog?.hasPayments || paymentStatus) && <Field label={t('inbox.paymentStatus')} className="min-w-0 sm:w-48">{control =>
           <Select triggerProps={control} value={paymentStatus ?? 'all'} options={[{ value: 'all', label: t('inbox.all') },
             ...paymentStatuses.map(value => ({ value, label: t(paymentLabels[value]) }))]}
             onValueChange={value => { setPaymentStatus(paymentStatuses.find(status => status === value)); setCursors([null]) }} />
         }</Field>}
-        {catalog && canManageWorkflows && <div className="flex flex-wrap items-end gap-3 max-sm:w-full">
-          <Field label={t('inbox.workflowStatus')} className="w-44">{control => <Select triggerProps={control}
+        {catalog && canManageWorkflows && <>
+          <Field label={t('inbox.workflowStatus')} className="min-w-0 sm:w-44">{control => <Select triggerProps={control}
             value={workflowStatus ?? 'all'} options={[{ value: 'all', label: t('inbox.all') },
               ...workflowStatusKeys.map(value => ({ value, label: t(workflowStatuses[value]) }))]}
             onValueChange={value => { setWorkflowStatus(workflowStatusKeys.find(status => status === value)); setCursors([null]) }} />}</Field>
-          {stepOptions.length > 0 && <Field label={t('inbox.waitingWorkflowStep')} className="w-full max-w-64">{control => <Select triggerProps={control}
+          {stepOptions.length > 0 && <Field label={t('inbox.waitingWorkflowStep')} className="max-sm:col-span-2 sm:w-56">{control => <Select triggerProps={control}
             value={workflowStep?.value ?? 'all'} options={[{ value: 'all', label: t('inbox.anyWaitingStep') }, ...stepOptions]}
             onValueChange={value => { setWorkflowStep(stepOptions.find(option => option.value === value)); setCursors([null]) }} />}</Field>}
-        </div>}
+        </>}
         {catalog && views.kind === 'ready' && <SavedViewControls formId={id} query={query}
           views={views.value} active={preset} modified={modified} canShare={canShare} disabled={selection.busy}
           onRestoreFocus={() => heading.current?.focus()} onSelect={chooseView} onSaved={view => {
@@ -275,7 +275,7 @@ function Inbox({ id, initialView, linkedResponseId, closeLinkedResponse, selecte
             reloadViews()
             setRemovalMessage(t('inbox.viewDeleted'))
           }} />}
-        {catalog && <div className="flex flex-wrap items-center gap-2 sm:ms-auto">
+        {catalog && <div className="flex flex-wrap items-center gap-2 max-sm:col-span-2 sm:ms-auto">
           <FilterDialog fields={catalog.fields} filter={advanced} label={label} onApply={applyFilter} />
           <SortMenu fields={catalog.fields} sort={sort} onChange={value => { setSort(value); changeQuery() }} />
           <ColumnMenu fields={catalog.fields} columns={columns} onChange={toggleColumn} />
@@ -419,7 +419,7 @@ function ResponsePage({ id, query, workflow, paymentStatus, cursor, columns, sav
       case 'meta.timeLimit': return row.meta.timeLimit === 'exceeded' ? t('inbox.timeExceeded') : row.meta.timeLimit === 'met' ? t('inbox.timeMet') : '—'
       default: return row.truncatedColumns.includes(field)
         ? <Button variant="ghost" onClick={event => onOpen(row, event.currentTarget)}>{t('inbox.openValue')}</Button>
-        : shortValue(row.cells[field])
+        : shortValue(row.cells[field], locale)
     }
   }
 

@@ -78,7 +78,7 @@ export function WorkflowMetrics({ report }: { readonly report: Omit<WorkflowAnal
   const headers = [t('analytics.step'), t('analytics.submissions'), t('analytics.average'), t('analytics.median'), t('analytics.approved'),
     t('analytics.rejected'), t('analytics.sla'), t('analytics.waiting')]
   return <>
-    <dl className="m-0 grid gap-2 @min-[24rem]:grid-cols-2 @min-[44rem]:grid-cols-4">
+    <dl className="m-0 grid grid-cols-2 gap-2 @min-[44rem]:grid-cols-4">
       {[
         { label: t('analytics.approved'), value: format.format(approved), detail: approved + rejected === 0 ? '' : percent.format(approved / (approved + rejected)) },
         { label: t('analytics.rejected'), value: format.format(rejected), detail: approved + rejected === 0 ? '' : percent.format(rejected / (approved + rejected)) },

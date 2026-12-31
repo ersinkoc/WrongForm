@@ -166,7 +166,8 @@ export function ThemeEditor({ initial, back, onCreated }: {
             <Field label={t('themes.name')} required>{control => <Input {...control} value={name} maxLength={120}
               onChange={event => change({ name: event.currentTarget.value })} />}</Field>
             <Tabs.Root defaultValue="colors" className="min-w-0">
-              <Tabs.List aria-label={t('themes.sections')} className="mb-3">
+              <Tabs.List aria-label={t('themes.sections')}
+                className="mb-3 flex-nowrap! overflow-x-auto [&>button]:flex-none [&>button]:whitespace-nowrap [&>button]:-outline-offset-2!">
                 <Tabs.Trigger value="colors">{t('themes.colors')}</Tabs.Trigger>
                 <Tabs.Trigger value="layout">{t('themes.layout')}</Tabs.Trigger>
                 {media && <Tabs.Trigger value="images">{t('themes.images')}</Tabs.Trigger>}
