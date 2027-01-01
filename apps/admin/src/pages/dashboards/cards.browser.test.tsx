@@ -8,7 +8,7 @@ import { expect, test, vi } from 'vitest'
 import { page } from 'vitest/browser'
 import { RequestError, TenantScope } from '../../api.js'
 import { createAdminI18n } from '../../i18n.js'
-import { shortValue } from '../inbox/response-display.js'
+import { answerText, shortValue } from '../inbox/response-display.js'
 import { DashboardMetrics } from './metrics.js'
 
 const id = (prefix: string) => prefix + '_00000000000000000000000001'
@@ -49,4 +49,8 @@ test('explains why a component of a disabled plugin is rejected', async () => {
 test('writes decimals in the panel language without grouping', () => {
   expect([28500.5, 2026, null].map(value => shortValue(value, 'tr'))).toEqual(['28500,5', '2026', '—'])
   expect(shortValue([1.5, 'x'], 'en')).toBe('1.5, x')
+  const choice = { field: 'values.leave', kind: 'textList', options: [{ value: 'annual', label: { en: 'Annual leave', tr: 'Yıllık izin' } }] } as const
+  expect(answerText('annual', { ...choice, options: [...choice.options] }, 'tr')).toBe('Yıllık izin')
+  expect(answerText(['annual', 'older'], { ...choice, options: [...choice.options] }, 'de')).toBe('Annual leave, older')
+  expect(answerText(null, undefined, 'tr')).toBe('—')
 })

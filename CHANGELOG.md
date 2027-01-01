@@ -30,6 +30,7 @@ This file lists the changes that matter to people who run, use or extend WrongFo
 - The overview and analytics show their numbers side by side on phones. The authenticator has its own card on the account security page, and settings offer to reload only after someone else changed them.
 - Approval tasks are shorter, response filters stay on one line where they fit, and the workflow editor has a wider canvas with readable result names. Decimal answers follow the panel language in response lists.
 - Response lists show the first three text, number or date answers until you choose columns or a saved view. The email column appears only when a listed response has an email address.
+- Response lists, dashboard views and scheduled dashboard PDFs show the names of chosen options instead of their stored values. Filters offer the options of a choice field as a list. API callers can request the names with `includeOptions=true`.
 - The workflows page opens the first active workflow.
 - Dashboards show counters side by side on phones and say why a component could not be added.
 - Settings dialogs no longer stretch across the whole page, and their close button is at the top right.

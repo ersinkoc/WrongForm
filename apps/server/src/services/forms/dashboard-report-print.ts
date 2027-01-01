@@ -102,7 +102,12 @@ function widget(result: DashboardWidgetResult, locale: string, copy: typeof engl
           if (row.truncatedColumns.includes(column.field)) return copy.truncated
           const value = Object.hasOwn(row.cells, column.field) ? row.cells[column.field] : undefined
           const status = column.field === 'status' && result.statuses.find(item => item.key === value)
-          return status ? resolveText(status.label, locale, 'en') || cell(value, number) : cell(value, number)
+          if (status) return resolveText(status.label, locale, 'en') || cell(value, number)
+          const choice = (item: unknown) => {
+            const option = column.options?.find(({ value }) => value === item)
+            return (option && resolveText(option.label, locale, 'en')) || item
+          }
+          return cell(Array.isArray(value) ? value.map(choice) : choice(value), number)
         }, copy, row => format(row.number), copy.number) : table([copy.number], result.rows.map(row => [format(row.number)]), copy.empty)}
         ${result.hasMore ? `<p>${text(copy.more)}</p>` : ''}`
     }

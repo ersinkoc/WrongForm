@@ -418,13 +418,13 @@ test('reads tenant-scoped inbox pages with JSON filters and a separate event cur
   const client = createWrongformClient({ fetch, tenantId: 'tnt_fixture' })
   const filter = { field: 'status', op: 'eq', value: 'new' } as const
   const signal = new AbortController().signal
-  await expect(client.submissions(formId, { filter, columns: ['status'] }, 'list-page', signal)).resolves.toEqual(listing)
+  await expect(client.submissions(formId, { filter, columns: ['status'], includeOptions: true }, 'list-page', signal)).resolves.toEqual(listing)
   await expect(client.submission(id, 'event-page', signal)).resolves.toEqual(detail)
   await expect(client.submissionNotifications(id, signal)).resolves.toEqual(notifications)
   const [listCall, detailCall, notificationsCall] = fetch.mock.calls
   const url = new URL(String(listCall?.[0]), 'https://forms.example.test')
   expect(url.pathname).toBe('/api/v1/forms/' + formId + '/submissions')
-  expect(Object.fromEntries(url.searchParams)).toEqual({ filter: JSON.stringify(filter), columns: '["status"]', cursor: 'list-page' })
+  expect(Object.fromEntries(url.searchParams)).toEqual({ filter: JSON.stringify(filter), columns: '["status"]', cursor: 'list-page', includeOptions: 'true' })
   expect(detailCall?.[0]).toBe('/api/v1/submissions/' + id + '?cursor=event-page')
   expect(notificationsCall?.[0]).toBe('/api/v1/submissions/' + id + '/notifications')
   for (const [, request] of fetch.mock.calls) {

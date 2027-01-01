@@ -36,3 +36,29 @@ test('builds a typed numeric condition and applies it with the original field ke
     host.remove()
   }
 })
+
+test('offers option names for a choice field and filters by the stored value', async () => {
+  const host = document.createElement('main')
+  document.body.append(host)
+  const root = createRoot(host)
+  const onApply = vi.fn<(condition: Cond | undefined) => void>()
+  const leave: SubmissionQueryField = { field: 'values.leave', kind: 'text', label: { en: 'Leave type' },
+    options: [{ value: 'annual', label: { en: 'Annual leave' } }, { value: 'personal', label: { en: 'Personal leave' } }] }
+  const earlier: Cond = { and: [{ field: 'values.leave', op: 'eq', value: 'removed' }] }
+  try {
+    flushSync(() => root.render(<I18nProvider i18n={createAdminI18n('en')}>
+      <FilterDialog fields={[leave]} filter={earlier} label={() => 'Leave type'} onApply={onApply} />
+    </I18nProvider>))
+    await page.getByRole('button', { name: /Filters/u }).click()
+    const editor = page.getByRole('dialog', { name: 'Filters', exact: true })
+    const value = editor.getByRole('combobox', { name: 'Value', exact: true })
+    await expect.element(value).toHaveTextContent('removed')
+    await value.click()
+    await page.getByRole('option', { name: 'Personal leave', exact: true }).click()
+    await editor.getByRole('button', { name: 'Apply filters', exact: true }).click()
+    expect(onApply).toHaveBeenCalledExactlyOnceWith({ and: [{ field: 'values.leave', op: 'eq', value: 'personal' }] })
+  } finally {
+    root.unmount()
+    host.remove()
+  }
+})

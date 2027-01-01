@@ -18,7 +18,7 @@ const inboxPage = v.object({
   form: v.object({ id: v.string(), title: v.string() }),
   items: v.array(v.object({ id: v.string(), number: v.number(), cells: v.record(v.unknown()), truncatedColumns: v.array(v.string()),
     paymentStatus: v.string().exactOptional() })),
-  fields: v.array(v.object({ field: v.string(), kind: v.string(), label: v.unknown().optional() })),
+  fields: v.array(v.object({ field: v.string(), kind: v.string(), label: v.unknown().optional(), options: v.unknown().optional() })),
   latestNumber: v.number().int().nonnegative(),
   nextCursor: v.string().nullable(),
   hasPayments: v.boolean().exactOptional(),
@@ -40,7 +40,8 @@ async function inboxFixture(pool: Parameters<typeof seedRealtimeForm>[0]) {
   const node = { kind: 'field', typeVersion: 1, props: {}, layout: { span: 12 } } as const
   const published = { ...base, pages: base.pages.map(page => ({ ...page, children: [rank, note] })), nodes: {
     [rank]: { ...node, id: rank, key: 'rank', type: plugin + '/number', label: { en: 'Rating' } },
-    [note]: { ...node, id: note, key: 'note', type: plugin + '/text' },
+    [note]: { ...node, id: note, key: 'note', type: plugin + '/text',
+      props: { options: [{ value: 'Example', label: { en: 'Sample note' } }] } },
   } }
   await pool.query("INSERT INTO core.plugin_installations (plugin_id, version, trust, manifest, status) VALUES ($1,'1.0.0','core','{}','installed')", [plugin])
   await pool.query('INSERT INTO core.tenant_plugins (tenant_id,plugin_id,enabled) VALUES ($1,$2,true)', [tenantId, plugin])
@@ -198,6 +199,10 @@ runInPostgres('lists only authorized live forms, with current publication fields
     expect(replicaSelected).toHaveBeenCalledTimes(2)
     expect(page.form).toEqual({ id: formId, title: 'Realtime form' })
     expect(page.fields).toContainEqual({ field: 'values.rank', kind: 'number', label: { en: 'Rating' } })
+    expect(page.fields).toContainEqual({ field: 'values.note', kind: 'text', label: { en: 'note' } })
+    const described = inboxPage.parse(await (await list({ includeOptions: 'true' })).json())
+    expect(described.fields).toContainEqual({ field: 'values.note', kind: 'text', label: { en: 'note' },
+      options: [{ value: 'Example', label: { en: 'Sample note' } }] })
     expect(page.items).toEqual([
       { id: large, number: 2, cells: { 'values.rank': 5 }, truncatedColumns: ['values.note'] },
       { id: first, number: 1, cells: { 'values.rank': 2, 'values.note': 'Example' }, truncatedColumns: [] },

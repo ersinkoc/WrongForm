@@ -28,6 +28,19 @@ export function ResponseStatus({ status, statuses }: { readonly status: string; 
   </Badge>
 }
 
+/** Shows the names of chosen options. Other values, such as a removed option or free text, stay as they are. */
+export function answerText(value: unknown, def: SubmissionQueryField | undefined, locale: string): string {
+  const named = (item: unknown) => {
+    const option = def?.options?.find(({ value }) => value === item)
+    return option ? optionText(option, locale) : item
+  }
+  return shortValue(Array.isArray(value) ? value.map(named) : named(value), locale)
+}
+
+export function optionText({ value, label }: NonNullable<SubmissionQueryField['options']>[number], locale: string): string {
+  return label[locale] || Object.values(label)[0] || value
+}
+
 export function shortValue(value: unknown, locale: string): string {
   if (value === undefined || value === null || value === '') return '—'
   if (typeof value === 'string') return value

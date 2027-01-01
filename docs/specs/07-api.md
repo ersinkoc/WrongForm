@@ -873,6 +873,8 @@ iyzico iadesinde doğrulanan bakiye, sağlayıcı panelinden yapılmış iadeler
 
 `GET /api/v1/forms/:id/submissions` için `includePaymentStatus=true` satırlara `paymentStatus`, sayfaya `hasPayments` ekler. `paymentStatus=none|authorized|captured|partially_refunded|refunded` sonucu sayfalamadan önce süzer, aynı alanları ekler ve imleci seçilen ödeme durumuna bağlar. Durum, yanıt detayındaki kayıtlı ödeme hesabıyla aynıdır. Bkz. [ADR 1401](../adr/1401-filter-inbox-payment-status.md).
 
+Aynı uçta `includeOptions=true`, yayında sabit seçeneği olan seçim alanlarının `fields` tanımına `options: [{ value, label }]` ekler. Veri kaynağından gelen seçenekler eklenmez. Parametre verilmezse yanıt biçimi değişmez. Pano bileşeni ucu aynı parametreyi `saved-view` kolonları için kabul eder.
+
 `GET /api/v1/submissions/:id`, doğrulanmış ödeme bağlıysa `payment` alanı döndürür. Alan tahsilat veya provizyon durumunu, tutar ve para birimini, toplam onaylanmış iadeyi ve açık kayıt öncelikli en son 20 iade isteğini içerir. Okuma, yanıtın çalışma alanı yetkisiyle atanmış veritabanında yapılır. Sağlayıcı çağrısı yapmaz. ETag yanıt düzenleme revizyonunu temsil eder. Bkz. [ADR 1399](../adr/1399-show-recorded-response-payments.md).
 
 Yanıt düzenleyicisi atanmış özgün yayımı, yanıt değerlerini ve sabit veri seçeneklerini kullanır. Durum, atama, etiket, değer ve zaman çizelgesi aynı hedef işleminde yazılır. Atanacak üyeler, etkin eklentiler, şifreleme ve hassas okuma denetimi birincilden çözülür. Bkz. [ADR 1017](../adr/1017-route-managed-response-edits.md).

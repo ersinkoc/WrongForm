@@ -64,7 +64,7 @@ function WidgetCard({ dashboardId, cell, widget, config, narrow }: {
 }) {
   const { t, locale } = useMessages()
   const client = useApi()
-  const load = useCallback((signal: AbortSignal) => client.dashboardWidget(dashboardId, cell.widgetId, signal), [client, dashboardId, cell.widgetId])
+  const load = useCallback((signal: AbortSignal) => client.dashboardWidget(dashboardId, cell.widgetId, signal, { includeOptions: true }), [client, dashboardId, cell.widgetId])
   const [result, reload] = useResource(load)
   const position: GridPosition = { '--dashboard-column': `${cell.x + 1} / span ${cell.w}`, '--dashboard-row': `${cell.y + 1} / span ${cell.h}` }
   return <Card className={`@container min-w-0 content-start md:col-span-1 xl:col-(--dashboard-column) xl:row-(--dashboard-row) ${narrow ? '' : 'col-span-2'}`} style={position}>

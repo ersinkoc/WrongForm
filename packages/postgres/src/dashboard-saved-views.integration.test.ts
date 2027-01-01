@@ -18,13 +18,15 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('shows a live saved inb
     const secondUser = newId('usr')
     const version = newId('fv')
     const [sharedView, personalView] = [newId('svw'), newId('svw')] as const
-    const [summary, secret] = [newId('nd'), newId('nd')] as const
+    const [summary, secret, team] = [newId('nd'), newId('nd'), newId('nd')] as const
     const base = emptySchema('en')
     const field = { kind: 'field', type: 'core-fields/text', typeVersion: 1, props: {}, layout: { span: 12 } }
     const schema = {
-      ...base, pages: base.pages.map(page => ({ ...page, children: [summary, secret] })),
+      ...base, pages: base.pages.map(page => ({ ...page, children: [summary, secret, team] })),
       nodes: {
         [summary]: { ...field, id: summary, key: 'summary', label: { en: 'Summary' } },
+        [team]: { ...field, id: team, key: 'team', type: 'core-fields/select', label: { en: 'Team' },
+          props: { options: [{ value: 'ops', label: { en: 'Operations' } }] } },
         [secret]: { ...field, id: secret, key: 'secret', label: { en: 'Secret' }, sensitive: true },
       },
     }
@@ -40,10 +42,10 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('shows a live saved inb
     await pool.query(`
       INSERT INTO core.submissions (id,tenant_id,form_id,form_version_id,number,status,"values",respondent_email,meta,deleted_at)
       SELECT 'sub_' || lpad(number::text,26,'0'), $1,$2,$3,number,CASE WHEN number=12 THEN 'new' ELSE 'reviewing' END,
-        jsonb_build_object('summary','Case ' || number,'secret','protected-marker'),'untargeted@example.test','{}',
+        jsonb_build_object('summary','Case ' || number,'secret','protected-marker','team','ops'),'untargeted@example.test','{}',
         CASE WHEN number=13 THEN now() END FROM generate_series(1,13) AS number
     `, [tenantId, formId, version])
-    const query = { columns: ['status', 'values.summary', 'values.secret'],
+    const query = { columns: ['status', 'values.summary', 'values.secret', 'values.team'],
       filter: { field: 'status', op: 'eq', value: 'reviewing' }, sort: [{ field: 'number', dir: 'desc' }] }
     await pool.query(`
       INSERT INTO core.saved_views (id,tenant_id,form_id,owner_id,name,query)
@@ -83,9 +85,14 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('shows a live saved inb
       expect(shared.headers.get('cache-control')).toBe('private, no-store')
       const result = dashboardWidgetResultSchema.parse(await shared.json())
       if (result.kind !== 'saved-view') expect.unreachable('Expected saved view rows')
-      expect(result.columns.map(column => column.field)).toEqual(['number', 'status', 'values.summary'])
+      expect(result.columns.map(column => column.field)).toEqual(['number', 'status', 'values.summary', 'values.team'])
       expect(result.rows.map(row => row.number)).toEqual([11, 10, 9, 8, 7, 6, 5, 4, 3, 2])
-      expect(result.rows[0]?.cells).toEqual({ number: 11, status: 'reviewing', 'values.summary': 'Case 11' })
+      expect(result.rows[0]?.cells).toEqual({ number: 11, status: 'reviewing', 'values.summary': 'Case 11', 'values.team': 'ops' })
+      expect(result.columns.some(column => 'options' in column)).toBe(false)
+      const described = dashboardWidgetResultSchema.parse(await (await get('/widgets/table-0?includeOptions=true', secondCookie)).json())
+      if (described.kind !== 'saved-view') expect.unreachable('Expected saved view rows')
+      expect(described.columns.at(-1)).toEqual({ field: 'values.team', kind: 'text', label: { en: 'Team' },
+        options: [{ value: 'ops', label: { en: 'Operations' } }] })
       expect(result.hasMore).toBe(true)
       expect((await get('/widgets/table-1')).status).toBe(200)
       expect((await get('/widgets/table-1', secondCookie)).status).toBe(404)

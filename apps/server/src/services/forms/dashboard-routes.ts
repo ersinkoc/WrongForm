@@ -135,7 +135,7 @@ async function validateWidgets(kernel: DashboardKernel, tx: SqlExecutor, authori
 }
 
 export async function readDashboardWidget(kernel: DashboardKernel, tx: SqlExecutor, authority: SqlExecutor, scope: FormScope,
-  dashboard: Dashboard, id: string, requestSignal: AbortSignal, pinKeys?: AggregatePinKeys): Promise<DashboardWidgetResult> {
+  dashboard: Dashboard, id: string, requestSignal: AbortSignal, pinKeys?: AggregatePinKeys, includeOptions = false): Promise<DashboardWidgetResult> {
   requestSignal.throwIfAborted()
   const widget: DashboardWidget | undefined = dashboard.definition.widgets.find((item: DashboardWidget) => item.id === id)
   if (!widget) throw unavailableWidget()
@@ -180,7 +180,7 @@ export async function readDashboardWidget(kernel: DashboardKernel, tx: SqlExecut
       if (!source.success) throw unavailableWidget()
       const { formId, viewId } = source.data
       const form = await loadSourceForm(formId)
-      const preview = await readDashboardSavedView(tx, authority, kernel, scope, form, viewId)
+      const preview = await readDashboardSavedView(tx, authority, kernel, scope, form, viewId, includeOptions)
       signal.throwIfAborted()
       return dashboardWidgetResultSchema.parse({ kind: 'saved-view', formId, viewId, title: form.title, ...preview })
     }
@@ -254,7 +254,8 @@ export function createDashboardRoutes(kernel: DashboardKernel & Pick<WrongformKe
     },
   }, {
     path: `${itemPath}/widgets/{widgetId}`, method: 'get', operationId: 'getDashboardWidget', summary: 'Read authorized dashboard widget data',
-    authentication: 'required', parameters: [dashboardId, widgetId],
+    authentication: 'required', parameters: [dashboardId, widgetId,
+      { in: 'query', name: 'includeOptions', required: false, schema: v.enum(['true', 'false']) }],
     responses: { 200: { description: 'Dashboard widget data from the saved source', schema: dashboardWidgetResultSchema } },
     async handler({ request, params }) {
       const id = dashboardIdSchema.parse(params.id)
@@ -264,7 +265,7 @@ export function createDashboardRoutes(kernel: DashboardKernel & Pick<WrongformKe
         const permissions = await readTenantPermissions(authority, scope.actor.id, scope.tenantId)
         if (!permissions) throw unavailableWidget()
         return readDashboardWidget(kernel, tx, authority, { ...scope, permissions, locale: kernel.requests.require().locale },
-          record, widget, request.signal, pinKeys)
+          record, widget, request.signal, pinKeys, new URL(request.url).searchParams.get('includeOptions') === 'true')
       })
       return jsonResponse(result, 200, noStore)
     },

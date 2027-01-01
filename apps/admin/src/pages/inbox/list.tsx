@@ -20,12 +20,12 @@ import { FilterDialog } from './filter.js'
 import { NewResponses, useResponseNotices } from './live-responses.js'
 import { PaymentStatusBadge, paymentLabels } from './payment-panel.js'
 import { PluginActions } from './plugin-actions.js'
-import { ResponseStatus, shortValue, useFieldLabel } from './response-display.js'
+import { answerText, ResponseStatus, useFieldLabel } from './response-display.js'
 import { SavedViewControls } from './views.js'
 import styles from './list.module.css'
 
 const defaultColumns: QueryField[] = [...defaultSubmissionColumns]
-const answerKinds: ReadonlySet<SubmissionQueryField['kind']> = new Set(['text', 'email', 'number', 'date', 'timestamp'])
+const answerKinds: ReadonlySet<SubmissionQueryField['kind']> = new Set(['text', 'textList', 'email', 'number', 'date', 'timestamp'])
 const allStatuses = '$all'
 const paymentStatuses = Object.keys(paymentLabels) as InboxPaymentStatus[]
 
@@ -407,7 +407,7 @@ function ResponsePage({ id, query, workflow, paymentStatus, cursor, automaticCol
   const client = useApi()
   const label = useFieldLabel()
   const load = useCallback(async (signal: AbortSignal) => {
-    const read = (columns: QueryField[]) => client.submissions(id, { ...query, columns, workflow, includePaymentStatus: true,
+    const read = (columns: QueryField[]) => client.submissions(id, { ...query, columns, workflow, includePaymentStatus: true, includeOptions: true,
       ...(paymentStatus && { paymentStatus }) }, cursor, signal, savedViewId)
     const known = query.columns ?? automaticColumns.current
     const page = await read(known ?? defaultColumns)
@@ -445,7 +445,7 @@ function ResponsePage({ id, query, workflow, paymentStatus, cursor, automaticCol
       case 'meta.timeLimit': return row.meta.timeLimit === 'exceeded' ? t('inbox.timeExceeded') : row.meta.timeLimit === 'met' ? t('inbox.timeMet') : '—'
       default: return row.truncatedColumns.includes(field)
         ? <Button variant="ghost" onClick={event => onOpen(row, event.currentTarget)}>{t('inbox.openValue')}</Button>
-        : shortValue(row.cells[field], locale)
+        : answerText(row.cells[field], page?.fields.find(def => def.field === field), locale)
     }
   }
 

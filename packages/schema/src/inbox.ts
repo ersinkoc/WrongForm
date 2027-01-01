@@ -24,6 +24,7 @@ export const submissionSummarySchema = v.strictObject({
 })
 export const submissionQueryFieldSchema = v.strictObject({
   field: queryFieldSchema, kind: v.enum(queryKinds), label: textSchema.exactOptional(),
+  options: v.array(v.strictObject({ value: v.string(), label: textSchema })).exactOptional(),
 })
 export const defaultSubmissionColumns = ['number', 'status', 'createdAt', 'respondentEmail'] as const
 const recordedPaymentStates = ['authorized', 'captured', 'partially_refunded', 'refunded'] as const

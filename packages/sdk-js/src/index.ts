@@ -195,6 +195,8 @@ export type SubmissionsListOptions = Query & {
   readonly limit?: number
   readonly workflow?: WorkflowInboxFilter
   readonly includePaymentStatus?: boolean
+  /** Adds the fixed choices of each choice field to `fields`. */
+  readonly includeOptions?: boolean
   readonly paymentStatus?: InboxPaymentStatus
 }
 export interface AuditFilter {
@@ -588,8 +590,9 @@ function createDashboardClient(send: ReturnType<typeof createWrongformRequest>) 
         dashboardReportRecipientsSchema),
     dashboardWidgetTypes: (signal?: AbortSignal) =>
       json(send('/dashboards/widget-types', 'GET', undefined, signal), dashboardWidgetTypesSchema),
-    dashboardWidget: (id: string, widgetId: string, signal?: AbortSignal): Promise<DashboardWidgetResult> =>
-      json(send(resource(resource('/dashboards', id) + '/widgets', widgetId), 'GET', undefined, signal), dashboardWidgetResultSchema),
+    dashboardWidget: (id: string, widgetId: string, signal?: AbortSignal,
+      { includeOptions = false }: { readonly includeOptions?: boolean } = {}): Promise<DashboardWidgetResult> =>
+      json(send(resource(resource('/dashboards', id) + '/widgets', widgetId) + (includeOptions ? '?includeOptions=true' : ''), 'GET', undefined, signal), dashboardWidgetResultSchema),
     dashboardScopeOptions: (kind: DashboardScopeKind, cursor?: string | null, signal?: AbortSignal): Promise<DashboardScopeOptions> =>
       json(send(withCursor('/dashboards/options?' + new URLSearchParams({ kind }), cursor), 'GET', undefined, signal), dashboardScopeOptionsSchema),
     dashboards: (cursor?: string | null, signal?: AbortSignal): Promise<DashboardsPage> =>
@@ -785,6 +788,7 @@ function createManagementClient(options: WrongformClientOptions, send: ReturnTyp
       if (view.workflow?.status) query.set('workflowStatus', view.workflow.status)
       if (view.workflow?.step) query.set('workflowStep', view.workflow.step)
       if (view.includePaymentStatus) query.set('includePaymentStatus', 'true')
+      if (view.includeOptions) query.set('includeOptions', 'true')
       if (view.paymentStatus) query.set('paymentStatus', view.paymentStatus)
       const path = `${resource('/forms', formId)}/submissions${query.size ? '?' + query : ''}`
       const { submissionsPageSchema } = await import('@wrongform/schema/inbox')

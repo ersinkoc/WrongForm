@@ -59,3 +59,14 @@ test('accepts JSON dashboard extensions and bounds their encoded size', () => {
   expect(dashboardWidgetResultSchema.safeParse(result).success).toBe(false)
   expect(dashboardWidgetResultSchema.safeParse({ ...result, data: 'ü'.repeat(16_384) }).success).toBe(false)
 })
+
+test('prints the names of chosen options and keeps removed ones', () => {
+  const input = buildDashboardReportPrintInput('Leave', new Date('2026-12-01T00:00:00Z'), 'tr', [{
+    kind: 'saved-view', formId: 'frm_00000000000000000000000001', viewId: 'svw_00000000000000000000000001', title: 'Leave', name: 'Recent',
+    hasMore: false, statuses: [],
+    columns: [{ field: 'number', kind: 'number' }, { field: 'values.leave', kind: 'textList', label: { en: 'Leave type' },
+      options: [{ value: 'annual', label: { en: 'Annual leave', tr: 'Yıllık izin' } }] }],
+    rows: [{ id: 'sub_00000000000000000000000001', number: 1, cells: { number: 1, 'values.leave': ['annual', 'older'] }, truncatedColumns: [] }],
+  }])
+  expect(input.html).toContain('Yıllık izin, older')
+})

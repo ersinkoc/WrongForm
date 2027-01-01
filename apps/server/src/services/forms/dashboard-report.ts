@@ -37,7 +37,7 @@ export async function prepareDashboardReportPdf(kernel: WrongformKernel, tx: Sql
     const layout = dashboard.definition.layout.toSorted((left, right) => left.y - right.y || left.x - right.x)
     for (const { widgetId } of layout) {
       try {
-        results.push(await readDashboardWidget(kernel, tx, authority, scope, dashboard, widgetId, signal, pinKeys))
+        results.push(await readDashboardWidget(kernel, tx, authority, scope, dashboard, widgetId, signal, pinKeys, true))
       } catch (error) {
         if (!(error instanceof WfError && error.code === 'dashboard.widget.not_found')) throw error
         results.push(null)

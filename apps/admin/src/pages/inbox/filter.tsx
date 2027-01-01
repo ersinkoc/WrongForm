@@ -4,6 +4,7 @@ import { Button, Checkbox, Dialog, Field, Input, Select } from '@wrongform/ui'
 import { useState } from 'react'
 import { useMessages } from '../../i18n.js'
 import type { Message } from '../../i18n.js'
+import { optionText } from './response-display.js'
 import styles from './filter.module.css'
 
 type Leaf = Extract<Cond, { field: QueryField }>
@@ -63,7 +64,7 @@ function draftFrom(filter: Cond): Draft {
 
 function blankClause(field: SubmissionQueryField): Clause {
   return { id: crypto.randomUUID(), kind: 'clause', negated: false, field: field.field, op: byKind[field.kind][0] ?? 'isEmpty',
-    value: field.kind === 'boolean' ? 'true' : '', upper: '', original: null }
+    value: field.kind === 'boolean' ? 'true' : field.options?.[0]?.value ?? '', upper: '', original: null }
 }
 
 function newGroup(children: readonly Draft[] = []): Group {
@@ -210,9 +211,13 @@ function ClauseEditor({ clause, fields, label, onChange, onRemove }: {
   readonly onChange: (clause: Clause) => void
   readonly onRemove: () => void
 }) {
-  const { t } = useMessages()
+  const { t, locale } = useMessages()
   const field = fields.find(item => item.field === clause.field)
   const operators = [...new Set([clause.op, ...(field ? byKind[field.kind] : emptyOps)])]
+  const choices = field?.options && (clause.op === 'eq' || clause.op === 'neq' || (clause.op === 'contains' && field.kind === 'textList'))
+    ? field.options.map(option => ({ value: option.value, label: optionText(option, locale) })) : undefined
+  // Keeps a removed option or free text that an earlier filter used.
+  if (choices && clause.value && !choices.some(({ value }) => value === clause.value)) choices.push({ value: clause.value, label: clause.value })
   const hasValue = clause.op !== 'isEmpty' && clause.op !== 'isNotEmpty'
   const inputType = clause.op === 'in' ? 'text' : field?.kind === 'number' ? 'number' : field?.kind === 'date' ? 'date' : 'text'
   const inputLabel = clause.op === 'between' ? t('inbox.filterLower') : t('inbox.filterValue')
@@ -234,6 +239,8 @@ function ClauseEditor({ clause, fields, label, onChange, onRemove }: {
       {hasValue && (field?.kind === 'boolean'
         ? <Field label={inputLabel}>{control => <Select triggerProps={control} value={clause.value} onValueChange={value => onChange({ ...clause, value, original: null })}
           options={[{ value: 'true', label: t('inbox.yes') }, { value: 'false', label: t('inbox.no') }]} />}</Field>
+        : choices ? <Field label={inputLabel}>{control => <Select triggerProps={control} value={clause.value} options={choices}
+          onValueChange={value => onChange({ ...clause, value, original: null })} />}</Field>
         : <Field label={inputLabel} description={description}>{control => <Input {...control} type={inputType} step="any"
           value={clause.value} onChange={event => onChange({ ...clause, value: event.target.value, original: null })} />}</Field>)}
       {clause.op === 'between' && <Field label={t('inbox.filterUpper')}>{control => <Input {...control} type={inputType} step="any"

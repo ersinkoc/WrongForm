@@ -15,6 +15,7 @@ import { loadForm } from '../forms/form-records.js'
 import { formHasPayments, paymentStateSql, paymentTotalsSql } from '../payments/payment-snapshot.js'
 import { page, pagination, paging } from '../tenancy/pagination.js'
 import { compileSubmissionQuery, setSubmissionQueryTimeout } from './query-compiler.js'
+import { describeQueryField } from './query-fields.js'
 import type { SubmissionQueryField } from './query-fields.js'
 import { readLatestSubmissionNumber } from './response-notices.js'
 import { currentSubmissionQueryCatalog, omitProtectedColumns } from './query-catalog.js'
@@ -33,6 +34,7 @@ const queryParameters: readonly HttpParameter[] = [
   { in: 'query', name: 'workflowStatus', required: false, schema: inboxWorkflowStatusSchema },
   { in: 'query', name: 'workflowStep', required: false, schema: inboxWorkflowStepSchema },
   { in: 'query', name: 'includePaymentStatus', required: false, schema: v.enum(['true', 'false']) },
+  { in: 'query', name: 'includeOptions', required: false, schema: v.enum(['true', 'false']) },
   { in: 'query', name: 'paymentStatus', required: false, schema: inboxPaymentStatusSchema },
   { in: 'query', name: 'view', required: false, schema: savedViewIdSchema },
 ]
@@ -201,7 +203,7 @@ function selectedCell(row: SubmissionListItem, field: QueryField) {
 }
 
 export async function readDashboardSavedView(tx: SqlExecutor, authority: SqlExecutor, kernel: InboxKernel, scope: FormScope,
-  form: Awaited<ReturnType<typeof loadForm>>, viewId: string) {
+  form: Awaited<ReturnType<typeof loadForm>>, viewId: string, includeOptions: boolean) {
   await requireFormWorkspace(authority, scope, 'submissions:read', form.workspaceId)
   await setSubmissionQueryTimeout(tx)
   const view = await readSavedView(tx, scope, form.id, viewId)
@@ -209,7 +211,7 @@ export async function readDashboardSavedView(tx: SqlExecutor, authority: SqlExec
   const query = omitProtectedColumns({ ...view.query, columns: [...new Set<QueryField>(['number', ...(view.query.columns ?? defaultSubmissionColumns)])] }, protectedFields)
   const columns = (query.columns ?? []).flatMap(field => {
     const column = catalog.get(field)
-    return column ? [{ field, kind: column.kind, ...(column.storage !== 'column' && { label: column.label }) }] : []
+    return column ? [describeQueryField(field, column, includeOptions)] : []
   })
   const pageScope = { tenantId: scope.tenantId, formId: form.id, workspaceId: form.workspaceId }
   const latestNumber = await readLatestSubmissionNumber(tx, pageScope)
@@ -238,6 +240,7 @@ export function createSubmissionListReader(kernel: InboxKernel, database?: Pick<
     const workflow = { ...(status && { status: inboxWorkflowStatusSchema.parse(status) }), ...(step && { step: inboxWorkflowStepSchema.parse(step) }) }
     const requestedPayment = search.get('paymentStatus')
     const paymentStatus = audience === 'rest' && requestedPayment !== null ? inboxPaymentStatusSchema.parse(requestedPayment) : undefined
+    const includeOptions = audience === 'rest' && search.get('includeOptions') === 'true'
     const includePayments = audience === 'rest' && (paymentStatus !== undefined || search.get('includePaymentStatus') === 'true')
     const result = await withScope(async (content, scope, authority) => {
       await setSubmissionQueryTimeout(content)
@@ -262,9 +265,7 @@ export function createSubmissionListReader(kernel: InboxKernel, database?: Pick<
           query: audience === 'mcp' ? query : omitProtectedColumns(query, protectedFields), catalog, after, limit, workflow,
           includeRespondentEmail: !protectedFields.has('respondentEmail'), paymentStatus, hasPayments,
         })
-        const fields = [...catalog].map(([field, column]) => ({
-          field, kind: column.kind, ...(column.storage !== 'column' && { label: column.label }),
-        }))
+        const fields = [...catalog].map(([field, column]) => describeQueryField(field, column, includeOptions))
         const workflowSteps = audience === 'rest' && can(scope.permissions, 'workflows:manage', { workspaceId: form.workspaceId })
           ? await workflowOptions(tx, scope.tenantId, form.id) : undefined
         return { ...page(collection, rows, limit), latestNumber, fields, ...(workflowSteps && { workflowSteps }),

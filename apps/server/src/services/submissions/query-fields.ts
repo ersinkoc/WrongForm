@@ -1,13 +1,19 @@
 import { nodesInScope } from '@wrongform/builder-core'
 import type { EngineFieldDefinition, ExprType } from '@wrongform/engine'
-import type { FormSchema, Text } from '@wrongform/builder-core'
+import type { FieldNode, FormSchema, Text } from '@wrongform/builder-core'
 import type { QueryField, QueryKind } from '@wrongform/builder-core/query'
+import { choicePropsSchema } from '@wrongform/kernel'
 
 export type { QueryKind }
 
+export interface QueryOption {
+  readonly value: string
+  readonly label: Text
+}
+
 export type SubmissionQueryField =
   | { readonly storage: 'column'; readonly kind: QueryKind; readonly sql: string }
-  | { readonly storage: 'value'; readonly kind: QueryKind; readonly key: string; readonly label: Text }
+  | { readonly storage: 'value'; readonly kind: QueryKind; readonly key: string; readonly label: Text; readonly options?: readonly QueryOption[] }
   | { readonly storage: 'repeat'; readonly kind: 'number'; readonly key: string; readonly label: Text }
 
 const builtIn = {
@@ -45,6 +51,21 @@ function queryKind(type: ExprType): QueryKind {
   }
 }
 
+/** Choices fixed in the publication. Data sources can change, so their labels are not known here. */
+function fixedOptions(kind: QueryKind, props: FieldNode['props']): readonly QueryOption[] | undefined {
+  if (kind !== 'text' && kind !== 'textList') return
+  const choice = choicePropsSchema.safeParse({ options: props.options, optionsSource: props.optionsSource }).data
+  if (!choice || (choice.optionsSource && choice.optionsSource.kind !== 'static')) return
+  const options = (choice.options ?? []).filter(({ value }) => value !== '').map(({ value, label }) => ({ value, label }))
+  return options.length ? options : undefined
+}
+
+/** Describes a field for API callers, with its choices only when they ask for them. */
+export function describeQueryField(field: QueryField, column: SubmissionQueryField, includeOptions: boolean) {
+  return { field, kind: column.kind, ...(column.storage !== 'column' && { label: column.label }),
+    ...(includeOptions && column.storage === 'value' && column.options && { options: [...column.options] }) }
+}
+
 export function submissionQueryFields(schema: FormSchema | undefined,
   definitions: ReadonlyMap<string, EngineFieldDefinition>): ReadonlyMap<QueryField, SubmissionQueryField> {
   const fields = new Map<QueryField, SubmissionQueryField>(Object.entries(builtIn) as
@@ -56,7 +77,10 @@ export function submissionQueryFields(schema: FormSchema | undefined,
     const definition = definitions.get(node.type)
     const expression = definition?.version === undefined || definition.version === node.typeVersion ? definition?.exprType : undefined
     const type = typeof expression === 'function' ? expression(node.props) : expression
-    fields.set(`values.${node.key}`, { storage: 'value', kind: queryKind(type ?? 'unknown'), key: node.key, label: node.label ?? { [schema.settings.defaultLocale]: node.key } })
+    const kind = queryKind(type ?? 'unknown')
+    const options = fixedOptions(kind, node.props)
+    fields.set(`values.${node.key}`, { storage: 'value', kind, key: node.key, label: node.label ?? { [schema.settings.defaultLocale]: node.key },
+      ...(options && { options }) })
   }
   return fields
 }
