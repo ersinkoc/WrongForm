@@ -20,7 +20,9 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('purges expired raw eve
     const { database, tenantId, formId } = await seedRealtimeForm(pool, Buffer.alloc(32, 127))
     const other = newId('tnt')
     const version = newId('fv')
-    const today = new Date().toISOString().slice(0, 10)
+    const now = new Date()
+    const yesterday = new Date(now.getTime() - 86_400_000)
+    const today = now.toISOString().slice(0, 10)
     const dayOld = new Date(Date.now() - 100 * 86_400_000)
     const dayAncient = new Date(Date.now() - 200 * 86_400_000)
 
@@ -49,11 +51,11 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('purges expired raw eve
     await append(tenantId, dead, dayAncient, [{ kind: 'view' }, { kind: 'start' }])
     await append(tenantId, dead, dayOld, [{ kind: 'view' }, { kind: 'start' }])
     await append(tenantId, live, dayOld, [{ kind: 'view' }, { kind: 'field_focus', nodeId: node }])
-    await append(tenantId, live, new Date(), [{ kind: 'view' }, { kind: 'submit' }])
+    await append(tenantId, live, now, [{ kind: 'view' }, { kind: 'submit' }])
     await append(other, newId('rs'), dayOld, [{ kind: 'view' }, { kind: 'start' }])
     await database.withTenant(tenantId, tx => tx.query(
       "SELECT plugin_analytics.append_events($1, $2, $3, $4, $5, '[{\"kind\":\"view\"}]'::jsonb)",
-      [tenantId, formId, version, live, new Date(Date.now() - 86_400_000)],
+      [tenantId, formId, version, live, yesterday],
     ))
 
     // Roll every complete day before today so only today remains pending.
@@ -88,7 +90,9 @@ test.runIf(process.env.WRONGFORM_DATABASE_TESTS === '1')('purges expired raw eve
     })
 
     expect(await rawEvents(pool, tenantId, dead)).toEqual([{ count: 0, partitions: 0 }])
-    expect(await rawEvents(pool, tenantId, live)).toEqual([{ count: 5, partitions: 2 }])
+    // On the first day of a month, yesterday's event is in another partition than today's.
+    const recentPartitions = now.getUTCMonth() === yesterday.getUTCMonth() ? 1 : 2
+    expect(await rawEvents(pool, tenantId, live)).toEqual([{ count: 5, partitions: recentPartitions + 1 }])
     expect(await rawEvents(pool, other)).toEqual([{ count: 2, partitions: 1 }])
     expect(await pool.query('SELECT count(*)::int AS count FROM plugin_analytics.daily_form WHERE tenant_id = $1', [tenantId]))
       .toEqual(aggregatesBefore)
