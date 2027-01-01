@@ -3,6 +3,7 @@ import type { AiUsageGroup, AiUsageReport } from '@wrongform/sdk'
 import { Button, Table, Tabs } from '@wrongform/ui'
 import type { TableColumn } from '@wrongform/ui'
 import { useCallback, useState } from 'react'
+import styles from '../../../app.module.css'
 import { RequestError, useApi, useResource } from '../../../api.js'
 import { useMessages } from '../../../i18n.js'
 import { PageHeading } from '../../../page-heading.js'
@@ -50,7 +51,7 @@ export default function AiUsageSettings() {
   return <div className="grid min-w-0 gap-4">
     <div className="flex flex-wrap items-end justify-between gap-3">
       <div className="grid gap-1">
-        <Link href="/admin/settings/ai" className="w-fit text-sm">{t('navigation.ai')}</Link>
+        <div className={styles.formCrumbs}><Link href="/admin/settings/ai">{t('navigation.ai')}</Link></div>
         <PageHeading>{t('ai.usageTitle')}</PageHeading>
       </div>
       <AiUsageMonth period={period} onChange={setPeriod} />

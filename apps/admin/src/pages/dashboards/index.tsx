@@ -1,6 +1,7 @@
 import type { Dashboard, DashboardsPage, Revision } from '@wrongform/sdk'
 import { AddIcon, Badge, Button, Card, Dialog, EmptyState, Field, Input, PulseIcon } from '@wrongform/ui'
 import { useCallback, useState } from 'react'
+import styles from '../../app.module.css'
 import { RequestError, useAction, useActiveTenantId, useApi, useCreationKey, useCurrentUserId, useResource } from '../../api.js'
 import { useMessages } from '../../i18n.js'
 import { PageHeading } from '../../page-heading.js'
@@ -107,9 +108,9 @@ function DashboardView({ initial }: { readonly initial: Revision<Dashboard> }) {
   const { definition, createdBy } = record.value
   const owner = user === createdBy
   return <div className="grid gap-5">
-    <Link href={dashboardsPath} className="justify-self-start text-sm font-medium text-(--wf-color-primary)">{t('dashboards.title')}</Link>
-    <header className="flex flex-wrap items-center justify-between gap-4">
-      <div className="grid min-w-0 gap-2">
+    <header className="flex flex-wrap items-end justify-between gap-4">
+      <div className="grid min-w-0 gap-1">
+        <div className={styles.formCrumbs}><Link href={dashboardsPath}>{t('dashboards.title')}</Link></div>
         <PageHeading>{definition.name}</PageHeading>
         <div className="flex flex-wrap gap-2"><Visibility kind={definition.visibility.kind} />
           {!owner && <Badge>{t('dashboards.readOnly')}</Badge>}

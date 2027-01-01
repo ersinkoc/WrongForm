@@ -2,6 +2,7 @@ import type { Cond, InboxActionDescriptor, InboxPaymentStatus, Query, QueryField
 import { defaultSubmissionColumns } from '@wrongform/sdk'
 import { Button, Checkbox, EmptyState, Field, Popover, Select, Skeleton, Table } from '@wrongform/ui'
 import type { TableColumn } from '@wrongform/ui'
+import type { RefObject } from 'react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { collectPages, RequestError, useAction, useActiveTenantId, useApi, useResource, useTenantPermissions, useWorkspacePermission } from '../../api.js'
 import { useMessages } from '../../i18n.js'
@@ -24,8 +25,17 @@ import { SavedViewControls } from './views.js'
 import styles from './list.module.css'
 
 const defaultColumns: QueryField[] = [...defaultSubmissionColumns]
+const answerKinds: ReadonlySet<SubmissionQueryField['kind']> = new Set(['text', 'email', 'number', 'date', 'timestamp'])
 const allStatuses = '$all'
 const paymentStatuses = Object.keys(paymentLabels) as InboxPaymentStatus[]
+
+/** Shows the first answers, and the sender's email only when a response has one. */
+function summaryColumns({ fields, items }: SubmissionsPage): QueryField[] {
+  const answers = fields.filter(({ field, kind }) => field.startsWith('values.') && !field.endsWith('.$count') && answerKinds.has(kind))
+    .slice(0, 3).map(({ field }) => field)
+  if (!answers.length) return defaultColumns
+  return [...defaultColumns.filter(field => field !== 'respondentEmail' || items.some(row => row.respondentEmail)), ...answers]
+}
 
 export default function FormInbox() {
   const client = useApi()
@@ -104,7 +114,11 @@ function Inbox({ id, initialView, linkedResponseId, closeLinkedResponse, selecte
   const [paymentStatus, setPaymentStatus] = useState<InboxPaymentStatus>()
   const [workflowStatus, setWorkflowStatus] = useState<WorkflowInboxFilter['status']>()
   const [workflowStep, setWorkflowStep] = useState<{ value: string; label: string }>()
-  const [columns, setColumns] = useState<QueryField[]>(initialView?.value.query.columns ?? defaultColumns)
+  const [chosenColumns, setColumns] = useState<QueryField[] | undefined>(initialView && (initialView.value.query.columns ?? defaultColumns))
+  // Kept outside the list query, so finding these columns does not load the list again.
+  const automaticColumns = useRef<QueryField[]>(undefined)
+  const [loadedColumns, setLoadedColumns] = useState(defaultColumns)
+  const columns = chosenColumns ?? loadedColumns
   const [cursors, setCursors] = useState<(string | null)[]>([null])
   const [catalog, setCatalog] = useState<Pick<SubmissionsPage, 'fields' | 'form' | 'workflowSteps' | 'hasPayments'>>()
   const canEditResponses = useWorkspacePermission('submissions:edit', catalog?.form.workspaceId)
@@ -157,7 +171,8 @@ function Inbox({ id, initialView, linkedResponseId, closeLinkedResponse, selecte
     const quick = { field: 'status', op: 'eq', value: status } as const
     return advanced ? { and: [quick, advanced] } : quick
   }, [advanced, status])
-  const query = useMemo<Query>(() => ({ ...(filter && { filter }), ...(sort && { sort }), columns }), [filter, sort, columns])
+  const query = useMemo<Query>(() => ({ ...(filter && { filter }), ...(sort && { sort }), ...(chosenColumns && { columns: chosenColumns }) }),
+    [filter, sort, chosenColumns])
   const workflow = useMemo<WorkflowInboxFilter>(() => ({ ...(workflowStatus && { status: workflowStatus }),
     ...(workflowStep && { step: workflowStep.value }) }), [workflowStatus, workflowStep])
   const hasWorkflowFilter = !!(workflow.status || workflow.step)
@@ -167,7 +182,8 @@ function Inbox({ id, initialView, linkedResponseId, closeLinkedResponse, selecte
   })).sort((left, right) => left.label.localeCompare(right.label, locale))
   if (workflowStep && !stepOptions.some(option => option.value === workflowStep.value)) stepOptions.push(workflowStep)
   const activeView = modified ? undefined : preset?.value.id
-  const announce = useCallback((page: SubmissionsPage) => {
+  const announce = useCallback((page: SubmissionsPage, shown: QueryField[]) => {
+    setLoadedColumns(shown)
     setCatalog({ fields: page.fields, form: page.form, ...(page.workflowSteps && { workflowSteps: page.workflowSteps }),
       ...(page.hasPayments !== undefined && { hasPayments: page.hasPayments }) })
     if (establishBaseline.current) {
@@ -202,7 +218,7 @@ function Inbox({ id, initialView, linkedResponseId, closeLinkedResponse, selecte
     setPaymentStatus(undefined)
     setAdvanced(next?.value.query.filter)
     setSort(next?.value.query.sort)
-    setColumns(next?.value.query.columns ?? defaultColumns)
+    setColumns(next && (next.value.query.columns ?? defaultColumns))
     setCursors([null])
     setModified(false)
   }
@@ -211,7 +227,7 @@ function Inbox({ id, initialView, linkedResponseId, closeLinkedResponse, selecte
     void selection.run(async () => applyView(await client.savedView(id, viewId)))
   }
   function toggleColumn(field: QueryField, checked: boolean) {
-    setColumns(current => checked ? [...current, field] : current.filter(item => item !== field))
+    setColumns(checked ? [...columns, field] : columns.filter(item => item !== field))
     changeQuery()
   }
   function open(row: SubmissionListItem, button: HTMLButtonElement) {
@@ -221,6 +237,8 @@ function Inbox({ id, initialView, linkedResponseId, closeLinkedResponse, selecte
   }
   function refreshResponses() {
     establishBaseline.current = true
+    // A newer publication can have other fields.
+    automaticColumns.current = undefined
     setRefreshing(true)
     setCursors([null])
     setRefreshVersion(current => current + 1)
@@ -265,7 +283,7 @@ function Inbox({ id, initialView, linkedResponseId, closeLinkedResponse, selecte
             value={workflowStep?.value ?? 'all'} options={[{ value: 'all', label: t('inbox.anyWaitingStep') }, ...stepOptions]}
             onValueChange={value => { setWorkflowStep(stepOptions.find(option => option.value === value)); setCursors([null]) }} />}</Field>}
         </>}
-        {catalog && views.kind === 'ready' && <SavedViewControls formId={id} query={query}
+        {catalog && views.kind === 'ready' && <SavedViewControls formId={id} query={{ ...query, columns }}
           views={views.value} active={preset} modified={modified} canShare={canShare} disabled={selection.busy}
           onRestoreFocus={() => heading.current?.focus()} onSelect={chooseView} onSaved={view => {
             applyView(view)
@@ -285,7 +303,7 @@ function Inbox({ id, initialView, linkedResponseId, closeLinkedResponse, selecte
       <RequestError error={selection.error} />
       {removalMessage && <p className="m-0 rounded-lg bg-(--wf-color-primary)/5 px-3 py-2 text-sm" role="status">{removalMessage}</p>}
       <ResponsePage key={JSON.stringify([query, workflow, paymentStatus, cursor, activeView, refreshVersion])} id={id} query={query} workflow={workflow}
-        paymentStatus={paymentStatus} cursor={cursor} columns={columns}
+        paymentStatus={paymentStatus} cursor={cursor} automaticColumns={automaticColumns}
         savedViewId={activeView} onLoaded={announce} onOpen={open} pluginActions={bulkActions} onExportRequested={watchExport} onDocumentBatch={selectBatch}
         onRestoreFocus={() => heading.current?.focus()}
         onPrevious={cursors.length > 1 ? () => setCursors(current => current.slice(0, -1)) : undefined}
@@ -367,15 +385,15 @@ function ColumnMenu({ fields, columns, onChange }: {
 
 type OpenRow = (item: SubmissionListItem, trigger: HTMLButtonElement) => void
 
-function ResponsePage({ id, query, workflow, paymentStatus, cursor, columns, savedViewId, onLoaded, onOpen, onPrevious, onNext, onClear, onRestoreFocus, pluginActions, onExportRequested, onDocumentBatch }: {
+function ResponsePage({ id, query, workflow, paymentStatus, cursor, automaticColumns, savedViewId, onLoaded, onOpen, onPrevious, onNext, onClear, onRestoreFocus, pluginActions, onExportRequested, onDocumentBatch }: {
   readonly id: string
   readonly query: Query
   readonly workflow: WorkflowInboxFilter
   readonly paymentStatus: InboxPaymentStatus | undefined
   readonly cursor: string | null
   readonly savedViewId: string | undefined
-  readonly columns: readonly QueryField[]
-  readonly onLoaded: (page: SubmissionsPage) => void
+  readonly automaticColumns: RefObject<QueryField[] | undefined>
+  readonly onLoaded: (page: SubmissionsPage, columns: QueryField[]) => void
   readonly onOpen: OpenRow
   readonly onPrevious: (() => void) | undefined
   readonly onNext: (cursor: string) => void
@@ -388,10 +406,18 @@ function ResponsePage({ id, query, workflow, paymentStatus, cursor, columns, sav
   const { t, locale } = useMessages()
   const client = useApi()
   const label = useFieldLabel()
-  const load = useCallback((signal: AbortSignal) => client.submissions(id, { ...query, workflow, includePaymentStatus: true,
-    ...(paymentStatus && { paymentStatus }) }, cursor, signal, savedViewId), [client, id, query, workflow, paymentStatus, cursor, savedViewId])
+  const load = useCallback(async (signal: AbortSignal) => {
+    const read = (columns: QueryField[]) => client.submissions(id, { ...query, columns, workflow, includePaymentStatus: true,
+      ...(paymentStatus && { paymentStatus }) }, cursor, signal, savedViewId)
+    const known = query.columns ?? automaticColumns.current
+    const page = await read(known ?? defaultColumns)
+    if (known || !page.items.length) return { page, columns: known ?? defaultColumns }
+    const columns = summaryColumns(page)
+    automaticColumns.current = columns
+    return { page: columns === defaultColumns ? page : await read(columns), columns }
+  }, [client, id, query, workflow, paymentStatus, cursor, savedViewId, automaticColumns])
   const [state, reload] = useResource(load)
-  const page = state.kind === 'ready' ? state.value : undefined
+  const page = state.kind === 'ready' ? state.value.page : undefined
   const canEdit = useWorkspacePermission('submissions:edit', page?.form.workspaceId)
   const canExport = useWorkspacePermission('submissions:export', page?.form.workspaceId)
   const canCreateDocumentBatch = useDocumentBatchPermission(page?.form.workspaceId)
@@ -399,7 +425,7 @@ function ResponsePage({ id, query, workflow, paymentStatus, cursor, columns, sav
   const [checked, setChecked] = useState<ReadonlySet<string>>(() => new Set())
   const [applied, setApplied] = useState<SubmissionBulkResult>()
   const [pluginMessage, setPluginMessage] = useState('')
-  useEffect(() => { if (page) onLoaded(page) }, [onLoaded, page])
+  useEffect(() => { if (state.kind === 'ready') onLoaded(state.value.page, state.value.columns) }, [onLoaded, state])
   const date = useMemo(() => new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }), [locale])
 
   function cell(row: SubmissionListItem, field: QueryField) {
@@ -451,7 +477,7 @@ function ResponsePage({ id, query, workflow, paymentStatus, cursor, columns, sav
     {outcome}
     <RequestError error={state.error} /><Button variant="secondary" onClick={reload}>{t('app.retry')}</Button>
   </div>
-  const { items, fields, nextCursor } = state.value
+  const { page: { items, fields, nextCursor, form, hasPayments }, columns } = state.value
   const selectedIds = items.filter(row => checked.has(row.id)).map(row => row.id)
   const active = ['number' as const, ...columns.filter(field => field !== 'number' && fields.some(def => def.field === field))]
   const tableColumns: TableColumn<SubmissionListItem>[] = active.map(id => ({
@@ -460,7 +486,7 @@ function ResponsePage({ id, query, workflow, paymentStatus, cursor, columns, sav
     ...(id === 'status' && { width: '9rem' }),
     ...((id === 'createdAt' || id === 'updatedAt') && { width: '12rem' }),
   }))
-  if (state.value.hasPayments) tableColumns.push({
+  if (hasPayments) tableColumns.push({
     id: 'paymentStatus', header: t('inbox.paymentStatus'), cell: row => <PaymentStatusBadge status={row.paymentStatus ?? 'none'} />,
   })
   if (canSelect) tableColumns.unshift({
@@ -483,7 +509,7 @@ function ResponsePage({ id, query, workflow, paymentStatus, cursor, columns, sav
           <span className="text-sm font-medium" role="status">{t('inbox.selectedCount', { count: selectedIds.length })}</span>
           {canCreateDocumentBatch && <DocumentBatchAction formId={id} selection={{ submissionIds: selectedIds }} onRequested={onDocumentBatch} />}
           {canExport && <ResponseExports formId={id} ids={selectedIds} columns={columns} onRequested={onExportRequested} {...(query.filter && { filter: query.filter })} />}
-          {canEdit && <BulkActions form={state.value.form} ids={selectedIds} onRestoreFocus={onRestoreFocus} onApplied={result => {
+          {canEdit && <BulkActions form={form} ids={selectedIds} onRestoreFocus={onRestoreFocus} onApplied={result => {
             setApplied(result)
             setChecked(new Set())
             reload()
@@ -505,10 +531,10 @@ function ResponsePage({ id, query, workflow, paymentStatus, cursor, columns, sav
           className="grid gap-2 rounded-xl border border-(--wf-color-control-border)/70 p-3 data-[selected=true]:border-(--wf-color-primary)/30 data-[selected=true]:bg-(--wf-color-primary)/5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">{canSelect && rowCheckbox(row)}<RowLink row={row} open={onOpen} /></div>
-            <ResponseStatus status={row.status} statuses={state.value.form.statuses} />
+            <ResponseStatus status={row.status} statuses={form.statuses} />
           </div>
           <dl className="m-0 grid gap-1 text-sm">
-            {state.value.hasPayments && <div className="flex min-w-0 flex-wrap justify-between gap-x-3">
+            {hasPayments && <div className="flex min-w-0 flex-wrap justify-between gap-x-3">
               <dt className="text-(--wf-color-muted)">{t('inbox.paymentStatus')}</dt>
               <dd className="m-0"><PaymentStatusBadge status={row.paymentStatus ?? 'none'} /></dd>
             </div>}

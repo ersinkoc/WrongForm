@@ -3075,7 +3075,6 @@
   "workflows.name": "Workflow name",
   "workflows.emptyTitle": "No workflows yet",
   "workflows.empty": "Create a workflow to start defining how responses are handled.",
-  "workflows.select": "Choose a workflow",
   "workflows.draft": "Draft",
   "workflows.published": "Published",
   "workflows.archived": "Archived",

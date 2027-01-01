@@ -190,3 +190,35 @@ test.each(['Save changes', 'Publish workflow'] as const)('keeps graph edits made
     history.replaceState(null, '', prior)
   }
 })
+
+test('opens the first active workflow when the address names none', async () => {
+  const prior = location.href
+  history.replaceState(null, '', formWorkflowsPath(form.id))
+  const host = document.createElement('main')
+  document.body.append(host)
+  const root = createRoot(host)
+  const draft = { version: 1, start: 'st_start', steps: {}, trigger: { kind: 'manual' },
+    settings: { allowCancel: true, tracking: { enabled: false, showSteps: 'none' } } }
+  const items = [
+    { id: 'wfl_' + '1'.repeat(26), name: 'Old approval', status: 'archived', currentVersion: 1 },
+    { id: workflowId, name: 'Expense approval', status: 'draft', currentVersion: null },
+  ]
+  vi.stubGlobal('fetch', vi.fn<typeof fetch>(async url => {
+    const path = new URL(String(url), location.origin).pathname
+    if (path === '/api/v1/forms/' + form.id) return Response.json(form, { headers: { ETag: firstTag } })
+    if (path.endsWith('/workflow-steps')) return Response.json({ fields: [], steps: [] })
+    if (path.endsWith('/workflows')) return Response.json({ items, nextCursor: null })
+    const item = items.find(({ id }) => path.endsWith('/' + id))
+    return item ? Response.json({ ...item, draft }, { headers: { ETag: firstTag } }) : new Response(null, { status: 404 })
+  }))
+  flushSync(() => root.render(<I18nProvider i18n={createAdminI18n('en')}><ApiProvider><FormWorkflows /></ApiProvider></I18nProvider>))
+  try {
+    await expect.element(page.getByRole('textbox', { name: 'Workflow name' })).toHaveValue('Expense approval')
+    await expect.element(page.getByRole('link', { name: 'Expense approval, Draft' })).toHaveAttribute('aria-current', 'page')
+  } finally {
+    root.unmount()
+    host.remove()
+    vi.unstubAllGlobals()
+    history.replaceState(null, '', prior)
+  }
+})

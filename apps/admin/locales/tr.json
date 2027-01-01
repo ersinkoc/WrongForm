@@ -3075,7 +3075,6 @@
   "workflows.name": "Akış adı",
   "workflows.emptyTitle": "Henüz akış yok",
   "workflows.empty": "Yanıtların nasıl işleneceğini tanımlamak için bir akış oluşturun.",
-  "workflows.select": "Bir akış seçin",
   "workflows.draft": "Taslak",
   "workflows.published": "Yayımlandı",
   "workflows.archived": "Arşivlendi",

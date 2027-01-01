@@ -101,19 +101,19 @@ export function WorkflowMetrics({ report }: { readonly report: Omit<WorkflowAnal
       </ul>
     </section>}
     <div className="min-w-0 overflow-x-auto" role="region" aria-label={t('analytics.workflowSteps')} tabIndex={0}>
-      <table className="w-full border-collapse text-sm" aria-label={t('analytics.workflowSteps')}>
+      <table className="w-full border-collapse text-xs @min-[44rem]:text-sm" aria-label={t('analytics.workflowSteps')}>
         <thead><tr className="border-b border-(--wf-color-border) text-(--wf-color-muted)">
-          {headers.map((label, index) => <th key={label} scope="col" className={`whitespace-nowrap px-2 py-2 font-medium ${index ? 'text-end' : 'text-start'}`}>{label}</th>)}
+          {headers.map((label, index) => <th key={label} scope="col" className={`px-1.5 py-2 align-bottom font-medium @min-[44rem]:px-2 @min-[44rem]:whitespace-nowrap ${index ? 'text-end' : 'text-start'}`}>{label}</th>)}
         </tr></thead>
         <tbody>{report.steps.map(step => <tr key={step.id} className="border-b border-(--wf-color-border) last:border-0">
-          <th scope="row" className="max-w-72 break-words px-2 py-2 text-start font-medium">{step.name}</th>
-          <td className="px-2 py-2 text-end tabular-nums">{format.format(step.completed)}</td>
-          <td className="whitespace-nowrap px-2 py-2 text-end tabular-nums">{duration(step.averageMs)}</td>
-          <td className="whitespace-nowrap px-2 py-2 text-end tabular-nums">{duration(step.medianMs)}</td>
-          <td className="px-2 py-2 text-end tabular-nums">{format.format(step.approved)}</td>
-          <td className="px-2 py-2 text-end tabular-nums">{format.format(step.rejected)}</td>
-          <td className="whitespace-nowrap px-2 py-2 text-end tabular-nums">{step.deadlines ? percent.format(step.breaches / step.deadlines) : '—'}</td>
-          <td className="px-2 py-2 text-end tabular-nums">{format.format(step.waiting)}</td>
+          <th scope="row" className="max-w-72 break-words px-1.5 py-2 text-start font-medium @min-[44rem]:px-2">{step.name}</th>
+          <td className="px-1.5 py-2 text-end tabular-nums @min-[44rem]:px-2">{format.format(step.completed)}</td>
+          <td className="whitespace-nowrap px-1.5 py-2 text-end tabular-nums @min-[44rem]:px-2">{duration(step.averageMs)}</td>
+          <td className="whitespace-nowrap px-1.5 py-2 text-end tabular-nums @min-[44rem]:px-2">{duration(step.medianMs)}</td>
+          <td className="px-1.5 py-2 text-end tabular-nums @min-[44rem]:px-2">{format.format(step.approved)}</td>
+          <td className="px-1.5 py-2 text-end tabular-nums @min-[44rem]:px-2">{format.format(step.rejected)}</td>
+          <td className="whitespace-nowrap px-1.5 py-2 text-end tabular-nums @min-[44rem]:px-2">{step.deadlines ? percent.format(step.breaches / step.deadlines) : '—'}</td>
+          <td className="px-1.5 py-2 text-end tabular-nums @min-[44rem]:px-2">{format.format(step.waiting)}</td>
         </tr>)}</tbody>
       </table>
     </div>

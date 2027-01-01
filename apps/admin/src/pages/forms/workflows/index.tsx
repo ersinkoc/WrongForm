@@ -67,6 +67,8 @@ function Workflows({ formId, selected }: { readonly formId: string; readonly sel
   }, [client, formId])
   const [result, reload] = useResource(load)
   const [changed, setChanged] = useState<ReadonlyMap<string, Item>>(new Map())
+  // Uses the loaded list, so archiving a workflow does not switch to another one.
+  const shown = selected ?? (result.kind === 'ready' ? (result.value.items.find(item => item.status !== 'archived') ?? result.value.items[0])?.id : undefined)
   const items = result.kind === 'ready' ? result.value.items.map(item => changed.get(item.id) ?? item) : []
 
   return <section className="grid gap-5">
@@ -83,15 +85,15 @@ function Workflows({ formId, selected }: { readonly formId: string; readonly sel
     {result.kind === 'ready' && !items.length && <Card><EmptyState title={t('workflows.emptyTitle')} description={t('workflows.empty')} /></Card>}
     {result.kind === 'ready' && items.length > 0 && <div className="grid gap-4 lg:grid-cols-[15rem_minmax(0,1fr)]">
       <nav aria-label={t('workflows.title')} className="grid content-start gap-2">
-        {items.map(item => <Link key={item.id} href={selectedPath(formId, item.id)} aria-current={selected === item.id ? 'page' : undefined}
+        {items.map(item => <Link key={item.id} href={selectedPath(formId, item.id)} aria-current={shown === item.id ? 'page' : undefined}
           aria-label={item.name + ', ' + t(`workflows.${item.status}`)}
-          className={`flex min-w-0 items-center justify-between gap-3 rounded-xl border px-4 py-3 text-inherit no-underline focus-visible:outline-2 focus-visible:outline-offset-2 ${selected === item.id
+          className={`flex min-w-0 items-center justify-between gap-3 rounded-xl border px-4 py-3 text-inherit no-underline focus-visible:outline-2 focus-visible:outline-offset-2 ${shown === item.id
             ? 'border-(--wf-color-primary) bg-(--wf-color-surface)' : 'border-(--wf-color-border) bg-(--wf-color-surface) hover:border-(--wf-color-muted)'}`}>
           <span className="min-w-0 break-words font-medium">{item.name}</span><Badge>{t(`workflows.${item.status}`)}</Badge>
         </Link>)}
       </nav>
-      {selected ? <WorkflowEditor key={selected} formId={formId} workflowId={selected}
-        onSaved={item => setChanged(current => new Map(current).set(item.id, item))} /> : <EmptyState title={t('workflows.select')} />}
+      {shown && <WorkflowEditor key={shown} formId={formId} workflowId={shown}
+        onSaved={item => setChanged(current => new Map(current).set(item.id, item))} />}
     </div>}
   </section>
 }
